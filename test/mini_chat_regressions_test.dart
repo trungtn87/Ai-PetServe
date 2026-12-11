@@ -1,0 +1,251 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:petserve/core/bridge/overlay_bridge.dart';
+import 'package:petserve/core/bridge/overlay_message.dart';
+import 'package:petserve/core/theme/app_theme.dart';
+import 'package:petserve/features/ai_brain/ai_brain_provider.dart';
+import 'package:petserve/features/ai_brain/models/ai_response.dart';
+import 'package:petserve/features/ai_brain/mock_ai_brain_provider.dart';
+import 'package:petserve/features/memory/conversation_events.dart';
+import 'package:petserve/features/memory/memory_repository.dart';
+import 'package:petserve/features/memory/models/chat_message.dart';
+import 'package:petserve/features/pet_overlay/renderer/placeholder_pet_renderer.dart';
+import 'package:petserve/features/pet_overlay/widgets/mini_chat_panel.dart';
+
+class _Brain implements AiBrainProvider {
+  final pending = <String, Completer<AiResponse>>{};
+  final contexts = <String, List<String>>{};
+  @override
+  Future<AiResponse> generateReply({
+    required String prompt,
+    List<String> contextMemories = const [],
+  }) {
+    contexts[prompt] = contextMemories;
+    return (pending[prompt] = Completer<AiResponse>()).future;
+  }
+}
+
+class _Bridge implements OverlayBridge {
+  final incoming = StreamController<OverlayMessage>.broadcast();
+  @override
+  Stream<OverlayMessage> get messages => incoming.stream;
+  @override
+  Future<void> send(OverlayMessage message) async => incoming.add(message);
+  @override
+  Future<void> dispose() async => incoming.close();
+}
+
+Widget host(Widget child) => MaterialApp(
+  theme: AppTheme.light(),
+  home: Scaffold(body: Center(child: child)),
+);
+
+MiniChatPanel panel(
+  ChatMemoryRepository repo, {
+  Key? key,
+  AiBrainProvider? brain,
+  VoidCallback? close,
+  Future<bool> Function()? open,
+  TextEditingController? draft,
+  GestureDragUpdateCallback? drag,
+  OverlayBridge? bridge,
+}) => MiniChatPanel(
+  key: key,
+  memoryRepository: repo,
+  aiBrain: brain ?? const MockAiBrainProvider(),
+  onClose: close ?? () {},
+  onOpenApp: open,
+  draftController: draft,
+  onHeaderPanUpdate: drag,
+  bridge: bridge,
+  petRendererBuilder: (size) => PlaceholderPetRenderer(size: size),
+);
+
+void main() {
+  for (final overlay in [false, true]) {
+    testWidgets(
+      '332dp ${overlay ? 'overlay' : 'app'} menu ordering and drag separation',
+      (tester) async {
+        final repo = InMemoryChatRepository();
+        var drags = 0;
+        await repo.insertMessage(
+          ChatMessage.now(role: ChatRole.user, content: 'history'),
+        );
+        await tester.pumpWidget(
+          host(
+            SizedBox(
+              width: 332,
+              height: 430,
+              child: panel(
+                repo,
+                open: overlay ? () async => false : null,
+                drag: (_) => drags++,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        final menu = find.byKey(const Key('mini_chat_menu'));
+        final close = find.byTooltip('Thu gọn khung chat');
+        expect(tester.getCenter(menu).dx, lessThan(tester.getCenter(close).dx));
+        await tester.tap(menu);
+        await tester.pumpAndSettle();
+        expect(drags, 0);
+        expect(find.text('Vào app'), overlay ? findsOneWidget : findsNothing);
+        expect(find.text('Xóa hội thoại'), findsOneWidget);
+        if (overlay) {
+          expect(
+            tester.getCenter(find.text('Vào app')).dy,
+            lessThan(tester.getCenter(find.text('Xóa hội thoại')).dy),
+          );
+        }
+        await tester.tap(find.text('Xóa hội thoại'));
+        await tester.pumpAndSettle();
+        expect(await repo.countMessages(), 0);
+        expect(find.text('history'), findsNothing);
+        await tester.drag(
+          find.byKey(const Key('mini_chat_drag_handle')),
+          const Offset(15, 10),
+        );
+        await tester.pump();
+        expect(drags, greaterThan(0));
+        await tester.pumpWidget(const SizedBox());
+      },
+    );
+  }
+
+  testWidgets(
+    'open failure keeps chat, success collapses and draft survives reopening',
+    (tester) async {
+      final repo = InMemoryChatRepository();
+      final draft = TextEditingController();
+      var success = false;
+      var closed = 0;
+      await tester.pumpWidget(
+        host(
+          SizedBox(
+            width: 332,
+            height: 430,
+            child: panel(
+              repo,
+              draft: draft,
+              open: () async => success,
+              close: () => closed++,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'unsent draft');
+      Future<void> open() async {
+        await tester.tap(find.byKey(const Key('mini_chat_menu')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Vào app'));
+        await tester.pumpAndSettle();
+      }
+
+      await open();
+      expect(closed, 0);
+      expect(find.text('unsent draft'), findsOneWidget);
+      success = true;
+      await open();
+      expect(closed, 1);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        host(
+          SizedBox(width: 332, height: 430, child: panel(repo, draft: draft)),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('unsent draft'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+      draft.dispose();
+    },
+  );
+
+  testWidgets(
+    'send A in overlay, clear in app, send B, late A cannot restore UI or memory',
+    (tester) async {
+      final repo = InMemoryChatRepository();
+      final bridge = _Bridge();
+      final brain = _Brain();
+      final overlay = find.byKey(const Key('overlay'));
+      final app = find.byKey(const Key('app'));
+      await tester.pumpWidget(
+        host(
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              SizedBox(
+                width: 332,
+                height: 430,
+                child: panel(
+                  repo,
+                  key: const Key('overlay'),
+                  brain: brain,
+                  bridge: bridge,
+                ),
+              ),
+              SizedBox(
+                width: 332,
+                height: 430,
+                child: panel(repo, key: const Key('app'), bridge: bridge),
+              ),
+            ],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      Future<void> send(String text) async {
+        await tester.enterText(
+          find.descendant(of: overlay, matching: find.byType(TextField)),
+          text,
+        );
+        await tester.testTextInput.receiveAction(TextInputAction.send);
+        await tester.pump();
+        await tester.pump();
+      }
+
+      await send('A');
+      expect(brain.pending.containsKey('A'), isTrue);
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(
+        find.descendant(of: app, matching: find.text('A')),
+        findsOneWidget,
+      );
+      await tester.tap(
+        find.descendant(
+          of: app,
+          matching: find.byKey(const Key('mini_chat_menu')),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.tap(find.text('Xóa hội thoại'));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('A'), findsNothing);
+      await send('B');
+      expect(brain.contexts['B'], isEmpty);
+      brain.pending['B']!.complete(const AiResponse(text: 'reply B'));
+      await tester.pump();
+      await tester.pump();
+      brain.pending['A']!.complete(const AiResponse(text: 'late reply A'));
+      await tester.pump(const Duration(milliseconds: 500));
+      expect((await repo.getAllMessages()).map((m) => m.content), [
+        'B',
+        'reply B',
+      ]);
+      expect(find.text('A'), findsNothing);
+      expect(find.text('late reply A'), findsNothing);
+      expect(find.text('reply B'), findsNWidgets(2));
+      await ConversationEvents.clear(repo, bridge: bridge);
+      await tester.pump();
+      expect(find.text('reply B'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+      await bridge.dispose();
+    },
+  );
+}

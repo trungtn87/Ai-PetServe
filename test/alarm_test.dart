@@ -1,0 +1,562 @@
+import 'dart:convert';
+import 'dart:math';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:petserve/core/storage/secure_key_storage.dart';
+import 'package:petserve/core/storage/drive_hub_storage.dart';
+import 'package:petserve/features/alarm/data/alarm_platform.dart';
+import 'package:petserve/features/alarm/data/alarm_storage.dart';
+import 'package:petserve/features/alarm/data/briefing_repository.dart';
+import 'package:petserve/features/alarm/data/vocab_repository.dart';
+import 'package:petserve/features/alarm/domain/alarm_state.dart';
+import 'package:petserve/features/alarm/domain/manage_alarm_tool.dart';
+import 'package:petserve/features/alarm/domain/z_vocab_grader.dart';
+import 'package:petserve/features/alarm/presentation/alarm_mission_screen.dart';
+import 'package:petserve/features/alarm/presentation/alarm_ringing_screen.dart';
+import 'package:petserve/features/alarm/presentation/alarm_theme.dart';
+import 'package:petserve/features/alarm/presentation/alarm_list_screen.dart';
+import 'package:petserve/features/alarm/presentation/morning_briefing_screen.dart';
+import 'package:petserve/features/drive_hub/drive_hub_service.dart';
+import 'package:petserve/features/ai_brain/ai_config.dart';
+import 'package:petserve/features/ai_brain/gemini_ai_brain_provider.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+const sample = Vocab(
+  id: 'v1',
+  word: 'prepare',
+  pos: 'verb',
+  ipa: '/prɪˈper/',
+  meaningVi: 'chuẩn bị',
+  example: 'I prepare my lunch before leaving for work.',
+  category: 'life',
+);
+
+class Keys implements SecureKeyStorage {
+  @override
+  Future<String?> readApiKey() async => 'test-key';
+  @override
+  Future<bool> hasApiKey() async => true;
+  @override
+  Future<void> saveApiKey(String key) async {}
+  @override
+  Future<void> deleteApiKey() async {}
+}
+
+class FixedRandom implements Random {
+  FixedRandom(this.value);
+  final double value;
+  @override
+  double nextDouble() => value;
+  @override
+  int nextInt(int max) => 0;
+  @override
+  bool nextBool() => false;
+}
+
+class FakeNative extends AlarmPlatform {
+  FakeNative() : super(channel: const MethodChannel('test/alarm'));
+  Map<String, dynamic> snapshot = {
+    'alarmId': 'test',
+    'sessionId': 's1',
+    'label': 'Chào ngày mới',
+    'stage': 'RINGING',
+    'remainingMillis': 60000,
+  };
+  final calls = <String>[];
+  final alarms = <Map<String, dynamic>>[];
+  bool acceptGrade = true;
+  @override
+  bool get supported => true;
+  @override
+  Future<Map<String, dynamic>?> active() async => snapshot;
+  @override
+  Future<List<Map<String, dynamic>>> list() async => alarms;
+  @override
+  Future<Map<String, bool>> permissions() async => {
+    'exactAlarm': true,
+    'notification': true,
+    'batteryOptimization': true,
+    'fullScreenIntent': true,
+    'dndAlarmAllowed': true,
+  };
+  @override
+  Future<T?> invoke<T>(String method, [Map<String, dynamic>? args]) async {
+    calls.add(method);
+    Object? result;
+    switch (method) {
+      case 'pauseRingtoneForMission':
+        snapshot['stage'] = 'GRACE_MUTE';
+        result = snapshot;
+      case 'beginEvaluation':
+        snapshot['stage'] = 'EVALUATING';
+        result = snapshot;
+      case 'finishEvaluation':
+        result = acceptGrade;
+        if (args!['passed'] != true) {
+          snapshot['stage'] = args['fallback'] == true
+              ? 'OFFLINE_FALLBACK'
+              : 'GRACE_MUTE';
+        }
+      case 'resumeRingtoneImmediately':
+        snapshot['stage'] = 'RINGING';
+      case 'beginEmergencyEscape':
+        snapshot['stage'] = 'EMERGENCY_ESCAPE';
+      case 'scheduleAlarm':
+        alarms.add(args!);
+    }
+    return result as T?;
+  }
+}
+
+http.Response gradeResponse({bool passed = true, String reason = 'OK'}) =>
+    http.Response(
+      jsonEncode({
+        'candidates': [
+          {
+            'content': {
+              'parts': [
+                {
+                  'text': jsonEncode({
+                    'passed': passed,
+                    'reason_code': reason,
+                    'corrected': 'We prepare fresh meals for our guests.',
+                    'feedback_vi': 'Câu dùng đúng từ mục tiêu.',
+                  }),
+                },
+              ],
+            },
+          },
+        ],
+      }),
+      200,
+      headers: {'content-type': 'application/json; charset=utf-8'},
+    );
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(() async {
+    final text = FontLoader('BeVietnamPro')
+      ..addFont(rootBundle.load('assets/fonts/BeVietnamPro-Regular.ttf'))
+      ..addFont(rootBundle.load('assets/fonts/BeVietnamPro-SemiBold.ttf'))
+      ..addFont(rootBundle.load('assets/fonts/BeVietnamPro-Bold.ttf'));
+    await text.load();
+    await (FontLoader(
+      'MaterialIcons',
+    )..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'))).load();
+  });
+  sqfliteFfiInit();
+  databaseFactory = databaseFactoryFfi;
+  late AlarmStorage storage;
+  setUp(() {
+    storage = AlarmStorage(path: inMemoryDatabasePath);
+  });
+  tearDown(() async {
+    await storage.close();
+  });
+
+  test('bank has 60 unique complete offline entries', () async {
+    final bank = await VocabRepository(storage).bank;
+    expect(bank.length, 60);
+    expect(bank.map((w) => w.id).toSet().length, bank.length);
+    expect(
+      bank.every(
+        (w) =>
+            w.ipa.isNotEmpty &&
+            w.meaningVi.isNotEmpty &&
+            w.example.toLowerCase().contains(w.word),
+      ),
+      true,
+    );
+  });
+  test(
+    'word locks persist in SQLite and completion is counted only once',
+    () async {
+      final repo = VocabRepository(storage);
+      final first = await repo.pickDailyVocab('locked');
+      expect(
+        (await VocabRepository(storage).pickDailyVocab('locked')).id,
+        first.id,
+      );
+      await repo.complete('locked', first, sentence: 'first');
+      await repo.complete('locked', first, sentence: 'duplicate');
+      final progress = (await (await storage.database).query('vocab_progress'))
+          .single;
+      expect(progress['used_count'], 1);
+      expect(progress['last_sentence'], 'first');
+    },
+  );
+  for (final probability in [.1, .9]) {
+    test('review selection uses 30 percent branch ($probability)', () async {
+      final repo = VocabRepository(storage, random: FixedRandom(probability));
+      final words = await repo.bank;
+      await (await storage.database).insert('vocab_progress', {
+        'vocab_id': words.first.id,
+        'used_count': 2,
+        'last_seen_at': DateTime(2026, 12, 1).millisecondsSinceEpoch,
+      });
+      final picked = await repo.pickDailyVocab(
+        'review',
+        now: DateTime(2026, 12, 11),
+      );
+      expect(picked.id, probability < .3 ? words.first.id : words[1].id);
+    });
+  }
+  test(
+    'exhausted bank picks oldest last seen regardless of review branch',
+    () async {
+      final repo = VocabRepository(
+        storage,
+        loader: () async => [
+          sample,
+          const Vocab(
+            id: 'v2',
+            word: 'focus',
+            pos: 'verb',
+            ipa: '/x/',
+            meaningVi: 'tập trung',
+            example: 'We focus on our work each day.',
+            category: 'work',
+          ),
+        ],
+      );
+      final db = await storage.database;
+      await db.insert('vocab_progress', {
+        'vocab_id': 'v1',
+        'used_count': 9,
+        'last_seen_at': 20,
+      });
+      await db.insert('vocab_progress', {
+        'vocab_id': 'v2',
+        'used_count': 8,
+        'last_seen_at': 10,
+      });
+      expect((await repo.pickDailyVocab('exhausted')).id, 'v2');
+    },
+  );
+  test('next trigger handles same minute, weekends and invalid time', () {
+    final friday = DateTime(2026, 12, 11, 7);
+    expect(
+      ManageAlarmTool.nextTrigger('07:00', [], friday),
+      DateTime(2026, 12, 12, 7),
+    );
+    expect(
+      ManageAlarmTool.nextTrigger('07:00', [1], friday),
+      DateTime(2026, 12, 14, 7),
+    );
+    expect(
+      () => ManageAlarmTool.nextTrigger('25:10', [], friday),
+      throwsFormatException,
+    );
+    expect(
+      () => ManageAlarmTool.nextTrigger('07:00', [8], friday),
+      throwsFormatException,
+    );
+  });
+  test('grader sends structured schema and accepts minor grammar', () async {
+    final client = MockClient((request) async {
+      expect(request.headers['x-goog-api-key'], 'test-key');
+      final body = jsonDecode(request.body);
+      expect(body['generationConfig']['temperature'], .1);
+      expect(body['generationConfig']['responseMimeType'], 'application/json');
+      expect(body['generationConfig']['responseSchema']['required'].length, 4);
+      return gradeResponse(reason: 'MINOR_GRAMMAR_OK');
+    });
+    final result = await ZVocabGrader(
+      keyStorage: Keys(),
+      client: client,
+    ).grade(sample, 'We prepares fresh meals for our guests.');
+    expect(result.passed, true);
+    expect(result.reasonCode, 'MINOR_GRAMMAR_OK');
+  });
+  test(
+    'begging, short sentences and copied examples are rejected locally',
+    () async {
+      final grader = ZVocabGrader(
+        keyStorage: Keys(),
+        client: MockClient((_) => throw StateError('must not call API')),
+      );
+      expect(
+        (await grader.grade(sample, 'Z ơi tắt chuông giúp tôi')).reasonCode,
+        'NOT_ENGLISH_OR_BEGGING',
+      );
+      expect(
+        (await grader.grade(sample, 'I prepare lunch')).reasonCode,
+        'TOO_SHORT',
+      );
+      expect(
+        (await grader.grade(sample, '${sample.example} Please!')).reasonCode,
+        'COPIED_EXAMPLE',
+      );
+    },
+  );
+  for (final response in [
+    http.Response('bad', 200),
+    http.Response('{}', 503),
+    gradeResponse(passed: true, reason: 'WRONG_MEANING'),
+  ]) {
+    test('invalid grading response triggers offline mission', () async {
+      final native = FakeNative();
+      final controller = AlarmSessionController(
+        platform: native,
+        vocabulary: VocabRepository(storage, loader: () async => [sample]),
+        grader: ZVocabGrader(
+          keyStorage: Keys(),
+          client: MockClient((_) async => response),
+        ),
+      );
+      await controller.sync(native.snapshot);
+      await Future<void>.delayed(Duration.zero);
+      await controller.mission();
+      await controller.submit('We prepare fresh meals for our guests.');
+      expect(controller.stage, AlarmStage.offlineFallback);
+      expect(native.calls, isNot(contains('dismissAlarmPermanently')));
+      controller.dispose();
+    });
+  }
+  test('late AI success cannot dismiss and offline requires both arithmetic answers', () async {
+    final native = FakeNative()..acceptGrade = false;
+    final controller = AlarmSessionController(
+      platform: native,
+      vocabulary: VocabRepository(storage, loader: () async => [sample]),
+      grader: ZVocabGrader(
+        keyStorage: Keys(),
+        client: MockClient((_) async => gradeResponse()),
+      ),
+    );
+    await controller.sync(native.snapshot);
+    await Future<void>.delayed(Duration.zero);
+    await controller.mission();
+    await controller.submit('We prepare fresh meals for our guests.');
+    expect(native.calls, isNot(contains('dismissAlarmPermanently')));
+    native.snapshot['stage'] = 'OFFLINE_FALLBACK';
+    await controller.refresh();
+    await controller.submitOffline('prepare', '0', '0');
+    expect(native.calls, isNot(contains('dismissAlarmPermanently')));
+    await controller.submitOffline(
+      'PREPARE',
+      '${controller.math[0].$2}',
+      '${controller.math[1].$2}',
+    );
+    expect(controller.stage, AlarmStage.dismissedBriefing);
+    expect(
+      (await (await storage.database).query('vocab_progress'))
+          .single['used_count'],
+      1,
+    );
+    controller.dispose();
+  });
+  test('emergency phrase is 45–50 chars and skips learning progress', () async {
+    expect(
+      AlarmSessionController.emergencyPhrase.length,
+      inInclusiveRange(45, 50),
+    );
+    final native = FakeNative();
+    final c = AlarmSessionController(
+      platform: native,
+      vocabulary: VocabRepository(storage, loader: () async => [sample]),
+      grader: ZVocabGrader(keyStorage: Keys()),
+    );
+    await c.sync(native.snapshot);
+    await Future<void>.delayed(Duration.zero);
+    await c.emergency();
+    await c.submitEmergency('no');
+    expect(native.calls, isNot(contains('dismissAlarmPermanently')));
+    await c.submitEmergency(AlarmSessionController.emergencyPhrase);
+    expect(c.stage, AlarmStage.dismissedBriefing);
+    expect(await (await storage.database).query('vocab_progress'), isEmpty);
+    c.dispose();
+  });
+  test('chat can schedule alarms without Drive Hub configured', () async {
+    final native = FakeNative();
+    final provider = GeminiAiBrainProvider(
+      apiKeyLoader: () async => 'test',
+      configLoader: () async => const AiConfig(),
+      alarmTool: ManageAlarmTool(native),
+      httpClient: MockClient((request) async {
+        final body = jsonDecode(request.body);
+        expect(
+          body['tools'][0]['functionDeclarations'].single['name'],
+          'manage_alarm',
+        );
+        return http.Response(
+          jsonEncode({
+            'candidates': [
+              {
+                'content': {
+                  'parts': [
+                    {
+                      'functionCall': {
+                        'name': 'manage_alarm',
+                        'args': {
+                          'action': 'create',
+                          'time_hhmm': '07:00',
+                          'repeat_days': [1, 2, 3, 4, 5],
+                        },
+                      },
+                    },
+                  ],
+                },
+              },
+            ],
+          }),
+          200,
+        );
+      }),
+    );
+    final result = await provider.generateReply(
+      prompt: 'Đặt báo thức 7 giờ sáng ngày thường',
+    );
+    expect(result.isError, false);
+    expect(native.alarms.single['time_hhmm'], '07:00');
+    provider.dispose();
+  });
+
+  test(
+    'new tasks remain available locally if the Hub cannot be reached',
+    () async {
+      final hub = DriveHubService(
+        configLoader: () async => const DriveHubConfig(),
+      );
+      final repo = BriefingRepository(storage, hub);
+      await repo.rememberTask('Gửi bản báo cáo', '@gemini');
+      await repo.rememberTask('Kiểm tra bản phát hành', '@claude');
+      expect((await repo.cached()).map((t) => t['title']), [
+        'Gửi bản báo cáo',
+        'Kiểm tra bản phát hành',
+      ]);
+      await expectLater(repo.refresh(), throwsStateError);
+      expect((await BriefingRepository(storage, hub).cached()).length, 2);
+      hub.dispose();
+    },
+  );
+
+  testWidgets('alarm list and cached briefing render with real task content', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final native = FakeNative()
+      ..alarms.add({
+        'id': 'a1',
+        'time_hhmm': '07:00',
+        'label': 'Bắt đầu ngày mới',
+        'enabled': true,
+        'repeat_days': [1, 2, 3, 4, 5],
+      });
+    await tester.pumpWidget(
+      MaterialApp(
+        debugShowCheckedModeBanner: false,
+        home: AlarmListScreen(platform: native),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/alarm_list.png'),
+    );
+    final hub = DriveHubService(
+      configLoader: () async => const DriveHubConfig(),
+    );
+    final repo = BriefingRepository(storage, hub);
+    await tester.runAsync(
+      () => repo.rememberTask('Gửi bản báo cáo cho nhóm', '@gemini'),
+    );
+    final c =
+        AlarmSessionController(
+            platform: native,
+            vocabulary: VocabRepository(storage),
+            grader: ZVocabGrader(keyStorage: Keys()),
+          )
+          ..stage = AlarmStage.dismissedBriefing
+          ..word = sample
+          ..sentence = 'We prepares fresh meals for our guests.'
+          ..corrected = 'We prepare fresh meals for our guests.';
+    await tester.pumpWidget(
+      MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: alarmTheme(),
+        home: MorningBriefingScreen(
+          controller: c,
+          repository: repo,
+          onDone: () {},
+        ),
+      ),
+    );
+    await tester.runAsync(() async {
+      await repo.cached();
+    });
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.text('Gửi bản báo cáo cho nhóm'), findsOneWidget);
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/alarm_briefing.png'),
+    );
+    await tester.pumpWidget(const SizedBox.shrink());
+    c.dispose();
+    hub.dispose();
+  });
+
+  testWidgets(
+    'alarm screens render on small phones and large text without overflow',
+    (tester) async {
+      tester.view.physicalSize = const Size(360, 740);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final native = FakeNative();
+      final c = AlarmSessionController(
+        platform: native,
+        vocabulary: VocabRepository(storage, loader: () async => [sample]),
+        grader: ZVocabGrader(keyStorage: Keys()),
+      );
+      await tester.runAsync(() async {
+        await c.vocabulary.pickDailyVocab('s1');
+        await c.sync(native.snapshot);
+        await c.vocabulary.pickDailyVocab('s1');
+        c.word = sample;
+      });
+      for (final stage in [
+        AlarmStage.ringing,
+        AlarmStage.graceMute,
+        AlarmStage.offlineFallback,
+        AlarmStage.emergencyEscape,
+      ]) {
+        c.stage = stage;
+        await tester.pumpWidget(
+          MaterialApp(
+            debugShowCheckedModeBanner: false,
+            theme: alarmTheme(),
+            home: MediaQuery(
+              data: const MediaQueryData(
+                size: Size(360, 740),
+                textScaler: TextScaler.linear(1.3),
+              ),
+              child: stage == AlarmStage.ringing
+                  ? AlarmRingingScreen(
+                      controller: c,
+                      clock: () => DateTime(2026, 12, 11, 7),
+                    )
+                  : AlarmMissionScreen(key: ValueKey(stage), controller: c),
+            ),
+          ),
+        );
+        await tester.pump();
+        expect(tester.takeException(), isNull);
+        await expectLater(
+          find.byType(MaterialApp),
+          matchesGoldenFile('goldens/alarm_${stage.name}.png'),
+        );
+      }
+      await tester.pumpWidget(const SizedBox.shrink());
+      c.dispose();
+    },
+  );
+}

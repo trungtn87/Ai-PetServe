@@ -1,0 +1,50 @@
+package com.trungtn87.petserve
+
+import io.flutter.embedding.android.FlutterActivity
+import com.trungtn87.petserve_android.PetserveAndroidPlugin
+import com.trungtn87.petserve.alarm.AlarmForegroundService
+import com.trungtn87.petserve.alarm.AlarmMethodHandler
+import android.view.KeyEvent
+import android.view.WindowManager
+import android.os.Build
+import java.lang.ref.WeakReference
+
+class MainActivity : FlutterActivity() {
+    override fun onResume() {
+        super.onResume()
+        PetserveAndroidPlugin.setAppResumed(true)
+        AlarmMethodHandler.activity = WeakReference(this)
+        AlarmForegroundService.activityVisible = true
+        updateAlarmWindow()
+    }
+
+    override fun onPause() {
+        PetserveAndroidPlugin.setAppResumed(false)
+        AlarmForegroundService.activityVisible = false
+        super.onPause()
+    }
+
+    fun updateAlarmWindow() {
+        val active = AlarmForegroundService.snapshot(this) != null
+        if (Build.VERSION.SDK_INT >= 27) { setShowWhenLocked(active); setTurnScreenOn(active) }
+        if (active) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON or WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
+        else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON or WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) updateAlarmWindow()
+    }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (AlarmForegroundService.snapshot(this) != null && keyCode in listOf(KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_MUTE)) {
+            AlarmForegroundService.instance?.enforceVolume(); return true
+        }
+        return super.onKeyDown(keyCode, event)
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onBackPressed() {
+        if (AlarmForegroundService.snapshot(this) == null) super.onBackPressed()
+    }
+}

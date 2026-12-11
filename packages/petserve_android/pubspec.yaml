@@ -1,0 +1,10 @@
+name: petserve_android
+version: 1.0.0
+environment:
+  sdk: ^3.11.0
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: com.trungtn87.petserve_android
+        pluginClass: PetserveAndroidPlugin

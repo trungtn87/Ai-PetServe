@@ -1,0 +1,683 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:http/http.dart' as http;
+
+import '../../core/storage/secure_key_storage.dart';
+import '../drive_hub/drive_hub_service.dart';
+import '../alarm/data/alarm_platform.dart';
+import '../alarm/domain/manage_alarm_tool.dart';
+import '../pet_overlay/state/pet_state.dart';
+import 'ai_brain_provider.dart';
+import 'ai_config.dart';
+import 'models/ai_response.dart';
+
+typedef AiErrorLogger = void Function(String code, String detail);
+
+/// Real Gemini REST API implementation of [AiBrainProvider] with auto-fallback
+/// and Google Drive Hub function calling.
+class GeminiAiBrainProvider implements AiBrainProvider {
+  GeminiAiBrainProvider({
+    required this.apiKeyLoader,
+    required this.configLoader,
+    this.driveHubService,
+    this.alarmTool,
+    http.Client? httpClient,
+    this.timeout = const Duration(seconds: 15),
+    this.onErrorLog,
+  }) : _httpClient = httpClient ?? http.Client(),
+       _ownsClient = httpClient == null;
+
+  factory GeminiAiBrainProvider.withStores({
+    required SecureKeyStorage keyStorage,
+    required AiConfigStore configStore,
+    DriveHubService? driveHubService,
+    http.Client? httpClient,
+    Duration timeout = const Duration(seconds: 15),
+    AiErrorLogger? onErrorLog,
+    bool reloadConfig = false,
+    ManageAlarmTool? alarmTool,
+  }) {
+    return GeminiAiBrainProvider(
+      apiKeyLoader: keyStorage.readApiKey,
+      configLoader: () => configStore.load(reload: reloadConfig),
+      driveHubService: driveHubService,
+      alarmTool:
+          alarmTool ??
+          (AlarmPlatform.instance.supported
+              ? ManageAlarmTool(AlarmPlatform.instance)
+              : null),
+      httpClient: httpClient,
+      timeout: timeout,
+      onErrorLog: onErrorLog,
+    );
+  }
+
+  static const int _maxHistoryMessages = 10;
+
+  static const String _addTaskToolName = 'add_drive_task';
+  static const String _saveMemoryToolName = 'save_drive_memory';
+
+  static final RegExp _driveCommandPattern = RegExp(
+    r'(giao\s+@(?:gemini|claude|chatgpt)|giao\s+việc|lưu\s+task|lưu\s+việc|nhớ\s+giúp|ghi\s+nhớ|lưu\s+bộ\s+nhớ|lưu\s+vào\s+drive)',
+    caseSensitive: false,
+  );
+
+  final Future<String?> Function() apiKeyLoader;
+  final Future<AiConfig> Function() configLoader;
+  final DriveHubService? driveHubService;
+  final ManageAlarmTool? alarmTool;
+  final http.Client _httpClient;
+  final bool _ownsClient;
+  final Duration timeout;
+  final AiErrorLogger? onErrorLog;
+
+  @override
+  Future<AiResponse> generateReply({
+    required String prompt,
+    List<String> contextMemories = const <String>[],
+  }) async {
+    final trimmedPrompt = prompt.trim();
+    if (trimmedPrompt.isEmpty) {
+      return const AiResponse(
+        text: 'Bạn gõ vài chữ để Z trả lời nhé!',
+        suggestedMood: PetMood.idle,
+        isError: true,
+        errorCode: 'EMPTY_PROMPT',
+      );
+    }
+
+    final hubService = driveHubService;
+    final hubConfigured = hubService != null && await hubService.isConfigured();
+
+    if (!hubConfigured && _looksLikeDriveHubCommand(trimmedPrompt)) {
+      return const AiResponse(
+        text: 'Z chưa thấy cấu hình Google Drive Hub nè. Bạn mở app chính PetServe -> mục Kết nối Google Drive Hub để dán Apps Script Webhook URL và Secret Token giúp Z nhé!',
+        suggestedMood: PetMood.idle,
+        isError: false,
+        metadata: <String, dynamic>{
+          'provider': 'gemini',
+          'hubNotConfigured': true,
+        },
+      );
+    }
+
+    final apiKey = (await apiKeyLoader())?.trim();
+    if (apiKey == null || apiKey.isEmpty) {
+      const code = 'MISSING_API_KEY';
+      onErrorLog?.call(code, 'Chưa cấu hình Gemini API Key.');
+      return const AiResponse(
+        text: 'Z chưa có Gemini API Key nè. Bạn mở app chính PetServe và dán API Key vào phần Cấu hình AI giúp Z nhé!',
+        suggestedMood: PetMood.idle,
+        isError: true,
+        errorCode: code,
+        metadata: <String, dynamic>{'provider': 'gemini', 'errorCode': code},
+      );
+    }
+
+    final config = await configLoader();
+    final primaryModel = config.primaryModel.trim().isEmpty
+        ? AiConfig.defaultPrimaryModel
+        : config.primaryModel.trim();
+    final fallbackModel = config.fallbackModel.trim().isEmpty
+        ? AiConfig.defaultFallbackModel
+        : config.fallbackModel.trim();
+
+    final body = _buildRequestBody(
+      prompt: trimmedPrompt,
+      contextMemories: contextMemories,
+      systemPrompt: config.systemPrompt,
+      memoryCore: config.memoryCore,
+      includeDriveTools: hubConfigured,
+    );
+
+    final primaryOutcome = await _callModel(
+      model: primaryModel,
+      apiKey: apiKey,
+      body: body,
+    );
+
+    if (primaryOutcome.isSuccess) {
+      return _finalizeOutcome(
+        outcome: primaryOutcome,
+        model: primaryModel,
+        isFallbackUsed: false,
+        hubService: hubConfigured ? hubService : null,
+      );
+    }
+
+    final shouldFallback =
+        (primaryOutcome.statusCode == 429 ||
+            primaryOutcome.statusCode == 503) &&
+        fallbackModel.isNotEmpty &&
+        fallbackModel != primaryModel;
+
+    if (shouldFallback) {
+      onErrorLog?.call(
+        'HTTP_${primaryOutcome.statusCode}_FALLBACK',
+        '$primaryModel trả về ${primaryOutcome.statusCode}, chuyển sang $fallbackModel',
+      );
+
+      final fallbackOutcome = await _callModel(
+        model: fallbackModel,
+        apiKey: apiKey,
+        body: body,
+      );
+
+      if (fallbackOutcome.isSuccess) {
+        return _finalizeOutcome(
+          outcome: fallbackOutcome,
+          model: fallbackModel,
+          isFallbackUsed: true,
+          hubService: hubConfigured ? hubService : null,
+          primaryStatusCode: primaryOutcome.statusCode,
+        );
+      }
+
+      return _buildErrorResponse(
+        outcome: fallbackOutcome,
+        model: fallbackModel,
+        isFallbackAttempted: true,
+      );
+    }
+
+    return _buildErrorResponse(
+      outcome: primaryOutcome,
+      model: primaryModel,
+      isFallbackAttempted: false,
+    );
+  }
+
+  static bool _looksLikeDriveHubCommand(String prompt) {
+    return _driveCommandPattern.hasMatch(prompt);
+  }
+
+  Future<AiResponse> _finalizeOutcome({
+    required _CallOutcome outcome,
+    required String model,
+    required bool isFallbackUsed,
+    DriveHubService? hubService,
+    int? primaryStatusCode,
+  }) async {
+    if (outcome.functionCalls.isNotEmpty) {
+      if (hubService == null &&
+          outcome.functionCalls.any((call) => call.name != 'manage_alarm')) {
+        return const AiResponse(
+          text: 'Z chưa thấy cấu hình Google Drive Hub nè. Bạn mở app chính PetServe -> mục Kết nối Google Drive Hub để dán Apps Script Webhook URL và Secret Token giúp Z nhé!',
+          suggestedMood: PetMood.idle,
+          isError: false,
+          metadata: <String, dynamic>{
+            'provider': 'gemini',
+            'hubNotConfigured': true,
+          },
+        );
+      }
+
+      return _executeToolCalls(
+        calls: outcome.functionCalls,
+        hubService: hubService,
+        model: model,
+        isFallbackUsed: isFallbackUsed,
+        primaryStatusCode: primaryStatusCode,
+      );
+    }
+
+    return AiResponse(
+      text: outcome.text!,
+      suggestedMood: PetMood.happy,
+      modelUsed: model,
+      isFallbackUsed: isFallbackUsed,
+      metadata: <String, dynamic>{
+        'provider': 'gemini',
+        'model': model,
+        'isFallback': isFallbackUsed,
+        'primaryStatusCode': ?primaryStatusCode,
+      },
+    );
+  }
+
+  Future<AiResponse> _executeToolCalls({
+    required List<_GeminiFunctionCall> calls,
+    required DriveHubService? hubService,
+    required String model,
+    required bool isFallbackUsed,
+    int? primaryStatusCode,
+  }) async {
+    final confirmations = <String>[];
+    final executedNames = <String>[];
+
+    for (final call in calls) {
+      executedNames.add(call.name);
+      if (call.name == 'manage_alarm' && alarmTool != null) {
+        try {
+          confirmations.add(await alarmTool!.execute(call.args));
+        } catch (_) {
+          return AiResponse(
+            text: 'Z chưa thực hiện được thao tác báo thức. Bạn kiểm tra giờ, mã báo thức và quyền Báo thức chính xác trong app rồi thử lại nhé.',
+            suggestedMood: PetMood.idle,
+            modelUsed: model,
+            isFallbackUsed: isFallbackUsed,
+            isError: true,
+            errorCode: 'ALARM_TOOL_ERROR',
+          );
+        }
+      } else if (call.name == _addTaskToolName) {
+        final content = call.args['content']?.toString().trim() ?? '';
+        final ai = DriveHubService.normalizeAiTarget(
+          call.args['ai']?.toString(),
+        );
+        final result = await hubService!.addTask(content: content, ai: ai);
+        if (!result.ok) {
+          final detail = result.error ?? 'lỗi kết nối';
+          onErrorLog?.call('DRIVE_HUB_ERROR', '${call.name}: $detail');
+          return AiResponse(
+            text:
+                '⚠️ Z chưa lưu được lên Google Drive Hub ($detail). Bạn kiểm tra lại cấu hình Hub nhé!',
+            suggestedMood: PetMood.idle,
+            modelUsed: model,
+            isFallbackUsed: isFallbackUsed,
+            isError: true,
+            errorCode: 'DRIVE_HUB_ERROR',
+            metadata: <String, dynamic>{
+              'provider': 'gemini',
+              'model': model,
+              'isFallback': isFallbackUsed,
+              'errorCode': 'DRIVE_HUB_ERROR',
+              'toolCalls': executedNames,
+              'toolOk': false,
+            },
+          );
+        }
+        confirmations.add(
+          '✅ Z đã giao việc cho $ai lên Google Drive Hub:\n• "$content"',
+        );
+      } else if (call.name == _saveMemoryToolName) {
+        final content = call.args['content']?.toString().trim() ?? '';
+        final result = await hubService!.addMemory(content: content);
+        if (!result.ok) {
+          final detail = result.error ?? 'lỗi kết nối';
+          onErrorLog?.call('DRIVE_HUB_ERROR', '${call.name}: $detail');
+          return AiResponse(
+            text:
+                '⚠️ Z chưa lưu được lên Google Drive Hub ($detail). Bạn kiểm tra lại cấu hình Hub nhé!',
+            suggestedMood: PetMood.idle,
+            modelUsed: model,
+            isFallbackUsed: isFallbackUsed,
+            isError: true,
+            errorCode: 'DRIVE_HUB_ERROR',
+            metadata: <String, dynamic>{
+              'provider': 'gemini',
+              'model': model,
+              'isFallback': isFallbackUsed,
+              'errorCode': 'DRIVE_HUB_ERROR',
+              'toolCalls': executedNames,
+              'toolOk': false,
+            },
+          );
+        }
+        confirmations.add(
+          '🧠 Z đã lưu vào bộ nhớ chung Google Drive Hub:\n• "$content"',
+        );
+      } else {
+        onErrorLog?.call(
+          'UNKNOWN_TOOL_CALL',
+          'Gemini gọi tool chưa hỗ trợ: ${call.name}',
+        );
+        return AiResponse(
+          text:
+              '⚠️ Z chưa hỗ trợ thao tác "${call.name}". Bạn thử diễn đạt lại giúp Z nha!',
+          suggestedMood: PetMood.idle,
+          modelUsed: model,
+          isFallbackUsed: isFallbackUsed,
+          isError: true,
+          errorCode: 'UNKNOWN_TOOL_CALL',
+        );
+      }
+    }
+
+    return AiResponse(
+      text: confirmations.join('\n\n'),
+      suggestedMood: PetMood.happy,
+      modelUsed: model,
+      isFallbackUsed: isFallbackUsed,
+      metadata: <String, dynamic>{
+        'provider': 'gemini',
+        'model': model,
+        'isFallback': isFallbackUsed,
+        'primaryStatusCode': ?primaryStatusCode,
+        'toolCalls': executedNames,
+        'toolOk': true,
+      },
+    );
+  }
+
+  Map<String, dynamic> _buildRequestBody({
+    required String prompt,
+    required List<String> contextMemories,
+    required String systemPrompt,
+    required String memoryCore,
+    required bool includeDriveTools,
+  }) {
+    final nonEmpty = contextMemories
+        .map((entry) => entry.trim())
+        .where((entry) => entry.isNotEmpty)
+        .toList();
+    final startIndex = nonEmpty.length > _maxHistoryMessages
+        ? nonEmpty.length - _maxHistoryMessages
+        : 0;
+    final recent = nonEmpty.sublist(startIndex);
+
+    final contents = <Map<String, dynamic>>[
+      for (final item in recent) _parseContextTurn(item),
+      <String, dynamic>{
+        'role': 'user',
+        'parts': <Map<String, String>>[
+          <String, String>{'text': prompt},
+        ],
+      },
+    ];
+
+    final body = <String, dynamic>{'contents': contents};
+
+    final baseSystem = systemPrompt.trim();
+    var effectiveSystem = includeDriveTools
+        ? baseSystem
+        : <String>[
+            if (baseSystem.isNotEmpty) baseSystem,
+            'Nếu người dùng yêu cầu giao việc, lưu task hoặc ghi nhớ lâu dài vào Google Drive Hub, hãy lịch sự nhắc người dùng vào mục Cài đặt -> Kết nối Google Drive Hub để dán Apps Script Webhook URL và Secret Token.',
+          ].join(' ');
+
+    final trimmedMemory = memoryCore.trim();
+    if (alarmTool != null) {
+      effectiveSystem +=
+          '\nThời gian địa phương hiện tại: ${DateTime.now().toIso8601String()}. Dùng manage_alarm để thao tác báo thức thật; không khẳng định đã đặt nếu chưa gọi công cụ thành công. Nếu thiếu giờ hoặc mã báo thức thì hỏi lại; dùng list để lấy mã. repeat_days 1=Thứ hai, 7=Chủ nhật. Công cụ không tắt phiên đang đổ chuông.';
+    }
+    if (trimmedMemory.isNotEmpty) {
+      final memorySection =
+          '--- BỘ NHỚ CHUNG CỦA NGƯỜI DÙNG (AI_Memory_Core) ---\n$trimmedMemory';
+      effectiveSystem = effectiveSystem.isEmpty
+          ? memorySection
+          : '$effectiveSystem\n\n$memorySection';
+    }
+
+    if (effectiveSystem.isNotEmpty) {
+      body['systemInstruction'] = <String, dynamic>{
+        'parts': <Map<String, String>>[
+          <String, String>{'text': effectiveSystem},
+        ],
+      };
+    }
+
+    if (includeDriveTools || alarmTool != null) {
+      body['tools'] = <Map<String, dynamic>>[
+        <String, dynamic>{
+          'functionDeclarations': [
+            if (includeDriveTools) ..._driveHubFunctionDeclarations(),
+            if (alarmTool != null) ManageAlarmTool.declaration,
+          ],
+        },
+      ];
+    }
+
+    return body;
+  }
+
+  static List<Map<String, dynamic>> _driveHubFunctionDeclarations() {
+    return <Map<String, dynamic>>[
+      <String, dynamic>{
+        'name': _addTaskToolName,
+        'description': 'Dùng khi người dùng muốn giao việc, lưu task hoặc nhắc việc cho AI lên Google Drive Hub.',
+        'parameters': <String, dynamic>{
+          'type': 'OBJECT',
+          'properties': <String, dynamic>{
+            'content': <String, dynamic>{
+              'type': 'STRING',
+              'description': 'Nội dung công việc cần giao hoặc nhắc.',
+            },
+            'ai': <String, dynamic>{
+              'type': 'STRING',
+              'description': 'AI được giao việc, mặc định @gemini, hỗ trợ @gemini, @claude, @chatgpt.',
+              'enum': DriveHubService.supportedAiTargets,
+            },
+          },
+          'required': <String>['content'],
+        },
+      },
+      <String, dynamic>{
+        'name': _saveMemoryToolName,
+        'description': 'Dùng khi người dùng muốn ghi nhớ thông tin cá nhân, quy tắc hoặc dữ liệu lâu dài vào bộ nhớ chung trên Google Drive Hub.',
+        'parameters': <String, dynamic>{
+          'type': 'OBJECT',
+          'properties': <String, dynamic>{
+            'content': <String, dynamic>{
+              'type': 'STRING',
+              'description': 'Nội dung thông tin cần ghi nhớ lâu dài.',
+            },
+          },
+          'required': <String>['content'],
+        },
+      },
+    ];
+  }
+
+  static Map<String, dynamic> _parseContextTurn(String entry) {
+    final lower = entry.toLowerCase();
+    String role = 'user';
+    String text = entry;
+
+    if (lower.startsWith('model:')) {
+      role = 'model';
+      text = entry.substring('model:'.length).trim();
+    } else if (lower.startsWith('user:')) {
+      role = 'user';
+      text = entry.substring('user:'.length).trim();
+    }
+
+    return <String, dynamic>{
+      'role': role,
+      'parts': <Map<String, String>>[
+        <String, String>{'text': text},
+      ],
+    };
+  }
+
+  Future<_CallOutcome> _callModel({
+    required String model,
+    required String apiKey,
+    required Map<String, dynamic> body,
+  }) async {
+    final uri = Uri.https(
+      'generativelanguage.googleapis.com',
+      '/v1beta/models/$model:generateContent',
+    );
+
+    try {
+      final response = await _httpClient
+          .post(
+            uri,
+            headers: <String, String>{
+              'Content-Type': 'application/json; charset=utf-8',
+              'x-goog-api-key': apiKey,
+            },
+            body: jsonEncode(body),
+          )
+          .timeout(timeout);
+
+      final decodedBody = utf8.decode(response.bodyBytes, allowMalformed: true);
+      if (response.statusCode == 200) {
+        final parsed = _parseResponse(decodedBody);
+        if (!parsed.isSuccess) {
+          return const _CallOutcome(
+            errorCode: 'EMPTY_RESPONSE',
+            detail: 'Gemini trả về 200 nhưng không có nội dung.',
+          );
+        }
+        return parsed;
+      }
+
+      final apiError = _extractErrorMessage(decodedBody);
+      return _CallOutcome(
+        statusCode: response.statusCode,
+        errorCode: 'HTTP_${response.statusCode}',
+        detail: apiError ?? 'HTTP ${response.statusCode}',
+      );
+    } on TimeoutException {
+      return const _CallOutcome(
+        errorCode: 'TIMEOUT',
+        detail: 'Quá thời gian chờ 15 giây.',
+      );
+    } on SocketException catch (e) {
+      return _CallOutcome(errorCode: 'NETWORK_ERROR', detail: e.message);
+    } on http.ClientException catch (e) {
+      return _CallOutcome(errorCode: 'NETWORK_ERROR', detail: e.message);
+    } catch (e) {
+      return _CallOutcome(errorCode: 'UNKNOWN_ERROR', detail: e.toString());
+    }
+  }
+
+  AiResponse _buildErrorResponse({
+    required _CallOutcome outcome,
+    required String model,
+    required bool isFallbackAttempted,
+  }) {
+    final code = outcome.errorCode ?? 'UNKNOWN_ERROR';
+    onErrorLog?.call(code, '$model: ${outcome.detail ?? code}');
+
+    final String message;
+    switch (outcome.statusCode) {
+      case 401:
+      case 403:
+        message =
+            'API Key Gemini hình như chưa hợp lệ hoặc hết quyền ($code). Bạn kiểm tra lại trong Cấu hình AI giúp Z nhé!';
+      case 429:
+        message =
+            'Z đang bị quá tải lượt gọi ($code). Bạn đợi vài giây rồi hỏi lại Z nha!';
+      case 503:
+        message =
+            'Máy chủ Gemini đang bận ($code). Bạn thử lại sau một chút nhé!';
+      default:
+        if (code == 'TIMEOUT') {
+          message =
+              'Chờ lâu quá 15 giây mà chưa thấy phản hồi ($code). Mình thử lại sau nhé!';
+        } else if (code == 'NETWORK_ERROR') {
+          message =
+              'Hình như mạng đang chập chờn hoặc mất kết nối ($code). Kiểm tra Wi-Fi/4G giúp Z nhé!';
+        } else {
+          message =
+              'Ối, Z gặp trục trặc nhỏ ($code). Bạn thử lại câu khác giúp Z nha!';
+        }
+    }
+
+    return AiResponse(
+      text: message,
+      suggestedMood: PetMood.idle,
+      modelUsed: model,
+      isFallbackUsed: isFallbackAttempted,
+      isError: true,
+      errorCode: code,
+      metadata: <String, dynamic>{
+        'provider': 'gemini',
+        'model': model,
+        'errorCode': code,
+        'detail': outcome.detail,
+      },
+    );
+  }
+
+  static _CallOutcome _parseResponse(String rawBody) {
+    try {
+      final decoded = jsonDecode(rawBody);
+      if (decoded is! Map<String, dynamic>) return const _CallOutcome();
+      final candidates = decoded['candidates'];
+      if (candidates is! List || candidates.isEmpty) {
+        return const _CallOutcome();
+      }
+      final first = candidates.first;
+      if (first is! Map) return const _CallOutcome();
+      final content = first['content'];
+      if (content is! Map) return const _CallOutcome();
+      final parts = content['parts'];
+      if (parts is! List) return const _CallOutcome();
+
+      final buffer = StringBuffer();
+      final calls = <_GeminiFunctionCall>[];
+
+      for (final part in parts) {
+        if (part is! Map) continue;
+        if (part['text'] is String) {
+          final chunk = (part['text'] as String).trim();
+          if (chunk.isNotEmpty) {
+            if (buffer.isNotEmpty) buffer.write('\n');
+            buffer.write(chunk);
+          }
+        }
+        final rawCall = part['functionCall'];
+        if (rawCall is Map && rawCall['name'] is String) {
+          final name = (rawCall['name'] as String).trim();
+          final rawArgs = rawCall['args'];
+          final args = rawArgs is Map
+              ? Map<String, dynamic>.from(rawArgs)
+              : const <String, dynamic>{};
+          if (name.isNotEmpty) {
+            calls.add(_GeminiFunctionCall(name: name, args: args));
+          }
+        }
+      }
+
+      final resultText = buffer.toString().trim();
+      return _CallOutcome(
+        text: resultText.isEmpty ? null : resultText,
+        functionCalls: calls,
+        statusCode: 200,
+      );
+    } catch (_) {
+      return const _CallOutcome();
+    }
+  }
+
+  static String? _extractErrorMessage(String rawBody) {
+    try {
+      final decoded = jsonDecode(rawBody);
+      if (decoded is Map<String, dynamic>) {
+        final err = decoded['error'];
+        if (err is Map && err['message'] is String) {
+          return err['message'] as String;
+        }
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  void dispose() {
+    if (_ownsClient) {
+      _httpClient.close();
+    }
+  }
+}
+
+class _GeminiFunctionCall {
+  const _GeminiFunctionCall({required this.name, required this.args});
+
+  final String name;
+  final Map<String, dynamic> args;
+}
+
+class _CallOutcome {
+  const _CallOutcome({
+    this.text,
+    this.functionCalls = const <_GeminiFunctionCall>[],
+    this.statusCode,
+    this.errorCode,
+    this.detail,
+  });
+
+  final String? text;
+  final List<_GeminiFunctionCall> functionCalls;
+  final int? statusCode;
+  final String? errorCode;
+  final String? detail;
+
+  bool get isSuccess =>
+      functionCalls.isNotEmpty || (text != null && text!.isNotEmpty);
+}

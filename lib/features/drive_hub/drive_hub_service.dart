@@ -1,0 +1,519 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:http/http.dart' as http;
+
+import '../../core/storage/drive_hub_storage.dart';
+import '../ai_brain/ai_config.dart';
+
+/// Structured outcome returned by [DriveHubService].
+class DriveHubResult {
+  const DriveHubResult({
+    required this.ok,
+    this.message,
+    this.error,
+    this.statusCode,
+  });
+
+  final bool ok;
+  final String? message;
+  final String? error;
+  final int? statusCode;
+
+  Map<String, dynamic> toJson() {
+    return <String, dynamic>{
+      'ok': ok,
+      if (message != null) 'message': message,
+      if (error != null) 'error': error,
+      if (statusCode != null) 'statusCode': statusCode,
+    };
+  }
+}
+
+/// Structured config + shared `AI_Memory_Core` fetched from Google Drive Hub.
+class DriveHubConfigFetchResult {
+  const DriveHubConfigFetchResult({
+    required this.ok,
+    this.primaryModel,
+    this.fallbackModel,
+    this.systemPrompt,
+    this.quickChips,
+    this.memoryCore,
+    this.message,
+    this.error,
+    this.statusCode,
+  });
+
+  final bool ok;
+  final String? primaryModel;
+  final String? fallbackModel;
+  final String? systemPrompt;
+  final List<String>? quickChips;
+  final String? memoryCore;
+  final String? message;
+  final String? error;
+  final int? statusCode;
+}
+
+/// Client for pushing tasks & memories to Google Drive Hub (Apps Script Web App).
+class DriveHubService {
+  DriveHubService({
+    required this.configLoader,
+    http.Client? httpClient,
+    this.timeout = const Duration(seconds: 15),
+    this.onTaskAdded,
+  }) : _httpClient = httpClient ?? http.Client(),
+       _ownsClient = httpClient == null;
+
+  factory DriveHubService.withStorage({
+    required DriveHubStorage storage,
+    http.Client? httpClient,
+    Duration timeout = const Duration(seconds: 15),
+    Future<void> Function(String title, String ai)? onTaskAdded,
+  }) {
+    return DriveHubService(
+      configLoader: storage.readConfig,
+      httpClient: httpClient,
+      timeout: timeout,
+      onTaskAdded: onTaskAdded,
+    );
+  }
+
+  static const List<String> supportedAiTargets = <String>[
+    '@gemini',
+    '@claude',
+    '@chatgpt',
+  ];
+  static const int _maxRedirects = 5;
+
+  final Future<DriveHubConfig> Function() configLoader;
+  final http.Client _httpClient;
+  final bool _ownsClient;
+  final Duration timeout;
+  final Future<void> Function(String title, String ai)? onTaskAdded;
+
+  /// Normalizes AI target tag to one of `@gemini`, `@claude`, `@chatgpt`.
+  static String normalizeAiTarget(String? raw) {
+    final trimmed = raw?.trim().toLowerCase() ?? '';
+    if (trimmed.isEmpty) return '@gemini';
+    final normalized = trimmed.startsWith('@') ? trimmed : '@$trimmed';
+    if (supportedAiTargets.contains(normalized)) {
+      return normalized;
+    }
+    return '@gemini';
+  }
+
+  Future<bool> isConfigured() async {
+    final config = await configLoader();
+    return config.isConfigured;
+  }
+
+  /// Authenticated task read for the morning briefing; failures retain local cache.
+  Future<List<Map<String, dynamic>>> fetchPriorityTasks() async {
+    final config = await configLoader();
+    if (!config.isConfigured) throw StateError('NOT_CONFIGURED');
+    final uri = Uri.parse(config.webhookUrl!);
+    if (uri.scheme != 'https' || uri.host.isEmpty) {
+      throw const FormatException('Invalid Hub URL');
+    }
+    final response = await _postWithRedirects(
+      uri: uri,
+      encodedBody: jsonEncode({
+        'token': config.secretToken,
+        'action': 'get_tasks',
+      }),
+    ).timeout(timeout);
+    if (response.statusCode != 200) {
+      throw StateError('TASK_HTTP_${response.statusCode}');
+    }
+    final data = jsonDecode(response.body) as Map<String, dynamic>;
+    if (data['ok'] != true || data['tasks'] is! List) {
+      throw StateError('TASK_READ_FAILED');
+    }
+    return (data['tasks'] as List)
+        .map((e) => Map<String, dynamic>.from(e as Map))
+        .toList();
+  }
+
+  /// Pushes a task to `AI_Task_Queue` via Apps Script `action: add_task`.
+  Future<DriveHubResult> addTask({
+    required String content,
+    String ai = '@gemini',
+  }) async {
+    final trimmedContent = content.trim();
+    if (trimmedContent.isEmpty) {
+      return const DriveHubResult(
+        ok: false,
+        error: 'Nội dung task không được để trống.',
+      );
+    }
+
+    final result = await _sendAction(<String, dynamic>{
+      'action': 'add_task',
+      'ai': normalizeAiTarget(ai),
+      'content': trimmedContent,
+    });
+    if (result.ok && onTaskAdded != null) {
+      try {
+        await onTaskAdded!(trimmedContent, normalizeAiTarget(ai));
+      } catch (_) {
+        /* Remote write succeeded; do not invite a duplicate task. */
+      }
+    }
+    return result;
+  }
+
+  /// Saves a long-term memory entry via Apps Script `action: add_memory`.
+  Future<DriveHubResult> addMemory({required String content}) async {
+    final trimmedContent = content.trim();
+    if (trimmedContent.isEmpty) {
+      return const DriveHubResult(
+        ok: false,
+        error: 'Nội dung bộ nhớ không được để trống.',
+      );
+    }
+
+    return _sendAction(<String, dynamic>{
+      'action': 'add_memory',
+      'content': trimmedContent,
+    });
+  }
+
+  /// Fetches dynamic config (`AI_Config`) and `AI_Memory_Core` via `action: get_config`.
+  Future<DriveHubConfigFetchResult> fetchConfig() async {
+    final config = await configLoader();
+    if (!config.isConfigured) {
+      return const DriveHubConfigFetchResult(
+        ok: false,
+        error: 'NOT_CONFIGURED',
+        message: 'Chưa cấu hình Apps Script Webhook URL hoặc Secret Token cho Google Drive Hub.',
+      );
+    }
+
+    final uri = Uri.tryParse(config.webhookUrl!.trim());
+    if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) {
+      return const DriveHubConfigFetchResult(
+        ok: false,
+        error: 'Webhook URL không hợp lệ.',
+      );
+    }
+
+    final payload = jsonEncode(<String, dynamic>{
+      'token': config.secretToken!.trim(),
+      'action': 'get_config',
+    });
+
+    try {
+      final response = await _postWithRedirects(uri: uri, encodedBody: payload);
+      return _parseConfigResponse(response);
+    } on TimeoutException {
+      return const DriveHubConfigFetchResult(
+        ok: false,
+        error: 'Quá thời gian chờ 15 giây khi đồng bộ từ Google Drive Hub.',
+      );
+    } on SocketException catch (e) {
+      return DriveHubConfigFetchResult(
+        ok: false,
+        error: 'Mất kết nối mạng (${e.message}).',
+      );
+    } on http.ClientException catch (e) {
+      return DriveHubConfigFetchResult(
+        ok: false,
+        error: 'Lỗi kết nối HTTP (${e.message}).',
+      );
+    } catch (e) {
+      return DriveHubConfigFetchResult(
+        ok: false,
+        error: 'Lỗi không xác định: $e',
+      );
+    }
+  }
+
+  DriveHubConfigFetchResult _parseConfigResponse(http.Response response) {
+    final decodedBody = utf8
+        .decode(response.bodyBytes, allowMalformed: true)
+        .trim();
+
+    if (decodedBody.startsWith('<')) {
+      return DriveHubConfigFetchResult(
+        ok: false,
+        statusCode: response.statusCode,
+        error: 'Webhook trả về HTML (kiểm tra quyền truy cập "Anyone" của Apps Script Web App).',
+      );
+    }
+
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      final parsedError = _tryExtractError(decodedBody);
+      return DriveHubConfigFetchResult(
+        ok: false,
+        statusCode: response.statusCode,
+        error: parsedError ?? 'HTTP ${response.statusCode}',
+      );
+    }
+
+    try {
+      final decoded = jsonDecode(decodedBody);
+      if (decoded is! Map) {
+        return DriveHubConfigFetchResult(
+          ok: false,
+          statusCode: response.statusCode,
+          error: 'Phản hồi từ Webhook không đúng định dạng.',
+        );
+      }
+
+      final okValue = decoded['ok'];
+      final statusValue = decoded['status']?.toString().toLowerCase();
+      final isOk = okValue is bool
+          ? okValue
+          : (statusValue == 'ok' || statusValue == 'success');
+
+      final message = decoded['message']?.toString();
+      final error = decoded['error']?.toString();
+
+      if (!isOk) {
+        return DriveHubConfigFetchResult(
+          ok: false,
+          statusCode: response.statusCode,
+          error: error ?? message ?? 'Apps Script báo đồng bộ thất bại.',
+        );
+      }
+
+      final rawCfg = decoded['config'];
+      final cfg = rawCfg is Map ? rawCfg : const <String, dynamic>{};
+      final parsedChips = AiConfig.parseQuickChips(
+        cfg['quickChips'] ?? cfg['quick_chips'],
+      );
+
+      return DriveHubConfigFetchResult(
+        ok: true,
+        statusCode: response.statusCode,
+        primaryModel: _nonEmptyString(
+          cfg['primaryModel'] ?? cfg['primary_model'],
+        ),
+        fallbackModel: _nonEmptyString(
+          cfg['fallbackModel'] ?? cfg['fallback_model'],
+        ),
+        systemPrompt: _nonEmptyString(
+          cfg['systemPrompt'] ?? cfg['system_prompt'],
+        ),
+        quickChips: parsedChips.isNotEmpty ? parsedChips : null,
+        memoryCore: _memoryString(decoded, cfg),
+        message: message ?? 'Đồng bộ cấu hình & bộ nhớ từ Drive thành công.',
+      );
+    } catch (_) {
+      return DriveHubConfigFetchResult(
+        ok: false,
+        statusCode: response.statusCode,
+        error: 'Phản hồi không phải JSON hợp lệ.',
+      );
+    }
+  }
+
+  static String? _memoryString(Map decoded, Map config) {
+    for (final source in [decoded, config]) {
+      for (final key in ['memoryCore', 'memory_core']) {
+        if (source.containsKey(key)) {
+          final value = source[key];
+          return value is String ? value.trim() : null;
+        }
+      }
+    }
+    return null;
+  }
+
+  static String? _nonEmptyString(Object? value) {
+    final trimmed = value?.toString().trim();
+    if (trimmed == null || trimmed.isEmpty) return null;
+    return trimmed;
+  }
+
+  Future<DriveHubResult> _sendAction(Map<String, dynamic> fields) async {
+    final config = await configLoader();
+    if (!config.isConfigured) {
+      return const DriveHubResult(
+        ok: false,
+        error: 'NOT_CONFIGURED',
+        message: 'Chưa cấu hình Apps Script Webhook URL hoặc Secret Token cho Google Drive Hub.',
+      );
+    }
+
+    final uri = Uri.tryParse(config.webhookUrl!.trim());
+    if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) {
+      return const DriveHubResult(
+        ok: false,
+        error: 'Webhook URL không hợp lệ.',
+      );
+    }
+
+    final payload = jsonEncode(<String, dynamic>{
+      'token': config.secretToken!.trim(),
+      ...fields,
+    });
+
+    try {
+      final response = await _postWithRedirects(uri: uri, encodedBody: payload);
+      return _parseResponse(response);
+    } on TimeoutException {
+      return const DriveHubResult(
+        ok: false,
+        error: 'Quá thời gian chờ 15 giây khi kết nối Google Drive Hub.',
+      );
+    } on SocketException catch (e) {
+      return DriveHubResult(
+        ok: false,
+        error: 'Mất kết nối mạng (${e.message}).',
+      );
+    } on http.ClientException catch (e) {
+      return DriveHubResult(
+        ok: false,
+        error: 'Lỗi kết nối HTTP (${e.message}).',
+      );
+    } catch (e) {
+      return DriveHubResult(ok: false, error: 'Lỗi không xác định: $e');
+    }
+  }
+
+  Future<http.Response> _postWithRedirects({
+    required Uri uri,
+    required String encodedBody,
+  }) async {
+    var currentUri = uri;
+    var method = 'POST';
+    String? body = encodedBody;
+    var response = await _sendNoRedirect(
+      method: method,
+      uri: currentUri,
+      encodedBody: body,
+    );
+    for (var hop = 0; hop < _maxRedirects; hop++) {
+      final code = response.statusCode;
+      if (![301, 302, 303, 307, 308].contains(code)) break;
+      final location = response.headers['location'];
+      if (location == null || location.trim().isEmpty) break;
+      final nextUri = currentUri.resolve(location.trim());
+      if (nextUri.scheme != 'https' ||
+          nextUri.host.isEmpty ||
+          nextUri.userInfo.isNotEmpty) {
+        throw const FormatException('Redirect HTTPS invalid');
+      }
+      if (code == 307 || code == 308) {
+        if (nextUri.origin != currentUri.origin) {
+          throw const FormatException('Cross-origin redirect blocked');
+        }
+      } else {
+        method = 'GET';
+        body = null;
+      }
+      currentUri = nextUri;
+      response = await _sendNoRedirect(
+        method: method,
+        uri: currentUri,
+        encodedBody: body,
+      );
+    }
+
+    return response;
+  }
+
+  Future<http.Response> _sendNoRedirect({
+    required String method,
+    required Uri uri,
+    String? encodedBody,
+  }) async {
+    final request = http.Request(method, uri)
+      ..followRedirects = false
+      ..headers['Accept'] = 'application/json';
+    if (encodedBody != null) {
+      request.headers['Content-Type'] = 'application/json; charset=utf-8';
+      request.body = encodedBody;
+    }
+    final streamed = await _httpClient.send(request).timeout(timeout);
+    return http.Response.fromStream(streamed).timeout(timeout);
+  }
+
+  DriveHubResult _parseResponse(http.Response response) {
+    final decodedBody = utf8
+        .decode(response.bodyBytes, allowMalformed: true)
+        .trim();
+
+    if (decodedBody.startsWith('<')) {
+      return DriveHubResult(
+        ok: false,
+        statusCode: response.statusCode,
+        error: 'Webhook trả về HTML (kiểm tra quyền truy cập "Anyone" của Apps Script Web App).',
+      );
+    }
+
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      final parsedError = _tryExtractError(decodedBody);
+      return DriveHubResult(
+        ok: false,
+        statusCode: response.statusCode,
+        error: parsedError ?? 'HTTP ${response.statusCode}',
+      );
+    }
+
+    if (decodedBody.isEmpty) {
+      return DriveHubResult(
+        ok: true,
+        statusCode: response.statusCode,
+        message: 'Đã gửi thành công lên Google Drive Hub.',
+      );
+    }
+
+    try {
+      final decoded = jsonDecode(decodedBody);
+      if (decoded is Map) {
+        final okValue = decoded['ok'];
+        final statusValue = decoded['status']?.toString().toLowerCase();
+        final isOk = okValue is bool
+            ? okValue
+            : (statusValue == 'ok' || statusValue == 'success');
+
+        final message = decoded['message']?.toString();
+        final error = decoded['error']?.toString();
+        if (isOk) {
+          return DriveHubResult(
+            ok: true,
+            statusCode: response.statusCode,
+            message: message ?? 'Đã lưu thành công lên Google Drive Hub.',
+          );
+        }
+        return DriveHubResult(
+          ok: false,
+          statusCode: response.statusCode,
+          error: error ?? message ?? 'Apps Script báo thất bại.',
+        );
+      }
+    } catch (_) {
+      return DriveHubResult(
+        ok: false,
+        statusCode: response.statusCode,
+        error: 'Phản hồi không phải JSON hợp lệ.',
+      );
+    }
+
+    return DriveHubResult(
+      ok: false,
+      statusCode: response.statusCode,
+      error: 'Phản hồi từ Webhook không đúng định dạng.',
+    );
+  }
+
+  static String? _tryExtractError(String body) {
+    try {
+      final decoded = jsonDecode(body);
+      if (decoded is Map) {
+        return (decoded['error'] ?? decoded['message'])?.toString();
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  void dispose() {
+    if (_ownsClient) {
+      _httpClient.close();
+    }
+  }
+}

@@ -1,0 +1,542 @@
+[
+  {
+    "id": "v_0001",
+    "word": "prioritize",
+    "pos": "verb",
+    "ipa": "/praɪˈɔːrətaɪz/",
+    "meaning_vi": "ưu tiên",
+    "example_en": "We need to prioritize fixing the payment bug before launch.",
+    "category": "work"
+  },
+  {
+    "id": "v_0002",
+    "word": "schedule",
+    "pos": "verb",
+    "ipa": "/ˈskedʒuːl/",
+    "meaning_vi": "lên lịch",
+    "example_en": "Please schedule a meeting with the design team tomorrow.",
+    "category": "work"
+  },
+  {
+    "id": "v_0003",
+    "word": "deadline",
+    "pos": "noun",
+    "ipa": "/ˈdedlaɪn/",
+    "meaning_vi": "hạn chót",
+    "example_en": "Our team finished the report before the deadline.",
+    "category": "work"
+  },
+  {
+    "id": "v_0004",
+    "word": "feedback",
+    "pos": "noun",
+    "ipa": "/ˈfiːdbæk/",
+    "meaning_vi": "ý kiến phản hồi",
+    "example_en": "Your feedback helped me improve the presentation.",
+    "category": "work"
+  },
+  {
+    "id": "v_0005",
+    "word": "collaborate",
+    "pos": "verb",
+    "ipa": "/kəˈlæbəreɪt/",
+    "meaning_vi": "cộng tác",
+    "example_en": "We collaborate with another team on this project.",
+    "category": "work"
+  },
+  {
+    "id": "v_0006",
+    "word": "reliable",
+    "pos": "adjective",
+    "ipa": "/rɪˈlaɪəbl/",
+    "meaning_vi": "đáng tin cậy",
+    "example_en": "A reliable teammate always keeps their promises.",
+    "category": "work"
+  },
+  {
+    "id": "v_0007",
+    "word": "improve",
+    "pos": "verb",
+    "ipa": "/ɪmˈpruːv/",
+    "meaning_vi": "cải thiện",
+    "example_en": "I practice speaking every day to improve my English.",
+    "category": "life"
+  },
+  {
+    "id": "v_0008",
+    "word": "prepare",
+    "pos": "verb",
+    "ipa": "/prɪˈper/",
+    "meaning_vi": "chuẩn bị",
+    "example_en": "I prepare my lunch before leaving for work.",
+    "category": "life"
+  },
+  {
+    "id": "v_0009",
+    "word": "balance",
+    "pos": "noun",
+    "ipa": "/ˈbæləns/",
+    "meaning_vi": "sự cân bằng",
+    "example_en": "Finding a balance between work and rest takes practice.",
+    "category": "life"
+  },
+  {
+    "id": "v_0010",
+    "word": "commute",
+    "pos": "verb",
+    "ipa": "/kəˈmjuːt/",
+    "meaning_vi": "đi lại giữa nhà và nơi làm việc",
+    "example_en": "I commute to the office by bus every morning.",
+    "category": "life"
+  },
+  {
+    "id": "v_0011",
+    "word": "budget",
+    "pos": "noun",
+    "ipa": "/ˈbʌdʒɪt/",
+    "meaning_vi": "ngân sách",
+    "example_en": "We created a monthly budget to control our spending.",
+    "category": "life"
+  },
+  {
+    "id": "v_0012",
+    "word": "receipt",
+    "pos": "noun",
+    "ipa": "/rɪˈsiːt/",
+    "meaning_vi": "biên lai",
+    "example_en": "Keep the receipt in case you need a refund.",
+    "category": "life"
+  },
+  {
+    "id": "v_0013",
+    "word": "appointment",
+    "pos": "noun",
+    "ipa": "/əˈpɔɪntmənt/",
+    "meaning_vi": "cuộc hẹn",
+    "example_en": "I have an appointment with my dentist on Friday.",
+    "category": "life"
+  },
+  {
+    "id": "v_0014",
+    "word": "habit",
+    "pos": "noun",
+    "ipa": "/ˈhæbɪt/",
+    "meaning_vi": "thói quen",
+    "example_en": "Reading before bed is a useful habit for me.",
+    "category": "life"
+  },
+  {
+    "id": "v_0015",
+    "word": "healthy",
+    "pos": "adjective",
+    "ipa": "/ˈhelθi/",
+    "meaning_vi": "lành mạnh, khỏe mạnh",
+    "example_en": "A healthy breakfast gives me energy for the morning.",
+    "category": "life"
+  },
+  {
+    "id": "v_0016",
+    "word": "exercise",
+    "pos": "noun",
+    "ipa": "/ˈeksərsaɪz/",
+    "meaning_vi": "bài tập thể dục",
+    "example_en": "Regular exercise helps me sleep better at night.",
+    "category": "life"
+  },
+  {
+    "id": "v_0017",
+    "word": "convenient",
+    "pos": "adjective",
+    "ipa": "/kənˈviːniənt/",
+    "meaning_vi": "thuận tiện",
+    "example_en": "The new bus route is convenient for my family.",
+    "category": "life"
+  },
+  {
+    "id": "v_0018",
+    "word": "necessary",
+    "pos": "adjective",
+    "ipa": "/ˈnesəseri/",
+    "meaning_vi": "cần thiết",
+    "example_en": "It is necessary to back up your important files.",
+    "category": "life"
+  },
+  {
+    "id": "v_0019",
+    "word": "available",
+    "pos": "adjective",
+    "ipa": "/əˈveɪləbl/",
+    "meaning_vi": "có sẵn, rảnh",
+    "example_en": "Are you available for a short call this afternoon?",
+    "category": "work"
+  },
+  {
+    "id": "v_0020",
+    "word": "confirm",
+    "pos": "verb",
+    "ipa": "/kənˈfɜːrm/",
+    "meaning_vi": "xác nhận",
+    "example_en": "Please confirm your attendance before the meeting starts.",
+    "category": "work"
+  },
+  {
+    "id": "v_0021",
+    "word": "request",
+    "pos": "noun",
+    "ipa": "/rɪˈkwest/",
+    "meaning_vi": "yêu cầu",
+    "example_en": "The customer sent a request for more information.",
+    "category": "work"
+  },
+  {
+    "id": "v_0022",
+    "word": "update",
+    "pos": "verb",
+    "ipa": "/ʌpˈdeɪt/",
+    "meaning_vi": "cập nhật",
+    "example_en": "Remember to update the document after our discussion.",
+    "category": "tech"
+  },
+  {
+    "id": "v_0023",
+    "word": "resolve",
+    "pos": "verb",
+    "ipa": "/rɪˈzɑːlv/",
+    "meaning_vi": "giải quyết",
+    "example_en": "We need to resolve this issue before Friday.",
+    "category": "work"
+  },
+  {
+    "id": "v_0024",
+    "word": "issue",
+    "pos": "noun",
+    "ipa": "/ˈɪʃuː/",
+    "meaning_vi": "vấn đề",
+    "example_en": "The support team is investigating a network issue.",
+    "category": "tech"
+  },
+  {
+    "id": "v_0025",
+    "word": "feature",
+    "pos": "noun",
+    "ipa": "/ˈfiːtʃər/",
+    "meaning_vi": "tính năng",
+    "example_en": "This feature allows users to save their favorite articles.",
+    "category": "tech"
+  },
+  {
+    "id": "v_0026",
+    "word": "deploy",
+    "pos": "verb",
+    "ipa": "/dɪˈplɔɪ/",
+    "meaning_vi": "triển khai phần mềm",
+    "example_en": "We plan to deploy the new version tonight.",
+    "category": "tech"
+  },
+  {
+    "id": "v_0027",
+    "word": "backup",
+    "pos": "noun",
+    "ipa": "/ˈbækʌp/",
+    "meaning_vi": "bản sao lưu",
+    "example_en": "I keep a backup of my photos on another drive.",
+    "category": "tech"
+  },
+  {
+    "id": "v_0028",
+    "word": "secure",
+    "pos": "adjective",
+    "ipa": "/sɪˈkjʊr/",
+    "meaning_vi": "an toàn, bảo mật",
+    "example_en": "Choose a secure password for your email account.",
+    "category": "tech"
+  },
+  {
+    "id": "v_0029",
+    "word": "connect",
+    "pos": "verb",
+    "ipa": "/kəˈnekt/",
+    "meaning_vi": "kết nối",
+    "example_en": "You can connect your phone to the wireless network.",
+    "category": "tech"
+  },
+  {
+    "id": "v_0030",
+    "word": "device",
+    "pos": "noun",
+    "ipa": "/dɪˈvaɪs/",
+    "meaning_vi": "thiết bị",
+    "example_en": "This device can measure the temperature in your room.",
+    "category": "tech"
+  },
+  {
+    "id": "v_0031",
+    "word": "permission",
+    "pos": "noun",
+    "ipa": "/pərˈmɪʃn/",
+    "meaning_vi": "quyền truy cập, sự cho phép",
+    "example_en": "The app needs permission to send you notifications.",
+    "category": "tech"
+  },
+  {
+    "id": "v_0032",
+    "word": "notification",
+    "pos": "noun",
+    "ipa": "/ˌnoʊtɪfɪˈkeɪʃn/",
+    "meaning_vi": "thông báo",
+    "example_en": "I received a notification about the delivery this morning.",
+    "category": "tech"
+  },
+  {
+    "id": "v_0033",
+    "word": "efficient",
+    "pos": "adjective",
+    "ipa": "/ɪˈfɪʃnt/",
+    "meaning_vi": "hiệu quả, ít lãng phí",
+    "example_en": "An efficient workflow saves the whole team time.",
+    "category": "work"
+  },
+  {
+    "id": "v_0034",
+    "word": "organize",
+    "pos": "verb",
+    "ipa": "/ˈɔːrɡənaɪz/",
+    "meaning_vi": "sắp xếp, tổ chức",
+    "example_en": "I organize my notes at the end of each day.",
+    "category": "work"
+  },
+  {
+    "id": "v_0035",
+    "word": "progress",
+    "pos": "noun",
+    "ipa": "/ˈprɑːɡres/",
+    "meaning_vi": "tiến độ, sự tiến bộ",
+    "example_en": "We made good progress on the project this week.",
+    "category": "work"
+  },
+  {
+    "id": "v_0036",
+    "word": "review",
+    "pos": "verb",
+    "ipa": "/rɪˈvjuː/",
+    "meaning_vi": "xem xét, ôn tập",
+    "example_en": "Please review the changes before approving the document.",
+    "category": "work"
+  },
+  {
+    "id": "v_0037",
+    "word": "suggest",
+    "pos": "verb",
+    "ipa": "/səˈdʒest/",
+    "meaning_vi": "đề xuất",
+    "example_en": "I suggest taking a short break after this task.",
+    "category": "work"
+  },
+  {
+    "id": "v_0038",
+    "word": "explain",
+    "pos": "verb",
+    "ipa": "/ɪkˈspleɪn/",
+    "meaning_vi": "giải thích",
+    "example_en": "Can you explain how this new process works?",
+    "category": "work"
+  },
+  {
+    "id": "v_0039",
+    "word": "achieve",
+    "pos": "verb",
+    "ipa": "/əˈtʃiːv/",
+    "meaning_vi": "đạt được",
+    "example_en": "Small daily steps help us achieve our goals.",
+    "category": "life"
+  },
+  {
+    "id": "v_0040",
+    "word": "focus",
+    "pos": "verb",
+    "ipa": "/ˈfoʊkəs/",
+    "meaning_vi": "tập trung",
+    "example_en": "I focus on one important task every morning.",
+    "category": "work"
+  },
+  {
+    "id": "v_0041",
+    "word": "patient",
+    "pos": "adjective",
+    "ipa": "/ˈpeɪʃnt/",
+    "meaning_vi": "kiên nhẫn",
+    "example_en": "Please be patient while the file is downloading.",
+    "category": "life"
+  },
+  {
+    "id": "v_0042",
+    "word": "confident",
+    "pos": "adjective",
+    "ipa": "/ˈkɑːnfɪdənt/",
+    "meaning_vi": "tự tin",
+    "example_en": "I feel more confident after practicing my presentation.",
+    "category": "life"
+  },
+  {
+    "id": "v_0043",
+    "word": "curious",
+    "pos": "adjective",
+    "ipa": "/ˈkjʊriəs/",
+    "meaning_vi": "tò mò, ham tìm hiểu",
+    "example_en": "She is curious about how computers understand language.",
+    "category": "life"
+  },
+  {
+    "id": "v_0044",
+    "word": "responsible",
+    "pos": "adjective",
+    "ipa": "/rɪˈspɑːnsəbl/",
+    "meaning_vi": "có trách nhiệm, chịu trách nhiệm",
+    "example_en": "I am responsible for checking the daily reports.",
+    "category": "work"
+  },
+  {
+    "id": "v_0045",
+    "word": "flexible",
+    "pos": "adjective",
+    "ipa": "/ˈfleksəbl/",
+    "meaning_vi": "linh hoạt",
+    "example_en": "Our team has a flexible schedule during the summer.",
+    "category": "work"
+  },
+  {
+    "id": "v_0046",
+    "word": "purchase",
+    "pos": "verb",
+    "ipa": "/ˈpɜːrtʃəs/",
+    "meaning_vi": "mua",
+    "example_en": "You can purchase a ticket through the official app.",
+    "category": "life"
+  },
+  {
+    "id": "v_0047",
+    "word": "deliver",
+    "pos": "verb",
+    "ipa": "/dɪˈlɪvər/",
+    "meaning_vi": "giao hàng, cung cấp",
+    "example_en": "The store will deliver our groceries this afternoon.",
+    "category": "life"
+  },
+  {
+    "id": "v_0048",
+    "word": "remind",
+    "pos": "verb",
+    "ipa": "/rɪˈmaɪnd/",
+    "meaning_vi": "nhắc nhở",
+    "example_en": "Please remind me to bring my umbrella tomorrow.",
+    "category": "life"
+  },
+  {
+    "id": "v_0049",
+    "word": "recover",
+    "pos": "verb",
+    "ipa": "/rɪˈkʌvər/",
+    "meaning_vi": "khôi phục, hồi phục",
+    "example_en": "You can recover the deleted file from the backup.",
+    "category": "tech"
+  },
+  {
+    "id": "v_0050",
+    "word": "maintain",
+    "pos": "verb",
+    "ipa": "/meɪnˈteɪn/",
+    "meaning_vi": "duy trì, bảo trì",
+    "example_en": "We maintain the server to keep the service running.",
+    "category": "tech"
+  },
+  {
+    "id": "v_0051",
+    "word": "troubleshoot",
+    "pos": "verb",
+    "ipa": "/ˈtrʌblʃuːt/",
+    "meaning_vi": "tìm và khắc phục sự cố",
+    "example_en": "The engineer helped me troubleshoot the connection problem.",
+    "category": "tech"
+  },
+  {
+    "id": "v_0052",
+    "word": "estimate",
+    "pos": "verb",
+    "ipa": "/ˈestɪmeɪt/",
+    "meaning_vi": "ước tính",
+    "example_en": "Can you estimate how long this task will take?",
+    "category": "work"
+  },
+  {
+    "id": "v_0053",
+    "word": "resource",
+    "pos": "noun",
+    "ipa": "/ˈriːsɔːrs/",
+    "meaning_vi": "tài nguyên, nguồn lực",
+    "example_en": "This website is a useful resource for learning English.",
+    "category": "work"
+  },
+  {
+    "id": "v_0054",
+    "word": "priority",
+    "pos": "noun",
+    "ipa": "/praɪˈɔːrəti/",
+    "meaning_vi": "việc ưu tiên",
+    "example_en": "Keeping our customers safe is our first priority.",
+    "category": "work"
+  },
+  {
+    "id": "v_0055",
+    "word": "refresh",
+    "pos": "verb",
+    "ipa": "/rɪˈfreʃ/",
+    "meaning_vi": "làm mới",
+    "example_en": "Please refresh the page to see the latest results.",
+    "category": "tech"
+  },
+  {
+    "id": "v_0056",
+    "word": "storage",
+    "pos": "noun",
+    "ipa": "/ˈstɔːrɪdʒ/",
+    "meaning_vi": "bộ nhớ lưu trữ",
+    "example_en": "My phone needs more storage for these videos.",
+    "category": "tech"
+  },
+  {
+    "id": "v_0057",
+    "word": "reduce",
+    "pos": "verb",
+    "ipa": "/rɪˈduːs/",
+    "meaning_vi": "giảm bớt",
+    "example_en": "Walking to work can reduce your travel expenses.",
+    "category": "life"
+  },
+  {
+    "id": "v_0058",
+    "word": "compare",
+    "pos": "verb",
+    "ipa": "/kəmˈper/",
+    "meaning_vi": "so sánh",
+    "example_en": "I compare prices before buying a new laptop.",
+    "category": "life"
+  },
+  {
+    "id": "v_0059",
+    "word": "support",
+    "pos": "verb",
+    "ipa": "/səˈpɔːrt/",
+    "meaning_vi": "hỗ trợ",
+    "example_en": "Our team will support you during the transition.",
+    "category": "work"
+  },
+  {
+    "id": "v_0060",
+    "word": "consistent",
+    "pos": "adjective",
+    "ipa": "/kənˈsɪstənt/",
+    "meaning_vi": "đều đặn, nhất quán",
+    "example_en": "Consistent practice is more useful than occasional long sessions.",
+    "category": "life"
+  }
+]

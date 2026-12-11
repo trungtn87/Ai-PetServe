@@ -1,0 +1,193 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+
+import 'core/bridge/overlay_bridge.dart';
+import 'core/bridge/overlay_message.dart';
+import 'core/permissions/overlay_permission_service.dart';
+import 'core/storage/drive_hub_storage.dart';
+import 'core/storage/secure_key_storage.dart';
+import 'core/theme/app_theme.dart';
+import 'core/theme/theme_mode_store.dart';
+import 'features/ai_brain/ai_brain_provider.dart';
+import 'features/alarm/data/alarm_platform.dart';
+import 'features/alarm/data/alarm_storage.dart';
+import 'features/alarm/data/briefing_repository.dart';
+import 'features/alarm/data/vocab_repository.dart';
+import 'features/alarm/domain/alarm_state.dart';
+import 'features/alarm/domain/z_vocab_grader.dart';
+import 'features/alarm/presentation/alarm_host.dart';
+import 'features/ai_brain/ai_config.dart';
+import 'features/ai_brain/gemini_ai_brain_provider.dart';
+import 'features/control_panel/control_panel_screen.dart';
+import 'features/drive_hub/drive_hub_service.dart';
+import 'features/memory/memory_repository.dart';
+import 'features/memory/sqlite_memory_repository.dart';
+import 'features/pet_overlay/overlay_entry.dart';
+
+@pragma('vm:entry-point')
+void overlayMain() {
+  runPetOverlay();
+}
+
+void main() {
+  WidgetsFlutterBinding.ensureInitialized();
+  final bridge = FlutterOverlayBridge();
+  const permissionService = FlutterOverlayPermissionService();
+
+  runApp(PetserveApp(bridge: bridge, permissionService: permissionService));
+}
+
+class PetserveApp extends StatefulWidget {
+  const PetserveApp({
+    super.key,
+    required this.bridge,
+    required this.permissionService,
+    this.keyStorage,
+    this.configStore,
+    this.driveHubStorage,
+    this.driveHubService,
+    this.themeModeStore,
+    this.memoryRepository,
+    this.aiBrain,
+  });
+
+  final OverlayBridge bridge;
+  final OverlayPermissionService permissionService;
+  final SecureKeyStorage? keyStorage;
+  final AiConfigStore? configStore;
+  final DriveHubStorage? driveHubStorage;
+  final DriveHubService? driveHubService;
+  final ThemeModeStore? themeModeStore;
+  final ChatMemoryRepository? memoryRepository;
+  final AiBrainProvider? aiBrain;
+
+  @override
+  State<PetserveApp> createState() => _PetserveAppState();
+}
+
+class _PetserveAppState extends State<PetserveApp> {
+  late final SecureKeyStorage _keyStorage =
+      widget.keyStorage ?? const FlutterSecureKeyStorage();
+  late final AiConfigStore _configStore =
+      widget.configStore ?? const AiConfigStore();
+  late final DriveHubStorage _driveHubStorage =
+      widget.driveHubStorage ?? const FlutterDriveHubStorage();
+  late final ThemeModeStore _themeModeStore =
+      widget.themeModeStore ?? const ThemeModeStore();
+  late final ChatMemoryRepository _memoryRepository =
+      widget.memoryRepository ?? SqliteMemoryRepository();
+
+  final GlobalKey<ControlPanelScreenState> _panelKey =
+      GlobalKey<ControlPanelScreenState>();
+  final _navigatorKey = GlobalKey<NavigatorState>();
+  final _alarmStorage = AlarmStorage();
+  late final AlarmSessionController _alarmController;
+  late final BriefingRepository _briefing;
+  late final DriveHubService _driveHubService;
+  late final AiBrainProvider _aiBrain;
+  late final bool _ownsDriveHubService;
+  late final bool _ownsAiBrain;
+  late final bool _ownsMemoryRepo;
+
+  ThemeMode _themeMode = ThemeMode.system;
+
+  @override
+  void initState() {
+    super.initState();
+    _ownsDriveHubService = widget.driveHubService == null;
+    _ownsAiBrain = widget.aiBrain == null;
+    _ownsMemoryRepo = widget.memoryRepository == null;
+    _driveHubService =
+        widget.driveHubService ??
+        DriveHubService.withStorage(
+          storage: _driveHubStorage,
+          onTaskAdded: (title, ai) => _briefing.rememberTask(title, ai),
+        );
+    _alarmController = AlarmSessionController(
+      platform: AlarmPlatform.instance,
+      vocabulary: VocabRepository(_alarmStorage),
+      grader: ZVocabGrader(keyStorage: _keyStorage),
+    );
+    _briefing = BriefingRepository(_alarmStorage, _driveHubService);
+    _aiBrain =
+        widget.aiBrain ??
+        GeminiAiBrainProvider.withStores(
+          keyStorage: _keyStorage,
+          configStore: _configStore,
+          reloadConfig: true,
+          driveHubService: _driveHubService,
+          onErrorLog: (code, detail) {
+            _panelKey.currentState?.appendExternalLog('AI [$code]: $detail');
+          },
+        );
+    unawaited(_loadThemeMode());
+  }
+
+  Future<void> _loadThemeMode() async {
+    try {
+      final mode = await _themeModeStore.load();
+      if (mounted) {
+        setState(() => _themeMode = mode);
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _onThemeModeChanged(ThemeMode mode) async {
+    setState(() => _themeMode = mode);
+    await _themeModeStore.save(mode);
+    await widget.bridge.send(
+      OverlayMessage.now(
+        type: OverlayMessageType.themeChanged,
+        payload: <String, dynamic>{'themeMode': mode.name},
+      ),
+    );
+  }
+
+  @override
+  void dispose() {
+    _alarmController.dispose();
+    unawaited(_alarmStorage.close());
+    if (_ownsAiBrain && _aiBrain is GeminiAiBrainProvider) {
+      _aiBrain.dispose();
+    }
+    if (_ownsDriveHubService) {
+      _driveHubService.dispose();
+    }
+    if (_ownsMemoryRepo && _memoryRepository is SqliteMemoryRepository) {
+      unawaited(_memoryRepository.close());
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      debugShowCheckedModeBanner: false,
+      navigatorKey: _navigatorKey,
+      builder: (context, child) => AlarmHost(
+        navigatorKey: _navigatorKey,
+        controller: _alarmController,
+        briefing: _briefing,
+        child: child ?? const SizedBox.shrink(),
+      ),
+      title: 'PetServe',
+      themeMode: _themeMode,
+      theme: AppTheme.light(),
+      darkTheme: AppTheme.dark(),
+      home: ControlPanelScreen(
+        key: _panelKey,
+        permissionService: widget.permissionService,
+        bridge: widget.bridge,
+        keyStorage: _keyStorage,
+        configStore: _configStore,
+        driveHubStorage: _driveHubStorage,
+        driveHubService: _driveHubService,
+        aiBrain: _aiBrain,
+        memoryRepository: _memoryRepository,
+        themeMode: _themeMode,
+        onThemeModeChanged: _onThemeModeChanged,
+      ),
+    );
+  }
+}

@@ -1,0 +1,95 @@
+package com.trungtn87.petserve_android;
+
+import android.app.ActivityManager;
+import android.content.Context;
+import android.content.Intent;
+import android.os.Handler;
+import android.os.Looper;
+import io.flutter.embedding.engine.plugins.FlutterPlugin;
+import io.flutter.plugin.common.MethodChannel;
+
+public final class PetserveAndroidPlugin implements FlutterPlugin {
+    private MethodChannel channel;
+    private MethodChannel alarmChannel;
+    private static boolean appResumed;
+    private static MethodChannel.Result pendingOpen;
+    private static final Handler handler = new Handler(Looper.getMainLooper());
+
+    public static void setAppResumed(boolean resumed) {
+        appResumed = resumed;
+        if (resumed) finishOpen(true);
+    }
+
+    private static void finishOpen(boolean success) {
+        MethodChannel.Result pending = pendingOpen;
+        pendingOpen = null;
+        if (pending != null) pending.success(success);
+    }
+
+    private static void awaitForeground(MethodChannel.Result result) {
+        pendingOpen = result;
+        if (appResumed) finishOpen(true);
+        handler.postDelayed(() -> {
+            if (pendingOpen == result) finishOpen(false);
+        }, 4000);
+    }
+
+    @Override
+    public void onAttachedToEngine(FlutterPluginBinding binding) {
+        Context context = binding.getApplicationContext();
+        // The app-owned alarm bridge must also be available to the overlay engine.
+        try {
+            Class<?> alarm = Class.forName("com.trungtn87.petserve.alarm.AlarmMethodHandler");
+            alarmChannel = (MethodChannel) alarm.getMethod("register", io.flutter.plugin.common.BinaryMessenger.class, Context.class)
+                .invoke(null, binding.getBinaryMessenger(), context);
+        } catch (ReflectiveOperationException error) {
+            android.util.Log.e("PetServe", "Alarm bridge registration failed", error);
+        }
+        channel = new MethodChannel(binding.getBinaryMessenger(), "petserve/app");
+        channel.setMethodCallHandler((call, result) -> {
+            if (!call.method.equals("openApp")) {
+                result.notImplemented();
+                return;
+            }
+            if (pendingOpen != null) {
+                result.success(false);
+                return;
+            }
+            try {
+                ActivityManager manager = (ActivityManager) context.getSystemService(Context.ACTIVITY_SERVICE);
+                for (ActivityManager.AppTask task : manager.getAppTasks()) {
+                    Intent base = task.getTaskInfo().baseIntent;
+                    if (base.getComponent() != null && base.getComponent().getPackageName().equals(context.getPackageName())) {
+                        task.moveToFront();
+                        awaitForeground(result);
+                        return;
+                    }
+                }
+                Intent intent = context.getPackageManager().getLaunchIntentForPackage(context.getPackageName());
+                if (intent == null) {
+                    result.success(false);
+                    return;
+                }
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
+                context.startActivity(intent);
+                awaitForeground(result);
+            } catch (Exception error) {
+                result.success(false);
+            }
+        });
+    }
+
+    @Override
+    public void onDetachedFromEngine(FlutterPluginBinding binding) {
+        if (alarmChannel != null) {
+            try {
+                Class.forName("com.trungtn87.petserve.alarm.AlarmMethodHandler").getMethod("unregister", MethodChannel.class).invoke(null, alarmChannel);
+            } catch (ReflectiveOperationException error) {
+                android.util.Log.e("PetServe", "Alarm bridge detach failed", error);
+            }
+            alarmChannel = null;
+        }
+        channel.setMethodCallHandler(null);
+        channel = null;
+    }
+}

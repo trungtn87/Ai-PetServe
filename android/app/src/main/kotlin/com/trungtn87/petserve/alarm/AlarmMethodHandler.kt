@@ -1,0 +1,107 @@
+package com.trungtn87.petserve.alarm
+
+import android.Manifest
+import android.app.*
+import android.content.*
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.os.PowerManager
+import android.provider.Settings
+import androidx.annotation.Keep
+import io.flutter.plugin.common.BinaryMessenger
+import io.flutter.plugin.common.MethodChannel
+import org.json.JSONArray
+import org.json.JSONObject
+import java.lang.ref.WeakReference
+
+@Keep
+class AlarmMethodHandler {
+    companion object {
+        private val channels = mutableSetOf<MethodChannel>()
+        var activity: WeakReference<Activity>? = null
+        @JvmStatic fun register(messenger: BinaryMessenger, context: Context): MethodChannel {
+            val channel = MethodChannel(messenger, "com.petserve/alarm")
+            channels.add(channel)
+            val scheduler = AlarmScheduler(context)
+            channel.setMethodCallHandler { call, result ->
+                try {
+                    fun args() = JSONObject(call.arguments as? Map<*, *> ?: emptyMap<String, Any>())
+                    fun service() = checkNotNull(AlarmForegroundService.instance) { "Không có báo thức đang chạy." }
+                    when (call.method) {
+                        "scheduleAlarm" -> { scheduler.schedule(args()); result.success(null) }
+                        "cancelAlarm" -> { scheduler.cancel(call.argument<String>("id")!!, call.argument<Boolean>("delete") ?: false); result.success(null) }
+                        "listAlarms" -> result.success(scheduler.alarms().map { jsonMap(it) })
+                        "getActiveAlarm" -> {
+                            val snapshot = AlarmForegroundService.snapshot(context)
+                            if (snapshot != null && AlarmForegroundService.instance == null && activity?.get() != null) {
+                                val intent = Intent(context, AlarmForegroundService::class.java)
+                                if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(intent) else context.startService(intent)
+                            }
+                            result.success(snapshot)
+                        }
+                        "pauseRingtoneForMission" -> { service().pause(call.argument<Int>("durationSec") ?: 60); result.success(AlarmForegroundService.snapshot(context)) }
+                        "resumeRingtoneImmediately" -> { service().resumeRingtone(); result.success(null) }
+                        "beginEvaluation" -> { service().beginEvaluation(); result.success(AlarmForegroundService.snapshot(context)) }
+                        "finishEvaluation" -> result.success(service().finishEvaluation(call.argument<Boolean>("passed") ?: false, call.argument<Boolean>("fallback") ?: false))
+                        "beginEmergencyEscape" -> { service().emergency(); result.success(null) }
+                        "dismissAlarmPermanently" -> {
+                            val confirmation = call.argument<String>("emergencyConfirmation")
+                            if (confirmation != null) check(confirmation == AlarmForegroundService.ESCAPE)
+                            service().dismiss(call.argument<String>("id")!!)
+                            (activity?.get() as? com.trungtn87.petserve.MainActivity)?.updateAlarmWindow()
+                            result.success(null)
+                        }
+                        "checkRequiredPermissions" -> result.success(permissions(context))
+                        "openBatteryAndAutostartSettings" -> { openSettings(context, "batteryOptimization"); result.success(null) }
+                        "requestPermission" -> { openSettings(context, call.argument<String>("permission")!!); result.success(null) }
+                        else -> result.notImplemented()
+                    }
+                } catch (e: Exception) { result.error("ALARM_ERROR", e.message, null) }
+            }
+            return channel
+        }
+        @JvmStatic fun unregister(channel: MethodChannel) { channels.remove(channel); channel.setMethodCallHandler(null) }
+        fun emit(method: String, args: Any?) {
+            (activity?.get() as? com.trungtn87.petserve.MainActivity)?.updateAlarmWindow()
+            channels.toList().forEach { it.invokeMethod(method, args) }
+        }
+        private fun jsonMap(json: JSONObject): Map<String, Any?> = json.keys().asSequence().associateWith { key ->
+            when (val value = json.get(key)) {
+                JSONObject.NULL -> null
+                is JSONArray -> (0 until value.length()).map { value.get(it) }
+                else -> value
+            }
+        }
+        private fun permissions(context: Context): Map<String, Boolean> {
+            val notification = context.getSystemService(NotificationManager::class.java)
+            return mapOf(
+                "exactAlarm" to (Build.VERSION.SDK_INT < 31 || context.getSystemService(AlarmManager::class.java).canScheduleExactAlarms()),
+                "notification" to notification.areNotificationsEnabled(),
+                "fullScreenIntent" to (Build.VERSION.SDK_INT < 34 || notification.canUseFullScreenIntent()),
+                "batteryOptimization" to context.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(context.packageName),
+                "dndAlarmAllowed" to (notification.currentInterruptionFilter != NotificationManager.INTERRUPTION_FILTER_NONE &&
+                    (notification.currentInterruptionFilter != NotificationManager.INTERRUPTION_FILTER_PRIORITY ||
+                    notification.notificationPolicy.priorityCategories and NotificationManager.Policy.PRIORITY_CATEGORY_ALARMS != 0))
+            )
+        }
+        private fun openSettings(context: Context, key: String) {
+            val foreground = activity?.get()
+            if (key == "notification" && Build.VERSION.SDK_INT >= 33 && foreground != null &&
+                context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                foreground.requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 7201); return
+            }
+            val uri = Uri.parse("package:${context.packageName}")
+            val intent = when (key) {
+                "exactAlarm" -> if (Build.VERSION.SDK_INT >= 31) Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, uri) else Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, uri)
+                "fullScreenIntent" -> if (Build.VERSION.SDK_INT >= 34) Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, uri) else Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, uri)
+                "notification" -> Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                "dndAlarmAllowed" -> Intent(Settings.ACTION_ZEN_MODE_PRIORITY_SETTINGS)
+                "autostart" -> Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, uri)
+                else -> Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+            }
+            try { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            catch (_: ActivityNotFoundException) { context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        }
+    }
+}

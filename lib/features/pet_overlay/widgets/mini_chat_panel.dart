@@ -1,0 +1,846 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../../../core/theme/app_theme.dart';
+import '../../../core/bridge/overlay_bridge.dart';
+import '../../../core/bridge/overlay_message.dart';
+import '../../memory/conversation_events.dart';
+import '../../ai_brain/ai_brain_provider.dart';
+import '../../ai_brain/ai_config.dart';
+import '../../memory/memory_repository.dart';
+import '../../memory/models/chat_message.dart';
+import '../renderer/animated_pet_renderer.dart';
+import '../renderer/pet_avatar_renderer.dart';
+import '../state/pet_state.dart';
+
+/// Shared mini chat card with "Pet thò đầu" header and Light/Dark themes.
+class MiniChatPanel extends StatefulWidget {
+  const MiniChatPanel({
+    super.key,
+    required this.aiBrain,
+    required this.memoryRepository,
+    required this.onClose,
+    this.onChatUpdated,
+    this.bridge,
+    this.onOpenApp,
+    this.draftController,
+    this.petRendererBuilder,
+    this.quickChips,
+    this.onHeaderPanStart,
+    this.onHeaderPanUpdate,
+    this.onHeaderPanEnd,
+    this.onHeaderPanCancel,
+  });
+
+  final AiBrainProvider aiBrain;
+  final ChatMemoryRepository memoryRepository;
+  final VoidCallback onClose;
+  final VoidCallback? onChatUpdated;
+  final OverlayBridge? bridge;
+  final Future<bool> Function()? onOpenApp;
+  final TextEditingController? draftController;
+  final PetAvatarRenderer Function(double size)? petRendererBuilder;
+  final List<String>? quickChips;
+  final GestureDragStartCallback? onHeaderPanStart;
+  final GestureDragUpdateCallback? onHeaderPanUpdate;
+  final GestureDragEndCallback? onHeaderPanEnd;
+  final VoidCallback? onHeaderPanCancel;
+
+  @override
+  State<MiniChatPanel> createState() => _MiniChatPanelState();
+}
+
+class _MiniChatPanelState extends State<MiniChatPanel> {
+  static const double _peekPetSize = 76;
+  static const double _topOverflow = 28;
+
+  List<String> get _effectiveQuickChips {
+    final custom = widget.quickChips;
+    if (custom != null && custom.isNotEmpty) {
+      return custom;
+    }
+    return AiConfig.defaultQuickChips;
+  }
+
+  late final TextEditingController _inputController =
+      widget.draftController ?? TextEditingController();
+  StreamSubscription<void>? _localChanges;
+  StreamSubscription<OverlayMessage>? _remoteChanges;
+  Timer? _historyPoll;
+  int? _session;
+  int _requestId = 0;
+  int _loadRevision = 0;
+  bool _openingApp = false;
+  final FocusNode _inputFocusNode = FocusNode();
+  final ScrollController _scrollController = ScrollController();
+
+  List<ChatMessage> _messages = <ChatMessage>[];
+  bool _isLoadingHistory = true;
+  bool _isSending = false;
+  bool _hasInputText = false;
+  bool _isFallbackActive = false;
+  PetMood _petMood = PetMood.idle;
+  int? _copiedMessageIndex;
+  Timer? _happyRevertTimer;
+  Timer? _copiedResetTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    _inputController.addListener(_onInputChanged);
+    _hasInputText = _inputController.text.isNotEmpty;
+    _localChanges = ConversationEvents.changes.listen(
+      (_) => unawaited(_loadHistory()),
+    );
+    _remoteChanges = widget.bridge?.messages.listen((event) {
+      if (event.type == OverlayMessageType.chatUpdated) {
+        unawaited(_loadHistory());
+      }
+    });
+    _historyPoll = Timer.periodic(
+      const Duration(milliseconds: 500),
+      (_) => unawaited(_loadHistory()),
+    );
+    unawaited(_loadHistory());
+  }
+
+  void _onInputChanged() {
+    final hasText = _inputController.text.isNotEmpty;
+    if (hasText != _hasInputText && mounted) {
+      setState(() => _hasInputText = hasText);
+    }
+  }
+
+  Future<void> _loadHistory() async {
+    final revision = ++_loadRevision;
+    try {
+      final snapshot = await widget.memoryRepository.readConversation();
+      if (!mounted || revision != _loadRevision) return;
+      final loaded = snapshot.messages;
+      final changedSession = _session != null && _session != snapshot.session;
+      final unchanged =
+          _session == snapshot.session &&
+          loaded.length == _messages.length &&
+          (loaded.isEmpty || loaded.last.id == _messages.last.id);
+      if (unchanged && !_isLoadingHistory) return;
+      _session = snapshot.session;
+      if (changedSession) {
+        _requestId++;
+        _isSending = false;
+        _petMood = PetMood.idle;
+        _happyRevertTimer?.cancel();
+      }
+      bool lastFallback = false;
+      for (var i = loaded.length - 1; i >= 0; i--) {
+        if (loaded[i].role == ChatRole.model) {
+          lastFallback = loaded[i].isFallback;
+          break;
+        }
+      }
+      setState(() {
+        _messages = loaded;
+        _isFallbackActive = lastFallback;
+        _isLoadingHistory = false;
+      });
+      _scrollToBottom();
+    } catch (_) {
+      if (mounted) {
+        setState(() => _isLoadingHistory = false);
+      }
+    }
+  }
+
+  void _scrollToBottom() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scrollController.hasClients) return;
+      _scrollController.jumpTo(_scrollController.position.maxScrollExtent);
+    });
+  }
+
+  Future<void> _sendMessage([String? overrideText]) async {
+    if (_isSending) return;
+    final raw = overrideText ?? _inputController.text;
+    final text = raw.trim();
+    if (text.isEmpty) return;
+
+    if (overrideText == null) {
+      _inputController.clear();
+    }
+    _happyRevertTimer?.cancel();
+
+    setState(() {
+      _isSending = true;
+      _petMood = PetMood.thinking;
+    });
+
+    final requestId = ++_requestId;
+    try {
+      final snapshot = await widget.memoryRepository.readConversation(
+        limit: 10,
+      );
+      if (!mounted || requestId != _requestId) return;
+      _session = snapshot.session;
+      final user = await widget.memoryRepository.insertMessageIfSession(
+        ChatMessage.now(role: ChatRole.user, content: text),
+        snapshot.session,
+      );
+      if (user == null) {
+        await _loadHistory();
+        return;
+      }
+      await _loadHistory();
+      widget.onChatUpdated?.call();
+      final reply = await widget.aiBrain.generateReply(
+        prompt: text,
+        contextMemories: snapshot.messages
+            .map((m) => m.toContextMemory())
+            .toList(),
+      );
+      final stored = await widget.memoryRepository.insertMessageIfSession(
+        ChatMessage.now(
+          role: ChatRole.model,
+          content: reply.text,
+          modelUsed: reply.modelUsed,
+          isFallback: reply.isFallbackUsed,
+        ),
+        snapshot.session,
+      );
+      if (stored != null) widget.onChatUpdated?.call();
+      if (!mounted || requestId != _requestId) return;
+      await _loadHistory();
+      if (!mounted || requestId != _requestId) return;
+      setState(() {
+        _petMood = stored == null || reply.isError
+            ? PetMood.idle
+            : PetMood.happy;
+      });
+      _happyRevertTimer = Timer(const Duration(seconds: 3), () {
+        if (mounted && !_isSending) setState(() => _petMood = PetMood.idle);
+      });
+    } catch (_) {
+      if (mounted && requestId == _requestId) {
+        setState(() => _petMood = PetMood.idle);
+      }
+    } finally {
+      if (mounted && requestId == _requestId) {
+        setState(() => _isSending = false);
+      }
+    }
+  }
+
+  Future<void> _clearConversation() async {
+    await ConversationEvents.clear(
+      widget.memoryRepository,
+      bridge: widget.bridge,
+    );
+    await _loadHistory();
+    widget.onChatUpdated?.call();
+  }
+
+  Future<void> _openApp() async {
+    if (_openingApp) return;
+    _openingApp = true;
+    try {
+      if (await widget.onOpenApp!() && mounted) widget.onClose();
+    } catch (_) {
+    } finally {
+      _openingApp = false;
+    }
+  }
+
+  void _onChipTapped(String rawChip) {
+    final trimmed = rawChip.trim();
+    if (trimmed.isEmpty) return;
+    final prefill = '$trimmed ';
+    _inputController.value = TextEditingValue(
+      text: prefill,
+      selection: TextSelection.collapsed(offset: prefill.length),
+    );
+    _inputFocusNode.requestFocus();
+  }
+
+  static String _chipLabel(String rawChip) {
+    final trimmed = rawChip.trim();
+    if (trimmed.endsWith(':')) {
+      final withoutColon = trimmed.substring(0, trimmed.length - 1).trim();
+      if (withoutColon.isNotEmpty) return withoutColon;
+    }
+    return trimmed;
+  }
+
+  Future<void> _copyReply(int index, String text) async {
+    await Clipboard.setData(ClipboardData(text: text));
+    if (!mounted) return;
+    _copiedResetTimer?.cancel();
+    setState(() => _copiedMessageIndex = index);
+    _copiedResetTimer = Timer(const Duration(milliseconds: 1500), () {
+      if (mounted) {
+        setState(() => _copiedMessageIndex = null);
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _happyRevertTimer?.cancel();
+    _copiedResetTimer?.cancel();
+    _inputController.removeListener(_onInputChanged);
+    _historyPoll?.cancel();
+    unawaited(_localChanges?.cancel());
+    unawaited(_remoteChanges?.cancel());
+    if (widget.draftController == null) _inputController.dispose();
+    _inputFocusNode.dispose();
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = MiniChatPalette.of(context);
+    final tokens = PetServeTokens.of(context);
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final petRenderer =
+        widget.petRendererBuilder?.call(_peekPetSize) ??
+        const AnimatedPetRenderer(size: _peekPetSize);
+
+    return Stack(
+      clipBehavior: Clip.none,
+      children: <Widget>[
+        Padding(
+          padding: const EdgeInsets.only(top: _topOverflow),
+          child: Container(
+            decoration: BoxDecoration(
+              color: palette.cardBackground,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: palette.cardBorder, width: 1),
+              boxShadow: <BoxShadow>[
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.16),
+                  blurRadius: 16,
+                  offset: const Offset(0, 6),
+                ),
+              ],
+            ),
+            child: Column(
+              children: <Widget>[
+                _buildHeader(palette, tokens),
+                Divider(height: 1, thickness: 1, color: palette.cardBorder),
+                Expanded(
+                  child: _buildMessagesList(palette, tokens, reduceMotion),
+                ),
+                AnimatedSize(
+                  duration: reduceMotion
+                      ? Duration.zero
+                      : const Duration(milliseconds: 160),
+                  curve: Curves.easeOutCubic,
+                  child: _hasInputText
+                      ? const SizedBox.shrink()
+                      : AnimatedOpacity(
+                          opacity: _hasInputText ? 0 : 1,
+                          duration: reduceMotion
+                              ? Duration.zero
+                              : const Duration(milliseconds: 140),
+                          child: _buildQuickChips(palette),
+                        ),
+                ),
+                _buildInputBar(palette),
+              ],
+            ),
+          ),
+        ),
+        Positioned(
+          top: 0,
+          left: 10,
+          child: IgnorePointer(
+            child: RepaintBoundary(
+              child: SizedBox(
+                width: _peekPetSize,
+                height: _peekPetSize,
+                child: petRenderer.build(context, PetState(mood: _petMood)),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildHeader(MiniChatPalette palette, PetServeTokens tokens) {
+    final statusLabel = _isSending
+        ? 'Đang nghĩ...'
+        : (_isFallbackActive ? 'Lite' : 'Flash AI');
+    final canDrag =
+        widget.onHeaderPanStart != null ||
+        widget.onHeaderPanUpdate != null ||
+        widget.onHeaderPanEnd != null;
+
+    final titleArea = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        Text(
+          'PetServe • Z',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            color: palette.textPrimary,
+            fontSize: 13.5,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        const SizedBox(height: 2),
+        Row(
+          children: <Widget>[
+            Container(
+              width: 7,
+              height: 7,
+              decoration: BoxDecoration(
+                color: _isSending ? tokens.accent : tokens.success,
+                shape: BoxShape.circle,
+              ),
+            ),
+            const SizedBox(width: 4),
+            Icon(
+              Icons.bolt_rounded,
+              size: 13,
+              color: _isSending ? tokens.accentText : tokens.success,
+            ),
+            const SizedBox(width: 2),
+            Expanded(
+              child: Text(
+                statusLabel,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: palette.textSecondary,
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+
+    final headerContent = canDrag
+        ? Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Padding(
+                padding: const EdgeInsets.only(left: 42, bottom: 4),
+                child: Container(
+                  width: 34,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: palette.cardBorder,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                ),
+              ),
+              titleArea,
+            ],
+          )
+        : titleArea;
+
+    return Padding(
+      padding: EdgeInsets.fromLTRB(88, canDrag ? 6 : 10, 10, 8),
+      child: Row(
+        children: <Widget>[
+          Expanded(
+            child: canDrag
+                ? GestureDetector(
+                    key: const Key('mini_chat_drag_handle'),
+                    behavior: HitTestBehavior.opaque,
+                    onPanStart: widget.onHeaderPanStart,
+                    onPanUpdate: widget.onHeaderPanUpdate,
+                    onPanEnd: widget.onHeaderPanEnd,
+                    onPanCancel: widget.onHeaderPanCancel,
+                    child: headerContent,
+                  )
+                : headerContent,
+          ),
+          const SizedBox(width: 6),
+          PopupMenuButton<String>(
+            key: const Key('mini_chat_menu'),
+            tooltip: 'Tùy chọn hội thoại',
+            icon: Icon(Icons.more_vert, color: palette.textSecondary),
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(minWidth: 160),
+            onSelected: (value) {
+              if (value == 'open') unawaited(_openApp());
+              if (value == 'clear') unawaited(_clearConversation());
+            },
+            itemBuilder: (_) => [
+              if (widget.onOpenApp != null)
+                const PopupMenuItem(value: 'open', child: Text('Vào app')),
+              const PopupMenuItem(value: 'clear', child: Text('Xóa hội thoại')),
+            ],
+          ),
+          const SizedBox(width: 6),
+          _HeaderIconButton(
+            icon: Icons.close_rounded,
+            tooltip: 'Thu gọn khung chat',
+            backgroundColor: palette.iconButtonBg,
+            iconColor: palette.textPrimary,
+            onPressed: widget.onClose,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMessagesList(
+    MiniChatPalette palette,
+    PetServeTokens tokens,
+    bool reduceMotion,
+  ) {
+    if (_isLoadingHistory) {
+      return const Center(
+        child: SizedBox(
+          width: 22,
+          height: 22,
+          child: CircularProgressIndicator(strokeWidth: 2.2),
+        ),
+      );
+    }
+
+    if (_messages.isEmpty && !_isSending) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: tokens.accentSoft,
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  Icons.auto_awesome_rounded,
+                  size: 22,
+                  color: tokens.accentText,
+                ),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                'Chào bạn! Mình là Z.\nGiao việc, lưu bộ nhớ hoặc nhắn gì cho Z nha.',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: palette.textSecondary,
+                  fontSize: 13.5,
+                  height: 1.45,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    final itemCount = _messages.length + (_isSending ? 1 : 0);
+    return ListView.builder(
+      controller: _scrollController,
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
+      itemCount: itemCount,
+      itemBuilder: (context, index) {
+        if (index >= _messages.length) {
+          return _buildThinkingBubble(palette);
+        }
+        final message = _messages[index];
+        final isUser = message.role == ChatRole.user;
+        return _buildMessageBubble(
+          palette: palette,
+          tokens: tokens,
+          reduceMotion: reduceMotion,
+          message: message,
+          index: index,
+          isUser: isUser,
+        );
+      },
+    );
+  }
+
+  Widget _buildMessageBubble({
+    required MiniChatPalette palette,
+    required PetServeTokens tokens,
+    required bool reduceMotion,
+    required ChatMessage message,
+    required int index,
+    required bool isUser,
+  }) {
+    final copied = _copiedMessageIndex == index;
+    return Align(
+      alignment: isUser ? Alignment.centerRight : Alignment.centerLeft,
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 8),
+        constraints: const BoxConstraints(maxWidth: 248),
+        padding: isUser
+            ? const EdgeInsets.symmetric(horizontal: 12, vertical: 9)
+            : const EdgeInsets.fromLTRB(12, 9, 10, 6),
+        decoration: BoxDecoration(
+          color: isUser ? palette.userBubbleBg : palette.petBubbleBg,
+          borderRadius: BorderRadius.only(
+            topLeft: const Radius.circular(14),
+            topRight: const Radius.circular(14),
+            bottomLeft: Radius.circular(isUser ? 14 : 4),
+            bottomRight: Radius.circular(isUser ? 4 : 14),
+          ),
+          border: isUser
+              ? null
+              : Border.all(color: palette.petBubbleBorder, width: 1),
+        ),
+        child: isUser
+            ? Text(
+                message.content,
+                style: TextStyle(
+                  color: palette.userBubbleText,
+                  fontSize: 13.5,
+                  height: 1.38,
+                ),
+              )
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Text(
+                    message.content,
+                    style: TextStyle(
+                      color: palette.petBubbleText,
+                      fontSize: 13.5,
+                      height: 1.38,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Align(
+                    alignment: Alignment.bottomRight,
+                    child: Semantics(
+                      button: true,
+                      label: 'Sao chép câu trả lời',
+                      child: InkWell(
+                        onTap: () => _copyReply(index, message.content),
+                        borderRadius: BorderRadius.circular(8),
+                        child: Padding(
+                          padding: const EdgeInsets.all(4),
+                          child: AnimatedSwitcher(
+                            duration: reduceMotion
+                                ? Duration.zero
+                                : const Duration(milliseconds: 150),
+                            child: Icon(
+                              copied ? Icons.check_rounded : Icons.copy_rounded,
+                              key: ValueKey<bool>(copied),
+                              size: 14,
+                              color: copied
+                                  ? tokens.success
+                                  : palette.textSecondary,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+      ),
+    );
+  }
+
+  Widget _buildThinkingBubble(MiniChatPalette palette) {
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+        decoration: BoxDecoration(
+          color: palette.petBubbleBg,
+          borderRadius: const BorderRadius.only(
+            topLeft: Radius.circular(14),
+            topRight: Radius.circular(14),
+            bottomLeft: Radius.circular(4),
+            bottomRight: Radius.circular(14),
+          ),
+          border: Border.all(color: palette.petBubbleBorder, width: 1),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            SizedBox(
+              width: 13,
+              height: 13,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                color: palette.sendButtonBg,
+              ),
+            ),
+            const SizedBox(width: 8),
+            Text(
+              'Z đang nghĩ...',
+              style: TextStyle(
+                color: palette.textSecondary,
+                fontSize: 13.5,
+                height: 1.35,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildQuickChips(MiniChatPalette palette) {
+    final chips = _effectiveQuickChips;
+    return SizedBox(
+      height: 36,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+        itemCount: chips.length,
+        separatorBuilder: (context, index) => const SizedBox(width: 6),
+        itemBuilder: (context, index) {
+          final rawChip = chips[index];
+          return ActionChip(
+            label: Text(
+              _chipLabel(rawChip),
+              style: TextStyle(
+                color: palette.chipText,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            shape: const StadiumBorder(),
+            backgroundColor: palette.chipBg,
+            side: BorderSide(color: palette.chipBorder, width: 1),
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            visualDensity: VisualDensity.compact,
+            onPressed: _isSending ? null : () => _onChipTapped(rawChip),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildInputBar(MiniChatPalette palette) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(10, 6, 10, 10),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: <Widget>[
+          Expanded(
+            child: TextField(
+              controller: _inputController,
+              focusNode: _inputFocusNode,
+              enabled: !_isSending,
+              minLines: 1,
+              maxLines: 3,
+              textInputAction: TextInputAction.send,
+              onSubmitted: (_) => unawaited(_sendMessage()),
+              style: TextStyle(
+                color: palette.textPrimary,
+                fontSize: 13.5,
+                height: 1.35,
+              ),
+              decoration: InputDecoration(
+                hintText: 'Nhắn gì cho Z...',
+                hintStyle: TextStyle(
+                  color: palette.textSecondary,
+                  fontSize: 13.5,
+                ),
+                filled: true,
+                fillColor: palette.inputBg,
+                isDense: true,
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 10,
+                ),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(22),
+                  borderSide: BorderSide(color: palette.inputBorder),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(22),
+                  borderSide: BorderSide(color: palette.inputBorder),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(22),
+                  borderSide: BorderSide(
+                    color: palette.sendButtonBg,
+                    width: 1.5,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Semantics(
+            button: true,
+            label: 'Gửi tin nhắn',
+            child: Material(
+              color: palette.sendButtonBg,
+              shape: const CircleBorder(),
+              child: InkWell(
+                customBorder: const CircleBorder(),
+                onTap: _isSending ? null : () => unawaited(_sendMessage()),
+                child: SizedBox(
+                  width: 40,
+                  height: 40,
+                  child: Icon(
+                    Icons.arrow_upward_rounded,
+                    size: 20,
+                    color: palette.sendButtonIcon,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _HeaderIconButton extends StatelessWidget {
+  const _HeaderIconButton({
+    required this.icon,
+    required this.tooltip,
+    required this.backgroundColor,
+    required this.iconColor,
+    required this.onPressed,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final Color backgroundColor;
+  final Color iconColor;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: tooltip,
+      child: Tooltip(
+        message: tooltip,
+        child: Material(
+          color: backgroundColor,
+          borderRadius: BorderRadius.circular(9),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(9),
+            onTap: onPressed,
+            child: SizedBox(
+              width: 32,
+              height: 32,
+              child: Icon(icon, size: 17, color: iconColor),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

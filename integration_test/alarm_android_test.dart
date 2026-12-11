@@ -1,0 +1,224 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:petserve/main.dart';
+import 'package:petserve/core/bridge/overlay_bridge.dart';
+import 'package:petserve/core/bridge/overlay_message.dart';
+import 'package:petserve/core/permissions/overlay_permission_service.dart';
+import 'package:petserve/core/storage/secure_key_storage.dart';
+import 'package:petserve/features/ai_brain/mock_ai_brain_provider.dart';
+import 'package:petserve/features/alarm/presentation/alarm_mission_screen.dart';
+import 'package:integration_test/integration_test.dart';
+import 'package:petserve/features/alarm/data/alarm_platform.dart';
+import 'package:petserve/features/alarm/domain/alarm_state.dart';
+
+class _NoKey implements SecureKeyStorage {
+  @override
+  Future<String?> readApiKey() async => null;
+  @override
+  Future<bool> hasApiKey() async => false;
+  @override
+  Future<void> saveApiKey(String value) async {}
+  @override
+  Future<void> deleteApiKey() async {}
+}
+
+class _NoOverlayPermission implements OverlayPermissionService {
+  @override
+  Future<bool> isGranted() async => false;
+  @override
+  Future<bool> request() async => false;
+}
+
+class _NoOverlay implements OverlayBridge {
+  @override
+  Stream<OverlayMessage> get messages => const Stream.empty();
+  @override
+  Future<void> send(OverlayMessage message) async {}
+  @override
+  Future<void> dispose() async {}
+}
+
+void main() {
+  IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  testWidgets(
+    'real app opens alarm route and completes offline mission into briefing',
+    (tester) async {
+      final native = AlarmPlatform.instance;
+      const id = 'z_integration_ui';
+      await tester.pumpWidget(
+        PetserveApp(
+          bridge: _NoOverlay(),
+          permissionService: _NoOverlayPermission(),
+          keyStorage: _NoKey(),
+          aiBrain: MockAiBrainProvider(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      Future<void> waitForText(String text) async {
+        for (var i = 0; i < 100; i++) {
+          await tester.pump(const Duration(milliseconds: 200));
+          if (find.text(text).evaluate().isNotEmpty) return;
+        }
+        fail('Expected alarm screen text: $text');
+      }
+
+      try {
+        await native.invoke<void>('scheduleAlarm', {
+          'id': id,
+          'triggerAtMillis': DateTime.now().millisecondsSinceEpoch + 2000,
+          'label': 'UI integration',
+          'volumePercent': 80,
+        });
+        await waitForText('LÀM NHIỆM VỤ VỚI Z');
+        await tester.tap(find.text('LÀM NHIỆM VỤ VỚI Z'));
+        await waitForText('Đánh thức cùng Z');
+        var controller = tester
+            .widget<AlarmMissionScreen>(find.byType(AlarmMissionScreen))
+            .controller;
+        for (var i = 0; controller.word == null && i < 40; i++) {
+          await tester.pump(const Duration(milliseconds: 200));
+        }
+        expect(controller.word, isNotNull);
+        await tester.enterText(
+          find.byType(TextField).first,
+          'Today I use ${controller.word!.word} in my own sentence.',
+        );
+        await tester.ensureVisible(find.text('Gửi'));
+        await tester.tap(find.text('Gửi'));
+        await waitForText('Nhiệm vụ ngoại tuyến');
+        controller = tester
+            .widget<AlarmMissionScreen>(find.byType(AlarmMissionScreen))
+            .controller;
+        await tester.enterText(
+          find.byType(TextField).at(0),
+          controller.word!.word,
+        );
+        await tester.enterText(
+          find.byType(TextField).at(1),
+          '${controller.math[0].$2}',
+        );
+        await tester.enterText(
+          find.byType(TextField).at(2),
+          '${controller.math[1].$2}',
+        );
+        await tester.ensureVisible(find.text('Gửi'));
+        await tester.tap(find.text('Gửi'));
+        await waitForText('Chào ngày mới!');
+        expect(await native.active(), isNull);
+        await tester.ensureVisible(find.text('Xong, bắt đầu ngày mới'));
+        await tester.tap(find.text('Xong, bắt đầu ngày mới'));
+        await tester.pumpAndSettle();
+        expect(find.text('Chào ngày mới!'), findsNothing);
+      } finally {
+        final active = await native.active();
+        if (active?['alarmId'] == id) {
+          await native.invoke<void>('dismissAlarmPermanently', {'id': id});
+        }
+        await native.invoke<void>('cancelAlarm', {'id': id, 'delete': true});
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpAndSettle();
+      }
+    },
+  );
+  testWidgets(
+    'Android native alarm fires, owns deadlines, rejects late AI and queues simultaneous alarms',
+    (tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(body: Text('Z Alarm native integration')),
+        ),
+      );
+      final native = AlarmPlatform.instance;
+      expect(native.supported, true);
+      final permissions = await native.permissions();
+      expect(
+        permissions['exactAlarm'],
+        true,
+        reason: 'Grant exact-alarm access before running this device test.',
+      );
+      const id = 'z_integration_primary', nextId = 'z_integration_queued';
+      Future<Map<String, dynamic>> waitFor(
+        bool Function(Map<String, dynamic>) condition,
+      ) async {
+        final end = DateTime.now().add(const Duration(seconds: 20));
+        while (DateTime.now().isBefore(end)) {
+          final active = await native.active();
+          if (active != null && condition(active)) return active;
+          await Future<void>.delayed(const Duration(milliseconds: 250));
+        }
+        throw StateError(
+          'Native alarm did not reach expected state: ${await native.active()}',
+        );
+      }
+
+      try {
+        await native.invoke<void>('scheduleAlarm', {
+          'id': id,
+          'triggerAtMillis': DateTime.now().millisecondsSinceEpoch + 2500,
+          'label': 'Integration alarm',
+          'volumePercent': 80,
+        });
+        final first = await waitFor(
+          (s) => s['alarmId'] == id && s['stage'] == 'RINGING',
+        );
+        final session = first['sessionId'];
+        expect(
+          (await native.list()).firstWhere((a) => a['id'] == id)['enabled'],
+          false,
+        );
+        await native.invoke<Map>('pauseRingtoneForMission', {'durationSec': 1});
+        expect((await native.active())!['stage'], 'GRACE_MUTE');
+        await waitFor((s) => s['stage'] == 'RINGING');
+        expect((await native.active())!['sessionId'], session);
+        await native.invoke<Map>('pauseRingtoneForMission', {
+          'durationSec': 60,
+        });
+        await native.invoke<Map>('beginEvaluation');
+        await waitFor((s) => s['stage'] == 'OFFLINE_FALLBACK');
+        expect(
+          await native.invoke<bool>('finishEvaluation', {'passed': true}),
+          false,
+        );
+        expect((await native.active())!['sessionId'], session);
+        await native.invoke<void>('scheduleAlarm', {
+          'id': nextId,
+          'triggerAtMillis': DateTime.now().millisecondsSinceEpoch + 2000,
+          'label': 'Queued alarm',
+          'volumePercent': 80,
+        });
+        await Future<void>.delayed(const Duration(seconds: 3));
+        expect((await native.active())!['alarmId'], id);
+        await native.invoke<void>('resumeRingtoneImmediately');
+        await native.invoke<void>('beginEmergencyEscape');
+        await expectLater(
+          native.invoke<void>('dismissAlarmPermanently', {
+            'id': id,
+            'emergencyConfirmation': 'wrong',
+          }),
+          throwsA(anything),
+        );
+        await native.invoke<void>('dismissAlarmPermanently', {
+          'id': id,
+          'emergencyConfirmation': AlarmSessionController.emergencyPhrase,
+        });
+        final queued = await waitFor((s) => s['alarmId'] == nextId);
+        expect(queued['sessionId'], isNot(session));
+        await native.invoke<void>('dismissAlarmPermanently', {'id': nextId});
+        expect(await native.active(), isNull);
+      } finally {
+        final active = await native.active();
+        if (active != null && [id, nextId].contains(active['alarmId'])) {
+          await native.invoke<void>('dismissAlarmPermanently', {
+            'id': active['alarmId'],
+          });
+        }
+        for (final alarm in [id, nextId]) {
+          await native.invoke<void>('cancelAlarm', {
+            'id': alarm,
+            'delete': true,
+          });
+        }
+      }
+    },
+  );
+}

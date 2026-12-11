@@ -1,0 +1,134 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+
+import '../data/briefing_repository.dart';
+import '../domain/alarm_state.dart';
+import 'alarm_mission_screen.dart';
+import 'alarm_ringing_screen.dart';
+import 'alarm_theme.dart';
+import 'morning_briefing_screen.dart';
+
+/// Keeps a protected alarm route on top, including cold launches from Android.
+class AlarmHost extends StatefulWidget {
+  const AlarmHost({
+    super.key,
+    required this.navigatorKey,
+    required this.controller,
+    required this.briefing,
+    required this.child,
+  });
+  final GlobalKey<NavigatorState> navigatorKey;
+  final AlarmSessionController controller;
+  final BriefingRepository briefing;
+  final Widget child;
+  @override
+  State<AlarmHost> createState() => _AlarmHostState();
+}
+
+class _AlarmHostState extends State<AlarmHost> with WidgetsBindingObserver {
+  Timer? _poll;
+  StreamSubscription<Map<String, dynamic>>? _events;
+  bool _checking = false, _routeOpen = false;
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    if (widget.controller.platform.supported) {
+      _events = widget.controller.platform.events.listen(
+        (_) => unawaited(_check()),
+      );
+      _poll = Timer.periodic(
+        const Duration(milliseconds: 500),
+        (_) => unawaited(_check()),
+      );
+      WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(_check()));
+      unawaited(
+        widget.briefing.refresh().catchError(
+          (Object _) => <Map<String, dynamic>>[],
+        ),
+      );
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed &&
+        widget.controller.platform.supported) {
+      unawaited(_check());
+    }
+  }
+
+  Future<void> _check() async {
+    if (_checking || !mounted) return;
+    _checking = true;
+    try {
+      final snapshot = await widget.controller.platform.active();
+      if (snapshot == null || !mounted) return;
+      await widget.controller.sync(snapshot);
+      if (!_routeOpen && mounted && widget.navigatorKey.currentState != null) {
+        _routeOpen = true;
+        unawaited(
+          widget.navigatorKey.currentState!
+              .push<void>(
+                MaterialPageRoute(
+                  fullscreenDialog: true,
+                  builder: (_) => _AlarmSessionRoute(
+                    controller: widget.controller,
+                    briefing: widget.briefing,
+                  ),
+                ),
+              )
+              .whenComplete(() {
+                _routeOpen = false;
+              }),
+        );
+      }
+    } catch (_) {
+      /* Native service continues while Flutter is unavailable. */
+    } finally {
+      _checking = false;
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _poll?.cancel();
+    unawaited(_events?.cancel());
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+
+class _AlarmSessionRoute extends StatelessWidget {
+  const _AlarmSessionRoute({required this.controller, required this.briefing});
+  final AlarmSessionController controller;
+  final BriefingRepository briefing;
+  @override
+  Widget build(BuildContext context) => Theme(
+    data: alarmTheme(),
+    child: AnimatedBuilder(
+      animation: controller,
+      builder: (context, _) => PopScope(
+        canPop: controller.stage == AlarmStage.dismissedBriefing,
+        child: switch (controller.stage) {
+          AlarmStage.ringing => AlarmRingingScreen(controller: controller),
+          AlarmStage.dismissedBriefing => MorningBriefingScreen(
+            controller: controller,
+            repository: briefing,
+            onDone: () => Navigator.pop(context),
+          ),
+          _ => AlarmMissionScreen(
+            key: ValueKey(
+              '${controller.sessionId}_${controller.stage == AlarmStage.offlineFallback}_${controller.stage == AlarmStage.emergencyEscape}',
+            ),
+            controller: controller,
+          ),
+        },
+      ),
+    ),
+  );
+}

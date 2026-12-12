@@ -1,0 +1,56 @@
+# PetServe Z · Lộ trình trợ lý cá nhân
+
+**Đang ở bước thiết kế.** Owner đã chốt thứ tự và quy trình duyệt. Chưa có giai đoạn nào được duyệt code. Mốc hiện trạng là [1.0.0+4011, commit 61c44f3](https://github.com/trungtn87/Ai-PetServe/tree/61c44f309e98d7ac225bbdbea28047769d805668). Số phiên bản bên dưới dùng để tổ chức công việc.
+
+> **Điều quyết định một tính năng có đáng giữ là Owner có muốn tiếp tục dùng nó trên điện thoại của mình hay không.** Z cần giúp làm xong một việc với ít thao tác hơn, nhớ đúng điều được phép nhớ và im lặng đúng lúc.
+
+[Quy tắc AI](../AGENTS.md) · [Phiếu chốt và quyết định](owner/DECISIONS.md) · [Thiết kế hệ thống](owner/SYSTEM.md) · [Giao diện và cử chỉ](owner/UX.md) · [Nghiệm thu](owner/VALIDATION.md)
+
+## 1. Thứ tự Owner đã chọn
+
+Bấm vào phiên bản để mở câu hỏi trước khi code, thiết kế luồng, checklist triển khai, tình huống kiểm thử và cách quay lại. Trong mỗi bản, làm theo thứ tự mã sau khi đã chốt phạm vi một lần. Không xin duyệt từng mục.
+
+| Giai đoạn | Việc đem lại giá trị cho Owner | Mốc bàn giao | Trạng thái |
+|---|---|---|---|
+| [V1.1 · Ổn định](owner/V1.1.md) | Sửa lịch đúng ý, giữ dữ liệu, giảm chờ, cập nhật được | Kiểm tra chuông, phiên chat, Hub và bản cài trên máy mục tiêu | Chờ chốt phạm vi |
+| [V1.2 · Giọng nói](owner/V1.2.md) | Gọi Z, sửa câu nghe sai và gửi ngay từ chat | Nói được khi được cấp quyền, gõ được khi từ chối, không mất nháp | Chờ V1.1 |
+| [V1.3 · Trí nhớ](owner/V1.3.md) | Xem, sửa và quên thông tin đã lưu | Đúng dữ kiện, đúng phạm vi, không gửi toàn bộ kho nhớ | Chờ V1.2 |
+| [V1.4 · Việc và lịch](owner/V1.4.md) | Ghi nhanh, đặt nhắc, xem lịch và đánh dấu xong | Lệnh gõ phổ biến chạy trên máy, mỗi việc chỉ được nhắc đúng lần | Chờ V1.3 |
+| [V1.5 · Chủ động](owner/V1.5.md) | Biết việc kế tiếp, nhận tổng kết đúng lúc | Chủ động theo lựa chọn, không làm phiền hay tác động lịch đã đặt | Chờ V1.4 |
+| [V1.6 · Đọc nội dung](owner/V1.6.md) | Dịch hoặc giải thích đúng phần chữ, ảnh đã chọn | Xem trước, hủy được, không gửi phần thừa | Chờ V1.5 |
+| [V2.0 · Kết nối](owner/V2.0.md) | Tra cứu từ ứng dụng cá nhân thường dùng | Một luồng hoàn chỉnh từ câu hỏi đến nguồn đã kiểm chứng, tắt được riêng | Chờ V1.6 |
+
+**Ưu tiên sau ổn định là giọng nói.** Không chen tính năng khác chỉ vì dễ làm. Tiến độ được xác định bằng kết quả dùng được và phản hồi, chưa ấn định ngày phát hành khi chưa rõ thiết bị và phần Owner chọn.
+
+## 2. Chặng đầu tiên nên diễn ra thế nào?
+
+| Thứ tự trong V1.1 | Việc thực hiện | Bằng chứng trước khi chuyển tiếp |
+|---|---|---|
+| 11-0 | Chụp mốc hiện tại, xác định cách cài, lịch và dữ liệu cần bảo toàn. Chốt cả giai đoạn | Phiếu gồm mục làm, mục hoãn, tiêu chí và quyền được duyệt |
+| 11-A, 11-B | Sửa và khôi phục báo thức | T1, T2. Thử cả lịch tắt, máy chưa mở khóa và lịch một lần quá giờ |
+| 11-C, 11-D | Chặn hành động cũ, tách bộ nhớ Hub, xử lý ghi lại và ưu tiên | T3, T4. Mô phỏng hai engine và mạng đứt sau ghi |
+| 11-E | Đo, giảm thời gian chờ và kiểm tra định kỳ dư thừa | Số liệu trước và sau, luồng phục hồi khi mất sự kiện |
+| 11-F | Xác minh APK cài đè và dữ liệu mẫu sau nâng cấp | Cùng định danh, chữ ký tương thích, lịch, chat và tiến độ còn đủ |
+
+Kiểm tra điều kiện chữ ký ngay từ 11-0 nếu cần thử trên bản đang cài. Không tự gỡ bản cũ. Với mục Owner chủ động hoãn, ghi rõ hành vi thay thế và phần còn giới hạn. Chỉ tiến tới giai đoạn sau khi đã xử lý các phụ thuộc liên quan.
+
+## 3. Một lần duyệt cho cả giai đoạn
+
+1. **Chuẩn bị.** Đọc quyết định cũ, mã đang chạy và checklist của đúng phiên bản. Xác định vấn đề Owner muốn giải quyết. Không dùng danh sách tính năng tương lai làm lệnh code.
+2. **Hỏi đủ.** Gom điều chưa biết về cách dùng, ngoại lệ, quyền, dữ liệu, chi phí và điều phải giữ. Tự kiểm tra thông tin kỹ thuật trước. Tóm tắt phạm vi dự kiến bằng [phiếu chốt](owner/DECISIONS.md).
+3. **Chờ Owner duyệt giai đoạn.** Ghi phiên bản, mã làm và hoãn, tiêu chí, quyền làm việc với GitHub, máy và dịch vụ nếu có. Khi chưa duyệt, chỉ nghiên cứu và thiết kế.
+4. **Làm hết phần đã duyệt.** Không ngắt để hỏi lại theo từng mã, commit, lần chạy test hay phiên làm việc. Nếu phát sinh thay đổi phạm vi, trình phần chênh lệch và hệ quả, giữ phần còn lại đang làm.
+5. **Bàn giao.** Đối chiếu từng mục với bằng chứng. Để Owner dùng thử. Nếu trải nghiệm chưa đạt, chỉnh theo mục tiêu đã duyệt. Chưa tự mở giai đoạn kế.
+
+## 4. Cách theo dõi mà không phải quản lý nhiều bảng
+
+- Bảng trên là nơi theo dõi trạng thái giai đoạn. Các tệp phiên bản là nơi duy nhất đánh dấu checklist công việc. [Phiếu nghiệm thu](owner/VALIDATION.md) liên kết mã việc, kết quả thật và ca thử.
+- Khi bắt đầu, đổi trạng thái thành “Đã duyệt” kèm tham chiếu quyết định đã lược thông tin riêng. Sau đó dùng “Đang làm”, “Chờ thử trên máy”, “Cần chỉnh”, “Owner đã nhận” hoặc “Hoãn”. Không đánh dấu hoàn tất khi chưa thử.
+- Chỉ đánh dấu `[x]` cho mục đã có bằng chứng đáp ứng. Mục không được chọn giữ trống và ghi “Hoãn theo quyết định …”. Dùng “Chưa kiểm tra” khi thiếu môi trường. Không công khai dữ liệu cá nhân.
+- Đánh giá bằng số thao tác, việc có hoàn tất đúng, số lần bị làm phiền, thời gian chờ và cảm nhận của Owner. Không đặt mục tiêu tăng người dùng, tương tác cộng đồng hoặc tối ưu cho cửa hàng ứng dụng.
+
+## 5. Câu lệnh mở đầu cho AI
+
+> Đọc AGENTS.md, docs/ROADMAP.md, docs/owner/DECISIONS.md và docs/owner/V1.1.md. Đối chiếu mã nguồn mới nhất. Gom các câu hỏi thực sự còn thiếu để chốt toàn bộ V1.1, nêu lựa chọn đề xuất và ảnh hưởng đến cách mình đang dùng. Chưa code. Sau khi mình duyệt cả giai đoạn, làm hết phần đã chốt, chỉ hỏi lại nếu phạm vi thay đổi, kiểm thử và cập nhật checklist bằng kết quả thật.
+
+Đổi tên phiên bản cho những lần tiếp theo. [Kiến trúc cũ](ARCHITECTURE.md) mô tả các mốc nền tảng 0–5. [Tài liệu báo thức](z_alarm.md) mô tả luồng đã có. Đối chiếu lại mã trước khi kết luận một tính năng trong lộ trình đã sẵn sàng.

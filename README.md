@@ -2,6 +2,14 @@
 
 Ứng dụng trợ lý AI cá nhân viết bằng Flutter, tích hợp thú cưng nổi trên màn hình Android, chat với Gemini, bộ nhớ hội thoại SQLite, Google Drive Hub và báo thức nhiệm vụ tiếng Anh.
 
+## Kế hoạch phát triển cá nhân
+
+[**Lộ trình và checklist V1.1–V2.0**](docs/ROADMAP.md) · [Thiết kế hệ thống](docs/owner/SYSTEM.md) · [Trải nghiệm và cử chỉ](docs/owner/UX.md)
+
+PetServe Z phục vụ một Owner. Ưu tiên ổn định báo thức và dữ liệu, sau đó là gọi Z bằng giọng nói. Các tính năng trong lộ trình là kế hoạch. Danh sách dưới đây mô tả phiên bản hiện có.
+
+AI tham gia dự án cần đọc [AGENTS.md](AGENTS.md) và [phiếu chốt](docs/owner/DECISIONS.md). Hỏi đủ trước khi code, chờ Owner duyệt một lần cho cả giai đoạn và chỉ hỏi lại khi thay đổi phạm vi.
+
 ## Chức năng
 
 - Thú cưng overlay, biểu cảm động và khung chat nhanh.

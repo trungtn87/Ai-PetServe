@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_overlay_window/flutter_overlay_window.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:petserve/core/bridge/overlay_bridge.dart';
@@ -8,6 +9,7 @@ import 'package:petserve/core/bridge/overlay_message.dart';
 import 'package:petserve/core/constants/overlay_constants.dart';
 import 'package:petserve/features/ai_brain/mock_ai_brain_provider.dart';
 import 'package:petserve/features/memory/memory_repository.dart';
+import 'package:petserve/features/memory/models/chat_message.dart';
 import 'package:petserve/features/pet_overlay/pet_overlay_view.dart';
 import 'package:petserve/features/pet_overlay/renderer/placeholder_pet_renderer.dart';
 import 'package:petserve/features/pet_overlay/renderer/zodiac_pet_pack.dart';
@@ -59,6 +61,7 @@ void main() {
     OverlayPosition initialPosition = const OverlayPosition(0, 0),
     OverlayPosition screenSize = const OverlayPosition(390, 840),
     Future<bool> Function()? appOpener,
+    ChatMemoryRepository? memoryRepository,
   }) async {
     final bridge = _LoopbackBridge();
     var currentPos = initialPosition;
@@ -82,7 +85,7 @@ void main() {
             miniChatPetRendererBuilder: (size) =>
                 PlaceholderPetRenderer(size: size),
             aiBrain: const MockAiBrainProvider(),
-            memoryRepository: InMemoryChatRepository(),
+            memoryRepository: memoryRepository ?? InMemoryChatRepository(),
           ),
         ),
       ),
@@ -90,6 +93,99 @@ void main() {
     return bridge;
   }
 
+  for (final launched in [true, false]) {
+    testWidgets(
+      'input icon vibrates, opens Gemini once and minimizes (launch=$launched)',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(332, 430));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        final haptics = <Object?>[];
+        final calls = <String>[];
+        final launch = Completer<bool>();
+        tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          (call) async {
+            if (call.method == 'HapticFeedback.vibrate') {
+              haptics.add(call.arguments);
+            }
+            return null;
+          },
+        );
+        tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          const MethodChannel('petserve/app'),
+          (call) async {
+            calls.add(call.method);
+            return launch.future;
+          },
+        );
+        addTearDown(() {
+          tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+            SystemChannels.platform,
+            null,
+          );
+          tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+            const MethodChannel('petserve/app'),
+            null,
+          );
+        });
+        final resizes = <List<Object>>[];
+        final flags = <OverlayFlag>[];
+        final moves = <OverlayPosition>[];
+        await pumpOverlay(tester, resizes, flags: flags, moves: moves);
+        await tester.longPress(find.byType(GestureDetector));
+        await tester.pumpAndSettle();
+        expect(find.byType(ActionChip), findsNothing);
+        expect(find.text('PetServe • Z'), findsOneWidget);
+        expect(find.text('Flash AI'), findsOneWidget);
+        expect(find.byKey(const Key('mini_chat_menu')), findsOneWidget);
+        expect(find.byIcon(Icons.close_rounded), findsOneWidget);
+        expect(find.byIcon(Icons.arrow_upward_rounded), findsOneWidget);
+        expect(
+          find.widgetWithText(TextField, 'Nhắn gì cho Z...'),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+        await tester.enterText(find.byType(TextField), 'draft Gemini');
+        final moveCount = moves.length;
+        await tester.drag(
+          find.byKey(const Key('mini_chat_avatar')),
+          const Offset(30, 10),
+        );
+        await tester.pump();
+        expect(calls, isEmpty);
+        expect(moves.length, moveCount);
+        haptics.clear();
+        await tester.tap(find.byKey(const Key('mini_chat_gemini')));
+        await tester.pump();
+        await tester.tap(find.byKey(const Key('mini_chat_gemini')));
+        await tester.pump();
+        expect(calls, ['openGemini']);
+        expect(haptics, ['HapticFeedbackType.lightImpact']);
+        expect(moves.length, moveCount);
+        launch.complete(launched);
+        await tester.pumpAndSettle();
+        expect(find.byType(TextField), findsNothing);
+        expect(flags.last, OverlayFlag.defaultFlag);
+        expect(resizes.last, [
+          OverlayConstants.defaultWidth,
+          OverlayConstants.defaultHeight,
+          true,
+        ]);
+        await tester.longPress(find.byType(GestureDetector));
+        await tester.pumpAndSettle();
+        expect(find.text('draft Gemini'), findsOneWidget);
+        final beforeDrag = calls.length;
+        await tester.drag(
+          find.byKey(const Key('mini_chat_drag_handle')),
+          const Offset(20, 10),
+        );
+        await tester.pumpAndSettle();
+        expect(moves.length, greaterThan(moveCount));
+        expect(calls.length, beforeDrag);
+        await tester.pumpWidget(const SizedBox());
+      },
+    );
+  }
   testWidgets('ping -> pong with mood and timestamps', (tester) async {
     final bridge = await pumpOverlay(tester, <List<Object>>[]);
 
@@ -135,6 +231,133 @@ void main() {
     ]);
     await tester.pumpWidget(const SizedBox());
   });
+
+  for (final useGeminiToClose in [false, true]) {
+    testWidgets(
+      'goat expands Z chat without launching apps and preserves draft/sync (Gemini=$useGeminiToClose)',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(332, 430));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        final appCalls = <String>[];
+        final haptics = <Object?>[];
+        tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          (call) async {
+            if (call.method == 'HapticFeedback.vibrate') {
+              haptics.add(call.arguments);
+            }
+            return null;
+          },
+        );
+        tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          const MethodChannel('petserve/app'),
+          (call) async {
+            appCalls.add(call.method);
+            return true;
+          },
+        );
+        addTearDown(() {
+          tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+            SystemChannels.platform,
+            null,
+          );
+          tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+            const MethodChannel('petserve/app'),
+            null,
+          );
+        });
+        final repo = InMemoryChatRepository();
+        await repo.insertMessage(
+          ChatMessage.now(
+            role: ChatRole.user,
+            content: 'history before maximize',
+          ),
+        );
+        final resizes = <List<Object>>[];
+        final moves = <OverlayPosition>[];
+        final flags = <OverlayFlag>[];
+        final bridge = await pumpOverlay(
+          tester,
+          resizes,
+          moves: moves,
+          flags: flags,
+          memoryRepository: repo,
+          initialPosition: const OverlayPosition(90, 240),
+        );
+        await tester.longPress(find.byType(GestureDetector));
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          find.byType(TextField),
+          'keep draft when expanded',
+        );
+        haptics.clear();
+        await tester.tap(find.byKey(const Key('mini_chat_avatar')));
+        await tester.pumpAndSettle();
+        expect(resizes.last, [390, 840, false]);
+        expect(moves.last.x, 0);
+        expect(moves.last.y, 0);
+        expect(appCalls, isEmpty);
+        expect(haptics, ['HapticFeedbackType.lightImpact']);
+        await tester.binding.setSurfaceSize(const Size(390, 840));
+        await tester.pumpAndSettle();
+        expect(find.text('keep draft when expanded'), findsOneWidget);
+        expect(find.text('history before maximize'), findsOneWidget);
+        expect(find.byType(ActionChip), findsNothing);
+        expect(find.byKey(const Key('mini_chat_menu')), findsOneWidget);
+        expect(
+          tester.widget<TextField>(find.byType(TextField)).focusNode!.hasFocus,
+          isTrue,
+        );
+        final resizeCount = resizes.length;
+        final moveCount = moves.length;
+        await tester.tap(find.byKey(const Key('mini_chat_avatar')));
+        await tester.drag(
+          find.byKey(const Key('mini_chat_drag_handle')),
+          const Offset(30, 20),
+        );
+        await tester.pumpAndSettle();
+        expect(resizes.length, resizeCount);
+        expect(moves.length, moveCount);
+        await repo.insertMessage(
+          ChatMessage.now(
+            role: ChatRole.model,
+            content: 'synced while full screen',
+          ),
+        );
+        bridge.incoming.add(
+          OverlayMessage.now(type: OverlayMessageType.chatUpdated),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('synced while full screen'), findsOneWidget);
+        await tester.tap(
+          useGeminiToClose
+              ? find.byKey(const Key('mini_chat_gemini'))
+              : find.byIcon(Icons.close_rounded),
+        );
+        await tester.pumpAndSettle();
+        expect(find.byType(TextField), findsNothing);
+        expect(resizes.last, [
+          OverlayConstants.defaultWidth,
+          OverlayConstants.defaultHeight,
+          true,
+        ]);
+        expect(flags.last, OverlayFlag.defaultFlag);
+        expect(appCalls, useGeminiToClose ? ['openGemini'] : isEmpty);
+        expect(moves.last.x, 90);
+        expect(moves.last.y, 240);
+        await tester.longPress(find.byType(GestureDetector));
+        await tester.pumpAndSettle();
+        expect(resizes.last, [
+          OverlayConstants.miniChatWidth,
+          OverlayConstants.miniChatHeight,
+          false,
+        ]);
+        expect(find.text('keep draft when expanded'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox());
+      },
+    );
+  }
 
   testWidgets(
     'double tap opens MiniChatPanel at upper-center, supports header drag and restores position on close',
@@ -223,11 +446,31 @@ void main() {
     'overlay menu collapses only on launch success and keeps draft across reopen',
     (tester) async {
       var launchSuccess = false;
+      var appLaunches = 0;
+      final haptics = <Object?>[];
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async {
+          if (call.method == 'HapticFeedback.vibrate') {
+            haptics.add(call.arguments);
+          }
+          return null;
+        },
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          null,
+        ),
+      );
       final resizes = <List<Object>>[];
       final bridge = await pumpOverlay(
         tester,
         resizes,
-        appOpener: () async => launchSuccess,
+        appOpener: () async {
+          appLaunches++;
+          return launchSuccess;
+        },
       );
       await tester.longPress(find.byType(GestureDetector));
       await tester.pumpAndSettle();
@@ -240,6 +483,7 @@ void main() {
       }
 
       await enterApp();
+      expect(appLaunches, 1);
       expect(find.text('draft retained'), findsOneWidget);
       expect(resizes.last.take(2), [
         OverlayConstants.miniChatWidth,
@@ -247,6 +491,7 @@ void main() {
       ]);
       launchSuccess = true;
       await enterApp();
+      expect(appLaunches, 2);
       expect(find.byType(TextField), findsNothing);
       expect(resizes.last, [
         OverlayConstants.defaultWidth,

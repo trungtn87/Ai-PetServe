@@ -99,6 +99,10 @@ class _PetOverlayViewState extends State<PetOverlayView> {
   StreamSubscription<OverlayMessage>? _subscription;
   bool _bubbleShown = false;
   bool _isMiniChatOpen = false;
+  bool _isOpeningGemini = false;
+  bool _isChatFullscreen = false;
+  bool _isMaximizingChat = false;
+  int _chatWindowRevision = 0;
   final TextEditingController _chatDraft = TextEditingController();
   OverlayPosition? _savedPetPosition;
   OverlayPosition _currentChatPosition = const OverlayPosition(0, 0);
@@ -249,6 +253,7 @@ class _PetOverlayViewState extends State<PetOverlayView> {
     _controller.applyExternalState(const PetState(mood: PetMood.idle));
     setState(() {
       _isMiniChatOpen = true;
+      _chatWindowRevision++;
       _bubbleShown = false;
     });
 
@@ -269,10 +274,12 @@ class _PetOverlayViewState extends State<PetOverlayView> {
   }
 
   void _onHeaderPanStart(DragStartDetails details) {
+    if (_isChatFullscreen || _isMaximizingChat) return;
     _dragGrabPoint = details.globalPosition;
   }
 
   void _onHeaderPanUpdate(DragUpdateDetails details) {
+    if (_isChatFullscreen || _isMaximizingChat) return;
     final grab = _dragGrabPoint;
     if (grab == null || _isMoveInFlight) return;
     final dx = details.globalPosition.dx - grab.dx;
@@ -315,6 +322,51 @@ class _PetOverlayViewState extends State<PetOverlayView> {
     );
   }
 
+  Future<void> _maximizeMiniChat() async {
+    if (!_isMiniChatOpen || _isChatFullscreen || _isMaximizingChat) return;
+    _isMaximizingChat = true;
+    final revision = _chatWindowRevision;
+    try {
+      await HapticFeedback.lightImpact().catchError((Object _) {});
+      final screen = await widget.screenSizeReader();
+      if (!mounted ||
+          !_isMiniChatOpen ||
+          revision != _chatWindowRevision ||
+          screen.x <= 0 ||
+          screen.y <= 0) {
+        return;
+      }
+      await widget.resizer(screen.x.round(), screen.y.round(), false);
+      if (!mounted || !_isMiniChatOpen || revision != _chatWindowRevision) {
+        return;
+      }
+      await widget.positionMover(const OverlayPosition(0, 0));
+      if (!mounted || !_isMiniChatOpen || revision != _chatWindowRevision) {
+        return;
+      }
+      _dragGrabPoint = null;
+      _currentChatPosition = const OverlayPosition(0, 0);
+      setState(() => _isChatFullscreen = true);
+    } catch (_) {
+    } finally {
+      _isMaximizingChat = false;
+    }
+  }
+
+  Future<void> _openGemini() async {
+    if (_isOpeningGemini) return;
+    _isOpeningGemini = true;
+    try {
+      await HapticFeedback.lightImpact().catchError((Object _) {});
+      await const MethodChannel('petserve/app')
+          .invokeMethod<bool>('openGemini');
+    } catch (_) {
+    } finally {
+      if (mounted) await _closeMiniChat();
+      _isOpeningGemini = false;
+    }
+  }
+
   Future<void> _closeMiniChat() async {
     if (!_isMiniChatOpen) return;
     FocusManager.instance.primaryFocus?.unfocus();
@@ -323,6 +375,8 @@ class _PetOverlayViewState extends State<PetOverlayView> {
     _dragGrabPoint = null;
     setState(() {
       _isMiniChatOpen = false;
+      _chatWindowRevision++;
+      _isChatFullscreen = false;
       _bubbleShown = false;
     });
     await widget.flagUpdater(OverlayFlag.defaultFlag).catchError((Object _) {});
@@ -402,6 +456,9 @@ class _PetOverlayViewState extends State<PetOverlayView> {
       return Padding(
         padding: const EdgeInsets.all(4),
         child: MiniChatPanel(
+          showQuickChips: false,
+          onAvatarTap: () => unawaited(_maximizeMiniChat()),
+          onGeminiTap: () => unawaited(_openGemini()),
           bridge: widget.bridge,
           draftController: _chatDraft,
           onOpenApp:

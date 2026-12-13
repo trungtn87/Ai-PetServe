@@ -66,6 +66,7 @@ Dùng một dòng cho mỗi thay đổi đã được duyệt. Ghi ngày, mã vi
 | 13/12/2026 | V1.1 · 11-A–11-F | Owner duyệt toàn bộ phiếu V1.1. Sửa lịch giữ công tắc; giờ theo máy; một lần trễ tối đa 10 phút reo một lần. Direct Boot dùng chuông đóng gói, làm nhiệm vụ sau mở khóa. | Code, test bằng dữ liệu mẫu, PR nháp và APK local ký tương thích. Owner tự cài. | T1–T4, đo trước/sau, thử cài đè và kiểm chứng riêng trên điện thoại. |
 | 13/12/2026 | V1.1 · Chat và Hub | Xem và đặt/bật một lịch rõ ràng được làm ngay. Tắt, xóa, thay nhiều lịch và ghi Hub cần xác nhận. Ngắt Hub loại ngữ cảnh và cache cũ khỏi sử dụng; giữ chat và cấu hình riêng. Ưu tiên 0 cao nhất. | Ghi có mã yêu cầu; thử với Sheets mô phỏng. | T3–T4, thử model dự phòng, ngắt Hub, đổi URL và lỗi lưu. |
 | 13/12/2026 | V1.1 · Bản nền | Đưa hành vi overlay/Gemini đã có cục bộ vào bản ổn định, giữ nháp, phóng chat và nút mở Gemini. | Giữ riêng workspace gốc. Khóa ký ở máy. | Test tương tác overlay và đối chiếu chứng thư. |
+| 13/12/2026 | V1.2 · giao tiếp giọng nói | Owner yêu cầu triển khai và cho phép giả định thiết bị mục tiêu có nhận giọng tiếng Việt. Dùng mic để soạn, cho xem lại trước khi gửi. Điều khiển phiên dịch và cách đọc qua câu lệnh trong chat. | Triển khai và thử cục bộ trên nền có bộ đếm ngược. Dùng bộ nhận giọng trên thiết bị. | Kiểm tra vòng đời Android, bản nháp, hai engine, dịch không gây hành động, báo thức ưu tiên và cài đè. |
 
 ## Trước khi bắt đầu một giai đoạn
 

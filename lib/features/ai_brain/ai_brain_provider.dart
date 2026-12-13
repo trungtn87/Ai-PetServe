@@ -1,7 +1,12 @@
 import 'models/ai_response.dart';
 
 class ChatActionContext {
-  const ChatActionContext({required this.current, required this.confirm});
+  const ChatActionContext({
+    required this.current,
+    required this.confirm,
+    this.interpreter,
+  });
+  final String? interpreter;
   final Future<bool> Function() current;
   final Future<bool> Function(String description) confirm;
 }

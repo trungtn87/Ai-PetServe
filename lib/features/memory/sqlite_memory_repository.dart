@@ -2,6 +2,7 @@ import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
 import 'memory_repository.dart';
+import 'interpreter_mode.dart';
 import 'models/chat_message.dart';
 
 /// 2-Isolate-safe SQLite [ChatMemoryRepository] using WAL mode and short transactions.
@@ -10,7 +11,7 @@ class SqliteMemoryRepository implements ChatMemoryRepository {
 
   static const String databaseName = 'petserve.db';
   static const String tableName = 'chat_messages';
-  static const int _databaseVersion = 2;
+  static const int _databaseVersion = 3;
 
   /// Optional path override (useful for isolated tests).
   final String? customPath;
@@ -42,7 +43,13 @@ class SqliteMemoryRepository implements ChatMemoryRepository {
         await db.rawQuery('PRAGMA busy_timeout = 3000;');
       },
       onUpgrade: (db, oldVersion, newVersion) async {
-        if (oldVersion < 2) await _createSession(db);
+        if (oldVersion < 2) {
+          await _createSession(db);
+        } else if (oldVersion < 3) {
+          await db.execute(
+            'ALTER TABLE conversation_state ADD COLUMN interpreter TEXT',
+          );
+        }
       },
       onCreate: (db, version) async {
         await db.execute('''
@@ -66,7 +73,7 @@ class SqliteMemoryRepository implements ChatMemoryRepository {
 
   static Future<void> _createSession(DatabaseExecutor db) async {
     await db.execute(
-      'CREATE TABLE conversation_state (id INTEGER PRIMARY KEY, session INTEGER NOT NULL)',
+      'CREATE TABLE conversation_state (id INTEGER PRIMARY KEY, session INTEGER NOT NULL, interpreter TEXT)',
     );
     await db.insert('conversation_state', {'id': 1, 'session': 0});
   }
@@ -94,7 +101,7 @@ class SqliteMemoryRepository implements ChatMemoryRepository {
     final db = await _getDb();
     return db.transaction((txn) async {
       final version = (await txn.rawQuery(
-        'SELECT session, (SELECT MAX(id) FROM chat_messages) AS last_id FROM conversation_state WHERE id = 1',
+        'SELECT session, interpreter, (SELECT MAX(id) FROM chat_messages) AS last_id FROM conversation_state WHERE id = 1',
       )).single;
       final rows = await txn.query(
         tableName,
@@ -105,6 +112,7 @@ class SqliteMemoryRepository implements ChatMemoryRepository {
         version['session'] as int,
         rows.reversed.map(ChatMessage.fromMap).toList(),
         version['last_id'] as int? ?? 0,
+        version['interpreter'] as String?,
       );
     });
   }
@@ -116,26 +124,42 @@ class SqliteMemoryRepository implements ChatMemoryRepository {
   ) async {
     final db = await _getDb();
     return db.transaction((txn) async {
-      final current = Sqflite.firstIntValue(
-        await txn.rawQuery(
-          'SELECT session FROM conversation_state WHERE id = 1',
-        ),
-      );
-      if (current != session) return null;
-      final id = await txn.insert(tableName, message.toMap());
-      return message.copyWith(id: id);
+      final state = (await txn.query(
+        'conversation_state',
+        where: 'id = 1',
+      )).single;
+      if (state['session'] != session) return null;
+      return _insert(txn, message, state['interpreter'] as String?);
     });
+  }
+
+  Future<ChatMessage> _insert(
+    Transaction txn,
+    ChatMessage message,
+    String? current,
+  ) async {
+    if (message.role == ChatRole.user) {
+      final next = InterpreterMode.after(current, message.content);
+      if (next != current) {
+        await txn.update('conversation_state', {
+          'interpreter': next,
+        }, where: 'id = 1');
+      }
+    }
+    final id = await txn.insert(tableName, message.toMap());
+    return message.copyWith(id: id);
   }
 
   @override
   Future<ChatMessage> insertMessage(ChatMessage message) async {
     final db = await _getDb();
-    final id = await db.insert(
-      tableName,
-      message.toMap(),
-      conflictAlgorithm: ConflictAlgorithm.replace,
-    );
-    return message.copyWith(id: id);
+    return db.transaction((txn) async {
+      final state = (await txn.query(
+        'conversation_state',
+        where: 'id = 1',
+      )).single;
+      return _insert(txn, message, state['interpreter'] as String?);
+    });
   }
 
   @override
@@ -161,7 +185,7 @@ class SqliteMemoryRepository implements ChatMemoryRepository {
     await db.transaction((txn) async {
       await txn.delete(tableName);
       await txn.rawUpdate(
-        'UPDATE conversation_state SET session = session + 1 WHERE id = 1',
+        'UPDATE conversation_state SET session = session + 1, interpreter = NULL WHERE id = 1',
       );
     });
   }

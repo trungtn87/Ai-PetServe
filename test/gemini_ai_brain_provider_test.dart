@@ -19,6 +19,54 @@ void main() {
     systemPrompt: 'Bạn là Z.',
   );
 
+  test('interpreting omits tools and refuses unexpected calls on primary and fallback', () async {
+    for (final fallback in [false, true]) {
+      var count = 0;
+      final provider = GeminiAiBrainProvider(
+        apiKeyLoader: () async => 'test',
+        configLoader: () async => defaultConfig,
+        httpClient: MockClient((request) async {
+          count++;
+          final body = jsonDecode(request.body);
+          expect(body.containsKey('tools'), false);
+          expect(body['systemInstruction'].toString(), contains('Việt–Anh'));
+          if (fallback && count == 1) return http.Response('', 503);
+          return http.Response(
+            jsonEncode({
+              'candidates': [
+                {
+                  'content': {
+                    'parts': [
+                      {
+                        'functionCall': {
+                          'name': 'manage_alarm',
+                          'args': {'action': 'delete'},
+                        },
+                      },
+                    ],
+                  },
+                },
+              ],
+            }),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          );
+        }),
+      );
+      final reply = await provider.generateReply(
+        prompt: 'Cancel my alarm',
+        actions: ChatActionContext(
+          current: () async => true,
+          confirm: (_) async => fail('unexpected action'),
+          interpreter: 'Việt–Anh',
+        ),
+      );
+      expect(reply.isError, true);
+      expect(count, fallback ? 2 : 1);
+      provider.dispose();
+    }
+  });
+
   const configuredHub = DriveHubConfig(
     webhookUrl: 'https://script.google.com/macros/s/test-deploy/exec',
     secretToken: 'secret-token',

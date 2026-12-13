@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:petserve/features/pet_overlay/voice_input.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:petserve/main.dart';
 import 'package:petserve/core/bridge/overlay_bridge.dart';
@@ -287,6 +289,21 @@ void main() {
           (s) => s['alarmId'] == id && s['stage'] == 'RINGING',
         );
         final session = first['sessionId'];
+        final busy = throwsA(
+          isA<PlatformException>().having((e) => e.code, 'code', 'BUSY'),
+        );
+        await expectLater(
+          VoiceInput.channel.invokeMethod<String>('listen', {
+            'language': 'vi-VN',
+          }),
+          busy,
+        );
+        await expectLater(
+          VoiceInput.channel.invokeMethod<void>('speak', {
+            'text': 'Thử âm thanh',
+          }),
+          busy,
+        );
         await expectLater(
           native.invoke<void>('dismissAlarmPermanently', {
             'id': id,

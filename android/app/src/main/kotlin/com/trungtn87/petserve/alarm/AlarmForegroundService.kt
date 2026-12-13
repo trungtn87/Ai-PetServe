@@ -207,6 +207,12 @@ class AlarmForegroundService : Service() {
 
     private fun silence() { player?.release(); player = null; vibrator?.cancel(); vibrator = null }
 
+    fun acceptsOfflineAnswer(): Boolean =
+        scheduler.prefs.getString("stage", "") == "OFFLINE_FALLBACK" &&
+            SystemClock.elapsedRealtime() < scheduler.prefs.getLong("deadline", 0)
+
+    fun isSession(id: String) = active?.optString("sessionId") == id
+
     fun dismiss(id: String) {
         check(active?.getString("id") == id) { "Phiên báo thức đã thay đổi." }
         silence()

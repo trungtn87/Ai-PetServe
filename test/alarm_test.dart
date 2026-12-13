@@ -105,6 +105,10 @@ class FakeNative extends AlarmPlatform {
         }
       case 'resumeRingtoneImmediately':
         snapshot['stage'] = 'RINGING';
+      case 'acceptOfflineAnswer':
+        result =
+            snapshot['stage'] == 'OFFLINE_FALLBACK' &&
+            (snapshot['remainingMillis'] as int) > 0;
       case 'beginEmergencyEscape':
         snapshot['stage'] = 'EMERGENCY_ESCAPE';
       case 'scheduleAlarm':

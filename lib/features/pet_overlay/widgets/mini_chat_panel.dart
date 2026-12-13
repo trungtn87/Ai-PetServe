@@ -242,9 +242,7 @@ class _MiniChatPanelState extends State<MiniChatPanel>
     final brain = widget.aiBrain;
     final bridge = widget.bridge;
     try {
-      final snapshot = await repository.readConversation(
-        limit: 10,
-      );
+      final snapshot = await repository.readConversation(limit: 10);
       if (!mounted || requestId != _requestId) return;
       if (displayedSession != null && snapshot.session != displayedSession) {
         await _loadHistory();
@@ -288,7 +286,9 @@ class _MiniChatPanelState extends State<MiniChatPanel>
         if (mounted) {
           widget.onChatUpdated?.call();
         } else {
-          await bridge?.send(OverlayMessage.now(type: OverlayMessageType.chatUpdated));
+          await bridge?.send(
+            OverlayMessage.now(type: OverlayMessageType.chatUpdated),
+          );
         }
       }
       if (!mounted || requestId != _requestId) return;

@@ -27,7 +27,13 @@ class AlarmMethodHandler {
             channel.setMethodCallHandler { call, result ->
                 try {
                     fun args() = JSONObject(call.arguments as? Map<*, *> ?: emptyMap<String, Any>())
-                    fun service() = checkNotNull(AlarmForegroundService.instance) { "Không có báo thức đang chạy." }
+                    fun service(): AlarmForegroundService {
+                        val service = checkNotNull(AlarmForegroundService.instance) { "Không có báo thức đang chạy." }
+                        call.argument<String>("sessionId")?.let { expected ->
+                            check(service.isSession(expected)) { "Phiên báo thức đã thay đổi." }
+                        }
+                        return service
+                    }
                     when (call.method) {
                         "editAlarm" -> { scheduler.edit(args()); result.success(null) }
                         "scheduleAlarm" -> { scheduler.schedule(args()); result.success(null) }
@@ -35,7 +41,8 @@ class AlarmMethodHandler {
                         "listAlarms" -> result.success(scheduler.alarms().map { jsonMap(it) })
                         "getActiveAlarm" -> {
                             val snapshot = AlarmForegroundService.snapshot(context)
-                            if (snapshot != null && AlarmForegroundService.instance == null && activity?.get() != null) {
+                            val queued = scheduler.prefs.getString("queue", "[]") != "[]"
+                            if ((snapshot != null || queued) && AlarmForegroundService.instance == null && activity?.get() != null) {
                                 val intent = Intent(context, AlarmForegroundService::class.java)
                                 if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(intent) else context.startService(intent)
                             }
@@ -45,6 +52,7 @@ class AlarmMethodHandler {
                         "resumeRingtoneImmediately" -> { service().resumeRingtone(); result.success(null) }
                         "beginEvaluation" -> { service().beginEvaluation(); result.success(AlarmForegroundService.snapshot(context)) }
                         "finishEvaluation" -> result.success(service().finishEvaluation(call.argument<Boolean>("passed") ?: false, call.argument<Boolean>("fallback") ?: false))
+                        "acceptOfflineAnswer" -> result.success(service().acceptsOfflineAnswer())
                         "beginEmergencyEscape" -> { service().emergency(); result.success(null) }
                         "dismissAlarmPermanently" -> {
                             val confirmation = call.argument<String>("emergencyConfirmation")

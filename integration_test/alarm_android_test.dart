@@ -220,6 +220,14 @@ void main() {
           (s) => s['alarmId'] == id && s['stage'] == 'RINGING',
         );
         final session = first['sessionId'];
+        await expectLater(
+          native.invoke<void>('dismissAlarmPermanently', {
+            'id': id,
+            'sessionId': 'stale-session',
+          }),
+          throwsA(isA<Exception>()),
+        );
+        expect((await native.active())?['sessionId'], session);
         expect(
           (await native.list()).firstWhere((a) => a['id'] == id)['enabled'],
           false,

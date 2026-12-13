@@ -17,6 +17,10 @@ import java.util.Calendar
 
 /** Native storage is the source of truth, including before Flutter starts. */
 class AlarmScheduler(private val context: Context) {
+    companion object {
+        private var clockChecked = false
+    }
+
     private val device = if (Build.VERSION.SDK_INT >= 24) context.createDeviceProtectedStorageContext() else context
     val prefs = device.getSharedPreferences("z_alarm_runtime", Context.MODE_PRIVATE)
     val unlocked get() = Build.VERSION.SDK_INT < 24 || context.getSystemService(UserManager::class.java).isUserUnlocked
@@ -53,18 +57,22 @@ class AlarmScheduler(private val context: Context) {
             edit.putBoolean("fallback", old.getBoolean("fallback", false))
             check(edit.commit())
         }
-        if (prefs.contains("alarms")) reconcileClock()
+        if (!clockChecked && prefs.contains("alarms")) {
+            reconcileClock()
+            clockChecked = true
+        }
     }
 
     private fun records() = JSONObject(prefs.getString("alarms", "{}")!!)
     private fun details() = JSONObject(privatePrefs.getString("alarms", "{}")!!)
-    fun hydrate(record: JSONObject): JSONObject {
-        val result = if (unlocked) details().optJSONObject(record.getString("id")) ?: JSONObject() else JSONObject()
+    fun hydrate(record: JSONObject, privateRows: JSONObject? = if (unlocked) details() else null): JSONObject {
+        val result = privateRows?.optJSONObject(record.getString("id")) ?: JSONObject()
         for (key in record.keys()) result.put(key, record.get(key))
         return result
     }
     fun alarms(): List<JSONObject> = records().let { root ->
-        root.keys().asSequence().map { hydrate(root.getJSONObject(it)) }.toList()
+        val privateRows = if (unlocked) details() else null
+        root.keys().asSequence().map { hydrate(root.getJSONObject(it), privateRows) }.toList()
     }
 
     private fun dateOf(time: Long) = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(java.util.Date(time))

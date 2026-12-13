@@ -1,6 +1,6 @@
 # PetServe Z · Lộ trình trợ lý cá nhân
 
-**Đang ở bước thiết kế.** Owner đã chốt thứ tự và quy trình duyệt. Chưa có giai đoạn nào được duyệt code. Mốc hiện trạng là [1.0.0+4011, commit 61c44f3](https://github.com/trungtn87/Ai-PetServe/tree/61c44f309e98d7ac225bbdbea28047769d805668). Số phiên bản bên dưới dùng để tổ chức công việc.
+**V1.1 đã được Owner duyệt triển khai.** Theo dõi bằng chứng kỹ thuật, giới hạn thiết bị và phần chờ Owner tại checklist V1.1. Các giai đoạn sau tiếp tục chờ duyệt. Mốc hiện trạng là [1.0.0+4011, commit 61c44f3](https://github.com/trungtn87/Ai-PetServe/tree/61c44f309e98d7ac225bbdbea28047769d805668). Số phiên bản bên dưới dùng để tổ chức công việc.
 
 > **Điều quyết định một tính năng có đáng giữ là Owner có muốn tiếp tục dùng nó trên điện thoại của mình hay không.** Z cần giúp làm xong một việc với ít thao tác hơn, nhớ đúng điều được phép nhớ và im lặng đúng lúc.
 
@@ -12,7 +12,7 @@ Bấm vào phiên bản để mở câu hỏi trước khi code, thiết kế lu
 
 | Giai đoạn | Việc đem lại giá trị cho Owner | Mốc bàn giao | Trạng thái |
 |---|---|---|---|
-| [V1.1 · Ổn định](owner/V1.1.md) | Sửa lịch đúng ý, giữ dữ liệu, giảm chờ, cập nhật được | Kiểm tra chuông, phiên chat, Hub và bản cài trên máy mục tiêu | Chờ chốt phạm vi |
+| [V1.1 · Ổn định](owner/V1.1.md) | Sửa lịch đúng ý, giữ dữ liệu, giảm chờ, cập nhật được | Kiểm tra chuông, phiên chat, Hub và bản cài trên máy mục tiêu | Chờ thử trên máy Owner |
 | [V1.2 · Giọng nói](owner/V1.2.md) | Gọi Z, sửa câu nghe sai và gửi ngay từ chat | Nói được khi được cấp quyền, gõ được khi từ chối, không mất nháp | Chờ V1.1 |
 | [V1.3 · Trí nhớ](owner/V1.3.md) | Xem, sửa và quên thông tin đã lưu | Đúng dữ kiện, đúng phạm vi, không gửi toàn bộ kho nhớ | Chờ V1.2 |
 | [V1.4 · Việc và lịch](owner/V1.4.md) | Ghi nhanh, đặt nhắc, xem lịch và đánh dấu xong | Lệnh gõ phổ biến chạy trên máy, mỗi việc chỉ được nhắc đúng lần | Chờ V1.3 |

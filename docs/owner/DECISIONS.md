@@ -12,7 +12,7 @@ Chỉ ghi quyết định về sản phẩm có thể công khai. Cấu hình th
 | O2 | Tiện dụng, thiết thực và hợp cảm nhận của Owner là tiêu chí chính | Làm thử một luồng thật, so với cách cũ và để Owner chọn giữ, chỉnh hoặc bỏ. |
 | O3 | Thiết kế có đường mở rộng | Mở rộng từng khả năng độc lập, tận dụng dữ liệu và thành phần có sẵn. |
 | O4 | AI hỏi đủ trước khi code, làm đúng và đủ yêu cầu | Chốt điều giữ nguyên và tiêu chí của từng việc trong phạm vi duyệt chung cả giai đoạn. |
-| O5 | Đợt này lưu kế hoạch, thiết kế, checklist và quy tắc lên GitHub | Chưa duyệt triển khai bất kỳ tính năng nào ở V1.1–V2.0. |
+| O5 | Đợt lập lộ trình lưu kế hoạch, thiết kế, checklist và quy tắc lên GitHub | Phạm vi triển khai V1.1 được duyệt sau đó trong nhật ký bên dưới. |
 | O6 | Giữ nguyên thứ tự V1.1 đến V2.0. Sau ổn định là gọi Z bằng giọng nói | Ưu tiên V1.2 ngay sau V1.1. Không tự đổi thứ tự. |
 | O7 | Hỏi đủ và chờ duyệt cả giai đoạn, chỉ hỏi lại khi thay đổi phạm vi | Một lần duyệt bao phủ mọi việc đã chốt của giai đoạn. Không xin duyệt lại cho từng mục hay PR. |
 
@@ -63,6 +63,9 @@ Dùng một dòng cho mỗi thay đổi đã được duyệt. Ghi ngày, mã vi
 |---|---|---|---|---|
 | 12/12/2026 | O1–O5 | Nguyên tắc và mục đích phía trên | Chỉ tài liệu | Có lộ trình, thiết kế, checklist và quy tắc trên GitHub |
 | 12/12/2026 | O6–O7 | Giữ thứ tự, ưu tiên giọng nói sau ổn định, duyệt một lần mỗi giai đoạn | Chốt cách làm, chưa duyệt code | Đối chiếu quy tắc AI và lộ trình |
+| 13/12/2026 | V1.1 · 11-A–11-F | Owner duyệt toàn bộ phiếu V1.1. Sửa lịch giữ công tắc; giờ theo máy; một lần trễ tối đa 10 phút reo một lần. Direct Boot dùng chuông đóng gói, làm nhiệm vụ sau mở khóa. | Code, test bằng dữ liệu mẫu, PR nháp và APK local ký tương thích. Owner tự cài. | T1–T4, đo trước/sau, thử cài đè và kiểm chứng riêng trên điện thoại. |
+| 13/12/2026 | V1.1 · Chat và Hub | Xem và đặt/bật một lịch rõ ràng được làm ngay. Tắt, xóa, thay nhiều lịch và ghi Hub cần xác nhận. Ngắt Hub loại ngữ cảnh và cache cũ khỏi sử dụng; giữ chat và cấu hình riêng. Ưu tiên 0 cao nhất. | Ghi có mã yêu cầu; thử với Sheets mô phỏng. | T3–T4, thử model dự phòng, ngắt Hub, đổi URL và lỗi lưu. |
+| 13/12/2026 | V1.1 · Bản nền | Đưa hành vi overlay/Gemini đã có cục bộ vào bản ổn định, giữ nháp, phóng chat và nút mở Gemini. | Giữ riêng workspace gốc. Khóa ký ở máy. | Test tương tác overlay và đối chiếu chứng thư. |
 
 ## Trước khi bắt đầu một giai đoạn
 

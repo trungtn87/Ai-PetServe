@@ -47,7 +47,7 @@ jobs:
           trap 'rm -f "$PETSERVE_KEYSTORE_PATH"' EXIT
           printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$PETSERVE_KEYSTORE_PATH"
           unset KEYSTORE_BASE64
-          flutter build apk --release --no-pub
+          flutter build apk --release
           version=$(awk '$1 == "version:" {print $2; exit}' pubspec.yaml)
           mkdir -p dist
           cp build/app/outputs/flutter-apk/app-release.apk "dist/PetServe-Z-${version}.apk"

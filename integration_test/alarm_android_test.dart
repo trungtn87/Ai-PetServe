@@ -60,8 +60,9 @@ void main() {
               'volumePercent': 46,
               'ringtoneUri': 'sample-tone',
             });
-            if (!enabled)
+            if (!enabled) {
               await platform.invoke<void>('cancelAlarm', {'id': id});
+            }
             final old = (await platform.list()).singleWhere(
               (a) => a['id'] == id,
             );

@@ -20,6 +20,7 @@ class _Brain implements AiBrainProvider {
   @override
   Future<AiResponse> generateReply({
     required String prompt,
+    ChatActionContext? actions,
     List<String> contextMemories = const [],
   }) {
     contexts[prompt] = contextMemories;

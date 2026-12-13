@@ -6,12 +6,11 @@ import android.content.Intent
 
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        AlarmScheduler(context).restore()
-        // Recover through a new exact alarm instead of starting mediaPlayback from boot.
-        if (intent.action == Intent.ACTION_BOOT_COMPLETED) {
-            val prefs = AlarmScheduler(context).prefs
-            prefs.edit().remove("deadline").putString("stage", "RINGING").apply()
-            AlarmScheduler(context).recoverActiveAfterBoot()
-        }
+        val scheduler = AlarmScheduler(context)
+        scheduler.reconcileClock()
+        scheduler.restore()
+        if (intent.action in listOf(Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_LOCKED_BOOT_COMPLETED,
+                android.app.AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED, Intent.ACTION_MY_PACKAGE_REPLACED))
+            scheduler.recoverActiveAfterBoot()
     }
 }

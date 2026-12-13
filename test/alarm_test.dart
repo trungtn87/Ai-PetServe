@@ -1,3 +1,5 @@
+import 'package:petserve/features/ai_brain/ai_brain_provider.dart';
+
 import 'dart:convert';
 import 'dart:math';
 
@@ -103,6 +105,10 @@ class FakeNative extends AlarmPlatform {
         }
       case 'resumeRingtoneImmediately':
         snapshot['stage'] = 'RINGING';
+      case 'acceptOfflineAnswer':
+        result =
+            snapshot['stage'] == 'OFFLINE_FALLBACK' &&
+            (snapshot['remainingMillis'] as int) > 0;
       case 'beginEmergencyEscape':
         snapshot['stage'] = 'EMERGENCY_ESCAPE';
       case 'scheduleAlarm':
@@ -157,6 +163,38 @@ void main() {
   tearDown(() async {
     await storage.close();
   });
+
+  testWidgets(
+    'saving a disabled schedule uses the edit command and retains its switch',
+    (tester) async {
+      tester.view.physicalSize = const Size(600, 1000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final native = FakeNative();
+      native.alarms.add({
+        'id': 'old',
+        'time_hhmm': '07:00',
+        'label': 'Before',
+        'enabled': false,
+        'repeat_days': <int>[],
+      });
+      await tester.pumpWidget(
+        MaterialApp(home: AlarmListScreen(platform: native)),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Before'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextFormField), 'After');
+      await tester.tap(find.text('Lưu báo thức'));
+      await tester.pumpAndSettle();
+      expect(native.calls, contains('editAlarm'));
+      expect(native.calls, isNot(contains('scheduleAlarm')));
+      expect(tester.widget<Switch>(find.byType(Switch)).value, false);
+    },
+  );
 
   test('bank has 60 unique complete offline entries', () async {
     final bank = await VocabRepository(storage).bank;
@@ -408,6 +446,10 @@ void main() {
       }),
     );
     final result = await provider.generateReply(
+      actions: ChatActionContext(
+        current: () async => true,
+        confirm: (_) async => true,
+      ),
       prompt: 'Đặt báo thức 7 giờ sáng ngày thường',
     );
     expect(result.isError, false);
@@ -461,6 +503,9 @@ void main() {
       find.byType(MaterialApp),
       matchesGoldenFile('goldens/alarm_list.png'),
     );
+    // These are standalone screen fixtures. In the app the briefing inherits
+    // the alarm route theme, never an animated swap of the root MaterialApp.
+    await tester.pumpWidget(const SizedBox.shrink());
     final hub = DriveHubService(
       configLoader: () async => const DriveHubConfig(),
     );
@@ -489,9 +534,18 @@ void main() {
         ),
       ),
     );
-    await tester.runAsync(() async {
-      await repo.cached();
-    });
+    // SQLite FFI responds on the real event loop. Wait for the mounted
+    // screen's query rather than issuing a second, unrelated query.
+    for (
+      var i = 0;
+      i < 100 && find.text('Gửi bản báo cáo cho nhóm').evaluate().isEmpty;
+      i++
+    ) {
+      await tester.pump(const Duration(milliseconds: 16));
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+    }
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     expect(find.text('Gửi bản báo cáo cho nhóm'), findsOneWidget);

@@ -5,6 +5,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.os.Handler;
 import android.os.Looper;
+import android.widget.Toast;
 import io.flutter.embedding.engine.plugins.FlutterPlugin;
 import io.flutter.plugin.common.MethodChannel;
 
@@ -47,6 +48,29 @@ public final class PetserveAndroidPlugin implements FlutterPlugin {
         }
         channel = new MethodChannel(binding.getBinaryMessenger(), "petserve/app");
         channel.setMethodCallHandler((call, result) -> {
+            if (call.method.equals("openGemini")) {
+                result.success(GeminiAppLauncher.open(new GeminiAppLauncher.Launcher() {
+                    @Override
+                    public boolean openPackage(String packageName) {
+                        Intent intent = context.getPackageManager().getLaunchIntentForPackage(packageName);
+                        if (intent == null) return false;
+                        context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                        return true;
+                    }
+
+                    @Override
+                    public boolean openAssistant() {
+                        context.startActivity(new Intent(Intent.ACTION_ASSIST).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                        return true;
+                    }
+
+                    @Override
+                    public void showUnavailable() {
+                        Toast.makeText(context, "Chưa cài Gemini hoặc ứng dụng trợ lý.", Toast.LENGTH_SHORT).show();
+                    }
+                }));
+                return;
+            }
             if (!call.method.equals("openApp")) {
                 result.notImplemented();
                 return;

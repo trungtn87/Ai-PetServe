@@ -92,7 +92,10 @@ class AlarmSessionController extends ChangeNotifier {
   }
 
   Future<void> mission() => _guard(() async {
-    await platform.invoke<Map>('pauseRingtoneForMission', {'durationSec': 60});
+    await platform.invoke<Map>('pauseRingtoneForMission', {
+      'durationSec': 60,
+      'sessionId': sessionId,
+    });
     await refresh();
     if (word == null) await _loadWord(sessionId!);
   });
@@ -123,7 +126,7 @@ class AlarmSessionController extends ChangeNotifier {
     final session = sessionId;
     sentence = input.trim();
     feedback = '';
-    await platform.invoke<Map>('beginEvaluation');
+    await platform.invoke<Map>('beginEvaluation', {'sessionId': session});
     await refresh();
     VocabGrade? result;
     try {
@@ -132,6 +135,7 @@ class AlarmSessionController extends ChangeNotifier {
     if (session != sessionId || _disposed) return;
     final accepted =
         await platform.invoke<bool>('finishEvaluation', {
+          'sessionId': session,
           'passed': result?.passed ?? false,
           'fallback': result == null,
         }) ??
@@ -154,6 +158,13 @@ class AlarmSessionController extends ChangeNotifier {
             int.tryParse(first.trim()) != math[0].$2 ||
             int.tryParse(second.trim()) != math[1].$2) {
           feedback = 'Chưa đúng. Kiểm tra chính tả và cả hai phép tính.';
+          return;
+        }
+        if (await platform.invoke<bool>('acceptOfflineAnswer', {
+              'sessionId': sessionId,
+            }) !=
+            true) {
+          await refresh();
           return;
         }
         sentence = spelling.trim();
@@ -181,6 +192,7 @@ class AlarmSessionController extends ChangeNotifier {
       }
       await platform.invoke<void>('dismissAlarmPermanently', {
         'id': alarmId,
+        'sessionId': sessionId,
         'emergencyConfirmation': ?confirmation,
       });
       stage = AlarmStage.dismissedBriefing;

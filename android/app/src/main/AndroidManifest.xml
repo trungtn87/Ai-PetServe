@@ -38,10 +38,14 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
-        <service android:name=".alarm.AlarmForegroundService" android:exported="false" android:stopWithTask="false" android:foregroundServiceType="mediaPlayback" />
-        <receiver android:name=".alarm.AlarmReceiver" android:exported="false" />
-        <receiver android:name=".alarm.BootReceiver" android:exported="false">
+        <activity android:name=".alarm.LockedAlarmActivity" android:exported="false"
+            android:directBootAware="true" android:excludeFromRecents="true"
+            android:showWhenLocked="true" android:turnScreenOn="true" />
+        <service android:name=".alarm.AlarmForegroundService" android:directBootAware="true" android:exported="false" android:stopWithTask="false" android:foregroundServiceType="mediaPlayback" />
+        <receiver android:name=".alarm.AlarmReceiver" android:directBootAware="true" android:exported="false" />
+        <receiver android:name=".alarm.BootReceiver" android:directBootAware="true" android:exported="false">
             <intent-filter>
+                <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.TIMEZONE_CHANGED" />
                 <action android:name="android.intent.action.TIME_SET" />
@@ -69,6 +73,11 @@
 
          In particular, this is used by the Flutter engine in io.flutter.plugin.text.ProcessTextPlugin. -->
     <queries>
+        <package android:name="com.google.android.apps.bard" />
+        <package android:name="com.google.android.googlequicksearchbox" />
+        <intent>
+            <action android:name="android.intent.action.ASSIST" />
+        </intent>
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>

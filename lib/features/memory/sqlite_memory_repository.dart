@@ -72,6 +72,15 @@ class SqliteMemoryRepository implements ChatMemoryRepository {
   }
 
   @override
+  Future<(int, int)> revision() async {
+    final db = await _getDb();
+    final row = (await db.rawQuery(
+      'SELECT session, (SELECT MAX(id) FROM chat_messages) AS last_id FROM conversation_state WHERE id = 1',
+    )).single;
+    return (row['session'] as int, row['last_id'] as int? ?? 0);
+  }
+
+  @override
   Future<int> countMessages() async {
     final db = await _getDb();
     return Sqflite.firstIntValue(
@@ -84,19 +93,18 @@ class SqliteMemoryRepository implements ChatMemoryRepository {
   Future<ConversationSnapshot> readConversation({int limit = 50}) async {
     final db = await _getDb();
     return db.transaction((txn) async {
-      final session = Sqflite.firstIntValue(
-        await txn.rawQuery(
-          'SELECT session FROM conversation_state WHERE id = 1',
-        ),
-      )!;
+      final version = (await txn.rawQuery(
+        'SELECT session, (SELECT MAX(id) FROM chat_messages) AS last_id FROM conversation_state WHERE id = 1',
+      )).single;
       final rows = await txn.query(
         tableName,
         orderBy: 'created_at DESC, id DESC',
         limit: limit,
       );
       return ConversationSnapshot(
-        session,
+        version['session'] as int,
         rows.reversed.map(ChatMessage.fromMap).toList(),
+        version['last_id'] as int? ?? 0,
       );
     });
   }

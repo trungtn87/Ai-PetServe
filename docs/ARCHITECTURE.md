@@ -1,5 +1,7 @@
 # Kiến trúc Petserve (v1)
 
+> Tài liệu này ghi lại nền tảng và các mốc 0–5. Khi lập kế hoạch mới, đọc [lộ trình cá nhân V1.1–V2.0](ROADMAP.md), [thiết kế mở rộng](owner/SYSTEM.md) và [quy tắc AI](../AGENTS.md). Đối chiếu mã nguồn với [luồng báo thức](z_alarm.md) trước khi sửa. Lộ trình không cấp quyền triển khai.
+
 Tài liệu này mô tả bộ khung kiến trúc của **Petserve** — ứng dụng trợ lý cá nhân dạng Pet nổi trên màn hình Android tích hợp AI (**Z**). Mọi tính năng mới đều phải bám sát ranh giới giữa các lớp để mở rộng qua từng mốc mà không phải đập đi xây lại.
 
 ---

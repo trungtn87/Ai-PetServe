@@ -1,3 +1,4 @@
+import 'package:petserve/features/ai_brain/ai_brain_provider.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -328,6 +329,7 @@ void main() {
     );
 
     final reply = await provider.generateReply(
+      actions: ChatActionContext(current: () async => true, confirm: (_) async => true),
       prompt: 'Giao @claude: Viết kế hoạch sprint mới',
     );
 
@@ -411,6 +413,7 @@ void main() {
     );
 
     final okReply = await provider.generateReply(
+      actions: ChatActionContext(current: () async => true, confirm: (_) async => true),
       prompt: 'Nhớ giúp mình: Sinh nhật mẹ ngày 15/10',
     );
     expect(hubPayload['action'], 'add_memory');
@@ -420,6 +423,7 @@ void main() {
 
     shouldFail = true;
     final errReply = await provider.generateReply(
+      actions: ChatActionContext(current: () async => true, confirm: (_) async => true),
       prompt: 'Nhớ giúp mình: Sinh nhật mẹ ngày 15/10',
     );
     expect(errReply.isError, isTrue);

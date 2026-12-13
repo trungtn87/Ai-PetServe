@@ -1,0 +1,76 @@
+# Chốt yêu cầu với Owner
+
+[Quay lại lộ trình](../ROADMAP.md) · [Quy tắc AI](../../AGENTS.md) · [Nghiệm thu](VALIDATION.md)
+
+Chỉ ghi quyết định về sản phẩm có thể công khai. Cấu hình thực tế, câu nói riêng, mức chi, tên thiết bị và bằng chứng có dữ liệu cá nhân ở lại cuộc trao đổi riêng hoặc trên máy. Có thể ghi “đã chốt trong phiên làm việc” kèm phạm vi và tác động đã lược thông tin riêng.
+
+## Điều Owner đã xác định
+
+| Mã | Quyết định | Hệ quả khi thực hiện |
+|---|---|---|
+| O1 | Một người dùng cá nhân | Tối ưu trên điện thoại Owner đang dùng. Không lập kế hoạch bán hàng, đăng ký tài khoản hay mở cộng đồng. |
+| O2 | Tiện dụng, thiết thực và hợp cảm nhận của Owner là tiêu chí chính | Làm thử một luồng thật, so với cách cũ và để Owner chọn giữ, chỉnh hoặc bỏ. |
+| O3 | Thiết kế có đường mở rộng | Mở rộng từng khả năng độc lập, tận dụng dữ liệu và thành phần có sẵn. |
+| O4 | AI hỏi đủ trước khi code, làm đúng và đủ yêu cầu | Chốt điều giữ nguyên và tiêu chí của từng việc trong phạm vi duyệt chung cả giai đoạn. |
+| O5 | Đợt lập lộ trình lưu kế hoạch, thiết kế, checklist và quy tắc lên GitHub | Phạm vi triển khai V1.1 được duyệt sau đó trong nhật ký bên dưới. |
+| O6 | Giữ nguyên thứ tự V1.1 đến V2.0. Sau ổn định là gọi Z bằng giọng nói | Ưu tiên V1.2 ngay sau V1.1. Không tự đổi thứ tự. |
+| O7 | Hỏi đủ và chờ duyệt cả giai đoạn, chỉ hỏi lại khi thay đổi phạm vi | Một lần duyệt bao phủ mọi việc đã chốt của giai đoạn. Không xin duyệt lại cho từng mục hay PR. |
+
+## Những điều còn mở
+
+Ước lượng, cử chỉ, cách xưng hô, quyền, dịch vụ, chi phí, dữ liệu được gửi, lịch chủ động, ngưỡng thời gian và ứng dụng kết nối đều là **đề xuất** cho đến khi được chốt. Câu dùng thử trong từng tài liệu chỉ minh họa. Hỏi sát thời điểm cần quyết định, tránh bắt Owner thiết kế cả năm ngay từ đầu.
+
+## Phiếu chốt dùng ngay trong chat
+
+Chép mẫu ngắn này, điền phần đã biết cho cả giai đoạn bằng ngôn ngữ đời thường. Gom các câu hỏi còn mở từ tất cả các phần trong giai đoạn. Nếu Owner đã nói rõ và duyệt đầy đủ, dẫn lại nội dung đã duyệt.
+
+> **Giai đoạn và mục đích** — [phiên bản, danh sách mã làm và mã hoãn] giúp bạn [làm gì] khi [hoàn cảnh]. Hiện đang vướng [điểm nào].<br>
+> **Sau thay đổi** — Khi bạn [thao tác], Z [kết quả nhìn thấy]. Nếu [lỗi], Z [cách xử lý].<br>
+> **Giữ nguyên** — [hành vi cũ, dữ liệu, màn hình, điều ngoài phạm vi].<br>
+> **Quyền và dữ liệu** — [lưu ở đâu, gửi gì, chi phí, cách tắt và quay lại].<br>
+> **Cách thử** — [tình huống thường gặp] và [tình huống dễ sai], mỗi tình huống có kết quả cụ thể.<br>
+> **Cần bạn chốt** — [các lựa chọn thật sự còn thiếu]. Bạn duyệt triển khai toàn bộ giai đoạn này trong phạm vi trên không?
+
+Sau khi duyệt, thực hiện trọn giai đoạn. Chỉ hỏi lại nếu phải thay đổi phạm vi. Nêu đúng phần phát sinh, hệ quả và lựa chọn giữ phương án cũ. Tiếp tục phần độc lập đã duyệt. Không suy ra Owner cho phép xóa hay gửi dữ liệu vì đã đồng ý thiết kế giao diện. Không hỏi lại các lựa chọn còn hiệu lực.
+
+## Bộ câu hỏi mở đầu cho V1.1
+
+Đọc [thiết kế V1.1](V1.1.md) và xác minh những gì có thể tự kiểm tra trước. Chỉ giữ câu chưa có câu trả lời. Gom lại trong một lần trao đổi, sau đó tóm tắt toàn bộ phạm vi để Owner duyệt. Không yêu cầu chia sẻ khóa ký, mật khẩu, token hay lịch thật.
+
+| Liên quan | Điều cần biết từ Owner | Phương án đề xuất nếu phù hợp |
+|---|---|---|
+| 11-A | Khi đổi giờ lịch đang tắt, bạn muốn giữ tắt hay lưu và bật? | Giữ công tắc như cũ. |
+| 11-B | Máy nào cần thử, có cần chuông trước lần mở khóa đầu và muốn xử lý lịch lỡ ra sao? | Giữ giờ đã chọn, không tự chuyển lịch một lần sang ngày mai. Thống nhất cách xử lý khi quá giờ trong cùng phiếu. |
+| 11-C | Việc nào Z được làm ngay, việc nào phải xác nhận? Ngắt Hub cần giữ gì? | Xem ngay, xác nhận tắt hoặc xóa lịch. Ngắt Hub loại dữ liệu Hub khỏi ngữ cảnh, giữ việc và chat riêng. |
+| 11-D | Hub đang dùng đến đâu, ưu tiên 0 có ý nghĩa gì, có muốn cập nhật bản đang chạy không? | Thử trên bản giả, giữ cấu trúc Sheet cũ. Không triển khai thật khi chưa được giao. |
+| 11-E | Khoảnh khắc nào làm bạn thấy chậm hoặc hao pin nhất? | Đo khi bật pet, khi để yên và khi mở chat. Giữ nháp và phản hồi hiện có. |
+| 11-F | Có cần cài đè giữ dữ liệu trên máy không? Đợt này cần code, PR, APK hay cài thử? | Ưu tiên giữ dữ liệu. Kiểm tra chứng thư trước. Ghi đủ quyền bàn giao trong cùng phiếu. |
+
+## Ví dụ điền cho giai đoạn đầu
+
+**Minh họa, chờ duyệt.** V1.1 gồm 11-A đến 11-F. Chốt phần dùng Hub, khôi phục trước mở khóa và chữ ký trong cùng một lần duyệt. Dưới đây là cách mô tả một chi tiết của 11-A trong phiếu chung. Khi đổi tên báo thức đã tắt, Owner muốn công tắc vẫn tắt. Đề xuất giữ trạng thái khi sửa cả nhãn, giờ và ngày lặp. Báo thức mới vẫn bật theo hành vi hiện tại. Không thay cách làm nhiệm vụ, nhạc chuông, thời lượng, giao diện hoặc phím tắt.
+
+- **Phương án minh họa** — Với lịch đang tắt, cả khi đổi giờ vẫn giữ tắt. Owner bật bằng công tắc hiện có.
+- **Thử nhanh** — Tạo lịch mẫu, tắt, đổi nhãn, đóng rồi mở lại. Nhãn mới còn, lịch vẫn tắt, không có lần hẹn mới trong Android. Bật lại chỉ có một lần hẹn. Làm tương tự với lịch đang bật, giờ cũ không còn đổ chuông.
+- **Phạm vi thay đổi** — Màn hình sửa và chức năng lưu lịch ở Android, kiểm thử liên quan. Dùng dữ liệu giả, không cần quyền mới hay dịch vụ mạng. Nếu lưu lỗi, giữ lịch cũ.
+- **Câu chốt sau khi đã điền đủ các mục** — Bạn duyệt triển khai toàn V1.1 theo danh sách làm và hoãn vừa thống nhất chưa? Một câu trả lời về cách sửa lịch chưa thay cho việc duyệt giai đoạn.
+
+## Ghi nhận khi có quyết định mới
+
+Dùng một dòng cho mỗi thay đổi đã được duyệt. Ghi ngày, mã việc, hành vi được chọn, điều giữ nguyên, phạm vi cho phép, tiêu chí thử và quyết định cũ bị thay thế nếu có. Bỏ chi tiết riêng tư. Trường hợp chỉ duyệt thiết kế, ghi rõ “chỉ thiết kế”. Khi thay đổi giữa chừng, giữ lại lịch sử và sửa các tiêu chí chịu tác động.
+
+| Ngày | Mã | Đã chốt | Quyền thực hiện | Cách đối chiếu |
+|---|---|---|---|---|
+| 12/12/2026 | O1–O5 | Nguyên tắc và mục đích phía trên | Chỉ tài liệu | Có lộ trình, thiết kế, checklist và quy tắc trên GitHub |
+| 12/12/2026 | O6–O7 | Giữ thứ tự, ưu tiên giọng nói sau ổn định, duyệt một lần mỗi giai đoạn | Chốt cách làm, chưa duyệt code | Đối chiếu quy tắc AI và lộ trình |
+| 13/12/2026 | V1.1 · 11-A–11-F | Owner duyệt toàn bộ phiếu V1.1. Sửa lịch giữ công tắc; giờ theo máy; một lần trễ tối đa 10 phút reo một lần. Direct Boot dùng chuông đóng gói, làm nhiệm vụ sau mở khóa. | Code, test bằng dữ liệu mẫu, PR nháp và APK local ký tương thích. Owner tự cài. | T1–T4, đo trước/sau, thử cài đè và kiểm chứng riêng trên điện thoại. |
+| 13/12/2026 | V1.1 · Chat và Hub | Xem và đặt/bật một lịch rõ ràng được làm ngay. Tắt, xóa, thay nhiều lịch và ghi Hub cần xác nhận. Ngắt Hub loại ngữ cảnh và cache cũ khỏi sử dụng; giữ chat và cấu hình riêng. Ưu tiên 0 cao nhất. | Ghi có mã yêu cầu; thử với Sheets mô phỏng. | T3–T4, thử model dự phòng, ngắt Hub, đổi URL và lỗi lưu. |
+| 13/12/2026 | V1.1 · Bản nền | Đưa hành vi overlay/Gemini đã có cục bộ vào bản ổn định, giữ nháp, phóng chat và nút mở Gemini. | Giữ riêng workspace gốc. Khóa ký ở máy. | Test tương tác overlay và đối chiếu chứng thư. |
+
+## Trước khi bắt đầu một giai đoạn
+
+- [ ] Đọc yêu cầu mới nhất, xem mục đã chốt và mã nguồn thật.
+- [ ] Gắn từng mục vào luồng sử dụng, xác định phần ngoài phạm vi và việc hoãn.
+- [ ] Hỏi đủ các điểm còn mở và xử lý mâu thuẫn trước khi sửa.
+- [ ] Chốt hành vi đúng, cách thoát khi lỗi, quyền, dữ liệu và nghiệm thu.
+- [ ] Xác định phạm vi Owner đã duyệt. Nếu chưa có, dừng ở phiếu chốt.

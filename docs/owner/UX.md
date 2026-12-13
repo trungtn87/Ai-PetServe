@@ -1,0 +1,56 @@
+# Cách Owner dùng Z mỗi ngày
+
+[Lộ trình](../ROADMAP.md) · [Hệ thống](SYSTEM.md) · [Cách đo trên máy](VALIDATION.md)
+
+Mỗi thay đổi bắt đầu từ một việc Owner thường làm. Xem Owner có phải rời ứng dụng đang dùng, gõ lại, sửa lỗi hoặc tắt thông báo ngoài ý muốn hay không. Đề xuất dưới đây dùng để trao đổi trước khi sửa giao diện.
+
+## Mốc hiện tại cần giữ
+
+- [PetOverlayView](../../lib/features/pet_overlay/pet_overlay_view.dart) đang phản ứng cục bộ khi chạm. Chạm đúp và nhấn giữ đều mở chat. Kéo để di chuyển. Xung đột giữa nhấn giữ và nói phải được Owner quyết định ở [V1.2](V1.2.md).
+- [OverlayConstants](../../lib/core/constants/overlay_constants.dart) có ba kích thước danh nghĩa. Pet 96 × 96 dp với hình 84 dp, bong bóng 190 × 170 dp và chat 332 × 430 dp. Khi mở cửa sổ và đổi cỡ, chú ý khác biệt đơn vị của hai hàm plugin đã ghi trong tệp. Không nhân mật độ hai lần.
+- [AppTheme](../../lib/core/theme/app_theme.dart) dùng BeVietnamPro, màu nhấn hổ phách `#F59E0B` và chủ đề hệ thống, sáng, tối. [Báo thức](../../lib/features/alarm/presentation/alarm_theme.dart) dùng nền tối, điểm nhấn `#E6B800`. [Bản thiết kế cũ](../../design-system/petserve-z/MASTER.md) ghi Fira và xanh lá. Khi chưa duyệt đổi nhận diện, giữ giao diện đang chạy và chỉ ra chỗ lệch nếu liên quan.
+- App có Tổng quan, Cài đặt, Nhật ký. Chat trong app dùng chung thành phần với overlay. Giữ “Vào app”, “Xóa hội thoại”, bản nháp và khả năng dùng app khi tắt quyền nổi.
+
+## Bố cục đề xuất theo nơi sử dụng
+
+| Bề mặt | Thứ tự nhìn từ trên xuống | Thao tác chính và đường lui |
+|---|---|---|
+| Pet thu gọn | Nhân vật, dấu trạng thái ngắn khi cần | Kéo khỏi nội dung. Chạm đúp mở chat. Ẩn từ menu hoặc Tổng quan. |
+| Mini Chat | Tiêu đề để kéo, menu, thu gọn → tin gần nhất → thẻ hành động nếu có → ô nhập, mic và gửi | Gõ hoặc nói. Thu gọn giữ nháp, trả vị trí cũ và quyền chạm cho app bên dưới. |
+| Tổng quan | Hiện/Ẩn Z, chat → báo thức tiếp theo → việc gần nhất khi V1.4 có dữ liệu | Một chạm mở chi tiết. Chỉ thêm thẻ khi Owner đã chọn dùng. |
+| Hôm nay | Việc quá hạn → tiếp theo → còn lại → xong, mặc định thu gọn | Xong, hoãn hoặc sửa ngay trên dòng. Xem nguồn và thời điểm đồng bộ. |
+| Cài đặt | Tác vụ thường dùng → quyền tại thời điểm cần → dữ liệu, kết nối → nâng cao | Một công tắc tắt từng khả năng. Nêu rõ dữ liệu còn lại sau khi tắt. |
+| Nhật ký | Thời điểm, loại tác vụ, kết quả, hành động khắc phục | Xem lý do Z làm hoặc không làm việc gì. Không hiện câu riêng, khóa hoặc ảnh. |
+| Đang báo thức | Chuông → nhiệm vụ → kết quả → bản tin ngắn | Báo thức ưu tiên cao nhất. Dừng đọc thành tiếng, đóng mic, hoãn gợi ý. Giữ lối thoát khẩn cấp. |
+
+Đề xuất thêm màn hình qua nút hoặc thẻ có sẵn trước khi mở tab mới. Trên overlay chỉ giữ một hành động chính ở mỗi bước. Danh sách dài, sửa dữ liệu và xin quyền phức tạp mở trong app. Nếu mở thất bại, giữ nguyên nội dung ở overlay.
+
+## Các tương tác cần thử cùng Owner
+
+| Việc | Phương án ít thay đổi nhất | Phương án thử khi được duyệt |
+|---|---|---|
+| Nói với Z | Nút mic trong chat | Giữ pet để nói, nhả để xem bản chép. Chạm đúp vẫn mở chat. |
+| Xem nhanh công việc | Chạm “Hôm nay” trong chat | Vuốt lên nếu không gây nhầm với kéo pet. |
+| Bớt che màn hình | Kéo sát mép, chọn ẩn hoặc thu gọn | Vuốt xuống để thu nhỏ, kéo vào vùng đóng để ẩn. Có đường hiện lại. |
+| Xem video hoặc chơi game | Nút tạm ẩn có thời hạn | Tự ẩn khi toàn màn hình nếu máy hỗ trợ và Owner chấp nhận quyền. |
+| Xác nhận việc quan trọng | Thẻ hiển thị đúng đối tượng và tác động | Cho phép rút gọn riêng thao tác ít rủi ro đã chốt. Không thêm xác nhận cho việc chỉ xem. |
+
+## Trạng thái và lời thoại mẫu
+
+| Tình huống | Z hiển thị | Hành động |
+|---|---|---|
+| Giờ chưa rõ | “Bạn muốn 7 giờ sáng hay 7 giờ tối?” | Hai lựa chọn. Chưa tạo lịch. |
+| Dữ liệu chưa đồng bộ | “Đây là danh sách lưu lúc 8 giờ. Z chưa kết nối được.” | Thử lại hoặc dùng danh sách hiện có. |
+| Ghi chưa rõ kết quả | “Z chưa kiểm tra được việc này đã lưu chưa.” | Kiểm tra lại bằng mã yêu cầu cũ. |
+| Không có việc thật | “Hôm nay bạn chưa có việc nào.” | Thêm việc. Không điền việc mẫu. |
+| Muốn tắt báo thức | “Tắt lịch 6 giờ 30 từ thứ Hai đến thứ Sáu?” | “Giữ lịch” và “Tắt lịch”. Không làm im phiên đang reo. |
+| Quyền bị từ chối | “Bạn vẫn có thể gõ trong chat.” | Giữ bản nháp. Chỉ mở cài đặt khi Owner chọn. |
+| Đã hoàn tất | “Đã nhắc lúc 15 giờ hôm nay.” | Cho xem hoặc sửa mục vừa lưu. Chỉ báo thành công sau khi hệ thống xác nhận. |
+
+## Quy ước nghiệm thu giao diện
+
+- [ ] Chụp mốc cũ và bản thử bằng dữ liệu giả trên cùng kích cỡ. So số chạm, số lần rời ứng dụng và số lần nhập lại.
+- [ ] Thử một tay, ở hai mép màn hình, bàn phím mở, chữ lớn, chế độ sáng/tối, xoay màn hình và quay về từ ứng dụng khác.
+- [ ] Trạng thái không chỉ dựa vào màu. Nút có nhãn đọc được, vùng chạm đề xuất ít nhất 48 dp, hành động nguy hiểm tách khỏi nút thường dùng.
+- [ ] Thử thu gọn lúc đang soạn, đang gửi và đang lỗi. Không mất nháp, không gửi hai lần, không chặn chạm ngoài cửa sổ.
+- [ ] Với luồng mới, hỏi Owner “Dùng như cũ, giữ bản này hay chỉnh bước nào?” Ghi lựa chọn, không suy diễn sở thích từ chỉ số.

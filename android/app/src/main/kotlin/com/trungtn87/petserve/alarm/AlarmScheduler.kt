@@ -5,51 +5,159 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
+import android.os.UserManager
+import android.os.SystemClock
+import android.provider.Settings
+import org.json.JSONArray
 import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Locale
 import java.util.Calendar
 
 /** Native storage is the source of truth, including before Flutter starts. */
 class AlarmScheduler(private val context: Context) {
-    val prefs = context.getSharedPreferences("z_alarm", Context.MODE_PRIVATE)
+    companion object {
+        private var clockChecked = false
+    }
+
+    private val device = if (Build.VERSION.SDK_INT >= 24) context.createDeviceProtectedStorageContext() else context
+    val prefs = device.getSharedPreferences("z_alarm_runtime", Context.MODE_PRIVATE)
+    val unlocked get() = Build.VERSION.SDK_INT < 24 || context.getSystemService(UserManager::class.java).isUserUnlocked
+    private val privatePrefs get() = context.getSharedPreferences("z_alarm", Context.MODE_PRIVATE)
     private val manager = context.getSystemService(AlarmManager::class.java)
+    private val scheduleFields = listOf("id", "time_hhmm", "repeat_days", "enabled", "triggerAtMillis", "targetDate", "revision", "missed")
 
-    fun alarms(): List<JSONObject> = JSONObject(prefs.getString("alarms", "{}")!!).let { root ->
-        root.keys().asSequence().map { root.getJSONObject(it) }.toList()
+    private fun minimal(alarm: JSONObject): JSONObject = JSONObject().apply {
+        for (key in scheduleFields) if (alarm.has(key)) put(key, alarm.get(key))
+        if (alarm.has("sessionId")) put("sessionId", alarm.getString("sessionId"))
     }
 
-    fun save(alarm: JSONObject) {
-        val root = JSONObject(prefs.getString("alarms", "{}")!!)
-        root.put(alarm.getString("id"), alarm)
-        check(prefs.edit().putString("alarms", root.toString()).commit())
+    init {
+        if (unlocked && !prefs.contains("alarms")) {
+            val old = privatePrefs
+            val root = JSONObject(old.getString("alarms", "{}")!!)
+            for (id in root.keys().asSequence().toList()) {
+                val alarm = minimal(root.getJSONObject(id))
+                if (alarm.has("triggerAtMillis")) alarm.put("targetDate", dateOf(alarm.getLong("triggerAtMillis")))
+                root.put(id, alarm)
+            }
+            val edit = prefs.edit().putString("alarms", root.toString())
+            old.getString("active", null)?.let { edit.putString("active", minimal(JSONObject(it)).toString()) }
+            val queue = JSONArray(old.getString("queue", "[]"))
+            for (n in 0 until queue.length()) queue.put(n, minimal(queue.getJSONObject(n)))
+            edit.putString("queue", queue.toString())
+            old.getString("stage", null)?.let { edit.putString("stage", it) }
+            for (key in listOf("deadline", "evaluationRemaining")) if (old.contains(key)) edit.putLong(key, old.getLong(key, 0))
+            if (old.contains("deadline")) {
+                val maximum = if (old.getString("stage", "") == "EVALUATING") 5000L else 60000L
+                val left = (old.getLong("deadline", 0) - SystemClock.elapsedRealtime()).coerceIn(0L, maximum)
+                edit.putLong("wallDeadline", System.currentTimeMillis() + left)
+            }
+            edit.putBoolean("fallback", old.getBoolean("fallback", false))
+            check(edit.commit())
+        }
+        if (!clockChecked && prefs.contains("alarms")) {
+            reconcileClock()
+            clockChecked = true
+        }
     }
 
-    private fun pending(id: String) = PendingIntent.getBroadcast(context, 0,
+    private fun records() = JSONObject(prefs.getString("alarms", "{}")!!)
+    private fun details() = JSONObject(privatePrefs.getString("alarms", "{}")!!)
+    fun hydrate(record: JSONObject, privateRows: JSONObject? = if (unlocked) details() else null): JSONObject {
+        val result = privateRows?.optJSONObject(record.getString("id")) ?: JSONObject()
+        for (key in record.keys()) result.put(key, record.get(key))
+        return result
+    }
+    fun alarms(): List<JSONObject> = records().let { root ->
+        val privateRows = if (unlocked) details() else null
+        root.keys().asSequence().map { hydrate(root.getJSONObject(it), privateRows) }.toList()
+    }
+
+    private fun dateOf(time: Long) = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(java.util.Date(time))
+
+    // The same ID always replaces the same PendingIntent. A revision guards concurrent editors.
+    private fun update(alarm: JSONObject, enabled: Boolean, saveDetails: Boolean = false) {
+        val id = alarm.getString("id")
+        val root = records()
+        val old = root.optJSONObject(id)
+        alarm.put("enabled", enabled).put("revision", (old?.optLong("revision") ?: 0L) + 1)
+        if ((alarm.optJSONArray("repeat_days")?.length() ?: 0) == 0 && !alarm.has("targetDate"))
+            alarm.put("targetDate", dateOf(alarm.getLong("triggerAtMillis")))
+        val previousRecords = root.toString()
+        val previousDetails = if (saveDetails) privatePrefs.getString("alarms", "{}") else null
+        try {
+            if (enabled) register(alarm) else manager.cancel(pending(id))
+            if (saveDetails) check(privatePrefs.edit().putString("alarms", details().put(id, alarm).toString()).commit())
+            check(prefs.edit().putString("alarms", root.put(id, minimal(alarm)).toString()).commit())
+        } catch (error: Exception) {
+            prefs.edit().putString("alarms", previousRecords).commit()
+            if (previousDetails != null) privatePrefs.edit().putString("alarms", previousDetails).commit()
+            if (old?.optBoolean("enabled") == true) runCatching { register(old) } else manager.cancel(pending(id))
+            throw error
+        }
+    }
+
+    fun checkRevision(id: String, expected: Long) {
+        val current = records().optJSONObject(id)
+        check(current != null && current.optLong("revision") == expected) { "Lịch đã thay đổi. Hãy tải lại trước khi sửa." }
+    }
+
+    fun edit(changes: JSONObject) {
+        val id = changes.getString("id")
+        checkRevision(id, changes.getLong("expectedRevision"))
+        val old = hydrate(records().getJSONObject(id))
+        for (key in listOf("label", "repeat_days", "time_hhmm")) old.put(key, changes.get(key))
+        val next = changes.getLong("triggerAtMillis")
+        // A label-only edit must not move the date of a one-shot alarm.
+        val previous = records().getJSONObject(id)
+        val changedTime = old.optString("time_hhmm") != previous.optString("time_hhmm") ||
+            old.optJSONArray("repeat_days").toString() != previous.optJSONArray("repeat_days").toString()
+        if (changedTime) old.put("triggerAtMillis", next).put("targetDate", dateOf(next)).put("missed", false)
+        update(old, old.getBoolean("enabled"), true)
+    }
+
+    private fun pending(id: String, occurrence: Long = 0) = PendingIntent.getBroadcast(context, 0,
         Intent(context, AlarmReceiver::class.java).setAction("com.petserve.ALARM")
-            .setData(Uri.parse("petserve://alarm/${Uri.encode(id)}")).putExtra("id", id),
+            .setData(Uri.parse("petserve://alarm/${Uri.encode(id)}")).putExtra("id", id).putExtra("occurrence", occurrence),
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
 
     fun schedule(alarm: JSONObject) {
         require(alarm.getString("id").isNotBlank())
         require(alarm.getLong("triggerAtMillis") > System.currentTimeMillis()) { "Giờ báo thức phải ở tương lai." }
-        val old = alarms().find { it.getString("id") == alarm.getString("id") }
-        register(alarm) // Permission failures must not create a phantom alarm.
-        try { save(alarm.put("enabled", true)) } catch (e: Exception) {
-            manager.cancel(pending(alarm.getString("id")))
-            if (old?.optBoolean("enabled") == true) register(old)
-            throw e
-        }
+        if (alarm.has("expectedRevision")) checkRevision(alarm.getString("id"), alarm.getLong("expectedRevision"))
+        alarm.remove("expectedRevision")
+        alarm.put("targetDate", dateOf(alarm.getLong("triggerAtMillis"))).put("missed", false)
+        update(alarm, true, true)
     }
 
     private fun register(alarm: JSONObject) {
         val show = AlarmForegroundService.screenIntent(context)
-        manager.setAlarmClock(AlarmManager.AlarmClockInfo(alarm.getLong("triggerAtMillis"), show), pending(alarm.getString("id")))
+        manager.setAlarmClock(AlarmManager.AlarmClockInfo(alarm.getLong("triggerAtMillis"), show), pending(alarm.getString("id"), alarm.getLong("triggerAtMillis")))
     }
 
     fun cancel(id: String, delete: Boolean = false) {
-        manager.cancel(pending(id))
-        val root = JSONObject(prefs.getString("alarms", "{}")!!)
-        if (delete) root.remove(id) else root.optJSONObject(id)?.put("enabled", false)
-        check(prefs.edit().putString("alarms", root.toString()).commit())
+        val root = records()
+        val old = root.optJSONObject(id) ?: return
+        if (!delete) { update(old, false); return }
+        val previousRecords = root.toString()
+        val previousDetails = if (unlocked) details().toString() else null
+        try {
+            manager.cancel(pending(id))
+            root.remove(id)
+            if (previousDetails != null) {
+                val privateRows = JSONObject(previousDetails)
+                privateRows.remove(id)
+                check(privatePrefs.edit().putString("alarms", privateRows.toString()).commit())
+            }
+            check(prefs.edit().putString("alarms", root.toString()).commit())
+        } catch (error: Exception) {
+            prefs.edit().putString("alarms", previousRecords).commit()
+            if (previousDetails != null) privatePrefs.edit().putString("alarms", previousDetails).commit()
+            if (old.optBoolean("enabled")) runCatching { register(old) }
+            throw error
+        }
     }
 
     fun nextTrigger(alarm: JSONObject, now: Long = System.currentTimeMillis()): Long {
@@ -71,29 +179,70 @@ class AlarmScheduler(private val context: Context) {
         return -1
     }
 
-    fun consume(id: String): JSONObject? {
-        val alarm = alarms().find { it.getString("id") == id && it.optBoolean("enabled") } ?: return null
-        val fired = JSONObject(alarm.toString())
-        val days = alarm.optJSONArray("repeat_days")
-        if (days != null && days.length() > 0) {
-            val next = nextTrigger(alarm)
-            if (next > 0) schedule(alarm.put("triggerAtMillis", next)) else cancel(id)
-        } else cancel(id)
-        return fired
+    fun consume(id: String, occurrence: Long): Boolean {
+        val root = records()
+        val alarm = root.optJSONObject(id) ?: return false
+        if (!alarm.optBoolean("enabled") || (occurrence != 0L && occurrence != alarm.getLong("triggerAtMillis"))) return false
+        if (System.currentTimeMillis() < alarm.getLong("triggerAtMillis")) {
+            register(alarm)
+            return false
+        }
+        val next = if ((alarm.optJSONArray("repeat_days")?.length() ?: 0) > 0) nextTrigger(alarm) else -1
+        if (next < 0 && System.currentTimeMillis() - alarm.getLong("triggerAtMillis") > 600000) {
+            update(alarm.put("missed", true), false)
+            return false
+        }
+        val queue = JSONArray(prefs.getString("queue", "[]"))
+        queue.put(minimal(alarm))
+        alarm.put("enabled", next > 0).put("revision", alarm.optLong("revision") + 1)
+        if (next > 0) alarm.put("triggerAtMillis", next)
+        check(prefs.edit().putString("alarms", root.toString()).putString("queue", queue.toString()).commit())
+        if (next > 0) try { register(alarm) } catch (_: SecurityException) { /* restore on grant */ }
+        return true
     }
 
     fun restore() {
-        alarms().filter { it.optBoolean("enabled") }.forEach { alarm ->
+        val now = System.currentTimeMillis()
+        for (alarm in alarms().filter { it.optBoolean("enabled") }) {
             try {
-                val next = if (alarm.optString("time_hhmm").isNotEmpty()) nextTrigger(alarm)
-                    else alarm.getLong("triggerAtMillis")
-                if (next > System.currentTimeMillis()) schedule(alarm.put("triggerAtMillis", next)) else cancel(alarm.getString("id"))
-            } catch (_: SecurityException) { /* Re-register after exact-alarm permission is granted. */ }
+                val old = alarm.getLong("triggerAtMillis")
+                val hhmm = alarm.optString("time_hhmm")
+                val target = alarm.optString("targetDate", dateOf(old))
+                val next = when {
+                    hhmm.isEmpty() -> old
+                    (alarm.optJSONArray("repeat_days")?.length() ?: 0) > 0 -> nextTrigger(alarm, now)
+                    else -> SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).parse("$target $hhmm")!!.time
+                }
+                when {
+                    next > now -> update(alarm.put("triggerAtMillis", next), true)
+                    now - next <= 600000 -> update(alarm.put("targetDate", target).put("triggerAtMillis", next), true)
+                    else -> update(alarm.put("missed", true), false)
+                }
+            } catch (_: SecurityException) { /* Restore after exact-alarm access returns. */ }
         }
     }
 
+    fun reconcileClock() {
+        val boot = Settings.Global.getInt(context.contentResolver, "boot_count", -1)
+        if (prefs.getInt("boot", -2) == boot) return
+        val edit = prefs.edit().putInt("boot", boot)
+        if (prefs.contains("deadline")) {
+            val remaining = prefs.getLong("wallDeadline", 0) - System.currentTimeMillis()
+            edit.putLong("deadline", SystemClock.elapsedRealtime() + remaining.coerceAtLeast(0))
+            if (remaining <= 0) {
+                val grace = prefs.getLong("evaluationRemaining", 0) + remaining
+                if (prefs.getString("stage", "") == "EVALUATING" && grace > 0) {
+                    edit.putString("stage", "OFFLINE_FALLBACK").putBoolean("fallback", true)
+                        .putLong("deadline", SystemClock.elapsedRealtime() + grace)
+                        .putLong("wallDeadline", System.currentTimeMillis() + grace)
+                } else edit.putString("stage", "RINGING").remove("deadline").remove("wallDeadline")
+            }
+        }
+        check(edit.commit())
+    }
+
     fun recoverActiveAfterBoot() {
-        if (prefs.getString("active", null) == null) return
+        if (prefs.getString("active", null) == null && JSONArray(prefs.getString("queue", "[]")).length() == 0) return
         val recovery = PendingIntent.getBroadcast(context, 7202,
             Intent(context, AlarmReceiver::class.java).setAction("com.petserve.RECOVER_ALARM"),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)

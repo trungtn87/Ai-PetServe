@@ -22,7 +22,8 @@ class AlarmForegroundService : Service() {
         var instance: AlarmForegroundService? = null
         var activityVisible = false
         fun screenIntent(context: Context): PendingIntent {
-            val intent = Intent(context, MainActivity::class.java)
+            val locked = Build.VERSION.SDK_INT >= 24 && !context.getSystemService(UserManager::class.java).isUserUnlocked
+            val intent = Intent(context, if (locked) LockedAlarmActivity::class.java else MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
                 .putExtra("z_alarm", true)
             val options = if (Build.VERSION.SDK_INT >= 35) ActivityOptions.makeBasic().apply {
@@ -32,9 +33,10 @@ class AlarmForegroundService : Service() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE, options)
         }
         fun snapshot(context: Context): Map<String, Any?>? {
-            val prefs = AlarmScheduler(context).prefs
+            val scheduler = AlarmScheduler(context)
+            val prefs = scheduler.prefs
             val raw = prefs.getString("active", null) ?: return null
-            val alarm = JSONObject(raw)
+            val alarm = scheduler.hydrate(JSONObject(raw))
             return mapOf("alarmId" to alarm.getString("id"), "label" to alarm.optString("label"),
                 "sessionId" to alarm.getString("sessionId"), "stage" to prefs.getString("stage", "RINGING"),
                 "fallback" to prefs.getBoolean("fallback", false),
@@ -68,15 +70,8 @@ class AlarmForegroundService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val incoming = intent?.getStringExtra("alarm")?.let { JSONObject(it) }
-        active = scheduler.prefs.getString("active", null)?.let { JSONObject(it) }
-        if (incoming != null) {
-            if (active == null) activate(incoming) else {
-                val queue = JSONArray(scheduler.prefs.getString("queue", "[]"))
-                queue.put(incoming)
-                scheduler.prefs.edit().putString("queue", queue.toString()).commit()
-            }
-        }
+        active = scheduler.prefs.getString("active", null)?.let { scheduler.hydrate(JSONObject(it)) }
+        if (active == null) advanceQueue()
         if (active == null) { stopSelf(); return START_NOT_STICKY }
         startForeground(NOTIFICATION, notification())
         handler.removeCallbacks(tick); handler.post(tick)
@@ -84,10 +79,19 @@ class AlarmForegroundService : Service() {
         return START_STICKY
     }
 
-    private fun activate(alarm: JSONObject) {
-        active = alarm.put("sessionId", UUID.randomUUID().toString())
-        scheduler.prefs.edit().putString("active", active.toString()).putString("stage", "RINGING")
-            .putBoolean("fallback", false).remove("deadline").commit()
+    private fun advanceQueue() {
+        val queue = JSONArray(scheduler.prefs.getString("queue", "[]"))
+        val next = queue.optJSONObject(0)
+        val edit = scheduler.prefs.edit().remove("deadline").remove("wallDeadline").putBoolean("fallback", false)
+        if (next == null) {
+            edit.remove("active").remove("stage")
+        } else {
+            queue.remove(0)
+            next.put("sessionId", UUID.randomUUID().toString())
+            edit.putString("active", next.toString()).putString("stage", "RINGING").putString("queue", queue.toString())
+        }
+        check(edit.commit())
+        active = next?.let { scheduler.hydrate(it) }
         lastLaunch = 0
     }
 
@@ -113,7 +117,7 @@ class AlarmForegroundService : Service() {
                 AlarmMethodHandler.emit("onGraceMuteExpired", snapshot(this@AlarmForegroundService))
             }
             if (scheduler.prefs.getString("stage", "RINGING") in listOf("RINGING", "EMERGENCY_ESCAPE")) ring() else silence()
-            if (activityVisible) backgroundSince = 0 else {
+            if (!scheduler.unlocked || activityVisible) backgroundSince = 0 else {
                 if (backgroundSince == 0L) backgroundSince = now
                 if (now - backgroundSince >= 5000 && now - lastLaunch >= 5000) {
                     lastLaunch = now
@@ -134,7 +138,7 @@ class AlarmForegroundService : Service() {
         check(scheduler.prefs.getString("stage", "RINGING") == "RINGING")
         val stage = if (scheduler.prefs.getBoolean("fallback", false)) "OFFLINE_FALLBACK" else "GRACE_MUTE"
         scheduler.prefs.edit().putString("stage", stage)
-            .putLong("deadline", SystemClock.elapsedRealtime() + seconds.coerceIn(1, 60) * 1000L).commit()
+            .putLong("wallDeadline", System.currentTimeMillis() + seconds.coerceIn(1, 60) * 1000L).putLong("deadline", SystemClock.elapsedRealtime() + seconds.coerceIn(1, 60) * 1000L).commit()
         silence()
     }
 
@@ -143,7 +147,7 @@ class AlarmForegroundService : Service() {
         val remaining = (scheduler.prefs.getLong("deadline", 0) - SystemClock.elapsedRealtime()).coerceAtLeast(0)
         check(remaining > 0)
         scheduler.prefs.edit().putString("stage", "EVALUATING").putLong("evaluationRemaining", remaining)
-            .putLong("deadline", SystemClock.elapsedRealtime() + 5000).commit()
+            .putLong("wallDeadline", System.currentTimeMillis() + 5000).putLong("deadline", SystemClock.elapsedRealtime() + 5000).commit()
     }
 
     fun finishEvaluation(passed: Boolean, fallback: Boolean): Boolean {
@@ -156,7 +160,7 @@ class AlarmForegroundService : Service() {
         var remaining = scheduler.prefs.getLong("evaluationRemaining", 0)
         if (!fallback && remaining < 20000) remaining += 30000
         scheduler.prefs.edit().putBoolean("fallback", fallback).putString("stage", if (fallback) "OFFLINE_FALLBACK" else "GRACE_MUTE")
-            .putLong("deadline", SystemClock.elapsedRealtime() + remaining).commit()
+            .putLong("wallDeadline", System.currentTimeMillis() + remaining).putLong("deadline", SystemClock.elapsedRealtime() + remaining).commit()
         return true
     }
 
@@ -182,7 +186,7 @@ class AlarmForegroundService : Service() {
         if (player != null) return
         val attrs = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
         val requested = active?.optString("ringtoneUri", "")?.takeIf { it.isNotBlank() && it != "null" }
-        val uris = listOfNotNull(requested?.let { android.net.Uri.parse(it) }, RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM), RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION), android.net.Uri.parse("android.resource://$packageName/raw/z_alarm"))
+        val uris = if (!scheduler.unlocked) listOf(android.net.Uri.parse("android.resource://$packageName/raw/z_alarm")) else listOfNotNull(requested?.let { android.net.Uri.parse(it) }, RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM), RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION), android.net.Uri.parse("android.resource://$packageName/raw/z_alarm"))
         for (uri in uris) {
             val candidate = MediaPlayer()
             try {
@@ -203,18 +207,19 @@ class AlarmForegroundService : Service() {
 
     private fun silence() { player?.release(); player = null; vibrator?.cancel(); vibrator = null }
 
+    fun acceptsOfflineAnswer(): Boolean =
+        scheduler.prefs.getString("stage", "") == "OFFLINE_FALLBACK" &&
+            SystemClock.elapsedRealtime() < scheduler.prefs.getLong("deadline", 0)
+
+    fun isSession(id: String) = active?.optString("sessionId") == id
+
     fun dismiss(id: String) {
         check(active?.getString("id") == id) { "Phiên báo thức đã thay đổi." }
         silence()
         priorVolume?.let { try { audio.setStreamVolume(AudioManager.STREAM_ALARM, it, 0) } catch (_: SecurityException) {} }
         priorVolume = null
-        scheduler.prefs.edit().remove("active").remove("deadline").remove("stage").commit()
-        active = null
-        val queue = JSONArray(scheduler.prefs.getString("queue", "[]"))
-        if (queue.length() > 0) {
-            val next = queue.getJSONObject(0); queue.remove(0)
-            scheduler.prefs.edit().putString("queue", queue.toString()).commit()
-            activate(next)
+        advanceQueue()
+        if (active != null) {
             getSystemService(NotificationManager::class.java).notify(NOTIFICATION, notification())
             AlarmMethodHandler.emit("onAlarmTriggered", snapshot(this))
         } else {

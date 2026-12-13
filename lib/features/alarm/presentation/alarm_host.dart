@@ -38,10 +38,7 @@ class _AlarmHostState extends State<AlarmHost> with WidgetsBindingObserver {
       _events = widget.controller.platform.events.listen(
         (_) => unawaited(_check()),
       );
-      _poll = Timer.periodic(
-        const Duration(milliseconds: 500),
-        (_) => unawaited(_check()),
-      );
+      _startPolling();
       WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(_check()));
       unawaited(
         widget.briefing.refresh().catchError(
@@ -51,12 +48,24 @@ class _AlarmHostState extends State<AlarmHost> with WidgetsBindingObserver {
     }
   }
 
+  bool _visible = true;
+  void _startPolling() {
+    _poll?.cancel();
+    if (!_visible) return;
+    _poll = Timer.periodic(
+      _routeOpen
+          ? const Duration(milliseconds: 500)
+          : const Duration(seconds: 8),
+      (_) => unawaited(_check()),
+    );
+  }
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed &&
-        widget.controller.platform.supported) {
-      unawaited(_check());
-    }
+    if (!widget.controller.platform.supported) return;
+    _visible = state == AppLifecycleState.resumed;
+    _startPolling();
+    if (_visible) unawaited(_check());
   }
 
   Future<void> _check() async {
@@ -68,6 +77,7 @@ class _AlarmHostState extends State<AlarmHost> with WidgetsBindingObserver {
       await widget.controller.sync(snapshot);
       if (!_routeOpen && mounted && widget.navigatorKey.currentState != null) {
         _routeOpen = true;
+        _startPolling();
         unawaited(
           widget.navigatorKey.currentState!
               .push<void>(
@@ -81,6 +91,7 @@ class _AlarmHostState extends State<AlarmHost> with WidgetsBindingObserver {
               )
               .whenComplete(() {
                 _routeOpen = false;
+                if (mounted) _startPolling();
               }),
         );
       }

@@ -9,6 +9,7 @@ class Sheet {
     this.formulas = new Map();
     this.formats = new Map();
   }
+  getMaxColumns() { return 26; }
   getLastRow() { return this.rows.length; }
   getRange(row, col) {
     const key = `${row}:${col}`;
@@ -31,7 +32,7 @@ class Sheet {
       },
     };
   }
-  getDataRange() { return { getValues: () => this.rows }; }
+  getDataRange() { return { getValues: () => this.rows.map(row => [...row]) }; }
 }
 
 function fixture() {
@@ -43,11 +44,12 @@ function fixture() {
   const spreadsheet = { getSheetByName: (name) => sheets[name] };
   const context = vm.createContext({
     SpreadsheetApp: {
+      flush() {},
       openById: () => spreadsheet,
       newRichTextValue: () => ({ setText(text) { this.text = text; return this; }, build() { return { text: this.text }; } }),
     },
     LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock() {} }) },
-    Utilities: { formatDate: (_date, _zone, format) => format === 'yyyy-MM-dd' ? '2026-12-11' : '2026-12-11T18:00:00+07:00' },
+    Utilities: { getUuid: require('node:crypto').randomUUID, formatDate: (_date, _zone, format) => format === 'yyyy-MM-dd' ? '2026-12-11' : '2026-12-11T18:00:00+07:00' },
     Session: { getScriptTimeZone: () => 'Asia/Ho_Chi_Minh' },
     ContentService: { MimeType: { JSON: 'json' }, createTextOutput: (text) => ({ setMimeType: () => JSON.parse(text) }) },
   });
@@ -94,3 +96,35 @@ for (const content of ['=1+1', '=IMPORTXML("https://example.invalid", "//x")', '
     assert.equal(context._handleGetConfig().memoryCore, '');
   });
 }
+
+test('one write per request, including interrupted rich-text writes', () => {
+  const {context, sheets} = fixture();
+  for (const [method, sheet] of [['_handleAddTask', sheets.AI_Task_Queue], ['_handleAddMemory', sheets.AI_Memory_Core]]) {
+    const write = requestId => context[method]({content: '=same', requestId});
+    const first = write('req-1');
+    assert.equal(first.id, 'req-1');
+    assert.equal(write('req-1').id, first.id);
+    assert.equal(sheet.rows.length, 2);
+    const col = sheet.rows[0].indexOf('Content');
+    sheet.rows[1][col] = '';
+    write('req-1');
+    assert.equal(sheet.rows[1][col], '=same');
+    write('req-2');
+    assert.equal(sheet.rows.length, 3);
+    assert.equal(sheet.formulas.size, 0);
+  }
+});
+
+test('zero priority, missing due date, padded status and stable legacy IDs', () => {
+  const {context, sheets} = fixture();
+  const rows = sheets.AI_Task_Queue.rows;
+  rows[0].push('Due Date', 'Priority');
+  rows.push(['2026-12-11', '@gemini', 'a', 'pending', '', '', 0],
+            ['2026-12-11', '@gemini', 'b', ' done ', '', '', 1],
+            ['2026-12-11', '@gemini', 'c', 'pending', '', '', '']);
+  const result = context._handleGetTasks().tasks;
+  assert.deepEqual(Array.from(result, t => t.priority), [0, 3]);
+  const id = result[0].id;
+  [rows[1], rows[2]] = [rows[2], rows[1]];
+  assert.equal(context._handleGetTasks().tasks[0].id, id);
+});

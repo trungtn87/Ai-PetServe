@@ -14,6 +14,7 @@ import '../../memory/models/chat_message.dart';
 import '../renderer/animated_pet_renderer.dart';
 import '../renderer/pet_avatar_renderer.dart';
 import '../state/pet_state.dart';
+import 'gemini_launch_button.dart';
 
 /// Shared mini chat card with "Pet thò đầu" header and Light/Dark themes.
 class MiniChatPanel extends StatefulWidget {
@@ -28,6 +29,9 @@ class MiniChatPanel extends StatefulWidget {
     this.draftController,
     this.petRendererBuilder,
     this.quickChips,
+    this.showQuickChips = true,
+    this.onGeminiTap,
+    this.onAvatarTap,
     this.onHeaderPanStart,
     this.onHeaderPanUpdate,
     this.onHeaderPanEnd,
@@ -43,6 +47,9 @@ class MiniChatPanel extends StatefulWidget {
   final TextEditingController? draftController;
   final PetAvatarRenderer Function(double size)? petRendererBuilder;
   final List<String>? quickChips;
+  final bool showQuickChips;
+  final VoidCallback? onGeminiTap;
+  final VoidCallback? onAvatarTap;
   final GestureDragStartCallback? onHeaderPanStart;
   final GestureDragUpdateCallback? onHeaderPanUpdate;
   final GestureDragEndCallback? onHeaderPanEnd;
@@ -52,7 +59,8 @@ class MiniChatPanel extends StatefulWidget {
   State<MiniChatPanel> createState() => _MiniChatPanelState();
 }
 
-class _MiniChatPanelState extends State<MiniChatPanel> {
+class _MiniChatPanelState extends State<MiniChatPanel>
+    with WidgetsBindingObserver {
   static const double _peekPetSize = 76;
   static const double _topOverflow = 28;
 
@@ -70,9 +78,37 @@ class _MiniChatPanelState extends State<MiniChatPanel> {
   StreamSubscription<OverlayMessage>? _remoteChanges;
   Timer? _historyPoll;
   int? _session;
+  int _lastInsertedId = 0;
   int _requestId = 0;
   int _loadRevision = 0;
   bool _openingApp = false;
+  Completer<bool>? _confirmation;
+  String _proposal = '';
+
+  void _answer(bool accepted) {
+    final pending = _confirmation;
+    if (pending == null) return;
+    _confirmation = null;
+    pending.complete(accepted);
+  }
+
+  Future<bool> _confirm(String description) async {
+    if (!mounted) return false;
+    final pending = Completer<bool>();
+    setState(() {
+      _proposal = description;
+      _confirmation = pending;
+    });
+    final timer = Timer(const Duration(minutes: 2), () {
+      if (_confirmation == pending && mounted) setState(() => _answer(false));
+    });
+    try {
+      return await pending.future;
+    } finally {
+      timer.cancel();
+    }
+  }
+
   final FocusNode _inputFocusNode = FocusNode();
   final ScrollController _scrollController = ScrollController();
 
@@ -99,11 +135,33 @@ class _MiniChatPanelState extends State<MiniChatPanel> {
         unawaited(_loadHistory());
       }
     });
-    _historyPoll = Timer.periodic(
-      const Duration(milliseconds: 500),
-      (_) => unawaited(_loadHistory()),
-    );
+    WidgetsBinding.instance.addObserver(this);
+    _watchHistory();
     unawaited(_loadHistory());
+  }
+
+  void _watchHistory() {
+    _historyPoll?.cancel();
+    _historyPoll = Timer.periodic(const Duration(seconds: 5), (_) async {
+      try {
+        final revision = await widget.memoryRepository.revision();
+        if (mounted && revision != (_session, _lastInsertedId)) {
+          await _loadHistory();
+        }
+      } catch (_) {
+        /* Read again on the next event or visibility change. */
+      }
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _watchHistory();
+      unawaited(_loadHistory());
+    } else if (widget.onOpenApp == null) {
+      _historyPoll?.cancel();
+    }
   }
 
   void _onInputChanged() {
@@ -121,12 +179,15 @@ class _MiniChatPanelState extends State<MiniChatPanel> {
       final loaded = snapshot.messages;
       final changedSession = _session != null && _session != snapshot.session;
       final unchanged =
+          _lastInsertedId == snapshot.lastInsertedId &&
           _session == snapshot.session &&
           loaded.length == _messages.length &&
           (loaded.isEmpty || loaded.last.id == _messages.last.id);
       if (unchanged && !_isLoadingHistory) return;
       _session = snapshot.session;
+      _lastInsertedId = snapshot.lastInsertedId;
       if (changedSession) {
+        _answer(false);
         _requestId++;
         _isSending = false;
         _petMood = PetMood.idle;
@@ -176,13 +237,19 @@ class _MiniChatPanelState extends State<MiniChatPanel> {
     });
 
     final requestId = ++_requestId;
+    final displayedSession = _session;
+    final repository = widget.memoryRepository;
+    final brain = widget.aiBrain;
+    final bridge = widget.bridge;
     try {
-      final snapshot = await widget.memoryRepository.readConversation(
-        limit: 10,
-      );
+      final snapshot = await repository.readConversation(limit: 10);
       if (!mounted || requestId != _requestId) return;
+      if (displayedSession != null && snapshot.session != displayedSession) {
+        await _loadHistory();
+        return;
+      }
       _session = snapshot.session;
-      final user = await widget.memoryRepository.insertMessageIfSession(
+      final user = await repository.insertMessageIfSession(
         ChatMessage.now(role: ChatRole.user, content: text),
         snapshot.session,
       );
@@ -191,14 +258,21 @@ class _MiniChatPanelState extends State<MiniChatPanel> {
         return;
       }
       await _loadHistory();
-      widget.onChatUpdated?.call();
-      final reply = await widget.aiBrain.generateReply(
+      ConversationEvents.changed();
+      if (mounted) widget.onChatUpdated?.call();
+      final reply = await brain.generateReply(
         prompt: text,
+        actions: ChatActionContext(
+          current: () async =>
+              requestId == _requestId &&
+              (await repository.revision()).$1 == snapshot.session,
+          confirm: _confirm,
+        ),
         contextMemories: snapshot.messages
             .map((m) => m.toContextMemory())
             .toList(),
       );
-      final stored = await widget.memoryRepository.insertMessageIfSession(
+      final stored = await repository.insertMessageIfSession(
         ChatMessage.now(
           role: ChatRole.model,
           content: reply.text,
@@ -207,7 +281,16 @@ class _MiniChatPanelState extends State<MiniChatPanel> {
         ),
         snapshot.session,
       );
-      if (stored != null) widget.onChatUpdated?.call();
+      if (stored != null) {
+        ConversationEvents.changed();
+        if (mounted) {
+          widget.onChatUpdated?.call();
+        } else {
+          await bridge?.send(
+            OverlayMessage.now(type: OverlayMessageType.chatUpdated),
+          );
+        }
+      }
       if (!mounted || requestId != _requestId) return;
       await _loadHistory();
       if (!mounted || requestId != _requestId) return;
@@ -284,6 +367,8 @@ class _MiniChatPanelState extends State<MiniChatPanel> {
 
   @override
   void dispose() {
+    _answer(false);
+    WidgetsBinding.instance.removeObserver(this);
     _happyRevertTimer?.cancel();
     _copiedResetTimer?.cancel();
     _inputController.removeListener(_onInputChanged);
@@ -304,6 +389,7 @@ class _MiniChatPanelState extends State<MiniChatPanel> {
     final petRenderer =
         widget.petRendererBuilder?.call(_peekPetSize) ??
         const AnimatedPetRenderer(size: _peekPetSize);
+    final avatarTap = widget.onAvatarTap;
 
     return Stack(
       clipBehavior: Clip.none,
@@ -328,23 +414,45 @@ class _MiniChatPanelState extends State<MiniChatPanel> {
                 _buildHeader(palette, tokens),
                 Divider(height: 1, thickness: 1, color: palette.cardBorder),
                 Expanded(
-                  child: _buildMessagesList(palette, tokens, reduceMotion),
-                ),
-                AnimatedSize(
-                  duration: reduceMotion
-                      ? Duration.zero
-                      : const Duration(milliseconds: 160),
-                  curve: Curves.easeOutCubic,
-                  child: _hasInputText
-                      ? const SizedBox.shrink()
-                      : AnimatedOpacity(
-                          opacity: _hasInputText ? 0 : 1,
-                          duration: reduceMotion
-                              ? Duration.zero
-                              : const Duration(milliseconds: 140),
-                          child: _buildQuickChips(palette),
+                  child: _confirmation == null
+                      ? _buildMessagesList(palette, tokens, reduceMotion)
+                      : ListView(
+                          padding: const EdgeInsets.all(12),
+                          children: [
+                            Text(_proposal),
+                            Wrap(
+                              children: [
+                                TextButton(
+                                  onPressed: () =>
+                                      setState(() => _answer(false)),
+                                  child: const Text('Hủy'),
+                                ),
+                                FilledButton(
+                                  onPressed: () =>
+                                      setState(() => _answer(true)),
+                                  child: const Text('Xác nhận'),
+                                ),
+                              ],
+                            ),
+                          ],
                         ),
                 ),
+                if (widget.showQuickChips)
+                  AnimatedSize(
+                    duration: reduceMotion
+                        ? Duration.zero
+                        : const Duration(milliseconds: 160),
+                    curve: Curves.easeOutCubic,
+                    child: _hasInputText
+                        ? const SizedBox.shrink()
+                        : AnimatedOpacity(
+                            opacity: _hasInputText ? 0 : 1,
+                            duration: reduceMotion
+                                ? Duration.zero
+                                : const Duration(milliseconds: 140),
+                            child: _buildQuickChips(palette),
+                          ),
+                  ),
                 _buildInputBar(palette),
               ],
             ),
@@ -353,12 +461,21 @@ class _MiniChatPanelState extends State<MiniChatPanel> {
         Positioned(
           top: 0,
           left: 10,
-          child: IgnorePointer(
-            child: RepaintBoundary(
-              child: SizedBox(
-                width: _peekPetSize,
-                height: _peekPetSize,
-                child: petRenderer.build(context, PetState(mood: _petMood)),
+          child: Semantics(
+            button: avatarTap != null,
+            label: avatarTap == null ? null : 'Phóng chat toàn màn hình',
+            child: GestureDetector(
+              key: const Key('mini_chat_avatar'),
+              behavior: HitTestBehavior.opaque,
+              onTap: avatarTap,
+              child: IgnorePointer(
+                child: RepaintBoundary(
+                  child: SizedBox(
+                    width: _peekPetSize,
+                    height: _peekPetSize,
+                    child: petRenderer.build(context, PetState(mood: _petMood)),
+                  ),
+                ),
               ),
             ),
           ),
@@ -547,7 +664,7 @@ class _MiniChatPanelState extends State<MiniChatPanel> {
     final itemCount = _messages.length + (_isSending ? 1 : 0);
     return ListView.builder(
       controller: _scrollController,
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
+      padding: EdgeInsets.fromLTRB(12, 10, 12, widget.showQuickChips ? 8 : 4),
       itemCount: itemCount,
       itemBuilder: (context, index) {
         if (index >= _messages.length) {
@@ -728,7 +845,7 @@ class _MiniChatPanelState extends State<MiniChatPanel> {
 
   Widget _buildInputBar(MiniChatPalette palette) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(10, 6, 10, 10),
+      padding: EdgeInsets.fromLTRB(10, widget.showQuickChips ? 6 : 4, 10, 10),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.end,
         children: <Widget>[
@@ -736,7 +853,8 @@ class _MiniChatPanelState extends State<MiniChatPanel> {
             child: TextField(
               controller: _inputController,
               focusNode: _inputFocusNode,
-              enabled: !_isSending,
+              enabled: widget.onGeminiTap != null || !_isSending,
+              readOnly: _isSending,
               minLines: 1,
               maxLines: 3,
               textInputAction: TextInputAction.send,
@@ -747,6 +865,19 @@ class _MiniChatPanelState extends State<MiniChatPanel> {
                 height: 1.35,
               ),
               decoration: InputDecoration(
+                prefixIcon: widget.onGeminiTap == null
+                    ? null
+                    : Padding(
+                        padding: const EdgeInsets.only(left: 3, right: 3),
+                        child: GeminiLaunchButton(
+                          key: const Key('mini_chat_gemini'),
+                          onPressed: widget.onGeminiTap!,
+                        ),
+                      ),
+                prefixIconConstraints: const BoxConstraints(
+                  minWidth: 40,
+                  minHeight: 34,
+                ),
                 hintText: 'Nhắn gì cho Z...',
                 hintStyle: TextStyle(
                   color: palette.textSecondary,

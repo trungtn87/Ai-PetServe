@@ -10,6 +10,7 @@ import 'package:petserve/features/alarm/presentation/alarm_mission_screen.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:petserve/features/alarm/data/alarm_platform.dart';
 import 'package:petserve/features/alarm/domain/alarm_state.dart';
+import 'package:petserve/features/alarm/domain/manage_alarm_tool.dart';
 
 class _NoKey implements SecureKeyStorage {
   @override
@@ -88,6 +89,21 @@ void main() {
               platform.invoke<void>('editAlarm', edit),
               throwsA(isA<Exception>()),
             );
+            if (!enabled) {
+              await ManageAlarmTool(
+                platform,
+              ).execute({'action': 'toggle', 'alarm_id': id, 'enabled': true});
+              final reenabled = (await platform.list()).singleWhere(
+                (a) => a['id'] == id,
+              );
+              expect(reenabled['enabled'], true);
+              expect(
+                reenabled['triggerAtMillis'] as int,
+                greaterThan(DateTime.now().millisecondsSinceEpoch),
+              );
+              expect(reenabled['time_hhmm'], edit['time_hhmm']);
+              expect(reenabled['ringtoneUri'], 'sample-tone');
+            }
           } finally {
             await platform.invoke<void>('cancelAlarm', {
               'id': id,
@@ -117,7 +133,29 @@ void main() {
           await tester.pump(const Duration(milliseconds: 200));
           if (find.text(text).evaluate().isNotEmpty) return;
         }
-        fail('Expected alarm screen text: $text');
+        final screens = tester.widgetList<AlarmMissionScreen>(
+          find.byType(AlarmMissionScreen),
+        );
+        final controller = screens.firstOrNull?.controller;
+        fail(
+          'Expected "$text". Native: ${await native.active()}, '
+          'Flutter: ${controller?.stage}, busy: ${controller?.busy}, feedback: ${controller?.feedback}',
+        );
+      }
+
+      Future<void> tapSubmit() async {
+        FocusManager.instance.primaryFocus?.unfocus();
+        final button = find.widgetWithText(FilledButton, 'Gửi');
+        for (var i = 0; i < 30; i++) {
+          await tester.pump(const Duration(milliseconds: 120));
+          await tester.ensureVisible(button);
+          if (tester.widget<FilledButton>(button).onPressed != null &&
+              button.hitTestable().evaluate().isNotEmpty) {
+            await tester.tap(button);
+            return;
+          }
+        }
+        fail('Submit button did not become interactive.');
       }
 
       try {
@@ -141,8 +179,7 @@ void main() {
           find.byType(TextField).first,
           'Today I use ${controller.word!.word} in my own sentence.',
         );
-        await tester.ensureVisible(find.text('Gửi'));
-        await tester.tap(find.text('Gửi'));
+        await tapSubmit();
         await waitForText('Nhiệm vụ ngoại tuyến');
         controller = tester
             .widget<AlarmMissionScreen>(find.byType(AlarmMissionScreen))
@@ -159,8 +196,7 @@ void main() {
           find.byType(TextField).at(2),
           '${controller.math[1].$2}',
         );
-        await tester.ensureVisible(find.text('Gửi'));
-        await tester.tap(find.text('Gửi'));
+        await tapSubmit();
         await waitForText('Chào ngày mới!');
         expect(await native.active(), isNull);
         await tester.ensureVisible(find.text('Xong, bắt đầu ngày mới'));

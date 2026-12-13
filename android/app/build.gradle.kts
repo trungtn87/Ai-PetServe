@@ -32,6 +32,10 @@ android {
         versionName = flutter.versionName
     }
 
+    providers.environmentVariable("PETSERVE_KEYSTORE_PATH").orNull?.let { path ->
+        signingConfigs.getByName("debug").storeFile = file(path)
+    }
+
     buildTypes {
         release {
             // Updates for this Owner retain the certificate used by the installed APK line.

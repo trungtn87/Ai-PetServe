@@ -94,11 +94,12 @@ class _PetOverlayAppState extends State<_PetOverlayApp> {
       SqliteMemoryRepository();
   late final DriveHubService _driveHubService = DriveHubService.withStorage(
     storage: const FlutterDriveHubStorage(),
-    onTaskAdded: (title, ai) => _briefing.rememberTask(title, ai),
+    onTaskAdded: (title, ai, id, scope) =>
+        _briefing.rememberTask(title, ai, id: id, scope: scope),
   );
   late final GeminiAiBrainProvider _aiBrain = GeminiAiBrainProvider.withStores(
     keyStorage: const FlutterSecureKeyStorage(),
-    configStore: const AiConfigStore(),
+    configStore: const AiConfigStore(connection: FlutterDriveHubStorage()),
     driveHubService: _driveHubService,
     reloadConfig: true,
     onErrorLog: _sendAiErrorLog,

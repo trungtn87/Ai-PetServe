@@ -1,8 +1,25 @@
+import 'dart:convert';
+import 'dart:math';
+
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 /// Immutable Google Drive Hub webhook configuration.
 class DriveHubConfig {
-  const DriveHubConfig({this.webhookUrl, this.secretToken});
+  const DriveHubConfig({this.webhookUrl, this.secretToken, this.revision});
+
+  final String? revision;
+  String get cacheScope => revision ?? (isConfigured ? 'legacy' : 'offline');
+  bool matches(DriveHubConfig other) =>
+      revision == other.revision &&
+      webhookUrl == other.webhookUrl &&
+      secretToken == other.secretToken;
+  static String newId() {
+    final random = Random.secure();
+    return List.generate(
+      16,
+      (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
+    ).join();
+  }
 
   final String? webhookUrl;
   final String? secretToken;
@@ -40,6 +57,15 @@ class FlutterDriveHubStorage implements DriveHubStorage {
 
   @override
   Future<DriveHubConfig> readConfig() async {
+    final record = await _storage.read(key: 'drive_connection_v2');
+    if (record != null) {
+      final data = jsonDecode(record) as Map;
+      return DriveHubConfig(
+        webhookUrl: data['url'] as String?,
+        secretToken: data['token'] as String?,
+        revision: data['revision'] as String,
+      );
+    }
     final rawUrl = await _storage.read(key: _webhookUrlKey);
     final rawToken = await _storage.read(key: _secretTokenKey);
     final url = rawUrl?.trim();
@@ -59,23 +85,35 @@ class FlutterDriveHubStorage implements DriveHubStorage {
     final trimmedUrl = webhookUrl.trim();
     final trimmedToken = secretToken.trim();
 
-    if (trimmedUrl.isEmpty) {
-      await _storage.delete(key: _webhookUrlKey);
-    } else {
-      await _storage.write(key: _webhookUrlKey, value: trimmedUrl);
+    final previous = await readConfig();
+    if (previous.webhookUrl == trimmedUrl &&
+        previous.secretToken == trimmedToken) {
+      return;
     }
+    await _storage.write(
+      key: 'drive_connection_v2',
+      value: jsonEncode({
+        'url': trimmedUrl,
+        'token': trimmedToken,
+        'revision': DriveHubConfig.newId(),
+      }),
+    );
+    await _removeLegacy();
+  }
 
-    if (trimmedToken.isEmpty) {
-      await _storage.delete(key: _secretTokenKey);
-    } else {
-      await _storage.write(key: _secretTokenKey, value: trimmedToken);
-    }
+  Future<void> _removeLegacy() async {
+    await _storage.delete(key: _webhookUrlKey);
+    await _storage.delete(key: _secretTokenKey);
   }
 
   @override
   Future<void> deleteConfig() async {
-    await _storage.delete(key: _webhookUrlKey);
-    await _storage.delete(key: _secretTokenKey);
+    // Keep a disconnected generation so a failed legacy cleanup cannot reconnect.
+    await _storage.write(
+      key: 'drive_connection_v2',
+      value: jsonEncode({'revision': DriveHubConfig.newId()}),
+    );
+    await _removeLegacy();
   }
 
   @override

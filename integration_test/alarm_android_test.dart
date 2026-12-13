@@ -42,6 +42,37 @@ class _NoOverlay implements OverlayBridge {
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   testWidgets(
+    'Android countdown expires outside chat and isolates cancelled timer IDs',
+    (tester) async {
+      final platform = AlarmPlatform.instance;
+      Future<Map?> status() => platform.invoke<Map>('getCountdown');
+      try {
+        await platform.invoke<void>('startCountdown', {'seconds': 30});
+        final first = (await status())!;
+        expect(first['seconds'], inInclusiveRange(1, 30));
+        await expectLater(
+          platform.invoke<void>('startCountdown', {'seconds': 2}),
+          throwsA(isA<Exception>()),
+        );
+        await platform.invoke<void>('cancelCountdown', {'id': first['id']});
+        expect(await status(), isNull);
+        await platform.invoke<void>('startCountdown', {'seconds': 3});
+        await expectLater(
+          platform.invoke<void>('cancelCountdown', {'id': first['id']}),
+          throwsA(isA<Exception>()),
+        );
+        await Future<void>.delayed(const Duration(seconds: 8));
+        expect(await status(), isNull);
+        expect(await platform.active(), isNull);
+      } finally {
+        final timer = await status();
+        if (timer != null) {
+          await platform.invoke<void>('cancelCountdown', {'id': timer['id']});
+        }
+      }
+    },
+  );
+  testWidgets(
     'T1 native edit matrix retains ID, switch and old settings and rejects stale edits',
     (tester) async {
       final platform = AlarmPlatform.instance;

@@ -6,6 +6,7 @@ import android.content.Intent
 
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        Countdown(context).restore()
         val scheduler = AlarmScheduler(context)
         scheduler.reconcileClock()
         scheduler.restore()

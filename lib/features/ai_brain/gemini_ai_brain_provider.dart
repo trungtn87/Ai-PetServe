@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 
 import '../../core/storage/secure_key_storage.dart';
@@ -9,6 +10,7 @@ import '../../core/storage/drive_hub_storage.dart';
 import '../drive_hub/drive_hub_service.dart';
 import '../alarm/data/alarm_platform.dart';
 import '../alarm/domain/manage_alarm_tool.dart';
+import '../alarm/domain/countdown_tool.dart';
 import '../pet_overlay/state/pet_state.dart';
 import 'ai_brain_provider.dart';
 import 'ai_config.dart';
@@ -233,7 +235,10 @@ class GeminiAiBrainProvider implements AiBrainProvider {
   }) async {
     if (outcome.functionCalls.isNotEmpty) {
       if (hubService == null &&
-          outcome.functionCalls.any((call) => call.name != 'manage_alarm')) {
+          outcome.functionCalls.any(
+            (call) =>
+                call.name != 'manage_alarm' && call.name != CountdownTool.name,
+          )) {
         return const AiResponse(
           text: 'Z chưa thấy cấu hình Google Drive Hub nè. Bạn mở app chính PetServe -> mục Kết nối Google Drive Hub để dán Apps Script Webhook URL và Secret Token giúp Z nhé!',
           suggestedMood: PetMood.idle,
@@ -297,7 +302,39 @@ class GeminiAiBrainProvider implements AiBrainProvider {
         return _cancelled(confirmations);
       }
       executedNames.add(call.name);
-      if (call.name == 'manage_alarm' && alarmTool != null) {
+      if (call.name == CountdownTool.name && alarmTool != null) {
+        try {
+          final reply = await CountdownTool.execute(
+            alarmTool!.platform,
+            call.args,
+            current: policy.current,
+            confirm: policy.confirm,
+            directStart:
+                calls.length == 1 &&
+                RegExp(
+                  r'^(?:z[\s,!:]+)?(?:đếm ngược|bắt đầu đếm|đặt|hẹn|bấm giờ|start|set)(?:\s|$)',
+                  caseSensitive: false,
+                ).hasMatch(prompt.trim()),
+            directCancel:
+                calls.length == 1 &&
+                RegExp(
+                  r'^(?:z[\s,!:]+)?(?:hủy|huỷ|dừng|tắt|cancel|stop)\s+(?:bộ (?:đếm|hẹn giờ)|đếm ngược|hẹn giờ|(?:the )?timer)(?:\s|[.!?]|$)',
+                  caseSensitive: false,
+                ).hasMatch(prompt.trim()),
+          );
+          if (reply == null) return _cancelled(confirmations);
+          confirmations.add(reply);
+        } on PlatformException catch (e) {
+          return AiResponse(
+            text: [
+              ...confirmations,
+              e.message ?? 'Z chưa thực hiện được lệnh đếm ngược.',
+            ].join('\n'),
+            isError: true,
+            errorCode: 'COUNTDOWN_ERROR',
+          );
+        }
+      } else if (call.name == 'manage_alarm' && alarmTool != null) {
         try {
           final args = Map<String, dynamic>.from(call.args);
           final action = args['action'];
@@ -497,7 +534,7 @@ class GeminiAiBrainProvider implements AiBrainProvider {
     final trimmedMemory = memoryCore.trim();
     if (alarmTool != null) {
       effectiveSystem +=
-          '\nThời gian địa phương hiện tại: ${DateTime.now().toIso8601String()}. Dùng manage_alarm để thao tác báo thức thật; không khẳng định đã đặt nếu chưa gọi công cụ thành công. Nếu thiếu giờ hoặc mã báo thức thì hỏi lại; dùng list để lấy mã. repeat_days 1=Thứ hai, 7=Chủ nhật. Công cụ không tắt phiên đang đổ chuông.';
+          '\nThời gian địa phương hiện tại: ${DateTime.now().toIso8601String()}. Dùng manage_alarm để thao tác báo thức thật; không khẳng định đã đặt nếu chưa gọi công cụ thành công. Nếu thiếu giờ hoặc mã báo thức thì hỏi lại; dùng list để lấy mã. repeat_days 1=Thứ hai, 7=Chủ nhật. Công cụ không tắt phiên đang đổ chuông. Dùng manage_countdown cho khoảng thời gian tương đối, truy vấn thời gian còn lại và hủy bộ đếm. Quy đổi thời lượng sang giây, không tự đoán thời lượng.';
     }
     if (trimmedMemory.isNotEmpty) {
       final memorySection =
@@ -520,7 +557,10 @@ class GeminiAiBrainProvider implements AiBrainProvider {
         <String, dynamic>{
           'functionDeclarations': [
             if (includeDriveTools) ..._driveHubFunctionDeclarations(),
-            if (alarmTool != null) ManageAlarmTool.declaration,
+            if (alarmTool != null) ...[
+              ManageAlarmTool.declaration,
+              CountdownTool.declaration,
+            ],
           ],
         },
       ];

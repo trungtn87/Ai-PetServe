@@ -35,6 +35,12 @@ class AlarmMethodHandler {
                         return service
                     }
                     when (call.method) {
+                        "startCountdown" -> {
+                            Countdown(context).start(call.argument<Number>("seconds")!!.toLong())
+                            result.success(null)
+                        }
+                        "getCountdown" -> result.success(Countdown(context).status())
+                        "cancelCountdown" -> { Countdown(context).cancel(call.argument<String>("id")!!); result.success(null) }
                         "editAlarm" -> { scheduler.edit(args()); result.success(null) }
                         "scheduleAlarm" -> { scheduler.schedule(args()); result.success(null) }
                         "cancelAlarm" -> { call.argument<Number>("expectedRevision")?.let { scheduler.checkRevision(call.argument<String>("id")!!, it.toLong()) }; scheduler.cancel(call.argument<String>("id")!!, call.argument<Boolean>("delete") ?: false); result.success(null) }

@@ -3,6 +3,7 @@ package com.trungtn87.petserve
 import io.flutter.embedding.android.FlutterActivity
 import com.trungtn87.petserve_android.PetserveAndroidPlugin
 import com.trungtn87.petserve.alarm.AlarmForegroundService
+import com.trungtn87.petserve.alarm.Countdown
 import com.trungtn87.petserve.alarm.AlarmMethodHandler
 import android.view.KeyEvent
 import android.view.WindowManager
@@ -10,6 +11,11 @@ import android.os.Build
 import java.lang.ref.WeakReference
 
 class MainActivity : FlutterActivity() {
+    override fun onCreate(savedInstanceState: android.os.Bundle?) {
+        super.onCreate(savedInstanceState)
+        Countdown(this).restore()
+    }
+
     override fun onResume() {
         super.onResume()
         PetserveAndroidPlugin.setAppResumed(true)

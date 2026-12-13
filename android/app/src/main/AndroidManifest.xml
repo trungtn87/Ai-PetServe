@@ -43,6 +43,7 @@
             android:showWhenLocked="true" android:turnScreenOn="true" />
         <service android:name=".alarm.AlarmForegroundService" android:directBootAware="true" android:exported="false" android:stopWithTask="false" android:foregroundServiceType="mediaPlayback" />
         <receiver android:name=".alarm.AlarmReceiver" android:directBootAware="true" android:exported="false" />
+        <receiver android:name=".alarm.CountdownReceiver" android:directBootAware="true" android:exported="false" />
         <receiver android:name=".alarm.BootReceiver" android:directBootAware="true" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />

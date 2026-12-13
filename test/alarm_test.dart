@@ -16,6 +16,7 @@ import 'package:petserve/features/alarm/data/briefing_repository.dart';
 import 'package:petserve/features/alarm/data/vocab_repository.dart';
 import 'package:petserve/features/alarm/domain/alarm_state.dart';
 import 'package:petserve/features/alarm/domain/manage_alarm_tool.dart';
+import 'package:petserve/features/alarm/domain/countdown_tool.dart';
 import 'package:petserve/features/alarm/domain/z_vocab_grader.dart';
 import 'package:petserve/features/alarm/presentation/alarm_mission_screen.dart';
 import 'package:petserve/features/alarm/presentation/alarm_ringing_screen.dart';
@@ -111,6 +112,10 @@ class FakeNative extends AlarmPlatform {
             (snapshot['remainingMillis'] as int) > 0;
       case 'beginEmergencyEscape':
         snapshot['stage'] = 'EMERGENCY_ESCAPE';
+      case 'getCountdown':
+        result = {'id': 'timer-1', 'seconds': 65};
+      case 'startCountdown':
+        result = null;
       case 'scheduleAlarm':
         alarms.add(args!);
     }
@@ -408,6 +413,101 @@ void main() {
     expect(await (await storage.database).query('vocab_progress'), isEmpty);
     c.dispose();
   });
+  test('countdown checks duration and refuses stale cancellation', () async {
+    final native = FakeNative();
+    var current = true;
+    Future<String?> run(Map<String, dynamic> args) => CountdownTool.execute(
+      native,
+      args,
+      current: () async => current,
+      confirm: (_) async {
+        current = false;
+        return true;
+      },
+      directStart: true,
+    );
+    for (final value in [null, 0, -4, 1.5, '60', 0x80000000]) {
+      expect(
+        await run({'action': 'start', 'seconds': value}),
+        contains('bao lâu'),
+      );
+    }
+    expect(native.calls, isEmpty);
+    expect(await run({'action': 'status'}), contains('1 phút 5 giây'));
+    expect(await run({'action': 'cancel'}), isNull);
+    expect(native.calls, isNot(contains('cancelCountdown')));
+  });
+
+  test(
+    'chat starts, checks and cancels a relative countdown without a Drive Hub',
+    () async {
+      var timerArgs = <String, dynamic>{'action': 'start', 'seconds': 900};
+      final native = FakeNative();
+      final provider = GeminiAiBrainProvider(
+        apiKeyLoader: () async => 'test',
+        configLoader: () async => const AiConfig(),
+        alarmTool: ManageAlarmTool(native),
+        httpClient: MockClient(
+          (_) async => http.Response(
+            jsonEncode({
+              'candidates': [
+                {
+                  'content': {
+                    'parts': [
+                      {
+                        'functionCall': {
+                          'name': 'manage_countdown',
+                          'args': timerArgs,
+                        },
+                      },
+                    ],
+                  },
+                },
+              ],
+            }),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          ),
+        ),
+      );
+      addTearDown(provider.dispose);
+      final context = ChatActionContext(
+        current: () async => true,
+        confirm: (_) async => false,
+      );
+      final unattended = await provider.generateReply(
+        prompt: 'Z, đếm ngược 15 phút',
+      );
+      expect(unattended.isError, true);
+      expect(native.calls, isEmpty);
+      final reply = await provider.generateReply(
+        prompt: 'Z, đếm ngược 15 phút',
+        actions: context,
+      );
+      expect(reply.isError, false);
+      expect(reply.text, contains('15 phút'));
+      expect(native.calls, ['startCountdown']);
+      timerArgs = {'action': 'status'};
+      final status = await provider.generateReply(
+        prompt: 'Còn bao lâu?',
+        actions: context,
+      );
+      expect(status.text, contains('1 phút 5 giây'));
+      timerArgs = {'action': 'cancel'};
+      final cancel = await provider.generateReply(
+        prompt: 'Hủy bộ đếm',
+        actions: context,
+      );
+      expect(cancel.text, contains('Đã hủy'));
+      expect(native.calls, [
+        'startCountdown',
+        'getCountdown',
+        'getCountdown',
+        'cancelCountdown',
+      ]);
+    },
+  );
+
   test('chat can schedule alarms without Drive Hub configured', () async {
     final native = FakeNative();
     final provider = GeminiAiBrainProvider(
@@ -417,8 +517,10 @@ void main() {
       httpClient: MockClient((request) async {
         final body = jsonDecode(request.body);
         expect(
-          body['tools'][0]['functionDeclarations'].single['name'],
-          'manage_alarm',
+          (body['tools'][0]['functionDeclarations'] as List).map(
+            (tool) => tool['name'],
+          ),
+          containsAll(['manage_alarm', 'manage_countdown']),
         );
         return http.Response(
           jsonEncode({

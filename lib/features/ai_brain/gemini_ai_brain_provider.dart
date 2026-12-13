@@ -14,12 +14,19 @@ import '../alarm/domain/countdown_tool.dart';
 import '../pet_overlay/state/pet_state.dart';
 import 'ai_brain_provider.dart';
 import 'ai_config.dart';
+import 'claude_fallback_store.dart';
+import 'claude_transport.dart';
+import 'model_catalog.dart';
 import 'models/ai_response.dart';
 
 typedef AiErrorLogger = void Function(String code, String detail);
 
-/// Real Gemini REST API implementation of [AiBrainProvider] with auto-fallback
-/// and Google Drive Hub function calling.
+/// Checks a model name against the saved model list before it is sent.
+typedef ModelNameCheck = Future<bool> Function(ModelVendor vendor, String id);
+
+/// Gemini REST API implementation of [AiBrainProvider] with Google Drive Hub
+/// function calling and a fallback chain: Gemini primary, Gemini fallback,
+/// then Claude when the Owner switched it on and saved a Claude key.
 class GeminiAiBrainProvider implements AiBrainProvider {
   GeminiAiBrainProvider({
     required this.apiKeyLoader,
@@ -29,6 +36,10 @@ class GeminiAiBrainProvider implements AiBrainProvider {
     http.Client? httpClient,
     this.timeout = const Duration(seconds: 15),
     this.onErrorLog,
+    this.claudeKeyLoader,
+    this.claudeStore,
+    this.claudeTransport,
+    this.modelNameCheck,
   }) : _httpClient = httpClient ?? http.Client(),
        _ownsClient = httpClient == null;
 
@@ -41,7 +52,11 @@ class GeminiAiBrainProvider implements AiBrainProvider {
     AiErrorLogger? onErrorLog,
     bool reloadConfig = false,
     ManageAlarmTool? alarmTool,
+    ClaudeKeyStorage? claudeKeyStorage,
+    ClaudeFallbackStore? claudeStore,
+    ModelNameCheck? modelNameCheck,
   }) {
+    final claudeKeys = claudeKeyStorage ?? const FlutterClaudeKeyStorage();
     return GeminiAiBrainProvider(
       apiKeyLoader: keyStorage.readApiKey,
       configLoader: () => configStore.load(reload: reloadConfig),
@@ -54,6 +69,9 @@ class GeminiAiBrainProvider implements AiBrainProvider {
       httpClient: httpClient,
       timeout: timeout,
       onErrorLog: onErrorLog,
+      claudeKeyLoader: claudeKeys.readClaudeKey,
+      claudeStore: claudeStore ?? const ClaudeFallbackStore(),
+      modelNameCheck: modelNameCheck ?? ModelCatalog.accepts,
     );
   }
 
@@ -75,6 +93,21 @@ class GeminiAiBrainProvider implements AiBrainProvider {
   final bool _ownsClient;
   final Duration timeout;
   final AiErrorLogger? onErrorLog;
+
+  /// Reads the Claude key. Null or a missing key leaves Claude out of the chain.
+  final Future<String?> Function()? claudeKeyLoader;
+
+  /// Claude switch, model, daily cap and the Gemini pause. Null leaves Claude
+  /// out of the chain.
+  final ClaudeFallbackStore? claudeStore;
+  final ClaudeTransport? claudeTransport;
+
+  /// When set, a model name missing from the saved list is replaced by the
+  /// default model and logged as MODEL_NOT_IN_LIST.
+  final ModelNameCheck? modelNameCheck;
+
+  late final ClaudeTransport _claude =
+      claudeTransport ?? ClaudeTransport(httpClient: _httpClient);
 
   @override
   Future<AiResponse> generateReply({
@@ -137,12 +170,16 @@ class GeminiAiBrainProvider implements AiBrainProvider {
     }
 
     final config = await configLoader();
-    final primaryModel = config.primaryModel.trim().isEmpty
-        ? AiConfig.defaultPrimaryModel
-        : config.primaryModel.trim();
-    final fallbackModel = config.fallbackModel.trim().isEmpty
-        ? AiConfig.defaultFallbackModel
-        : config.fallbackModel.trim();
+    final primaryModel = await _checkedModel(
+      ModelVendor.gemini,
+      config.primaryModel,
+      AiConfig.defaultPrimaryModel,
+    );
+    final fallbackModel = await _checkedModel(
+      ModelVendor.gemini,
+      config.fallbackModel,
+      AiConfig.defaultFallbackModel,
+    );
 
     final body = _buildRequestBody(
       prompt: trimmedPrompt,
@@ -166,78 +203,238 @@ class GeminiAiBrainProvider implements AiBrainProvider {
         ],
       };
     }
-    if (!await current()) return _cancelled();
-    final primaryOutcome = await _callModel(
-      model: primaryModel,
-      apiKey: apiKey,
-      body: body,
-    );
+    final claude = await _claudeSetup();
+    final geminiModels = <String>[
+      primaryModel,
+      if (fallbackModel != primaryModel) fallbackModel,
+    ];
+    final interactive = actions != null && interpreter == null;
+    final skipGemini =
+        claude != null &&
+        await claude.store.geminiCoolingDown() &&
+        await claude.underCap();
+    if (skipGemini) {
+      onErrorLog?.call(
+        'GEMINI_COOLDOWN',
+        'Gemini vừa hết lượt, gọi thẳng ${claude!.model}',
+      );
+    }
+
+    _CallOutcome? lastOutcome;
+    var lastModel = primaryModel;
+    int? firstStatus;
+    var geminiTried = 0;
+    var allGemini429 = true;
+
+    if (!skipGemini) {
+      for (var i = 0; i < geminiModels.length; i++) {
+        final model = geminiModels[i];
+        if (!await current()) return _cancelled();
+        final outcome = await _callModel(
+          model: model,
+          apiKey: apiKey,
+          body: body,
+        );
+        if (!await current()) return _cancelled();
+        geminiTried++;
+
+        if (outcome.isSuccess) {
+          if (interpreter != null && outcome.functionCalls.isNotEmpty) {
+            return _translationError;
+          }
+          return _finalizeOutcome(
+            outcome: outcome,
+            model: model,
+            isFallbackUsed: i > 0,
+            hubService: hubConfigured ? hubService : null,
+            policy: policy,
+            connection: connection,
+            prompt: trimmedPrompt,
+            interactive: interactive,
+            primaryStatusCode: i > 0 ? firstStatus : null,
+          );
+        }
+
+        firstStatus ??= outcome.statusCode;
+        lastOutcome = outcome;
+        lastModel = model;
+        if (outcome.statusCode != 429) allGemini429 = false;
+        if (!_canMoveOn(outcome)) {
+          return _buildErrorResponse(
+            outcome: outcome,
+            model: model,
+            isFallbackAttempted: i > 0,
+          );
+        }
+
+        final timedOut = outcome.errorCode == 'TIMEOUT';
+        final hasNextGemini = i + 1 < geminiModels.length;
+        // A timeout usually means Gemini is slow for every model, so go
+        // straight to Claude when it is available.
+        final String? next = timedOut && claude != null
+            ? claude.model
+            : hasNextGemini
+            ? geminiModels[i + 1]
+            : claude?.model;
+        if (next == null) break;
+        onErrorLog?.call(
+          _fallbackCode(outcome),
+          '$model trả về ${outcome.statusCode ?? outcome.errorCode}, chuyển sang $next',
+        );
+        if (next == claude?.model) break;
+      }
+    }
+
+    if (claude == null) {
+      return _buildErrorResponse(
+        outcome: lastOutcome!,
+        model: lastModel,
+        isFallbackAttempted: geminiTried > 1,
+      );
+    }
+
+    if (geminiTried > 0 && allGemini429) {
+      await claude.store.startGeminiCooldown();
+    }
+    if (!await claude.underCap()) {
+      onErrorLog?.call(
+        'CLAUDE_DAILY_CAP',
+        'Đã dùng hết ${claude.settings.dailyCap} lượt Claude hôm nay.',
+      );
+      return _buildErrorResponse(
+        outcome:
+            lastOutcome ??
+            const _CallOutcome(
+              errorCode: 'CLAUDE_DAILY_CAP',
+              detail: 'Đã dùng hết lượt Claude hôm nay.',
+            ),
+        model: lastModel,
+        isFallbackAttempted: geminiTried > 1,
+      );
+    }
 
     if (!await current()) return _cancelled();
-    if (primaryOutcome.isSuccess) {
-      if (interpreter != null && primaryOutcome.functionCalls.isNotEmpty) {
+    await claude.store.recordClaudeCall();
+    final claudeOutcome = await _callClaude(
+      model: claude.model,
+      apiKey: claude.apiKey,
+      body: body,
+    );
+    if (!await current()) return _cancelled();
+    if (claudeOutcome.isSuccess) {
+      if (interpreter != null && claudeOutcome.functionCalls.isNotEmpty) {
         return _translationError;
       }
       return _finalizeOutcome(
-        outcome: primaryOutcome,
-        model: primaryModel,
-        isFallbackUsed: false,
+        outcome: claudeOutcome,
+        model: claude.model,
+        isFallbackUsed: true,
         hubService: hubConfigured ? hubService : null,
         policy: policy,
         connection: connection,
         prompt: trimmedPrompt,
-        interactive: actions != null && interpreter == null,
+        interactive: interactive,
+        primaryStatusCode: firstStatus,
       );
     }
-
-    final shouldFallback =
-        (primaryOutcome.statusCode == 429 ||
-            primaryOutcome.statusCode == 503) &&
-        fallbackModel.isNotEmpty &&
-        fallbackModel != primaryModel;
-
-    if (shouldFallback) {
-      onErrorLog?.call(
-        'HTTP_${primaryOutcome.statusCode}_FALLBACK',
-        '$primaryModel trả về ${primaryOutcome.statusCode}, chuyển sang $fallbackModel',
-      );
-
-      if (!await current()) return _cancelled();
-      final fallbackOutcome = await _callModel(
-        model: fallbackModel,
-        apiKey: apiKey,
-        body: body,
-      );
-
-      if (!await current()) return _cancelled();
-      if (fallbackOutcome.isSuccess) {
-        if (interpreter != null && fallbackOutcome.functionCalls.isNotEmpty) {
-          return _translationError;
-        }
-        return _finalizeOutcome(
-          outcome: fallbackOutcome,
-          model: fallbackModel,
-          isFallbackUsed: true,
-          hubService: hubConfigured ? hubService : null,
-          policy: policy,
-          connection: connection,
-          prompt: trimmedPrompt,
-          interactive: actions != null && interpreter == null,
-          primaryStatusCode: primaryOutcome.statusCode,
-        );
-      }
-
-      return _buildErrorResponse(
-        outcome: fallbackOutcome,
-        model: fallbackModel,
-        isFallbackAttempted: true,
-      );
-    }
-
     return _buildErrorResponse(
-      outcome: primaryOutcome,
-      model: primaryModel,
-      isFallbackAttempted: false,
+      outcome: claudeOutcome,
+      model: claude.model,
+      isFallbackAttempted: true,
+    );
+  }
+
+  /// Gemini errors after which the next step of the chain is tried. Bad keys
+  /// and bad requests (400/401/403) and no network are reported at once.
+  static bool _canMoveOn(_CallOutcome outcome) {
+    const statuses = <int>{404, 429, 500, 502, 503, 504};
+    return statuses.contains(outcome.statusCode) ||
+        outcome.errorCode == 'TIMEOUT' ||
+        outcome.errorCode == 'EMPTY_RESPONSE';
+  }
+
+  static String _fallbackCode(_CallOutcome outcome) {
+    if (outcome.statusCode != null && outcome.statusCode != 200) {
+      return 'HTTP_${outcome.statusCode}_FALLBACK';
+    }
+    return '${outcome.errorCode ?? 'UNKNOWN_ERROR'}_FALLBACK';
+  }
+
+  static bool _isClaudeModel(String model) => model.startsWith('claude-');
+
+  static String _providerFor(String model) =>
+      _isClaudeModel(model) ? 'claude' : 'gemini';
+
+  Future<String> _checkedModel(
+    ModelVendor vendor,
+    String configured,
+    String fallback,
+  ) async {
+    final name = configured.trim();
+    if (name.isEmpty) return fallback;
+    final check = modelNameCheck;
+    if (check == null || name == fallback) return name;
+    try {
+      if (await check(vendor, name)) return name;
+    } catch (_) {
+      return name;
+    }
+    onErrorLog?.call(
+      'MODEL_NOT_IN_LIST',
+      '$name không có trong danh sách model, dùng $fallback',
+    );
+    return fallback;
+  }
+
+  Future<_ClaudeSetup?> _claudeSetup() async {
+    final store = claudeStore;
+    final loader = claudeKeyLoader;
+    if (store == null || loader == null) return null;
+    try {
+      final settings = await store.load();
+      if (!settings.enabled) return null;
+      final key = (await loader())?.trim();
+      if (key == null || key.isEmpty) return null;
+      final model = await _checkedModel(
+        ModelVendor.claude,
+        settings.model,
+        ClaudeFallbackSettings.defaultModel,
+      );
+      return _ClaudeSetup(
+        store: store,
+        settings: settings,
+        apiKey: key,
+        model: model,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<_CallOutcome> _callClaude({
+    required String model,
+    required String apiKey,
+    required Map<String, dynamic> body,
+  }) async {
+    final result = await _claude.send(
+      model: model,
+      apiKey: apiKey,
+      geminiBody: body,
+    );
+    if (result.isSuccess) {
+      return _CallOutcome(
+        text: result.text,
+        functionCalls: <_GeminiFunctionCall>[
+          for (final call in result.toolCalls)
+            _GeminiFunctionCall(name: call.name, args: call.args),
+        ],
+        statusCode: 200,
+      );
+    }
+    return _CallOutcome(
+      statusCode: result.statusCode == 200 ? null : result.statusCode,
+      errorCode: result.errorCode,
+      detail: result.detail,
     );
   }
 
@@ -267,7 +464,7 @@ class GeminiAiBrainProvider implements AiBrainProvider {
           suggestedMood: PetMood.idle,
           isError: false,
           metadata: <String, dynamic>{
-            'provider': 'gemini',
+            'provider': _providerFor(model),
             'hubNotConfigured': true,
           },
         );
@@ -292,7 +489,7 @@ class GeminiAiBrainProvider implements AiBrainProvider {
       modelUsed: model,
       isFallbackUsed: isFallbackUsed,
       metadata: <String, dynamic>{
-        'provider': 'gemini',
+        'provider': _providerFor(model),
         'model': model,
         'isFallback': isFallbackUsed,
         'primaryStatusCode': ?primaryStatusCode,
@@ -444,7 +641,7 @@ class GeminiAiBrainProvider implements AiBrainProvider {
             isError: true,
             errorCode: 'DRIVE_HUB_ERROR',
             metadata: <String, dynamic>{
-              'provider': 'gemini',
+              'provider': _providerFor(model),
               'model': model,
               'isFallback': isFallbackUsed,
               'errorCode': 'DRIVE_HUB_ERROR',
@@ -479,7 +676,7 @@ class GeminiAiBrainProvider implements AiBrainProvider {
             isError: true,
             errorCode: 'DRIVE_HUB_ERROR',
             metadata: <String, dynamic>{
-              'provider': 'gemini',
+              'provider': _providerFor(model),
               'model': model,
               'isFallback': isFallbackUsed,
               'errorCode': 'DRIVE_HUB_ERROR',
@@ -514,7 +711,7 @@ class GeminiAiBrainProvider implements AiBrainProvider {
       modelUsed: model,
       isFallbackUsed: isFallbackUsed,
       metadata: <String, dynamic>{
-        'provider': 'gemini',
+        'provider': _providerFor(model),
         'model': model,
         'isFallback': isFallbackUsed,
         'primaryStatusCode': ?primaryStatusCode,
@@ -719,25 +916,37 @@ class GeminiAiBrainProvider implements AiBrainProvider {
     final code = outcome.errorCode ?? 'UNKNOWN_ERROR';
     onErrorLog?.call(code, '$model: ${outcome.detail ?? code}');
 
+    final vendor = _isClaudeModel(model) ? 'Claude' : 'Gemini';
     final String message;
     switch (outcome.statusCode) {
       case 401:
       case 403:
         message =
-            'API Key Gemini hình như chưa hợp lệ hoặc hết quyền ($code). Bạn kiểm tra lại trong Cấu hình AI giúp Z nhé!';
+            'API Key $vendor hình như chưa hợp lệ hoặc hết quyền ($code). Bạn kiểm tra lại trong Cấu hình AI giúp Z nhé!';
       case 429:
+        message = isFallbackAttempted
+            ? 'Các model AI đều đang hết lượt gọi ($code). Bạn đợi một lúc rồi hỏi lại Z nha!'
+            : 'Z đang bị quá tải lượt gọi ($code). Bạn đợi vài giây rồi hỏi lại Z nha!';
+      case 404:
         message =
-            'Z đang bị quá tải lượt gọi ($code). Bạn đợi vài giây rồi hỏi lại Z nha!';
+            'Không tìm thấy model $model ($code). Bạn chọn lại model trong Cấu hình AI giúp Z nhé!';
+      case 500:
+      case 502:
       case 503:
+      case 504:
+      case 529:
         message =
-            'Máy chủ Gemini đang bận ($code). Bạn thử lại sau một chút nhé!';
+            'Máy chủ $vendor đang bận ($code). Bạn thử lại sau một chút nhé!';
       default:
-        if (code == 'TIMEOUT') {
+        if (code == 'TIMEOUT' || code == 'CLAUDE_TIMEOUT') {
           message =
-              'Chờ lâu quá 15 giây mà chưa thấy phản hồi ($code). Mình thử lại sau nhé!';
+              'Chờ lâu quá mà $vendor chưa phản hồi ($code). Mình thử lại sau nhé!';
         } else if (code == 'NETWORK_ERROR') {
           message =
               'Hình như mạng đang chập chờn hoặc mất kết nối ($code). Kiểm tra Wi-Fi/4G giúp Z nhé!';
+        } else if (code == 'CLAUDE_REFUSAL') {
+          message =
+              'Claude từ chối trả lời câu này ($code). Bạn hỏi cách khác giúp Z nha!';
         } else {
           message =
               'Ối, Z gặp trục trặc nhỏ ($code). Bạn thử lại câu khác giúp Z nha!';
@@ -752,7 +961,7 @@ class GeminiAiBrainProvider implements AiBrainProvider {
       isError: true,
       errorCode: code,
       metadata: <String, dynamic>{
-        'provider': 'gemini',
+        'provider': _providerFor(model),
         'model': model,
         'errorCode': code,
         'detail': outcome.detail,
@@ -829,6 +1038,23 @@ class GeminiAiBrainProvider implements AiBrainProvider {
       _httpClient.close();
     }
   }
+}
+
+class _ClaudeSetup {
+  _ClaudeSetup({
+    required this.store,
+    required this.settings,
+    required this.apiKey,
+    required this.model,
+  });
+
+  final ClaudeFallbackStore store;
+  final ClaudeFallbackSettings settings;
+  final String apiKey;
+  final String model;
+
+  Future<bool> underCap() async =>
+      await store.usedToday() < settings.dailyCap;
 }
 
 class _GeminiFunctionCall {

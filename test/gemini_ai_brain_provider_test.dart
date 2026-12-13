@@ -317,7 +317,9 @@ void main() {
     final timeoutReply = await timeoutProvider.generateReply(prompt: 'Ping');
     expect(timeoutReply.isError, isTrue);
     expect(timeoutReply.errorCode, 'TIMEOUT');
-    expect(logged, <String>['NETWORK_ERROR', 'TIMEOUT']);
+    // C1: a timeout now tries the fallback model once before giving up.
+    expect(timeoutReply.isFallbackUsed, isTrue);
+    expect(logged, <String>['NETWORK_ERROR', 'TIMEOUT_FALLBACK', 'TIMEOUT']);
   });
 
   test('configured Drive Hub attaches tools and executes add_drive_task functionCall', () async {

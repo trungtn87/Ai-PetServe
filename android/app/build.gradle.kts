@@ -1,16 +1,10 @@
-import java.util.Properties
-import java.io.FileInputStream
+import java.security.KeyStore
+import java.security.MessageDigest
 
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
-}
-
-val keystoreProperties = Properties()
-val keystorePropertiesFile = rootProject.file("key.properties")
-if (keystorePropertiesFile.exists()) {
-    keystoreProperties.load(FileInputStream(keystorePropertiesFile))
 }
 
 android {
@@ -40,8 +34,7 @@ android {
 
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
+            // Updates for this Owner retain the certificate used by the installed APK line.
             signingConfig = signingConfigs.getByName("debug")
         }
     }
@@ -56,3 +49,19 @@ kotlin {
 flutter {
     source = "../.."
 }
+
+val ownerSigning = android.signingConfigs.getByName("debug")
+val verifyOwnerCertificate = tasks.register("verifyOwnerCertificate") {
+    doLast {
+        val file = requireNotNull(ownerSigning.storeFile)
+        check(file.isFile) { "Missing compatible PetServe keystore. Release build stopped." }
+        val store = KeyStore.getInstance(file, requireNotNull(ownerSigning.storePassword).toCharArray())
+        val certificate = requireNotNull(store.getCertificate(ownerSigning.keyAlias))
+        val digest = MessageDigest.getInstance("SHA-256").digest(certificate.encoded)
+            .joinToString("") { "%02x".format(it) }
+        check(digest == "a2d822353a0e0b85d1c54e3daee2fccb6969b8bd9855a6ec15f3ae32f22b8498") {
+            "PetServe signing certificate mismatch. Release build stopped."
+        }
+    }
+}
+tasks.matching { it.name == "preReleaseBuild" }.configureEach { dependsOn(verifyOwnerCertificate) }

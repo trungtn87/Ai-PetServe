@@ -14,6 +14,7 @@ class DriveHubCard extends StatefulWidget {
     required this.driveHubService,
     required this.onSyncFromDrive,
     required this.onLog,
+    this.onConnectionChanged,
     this.lastSyncedAt,
     this.isAutoSyncing = false,
   });
@@ -22,6 +23,7 @@ class DriveHubCard extends StatefulWidget {
   final DriveHubService driveHubService;
   final Future<({bool ok, String message})> Function() onSyncFromDrive;
   final void Function(String message) onLog;
+  final Future<void> Function(String oldScope)? onConnectionChanged;
   final int? lastSyncedAt;
   final bool isAutoSyncing;
 
@@ -67,12 +69,15 @@ class _DriveHubCardState extends State<DriveHubCard> {
         : (_savedConfig.webhookUrl ?? '');
     final effectiveToken = typedToken.isNotEmpty
         ? typedToken
-        : (_savedConfig.secretToken ?? '');
+        : effectiveUrl == _savedConfig.webhookUrl
+        ? (_savedConfig.secretToken ?? '')
+        : '';
 
     if (effectiveUrl.isEmpty || effectiveToken.isEmpty) {
-      if (!silent) {
-        widget.onLog('Vui lòng nhập đủ Webhook URL và Secret Token.');
-      }
+      setState(() {
+        _statusIsError = true;
+        _statusMessage = 'Nhập URL và token cho kết nối này.';
+      });
       return false;
     }
 
@@ -82,12 +87,13 @@ class _DriveHubCardState extends State<DriveHubCard> {
         webhookUrl: effectiveUrl,
         secretToken: effectiveToken,
       );
+      final updated = await widget.storage.readConfig();
+      if (!_savedConfig.matches(updated)) {
+        await widget.onConnectionChanged?.call(_savedConfig.cacheScope);
+      }
       if (!mounted) return false;
       setState(() {
-        _savedConfig = DriveHubConfig(
-          webhookUrl: effectiveUrl,
-          secretToken: effectiveToken,
-        );
+        _savedConfig = updated;
         _urlController.clear();
         _tokenController.clear();
         _isSaving = false;
@@ -98,7 +104,11 @@ class _DriveHubCardState extends State<DriveHubCard> {
       return true;
     } catch (e) {
       if (!mounted) return false;
-      setState(() => _isSaving = false);
+      setState(() {
+        _isSaving = false;
+        _statusIsError = true;
+        _statusMessage = 'Không lưu được cấu hình Hub. Vui lòng thử lại.';
+      });
       widget.onLog('Lỗi lưu cấu hình Drive Hub: $e');
       return false;
     }
@@ -109,6 +119,7 @@ class _DriveHubCardState extends State<DriveHubCard> {
     setState(() => _isSaving = true);
     try {
       await widget.storage.deleteConfig();
+      await widget.onConnectionChanged?.call(_savedConfig.cacheScope);
       if (!mounted) return;
       setState(() {
         _savedConfig = const DriveHubConfig();
@@ -130,7 +141,7 @@ class _DriveHubCardState extends State<DriveHubCard> {
 
     if (_urlController.text.trim().isNotEmpty ||
         _tokenController.text.trim().isNotEmpty) {
-      await _saveConfig(silent: true);
+      if (!await _saveConfig(silent: true)) return;
     }
 
     if (!mounted) return;
@@ -169,7 +180,7 @@ class _DriveHubCardState extends State<DriveHubCard> {
 
     if (_urlController.text.trim().isNotEmpty ||
         _tokenController.text.trim().isNotEmpty) {
-      await _saveConfig(silent: true);
+      if (!await _saveConfig(silent: true)) return;
     }
 
     if (!mounted) return;

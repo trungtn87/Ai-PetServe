@@ -20,6 +20,7 @@ class _Brain implements AiBrainProvider {
   @override
   Future<AiResponse> generateReply({
     required String prompt,
+    ChatActionContext? actions,
     List<String> contextMemories = const [],
   }) {
     contexts[prompt] = contextMemories;
@@ -51,12 +52,14 @@ MiniChatPanel panel(
   TextEditingController? draft,
   GestureDragUpdateCallback? drag,
   OverlayBridge? bridge,
+  VoidCallback? gemini,
 }) => MiniChatPanel(
   key: key,
   memoryRepository: repo,
   aiBrain: brain ?? const MockAiBrainProvider(),
   onClose: close ?? () {},
   onOpenApp: open,
+  onGeminiTap: gemini,
   draftController: draft,
   onHeaderPanUpdate: drag,
   bridge: bridge,
@@ -64,6 +67,53 @@ MiniChatPanel panel(
 );
 
 void main() {
+  testWidgets(
+    '332dp input Gemini button opens externally while yellow send still sends to Z',
+    (tester) async {
+      final repo = InMemoryChatRepository();
+      final brain = _Brain();
+      var externalLaunches = 0;
+      await tester.pumpWidget(
+        host(
+          SizedBox(
+            width: 332,
+            height: 430,
+            child: panel(repo, brain: brain, gemini: () => externalLaunches++),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final button = find.byKey(const Key('mini_chat_gemini'));
+      final field = find.byType(TextField);
+      final fieldRect = tester.getRect(field);
+      final buttonRect = tester.getRect(button);
+      expect(fieldRect.contains(buttonRect.center), isTrue);
+      expect(buttonRect.height, inInclusiveRange(32, 36));
+      await tester.enterText(field, 'send this to Z');
+      await tester.tap(button);
+      await tester.pump();
+      expect(externalLaunches, 1);
+      expect(brain.pending, isEmpty);
+      expect(await repo.countMessages(), 0);
+      expect(find.text('send this to Z'), findsOneWidget);
+      await tester.tap(find.byIcon(Icons.arrow_upward_rounded));
+      await tester.pump();
+      await tester.pump();
+      expect(brain.pending.containsKey('send this to Z'), isTrue);
+      expect(externalLaunches, 1);
+      await tester.tap(button);
+      await tester.pump();
+      expect(externalLaunches, 2);
+      expect(brain.pending.length, 1);
+      brain.pending['send this to Z']!.complete(
+        const AiResponse(text: 'reply from Z'),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('reply from Z'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
   for (final overlay in [false, true]) {
     testWidgets(
       '332dp ${overlay ? 'overlay' : 'app'} menu ordering and drag separation',
@@ -87,6 +137,7 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
+        if (!overlay) expect(find.byType(ActionChip), findsWidgets);
         expect(tester.takeException(), isNull);
         final menu = find.byKey(const Key('mini_chat_menu'));
         final close = find.byTooltip('Thu gọn khung chat');

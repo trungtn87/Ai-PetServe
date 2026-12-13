@@ -1,3 +1,7 @@
+import 'dart:convert';
+
+import '../../core/storage/drive_hub_storage.dart';
+
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Dynamic AI model, prompt, quick chips, and Drive memory cache persisted in SharedPreferences.
@@ -72,7 +76,10 @@ class AiConfig {
 
 /// Persists [AiConfig] via `shared_preferences` across both isolates.
 class AiConfigStore {
-  const AiConfigStore();
+  const AiConfigStore({this.connection});
+  final DriveHubStorage? connection;
+  Future<String> scope() async =>
+      (await connection?.readConfig())?.cacheScope ?? 'local';
 
   static const String _primaryModelKey = 'ai_primary_model';
   static const String _fallbackModelKey = 'ai_fallback_model';
@@ -89,72 +96,79 @@ class AiConfigStore {
       await prefs.reload();
     }
 
-    final primary = _nonEmptyOrDefault(
-      prefs.getString(_primaryModelKey),
-      AiConfig.defaultPrimaryModel,
+    final active = await scope();
+    final remote =
+        jsonDecode(prefs.getString('ai_remote_$active') ?? '{}') as Map;
+    // Old merged values lack provenance. Leave them on disk for local recovery.
+    final mixed = prefs.containsKey(_lastSyncedAtKey);
+    String? local(String key) =>
+        prefs.getString('owner_$key') ?? (mixed ? null : prefs.getString(key));
+    final chips = AiConfig.parseQuickChips(
+      remote['chips'] ??
+          prefs.getStringList('owner_$_quickChipsKey') ??
+          (mixed ? null : prefs.getStringList(_quickChipsKey)),
     );
-    final fallback = _nonEmptyOrDefault(
-      prefs.getString(_fallbackModelKey),
-      AiConfig.defaultFallbackModel,
-    );
-    final prompt = _nonEmptyOrDefault(
-      prefs.getString(_systemPromptKey),
-      AiConfig.defaultSystemPrompt,
-    );
-
-    final storedChips = prefs.getStringList(_quickChipsKey);
-    final cleanedChips = (storedChips ?? const <String>[])
-        .map((c) => c.trim())
-        .where((c) => c.isNotEmpty)
-        .toList(growable: false);
-    final quickChips = cleanedChips.isNotEmpty
-        ? cleanedChips
-        : AiConfig.defaultQuickChips;
-
-    final memoryCore = (prefs.getString(_memoryCoreKey) ?? '').trim();
-    final lastSyncedAt = prefs.getInt(_lastSyncedAtKey);
-
     return AiConfig(
-      primaryModel: primary,
-      fallbackModel: fallback,
-      systemPrompt: prompt,
-      quickChips: quickChips,
-      memoryCore: memoryCore,
-      lastSyncedAt: lastSyncedAt,
+      primaryModel: _nonEmptyOrDefault(
+        remote['primary'] as String? ?? local(_primaryModelKey),
+        AiConfig.defaultPrimaryModel,
+      ),
+      fallbackModel: _nonEmptyOrDefault(
+        remote['fallback'] as String? ?? local(_fallbackModelKey),
+        AiConfig.defaultFallbackModel,
+      ),
+      systemPrompt: _nonEmptyOrDefault(
+        remote['prompt'] as String? ?? local(_systemPromptKey),
+        AiConfig.defaultSystemPrompt,
+      ),
+      quickChips: chips.isEmpty ? AiConfig.defaultQuickChips : chips,
+      memoryCore: remote['memory'] as String? ?? '',
+      lastSyncedAt: remote['synced'] as int?,
     );
   }
 
   Future<void> save(AiConfig config) async {
+    final current = await load(reload: true);
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(
-      _primaryModelKey,
-      _nonEmptyOrDefault(config.primaryModel, AiConfig.defaultPrimaryModel),
-    );
-    await prefs.setString(
-      _fallbackModelKey,
-      _nonEmptyOrDefault(config.fallbackModel, AiConfig.defaultFallbackModel),
-    );
-    await prefs.setString(
-      _systemPromptKey,
-      _nonEmptyOrDefault(config.systemPrompt, AiConfig.defaultSystemPrompt),
-    );
-
-    final cleanedChips = config.quickChips
-        .map((c) => c.trim())
-        .where((c) => c.isNotEmpty)
-        .toList(growable: false);
-    await prefs.setStringList(
-      _quickChipsKey,
-      cleanedChips.isNotEmpty ? cleanedChips : AiConfig.defaultQuickChips,
-    );
-
-    await prefs.setString(_memoryCoreKey, config.memoryCore.trim());
-
-    if (config.lastSyncedAt != null) {
-      await prefs.setInt(_lastSyncedAtKey, config.lastSyncedAt!);
-    } else {
-      await prefs.remove(_lastSyncedAtKey);
+    final key = 'ai_remote_${await scope()}';
+    final remote = jsonDecode(prefs.getString(key) ?? '{}') as Map;
+    Future<void> ownerField(
+      String stored,
+      String field,
+      String before,
+      String after,
+    ) async {
+      if (before == after) return;
+      await prefs.setString('owner_$stored', after);
+      remote.remove(field);
     }
+
+    await ownerField(
+      _primaryModelKey,
+      'primary',
+      current.primaryModel,
+      config.primaryModel,
+    );
+    await ownerField(
+      _fallbackModelKey,
+      'fallback',
+      current.fallbackModel,
+      config.fallbackModel,
+    );
+    await ownerField(
+      _systemPromptKey,
+      'prompt',
+      current.systemPrompt,
+      config.systemPrompt,
+    );
+    if (current.quickChips.join('\n') != config.quickChips.join('\n')) {
+      await prefs.setStringList('owner_$_quickChipsKey', config.quickChips);
+      remote.remove('chips');
+    }
+    if (config.memoryCore != current.memoryCore) {
+      remote['memory'] = config.memoryCore;
+    }
+    await prefs.setString(key, jsonEncode(remote));
   }
 
   /// Merges remote Drive fields into the current config, overwriting only non-empty values.
@@ -165,37 +179,48 @@ class AiConfigStore {
     List<String>? quickChips,
     String? memoryCore,
     int? syncedAtMs,
+    String? expectedScope,
   }) async {
-    final current = await load();
-    final nextPrimary = _trimOrNull(primaryModel);
-    final nextFallback = _trimOrNull(fallbackModel);
-    final nextPrompt = _trimOrNull(systemPrompt);
-    final nextChips = (quickChips ?? const <String>[])
-        .map((c) => c.trim())
-        .where((c) => c.isNotEmpty)
-        .toList(growable: false);
-    final nextMemory = memoryCore?.trim();
+    final active = expectedScope ?? await scope();
+    final prefs = await SharedPreferences.getInstance();
+    final key = 'ai_remote_$active';
+    final fields = jsonDecode(prefs.getString(key) ?? '{}') as Map;
+    for (final entry in {
+      'primary': primaryModel,
+      'fallback': fallbackModel,
+      'prompt': systemPrompt,
+    }.entries) {
+      final value = _trimOrNull(entry.value);
+      if (value != null) fields[entry.key] = value;
+    }
+    final chips = AiConfig.parseQuickChips(quickChips);
+    if (chips.isNotEmpty) fields['chips'] = chips;
+    if (memoryCore != null) fields['memory'] = memoryCore.trim();
+    fields['synced'] = syncedAtMs ?? DateTime.now().millisecondsSinceEpoch;
+    if (active != await scope()) throw StateError('Kết nối Hub đã thay đổi.');
+    await prefs.setString(key, jsonEncode(fields));
+    return load(reload: true);
+  }
 
-    final merged = current.copyWith(
-      primaryModel: nextPrimary ?? current.primaryModel,
-      fallbackModel: nextFallback ?? current.fallbackModel,
-      systemPrompt: nextPrompt ?? current.systemPrompt,
-      quickChips: nextChips.isNotEmpty ? nextChips : current.quickChips,
-      memoryCore: nextMemory ?? current.memoryCore,
-      lastSyncedAt: syncedAtMs ?? DateTime.now().toUtc().millisecondsSinceEpoch,
-    );
-    await save(merged);
-    return merged;
+  Future<void> forgetScope(String scope) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove('ai_remote_$scope');
   }
 
   Future<void> reset() async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.remove(_primaryModelKey);
-    await prefs.remove(_fallbackModelKey);
-    await prefs.remove(_systemPromptKey);
-    await prefs.remove(_quickChipsKey);
-    await prefs.remove(_memoryCoreKey);
-    await prefs.remove(_lastSyncedAtKey);
+    for (final key in [
+      _primaryModelKey,
+      _fallbackModelKey,
+      _systemPromptKey,
+      _quickChipsKey,
+      _memoryCoreKey,
+      _lastSyncedAtKey,
+    ]) {
+      await prefs.remove(key);
+      await prefs.remove('owner_$key');
+    }
+    await forgetScope(await scope());
   }
 
   static String? _trimOrNull(String? value) {

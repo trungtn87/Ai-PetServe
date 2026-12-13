@@ -35,6 +35,7 @@ class DriveHubResult {
 class DriveHubConfigFetchResult {
   const DriveHubConfigFetchResult({
     required this.ok,
+    this.supportsRetry = false,
     this.primaryModel,
     this.fallbackModel,
     this.systemPrompt,
@@ -46,6 +47,7 @@ class DriveHubConfigFetchResult {
   });
 
   final bool ok;
+  final bool supportsRetry;
   final String? primaryModel;
   final String? fallbackModel;
   final String? systemPrompt;
@@ -63,6 +65,7 @@ class DriveHubService {
     http.Client? httpClient,
     this.timeout = const Duration(seconds: 15),
     this.onTaskAdded,
+    this.checkCapabilities = false,
   }) : _httpClient = httpClient ?? http.Client(),
        _ownsClient = httpClient == null;
 
@@ -70,13 +73,20 @@ class DriveHubService {
     required DriveHubStorage storage,
     http.Client? httpClient,
     Duration timeout = const Duration(seconds: 15),
-    Future<void> Function(String title, String ai)? onTaskAdded,
+    Future<void> Function(
+      String title,
+      String ai,
+      String requestId,
+      String scope,
+    )?
+    onTaskAdded,
   }) {
     return DriveHubService(
       configLoader: storage.readConfig,
       httpClient: httpClient,
       timeout: timeout,
       onTaskAdded: onTaskAdded,
+      checkCapabilities: true,
     );
   }
 
@@ -89,9 +99,18 @@ class DriveHubService {
 
   final Future<DriveHubConfig> Function() configLoader;
   final http.Client _httpClient;
+  final bool checkCapabilities;
+  DriveHubConfig? _probedConnection;
+  DriveHubConfig? _retryConnection;
   final bool _ownsClient;
   final Duration timeout;
-  final Future<void> Function(String title, String ai)? onTaskAdded;
+  final Future<void> Function(
+    String title,
+    String ai,
+    String requestId,
+    String scope,
+  )?
+  onTaskAdded;
 
   /// Normalizes AI target tag to one of `@gemini`, `@claude`, `@chatgpt`.
   static String normalizeAiTarget(String? raw) {
@@ -114,7 +133,7 @@ class DriveHubService {
     final config = await configLoader();
     if (!config.isConfigured) throw StateError('NOT_CONFIGURED');
     final uri = Uri.parse(config.webhookUrl!);
-    if (uri.scheme != 'https' || uri.host.isEmpty) {
+    if (uri.scheme != 'https' || uri.host.isEmpty || uri.userInfo.isNotEmpty) {
       throw const FormatException('Invalid Hub URL');
     }
     final response = await _postWithRedirects(
@@ -140,6 +159,9 @@ class DriveHubService {
   Future<DriveHubResult> addTask({
     required String content,
     String ai = '@gemini',
+    String? requestId,
+    DriveHubConfig? expected,
+    Future<bool> Function()? current,
   }) async {
     final trimmedContent = content.trim();
     if (trimmedContent.isEmpty) {
@@ -149,14 +171,26 @@ class DriveHubService {
       );
     }
 
-    final result = await _sendAction(<String, dynamic>{
-      'action': 'add_task',
-      'ai': normalizeAiTarget(ai),
-      'content': trimmedContent,
-    });
+    final connection = expected ?? await configLoader();
+    final id = requestId ?? DriveHubConfig.newId();
+    final result = await _sendAction(
+      <String, dynamic>{
+        'requestId': id,
+        'action': 'add_task',
+        'ai': normalizeAiTarget(ai),
+        'content': trimmedContent,
+      },
+      connection,
+      current,
+    );
     if (result.ok && onTaskAdded != null) {
       try {
-        await onTaskAdded!(trimmedContent, normalizeAiTarget(ai));
+        await onTaskAdded!(
+          trimmedContent,
+          normalizeAiTarget(ai),
+          id,
+          connection.cacheScope,
+        );
       } catch (_) {
         /* Remote write succeeded; do not invite a duplicate task. */
       }
@@ -165,7 +199,12 @@ class DriveHubService {
   }
 
   /// Saves a long-term memory entry via Apps Script `action: add_memory`.
-  Future<DriveHubResult> addMemory({required String content}) async {
+  Future<DriveHubResult> addMemory({
+    required String content,
+    String? requestId,
+    DriveHubConfig? expected,
+    Future<bool> Function()? current,
+  }) async {
     final trimmedContent = content.trim();
     if (trimmedContent.isEmpty) {
       return const DriveHubResult(
@@ -174,10 +213,15 @@ class DriveHubService {
       );
     }
 
-    return _sendAction(<String, dynamic>{
-      'action': 'add_memory',
-      'content': trimmedContent,
-    });
+    return _sendAction(
+      <String, dynamic>{
+        'requestId': requestId ?? DriveHubConfig.newId(),
+        'action': 'add_memory',
+        'content': trimmedContent,
+      },
+      expected ?? await configLoader(),
+      current,
+    );
   }
 
   /// Fetches dynamic config (`AI_Config`) and `AI_Memory_Core` via `action: get_config`.
@@ -192,7 +236,10 @@ class DriveHubService {
     }
 
     final uri = Uri.tryParse(config.webhookUrl!.trim());
-    if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) {
+    if (uri == null ||
+        uri.scheme != 'https' ||
+        uri.host.isEmpty ||
+        uri.userInfo.isNotEmpty) {
       return const DriveHubConfigFetchResult(
         ok: false,
         error: 'Webhook URL không hợp lệ.',
@@ -206,7 +253,16 @@ class DriveHubService {
 
     try {
       final response = await _postWithRedirects(uri: uri, encodedBody: payload);
-      return _parseConfigResponse(response);
+      final parsed = _parseConfigResponse(response);
+      if (!config.matches(await configLoader())) {
+        return const DriveHubConfigFetchResult(
+          ok: false,
+          error: 'Hub đã thay đổi.',
+        );
+      }
+      _probedConnection = config;
+      _retryConnection = parsed.supportsRetry ? config : null;
+      return parsed;
     } on TimeoutException {
       return const DriveHubConfigFetchResult(
         ok: false,
@@ -288,6 +344,7 @@ class DriveHubService {
       return DriveHubConfigFetchResult(
         ok: true,
         statusCode: response.statusCode,
+        supportsRetry: decoded['requestIdSupported'] == true,
         primaryModel: _nonEmptyString(
           cfg['primaryModel'] ?? cfg['primary_model'],
         ),
@@ -328,8 +385,11 @@ class DriveHubService {
     return trimmed;
   }
 
-  Future<DriveHubResult> _sendAction(Map<String, dynamic> fields) async {
-    final config = await configLoader();
+  Future<DriveHubResult> _sendAction(
+    Map<String, dynamic> fields,
+    DriveHubConfig config,
+    Future<bool> Function()? current,
+  ) async {
     if (!config.isConfigured) {
       return const DriveHubResult(
         ok: false,
@@ -339,7 +399,10 @@ class DriveHubService {
     }
 
     final uri = Uri.tryParse(config.webhookUrl!.trim());
-    if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) {
+    if (uri == null ||
+        uri.scheme != 'https' ||
+        uri.host.isEmpty ||
+        uri.userInfo.isNotEmpty) {
       return const DriveHubResult(
         ok: false,
         error: 'Webhook URL không hợp lệ.',
@@ -352,8 +415,67 @@ class DriveHubService {
     });
 
     try {
-      final response = await _postWithRedirects(uri: uri, encodedBody: payload);
-      return _parseResponse(response);
+      Future<bool> valid() async =>
+          config.matches(await configLoader()) &&
+          (current == null || await current());
+      if (checkCapabilities && _probedConnection?.matches(config) != true) {
+        if (!await valid()) {
+          return const DriveHubResult(ok: false, error: 'Kết nối đã thay đổi.');
+        }
+        final response = await _postWithRedirects(
+          uri: uri,
+          encodedBody: jsonEncode({
+            'token': config.secretToken,
+            'action': 'get_capabilities',
+          }),
+          current: valid,
+        );
+        final parsed = _parseConfigResponse(response);
+        _probedConnection = config;
+        _retryConnection = parsed.supportsRetry ? config : null;
+      }
+      final retry = _retryConnection?.matches(config) == true;
+      for (var attempt = 0; ; attempt++) {
+        if (!config.matches(await configLoader()) ||
+            (current != null && !await current())) {
+          return const DriveHubResult(
+            ok: false,
+            error: 'Yêu cầu đã hết hiệu lực.',
+          );
+        }
+        try {
+          final response = await _postWithRedirects(
+            uri: uri,
+            encodedBody: payload,
+            current: valid,
+          );
+          if (retry &&
+              attempt == 0 &&
+              (response.statusCode >= 500 || response.body.trim().isEmpty)) {
+            continue;
+          }
+          final result = _parseResponse(response);
+          if (retry &&
+              result.ok &&
+              (jsonDecode(response.body) as Map)['requestId'] !=
+                  fields['requestId']) {
+            return const DriveHubResult(
+              ok: false,
+              error: 'Hub chưa xác nhận đúng mã yêu cầu.',
+            );
+          }
+          return result;
+        } catch (error) {
+          if (retry &&
+              attempt == 0 &&
+              (error is TimeoutException ||
+                  error is SocketException ||
+                  error is http.ClientException)) {
+            continue;
+          }
+          rethrow;
+        }
+      }
     } on TimeoutException {
       return const DriveHubResult(
         ok: false,
@@ -377,6 +499,7 @@ class DriveHubService {
   Future<http.Response> _postWithRedirects({
     required Uri uri,
     required String encodedBody,
+    Future<bool> Function()? current,
   }) async {
     var currentUri = uri;
     var method = 'POST';
@@ -404,6 +527,9 @@ class DriveHubService {
       } else {
         method = 'GET';
         body = null;
+      }
+      if (method == 'POST' && current != null && !await current()) {
+        throw StateError('Yêu cầu đã hết hiệu lực.');
       }
       currentUri = nextUri;
       response = await _sendNoRedirect(
@@ -456,9 +582,9 @@ class DriveHubService {
 
     if (decodedBody.isEmpty) {
       return DriveHubResult(
-        ok: true,
+        ok: false,
         statusCode: response.statusCode,
-        message: 'Đã gửi thành công lên Google Drive Hub.',
+        error: 'Hub chưa xác nhận kết quả ghi.',
       );
     }
 

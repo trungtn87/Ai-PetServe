@@ -32,12 +32,14 @@ abstract interface class ChatMemoryRepository implements MemoryRepository {
 
   Future<void> clearHistory();
   Future<int> countMessages();
+  Future<(int, int)> revision();
   Future<ConversationSnapshot> readConversation({int limit = 50});
   Future<ChatMessage?> insertMessageIfSession(ChatMessage message, int session);
 }
 
 class ConversationSnapshot {
-  const ConversationSnapshot(this.session, this.messages);
+  const ConversationSnapshot(this.session, this.messages, this.lastInsertedId);
+  final int lastInsertedId;
   final int session;
   final List<ChatMessage> messages;
 }
@@ -76,11 +78,16 @@ class InMemoryChatRepository implements ChatMemoryRepository {
   Future<int> countMessages() async => _messages.length;
 
   @override
+  Future<(int, int)> revision() async =>
+      (_session, _messages.lastOrNull?.id ?? 0);
+
+  @override
   Future<ConversationSnapshot> readConversation({int limit = 50}) async {
     final start = (_messages.length - limit).clamp(0, _messages.length);
     return ConversationSnapshot(
       _session,
       List.unmodifiable(_messages.sublist(start)),
+      _messages.lastOrNull?.id ?? 0,
     );
   }
 

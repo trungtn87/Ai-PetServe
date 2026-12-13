@@ -9,6 +9,7 @@ class MockAiBrainProvider implements AiBrainProvider {
   @override
   Future<AiResponse> generateReply({
     required String prompt,
+    ChatActionContext? actions,
     List<String> contextMemories = const <String>[],
   }) async {
     return AiResponse(

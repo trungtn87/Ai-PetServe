@@ -70,7 +70,7 @@ class _PetserveAppState extends State<PetserveApp> {
   late final SecureKeyStorage _keyStorage =
       widget.keyStorage ?? const FlutterSecureKeyStorage();
   late final AiConfigStore _configStore =
-      widget.configStore ?? const AiConfigStore();
+      widget.configStore ?? AiConfigStore(connection: _driveHubStorage);
   late final DriveHubStorage _driveHubStorage =
       widget.driveHubStorage ?? const FlutterDriveHubStorage();
   late final ThemeModeStore _themeModeStore =
@@ -102,7 +102,8 @@ class _PetserveAppState extends State<PetserveApp> {
         widget.driveHubService ??
         DriveHubService.withStorage(
           storage: _driveHubStorage,
-          onTaskAdded: (title, ai) => _briefing.rememberTask(title, ai),
+          onTaskAdded: (title, ai, id, scope) =>
+              _briefing.rememberTask(title, ai, id: id, scope: scope),
         );
     _alarmController = AlarmSessionController(
       platform: AlarmPlatform.instance,

@@ -130,6 +130,7 @@ class ControlPanelScreenState extends State<ControlPanelScreen>
       setState(() => _isSyncingDrive = true);
     }
     try {
+      final scope = await widget.configStore.scope();
       final fetched = await widget.driveHubService.fetchConfig();
       if (!fetched.ok) {
         final err = fetched.error ?? fetched.message ?? 'lỗi kết nối';
@@ -140,6 +141,7 @@ class ControlPanelScreenState extends State<ControlPanelScreen>
       }
 
       final merged = await widget.configStore.mergeAndSaveRemote(
+        expectedScope: scope,
         primaryModel: fetched.primaryModel,
         fallbackModel: fetched.fallbackModel,
         systemPrompt: fetched.systemPrompt,
@@ -160,7 +162,6 @@ class ControlPanelScreenState extends State<ControlPanelScreen>
           payload: <String, dynamic>{
             'source': 'driveSync',
             'lastSyncedAt': merged.lastSyncedAt,
-            'quickChips': merged.quickChips,
           },
         ),
       );
@@ -364,7 +365,9 @@ class ControlPanelScreenState extends State<ControlPanelScreen>
       if (mounted) setState(() => _currentMood = PetMood.idle);
 
       for (var i = 1; i <= 4; i++) {
-        await Future<void>.delayed(const Duration(milliseconds: 500));
+        if (i > 1) {
+          await Future<void>.delayed(const Duration(milliseconds: 250));
+        }
         await _refreshStatus(reason: 'Kiểm tra lần $i');
         if (_isOverlayActive) break;
       }
@@ -375,16 +378,9 @@ class ControlPanelScreenState extends State<ControlPanelScreen>
             payload: <String, dynamic>{'themeMode': widget.themeMode.name},
           ),
         );
-        for (var i = 1; i <= 3; i++) {
-          await widget.bridge.send(
-            OverlayMessage.now(type: OverlayMessageType.ping),
-          );
-          _log('Đã gửi ping thử #$i tới Overlay');
-          await Future<void>.delayed(const Duration(seconds: 1));
-        }
       }
       if (!_isOverlayActive) {
-        _log('CẢNH BÁO: sau 2s isActive vẫn false (overlay có thể crash).');
+        _log('CẢNH BÁO: Android chưa xác nhận overlay đang chạy (overlay có thể crash).');
       }
     } catch (e, st) {
       _log('LỖI Hiện Pet: $e\n${_shortStack(st)}');
@@ -985,6 +981,19 @@ class ControlPanelScreenState extends State<ControlPanelScreen>
           DriveHubCard(
             storage: widget.driveHubStorage,
             driveHubService: widget.driveHubService,
+            onConnectionChanged: (oldScope) async {
+              await widget.configStore.forgetScope(oldScope);
+              final config = await widget.configStore.load(reload: true);
+              if (mounted) {
+                setState(() {
+                  _aiConfig = config;
+                  _configRevision++;
+                });
+              }
+              await widget.bridge.send(
+                OverlayMessage.now(type: OverlayMessageType.configUpdated),
+              );
+            },
             onSyncFromDrive: () => _syncFromDrive(silent: false),
             lastSyncedAt: _aiConfig.lastSyncedAt,
             isAutoSyncing: _isSyncingDrive,

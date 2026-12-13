@@ -8,6 +8,8 @@ class ConversationEvents {
   static final _changes = StreamController<void>.broadcast();
   static Stream<void> get changes => _changes.stream;
 
+  static void changed() => _changes.add(null);
+
   static Future<void> clear(
     ChatMemoryRepository repository, {
     OverlayBridge? bridge,

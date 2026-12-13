@@ -55,7 +55,10 @@ class ManageAlarmTool {
     throw StateError('Không tính được lần báo thức tiếp theo.');
   }
 
-  Future<String> execute(Map<String, dynamic> args) async {
+  Future<String> execute(
+    Map<String, dynamic> args, {
+    Future<bool> Function()? current,
+  }) async {
     if (!platform.supported) return 'Báo thức Z hiện chỉ hỗ trợ Android.';
     switch (args['action']) {
       case 'list':
@@ -94,10 +97,16 @@ class ManageAlarmTool {
             'Cần alarm_id hợp lệ; hãy liệt kê báo thức trước.',
           );
         }
+        if (current != null && !await current()) {
+          throw StateError('Phiên đã đổi.');
+        }
+        final revision =
+            args['expectedRevision'] ?? matches.first['revision'] ?? 0;
         if (args['action'] == 'delete' || args['enabled'] == false) {
           await platform.invoke<void>('cancelAlarm', {
             'id': id,
             'delete': args['action'] == 'delete',
+            'expectedRevision': revision,
           });
         } else {
           if (args['enabled'] != true) {
@@ -111,6 +120,7 @@ class ManageAlarmTool {
           );
           await platform.invoke<void>('scheduleAlarm', {
             ...alarm,
+            'expectedRevision': revision,
             'triggerAtMillis': next.millisecondsSinceEpoch,
           });
         }

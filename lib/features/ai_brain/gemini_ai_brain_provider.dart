@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:http/http.dart' as http;
 
 import '../../core/storage/secure_key_storage.dart';
+import '../../core/storage/drive_hub_storage.dart';
 import '../drive_hub/drive_hub_service.dart';
 import '../alarm/data/alarm_platform.dart';
 import '../alarm/domain/manage_alarm_tool.dart';
@@ -76,6 +77,7 @@ class GeminiAiBrainProvider implements AiBrainProvider {
   @override
   Future<AiResponse> generateReply({
     required String prompt,
+    ChatActionContext? actions,
     List<String> contextMemories = const <String>[],
   }) async {
     final trimmedPrompt = prompt.trim();
@@ -89,7 +91,20 @@ class GeminiAiBrainProvider implements AiBrainProvider {
     }
 
     final hubService = driveHubService;
-    final hubConfigured = hubService != null && await hubService.isConfigured();
+    final connection = await hubService?.configLoader();
+    final hubConfigured = connection?.isConfigured == true;
+    Future<bool> current() async {
+      if (hubService != null &&
+          !connection!.matches(await hubService.configLoader())) {
+        return false;
+      }
+      return actions == null || await actions.current();
+    }
+
+    final policy = ChatActionContext(
+      current: current,
+      confirm: (text) async => await actions?.confirm(text) ?? false,
+    );
 
     if (!hubConfigured && _looksLikeDriveHubCommand(trimmedPrompt)) {
       return const AiResponse(
@@ -132,18 +147,24 @@ class GeminiAiBrainProvider implements AiBrainProvider {
       includeDriveTools: hubConfigured,
     );
 
+    if (!await current()) return _cancelled();
     final primaryOutcome = await _callModel(
       model: primaryModel,
       apiKey: apiKey,
       body: body,
     );
 
+    if (!await current()) return _cancelled();
     if (primaryOutcome.isSuccess) {
       return _finalizeOutcome(
         outcome: primaryOutcome,
         model: primaryModel,
         isFallbackUsed: false,
         hubService: hubConfigured ? hubService : null,
+        policy: policy,
+        connection: connection,
+        prompt: trimmedPrompt,
+        interactive: actions != null,
       );
     }
 
@@ -159,18 +180,24 @@ class GeminiAiBrainProvider implements AiBrainProvider {
         '$primaryModel trả về ${primaryOutcome.statusCode}, chuyển sang $fallbackModel',
       );
 
+      if (!await current()) return _cancelled();
       final fallbackOutcome = await _callModel(
         model: fallbackModel,
         apiKey: apiKey,
         body: body,
       );
 
+      if (!await current()) return _cancelled();
       if (fallbackOutcome.isSuccess) {
         return _finalizeOutcome(
           outcome: fallbackOutcome,
           model: fallbackModel,
           isFallbackUsed: true,
           hubService: hubConfigured ? hubService : null,
+          policy: policy,
+          connection: connection,
+          prompt: trimmedPrompt,
+          interactive: actions != null,
           primaryStatusCode: primaryOutcome.statusCode,
         );
       }
@@ -195,6 +222,10 @@ class GeminiAiBrainProvider implements AiBrainProvider {
 
   Future<AiResponse> _finalizeOutcome({
     required _CallOutcome outcome,
+    required ChatActionContext policy,
+    required DriveHubConfig? connection,
+    required String prompt,
+    required bool interactive,
     required String model,
     required bool isFallbackUsed,
     DriveHubService? hubService,
@@ -216,6 +247,10 @@ class GeminiAiBrainProvider implements AiBrainProvider {
 
       return _executeToolCalls(
         calls: outcome.functionCalls,
+        policy: policy,
+        connection: connection,
+        prompt: prompt,
+        interactive: interactive,
         hubService: hubService,
         model: model,
         isFallbackUsed: isFallbackUsed,
@@ -237,8 +272,18 @@ class GeminiAiBrainProvider implements AiBrainProvider {
     );
   }
 
+  static AiResponse _cancelled([List<String> done = const []]) => AiResponse(
+    text: [...done, 'Thao tác còn lại đã hủy hoặc hết hiệu lực.'].join('\n'),
+    isError: true,
+    errorCode: 'STALE_OR_CANCELLED',
+  );
+
   Future<AiResponse> _executeToolCalls({
     required List<_GeminiFunctionCall> calls,
+    required ChatActionContext policy,
+    required DriveHubConfig? connection,
+    required String prompt,
+    required bool interactive,
     required DriveHubService? hubService,
     required String model,
     required bool isFallbackUsed,
@@ -248,13 +293,57 @@ class GeminiAiBrainProvider implements AiBrainProvider {
     final executedNames = <String>[];
 
     for (final call in calls) {
+      if (!interactive || !await policy.current()) {
+        return _cancelled(confirmations);
+      }
       executedNames.add(call.name);
       if (call.name == 'manage_alarm' && alarmTool != null) {
         try {
-          confirmations.add(await alarmTool!.execute(call.args));
+          final args = Map<String, dynamic>.from(call.args);
+          final action = args['action'];
+          Map<String, dynamic>? target;
+          if (action == 'toggle' || action == 'delete') {
+            target = (await alarmTool!.platform.list())
+                .where((row) => row['id'] == args['alarm_id'])
+                .firstOrNull;
+            if (target == null) return _cancelled(confirmations);
+            args['expectedRevision'] = target['revision'] ?? 0;
+          }
+          final enable = action == 'toggle' && args['enabled'] == true;
+          final direct =
+              calls.length == 1 &&
+              ((action == 'create' &&
+                      RegExp(
+                        r'^(đặt|tạo|hẹn)\s',
+                        caseSensitive: false,
+                      ).hasMatch(prompt)) ||
+                  (enable &&
+                      RegExp(
+                        r'^bật\s',
+                        caseSensitive: false,
+                      ).hasMatch(prompt)));
+          if (action != 'list' && !direct) {
+            final verb = action == 'delete'
+                ? 'Xóa'
+                : action == 'toggle'
+                ? (enable ? 'Bật' : 'Tắt')
+                : 'Tạo';
+            final details = target ?? args;
+            final days = (details['repeat_days'] as List? ?? []).join(', ');
+            if (!await policy.confirm(
+              '$verb lịch ${details['label'] ?? ''} lúc ${details['time_hhmm']} · ${days.isEmpty ? 'một lần' : 'ngày $days'}?',
+            )) {
+              return _cancelled(confirmations);
+            }
+          }
+          if (!await policy.current()) return _cancelled(confirmations);
+          confirmations.add(
+            await alarmTool!.execute(args, current: policy.current),
+          );
         } catch (_) {
           return AiResponse(
-            text: 'Z chưa thực hiện được thao tác báo thức. Bạn kiểm tra giờ, mã báo thức và quyền Báo thức chính xác trong app rồi thử lại nhé.',
+            text:
+                '${confirmations.isEmpty ? '' : '${confirmations.join('\n')}\n'}Z chưa thực hiện được thao tác báo thức. Bạn kiểm tra giờ, mã báo thức và quyền Báo thức chính xác trong app rồi thử lại nhé.',
             suggestedMood: PetMood.idle,
             modelUsed: model,
             isFallbackUsed: isFallbackUsed,
@@ -267,13 +356,22 @@ class GeminiAiBrainProvider implements AiBrainProvider {
         final ai = DriveHubService.normalizeAiTarget(
           call.args['ai']?.toString(),
         );
-        final result = await hubService!.addTask(content: content, ai: ai);
+        if (!await policy.confirm('Ghi việc lên Drive cho $ai?\n$content') ||
+            !await policy.current()) {
+          return _cancelled(confirmations);
+        }
+        final result = await hubService!.addTask(
+          content: content,
+          ai: ai,
+          expected: connection,
+          current: policy.current,
+        );
         if (!result.ok) {
           final detail = result.error ?? 'lỗi kết nối';
           onErrorLog?.call('DRIVE_HUB_ERROR', '${call.name}: $detail');
           return AiResponse(
             text:
-                '⚠️ Z chưa lưu được lên Google Drive Hub ($detail). Bạn kiểm tra lại cấu hình Hub nhé!',
+                '${confirmations.isEmpty ? '' : '${confirmations.join('\n')}\n'}Z chưa xác nhận được lượt ghi lên Drive Hub ($detail).',
             suggestedMood: PetMood.idle,
             modelUsed: model,
             isFallbackUsed: isFallbackUsed,
@@ -294,13 +392,21 @@ class GeminiAiBrainProvider implements AiBrainProvider {
         );
       } else if (call.name == _saveMemoryToolName) {
         final content = call.args['content']?.toString().trim() ?? '';
-        final result = await hubService!.addMemory(content: content);
+        if (!await policy.confirm('Lưu vào bộ nhớ chung Drive?\n$content') ||
+            !await policy.current()) {
+          return _cancelled(confirmations);
+        }
+        final result = await hubService!.addMemory(
+          content: content,
+          expected: connection,
+          current: policy.current,
+        );
         if (!result.ok) {
           final detail = result.error ?? 'lỗi kết nối';
           onErrorLog?.call('DRIVE_HUB_ERROR', '${call.name}: $detail');
           return AiResponse(
             text:
-                '⚠️ Z chưa lưu được lên Google Drive Hub ($detail). Bạn kiểm tra lại cấu hình Hub nhé!',
+                '${confirmations.isEmpty ? '' : '${confirmations.join('\n')}\n'}Z chưa xác nhận được lượt ghi lên Drive Hub ($detail).',
             suggestedMood: PetMood.idle,
             modelUsed: model,
             isFallbackUsed: isFallbackUsed,

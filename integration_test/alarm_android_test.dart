@@ -10,6 +10,7 @@ import 'package:petserve/features/alarm/presentation/alarm_mission_screen.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:petserve/features/alarm/data/alarm_platform.dart';
 import 'package:petserve/features/alarm/domain/alarm_state.dart';
+import 'package:petserve/features/alarm/domain/manage_alarm_tool.dart';
 
 class _NoKey implements SecureKeyStorage {
   @override
@@ -41,6 +42,79 @@ class _NoOverlay implements OverlayBridge {
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   testWidgets(
+    'T1 native edit matrix retains ID, switch and old settings and rejects stale edits',
+    (tester) async {
+      final platform = AlarmPlatform.instance;
+      for (final enabled in [true, false]) {
+        for (final field in ['label', 'time', 'days']) {
+          final id = 'v11_matrix_${enabled}_$field';
+          final when = DateTime.now()
+              .add(const Duration(hours: 2))
+              .millisecondsSinceEpoch;
+          try {
+            await platform.invoke<void>('scheduleAlarm', {
+              'id': id,
+              'label': 'first',
+              'repeat_days': [1],
+              'time_hhmm': '06:00',
+              'triggerAtMillis': when,
+              'volumePercent': 46,
+              'ringtoneUri': 'sample-tone',
+            });
+            if (!enabled) {
+              await platform.invoke<void>('cancelAlarm', {'id': id});
+            }
+            final old = (await platform.list()).singleWhere(
+              (a) => a['id'] == id,
+            );
+            final edit = {
+              'id': id,
+              'expectedRevision': old['revision'],
+              'label': field == 'label' ? 'second' : 'first',
+              'time_hhmm': field == 'time' ? '07:00' : '06:00',
+              'repeat_days': field == 'days' ? [2] : [1],
+              'triggerAtMillis': when,
+            };
+            await platform.invoke<void>('editAlarm', edit);
+            final updated = (await platform.list()).singleWhere(
+              (a) => a['id'] == id,
+            );
+            expect(updated['enabled'], enabled);
+            expect(updated['ringtoneUri'], 'sample-tone');
+            expect(updated['volumePercent'], 46);
+            expect(updated['label'], edit['label']);
+            expect(updated['time_hhmm'], edit['time_hhmm']);
+            expect(updated['repeat_days'], edit['repeat_days']);
+            await expectLater(
+              platform.invoke<void>('editAlarm', edit),
+              throwsA(isA<Exception>()),
+            );
+            if (!enabled) {
+              await ManageAlarmTool(
+                platform,
+              ).execute({'action': 'toggle', 'alarm_id': id, 'enabled': true});
+              final reenabled = (await platform.list()).singleWhere(
+                (a) => a['id'] == id,
+              );
+              expect(reenabled['enabled'], true);
+              expect(
+                reenabled['triggerAtMillis'] as int,
+                greaterThan(DateTime.now().millisecondsSinceEpoch),
+              );
+              expect(reenabled['time_hhmm'], edit['time_hhmm']);
+              expect(reenabled['ringtoneUri'], 'sample-tone');
+            }
+          } finally {
+            await platform.invoke<void>('cancelAlarm', {
+              'id': id,
+              'delete': true,
+            });
+          }
+        }
+      }
+    },
+  );
+  testWidgets(
     'real app opens alarm route and completes offline mission into briefing',
     (tester) async {
       final native = AlarmPlatform.instance;
@@ -59,7 +133,29 @@ void main() {
           await tester.pump(const Duration(milliseconds: 200));
           if (find.text(text).evaluate().isNotEmpty) return;
         }
-        fail('Expected alarm screen text: $text');
+        final screens = tester.widgetList<AlarmMissionScreen>(
+          find.byType(AlarmMissionScreen),
+        );
+        final controller = screens.firstOrNull?.controller;
+        fail(
+          'Expected "$text". Native: ${await native.active()}, '
+          'Flutter: ${controller?.stage}, busy: ${controller?.busy}, feedback: ${controller?.feedback}',
+        );
+      }
+
+      Future<void> tapSubmit() async {
+        FocusManager.instance.primaryFocus?.unfocus();
+        final button = find.widgetWithText(FilledButton, 'Gửi');
+        for (var i = 0; i < 30; i++) {
+          await tester.pump(const Duration(milliseconds: 120));
+          await tester.ensureVisible(button);
+          if (tester.widget<FilledButton>(button).onPressed != null &&
+              button.hitTestable().evaluate().isNotEmpty) {
+            await tester.tap(button);
+            return;
+          }
+        }
+        fail('Submit button did not become interactive.');
       }
 
       try {
@@ -83,8 +179,7 @@ void main() {
           find.byType(TextField).first,
           'Today I use ${controller.word!.word} in my own sentence.',
         );
-        await tester.ensureVisible(find.text('Gửi'));
-        await tester.tap(find.text('Gửi'));
+        await tapSubmit();
         await waitForText('Nhiệm vụ ngoại tuyến');
         controller = tester
             .widget<AlarmMissionScreen>(find.byType(AlarmMissionScreen))
@@ -101,8 +196,7 @@ void main() {
           find.byType(TextField).at(2),
           '${controller.math[1].$2}',
         );
-        await tester.ensureVisible(find.text('Gửi'));
-        await tester.tap(find.text('Gửi'));
+        await tapSubmit();
         await waitForText('Chào ngày mới!');
         expect(await native.active(), isNull);
         await tester.ensureVisible(find.text('Xong, bắt đầu ngày mới'));
@@ -162,6 +256,14 @@ void main() {
           (s) => s['alarmId'] == id && s['stage'] == 'RINGING',
         );
         final session = first['sessionId'];
+        await expectLater(
+          native.invoke<void>('dismissAlarmPermanently', {
+            'id': id,
+            'sessionId': 'stale-session',
+          }),
+          throwsA(isA<Exception>()),
+        );
+        expect((await native.active())?['sessionId'], session);
         expect(
           (await native.list()).firstWhere((a) => a['id'] == id)['enabled'],
           false,

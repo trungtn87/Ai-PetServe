@@ -120,6 +120,50 @@ Future<void> _pumpApp(
 }
 
 void main() {
+  testWidgets('measure overlay toggle latency across five confirmed shows', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final permission = _ControlledPermission()..granted = true;
+    var active = false;
+    const channel = MethodChannel('x-slayer/overlay_channel');
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
+      call,
+    ) async {
+      if (call.method == 'isOverlayActive') return active;
+      if (call.method == 'showOverlay') active = true;
+      if (call.method == 'closeOverlay') active = false;
+      return true;
+    });
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        channel,
+        null,
+      ),
+    );
+    await _pumpApp(tester, permission: permission);
+    final toggle = find.byKey(const Key('toggle_pet'));
+    final samples = <int>[];
+    for (var i = 0; i < 5; i++) {
+      await tester.tap(toggle);
+      await tester.pump();
+      var elapsed = 0;
+      while (tester.widget<FilledButton>(toggle).onPressed == null &&
+          elapsed < 6000) {
+        await tester.pump(const Duration(milliseconds: 50));
+        elapsed += 50;
+      }
+      expect(active, isTrue);
+      expect(find.text('Ẩn Pet'), findsOneWidget);
+      samples.add(elapsed);
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+    }
+    debugPrint('toggle confirmation (widget clock, ms): $samples');
+    expect(samples.every((ms) => ms <= 250), isTrue);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets(
     'all saved-message labels show total 51 and refresh to zero after clear',
     (tester) async {

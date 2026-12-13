@@ -97,6 +97,8 @@ function doPost(e) {
         return _handleAddTask(body);
       case 'add_memory':
         return _handleAddMemory(body);
+      case 'get_capabilities':
+        return _jsonResponse({ok: true, requestIdSupported: true});
       case 'get_config':
         return _handleGetConfig();
       case 'get_tasks':
@@ -118,93 +120,84 @@ function doPost(e) {
 // Optional Due Date and Priority columns extend the existing queue without migrating it.
 // Without Due Date, the task belongs to the day in its Timestamp column.
 function _handleGetTasks() {
-  var sheet = _ensureTaskQueueSheet(_openSpreadsheet());
-  var rows = sheet.getDataRange().getValues();
-  var headers = (rows.shift() || []).map(function (h) { return String(h).trim().toLowerCase(); });
-  var dueColumn = headers.indexOf('due date');
-  var priorityColumn = headers.indexOf('priority');
-  var tz = Session.getScriptTimeZone() || 'Asia/Ho_Chi_Minh';
-  var today = Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd');
-  var tasks = rows.map(function (row, index) {
-    var rawDate = dueColumn >= 0 && row[dueColumn] ? row[dueColumn] : row[0];
-    var date = rawDate instanceof Date ? Utilities.formatDate(rawDate, tz, 'yyyy-MM-dd') : String(rawDate).slice(0, 10);
-    var priority = priorityColumn >= 0 ? Number(row[priorityColumn]) || 3 : 3;
-    return { id: String(index + 2), title: String(row[2] || ''), status: String(row[3] || '').toUpperCase(), ai: String(row[1] || ''), date: date, priority: priority };
-  }).filter(function (task) {
-    return task.title && task.date === today && ['DONE', 'COMPLETED', 'CANCELLED'].indexOf(task.status) < 0;
-  }).sort(function (a, b) { return a.priority - b.priority || Number(a.id) - Number(b.id); }).slice(0, 5);
-  return _jsonResponse({ ok: true, tasks: tasks });
+  return _withWriteLock(function () {
+    var sheet = _ensureTaskQueueSheet(_openSpreadsheet());
+    var rows = sheet.getDataRange().getValues();
+    var headers = _headersWithId(sheet, rows);
+    var idCol = headers.indexOf('requestid');
+    var tz = Session.getScriptTimeZone() || 'Asia/Ho_Chi_Minh';
+    var today = Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd');
+    var tasks = [];
+    rows.slice(1).forEach(function (row, index) {
+      function field(name) { return row[headers.indexOf(name)]; }
+      var title = String(field('content') || '');
+      if (!title.trim()) return;
+      var raw = field('due date');
+      if (raw == null || String(raw).trim() === '') raw = field('timestamp');
+      var date = raw instanceof Date ? Utilities.formatDate(raw, tz, 'yyyy-MM-dd') : String(raw || '').trim().slice(0, 10);
+      var status = String(field('status') || '').trim().toUpperCase();
+      if (date !== today || ['DONE', 'COMPLETED', 'CANCELLED'].indexOf(status) >= 0) return;
+      var priority = field('priority');
+      priority = priority != null && String(priority).trim() !== '' && Number.isFinite(Number(priority)) ? Number(priority) : 3;
+      var id = row[idCol] || Utilities.getUuid();
+      if (!row[idCol]) sheet.getRange(index + 2, idCol + 1).setValues([[id]]);
+      tasks.push({id: id, title: title, status: status, ai: field('target ai'), date: date, priority: priority});
+    });
+    tasks.sort(function (a, b) { return a.priority - b.priority; });
+    return {ok: true, tasks: tasks.slice(0, 5)};
+  });
 }
 
-function _handleAddTask(body) {
-  var content = (body.content || '').toString().trim();
-  if (!content) {
-    return _jsonResponse({
-      ok: false,
-      error: 'Nội dung task không được để trống.',
-    });
-  }
-
-  var ai = _normalizeAiTarget(body.ai);
+function _withWriteLock(operation) {
   var lock = LockService.getScriptLock();
-  if (!lock.tryLock(10000)) {
-    return _jsonResponse({
-      ok: false,
-      error: 'Hệ thống đang bận ghi dữ liệu, vui lòng thử lại.',
-    });
-  }
-
-  try {
-    var ss = _openSpreadsheet();
-    var sheet = _ensureTaskQueueSheet(ss);
-    var nowIso = Utilities.formatDate(
-      new Date(),
-      Session.getScriptTimeZone() || 'Asia/Ho_Chi_Minh',
-      "yyyy-MM-dd'T'HH:mm:ssXXX"
-    );
-    _appendTextContent(sheet, [nowIso, ai, '', 'PENDING', ''], 3, content);
-    return _jsonResponse({
-      ok: true,
-      message: 'Đã thêm task cho ' + ai + ' vào ' + SHEET_TASK_QUEUE + '.',
-    });
-  } finally {
-    lock.releaseLock();
-  }
+  if (!lock.tryLock(10000)) return _jsonResponse({ok: false, error: 'Hub đang bận.'});
+  try { return _jsonResponse(operation()); }
+  finally { try { SpreadsheetApp.flush(); } finally { lock.releaseLock(); } }
 }
 
-function _handleAddMemory(body) {
-  var content = (body.content || '').toString().trim();
-  if (!content) {
-    return _jsonResponse({
-      ok: false,
-      error: 'Nội dung bộ nhớ không được để trống.',
-    });
+function _headersWithId(sheet, rows) {
+  var headers = rows[0].map(function (name) { return String(name).trim().toLowerCase(); });
+  if (headers.indexOf('requestid') < 0) {
+    if (headers.length >= sheet.getMaxColumns()) sheet.insertColumnAfter(headers.length);
+    sheet.getRange(1, headers.length + 1).setValues([['requestId']]);
+    headers.push('requestid');
   }
+  return headers;
+}
 
-  var lock = LockService.getScriptLock();
-  if (!lock.tryLock(10000)) {
-    return _jsonResponse({
-      ok: false,
-      error: 'Hệ thống đang bận ghi dữ liệu, vui lòng thử lại.',
-    });
-  }
+function _handleAddTask(body) { return _storeEntry(body, true); }
+function _handleAddMemory(body) { return _storeEntry(body, false); }
 
-  try {
-    var ss = _openSpreadsheet();
-    var sheet = _ensureMemoryCoreSheet(ss);
-    var nowIso = Utilities.formatDate(
-      new Date(),
-      Session.getScriptTimeZone() || 'Asia/Ho_Chi_Minh',
-      "yyyy-MM-dd'T'HH:mm:ssXXX"
-    );
-    _appendTextContent(sheet, [nowIso, '', true], 2, content);
-    return _jsonResponse({
-      ok: true,
-      message: 'Đã lưu ghi nhớ vào ' + SHEET_MEMORY_CORE + '.',
-    });
-  } finally {
-    lock.releaseLock();
-  }
+function _storeEntry(body, task) {
+  var content = String(body.content || '').trim();
+  var id = body.requestId == null ? Utilities.getUuid() : String(body.requestId);
+  if (!content || !/^[a-zA-Z0-9_-]{1,120}$/.test(id))
+    return _jsonResponse({ok: false, error: 'Nội dung hoặc mã yêu cầu không hợp lệ.'});
+  return _withWriteLock(function () {
+    var sheet = (task ? _ensureTaskQueueSheet : _ensureMemoryCoreSheet)(_openSpreadsheet());
+    var rows = sheet.getDataRange().getValues();
+    var headers = _headersWithId(sheet, rows);
+    var idCol = headers.indexOf('requestid');
+    var contentCol = headers.indexOf('content');
+    if (contentCol < 0) throw Error('Thiếu cột Content.');
+    var index = rows.findIndex(function (row, i) { return i > 0 && row[idCol] === id; });
+    if (index < 0) {
+      index = rows.length;
+      var fields = {requestid: id, timestamp: Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd'T'HH:mm:ssXXX"),
+        'target ai': _normalizeAiTarget(body.ai), status: 'PENDING', active: true};
+      var values = headers.map(function (h) { return Object.prototype.hasOwnProperty.call(fields, h) ? fields[h] : ''; });
+      sheet.getRange(index + 1, idCol + 1).setNumberFormat('@');
+      sheet.getRange(index + 1, 1, 1, values.length).setValues([values]);
+    } else if (rows[index][contentCol] && rows[index][contentCol] !== content) {
+      return {ok: false, error: 'Mã yêu cầu đã dùng cho nội dung khác.'};
+    }
+    if (!rows[index] || !rows[index][contentCol]) {
+      var cell = sheet.getRange(index + 1, contentCol + 1);
+      cell.setNumberFormat('@');
+      cell.setRichTextValue(SpreadsheetApp.newRichTextValue().setText(content).build());
+    }
+    return {ok: true, id: id, requestId: id};
+  });
 }
 
 function _handleGetConfig() {
@@ -234,6 +227,7 @@ function _handleGetConfig() {
 
   return _jsonResponse({
     ok: true,
+    requestIdSupported: true,
     config: {
       primaryModel: configMap.primaryModel || '',
       fallbackModel: configMap.fallbackModel || '',
@@ -338,14 +332,5 @@ function _normalizeAiTarget(raw) {
 function _jsonResponse(payload) {
   return ContentService.createTextOutput(JSON.stringify(payload)).setMimeType(
     ContentService.MimeType.JSON
-  );
-}
-
-function _appendTextContent(sheet, values, column, content) {
-  var row = sheet.getLastRow() + 1;
-  sheet.getRange(row, column).setNumberFormat('@');
-  sheet.getRange(row, 1, 1, values.length).setValues([values]);
-  sheet.getRange(row, column).setRichTextValue(
-    SpreadsheetApp.newRichTextValue().setText(content).build()
   );
 }

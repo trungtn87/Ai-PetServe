@@ -41,6 +41,63 @@ class _NoOverlay implements OverlayBridge {
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   testWidgets(
+    'T1 native edit matrix retains ID, switch and old settings and rejects stale edits',
+    (tester) async {
+      final platform = AlarmPlatform.instance;
+      for (final enabled in [true, false]) {
+        for (final field in ['label', 'time', 'days']) {
+          final id = 'v11_matrix_${enabled}_$field';
+          final when = DateTime.now()
+              .add(const Duration(hours: 2))
+              .millisecondsSinceEpoch;
+          try {
+            await platform.invoke<void>('scheduleAlarm', {
+              'id': id,
+              'label': 'first',
+              'repeat_days': [1],
+              'time_hhmm': '06:00',
+              'triggerAtMillis': when,
+              'volumePercent': 46,
+              'ringtoneUri': 'sample-tone',
+            });
+            if (!enabled)
+              await platform.invoke<void>('cancelAlarm', {'id': id});
+            final old = (await platform.list()).singleWhere(
+              (a) => a['id'] == id,
+            );
+            final edit = {
+              'id': id,
+              'expectedRevision': old['revision'],
+              'label': field == 'label' ? 'second' : 'first',
+              'time_hhmm': field == 'time' ? '07:00' : '06:00',
+              'repeat_days': field == 'days' ? [2] : [1],
+              'triggerAtMillis': when,
+            };
+            await platform.invoke<void>('editAlarm', edit);
+            final updated = (await platform.list()).singleWhere(
+              (a) => a['id'] == id,
+            );
+            expect(updated['enabled'], enabled);
+            expect(updated['ringtoneUri'], 'sample-tone');
+            expect(updated['volumePercent'], 46);
+            expect(updated['label'], edit['label']);
+            expect(updated['time_hhmm'], edit['time_hhmm']);
+            expect(updated['repeat_days'], edit['repeat_days']);
+            await expectLater(
+              platform.invoke<void>('editAlarm', edit),
+              throwsA(isA<Exception>()),
+            );
+          } finally {
+            await platform.invoke<void>('cancelAlarm', {
+              'id': id,
+              'delete': true,
+            });
+          }
+        }
+      }
+    },
+  );
+  testWidgets(
     'real app opens alarm route and completes offline mission into briefing',
     (tester) async {
       final native = AlarmPlatform.instance;

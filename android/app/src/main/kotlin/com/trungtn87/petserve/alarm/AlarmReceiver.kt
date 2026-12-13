@@ -9,12 +9,9 @@ class AlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val scheduler = AlarmScheduler(context)
         val service = Intent(context, AlarmForegroundService::class.java)
-        if (intent.action == "com.petserve.RECOVER_ALARM") {
-            if (scheduler.prefs.getString("active", null) == null) return
-        } else {
+        if (intent.action != "com.petserve.RECOVER_ALARM") {
             val id = intent.getStringExtra("id") ?: return
-            val alarm = scheduler.consume(id) ?: return
-            service.putExtra("alarm", alarm.toString())
+            if (!scheduler.consume(id, intent.getLongExtra("occurrence", 0))) return
         }
         if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(service) else context.startService(service)
     }

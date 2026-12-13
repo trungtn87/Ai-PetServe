@@ -80,7 +80,9 @@ class _AlarmListScreenState extends State<AlarmListScreen>
     } catch (e) {
       if (mounted) {
         setState(
-          () => _error = 'Chưa lưu được báo thức. Kiểm tra quyền báo thức chính xác và thử lại.',
+          () => _error = e.toString().contains('tải lại')
+              ? 'Lịch đã thay đổi. Hãy tải lại trước khi sửa.'
+              : 'Chưa lưu được báo thức. Kiểm tra quyền báo thức chính xác và thử lại.',
         );
       }
     } finally {
@@ -177,13 +179,17 @@ class _AlarmListScreenState extends State<AlarmListScreen>
         (config['repeat_days'] as List).cast<int>(),
         DateTime.now(),
       );
-      await widget.platform.invoke<void>('scheduleAlarm', {
-        'id': existing?['id'] ?? 'z_${DateTime.now().microsecondsSinceEpoch}',
-        'time_hhmm': hhmm,
-        'triggerAtMillis': next.millisecondsSinceEpoch,
-        ...config,
-        'volumePercent': existing?['volumePercent'] ?? 80,
-      });
+      await widget.platform.invoke<void>(
+        existing == null ? 'scheduleAlarm' : 'editAlarm',
+        {
+          if (existing != null) 'expectedRevision': existing['revision'] ?? 0,
+          'id': existing?['id'] ?? 'z_${DateTime.now().microsecondsSinceEpoch}',
+          'time_hhmm': hhmm,
+          'triggerAtMillis': next.millisecondsSinceEpoch,
+          ...config,
+          'volumePercent': existing?['volumePercent'] ?? 80,
+        },
+      );
     });
   }
 
@@ -308,6 +314,8 @@ class _AlarmListScreenState extends State<AlarmListScreen>
                                             ),
                                           ),
                                           Text(alarm['label'] as String? ?? ''),
+                                          if (alarm['missed'] == true)
+                                            const Text('Đã lỡ'),
                                           const SizedBox(height: 6),
                                           Text(
                                             (alarm['repeat_days'] as List? ??

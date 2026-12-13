@@ -1,4 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
@@ -38,11 +40,15 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+        <activity android:name=".voice.VoiceActivity" android:exported="false"
+            android:taskAffinity="com.trungtn87.petserve.voice" android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.Material.Dialog.Alert" />
         <activity android:name=".alarm.LockedAlarmActivity" android:exported="false"
             android:directBootAware="true" android:excludeFromRecents="true"
             android:showWhenLocked="true" android:turnScreenOn="true" />
         <service android:name=".alarm.AlarmForegroundService" android:directBootAware="true" android:exported="false" android:stopWithTask="false" android:foregroundServiceType="mediaPlayback" />
         <receiver android:name=".alarm.AlarmReceiver" android:directBootAware="true" android:exported="false" />
+        <receiver android:name=".alarm.CountdownReceiver" android:directBootAware="true" android:exported="false" />
         <receiver android:name=".alarm.BootReceiver" android:directBootAware="true" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
@@ -73,6 +79,8 @@
 
          In particular, this is used by the Flutter engine in io.flutter.plugin.text.ProcessTextPlugin. -->
     <queries>
+        <intent><action android:name="android.speech.RecognitionService" /></intent>
+        <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
         <package android:name="com.google.android.apps.bard" />
         <package android:name="com.google.android.googlequicksearchbox" />
         <intent>

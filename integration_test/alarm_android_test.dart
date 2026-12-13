@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:petserve/features/pet_overlay/voice_input.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:petserve/main.dart';
 import 'package:petserve/core/bridge/overlay_bridge.dart';
@@ -41,6 +43,37 @@ class _NoOverlay implements OverlayBridge {
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  testWidgets(
+    'Android countdown expires outside chat and isolates cancelled timer IDs',
+    (tester) async {
+      final platform = AlarmPlatform.instance;
+      Future<Map?> status() => platform.invoke<Map>('getCountdown');
+      try {
+        await platform.invoke<void>('startCountdown', {'seconds': 30});
+        final first = (await status())!;
+        expect(first['seconds'], inInclusiveRange(1, 30));
+        await expectLater(
+          platform.invoke<void>('startCountdown', {'seconds': 2}),
+          throwsA(isA<Exception>()),
+        );
+        await platform.invoke<void>('cancelCountdown', {'id': first['id']});
+        expect(await status(), isNull);
+        await platform.invoke<void>('startCountdown', {'seconds': 3});
+        await expectLater(
+          platform.invoke<void>('cancelCountdown', {'id': first['id']}),
+          throwsA(isA<Exception>()),
+        );
+        await Future<void>.delayed(const Duration(seconds: 8));
+        expect(await status(), isNull);
+        expect(await platform.active(), isNull);
+      } finally {
+        final timer = await status();
+        if (timer != null) {
+          await platform.invoke<void>('cancelCountdown', {'id': timer['id']});
+        }
+      }
+    },
+  );
   testWidgets(
     'T1 native edit matrix retains ID, switch and old settings and rejects stale edits',
     (tester) async {
@@ -256,6 +289,21 @@ void main() {
           (s) => s['alarmId'] == id && s['stage'] == 'RINGING',
         );
         final session = first['sessionId'];
+        final busy = throwsA(
+          isA<PlatformException>().having((e) => e.code, 'code', 'BUSY'),
+        );
+        await expectLater(
+          VoiceInput.channel.invokeMethod<String>('listen', {
+            'language': 'vi-VN',
+          }),
+          busy,
+        );
+        await expectLater(
+          VoiceInput.channel.invokeMethod<void>('speak', {
+            'text': 'Thử âm thanh',
+          }),
+          busy,
+        );
         await expectLater(
           native.invoke<void>('dismissAlarmPermanently', {
             'id': id,

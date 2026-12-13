@@ -1,5 +1,8 @@
 import 'dart:async';
 
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:petserve/features/pet_overlay/voice_input.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:petserve/core/bridge/overlay_bridge.dart';
@@ -67,6 +70,121 @@ MiniChatPanel panel(
 );
 
 void main() {
+  testWidgets(
+    'voice draft remains editable with large type and limited height',
+    (tester) async {
+      final draft = TextEditingController(text: 'Chỉnh một từ trong bản chép');
+      await tester.pumpWidget(
+        host(
+          MediaQuery(
+            data: const MediaQueryData(
+              size: Size(332, 640),
+              viewInsets: EdgeInsets.only(bottom: 240),
+              textScaler: TextScaler.linear(1.5),
+            ),
+            child: SizedBox(
+              width: 332,
+              height: 310,
+              child: panel(InMemoryChatRepository(), draft: draft),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Nói với Z').hitTestable(), findsOneWidget);
+      expect(find.byType(TextField).hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+      draft.dispose();
+    },
+  );
+
+  for (final overlay in [true, false]) {
+    testWidgets(
+      'Vietnamese dictation edits the draft once before sending (overlay=$overlay)',
+      (tester) async {
+        SharedPreferences.setMockInitialValues({});
+        final repo = InMemoryChatRepository();
+        final draft = TextEditingController.fromValue(
+          const TextEditingValue(
+            text: 'lúc chiều',
+            selection: TextSelection.collapsed(offset: 3),
+          ),
+        );
+        final transcript = Completer<String?>();
+        final messenger = tester.binding.defaultBinaryMessenger;
+        messenger.setMockMethodCallHandler(VoiceInput.channel, (call) async {
+          if (call.method == 'listen') {
+            expect(call.arguments, {'language': 'vi-VN'});
+            return transcript.future;
+          }
+          return null;
+        });
+        final brain = _Brain();
+        await tester.pumpWidget(
+          host(
+            SizedBox(
+              width: 332,
+              height: 430,
+              child: panel(
+                repo,
+                draft: draft,
+                brain: brain,
+                open: overlay ? () async => true : null,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('Nói với Z'));
+        await tester.pump();
+        transcript.complete('sáu giờ');
+        await tester.pumpAndSettle();
+        expect(draft.text, 'lúc sáu giờ chiều');
+        expect(await repo.countMessages(), 0);
+        await tester.enterText(find.byType(TextField), 'lúc bảy giờ chiều');
+        await tester.tap(find.byIcon(Icons.arrow_upward_rounded));
+        await tester.pump();
+        expect(brain.pending.keys, ['lúc bảy giờ chiều']);
+        brain.pending.values.single.complete(
+          const AiResponse(text: 'Đã nhận.'),
+        );
+        await tester.pumpAndSettle();
+        expect(await repo.countMessages(), 2);
+        await tester.pumpWidget(const SizedBox());
+        messenger.setMockMethodCallHandler(VoiceInput.channel, null);
+        draft.dispose();
+      },
+    );
+  }
+  testWidgets(
+    'a late transcript after cancelling leaves the original draft untouched',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final pending = Completer<String?>();
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(
+        VoiceInput.channel,
+        (call) async => call.method == 'listen' ? await pending.future : null,
+      );
+      final draft = TextEditingController(text: 'bản nháp');
+      final repo = InMemoryChatRepository();
+      await tester.pumpWidget(host(panel(repo, draft: draft)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Nói với Z'));
+      await tester.pump();
+      await tester.tap(find.byTooltip('Hủy nhận giọng'));
+      await tester.pump();
+      pending.complete('câu cũ');
+      await tester.pumpAndSettle();
+      expect(draft.text, 'bản nháp');
+      expect(await repo.countMessages(), 0);
+      await tester.pumpWidget(const SizedBox());
+      messenger.setMockMethodCallHandler(VoiceInput.channel, null);
+      draft.dispose();
+    },
+  );
+
   testWidgets(
     '332dp input Gemini button opens externally while yellow send still sends to Z',
     (tester) async {

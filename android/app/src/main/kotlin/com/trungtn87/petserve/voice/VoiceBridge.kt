@@ -1,0 +1,159 @@
+package com.trungtn87.petserve.voice
+
+import android.app.KeyguardManager
+import android.content.*
+import android.media.AudioManager
+import android.os.*
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
+import androidx.annotation.Keep
+import com.trungtn87.petserve.alarm.AlarmForegroundService
+import io.flutter.plugin.common.BinaryMessenger
+import io.flutter.plugin.common.MethodChannel
+import java.util.Locale
+import java.util.UUID
+
+/** The main looper arbitrates both Flutter engines and the visible recording activity. */
+@Keep
+object VoiceBridge {
+    private val main = Handler(Looper.getMainLooper())
+    private class Session(val channel: MethodChannel, val result: MethodChannel.Result, val id: String)
+    private var session: Session? = null
+    var recorder: VoiceActivity? = null
+        private set
+    private var reader: TextToSpeech? = null
+    private var reading: Session? = null
+    private var app: Context? = null
+    private var audio: AudioManager? = null
+    private val focusListener = AudioManager.OnAudioFocusChangeListener { change ->
+        if (change < 0) interrupt()
+    }
+    private val screenOff = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) { interrupt() }
+    }
+
+    @JvmStatic fun register(messenger: BinaryMessenger, context: Context): MethodChannel {
+        val channel = MethodChannel(messenger, "petserve/voice")
+        channel.setMethodCallHandler { call, result ->
+            try {
+                when (call.method) {
+                    "listen" -> {
+                        if (!available(context) || session != null) {
+                            result.error("BUSY", "Mic chưa sẵn sàng. Bạn vẫn có thể gõ.", null)
+                        } else {
+                            stopReading()
+                            val request = Session(channel, result, UUID.randomUUID().toString())
+                            session = request
+                            val intent = Intent(context, VoiceActivity::class.java)
+                                .putExtra("id", request.id).putExtra("language", call.argument<String>("language") ?: "vi-VN")
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
+                            try { context.startActivity(intent) } catch (e: Exception) {
+                                finish(request.id, null, "Hãy mở chat trong app để dùng mic.")
+                            }
+                            main.postDelayed({
+                                if (session === request && recorder == null)
+                                    finish(request.id, null, "Android chưa mở được mic. Hãy dùng chat trong app.")
+                            }, 4500)
+                        }
+                    }
+                    "cancel" -> {
+                        if (session?.channel === channel) interruptRecording()
+                        result.success(null)
+                    }
+                    "speak" -> speak(context, channel, result, call.argument<String>("text").orEmpty(),
+                        call.argument<String>("language") ?: "vi-VN", call.argument<Number>("rate")?.toFloat() ?: 1f)
+                    "stopSpeaking" -> { stopReading(); result.success(null) }
+                    "stopReading" -> { if (reading?.channel === channel) stopReading(); result.success(null) }
+                    else -> result.notImplemented()
+                }
+            } catch (e: Exception) {
+                result.error("VOICE", "Chưa dùng được giọng nói trên máy này.", null)
+            }
+        }
+        return channel
+    }
+
+    private fun available(context: Context): Boolean {
+        val mode = context.getSystemService(AudioManager::class.java).mode
+        return !context.getSystemService(KeyguardManager::class.java).isKeyguardLocked &&
+            mode != AudioManager.MODE_IN_CALL && mode != AudioManager.MODE_IN_COMMUNICATION && mode != AudioManager.MODE_RINGTONE &&
+            AlarmForegroundService.snapshot(context) == null
+    }
+
+    fun attach(id: String, activity: VoiceActivity): Boolean {
+        if (session?.id != id || !available(activity)) return false
+        recorder = activity
+        return true
+    }
+
+    fun finish(id: String, text: String?, error: String? = null) {
+        val request = session ?: return
+        if (request.id != id) return
+        session = null
+        val activity = recorder
+        recorder = null
+        activity?.closeMic()
+        if (error == null) request.result.success(text)
+        else request.result.error("VOICE", error, null)
+    }
+
+    private fun interruptRecording() { session?.let { finish(it.id, null) } }
+    fun interrupt() { interruptRecording(); stopReading() }
+
+    private fun speak(context: Context, channel: MethodChannel, result: MethodChannel.Result, text: String, language: String, rate: Float) {
+        if (text.isBlank() || session != null || !available(context)) {
+            result.error("BUSY", "Chưa thể đọc thành tiếng lúc này.", null); return
+        }
+        stopReading()
+        val active = Session(channel, result, UUID.randomUUID().toString())
+        reading = active
+        try {
+            val application = context.applicationContext
+            application.registerReceiver(screenOff, IntentFilter(Intent.ACTION_SCREEN_OFF))
+            app = application
+            val manager = context.getSystemService(AudioManager::class.java)
+            audio = manager
+            @Suppress("DEPRECATION")
+            val granted = manager.requestAudioFocus(focusListener, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+            if (granted != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) { stopReading("Không có quyền phát âm thanh lúc này."); return }
+            reader = TextToSpeech(application) { status -> main.post {
+                if (reading !== active) return@post
+                val engine = reader
+                val locale = Locale.forLanguageTag(language)
+                val localVoice = engine?.voices?.firstOrNull { it.locale == locale && !it.isNetworkConnectionRequired }
+                    ?: engine?.voices?.firstOrNull { it.locale.language == locale.language && !it.isNetworkConnectionRequired }
+                if (status != TextToSpeech.SUCCESS || engine == null || localVoice == null || engine.setVoice(localVoice) != TextToSpeech.SUCCESS) {
+                    stopReading("Máy chưa có giọng đọc ngoại tuyến cho ngôn ngữ này."); return@post
+                }
+                engine.setSpeechRate(rate.coerceIn(0.6f, 1.5f))
+                engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                    override fun onStart(id: String) {}
+                    override fun onDone(id: String) { main.post { if (reading === active) stopReading() } }
+                    @Deprecated("Android callback") override fun onError(id: String) {
+                        main.post { if (reading === active) stopReading("Chưa đọc được câu trả lời.") }
+                    }
+                })
+                if (text.length > TextToSpeech.getMaxSpeechInputLength() ||
+                    engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, active.id) == TextToSpeech.ERROR)
+                    stopReading("Không đọc được đoạn này. Hãy yêu cầu Z rút ngắn câu trả lời.")
+            } }
+        } catch (e: Exception) { stopReading("Không khởi động được bộ đọc trên máy.") }
+        main.postDelayed({ if (reading === active) stopReading() }, 120000)
+    }
+
+    private fun stopReading(error: String? = null) {
+        val active = reading ?: return
+        reading = null
+        reader?.stop(); reader?.shutdown(); reader = null
+        app?.unregisterReceiver(screenOff); app = null
+        @Suppress("DEPRECATION")
+        audio?.abandonAudioFocus(focusListener); audio = null
+        if (error == null) active.result.success(null) else active.result.error("VOICE", error, null)
+    }
+
+    @JvmStatic fun unregister(channel: MethodChannel) {
+        if (session?.channel === channel) interruptRecording()
+        if (reading?.channel === channel) stopReading()
+        channel.setMethodCallHandler(null)
+    }
+}

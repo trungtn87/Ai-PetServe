@@ -1,3 +1,4 @@
+import 'interpreter_mode.dart';
 import 'models/chat_message.dart';
 
 /// Single memory item stored for AI context and user personalization.
@@ -38,7 +39,13 @@ abstract interface class ChatMemoryRepository implements MemoryRepository {
 }
 
 class ConversationSnapshot {
-  const ConversationSnapshot(this.session, this.messages, this.lastInsertedId);
+  const ConversationSnapshot(
+    this.session,
+    this.messages,
+    this.lastInsertedId, [
+    this.interpreter,
+  ]);
+  final String? interpreter;
   final int lastInsertedId;
   final int session;
   final List<ChatMessage> messages;
@@ -73,6 +80,7 @@ class InMemoryChatRepository implements ChatMemoryRepository {
   final List<ChatMessage> _messages = <ChatMessage>[];
   int _nextId = 1;
   int _session = 0;
+  String? _interpreter;
 
   @override
   Future<int> countMessages() async => _messages.length;
@@ -88,6 +96,7 @@ class InMemoryChatRepository implements ChatMemoryRepository {
       _session,
       List.unmodifiable(_messages.sublist(start)),
       _messages.lastOrNull?.id ?? 0,
+      _interpreter,
     );
   }
 
@@ -97,15 +106,16 @@ class InMemoryChatRepository implements ChatMemoryRepository {
     int session,
   ) async {
     if (session != _session) return null;
-    final stored = message.copyWith(id: _nextId++);
-    _messages.add(stored);
-    return stored;
+    return insertMessage(message);
   }
 
   @override
   Future<ChatMessage> insertMessage(ChatMessage message) async {
     final stored = message.copyWith(id: _nextId++);
     _messages.add(stored);
+    if (message.role == ChatRole.user) {
+      _interpreter = InterpreterMode.after(_interpreter, message.content);
+    }
     return stored;
   }
 
@@ -125,6 +135,7 @@ class InMemoryChatRepository implements ChatMemoryRepository {
   Future<void> clearHistory() async {
     _messages.clear();
     _session++;
+    _interpreter = null;
   }
 
   @override

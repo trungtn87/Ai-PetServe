@@ -12,6 +12,7 @@ import io.flutter.plugin.common.MethodChannel;
 public final class PetserveAndroidPlugin implements FlutterPlugin {
     private MethodChannel channel;
     private MethodChannel alarmChannel;
+    private MethodChannel voiceChannel;
     private static boolean appResumed;
     private static MethodChannel.Result pendingOpen;
     private static final Handler handler = new Handler(Looper.getMainLooper());
@@ -45,6 +46,13 @@ public final class PetserveAndroidPlugin implements FlutterPlugin {
                 .invoke(null, binding.getBinaryMessenger(), context);
         } catch (ReflectiveOperationException error) {
             android.util.Log.e("PetServe", "Alarm bridge registration failed", error);
+        }
+        try {
+            Class<?> voice = Class.forName("com.trungtn87.petserve.voice.VoiceBridge");
+            voiceChannel = (MethodChannel) voice.getMethod("register", io.flutter.plugin.common.BinaryMessenger.class, Context.class)
+                .invoke(null, binding.getBinaryMessenger(), context);
+        } catch (ReflectiveOperationException error) {
+            android.util.Log.e("PetServe", "Voice bridge registration failed", error);
         }
         channel = new MethodChannel(binding.getBinaryMessenger(), "petserve/app");
         channel.setMethodCallHandler((call, result) -> {
@@ -105,6 +113,14 @@ public final class PetserveAndroidPlugin implements FlutterPlugin {
 
     @Override
     public void onDetachedFromEngine(FlutterPluginBinding binding) {
+        if (voiceChannel != null) {
+            try {
+                Class.forName("com.trungtn87.petserve.voice.VoiceBridge").getMethod("unregister", MethodChannel.class).invoke(null, voiceChannel);
+            } catch (ReflectiveOperationException error) {
+                android.util.Log.e("PetServe", "Voice bridge detach failed", error);
+            }
+            voiceChannel = null;
+        }
         if (alarmChannel != null) {
             try {
                 Class.forName("com.trungtn87.petserve.alarm.AlarmMethodHandler").getMethod("unregister", MethodChannel.class).invoke(null, alarmChannel);

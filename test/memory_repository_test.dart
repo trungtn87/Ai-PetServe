@@ -14,6 +14,59 @@ void main() {
   sqfliteFfiInit();
   databaseFactory = databaseFactoryFfi;
 
+  test('a version-2 chat opens in v1.2 with a durable interpreter shared by both engines', () async {
+    final dir = await Directory.systemTemp.createTemp('voice-upgrade-');
+    final path = '${dir.path}/chat.db';
+    final old = await openDatabase(
+      path,
+      version: 2,
+      onCreate: (db, _) async {
+        await db.execute(
+          'CREATE TABLE chat_messages (id INTEGER PRIMARY KEY AUTOINCREMENT, role TEXT NOT NULL, content TEXT NOT NULL, model_used TEXT, is_fallback INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL)',
+        );
+        await db.execute(
+          'CREATE TABLE conversation_state (id INTEGER PRIMARY KEY, session INTEGER NOT NULL)',
+        );
+        await db.insert('conversation_state', {'id': 1, 'session': 7});
+        await db.insert('chat_messages', message('tin cũ').toMap());
+      },
+    );
+    await old.close();
+    final repo = SqliteMemoryRepository(customPath: path);
+    try {
+      expect((await repo.readConversation()).messages.single.content, 'tin cũ');
+      await repo.insertMessageIfSession(
+        message('Z, làm phiên dịch Việt–Anh'),
+        7,
+      );
+      for (var i = 0; i < 12; i++) {
+        await repo.insertMessageIfSession(message('Hello $i'), 7);
+      }
+      final other = SqliteMemoryRepository(customPath: path);
+      expect(
+        (await other.readConversation(limit: 1)).interpreter,
+        contains('Việt–Anh'),
+      );
+      await other.insertMessageIfSession(message('Dừng phiên dịch'), 7);
+      expect((await repo.readConversation()).interpreter, isNull);
+      await other.insertMessageIfSession(
+        message('Làm phiên dịch Việt–Nhật'),
+        7,
+      );
+      await repo.clearHistory();
+      expect((await other.readConversation()).interpreter, isNull);
+      expect(
+        await other.insertMessageIfSession(
+          message('Làm phiên dịch Việt–Anh'),
+          7,
+        ),
+        isNull,
+      );
+    } finally {
+      await repo.close();
+      await dir.delete(recursive: true);
+    }
+  });
   for (final sqlite in [false, true]) {
     test(
       '${sqlite ? 'SQLite' : 'RAM'} counts 51, displays 50 and clears to zero',

@@ -15,6 +15,10 @@ AI tham gia dự án cần đọc [AGENTS.md](AGENTS.md) và [phiếu chốt](do
 - Thú cưng overlay, biểu cảm động và khung chat nhanh.
 - Chat Gemini với model dự phòng; cấu hình khóa API ngay trong ứng dụng.
 - Lưu hội thoại cục bộ; giao task và lưu bộ nhớ chung qua Google Apps Script.
+- Trong chat chính hoặc chat nổi, chạm mic để nói, xem lại bản chép, sửa và bấm Gửi. Trên Android 12 trở lên, Z dùng bộ nhận giọng trên thiết bị, mặc định tiếng Việt. Khi thiếu gói giọng hoặc từ chối mic, ô nhập giữ nguyên bản nháp.
+- Có thể gõ hoặc nói “Z, làm phiên dịch Việt–Anh”, gửi các câu cần dịch rồi nói “dừng phiên dịch”. “Dịch câu này sang tiếng Nhật…” dịch một lượt. Bản chép đã gửi đi qua cấu hình Gemini của chat.
+- “Nghe tiếng Anh” đổi ngôn ngữ mic. “Đọc lại”, “đọc lại bằng tiếng Anh”, “đọc chậm hơn” và “dừng đọc” điều khiển giọng đọc ngoại tuyến. Trong phiên dịch, thêm “Z,” trước lệnh điều khiển mic hoặc đọc. “Bật giữ pet để nói” cho phép giữ rồi nhả pet để mở mic. “Tắt giữ pet để nói” khôi phục nhấn giữ mở chat.
+- Đếm ngược trong chat chính hoặc chat nổi trên Android. Gõ “Z, đếm ngược 15 phút”, “Còn bao lâu?” hoặc “Hủy bộ đếm”. Z giữ một bộ đếm tại một thời điểm và báo hết giờ bằng thông báo Android dù đã đóng chat.
 - Báo thức Android Native: lịch chính xác, thông báo toàn màn hình, chuông và rung.
 - Nhiệm vụ tiếng Anh với 60 từ đóng gói, chấm Gemini và phương án ngoại tuyến.
 - Tóm tắt đầu ngày với tiến độ học và task ưu tiên từ cache/Drive Hub.
@@ -42,7 +46,7 @@ flutter test integration_test/alarm_android_test.dart -d <android-device-id>
 flutter build apk --release
 ```
 
-Kiểm thử tích hợp báo thức cần Android đã cấp quyền exact alarm. APK được tạo trong `build/app/outputs/flutter-apk/`.
+Kiểm thử tích hợp báo thức cần Android đã cấp quyền báo thức chính xác và quyền thông báo. APK được tạo trong `build/app/outputs/flutter-apk/`.
 
 Trên Windows, nếu Flutter báo thiếu quyền tạo symlink, bật Developer Mode. Dự án đã tắt incremental Kotlin để hỗ trợ trường hợp Pub cache và mã nguồn nằm trên hai ổ đĩa khác nhau.
 

@@ -433,6 +433,8 @@ class ControlPanelScreenState extends State<ControlPanelScreen>
     _log('Đã xóa toàn bộ lịch sử chat SQLite.');
   }
 
+  final _chatDraft = TextEditingController();
+
   void _openQuickChatSheet() {
     showModalBottomSheet<void>(
       context: context,
@@ -445,6 +447,7 @@ class ControlPanelScreenState extends State<ControlPanelScreen>
           child: SizedBox(
             height: 430,
             child: MiniChatPanel(
+              draftController: _chatDraft,
               bridge: widget.bridge,
               aiBrain: widget.aiBrain,
               memoryRepository: widget.memoryRepository,
@@ -475,6 +478,7 @@ class ControlPanelScreenState extends State<ControlPanelScreen>
 
   @override
   void dispose() {
+    _chatDraft.dispose();
     WidgetsBinding.instance.removeObserver(this);
     unawaited(_chatChanges?.cancel());
     unawaited(_bridgeSubscription?.cancel());

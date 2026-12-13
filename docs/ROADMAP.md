@@ -13,7 +13,7 @@ Bấm vào phiên bản để mở câu hỏi trước khi code, thiết kế lu
 | Giai đoạn | Việc đem lại giá trị cho Owner | Mốc bàn giao | Trạng thái |
 |---|---|---|---|
 | [V1.1 · Ổn định](owner/V1.1.md) | Sửa lịch đúng ý, giữ dữ liệu, giảm chờ, cập nhật được | Kiểm tra chuông, phiên chat, Hub và bản cài trên máy mục tiêu | Chờ thử trên máy Owner |
-| [V1.2 · Giọng nói](owner/V1.2.md) | Gọi Z, sửa câu nghe sai và gửi ngay từ chat | Nói được khi được cấp quyền, gõ được khi từ chối, không mất nháp | Chờ V1.1 |
+| [V1.2 · Giọng nói](owner/V1.2.md) | Gọi Z, sửa câu nghe sai và gửi ngay từ chat | Nói được khi được cấp quyền, gõ được khi từ chối, không mất nháp | Chờ thử giọng thật trên máy Owner |
 | [V1.3 · Trí nhớ](owner/V1.3.md) | Xem, sửa và quên thông tin đã lưu | Đúng dữ kiện, đúng phạm vi, không gửi toàn bộ kho nhớ | Chờ V1.2 |
 | [V1.4 · Việc và lịch](owner/V1.4.md) | Ghi nhanh, đặt nhắc, xem lịch và đánh dấu xong | Lệnh gõ phổ biến chạy trên máy, mỗi việc chỉ được nhắc đúng lần | Chờ V1.3 |
 | [V1.5 · Chủ động](owner/V1.5.md) | Biết việc kế tiếp, nhận tổng kết đúng lúc | Chủ động theo lựa chọn, không làm phiền hay tác động lịch đã đặt | Chờ V1.4 |

@@ -7,6 +7,12 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/bridge/overlay_bridge.dart';
 import '../../../core/bridge/overlay_message.dart';
 import '../../memory/conversation_events.dart';
+import '../../memory/interpreter_mode.dart';
+import '../voice_input.dart';
+
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../ai_brain/models/ai_response.dart';
 import '../../ai_brain/ai_brain_provider.dart';
 import '../../ai_brain/ai_config.dart';
 import '../../memory/memory_repository.dart';
@@ -24,6 +30,8 @@ class MiniChatPanel extends StatefulWidget {
     required this.memoryRepository,
     required this.onClose,
     this.onChatUpdated,
+    this.startWithMic = false,
+    this.onVoiceWindow,
     this.bridge,
     this.onOpenApp,
     this.draftController,
@@ -41,6 +49,8 @@ class MiniChatPanel extends StatefulWidget {
   final AiBrainProvider aiBrain;
   final ChatMemoryRepository memoryRepository;
   final VoidCallback onClose;
+  final bool startWithMic;
+  final Future<void> Function(bool active)? onVoiceWindow;
   final VoidCallback? onChatUpdated;
   final OverlayBridge? bridge;
   final Future<bool> Function()? onOpenApp;
@@ -82,6 +92,192 @@ class _MiniChatPanelState extends State<MiniChatPanel>
   int _requestId = 0;
   int _loadRevision = 0;
   bool _openingApp = false;
+  bool _listening = false, _reading = false;
+  int _voiceRequest = 0, _readingRequest = 0;
+  String _voiceNotice = '';
+
+  void _cancelVoice() {
+    _voiceRequest++;
+    _readingRequest++;
+    if (_listening) {
+      unawaited(VoiceInput.release('cancel'));
+    }
+    if (_reading) unawaited(VoiceInput.release('stopReading'));
+    _listening = false;
+    _reading = false;
+  }
+
+  Future<void> _listen() async {
+    if (_listening) {
+      setState(_cancelVoice);
+      return;
+    }
+    if (_isSending) return;
+    if (_reading) {
+      _reading = false;
+      await VoiceInput.release('stopReading');
+      if (!mounted || _isSending || _listening) return;
+    }
+    final token = ++_voiceRequest;
+    final draft = _inputController.value;
+    setState(() {
+      _listening = true;
+      _voiceNotice = '';
+    });
+    try {
+      final session = (await widget.memoryRepository.revision()).$1;
+      final locale = await VoiceInput.language();
+      if (!mounted || token != _voiceRequest) return;
+      await widget.onVoiceWindow?.call(true);
+      if (!mounted || token != _voiceRequest) return;
+      final words = await VoiceInput.channel.invokeMethod<String>('listen', {
+        'language': locale,
+      });
+      if (!mounted ||
+          token != _voiceRequest ||
+          words == null ||
+          words.trim().isEmpty) {
+        return;
+      }
+      final current = await widget.memoryRepository.revision();
+      if (!mounted ||
+          token != _voiceRequest ||
+          session != current.$1 ||
+          draft.text != _inputController.text) {
+        return;
+      }
+      _inputController.value = VoiceInput.insert(draft, words);
+      _inputFocusNode.requestFocus();
+    } on PlatformException catch (e) {
+      if (mounted && token == _voiceRequest) {
+        setState(() => _voiceNotice = e.message ?? 'Chưa mở được mic.');
+      }
+    } on MissingPluginException {
+      if (mounted && token == _voiceRequest) {
+        setState(
+          () => _voiceNotice =
+              'Mic của Z cần Android hỗ trợ nhận giọng trên thiết bị.',
+        );
+      }
+    } finally {
+      if (mounted && token == _voiceRequest) {
+        setState(() => _listening = false);
+        await widget.onVoiceWindow?.call(false);
+      }
+    }
+  }
+
+  Future<void> _readAloud(String text, String? overrideLanguage) async {
+    final token = ++_readingRequest;
+    _reading = true;
+    try {
+      final locale = await VoiceInput.language();
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.reload();
+      if (!mounted || token != _readingRequest || !_reading) return;
+      await VoiceInput.channel.invokeMethod<void>('speak', {
+        'text': text,
+        'language': overrideLanguage ?? locale,
+        'rate': prefs.getDouble('voice.rate') ?? 1.0,
+      });
+    } on PlatformException catch (e) {
+      if (mounted && token == _readingRequest) {
+        setState(
+          () => _voiceNotice = e.message ?? 'Chưa đọc được câu trả lời.',
+        );
+      }
+    } on MissingPluginException {
+      if (mounted) {
+        setState(() => _voiceNotice = 'Đọc thành tiếng cần Android.');
+      }
+    } finally {
+      if (token == _readingRequest) _reading = false;
+    }
+  }
+
+  Future<AiResponse?> _voiceCommand(
+    String text,
+    List<ChatMessage> history,
+  ) async {
+    final command = InterpreterMode.command(text)
+        .toLowerCase()
+        .replaceFirst(RegExp(r'[.!?]+$'), '');
+    if (command == 'dừng đọc' || command == 'ngừng đọc') {
+      _readingRequest++;
+      _reading = false;
+      await VoiceInput.release('stopSpeaking');
+      return const AiResponse(text: 'Đã dừng đọc.');
+    }
+    final speed = {
+      'đọc chậm hơn': 0.8,
+      'đọc nhanh hơn': 1.2,
+      'đọc tốc độ bình thường': 1.0,
+    }[command];
+    if (speed != null) {
+      await (await SharedPreferences.getInstance()).setDouble(
+        'voice.rate',
+        speed,
+      );
+      return const AiResponse(text: 'Đã đổi tốc độ đọc.');
+    }
+    final read = RegExp(
+      r'^(?:đọc lại|đọc câu trả lời|đọc to câu trả lời vừa rồi)(?: bằng tiếng (.+))?$',
+    ).firstMatch(command);
+    if (read != null) {
+      final target = read.group(1);
+      if (target != null && !VoiceInput.languages.containsKey(target)) {
+        return const AiResponse(
+          text: 'Z chưa có lựa chọn giọng đọc cho ngôn ngữ đó.',
+        );
+      }
+      final previous = history
+          .where(
+            (m) => m.role == ChatRole.model && m.modelUsed != 'petserve.local',
+          )
+          .lastOrNull;
+      if (previous == null) {
+        return const AiResponse(text: 'Chưa có câu trả lời để đọc.');
+      }
+      unawaited(_readAloud(previous.content, VoiceInput.languages[target]));
+      return const AiResponse(text: 'Đã yêu cầu đọc câu trả lời.');
+    }
+    final match = RegExp(r'^(?:nghe|nhận giọng|chuyển mic sang) tiếng (.+)$')
+        .firstMatch(command);
+    if (match != null) {
+      final name = match.group(1)!;
+      final code = VoiceInput.languages[name];
+      if (code == null) {
+        return const AiResponse(
+          text: 'Z chưa có lựa chọn mic cho ngôn ngữ đó.',
+        );
+      }
+      final ok = await (await SharedPreferences.getInstance()).setString(
+        'voice.language',
+        code,
+      );
+      return AiResponse(
+        text: ok
+            ? 'Mic sẽ nghe tiếng $name nếu máy có gói nhận giọng.'
+            : 'Chưa lưu được ngôn ngữ.',
+      );
+    }
+    if (command == 'bật giữ pet để nói' || command == 'tắt giữ pet để nói') {
+      final enable = command.startsWith('bật');
+      final ok = await (await SharedPreferences.getInstance()).setBool(
+        'voice.hold',
+        enable,
+      );
+      return AiResponse(
+        text: !ok
+            ? 'Chưa lưu được cử chỉ.'
+            : enable
+            ? 'Đã bật giữ pet để nói.'
+            : 'Giữ pet sẽ mở chat.',
+      );
+    }
+    return null;
+  }
+
   Completer<bool>? _confirmation;
   String _proposal = '';
 
@@ -125,6 +321,11 @@ class _MiniChatPanelState extends State<MiniChatPanel>
   @override
   void initState() {
     super.initState();
+    if (widget.startWithMic) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_listen());
+      });
+    }
     _inputController.addListener(_onInputChanged);
     _hasInputText = _inputController.text.isNotEmpty;
     _localChanges = ConversationEvents.changes.listen(
@@ -138,6 +339,16 @@ class _MiniChatPanelState extends State<MiniChatPanel>
     WidgetsBinding.instance.addObserver(this);
     _watchHistory();
     unawaited(_loadHistory());
+  }
+
+  @override
+  void didUpdateWidget(MiniChatPanel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.startWithMic && !oldWidget.startWithMic) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_listen());
+      });
+    }
   }
 
   void _watchHistory() {
@@ -187,6 +398,8 @@ class _MiniChatPanelState extends State<MiniChatPanel>
       _session = snapshot.session;
       _lastInsertedId = snapshot.lastInsertedId;
       if (changedSession) {
+        if (_listening) unawaited(widget.onVoiceWindow?.call(false));
+        _cancelVoice();
         _answer(false);
         _requestId++;
         _isSending = false;
@@ -222,6 +435,7 @@ class _MiniChatPanelState extends State<MiniChatPanel>
 
   Future<void> _sendMessage([String? overrideText]) async {
     if (_isSending) return;
+    if (_listening) _cancelVoice();
     final raw = overrideText ?? _inputController.text;
     final text = raw.trim();
     if (text.isEmpty) return;
@@ -260,23 +474,42 @@ class _MiniChatPanelState extends State<MiniChatPanel>
       await _loadHistory();
       ConversationEvents.changed();
       if (mounted) widget.onChatUpdated?.call();
-      final reply = await brain.generateReply(
-        prompt: text,
-        actions: ChatActionContext(
-          current: () async =>
-              requestId == _requestId &&
-              (await repository.revision()).$1 == snapshot.session,
-          confirm: _confirm,
-        ),
-        contextMemories: snapshot.messages
-            .map((m) => m.toContextMemory())
-            .toList(),
-      );
+      final mode = InterpreterMode.after(snapshot.interpreter, text);
+      final stop = snapshot.interpreter != null && InterpreterMode.stops(text);
+      final translation = mode ?? (InterpreterMode.oneTurn(text) ? text : null);
+      final local = stop
+          ? const AiResponse(text: 'Đã dừng phiên dịch.')
+          : mounted &&
+                (translation == null ||
+                    RegExp(
+                      r'^z[\s,!:]+',
+                      caseSensitive: false,
+                    ).hasMatch(text.toLowerCase()))
+          ? await _voiceCommand(text, snapshot.messages)
+          : null;
+      final reply =
+          local ??
+          await brain.generateReply(
+            prompt: text,
+            actions: ChatActionContext(
+              interpreter: translation,
+              current: () async {
+                if (requestId != _requestId) return false;
+                final latest = await repository.readConversation(limit: 0);
+                return latest.session == snapshot.session &&
+                    latest.interpreter == mode;
+              },
+              confirm: _confirm,
+            ),
+            contextMemories: snapshot.messages
+                .map((m) => m.toContextMemory())
+                .toList(),
+          );
       final stored = await repository.insertMessageIfSession(
         ChatMessage.now(
           role: ChatRole.model,
           content: reply.text,
-          modelUsed: reply.modelUsed,
+          modelUsed: local == null ? reply.modelUsed : 'petserve.local',
           isFallback: reply.isFallbackUsed,
         ),
         snapshot.session,
@@ -314,6 +547,7 @@ class _MiniChatPanelState extends State<MiniChatPanel>
   }
 
   Future<void> _clearConversation() async {
+    setState(_cancelVoice);
     await ConversationEvents.clear(
       widget.memoryRepository,
       bridge: widget.bridge,
@@ -367,6 +601,7 @@ class _MiniChatPanelState extends State<MiniChatPanel>
 
   @override
   void dispose() {
+    _cancelVoice();
     _answer(false);
     WidgetsBinding.instance.removeObserver(this);
     _happyRevertTimer?.cancel();
@@ -452,6 +687,19 @@ class _MiniChatPanelState extends State<MiniChatPanel>
                                 : const Duration(milliseconds: 140),
                             child: _buildQuickChips(palette),
                           ),
+                  ),
+                if (_voiceNotice.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    child: Text(
+                      _voiceNotice,
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: palette.textSecondary,
+                        fontSize: 12,
+                      ),
+                    ),
                   ),
                 _buildInputBar(palette),
               ],
@@ -627,7 +875,7 @@ class _MiniChatPanelState extends State<MiniChatPanel>
 
     if (_messages.isEmpty && !_isSending) {
       return Center(
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.symmetric(horizontal: 24),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -855,6 +1103,14 @@ class _MiniChatPanelState extends State<MiniChatPanel>
               focusNode: _inputFocusNode,
               enabled: widget.onGeminiTap != null || !_isSending,
               readOnly: _isSending,
+              onChanged: (_) {
+                if (_listening || _voiceNotice.isNotEmpty) {
+                  setState(() {
+                    _cancelVoice();
+                    _voiceNotice = '';
+                  });
+                }
+              },
               minLines: 1,
               maxLines: 3,
               textInputAction: TextInputAction.send,
@@ -865,6 +1121,18 @@ class _MiniChatPanelState extends State<MiniChatPanel>
                 height: 1.35,
               ),
               decoration: InputDecoration(
+                suffixIcon: IconButton(
+                  tooltip: _listening ? 'Hủy nhận giọng' : 'Nói với Z',
+                  onPressed: _isSending ? null : _listen,
+                  icon: Icon(
+                    _listening ? Icons.mic_off : Icons.mic_none,
+                    size: 21,
+                  ),
+                ),
+                suffixIconConstraints: const BoxConstraints(
+                  minWidth: 40,
+                  minHeight: 40,
+                ),
                 prefixIcon: widget.onGeminiTap == null
                     ? null
                     : Padding(

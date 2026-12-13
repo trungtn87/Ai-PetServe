@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'voice_input.dart';
+
 import '../../core/storage/drive_hub_storage.dart';
 
 import 'package:flutter/material.dart';
@@ -224,6 +226,7 @@ class _PetOverlayViewState extends State<PetOverlayView> {
   }
 
   Future<void> _reloadQuickChips() async {
+    unawaited(_loadHoldPreference());
     try {
       final config = await _configStore.load(reload: true);
       if (mounted && config.quickChips.isNotEmpty) {
@@ -243,7 +246,25 @@ class _PetOverlayViewState extends State<PetOverlayView> {
     return OverlayPosition(0, targetY);
   }
 
-  Future<void> _openMiniChat() async {
+  bool _startWithMic = false;
+  bool _holdToTalk = false, _holdDragged = false, _voiceWindow = false;
+
+  Future<void> _loadHoldPreference() async {
+    final enabled = await VoiceInput.holdEnabled().catchError((_) => false);
+    if (mounted && enabled != _holdToTalk) {
+      setState(() => _holdToTalk = enabled);
+    }
+  }
+
+  Future<void> _voiceWindowChanged(bool active) async {
+    if (!mounted || !_isMiniChatOpen) return;
+    setState(() => _voiceWindow = active);
+    await widget.flagUpdater(
+      active ? OverlayFlag.clickThrough : OverlayFlag.focusPointer,
+    );
+  }
+
+  Future<void> _openMiniChat({bool mic = false}) async {
     if (_isMiniChatOpen) return;
     unawaited(_reloadQuickChips());
     _savedPetPosition = await widget.positionReader().catchError(
@@ -257,6 +278,8 @@ class _PetOverlayViewState extends State<PetOverlayView> {
     _controller.applyExternalState(const PetState(mood: PetMood.idle));
     setState(() {
       _isMiniChatOpen = true;
+      _startWithMic = false;
+      _voiceWindow = false;
       _chatWindowRevision++;
       _bubbleShown = false;
     });
@@ -275,6 +298,7 @@ class _PetOverlayViewState extends State<PetOverlayView> {
     final targetPos = _computeChatOpenPosition(screen);
     _currentChatPosition = targetPos;
     await widget.positionMover(targetPos).catchError((Object _) {});
+    if (mic && mounted && _isMiniChatOpen) setState(() => _startWithMic = true);
   }
 
   void _onHeaderPanStart(DragStartDetails details) {
@@ -421,7 +445,10 @@ class _PetOverlayViewState extends State<PetOverlayView> {
       case OverlayMessageType.aiReply:
       case OverlayMessageType.hideOverlay:
       case OverlayMessageType.themeChanged:
+        break;
       case OverlayMessageType.chatUpdated:
+        unawaited(_loadHoldPreference());
+        break;
       case OverlayMessageType.custom:
         break;
     }
@@ -452,32 +479,37 @@ class _PetOverlayViewState extends State<PetOverlayView> {
     }
 
     if (_isMiniChatOpen) {
-      return Padding(
-        padding: const EdgeInsets.all(4),
-        child: MiniChatPanel(
-          showQuickChips: false,
-          onAvatarTap: () => unawaited(_maximizeMiniChat()),
-          onGeminiTap: () => unawaited(_openGemini()),
-          bridge: widget.bridge,
-          draftController: _chatDraft,
-          onOpenApp:
-              widget.appOpener ??
-              () async =>
-                  await const MethodChannel('petserve/app')
-                      .invokeMethod<bool>('openApp') ??
-                  false,
-          aiBrain: _aiBrain,
-          memoryRepository: _memoryRepository,
-          quickChips: _quickChips,
-          petRendererBuilder: widget.miniChatPetRendererBuilder,
-          onHeaderPanStart: _onHeaderPanStart,
-          onHeaderPanUpdate: _onHeaderPanUpdate,
-          onHeaderPanEnd: _onHeaderPanEnd,
-          onHeaderPanCancel: _onHeaderPanCancel,
-          onClose: () => unawaited(_closeMiniChat()),
-          onChatUpdated: () => _send(
-            OverlayMessageType.chatUpdated,
-            <String, dynamic>{'source': 'overlay'},
+      return Opacity(
+        opacity: _voiceWindow ? 0 : 1,
+        child: Padding(
+          padding: const EdgeInsets.all(4),
+          child: MiniChatPanel(
+            startWithMic: _startWithMic,
+            onVoiceWindow: _voiceWindowChanged,
+            showQuickChips: false,
+            onAvatarTap: () => unawaited(_maximizeMiniChat()),
+            onGeminiTap: () => unawaited(_openGemini()),
+            bridge: widget.bridge,
+            draftController: _chatDraft,
+            onOpenApp:
+                widget.appOpener ??
+                () async =>
+                    await const MethodChannel('petserve/app')
+                        .invokeMethod<bool>('openApp') ??
+                    false,
+            aiBrain: _aiBrain,
+            memoryRepository: _memoryRepository,
+            quickChips: _quickChips,
+            petRendererBuilder: widget.miniChatPetRendererBuilder,
+            onHeaderPanStart: _onHeaderPanStart,
+            onHeaderPanUpdate: _onHeaderPanUpdate,
+            onHeaderPanEnd: _onHeaderPanEnd,
+            onHeaderPanCancel: _onHeaderPanCancel,
+            onClose: () => unawaited(_closeMiniChat()),
+            onChatUpdated: () {
+              unawaited(_loadHoldPreference());
+              _send(OverlayMessageType.chatUpdated, {'source': 'overlay'});
+            },
           ),
         ),
       );
@@ -488,7 +520,16 @@ class _PetOverlayViewState extends State<PetOverlayView> {
       behavior: HitTestBehavior.opaque,
       onTap: _controller.onTap,
       onDoubleTap: () => unawaited(_openMiniChat()),
-      onLongPress: () => unawaited(_openMiniChat()),
+      onLongPress: () {
+        if (!_holdToTalk) unawaited(_openMiniChat());
+      },
+      onLongPressStart: (_) => _holdDragged = false,
+      onLongPressMoveUpdate: (details) {
+        if (details.offsetFromOrigin.distance > 12) _holdDragged = true;
+      },
+      onLongPressEnd: (_) {
+        if (_holdToTalk && !_holdDragged) unawaited(_openMiniChat(mic: true));
+      },
       child: _renderer.build(context, state),
     );
 

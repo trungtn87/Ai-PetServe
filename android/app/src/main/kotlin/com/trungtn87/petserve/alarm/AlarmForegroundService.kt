@@ -73,6 +73,7 @@ class AlarmForegroundService : Service() {
         active = scheduler.prefs.getString("active", null)?.let { scheduler.hydrate(JSONObject(it)) }
         if (active == null) advanceQueue()
         if (active == null) { stopSelf(); return START_NOT_STICKY }
+        com.trungtn87.petserve.voice.VoiceBridge.interrupt()
         startForeground(NOTIFICATION, notification())
         handler.removeCallbacks(tick); handler.post(tick)
         AlarmMethodHandler.emit("onAlarmTriggered", snapshot(this))

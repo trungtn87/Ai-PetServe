@@ -85,17 +85,18 @@ export class McpConnection {
           connection.stderrSummary(),
         );
       }
+      const notFoundHint = ` Không tìm thấy lệnh "${config.command}". Trên Windows, lệnh như npx cần ghi là "npx.cmd".`;
       if (isMcpCode(error, ErrorCode.ConnectionClosed)) {
+        // Trên Windows, lệnh không có thật được cmd báo qua stderr thay vì lỗi ENOENT.
+        const missing = /is not recognized as an internal or external command/i.test(connection.stderrSummary() ?? '');
         throw new ZDeskError(
           'SERVER_START_FAILED',
-          `MCP server "${config.name}" dừng ngay khi khởi động. Xem các dòng nó in ra bên dưới.`,
+          `MCP server "${config.name}" dừng ngay khi khởi động.${missing ? notFoundHint : ' Xem các dòng nó in ra bên dưới.'}`,
           connection.stderrSummary(),
         );
       }
       const errno = (error as NodeJS.ErrnoException).code;
-      const hint = errno === 'ENOENT'
-        ? ` Không tìm thấy lệnh "${config.command}". Trên Windows, lệnh như npx cần ghi là "npx.cmd".`
-        : '';
+      const hint = errno === 'ENOENT' ? notFoundHint : '';
       throw new ZDeskError(
         'SERVER_START_FAILED',
         `Không khởi động được MCP server "${config.name}": ${(error as Error).message}.${hint}`,

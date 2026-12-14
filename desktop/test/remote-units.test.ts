@@ -3,7 +3,9 @@ import { test } from 'node:test';
 import { parseConfig } from '../src/config.js';
 import { generateAgreementPair, generateSigningPair, open, seal, signBytes, verifyBytes } from '../src/remote/crypto.js';
 import { broadcastOf, findTailscaleAddress, guessWakeTarget } from '../src/remote/network.js';
-import { pickUltraViewerCredentials, processNameOf, shapeOf } from '../src/remote/remoteAccess.js';
+import { pickUltraViewerCredentials, processNameOf, RemoteAccess, shapeOf, uiDumpScript } from '../src/remote/remoteAccess.js';
+import { remoteCheck } from '../src/remote/commands.js';
+import { fakeRunner } from './fakes.js';
 import { ULTRA_ELEMENTS } from './fakes.js';
 
 test('chữ ký Ed25519 khớp, sửa một byte là hỏng', () => {
@@ -35,6 +37,40 @@ test('nhận ra ID và mật khẩu UltraViewer, không nhầm chữ trên nút'
   assert.deepEqual(pickUltraViewerCredentials(noLabel), { id: '111 222 333', password: 'x9y8' });
   assert.equal(pickUltraViewerCredentials([{ name: 'Đang tải' }]), undefined);
   assert.equal(pickUltraViewerCredentials([{ value: '111 222 333' }, { name: 'Connect' }]), undefined);
+});
+
+test('nhận ra ID và mật khẩu khi UltraViewer xếp chữ theo cách khác', () => {
+  // ID nằm chung nhãn, mật khẩu đứng trước nhãn, khoảng trắng không ngắt dòng.
+  const labelAfter = [{ name: 'ID: 123\u00a0456\u00a0789' }, { value: 'q7w8' }, { name: 'Mật khẩu' }, { name: 'Kết nối' }];
+  assert.deepEqual(pickUltraViewerCredentials(labelAfter), { id: '123 456 789', password: 'q7w8' });
+  // Mật khẩu ghi chung nhãn, ID 10 số không có dấu cách.
+  const inline = [{ name: 'Your ID' }, { name: '1234567890' }, { name: 'Password: zx91' }];
+  assert.deepEqual(pickUltraViewerCredentials(inline), { id: '1234567890', password: 'zx91' });
+  // Giá trị nằm ở value, tên ở name: xét cả hai.
+  const both = [{ name: 'ID', value: '222 333 444' }, { name: 'Mật khẩu', value: '' }, { id: 'txtPass', name: 'mk', value: 'r5t6' }];
+  assert.deepEqual(pickUltraViewerCredentials(both), { id: '222 333 444', password: 'r5t6' });
+  assert.equal(pickUltraViewerCredentials([{ name: 'Phiên bản 6.6.12' }, { name: '2026' }]), undefined, 'không nhầm số phiên bản');
+});
+
+test('đọc cửa sổ: báo cửa sổ đang ẩn và trường hợp cần quyền quản trị', async () => {
+  const script = uiDumpScript('UltraViewer_Desktop');
+  assert.match(script, /-like 'UltraViewer\*'/);
+  assert.match(script, /notlike '\*Service\*'/);
+  let code = 6;
+  const { runner } = fakeRunner(() => ({ code }));
+  const access = new RemoteAccess({ runner, provider: 'ultraviewer', platform: 'win32', ultraviewerPath: process.execPath });
+  assert.deepEqual(await access.readUltraViewer('UltraViewer_Desktop.exe'), { elements: [], hidden: true });
+  code = 5;
+  await assert.rejects(access.readUltraViewer('UltraViewer_Desktop.exe'), /quyền quản trị/);
+  const lines: string[] = [];
+  const io = { out: (l: string) => lines.push(l), err: (l: string) => lines.push(l), runner, platform: 'win32' as const };
+  const remote = { port: 1, stateFile: 'x', provider: 'ultraviewer' as const, powerDelaySeconds: 60, ultraviewerPath: process.execPath };
+  assert.equal(await remoteCheck(remote, io), false);
+  assert.match(lines.join('\n'), /Run as administrator/);
+  code = 6;
+  lines.length = 0;
+  assert.equal(await remoteCheck(remote, io), false);
+  assert.match(lines.join('\n'), /cửa sổ đang ẩn/);
 });
 
 test('hình dạng chữ giấu số và chữ cái', () => {

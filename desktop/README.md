@@ -132,7 +132,7 @@ node dist/src/cli.js remote-check   # thử đọc ID và mật khẩu UltraView
 
 Lệnh điện thoại gửi được: `status`, `power.shutdown`, `power.restart`, `power.sleep`, `power.cancel`, `remote.open`. Tắt và khởi động lại dùng `shutdown.exe`, nên màn hình máy tính cũng báo trước 60 giây. Cho máy ngủ thì Z Desk tự đếm rồi mới gọi Windows. Nếu máy đã bật ngủ đông (hibernate), lệnh ngủ có thể thành ngủ đông.
 
-**UltraViewer:** Z Desk mở app nếu chưa mở, rồi đọc ID và mật khẩu trên cửa sổ bằng UI Automation của Windows (chỉ đọc, không bấm gì). Cách đọc này chưa được UltraViewer hỗ trợ chính thức. Nếu điện thoại báo chưa đọc được, chạy `remote-check`: lệnh in hình dạng các chữ trên cửa sổ (9 thay số, a thay chữ) để dò lỗi mà không lộ mật khẩu.
+**UltraViewer:** Z Desk mở app nếu chưa mở, rồi đọc ID và mật khẩu trên cửa sổ bằng UI Automation của Windows (chỉ đọc, không bấm gì). Cách đọc này chưa được UltraViewer hỗ trợ chính thức. Nếu điện thoại báo chưa đọc được, chạy `remote-check`: lệnh in hình dạng các chữ trên cửa sổ (9 thay số, a thay chữ) để dò lỗi mà không lộ mật khẩu. Nếu UltraViewer chạy bằng quyền quản trị thì Z Desk cũng phải chạy bằng quyền quản trị mới đọc được cửa sổ; nếu UltraViewer đang thu nhỏ xuống khay thì Z Desk mở lại cửa sổ rồi mới đọc.
 
 **RustDesk:** Z Desk lấy ID bằng `rustdesk.exe --get-id` và đặt một mật khẩu mới ngẫu nhiên mỗi lần bằng `--password`. RustDesk chỉ cho đặt mật khẩu khi Z Desk chạy bằng quyền quản trị.
 

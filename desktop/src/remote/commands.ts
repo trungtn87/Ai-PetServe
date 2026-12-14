@@ -182,9 +182,19 @@ export async function remoteCheck(remote: RemoteConfig, io: RemoteIo): Promise<b
     io.out('Nếu đã cài UltraViewer, chọn thư mục cài ở thẻ UltraViewer trong cửa sổ Z Desk.');
     return Boolean(rust);
   }
-  const read = await access.readUltraViewer(ultra);
+  let read: Awaited<ReturnType<RemoteAccess['readUltraViewer']>>;
+  try {
+    read = await access.readUltraViewer(ultra);
+  } catch (error) {
+    io.out(error instanceof Error ? error.message : String(error));
+    return false;
+  }
+  if (read.hidden) {
+    io.out('UltraViewer đang chạy nhưng cửa sổ đang ẩn (thu nhỏ xuống khay). Mở cửa sổ UltraViewer lên rồi kiểm tra lại.');
+    return false;
+  }
   if (read.elements.length === 0) {
-    io.out('UltraViewer chưa mở. Mở UltraViewer rồi chạy lại lệnh này.');
+    io.out('UltraViewer chưa mở. Mở UltraViewer rồi kiểm tra lại.');
     return false;
   }
   if (read.picked) {

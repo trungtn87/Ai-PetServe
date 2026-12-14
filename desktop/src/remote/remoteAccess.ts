@@ -40,33 +40,50 @@ export interface RemoteAccessOptions {
   readAttempts?: number;
 }
 
-const ID_PATTERN = /^\d{3}\s?\d{3}\s?\d{3,4}$/;
+/** ID UltraViewer: 8 đến 12 chữ số, có thể chia nhóm bằng dấu cách, có thể đứng sau nhãn "ID:". */
+const ID_IN_TEXT = /^(?:(?:your\s*)?id(?:\s*của\s*bạn)?\s*[:：]?\s*)?(\d[\d\s .-]{6,16}\d)$/i;
 const SECRET_PATTERN = /^[A-Za-z0-9]{4,12}$/;
 const PASSWORD_LABEL = /m[aậ]t\s*kh[aẩ]u|password/i;
+const PASSWORD_IN_TEXT = /^(?:m[aậ]t\s*kh[aẩ]u|password)\s*[:：]\s*([A-Za-z0-9]{4,12})$/i;
+
+/** Mã thoát của lệnh đọc cửa sổ: 3 chưa chạy, 5 cần quyền quản trị, 6 cửa sổ đang ẩn. */
+export const DUMP_NOT_RUNNING = 3;
+export const DUMP_NEEDS_ADMIN = 5;
+export const DUMP_HIDDEN = 6;
 
 /**
  * Lệnh PowerShell đọc mọi chữ trong cửa sổ của một tiến trình bằng UI Automation.
- * Chỉ đọc, không bấm hay gõ gì vào UltraViewer.
+ * Đọc mọi tiến trình có tên bắt đầu bằng tên tệp chạy (trừ dịch vụ), vì UltraViewer có thể
+ * chạy giao diện ở tiến trình khác. Chỉ đọc, không bấm hay gõ gì vào UltraViewer.
  */
 export function uiDumpScript(processName: string): string {
   const safe = processName.replace(/[^A-Za-z0-9_.-]/g, '');
+  const prefix = safe.replace(/_.*$/, '') || safe;
   return [
     '$ErrorActionPreference = "Stop"',
+    '[Console]::OutputEncoding = [System.Text.Encoding]::UTF8',
     'Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes',
-    `$p = Get-Process -Name '${safe}' -ErrorAction SilentlyContinue | Select-Object -First 1`,
-    'if (-not $p) { exit 3 }',
+    `$procs = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { ($_.ProcessName -eq '${safe}' -or $_.ProcessName -like '${prefix}*') -and $_.ProcessName -notlike '*Service*' })`,
+    `if ($procs.Count -eq 0) { exit ${DUMP_NOT_RUNNING} }`,
     '$A = [System.Windows.Automation.AutomationElement]',
-    '$cond = New-Object System.Windows.Automation.PropertyCondition($A::ProcessIdProperty, $p.Id)',
     '$out = New-Object System.Collections.ArrayList',
-    'foreach ($w in $A::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children, $cond)) {',
-    '  foreach ($e in $w.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition)) {',
-    '    $v = $null',
-    '    $pat = $null',
-    '    if ($e.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$pat)) { $v = $pat.Current.Value }',
-    '    [void]$out.Add([pscustomobject]@{ type = $e.Current.ControlType.ProgrammaticName; id = $e.Current.AutomationId; name = $e.Current.Name; value = $v })',
+    '$windows = 0',
+    '$denied = $false',
+    'foreach ($p in $procs) {',
+    '  try { $null = $p.Handle } catch { $denied = $true }',
+    '  $cond = New-Object System.Windows.Automation.PropertyCondition($A::ProcessIdProperty, $p.Id)',
+    '  foreach ($w in $A::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children, $cond)) {',
+    '    $windows++',
+    '    foreach ($e in @($w) + @($w.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition))) {',
+    '      $v = $null',
+    '      $pat = $null',
+    '      try { if ($e.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$pat)) { $v = $pat.Current.Value } } catch {}',
+    '      [void]$out.Add([pscustomobject]@{ type = $e.Current.ControlType.ProgrammaticName; id = $e.Current.AutomationId; name = $e.Current.Name; value = $v })',
+    '    }',
     '  }',
     '}',
-    '[Console]::OutputEncoding = [System.Text.Encoding]::UTF8',
+    `if ($out.Count -le $windows -and $denied) { exit ${DUMP_NEEDS_ADMIN} }`,
+    `if ($windows -eq 0) { exit ${DUMP_HIDDEN} }`,
     'ConvertTo-Json -InputObject @($out) -Compress',
   ].join('\n');
 }
@@ -75,20 +92,46 @@ export function encodePowerShell(script: string): string {
   return Buffer.from(script, 'utf16le').toString('base64');
 }
 
+function idOf(text: string): string | undefined {
+  if (text.length > 40) return undefined;
+  const m = ID_IN_TEXT.exec(text);
+  if (!m) return undefined;
+  const digits = m[1]!.replace(/\D/g, '');
+  if (digits.length < 8 || digits.length > 12) return undefined;
+  return m[1]!.replace(/[\s .-]+/g, ' ').trim();
+}
+
 /** Tìm ID và mật khẩu trong danh sách phần tử. Trả về undefined nếu chưa chắc chắn. */
 export function pickUltraViewerCredentials(elements: UiElement[]): { id: string; password: string } | undefined {
-  const texts = elements.map((e) => (e.value ?? e.name ?? '').trim());
-  const idIndex = texts.findIndex((t) => ID_PATTERN.test(t));
+  // Mỗi phần tử có thể có cả tên và giá trị; xét cả hai.
+  const texts: string[] = [];
+  for (const e of elements) {
+    const value = (e.value ?? '').trim();
+    const name = (e.name ?? '').trim();
+    texts.push(value || name);
+    if (value && name && value !== name) texts.push(name);
+  }
+  const idIndex = texts.findIndex((t) => idOf(t) !== undefined);
   if (idIndex < 0) return undefined;
-  const id = texts[idIndex]!.replace(/\s+/g, ' ');
+  const id = idOf(texts[idIndex]!)!;
+  for (const t of texts) {
+    const inline = PASSWORD_IN_TEXT.exec(t);
+    if (inline) return { id, password: inline[1]! };
+  }
+  const isSecret = (i: number) => i !== idIndex && SECRET_PATTERN.test(texts[i]!) && idOf(texts[i]!) === undefined;
   const labelIndex = texts.findIndex((t) => PASSWORD_LABEL.test(t));
-  const start = labelIndex >= 0 ? labelIndex + 1 : idIndex + 1;
-  for (let i = start; i < texts.length; i++) {
-    const t = texts[i]!;
-    if (i === idIndex || !SECRET_PATTERN.test(t) || ID_PATTERN.test(t)) continue;
-    // Không thấy nhãn "Mật khẩu" thì chỉ nhận chuỗi có chữ số, để không nhầm với chữ trên nút bấm.
-    if (labelIndex < 0 && !/\d/.test(t)) continue;
-    return { id, password: t };
+  if (labelIndex >= 0) {
+    // Ô mật khẩu có thể đứng trước hoặc sau nhãn, tùy cách UltraViewer xếp các phần tử.
+    for (let d = 1; d < texts.length; d++) {
+      for (const i of [labelIndex + d, labelIndex - d]) {
+        if (i >= 0 && i < texts.length && isSecret(i) && !PASSWORD_LABEL.test(texts[i]!)) return { id, password: texts[i]! };
+      }
+    }
+    return undefined;
+  }
+  // Không thấy nhãn "Mật khẩu" thì chỉ nhận chuỗi có chữ số ngay sau ID, để không nhầm với chữ trên nút bấm.
+  for (let i = idIndex + 1; i < texts.length; i++) {
+    if (isSecret(i) && /\d/.test(texts[i]!)) return { id, password: texts[i]! };
   }
   return undefined;
 }
@@ -131,13 +174,21 @@ export class RemoteAccess {
   }
 
   /** Đọc giao diện UltraViewer đang mở, dùng cho lệnh zdesk remote-check. */
-  async readUltraViewer(exe: string): Promise<{ elements: UiElement[]; picked?: { id: string; password: string } }> {
+  async readUltraViewer(exe: string): Promise<{ elements: UiElement[]; hidden?: boolean; picked?: { id: string; password: string } }> {
     const result = await this.options.runner(
       'powershell.exe',
       ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', encodePowerShell(uiDumpScript(processNameOf(exe)))],
       { timeoutMs: 15_000 },
     );
-    if (result.code === 3) return { elements: [] };
+    if (result.code === DUMP_NOT_RUNNING) return { elements: [] };
+    if (result.code === DUMP_HIDDEN) return { elements: [], hidden: true };
+    if (result.code === DUMP_NEEDS_ADMIN) {
+      throw new RemoteError(
+        'NEEDS_ADMIN',
+        'UltraViewer đang chạy bằng quyền quản trị nên Z Desk không đọc được cửa sổ. Chạy Z Desk bằng quyền quản trị (chuột phải, Run as administrator) rồi thử lại.',
+        403,
+      );
+    }
     if (result.code !== 0) throw new RemoteError('READ_FAILED', `Không đọc được cửa sổ UltraViewer: ${firstLine(result.stderr)}`, 500);
     let elements: UiElement[] = [];
     try {

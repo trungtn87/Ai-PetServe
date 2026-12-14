@@ -156,6 +156,16 @@ export class JobStore {
     return structuredClone(job);
   }
 
+  /** Xóa hẳn một việc khỏi sổ. Trả về việc đã xóa. */
+  async remove(id: string): Promise<Job | undefined> {
+    const data = await this.load();
+    const index = data.jobs.findIndex((j) => j.id === id);
+    if (index < 0) return undefined;
+    const [job] = data.jobs.splice(index, 1);
+    await this.save();
+    return structuredClone(job);
+  }
+
   async claudeUsedToday(): Promise<number> {
     const data = await this.load();
     return data.usage.day === localDay(this.now()) ? data.usage.claude : 0;

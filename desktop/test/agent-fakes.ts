@@ -1,7 +1,7 @@
 import { mkdtemp, readFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { DEFAULT_AGENT, type AgentConfig, type ServerConfig } from '../src/config.js';
+import { DEFAULT_AGENT, type AgentConfig, type MemoryConfig, type ServerConfig } from '../src/config.js';
 import { JobStore, type Job } from '../src/agent/jobs.js';
 import { plainProtector, SecretStore, type Protector } from '../src/agent/secrets.js';
 import { AgentService } from '../src/agent/service.js';
@@ -69,6 +69,8 @@ export async function agentRig(options: {
   agent?: Partial<AgentConfig>;
   keys?: { gemini?: boolean; claude?: boolean };
   protector?: Protector;
+  memory?: MemoryConfig;
+  knownSecrets?: string[];
 } = {}): Promise<AgentRig> {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'zdesk-agent-'));
   const agent: AgentConfig = {
@@ -89,7 +91,8 @@ export async function agentRig(options: {
   const logs: string[] = [];
   const store = new JobStore(agent.jobsFile);
   const service = new AgentService({
-    load: async () => ({ agent, servers: options.servers ?? [] }),
+    load: async () => ({ agent, servers: options.servers ?? [], ...(options.memory ? { memory: options.memory } : {}) }),
+    ...(options.knownSecrets ? { knownSecrets: async () => options.knownSecrets! } : {}),
     store,
     deskName: 'Máy thử',
     protector,

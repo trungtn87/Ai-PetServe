@@ -57,11 +57,18 @@ export interface AgentConfig {
   jobsFile: string;
 }
 
+/** Bộ nhớ trên Drive (M1 + M2): thư mục "PetServe Z" do Google Drive cho máy tính đồng bộ. */
+export interface MemoryConfig {
+  /** Thư mục "PetServe Z" trên ổ đĩa. Bỏ trống thì Z Desk không đọc quy tắc và không ghi nhật ký việc. */
+  driveFolder?: string;
+}
+
 export interface ZDeskConfig {
   file: string;
   servers: Map<string, ServerConfig>;
   remote?: RemoteConfig;
   agent: AgentConfig;
+  memory?: MemoryConfig;
 }
 
 export const DEFAULT_AGENT = {
@@ -126,10 +133,11 @@ export function parseConfig(raw: unknown, file = '<bộ nhớ>'): ZDeskConfig {
     throw new ConfigError(file, ['nội dung phải là một đối tượng JSON có khóa "servers".']);
   }
   for (const key of Object.keys(raw)) {
-    if (key !== 'servers' && key !== 'remote' && key !== 'agent') problems.push(`${key}: khóa không được hỗ trợ.`);
+    if (key !== 'servers' && key !== 'remote' && key !== 'agent' && key !== 'memory') problems.push(`${key}: khóa không được hỗ trợ.`);
   }
   const agent = parseAgent(raw.agent, baseDir, problems);
   const remote = raw.remote === undefined ? undefined : parseRemote(raw.remote, baseDir, problems);
+  const memory = raw.memory === undefined ? undefined : parseMemory(raw.memory, baseDir, problems);
   const rawServers = raw.servers ?? (raw.remote !== undefined ? {} : undefined);
   if (!isObject(rawServers)) {
     throw new ConfigError(file, ['thiếu "servers", hoặc "servers" không phải đối tượng { "tên": { ... } }.']);
@@ -205,7 +213,22 @@ export function parseConfig(raw: unknown, file = '<bộ nhớ>'): ZDeskConfig {
   }
 
   if (problems.length > 0) throw new ConfigError(file, problems);
-  return remote ? { file, servers, remote, agent } : { file, servers, agent };
+  return { file, servers, ...(remote ? { remote } : {}), agent, ...(memory ? { memory } : {}) };
+}
+
+function parseMemory(value: unknown, baseDir: string, problems: string[]): MemoryConfig | undefined {
+  if (!isObject(value)) {
+    problems.push('memory: phải là đối tượng, ví dụ { "driveFolder": "G:\\\\My Drive\\\\PetServe Z" }.');
+    return undefined;
+  }
+  const memory: MemoryConfig = {};
+  for (const [key, v] of Object.entries(value)) {
+    if (key === 'driveFolder') {
+      if (typeof v !== 'string' || v.trim().length === 0) problems.push('memory.driveFolder: phải là đường dẫn thư mục.');
+      else memory.driveFolder = path.resolve(baseDir, v.trim());
+    } else problems.push(`memory.${key}: khóa không được hỗ trợ.`);
+  }
+  return memory;
 }
 
 function parseAgent(value: unknown, baseDir: string, problems: string[]): AgentConfig {
@@ -324,6 +347,18 @@ export async function setRemoteSetting(file: string, key: 'ultraviewerPath', val
   }
   if (value === undefined) delete raw.remote[key];
   else raw.remote[key] = value;
+  return writeChecked(file, raw);
+}
+
+/** Ghi thư mục Drive của bộ nhớ (undefined để bỏ), tạo mục "memory" nếu chưa có. */
+export async function setMemorySetting(file: string, key: 'driveFolder', value: string | undefined): Promise<ZDeskConfig> {
+  const raw = JSON.parse((await readFile(file, 'utf8')).replace(/^\uFEFF/, '')) as unknown;
+  if (!isObject(raw)) throw new ConfigError(file, ['nội dung phải là một đối tượng JSON.']);
+  const memory = isObject(raw.memory) ? raw.memory : {};
+  if (value === undefined) delete memory[key];
+  else memory[key] = value;
+  if (Object.keys(memory).length === 0) delete raw.memory;
+  else raw.memory = memory;
   return writeChecked(file, raw);
 }
 

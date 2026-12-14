@@ -1,4 +1,7 @@
-import { setAgentSettings, setServerPrivate, type ZDeskConfig } from '../config.js';
+import { setAgentSettings, setMemorySetting, setServerPrivate, type ZDeskConfig } from '../config.js';
+import { DriveFolderError, loadDeskRules, MAX_RULE_CHARS, resolveDriveFolder } from '../agent/driveMemory.js';
+import { runProcess } from '../remote/runner.js';
+import { pickFolder } from '../remote/ultraviewerPath.js';
 import { listClaudeModels } from '../agent/claude.js';
 import { listGeminiModels } from '../agent/gemini.js';
 import { SecretStore, type SecretName } from '../agent/secrets.js';
@@ -26,6 +29,19 @@ export const agentUi: FeatureUi = {
   label: 'Việc',
   actions: (ctx: UiContext) => {
     const secretsOf = async () => new SecretStore((await ctx.config()).agent.secretsFile);
+    const platform = ctx.io.platform ?? process.platform;
+    const runner = ctx.io.runner ?? runProcess;
+    async function memoryState(config: ZDeskConfig) {
+      const folder = config.memory?.driveFolder ?? null;
+      const base = { folder, canBrowse: platform === 'win32', maxChars: MAX_RULE_CHARS };
+      if (!folder) return { ...base, rules: null, problem: null };
+      try {
+        const rules = await loadDeskRules(await resolveDriveFolder(folder));
+        return { ...base, rules: { chars: rules.text.length, truncated: rules.truncated, files: rules.files, updatedAt: rules.updatedAt, preview: rules.text }, problem: null };
+      } catch (error) {
+        return { ...base, rules: null, problem: (error as Error).message };
+      }
+    }
     return {
       info: async () => {
         const config = await ctx.config();
@@ -92,6 +108,27 @@ export const agentUi: FeatureUi = {
       submit: async (body) => jobsOf(await ctx.config(), 'submit', { text: body.text }),
       decide: async (body) => jobsOf(await ctx.config(), 'decide', { jobId: body.jobId, approvalId: body.approvalId, approve: body.approve }),
       cancel: async (body) => jobsOf(await ctx.config(), 'cancel', { jobId: body.jobId }),
+      remove: async (body) => jobsOf(await ctx.config(), 'remove', { jobId: body.jobId }),
+      memoryInfo: async () => memoryState(await ctx.config()),
+      memoryBrowse: async (body) => {
+        if (platform !== 'win32') throw new UsageError('Hộp chọn thư mục chỉ có trên Windows. Gõ đường dẫn vào ô bên dưới.');
+        const start = typeof body.start === 'string' && body.start ? body.start : undefined;
+        return { folder: (await pickFolder(runner, start)) ?? null };
+      },
+      memorySet: async (body) => {
+        const chosen = typeof body.path === 'string' ? body.path.trim() : '';
+        if (!chosen) throw new UsageError('Chọn hoặc gõ thư mục "PetServe Z" trong Google Drive trên máy này.');
+        let folder: string;
+        try {
+          folder = await resolveDriveFolder(chosen);
+        } catch (error) {
+          if (error instanceof DriveFolderError) throw new UsageError(error.message);
+          throw error;
+        }
+        const next = await setMemorySetting((await ctx.config()).file, 'driveFolder', folder);
+        return memoryState(next);
+      },
+      memoryClear: async () => memoryState(await setMemorySetting((await ctx.config()).file, 'driveFolder', undefined)),
     };
   },
   script: String.raw`
@@ -142,6 +179,15 @@ ZDesk.panel('agent', async function (el, kit) {
     li.append(steps);
     if (['queued', 'running', 'waiting'].indexOf(j.state) >= 0) {
       li.append(kit.h('div', { class: 'actions' }, kit.button('Dừng việc', async function () { await kit.call('cancel', { jobId: j.id }); await drawJobs(); }, 'ghost')));
+    } else {
+      li.append(kit.h('div', { class: 'actions' }, kit.button('Xóa việc', async function () {
+        if (!confirm('Xóa việc này khỏi Z Desk và khỏi nhật ký trên Drive?')) return;
+        const r = await kit.call('remove', { jobId: j.id });
+        if (r.driveError) kit.toast(r.driveError, 'warn');
+        else kit.toast(r.driveLines ? 'Đã xóa việc, cả dòng nhật ký trên Drive.' : 'Đã xóa việc.', 'good');
+        lastShape = '';
+        await drawJobs();
+      }, 'ghost')));
     }
     return li;
   }
@@ -217,6 +263,46 @@ ZDesk.panel('agent', async function (el, kit) {
       }, 'primary')),
     kit.message('Mỗi việc tối đa ' + s.limits.maxSteps + ' bước và ' + s.limits.maxMinutes + ' phút làm việc.'));
   el.append(models.el);
+
+  // ---- Bộ nhớ trên Drive (M1 + M2) ----
+  const mem = kit.card('Bộ nhớ trên Google Drive');
+  const m = await kit.call('memoryInfo');
+  mem.head.append(kit.badge(m.folder ? (m.problem ? 'Lỗi thư mục' : 'Đã chọn') : 'Chưa chọn', m.folder ? (m.problem ? 'warn' : 'good') : ''));
+  const memField = kit.h('input', { type: 'text', class: 'field mono', spellcheck: 'false', placeholder: 'Ví dụ G:\\My Drive\\PetServe Z', value: m.folder || '' });
+  async function saveMem(p) {
+    const r = await kit.call('memorySet', { path: p });
+    kit.toast('Đã chọn thư mục ' + r.folder + '. Việc sau đọc quy tắc và ghi nhật ký ở đây.', 'good');
+    await kit.refresh();
+  }
+  mem.body.append(kit.message('Cài Google Drive cho máy tính và đăng nhập cùng tài khoản với app điện thoại. Chọn thư mục "PetServe Z" trong ổ Google Drive. Mỗi việc, Z Desk đọc rules/core.md và rules/desk.md, và ghi một dòng vào chats/<tháng>/desk-<ngày>.jsonl.'));
+  if (m.problem) mem.body.append(kit.message(m.problem, 'warn'));
+  if (m.rules) {
+    const r = m.rules;
+    let note;
+    if (r.files.length === 0) note = 'Chưa thấy tệp quy tắc trong rules/. Mở app điện thoại và bấm "Đồng bộ từ Drive" để tạo tệp mẫu.';
+    else if (r.chars === 0) note = 'Tệp quy tắc đang trống. Viết quy tắc vào rules/core.md hoặc rules/desk.md.';
+    else note = 'Bộ quy tắc: ' + r.chars + ' ký tự' + (r.updatedAt ? ', sửa lần cuối ' + kit.when(new Date(r.updatedAt).toISOString()) : '') + '.';
+    mem.body.append(kit.message(note, r.truncated ? 'warn' : ''));
+    if (r.truncated) mem.body.append(kit.message('Quy tắc dài quá ' + m.maxChars + ' ký tự nên phần cuối bị bỏ. Rút gọn để Z đọc đủ.', 'warn'));
+    if (r.preview) mem.body.append(kit.h('details', null, kit.h('summary', { class: 'sub' }, 'Xem quy tắc'), kit.h('pre', { class: 'mono', style: 'white-space:pre-wrap' }, r.preview)));
+  }
+  mem.body.append(
+    kit.h('label', { class: 'field-label' }, 'Thư mục PetServe Z'), memField,
+    kit.h('div', { class: 'actions' },
+      m.canBrowse ? kit.button('Chọn thư mục…', async function () {
+        const r = await kit.call('memoryBrowse', { start: memField.value });
+        if (!r.folder) return;
+        memField.value = r.folder;
+        await saveMem(r.folder);
+      }, 'primary') : null,
+      kit.button('Lưu đường dẫn', function () { return saveMem(memField.value); }),
+      m.folder ? kit.button('Thôi dùng Drive', async function () {
+        if (!confirm('Thôi đọc quy tắc và ghi nhật ký việc trên Drive? Tệp đã có trên Drive vẫn giữ nguyên.')) return;
+        await kit.call('memoryClear');
+        await kit.refresh();
+      }, 'ghost') : null),
+    kit.message('Nhật ký chỉ có nội dung việc, một dòng cho mỗi bước và kết quả. Không ghi kết quả gốc của công cụ, khóa, mật khẩu hay ID UltraViewer. Z không sửa thư mục rules/.'));
+  el.append(mem.el);
 
   const priv = kit.card('Server riêng tư');
   priv.body.append(kit.message('Gemini bản miễn phí có thể dùng nội dung gửi lên để cải thiện sản phẩm và có người đọc. Đánh dấu server có dữ liệu riêng: khi việc đã dùng công cụ của server đó, các bước sau chỉ gửi cho Claude.'));

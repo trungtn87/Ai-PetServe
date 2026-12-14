@@ -1,7 +1,8 @@
 import { randomBytes } from 'node:crypto';
-import type { AgentConfig, ServerConfig } from '../config.js';
+import type { AgentConfig, MemoryConfig, ServerConfig } from '../config.js';
 import { RemoteError } from '../remote/errors.js';
 import { ClaudeClient } from './claude.js';
+import { DeskLog, loadDeskRules, rulesSection } from './driveMemory.js';
 import { GeminiClient } from './gemini.js';
 import { FINISHED, newJobId, type Job, type JobStore, type PendingApproval } from './jobs.js';
 import { runLoop, type Decision, type GeminiPause } from './loop.js';
@@ -14,6 +15,8 @@ export const MAX_JOB_TEXT = 2000;
 export interface AgentSetup {
   agent: AgentConfig;
   servers: ServerConfig[];
+  /** Thư mục Drive (M1 + M2). Không có thì không đọc quy tắc, không ghi nhật ký việc. */
+  memory?: MemoryConfig;
 }
 
 export interface AgentServiceOptions {
@@ -29,6 +32,9 @@ export interface AgentServiceOptions {
   makeClient?: (vendor: Vendor, model: string, key: string) => ModelClient;
   now?: () => number;
   log?: (line: string) => void;
+  /** Chuỗi bí mật cụ thể cần che trong nhật ký Drive (ví dụ ID UltraViewer gần nhất). */
+  knownSecrets?: () => Promise<string[]>;
+  deskLog?: DeskLog;
 }
 
 export interface SubmitInput {
@@ -47,7 +53,8 @@ interface Waiter {
   timer: NodeJS.Timeout;
 }
 
-export function systemPrompt(deskName: string, at: number, notes: string[]): string {
+export function systemPrompt(deskName: string, at: number, notes: string[], rules = ''): string {
+  const section = rulesSection(rules);
   return [
     'Bạn là Z, trợ lý AI chạy trên máy tính của Owner (Z Desk). Owner giao việc từ điện thoại hoặc cửa sổ Z Desk.',
     'Quy tắc:',
@@ -58,6 +65,7 @@ export function systemPrompt(deskName: string, at: number, notes: string[]): str
     '- Trả lời bằng tiếng Việt, ngắn gọn: đã làm gì và kết quả ra sao.',
     `Tên máy: ${deskName}. Giờ trên máy: ${new Date(at).toLocaleString('vi-VN')}.`,
     ...(notes.length > 0 ? ['Lưu ý về công cụ:', ...notes.map((n) => `- ${n}`)] : []),
+    ...(section ? [section] : []),
   ].join('\n');
 }
 
@@ -76,11 +84,13 @@ export class AgentService {
   private readonly listeners = new Set<Listener>();
   private readonly waiters = new Map<string, Waiter>();
   private readonly pause: GeminiPause = new Map();
+  private readonly deskLog: DeskLog;
   private running?: { id: string; abort: AbortController; done: Promise<void> };
   private closed = false;
 
   constructor(private readonly options: AgentServiceOptions) {
     this.now = options.now ?? Date.now;
+    this.deskLog = options.deskLog ?? new DeskLog();
   }
 
   /** Đọc sổ việc: việc dở từ lần chạy trước được đánh dấu dừng. */
@@ -168,6 +178,23 @@ export class AgentService {
     return this.get(jobId);
   }
 
+  /** Xóa một việc đã kết thúc khỏi sổ, và xóa dòng của nó trong nhật ký trên Drive. */
+  async remove(jobId: string): Promise<{ removed: true; driveLines: number; driveError: string | null }> {
+    const job = await this.get(jobId);
+    if (!FINISHED.includes(job.state)) throw new RemoteError('JOB_STATE', 'Việc này chưa kết thúc. Dừng việc trước rồi mới xóa.', 409);
+    await this.options.store.remove(jobId);
+    let driveLines = 0;
+    let driveError: string | null = null;
+    try {
+      const folder = (await this.options.load()).memory?.driveFolder;
+      if (folder) driveLines = await this.deskLog.remove(folder, job);
+    } catch (error) {
+      driveError = `Chưa xóa được dòng nhật ký trên Drive: ${(error as Error).message}`;
+    }
+    this.log(`xóa việc ${jobId} (${driveLines} dòng nhật ký)`);
+    return { removed: true, driveLines, driveError };
+  }
+
   async claudeUsed(): Promise<number> {
     return this.options.store.claudeUsedToday();
   }
@@ -204,7 +231,8 @@ export class AgentService {
     });
     if (!job) return;
     this.emit(job);
-    const { agent, servers } = await this.options.load();
+    const setup = await this.options.load();
+    const { agent, servers } = setup;
     const secrets = new SecretStore(agent.secretsFile, this.options.protector);
     const keys: Partial<Record<SecretName, string>> = {};
     for (const name of ['gemini', 'claude'] as const) {
@@ -223,12 +251,13 @@ export class AgentService {
       if (agent.fallbackModel !== agent.primaryModel) gemini.push(make('gemini', agent.fallbackModel, keys.gemini));
     }
     const claude = keys.claude && agent.claudeDailyLimit > 0 ? make('claude', agent.claudeModel, keys.claude) : undefined;
+    const rules = await this.readRules(id, setup.memory);
     const box = await openToolBox(servers, this.options.builtins(), this.options.openServer);
     for (const note of box.notes) await this.step(id, { kind: 'note', text: note, tone: 'warn' });
     try {
       const end = await runLoop({
         text: job.text,
-        system: systemPrompt(this.options.deskName, this.now(), box.notes),
+        system: systemPrompt(this.options.deskName, this.now(), box.notes, rules),
         tools: box.tools,
         gemini,
         claude,
@@ -260,6 +289,51 @@ export class AgentService {
       await this.finish(id, end);
     } finally {
       await box.close();
+    }
+  }
+
+  /** Đọc rules/core.md và rules/desk.md mỗi lần bắt đầu việc, để Owner sửa trên Drive là có hiệu lực ngay. */
+  private async readRules(id: string, memory: MemoryConfig | undefined): Promise<string> {
+    if (!memory?.driveFolder) return '';
+    try {
+      const rules = await loadDeskRules(memory.driveFolder);
+      if (rules.text) {
+        const cut = rules.truncated ? ', đã cắt ở 4.000 ký tự' : '';
+        await this.step(id, { kind: 'note', text: `Đã đọc bộ quy tắc trên Drive (${rules.text.length} ký tự${cut}).` });
+      }
+      return rules.text;
+    } catch (error) {
+      await this.step(id, { kind: 'note', text: `Không đọc được bộ quy tắc trên Drive: ${(error as Error).message}`, tone: 'warn' });
+      return '';
+    }
+  }
+
+  /** Ghi một dòng nhật ký cho việc vừa kết thúc vào chats/<tháng>/desk-<ngày>.jsonl. */
+  private async writeLog(job: Job): Promise<void> {
+    let folder: string | undefined;
+    let agent: AgentConfig | undefined;
+    try {
+      const setup = await this.options.load();
+      folder = setup.memory?.driveFolder;
+      agent = setup.agent;
+    } catch {
+      return;
+    }
+    if (!folder || !agent) return;
+    try {
+      const known: string[] = [];
+      const secrets = new SecretStore(agent.secretsFile, this.options.protector);
+      for (const name of ['gemini', 'claude'] as const) {
+        const key = await secrets.get(name).catch(() => undefined);
+        if (key) known.push(key);
+      }
+      known.push(...((await this.options.knownSecrets?.().catch(() => [])) ?? []));
+      await this.deskLog.append(folder, job, known);
+    } catch (error) {
+      this.log(`chưa ghi được nhật ký việc ${job.id}: ${(error as Error).message}`);
+      this.emitJob(await this.options.store.update(job.id, (j) =>
+        j.steps.push({ at: this.now(), kind: 'note', text: `Chưa ghi được nhật ký lên thư mục Drive: ${(error as Error).message}`, tone: 'warn' }),
+      ));
     }
   }
 
@@ -307,6 +381,7 @@ export class AgentService {
     });
     this.log(`việc ${id}: ${end.state}`);
     this.emitJob(job);
+    if (job) await this.writeLog(job);
   }
 
   private emitJob(job: Job | undefined): void {

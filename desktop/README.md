@@ -220,13 +220,42 @@ Bốn lệnh mới dùng cùng gói có chữ ký của R1, tham số nằm tron
 
 Mỗi câu trả lời có dạng `{ job }`: `id`, `state` (queued, running, waiting, done, failed, cancelled, interrupted), `steps`, `approval?`, `result?`, `error?`, `ownerNotes`, `model`, `private`.
 
+## Bộ nhớ trên Google Drive (M1 + M2)
+
+Z Desk dùng chung thư mục "PetServe Z" trên Google Drive với app điện thoại: đọc bộ quy tắc trong `rules/` và ghi nhật ký việc vào `chats/`. Z Desk không gọi Drive qua mạng; Google Drive cho máy tính đồng bộ thư mục lên Drive.
+
+### Chuẩn bị
+
+1. Trên điện thoại, cập nhật Apps Script của Drive Hub lên bản mới rồi bấm "Đồng bộ từ Drive" một lần. Apps Script tạo thư mục "PetServe Z" với `rules/`, `chats/`, `memory/`, `summaries/` và các tệp quy tắc mẫu.
+2. Cài Google Drive cho máy tính, đăng nhập cùng tài khoản Google với Drive Hub. Chờ thư mục "PetServe Z" hiện trong ổ Google Drive (thường là `G:\My Drive\PetServe Z`).
+3. Mở cửa sổ Z Desk, trang Việc, thẻ "Bộ nhớ trên Google Drive", bấm "Chọn thư mục…" và chọn "PetServe Z" (chọn thư mục cha chứa nó cũng được).
+
+Hoặc ghi vào `zdesk.config.json`:
+
+```json
+{ "memory": { "driveFolder": "G:\\My Drive\\PetServe Z" } }
+```
+
+### Bộ quy tắc (M1)
+
+- Mỗi việc, Z Desk đọc lại `rules/core.md` rồi `rules/desk.md`, bỏ phần chú thích `<!-- -->` và thêm vào lời nhắc của AI. Sửa tệp trên Drive thì việc sau dùng quy tắc mới, không cần bật lại.
+- Tối đa 4.000 ký tự, dài hơn thì phần cuối bị bỏ và thẻ trên trang Việc báo.
+- Quy tắc chỉ chỉnh cách làm và cách trả lời. Bước ghi và lệnh tắt, khởi động lại, cho máy ngủ vẫn chờ bạn bấm Cho chạy dù quy tắc viết gì. Z không sửa `rules/`.
+
+### Nhật ký việc (M2)
+
+- Mỗi việc kết thúc ghi một dòng JSON vào `chats/<yyyy-MM>/desk-<yyyy-MM-dd>.jsonl` (ngày theo giờ máy): nội dung việc, một dòng cho mỗi bước, các lần duyệt, kết quả hoặc lỗi, model đã dùng.
+- Bước gọi công cụ chỉ ghi tên công cụ và xong hay lỗi, không ghi kết quả gốc của công cụ. Không ghi ID UltraViewer.
+- Trước khi ghi, Z Desk che khóa AI đã lưu, ID UltraViewer gần nhất, chuỗi trông như khóa API, số thẻ và chữ sau "mật khẩu", "password", "pin:", "otp:".
+- Nút "Xóa việc" trên trang Việc xóa việc khỏi `zdesk.jobs.json` và xóa dòng của nó trong nhật ký trên Drive.
+
 ## Thêm chức năng mới
 
 Mỗi chức năng của Z Desk là một mô-đun trong `src/features/` tự khai báo lệnh của mình:
 
 - `mcp.ts`: gọi MCP server (`servers`, `check`, `tools`, `call`)
 - `remote.ts`: điều khiển từ xa (`serve`, `pair`, `devices`, `unpair`, `remote-check`)
-- `agent.ts`: giao việc cho AI (`jobs`), trang Việc trong cửa sổ
+- `agent.ts`: giao việc cho AI (`jobs`), trang Việc trong cửa sổ, bộ nhớ trên Drive (`src/agent/driveMemory.ts`)
 - `startup.ts`: tự chạy khi mở máy (`autostart`)
 - `ui.ts`: cửa sổ Z Desk (`ui`), ghép phần giao diện của các chức năng khác
 

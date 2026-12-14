@@ -79,7 +79,7 @@ export async function startRemote(remote: RemoteConfig, io: RemoteIo, extras: Re
     const first = await extras.config();
     const load = async () => {
       const config = await extras.config!();
-      return { agent: config.agent, servers: [...config.servers.values()] };
+      return { agent: config.agent, servers: [...config.servers.values()], memory: config.memory };
     };
     jobs = new AgentService({
       load,
@@ -96,6 +96,10 @@ export async function startRemote(remote: RemoteConfig, io: RemoteIo, extras: Re
           },
         }),
       log: io.out,
+      knownSecrets: async () => {
+        const last = (await store.load()).lastRemote;
+        return last ? [last.id] : [];
+      },
       ...extras.agentOptions,
     });
     await jobs.start();
@@ -159,6 +163,7 @@ export function jobRoutes(jobs: AgentService) {
       return { job: viewJob(await jobs.decide(id(body, 'jobId'), id(body, 'approvalId'), body.approve)) };
     },
     cancel: async (body: Record<string, unknown>) => ({ job: viewJob(await jobs.cancel(id(body, 'jobId'))) }),
+    remove: async (body: Record<string, unknown>) => jobs.remove(id(body, 'jobId')),
   };
 }
 

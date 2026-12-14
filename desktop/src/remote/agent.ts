@@ -122,12 +122,28 @@ export class RemoteAgent {
       case 'power.cancel':
         return { cancelled: await power.cancel() };
       case 'remote.open': {
-        if (!command.replyKey) throw new RemoteError('BAD_REQUEST', 'Lệnh remote.open cần replyKey để gói mật khẩu.');
-        const credentials = await access.open();
-        const secret = seal(command.replyKey, Buffer.from(JSON.stringify({ id: credentials.id, password: credentials.password }), 'utf8'));
+        if (!command.replyKey) throw new RemoteError('BAD_REQUEST', 'Lệnh remote.open cần replyKey để gói kết quả.');
+        let credentials;
+        try {
+          credentials = await access.open();
+        } catch (error) {
+          throw await this.withLastId(error);
+        }
+        await this.options.store.rememberRemote(credentials.provider, credentials.id, this.now()).catch(() => undefined);
+        const opened = credentials.password === undefined ? { id: credentials.id } : { id: credentials.id, password: credentials.password };
+        const secret = seal(command.replyKey, Buffer.from(JSON.stringify(opened), 'utf8'));
         return { provider: credentials.provider, secret };
       }
     }
+  }
+
+  /** Không đọc được ID mới thì kèm ID lần trước vào lời báo, để vẫn kết nối được. */
+  private async withLastId(error: unknown): Promise<unknown> {
+    if (!(error instanceof RemoteError)) return error;
+    const last = (await this.options.store.load().catch(() => undefined))?.lastRemote;
+    if (!last) return error;
+    const when = new Date(last.at).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' });
+    return new RemoteError(error.code, `${error.message} ID đọc được lần trước: ${last.id} (lúc ${when}).`, error.status);
   }
 
   private ok(state: RemoteState, re: string, result: unknown): AgentReply {

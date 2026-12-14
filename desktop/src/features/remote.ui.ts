@@ -76,10 +76,12 @@ export const remoteUi: FeatureUi = {
 
     async function viewerState(remote: RemoteConfig) {
       const access = buildAccess(remote, { ...remoteIo, runner, platform });
+      const last = (await new StateStore(remote.stateFile).load()).lastRemote;
       return {
         configured: remote.ultraviewerPath ?? null,
         found: (await access.findExe('ultraviewer')) ?? null,
         canBrowse: platform === 'win32',
+        last: last ? { provider: last.provider, id: last.id, at: new Date(last.at).toISOString() } : null,
       };
     }
 
@@ -153,6 +155,12 @@ export const remoteUi: FeatureUi = {
         const next = await setRemoteSetting(file, 'ultraviewerPath', undefined);
         const restarted = await restartIfRunning(remote, file);
         return { ...(await viewerState(next.remote!)), restarted };
+      },
+      viewerOpen: async () => {
+        const { remote } = await remoteOf(ctx);
+        const opened = await buildAccess(remote, { ...remoteIo, runner, platform }).open();
+        const last = await new StateStore(remote.stateFile).rememberRemote(opened.provider, opened.id);
+        return { provider: last.provider, id: last.id, at: new Date(last.at).toISOString() };
       },
       viewer: async () => {
         const { remote } = await remoteOf(ctx);
@@ -232,11 +240,20 @@ ZDesk.panel('remote', async function (el, kit) {
         kit.toast('Z Desk sẽ tự tìm UltraViewer ở chỗ cài thường gặp.');
         await kit.refresh();
       }, 'ghost') : null),
-    kit.message('Thử đọc ID và mật khẩu UltraViewer trên máy này. Mật khẩu không hiện ra, chỉ hiện số ký tự.'), vbox,
-    kit.h('div', { class: 'actions' }, kit.button('Kiểm tra', async function () {
-      const r = await kit.call('viewer');
-      vbox.replaceChildren(kit.message(r.lines.join('\n'), r.ok ? 'good' : 'warn'));
-    })));
+    v.last ? kit.h('dl', { class: 'facts' },
+      kit.h('dt', null, 'ID lần trước'), kit.h('dd', { class: 'mono' }, v.last.id),
+      kit.h('dt', null, 'Đọc lúc'), kit.h('dd', null, kit.when(v.last.at))) : null,
+    kit.message('Z Desk chỉ đọc ID, không đọc mật khẩu. Trong UltraViewer, tắt mật khẩu ngẫu nhiên và đặt mật khẩu riêng.'), vbox,
+    kit.h('div', { class: 'actions' },
+      v.canBrowse ? kit.button('Mở UltraViewer và đọc ID', async function () {
+        const r = await kit.call('viewerOpen');
+        kit.toast('ID ' + r.id + '. Z Desk đã nhớ ID này.', 'good');
+        await kit.refresh();
+      }, 'primary') : null,
+      kit.button('Kiểm tra', async function () {
+        const r = await kit.call('viewer');
+        vbox.replaceChildren(kit.message(r.lines.join('\n'), r.ok ? 'good' : 'warn'));
+      })));
   el.append(viewer.el);
 });
 `,

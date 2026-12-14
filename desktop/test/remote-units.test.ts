@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { parseConfig } from '../src/config.js';
 import { generateAgreementPair, generateSigningPair, open, seal, signBytes, verifyBytes } from '../src/remote/crypto.js';
 import { broadcastOf, findTailscaleAddress, guessWakeTarget } from '../src/remote/network.js';
-import { pickUltraViewerCredentials, processNameOf, RemoteAccess, shapeOf, uiDumpScript } from '../src/remote/remoteAccess.js';
+import { pickUltraViewerId, processNameOf, RemoteAccess, shapeOf, uiDumpScript } from '../src/remote/remoteAccess.js';
 import { remoteCheck } from '../src/remote/commands.js';
 import { fakeRunner } from './fakes.js';
 import { ULTRA_ELEMENTS } from './fakes.js';
@@ -27,29 +27,18 @@ test('gói kín chỉ người giữ khóa mở được, sửa bản mã là h�
   assert.throws(() => open(phone, tampered));
 });
 
-test('nhận ra ID và mật khẩu UltraViewer, không nhầm chữ trên nút', () => {
-  assert.deepEqual(pickUltraViewerCredentials(ULTRA_ELEMENTS), { id: '123 456 789', password: 'k7p2' });
-  const english = [
-    { name: 'Your ID' }, { value: '987654321' }, { name: 'Password' }, { value: 'ab12' }, { name: 'Connect' },
-  ];
-  assert.deepEqual(pickUltraViewerCredentials(english), { id: '987654321', password: 'ab12' });
-  const noLabel = [{ value: '111 222 333' }, { name: 'Connect' }, { value: 'x9y8' }];
-  assert.deepEqual(pickUltraViewerCredentials(noLabel), { id: '111 222 333', password: 'x9y8' });
-  assert.equal(pickUltraViewerCredentials([{ name: 'Đang tải' }]), undefined);
-  assert.equal(pickUltraViewerCredentials([{ value: '111 222 333' }, { name: 'Connect' }]), undefined);
-});
-
-test('nhận ra ID và mật khẩu khi UltraViewer xếp chữ theo cách khác', () => {
-  // ID nằm chung nhãn, mật khẩu đứng trước nhãn, khoảng trắng không ngắt dòng.
-  const labelAfter = [{ name: 'ID: 123\u00a0456\u00a0789' }, { value: 'q7w8' }, { name: 'Mật khẩu' }, { name: 'Kết nối' }];
-  assert.deepEqual(pickUltraViewerCredentials(labelAfter), { id: '123 456 789', password: 'q7w8' });
-  // Mật khẩu ghi chung nhãn, ID 10 số không có dấu cách.
-  const inline = [{ name: 'Your ID' }, { name: '1234567890' }, { name: 'Password: zx91' }];
-  assert.deepEqual(pickUltraViewerCredentials(inline), { id: '1234567890', password: 'zx91' });
+test('chỉ đọc ID UltraViewer, không lấy mật khẩu', () => {
+  assert.equal(pickUltraViewerId(ULTRA_ELEMENTS), '123 456 789');
+  assert.equal(pickUltraViewerId([{ name: 'Your ID' }, { value: '987654321' }, { name: 'Password' }]), '987654321');
+  // ID nằm chung nhãn, khoảng trắng không ngắt dòng.
+  assert.equal(pickUltraViewerId([{ name: 'ID: 123\u00a0456\u00a0789' }, { name: 'Kết nối' }]), '123 456 789');
   // Giá trị nằm ở value, tên ở name: xét cả hai.
-  const both = [{ name: 'ID', value: '222 333 444' }, { name: 'Mật khẩu', value: '' }, { id: 'txtPass', name: 'mk', value: 'r5t6' }];
-  assert.deepEqual(pickUltraViewerCredentials(both), { id: '222 333 444', password: 'r5t6' });
-  assert.equal(pickUltraViewerCredentials([{ name: 'Phiên bản 6.6.12' }, { name: '2026' }]), undefined, 'không nhầm số phiên bản');
+  assert.equal(pickUltraViewerId([{ name: 'ID', value: '222 333 444' }]), '222 333 444');
+  assert.equal(pickUltraViewerId([{ name: 'Your ID' }, { name: '1234567890' }]), '1234567890');
+  // Mật khẩu tự đặt chỉ có chữ số vẫn ngắn hơn ID nên không bị nhầm.
+  assert.equal(pickUltraViewerId([{ value: '1234' }, { value: '111 222 333' }]), '111 222 333');
+  assert.equal(pickUltraViewerId([{ name: 'Đang tải' }]), undefined);
+  assert.equal(pickUltraViewerId([{ name: 'Phiên bản 6.6.12' }, { name: '2026' }]), undefined, 'không nhầm số phiên bản');
 });
 
 test('đọc cửa sổ: báo cửa sổ đang ẩn và trường hợp cần quyền quản trị', async () => {

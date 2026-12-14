@@ -1,6 +1,7 @@
 import type { ZDeskConfig } from '../config.js';
 import type { Launcher } from '../autostart.js';
 import type { RemoteIo } from '../remote/commands.js';
+import type { TrayHooks } from './tray.js';
 
 /**
  * Z Desk ghép từ các chức năng (feature). Mỗi chức năng tự khai báo lệnh của mình;
@@ -19,6 +20,8 @@ export interface Io extends Partial<Omit<RemoteIo, 'out' | 'err'>> {
   openWindow?: (url: string) => WindowHandle;
   /** Chạy một lệnh Z Desk ở chế độ nền (ẩn cửa sổ). Test có thể thay. */
   spawnBackground?: (args: string[], logFile: string) => void;
+  /** Thay biểu tượng ở khay hệ thống bằng bản giả khi test. */
+  tray?: TrayHooks;
   /** Dừng zdesk serve hoặc zdesk ui. Không có thì chờ Ctrl+C. */
   signal?: AbortSignal;
 }

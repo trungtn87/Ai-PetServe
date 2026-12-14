@@ -89,8 +89,16 @@ export async function startRemote(remote: RemoteConfig, io: RemoteIo): Promise<R
   };
 }
 
+export interface ServeOptions {
+  /**
+   * Gắn thêm thứ chạy cùng việc nhận lệnh (ví dụ biểu tượng ở khay hệ thống). Nhận hàm dừng,
+   * trả về hàm dọn dẹp khi dừng.
+   */
+  attach?: (running: RunningRemote, stop: () => void) => Promise<(() => Promise<void> | void) | undefined>;
+}
+
 /** zdesk serve: nghe lệnh từ điện thoại cho tới khi Owner bấm Ctrl+C. */
-export async function serve(remote: RemoteConfig, io: RemoteIo): Promise<void> {
+export async function serve(remote: RemoteConfig, io: RemoteIo, options: ServeOptions = {}): Promise<void> {
   const running = await startRemote(remote, io);
   io.out(`Z Desk đang nghe lệnh tại ${running.url} (máy "${running.deskName}", ${running.deviceCount} điện thoại đã ghép cặp).`);
   if (running.deviceCount === 0) io.out('Chưa có điện thoại nào. Mở thêm một cửa sổ và chạy zdesk pair để ghép cặp.');
@@ -100,6 +108,12 @@ export async function serve(remote: RemoteConfig, io: RemoteIo): Promise<void> {
     stopFromControl = resolve;
   });
   const control = await startControl(remote.stateFile, () => stopFromControl());
+  let detach: (() => Promise<void> | void) | undefined;
+  try {
+    detach = await options.attach?.(running, () => stopFromControl());
+  } catch (error) {
+    io.err(`Không gắn được phần phụ: ${(error as Error).message}`);
+  }
   await new Promise<void>((resolve) => {
     const stop = () => resolve();
     void stoppedByControl.then(stop);
@@ -111,6 +125,7 @@ export async function serve(remote: RemoteConfig, io: RemoteIo): Promise<void> {
       process.once('SIGTERM', stop);
     }
   });
+  await detach?.();
   await control.close();
   await running.close();
   io.out('Z Desk đã dừng nhận lệnh.');
@@ -169,8 +184,8 @@ export async function unpair(remote: RemoteConfig, id: string, io: RemoteIo): Pr
 }
 
 /**
- * zdesk remote-check: thử đọc UltraViewer ngay trên máy tính.
- * Mật khẩu chỉ hiện hình dạng (9 cho số, a cho chữ) để Owner gửi kết quả khi cần mà không lộ.
+ * zdesk remote-check: thử đọc ID UltraViewer ngay trên máy tính (không đọc mật khẩu).
+ * Khi chưa nhận ra ID, chữ chỉ hiện hình dạng (9 cho số, a cho chữ) để Owner gửi kết quả khi cần.
  */
 export async function remoteCheck(remote: RemoteConfig, io: RemoteIo): Promise<boolean> {
   const access = buildAccess(remote, io);
@@ -197,11 +212,12 @@ export async function remoteCheck(remote: RemoteConfig, io: RemoteIo): Promise<b
     io.out('UltraViewer chưa mở. Mở UltraViewer rồi kiểm tra lại.');
     return false;
   }
-  if (read.picked) {
-    io.out(`Đọc được ID ${read.picked.id} và mật khẩu ${read.picked.password.length} ký tự.`);
+  if (read.id) {
+    io.out(`Đọc được ID ${read.id}. Z Desk không đọc mật khẩu: dùng mật khẩu riêng bạn đặt trong UltraViewer.`);
+    await new StateStore(remote.stateFile).rememberRemote('ultraviewer', read.id).catch(() => undefined);
     return true;
   }
-  io.out('Chưa nhận ra ID và mật khẩu. Các phần tử đọc được (chữ đã đổi thành hình dạng):');
+  io.out('Chưa nhận ra ID. Các phần tử đọc được (chữ đã đổi thành hình dạng):');
   for (const e of read.elements.slice(0, 60)) {
     io.out(`  ${e.type ?? '?'}\tid=${e.id ?? ''}\t"${shapeOf((e.value ?? e.name ?? '').trim())}"`);
   }

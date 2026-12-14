@@ -158,7 +158,7 @@ test('máy không chạy Windows thì lệnh nguồn báo chưa hỗ trợ', asy
   assert.equal((await send(rig, deskKey, phone.command('remote.open', { replyKey: phone.agree.publicKey }))).result.error?.code, 'UNSUPPORTED_OS');
 });
 
-test('mở UltraViewer: ID và mật khẩu đi về điện thoại đã gói kín, không nằm trong log', async () => {
+test('mở UltraViewer: chỉ gửi ID (gói kín) về điện thoại, không đọc mật khẩu, nhớ ID', async () => {
   const rig = await makeRig();
   const { phone, deskKey } = await paired(rig);
   const missingKey = await send(rig, deskKey, phone.command('remote.open'));
@@ -169,10 +169,13 @@ test('mở UltraViewer: ID và mật khẩu đi về điện thoại đã gói k
   assert.equal(result.ok, true, JSON.stringify(result.error));
   const { provider, secret } = result.result as { provider: string; secret: Sealed };
   assert.equal(provider, 'ultraviewer');
-  assert.deepEqual(JSON.parse(open(phone.agree, secret).toString('utf8')), { id: '123 456 789', password: 'k7p2' });
+  assert.deepEqual(JSON.parse(open(phone.agree, secret).toString('utf8')), { id: '123 456 789' });
   const wire = JSON.stringify(reply.body) + Buffer.from(reply.body.payload, 'base64url').toString('utf8');
-  assert.ok(!wire.includes('k7p2'), 'mật khẩu không đi dạng chữ thường');
+  assert.ok(!wire.includes('k7p2'), 'mật khẩu UltraViewer không bị đọc hay gửi');
   assert.ok(!rig.logs.join('\n').includes('k7p2'), 'mật khẩu không vào log');
+  const last = (await rig.store.load()).lastRemote;
+  assert.deepEqual(last, { provider: 'ultraviewer', id: '123 456 789', at: rig.clock.now });
+  assert.ok(!JSON.stringify(await rig.store.load()).includes('k7p2'), 'tệp trạng thái không có mật khẩu');
   assert.equal(rig.calls.filter((c) => c.file === 'powershell.exe').length, 1, 'UltraViewer đã mở sẵn thì không mở lại');
 });
 
@@ -197,6 +200,11 @@ test('không đọc được UltraViewer thì báo lỗi kèm cách dò', async 
   const result = (await send(rig, deskKey, phone.command('remote.open', { replyKey: phone.agree.publicKey }))).result;
   assert.equal(result.error?.code, 'READ_FAILED');
   assert.match(result.error!.message, /zdesk remote-check/);
+  assert.doesNotMatch(result.error!.message, /lần trước/);
+  await rig.store.rememberRemote('ultraviewer', '555 666 777', rig.clock.now);
+  const again = (await send(rig, deskKey, phone.command('remote.open', { replyKey: phone.agree.publicKey }))).result;
+  assert.equal(again.error?.code, 'READ_FAILED');
+  assert.match(again.error!.message, /ID đọc được lần trước: 555 666 777/);
 });
 
 test('RustDesk: lấy ID bằng --get-id và đặt mật khẩu mới mỗi lần', async () => {

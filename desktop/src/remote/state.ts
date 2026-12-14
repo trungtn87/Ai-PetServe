@@ -24,6 +24,15 @@ export interface RemoteState {
   desk: Ed25519Pair;
   devices: PairedDevice[];
   pending?: PendingPairing;
+  /** ID UltraViewer hoặc RustDesk đọc được lần gần nhất (không bao giờ có mật khẩu). */
+  lastRemote?: LastRemote;
+}
+
+export interface LastRemote {
+  provider: 'ultraviewer' | 'rustdesk';
+  id: string;
+  /** Lúc đọc được (ms). */
+  at: number;
 }
 
 export const PAIRING_TTL_MS = 5 * 60_000;
@@ -67,6 +76,14 @@ export class StateStore {
     state.pending = pending;
     await this.save(state);
     return { state, pending };
+  }
+
+  /** Nhớ ID vừa đọc được. Chỉ nhận ID, không nhận mật khẩu. */
+  async rememberRemote(provider: LastRemote['provider'], id: string, at = Date.now()): Promise<LastRemote> {
+    const state = await this.load();
+    state.lastRemote = { provider, id, at };
+    await this.save(state);
+    return state.lastRemote;
   }
 
   async removeDevice(id: string): Promise<boolean> {

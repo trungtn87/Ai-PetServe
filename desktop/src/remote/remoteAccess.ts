@@ -13,7 +13,11 @@ export const DEFAULT_RUSTDESK_PATHS = ['C:\\Program Files\\RustDesk\\rustdesk.ex
 export interface RemoteCredentials {
   provider: 'ultraviewer' | 'rustdesk';
   id: string;
-  password: string;
+  /**
+   * Chỉ có với RustDesk (Z Desk đặt mật khẩu mới mỗi lần). UltraViewer dùng mật khẩu riêng
+   * Owner tự đặt, Z Desk không đọc.
+   */
+  password?: string;
 }
 
 /** Một phần tử giao diện UltraViewer, đọc qua UI Automation của Windows. */
@@ -42,9 +46,6 @@ export interface RemoteAccessOptions {
 
 /** ID UltraViewer: 8 đến 12 chữ số, có thể chia nhóm bằng dấu cách, có thể đứng sau nhãn "ID:". */
 const ID_IN_TEXT = /^(?:(?:your\s*)?id(?:\s*của\s*bạn)?\s*[:：]?\s*)?(\d[\d\s .-]{6,16}\d)$/i;
-const SECRET_PATTERN = /^[A-Za-z0-9]{4,12}$/;
-const PASSWORD_LABEL = /m[aậ]t\s*kh[aẩ]u|password/i;
-const PASSWORD_IN_TEXT = /^(?:m[aậ]t\s*kh[aẩ]u|password)\s*[:：]\s*([A-Za-z0-9]{4,12})$/i;
 
 /** Mã thoát của lệnh đọc cửa sổ: 3 chưa chạy, 5 cần quyền quản trị, 6 cửa sổ đang ẩn. */
 export const DUMP_NOT_RUNNING = 3;
@@ -101,42 +102,22 @@ function idOf(text: string): string | undefined {
   return m[1]!.replace(/[\s .-]+/g, ' ').trim();
 }
 
-/** Tìm ID và mật khẩu trong danh sách phần tử. Trả về undefined nếu chưa chắc chắn. */
-export function pickUltraViewerCredentials(elements: UiElement[]): { id: string; password: string } | undefined {
-  // Mỗi phần tử có thể có cả tên và giá trị; xét cả hai.
-  const texts: string[] = [];
+/**
+ * Tìm ID trong danh sách phần tử. Chỉ đọc ID: Owner tắt mật khẩu ngẫu nhiên của UltraViewer
+ * và dùng mật khẩu tự đặt, nên Z Desk không đọc mật khẩu.
+ */
+export function pickUltraViewerId(elements: UiElement[]): string | undefined {
   for (const e of elements) {
-    const value = (e.value ?? '').trim();
-    const name = (e.name ?? '').trim();
-    texts.push(value || name);
-    if (value && name && value !== name) texts.push(name);
-  }
-  const idIndex = texts.findIndex((t) => idOf(t) !== undefined);
-  if (idIndex < 0) return undefined;
-  const id = idOf(texts[idIndex]!)!;
-  for (const t of texts) {
-    const inline = PASSWORD_IN_TEXT.exec(t);
-    if (inline) return { id, password: inline[1]! };
-  }
-  const isSecret = (i: number) => i !== idIndex && SECRET_PATTERN.test(texts[i]!) && idOf(texts[i]!) === undefined;
-  const labelIndex = texts.findIndex((t) => PASSWORD_LABEL.test(t));
-  if (labelIndex >= 0) {
-    // Ô mật khẩu có thể đứng trước hoặc sau nhãn, tùy cách UltraViewer xếp các phần tử.
-    for (let d = 1; d < texts.length; d++) {
-      for (const i of [labelIndex + d, labelIndex - d]) {
-        if (i >= 0 && i < texts.length && isSecret(i) && !PASSWORD_LABEL.test(texts[i]!)) return { id, password: texts[i]! };
-      }
+    // Mỗi phần tử có thể có cả tên và giá trị; xét cả hai.
+    for (const text of [e.value, e.name]) {
+      const id = idOf((text ?? '').trim());
+      if (id) return id;
     }
-    return undefined;
-  }
-  // Không thấy nhãn "Mật khẩu" thì chỉ nhận chuỗi có chữ số ngay sau ID, để không nhầm với chữ trên nút bấm.
-  for (let i = idIndex + 1; i < texts.length; i++) {
-    if (isSecret(i) && /\d/.test(texts[i]!)) return { id, password: texts[i]! };
   }
   return undefined;
 }
 
-/** Hình dạng của chữ (9 cho số, a cho chữ) để Owner gửi khi cần dò lỗi mà không lộ mật khẩu. */
+/** Hình dạng của chữ (9 cho số, a cho chữ) để Owner gửi khi cần dò lỗi mà không lộ chữ thật. */
 export function shapeOf(text: string): string {
   return text.replace(/[0-9]/g, '9').replace(/[A-Za-z]/g, 'a').slice(0, 40);
 }
@@ -152,7 +133,7 @@ export class RemoteAccess {
     this.wait = options.wait ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
   }
 
-  /** Mở phần mềm điều khiển từ xa và lấy ID, mật khẩu. Mật khẩu không được ghi ra log. */
+  /** Mở phần mềm điều khiển từ xa và lấy ID (RustDesk thêm mật khẩu mới). Mật khẩu không được ghi ra log. */
   async open(): Promise<RemoteCredentials> {
     if (this.platform !== 'win32') throw new RemoteError('UNSUPPORTED_OS', 'Mở UltraViewer hoặc RustDesk hiện chỉ chạy trên Windows.', 501);
     const { provider } = this.options;
@@ -174,7 +155,7 @@ export class RemoteAccess {
   }
 
   /** Đọc giao diện UltraViewer đang mở, dùng cho lệnh zdesk remote-check. */
-  async readUltraViewer(exe: string): Promise<{ elements: UiElement[]; hidden?: boolean; picked?: { id: string; password: string } }> {
+  async readUltraViewer(exe: string): Promise<{ elements: UiElement[]; hidden?: boolean; id?: string }> {
     const result = await this.options.runner(
       'powershell.exe',
       ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', encodePowerShell(uiDumpScript(processNameOf(exe)))],
@@ -197,8 +178,8 @@ export class RemoteAccess {
     } catch {
       throw new RemoteError('READ_FAILED', 'PowerShell trả về dữ liệu lạ khi đọc UltraViewer.', 500);
     }
-    const picked = pickUltraViewerCredentials(elements);
-    return picked ? { elements, picked } : { elements };
+    const id = pickUltraViewerId(elements);
+    return id ? { elements, id } : { elements };
   }
 
   async findExe(kind: 'ultraviewer' | 'rustdesk'): Promise<string | undefined> {
@@ -241,15 +222,15 @@ export class RemoteAccess {
   private async openUltraViewer(exe: string): Promise<RemoteCredentials> {
     const attempts = this.options.readAttempts ?? 10;
     let first = await this.readUltraViewer(exe);
-    if (first.picked) return { provider: 'ultraviewer', ...first.picked };
+    if (first.id) return { provider: 'ultraviewer', id: first.id };
     const started = await this.options.runner(exe, [], { detached: true });
     if (started.code !== 0) throw new RemoteError('COMMAND_FAILED', `Không mở được UltraViewer: ${firstLine(started.stderr)}`, 500);
     for (let i = 0; i < attempts; i++) {
       await this.wait(1500);
       first = await this.readUltraViewer(exe);
-      if (first.picked) return { provider: 'ultraviewer', ...first.picked };
+      if (first.id) return { provider: 'ultraviewer', id: first.id };
     }
-    throw new RemoteError('READ_FAILED', 'UltraViewer đã mở nhưng Z Desk chưa đọc được ID và mật khẩu. Chạy zdesk remote-check trên máy tính để xem lý do.', 500);
+    throw new RemoteError('READ_FAILED', 'UltraViewer đã mở nhưng Z Desk chưa đọc được ID. Bấm Kiểm tra ở thẻ UltraViewer trong cửa sổ Z Desk (hoặc chạy zdesk remote-check) trên máy tính để xem lý do.', 500);
   }
 
   private async openRustDesk(exe: string): Promise<RemoteCredentials> {

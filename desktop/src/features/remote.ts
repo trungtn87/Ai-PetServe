@@ -1,6 +1,7 @@
 import type { ZDeskConfig } from '../config.js';
 import { listDevices, pair, remoteCheck, serve, unpair } from '../remote/commands.js';
 import { remoteUi } from './remote.ui.js';
+import { attachTray, wantsTray } from './tray.js';
 import { EXIT_FAILED, EXIT_OK, expectArgs, UsageError, type CommandContext, type Feature } from './types.js';
 
 async function requireRemote(ctx: CommandContext): Promise<NonNullable<ZDeskConfig['remote']>> {
@@ -23,7 +24,10 @@ export const remoteFeature: Feature = {
       summary: 'Nghe lệnh từ điện thoại đã ghép cặp',
       run: async (ctx) => {
         expectArgs(ctx, 0, 'serve');
-        await serve(await requireRemote(ctx), ctx.io);
+        const remote = await requireRemote(ctx);
+        await serve(remote, ctx.io, {
+          attach: async (running, stop) => (wantsTray(ctx) ? attachTray(ctx, remote, running, stop, ctx.io.tray) : undefined),
+        });
         return EXIT_OK;
       },
     },
@@ -59,7 +63,7 @@ export const remoteFeature: Feature = {
     {
       name: 'remote-check',
       usage: 'remote-check',
-      summary: 'Thử đọc ID và mật khẩu UltraViewer',
+      summary: 'Thử đọc ID UltraViewer',
       run: async (ctx) => {
         expectArgs(ctx, 0, 'remote-check');
         return (await remoteCheck(await requireRemote(ctx), ctx.io)) ? EXIT_OK : EXIT_FAILED;

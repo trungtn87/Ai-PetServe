@@ -19,7 +19,7 @@ Cửa sổ có các phần:
 
 - **Tổng quan**: tên máy, tệp cấu hình, nút tạo, sửa và mở thư mục.
 - **Server MCP**: mỗi server tự được kiểm tra, xem danh sách công cụ và quyền của từng công cụ.
-- **Điều khiển từ xa**: bật hoặc tắt nhận lệnh từ điện thoại. Bật thì Z Desk nghe ở chế độ nền, vẫn nghe tiếp khi bạn đóng cửa sổ, cho tới khi bấm Tắt. Có mã QR để ghép cặp điện thoại, danh sách điện thoại đã ghép (gỡ được) và thẻ UltraViewer: xem Z Desk đang dùng tệp chạy nào, bấm **Chọn thư mục…** để chọn thư mục cài (hoặc gõ đường dẫn rồi **Lưu đường dẫn**), **Tự tìm lại** để bỏ lựa chọn, và **Kiểm tra** (mật khẩu chỉ hiện số ký tự). Đổi thư mục khi đang nhận lệnh thì Z Desk tự bật lại việc nhận lệnh để dùng đường dẫn mới.
+- **Điều khiển từ xa**: bật hoặc tắt nhận lệnh từ điện thoại. Bật thì Z Desk nghe ở chế độ nền, vẫn nghe tiếp khi bạn đóng cửa sổ, cho tới khi bấm Tắt. Có mã QR để ghép cặp điện thoại, danh sách điện thoại đã ghép (gỡ được) và thẻ UltraViewer: xem Z Desk đang dùng tệp chạy nào, bấm **Chọn thư mục…** để chọn thư mục cài (hoặc gõ đường dẫn rồi **Lưu đường dẫn**), **Tự tìm lại** để bỏ lựa chọn, **Mở UltraViewer và đọc ID** (Z Desk nhớ ID gần nhất và hiện ở thẻ) và **Kiểm tra**. Đổi thư mục khi đang nhận lệnh thì Z Desk tự bật lại việc nhận lệnh để dùng đường dẫn mới.
 - **Tự chạy khi mở máy**: bật hoặc tắt.
 
 Đóng cửa sổ hoặc bấm **Thoát Z Desk** là thoát giao diện. Không có Edge hay Chrome thì Z Desk mở trong trình duyệt mặc định và tự thoát khoảng 2 phút sau khi bạn đóng thẻ. Dùng trình duyệt Chromium khác (như Brave) thì đặt biến môi trường `ZDESK_BROWSER` là đường dẫn tệp chạy của nó.
@@ -127,12 +127,12 @@ node dist/src/cli.js serve          # để cửa sổ này mở, Z Desk nghe l�
 node dist/src/cli.js pair           # cửa sổ khác: hiện mã QR, quét bằng PetServe Z
 node dist/src/cli.js devices        # xem điện thoại đã ghép
 node dist/src/cli.js unpair <id>    # gỡ một điện thoại (ví dụ khi mất máy)
-node dist/src/cli.js remote-check   # thử đọc ID và mật khẩu UltraViewer ngay trên máy
+node dist/src/cli.js remote-check   # thử đọc ID UltraViewer ngay trên máy
 ```
 
 Lệnh điện thoại gửi được: `status`, `power.shutdown`, `power.restart`, `power.sleep`, `power.cancel`, `remote.open`. Tắt và khởi động lại dùng `shutdown.exe`, nên màn hình máy tính cũng báo trước 60 giây. Cho máy ngủ thì Z Desk tự đếm rồi mới gọi Windows. Nếu máy đã bật ngủ đông (hibernate), lệnh ngủ có thể thành ngủ đông.
 
-**UltraViewer:** Z Desk mở app nếu chưa mở, rồi đọc ID và mật khẩu trên cửa sổ bằng UI Automation của Windows (chỉ đọc, không bấm gì). Cách đọc này chưa được UltraViewer hỗ trợ chính thức. Nếu điện thoại báo chưa đọc được, chạy `remote-check`: lệnh in hình dạng các chữ trên cửa sổ (9 thay số, a thay chữ) để dò lỗi mà không lộ mật khẩu. Nếu UltraViewer chạy bằng quyền quản trị thì Z Desk cũng phải chạy bằng quyền quản trị mới đọc được cửa sổ; nếu UltraViewer đang thu nhỏ xuống khay thì Z Desk mở lại cửa sổ rồi mới đọc.
+**UltraViewer:** Z Desk mở app nếu chưa mở, rồi chỉ đọc ID trên cửa sổ bằng UI Automation của Windows (chỉ đọc, không bấm gì). Z Desk không đọc mật khẩu: trong UltraViewer, tắt mật khẩu ngẫu nhiên và đặt mật khẩu riêng, rồi kết nối bằng mật khẩu đó. Z Desk nhớ ID đọc được gần nhất trong tệp trạng thái; lần sau không đọc được ID mới thì lời báo gửi về điện thoại kèm ID lần trước. Cách đọc này chưa được UltraViewer hỗ trợ chính thức. Nếu điện thoại báo chưa đọc được, chạy `remote-check`: lệnh in hình dạng các chữ trên cửa sổ (9 thay số, a thay chữ) để dò lỗi. Nếu UltraViewer chạy bằng quyền quản trị thì Z Desk cũng phải chạy bằng quyền quản trị mới đọc được cửa sổ; nếu UltraViewer đang thu nhỏ xuống khay thì Z Desk mở lại cửa sổ rồi mới đọc.
 
 **RustDesk:** Z Desk lấy ID bằng `rustdesk.exe --get-id` và đặt một mật khẩu mới ngẫu nhiên mỗi lần bằng `--password`. RustDesk chỉ cho đặt mật khẩu khi Z Desk chạy bằng quyền quản trị.
 
@@ -146,6 +146,8 @@ Lệnh điện thoại gửi được: `status`, `power.shutdown`, `power.restar
 
 Bấm trên cửa sổ Z Desk (phần Tự chạy khi mở máy) hoặc gõ lệnh như trên. Z Desk ghi một tệp nhỏ `PetServe Z Desk.vbs` vào thư mục Startup của bạn, không cần quyền quản trị. Tệp này chạy `zdesk serve` ẩn cửa sổ và ghi nhật ký vào `zdesk.log` cạnh tệp cấu hình. Chạy bằng mã nguồn (`node dist/src/cli.js autostart on`) cũng được, khi đó tệp ghi đường dẫn tới node và cli.js.
 
+**Biểu tượng ở khay hệ thống:** khi Z Desk đang nhận lệnh (bật trong cửa sổ hoặc tự chạy lúc khởi động), biểu tượng Z Desk nằm ở khay hệ thống góc dưới bên phải. Chuột phải để chọn **Mở cửa sổ Z Desk**, **Mở UltraViewer và đọc ID** (ID hiện trong thông báo nhỏ và được nhớ lại) hoặc **Tắt nhận lệnh và thoát**. Bấm đúp biểu tượng cũng mở cửa sổ. Không muốn có biểu tượng thì đặt biến môi trường `ZDESK_NO_TRAY=1`.
+
 Thư mục Startup chỉ chạy sau khi đăng nhập Windows. Bật máy bằng Wake-on-LAN xong mà Windows còn đứng ở màn hình đăng nhập thì `zdesk serve` chưa chạy, điện thoại chỉ tắt máy hay mở UltraViewer được sau khi đăng nhập. Muốn bật máy là dùng được ngay, hãy cho Windows tự đăng nhập (ví dụ bằng công cụ Autologon của Microsoft) và chỉ làm vậy khi máy để ở nơi an toàn.
 
 ### An toàn
@@ -153,7 +155,7 @@ Thư mục Startup chỉ chạy sau khi đăng nhập Windows. Bật máy bằng
 - Chỉ điện thoại đã ghép cặp mới gửi được lệnh. Mã QR dùng một lần, hết hạn sau 5 phút.
 - Mỗi lệnh có chữ ký Ed25519 của điện thoại. Lệnh lệch giờ quá 2 phút, lệnh gửi lại, hoặc lệnh gửi trước khi Z Desk khởi động lại đều bị bỏ. Sai quá 10 lần trong một phút thì Z Desk tạm ngừng nhận một phút.
 - Câu trả lời có chữ ký của Z Desk, điện thoại kiểm tra bằng khóa lấy từ mã QR.
-- ID và mật khẩu UltraViewer hay RustDesk được gói bằng khóa X25519 của điện thoại (X25519, HKDF-SHA256, AES-256-GCM). Chỉ điện thoại đó mở được. Z Desk không ghi mật khẩu ra màn hình hay log.
+- ID UltraViewer (và mật khẩu mới của RustDesk) được gói bằng khóa X25519 của điện thoại (X25519, HKDF-SHA256, AES-256-GCM). Chỉ điện thoại đó mở được. Z Desk không ghi mật khẩu ra màn hình hay log.
 
 ### Giao thức (cho app điện thoại)
 

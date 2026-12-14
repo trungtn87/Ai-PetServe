@@ -53,7 +53,23 @@ test('zdesk pair, serve, devices, unpair chạy trọn một vòng', async () =>
   const err: string[] = [];
   const controller = new AbortController();
   const { runner } = fakeRunner();
-  const io = { out: (l: string) => out.push(l), err: (l: string) => err.push(l), env: {}, runner, platform: 'win32' as const, signal: controller.signal };
+  const tray = { started: 0, closed: 0, tip: '' };
+  const io = {
+    out: (l: string) => out.push(l),
+    err: (l: string) => err.push(l),
+    env: {},
+    runner,
+    platform: 'win32' as const,
+    signal: controller.signal,
+    launcher: { kind: 'exe' as const, path: 'C:\\Z\\Z Desk.exe' },
+    tray: {
+      startTray: (o: { tip: string }) => {
+        tray.started++;
+        tray.tip = o.tip;
+        return { setTip: () => {}, notify: () => {}, close: async () => { tray.closed++; } };
+      },
+    },
+  };
 
   const serving = main(['serve', '--config', file], io);
   for (let i = 0; i < 50 && !out.some((l) => l.includes('đang nghe')); i++) await new Promise((r) => setTimeout(r, 20));
@@ -83,6 +99,9 @@ test('zdesk pair, serve, devices, unpair chạy trọn một vòng', async () =>
 
   controller.abort();
   assert.equal(await serving, EXIT_OK);
+  assert.equal(tray.started, 1, 'có biểu tượng ở khay khi đang nhận lệnh');
+  assert.match(tray.tip, /đang nhận lệnh/);
+  assert.equal(tray.closed, 1, 'dừng nhận lệnh thì gỡ khay');
 });
 
 test('lệnh điều khiển từ xa khi cấu hình chưa có remote thì hướng dẫn thêm', async () => {

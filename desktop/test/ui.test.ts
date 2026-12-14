@@ -78,6 +78,7 @@ test('giao diện: mở cửa sổ, chặn trang lạ, gọi các chức năng, 
     platform: 'win32' as const,
     runner,
     launcher: { kind: 'exe' as const, path: 'C:\\ZDesk\\Z Desk.exe' },
+    tray: { startTray: () => ({ setTip: () => {}, notify: () => {}, close: async () => {} }) },
     openWindow: (url: string) => {
       opened.push(url);
       return {};
@@ -147,7 +148,7 @@ test('giao diện: mở cửa sổ, chặn trang lạ, gọi các chức năng, 
 
     // UltraViewer: chưa thấy, chọn thư mục, lưu vào cấu hình, bật lại việc nhận lệnh để dùng đường dẫn mới.
     let viewer = await api('remote/viewerInfo');
-    assert.deepEqual(viewer.data, { configured: null, found: null, canBrowse: true });
+    assert.deepEqual(viewer.data, { configured: null, found: null, canBrowse: true, last: null });
     const browsed = await api('remote/viewerBrowse', { start: 'C:\\' });
     assert.equal(browsed.data.folder, uvDir);
     assert.ok(calls.some((c) => c.args.includes('-STA')), 'đã mở hộp chọn thư mục');
@@ -159,7 +160,7 @@ test('giao diện: mở cửa sổ, chặn trang lạ, gọi các chức năng, 
     assert.equal(JSON.parse(await readFile(config, 'utf8')).remote.ultraviewerPath, set.data.exe);
     assert.equal((await api('remote/status')).data.listening, true, 'vẫn nhận lệnh sau khi bật lại');
     viewer = await api('remote/viewerInfo');
-    assert.deepEqual(viewer.data, { configured: set.data.exe, found: set.data.exe, canBrowse: true });
+    assert.deepEqual(viewer.data, { configured: set.data.exe, found: set.data.exe, canBrowse: true, last: null });
     const cleared = await api('remote/viewerClear');
     assert.equal(cleared.data.configured, null);
     assert.equal(JSON.parse(await readFile(config, 'utf8')).remote.ultraviewerPath, undefined);

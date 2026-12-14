@@ -27,6 +27,10 @@ export const ACTIONS = [
   'power.sleep',
   'power.cancel',
   'remote.open',
+  'job.submit',
+  'job.status',
+  'job.decide',
+  'job.cancel',
 ] as const;
 export type Action = (typeof ACTIONS)[number];
 
@@ -49,6 +53,8 @@ export interface CommandRequest {
   action: Action;
   /** Khóa X25519 của điện thoại, bắt buộc khi câu trả lời có bí mật (remote.open). */
   replyKey?: string;
+  /** Tham số của lệnh job.* (D4), nằm trong phần có chữ ký. */
+  params?: Record<string, unknown>;
 }
 
 export interface ResultPayload {
@@ -129,6 +135,10 @@ export function parseCommandRequest(data: Record<string, unknown>): CommandReque
     action: action as Action,
   };
   if (data.replyKey !== undefined) command.replyKey = str(data.replyKey, 'replyKey', 43, 43);
+  if (data.params !== undefined) {
+    if (!isObject(data.params)) throw new RemoteError('BAD_REQUEST', 'params phải là một đối tượng JSON.');
+    command.params = data.params;
+  }
   return command;
 }
 

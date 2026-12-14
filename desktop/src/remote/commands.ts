@@ -1,5 +1,8 @@
 import qrcode from 'qrcode-terminal';
-import type { RemoteConfig } from '../config.js';
+import type { RemoteConfig, ZDeskConfig } from '../config.js';
+import { JobStore } from '../agent/jobs.js';
+import { AgentService, viewJob } from '../agent/service.js';
+import { builtinTools } from '../agent/tools.js';
 import { RemoteAgent } from './agent.js';
 import { startControl } from './control.js';
 import { findTailscaleAddress, guessWakeTarget, type WakeTarget } from './network.js';
@@ -49,21 +52,54 @@ export interface RunningRemote {
   url: string;
   deskName: string;
   deviceCount: number;
+  /** Hàng việc AI (D2), có khi cấu hình được đưa vào. */
+  jobs?: AgentService;
   close: () => Promise<void>;
 }
 
+export interface RemoteExtras {
+  /** Đọc cấu hình đầy đủ để bật hàng việc AI. Không có thì chỉ nhận lệnh R1. */
+  config?: () => Promise<ZDeskConfig>;
+  /** Test thay phần tạo hàng việc (model giả, server giả). */
+  agentOptions?: Partial<ConstructorParameters<typeof AgentService>[0]>;
+}
+
 /** Bắt đầu nghe lệnh từ điện thoại. Dùng chung cho zdesk serve và giao diện. */
-export async function startRemote(remote: RemoteConfig, io: RemoteIo): Promise<RunningRemote> {
+export async function startRemote(remote: RemoteConfig, io: RemoteIo, extras: RemoteExtras = {}): Promise<RunningRemote> {
   const host = resolveListenHost(remote, io);
   const store = new StateStore(remote.stateFile);
   const state = await store.load();
   const runner = io.runner ?? runProcess;
-  const agent = new RemoteAgent({
-    store,
-    power: new PowerController({ runner, platform: io.platform, delaySeconds: remote.powerDelaySeconds }),
-    access: buildAccess(remote, io),
-    log: io.out,
-  });
+  // Một bộ điều khiển nguồn dùng chung cho lệnh R1 và AI, để không có hai lệnh tắt máy cùng chờ.
+  const power = new PowerController({ runner, platform: io.platform, delaySeconds: remote.powerDelaySeconds });
+  const access = buildAccess(remote, io);
+  let jobs: AgentService | undefined;
+  if (extras.config) {
+    const first = await extras.config();
+    const load = async () => {
+      const config = await extras.config!();
+      return { agent: config.agent, servers: [...config.servers.values()] };
+    };
+    jobs = new AgentService({
+      load,
+      store: new JobStore(first.agent.jobsFile),
+      deskName: state.deskName,
+      builtins: () =>
+        builtinTools({
+          power,
+          deskName: state.deskName,
+          openRemote: async () => {
+            const opened = await access.open();
+            await store.rememberRemote(opened.provider, opened.id).catch(() => undefined);
+            return { provider: opened.provider, id: opened.id };
+          },
+        }),
+      log: io.out,
+      ...extras.agentOptions,
+    });
+    await jobs.start();
+  }
+  const agent = new RemoteAgent({ store, power, access, jobs, log: io.out });
   let server: import('node:http').Server;
   try {
     ({ server } = await startServer(agent, host, remote.port));
@@ -80,9 +116,11 @@ export async function startRemote(remote: RemoteConfig, io: RemoteIo): Promise<R
     url: `http://${shown}:${address.port}`,
     deskName: state.deskName,
     deviceCount: state.devices.length,
+    jobs,
     close: async () => {
       if (closed) return;
       closed = true;
+      await jobs?.close();
       await new Promise<void>((resolve) => server.close(() => resolve()));
       server.closeAllConnections();
     },
@@ -95,11 +133,37 @@ export interface ServeOptions {
    * trả về hàm dọn dẹp khi dừng.
    */
   attach?: (running: RunningRemote, stop: () => void) => Promise<(() => Promise<void> | void) | undefined>;
+  extras?: RemoteExtras;
+}
+
+/** Việc cửa sổ Z Desk gọi qua cổng điều khiển: giao, xem, duyệt, dừng. */
+export function jobRoutes(jobs: AgentService) {
+  const id = (body: Record<string, unknown>, key: string): string => {
+    const v = body[key];
+    if (typeof v !== 'string' || v.length === 0) throw new Error(`Thiếu ${key}.`);
+    return v;
+  };
+  return {
+    list: async () => {
+      const list = await jobs.list();
+      return { jobs: list.map((j) => viewJob(j, 40)), claudeUsed: await jobs.claudeUsed() };
+    },
+    get: async (body: Record<string, unknown>) => ({ job: viewJob(await jobs.get(id(body, 'jobId')), 60) }),
+    submit: async (body: Record<string, unknown>) => {
+      if (typeof body.text !== 'string') throw new Error('Thiếu nội dung việc.');
+      return { job: viewJob(await jobs.submit({ text: body.text, source: 'desk' })) };
+    },
+    decide: async (body: Record<string, unknown>) => {
+      if (typeof body.approve !== 'boolean') throw new Error('Thiếu lựa chọn duyệt.');
+      return { job: viewJob(await jobs.decide(id(body, 'jobId'), id(body, 'approvalId'), body.approve)) };
+    },
+    cancel: async (body: Record<string, unknown>) => ({ job: viewJob(await jobs.cancel(id(body, 'jobId'))) }),
+  };
 }
 
 /** zdesk serve: nghe lệnh từ điện thoại cho tới khi Owner bấm Ctrl+C. */
 export async function serve(remote: RemoteConfig, io: RemoteIo, options: ServeOptions = {}): Promise<void> {
-  const running = await startRemote(remote, io);
+  const running = await startRemote(remote, io, options.extras);
   io.out(`Z Desk đang nghe lệnh tại ${running.url} (máy "${running.deskName}", ${running.deviceCount} điện thoại đã ghép cặp).`);
   if (running.deviceCount === 0) io.out('Chưa có điện thoại nào. Mở thêm một cửa sổ và chạy zdesk pair để ghép cặp.');
   io.out('Bấm Ctrl+C để dừng.');
@@ -107,7 +171,7 @@ export async function serve(remote: RemoteConfig, io: RemoteIo, options: ServeOp
   const stoppedByControl = new Promise<void>((resolve) => {
     stopFromControl = resolve;
   });
-  const control = await startControl(remote.stateFile, () => stopFromControl());
+  const control = await startControl(remote.stateFile, () => stopFromControl(), running.jobs ? jobRoutes(running.jobs) : {});
   let detach: (() => Promise<void> | void) | undefined;
   try {
     detach = await options.attach?.(running, () => stopFromControl());

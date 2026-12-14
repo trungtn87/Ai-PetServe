@@ -32,6 +32,8 @@ export interface ToolInfo {
   readOnly: boolean;
   /** Z Desk cho gọi: chỉ đọc, hoặc Owner ghi tên trong allowWriteTools. */
   allowed: boolean;
+  /** JSON Schema tham số, server khai báo. */
+  inputSchema: Record<string, unknown>;
 }
 
 export interface ToolResult {
@@ -122,6 +124,7 @@ export class McpConnection {
           description: (tool.description ?? '').trim(),
           readOnly,
           allowed: readOnly || this.config.allowWriteTools.includes(tool.name),
+          inputSchema: (tool.inputSchema ?? { type: 'object' }) as Record<string, unknown>,
         });
       }
       cursor = page.nextCursor;

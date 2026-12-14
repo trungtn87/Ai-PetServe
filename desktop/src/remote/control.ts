@@ -20,15 +20,53 @@ export function controlFilePath(stateFile: string): string {
   return path.join(path.dirname(stateFile), 'zdesk.serve.json');
 }
 
-export async function startControl(stateFile: string, onStop: () => void): Promise<{ close: () => Promise<void> }> {
+/** Việc khác mà cổng điều khiển nhận, ví dụ hàng việc AI: POST /jobs/<tên>. */
+export type ControlRoutes = Record<string, (body: Record<string, unknown>) => Promise<unknown>>;
+
+const MAX_CONTROL_BODY = 64 * 1024;
+
+export async function startControl(stateFile: string, onStop: () => void, routes: ControlRoutes = {}): Promise<{ close: () => Promise<void> }> {
   const token = randomBytes(24).toString('base64url');
   const expected = Buffer.from(token);
   const server = http.createServer((req, res) => {
     const given = Buffer.from(String(req.headers['x-zdesk-control'] ?? ''));
-    const ok = req.method === 'POST' && req.url === '/stop' && given.length === expected.length && timingSafeEqual(given, expected);
-    res.writeHead(ok ? 200 : 403, { 'content-type': 'application/json' });
-    res.end(JSON.stringify({ ok }));
-    if (ok) onStop();
+    const authorized = req.method === 'POST' && given.length === expected.length && timingSafeEqual(given, expected);
+    const send = (status: number, body: unknown) => {
+      res.writeHead(status, { 'content-type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify(body));
+    };
+    if (!authorized) return send(403, { ok: false });
+    if (req.url === '/stop') {
+      send(200, { ok: true });
+      onStop();
+      return;
+    }
+    const name = req.url?.startsWith('/jobs/') ? req.url.slice('/jobs/'.length) : undefined;
+    const route = name && Object.hasOwn(routes, name) ? routes[name] : undefined;
+    if (!route) return send(404, { ok: false, missing: true });
+    const chunks: Buffer[] = [];
+    let size = 0;
+    req.on('data', (chunk: Buffer) => {
+      size += chunk.length;
+      if (size > MAX_CONTROL_BODY) req.destroy();
+      else chunks.push(chunk);
+    });
+    req.on('end', () => {
+      let body: Record<string, unknown> = {};
+      try {
+        const parsed: unknown = chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {};
+        if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) body = parsed as Record<string, unknown>;
+      } catch {
+        return send(400, { ok: false, error: 'Nội dung không phải JSON.' });
+      }
+      route(body).then(
+        (data) => send(200, { ok: true, data }),
+        (error: unknown) => {
+          const status = typeof (error as { status?: unknown }).status === 'number' ? (error as { status: number }).status : 500;
+          send(status, { ok: false, error: error instanceof Error ? error.message : String(error) });
+        },
+      );
+    });
   });
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject);
@@ -71,4 +109,33 @@ export async function requestStop(stateFile: string): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+export class ControlUnavailable extends Error {}
+
+/**
+ * Gọi hàng việc của "zdesk serve" đang chạy nền. Ném ControlUnavailable nếu chưa bật nhận lệnh,
+ * hoặc Error với lời báo của Z Desk nếu việc bị từ chối.
+ */
+export async function callJobs(stateFile: string, name: string, body: Record<string, unknown> = {}): Promise<unknown> {
+  const control = await readControl(stateFile);
+  if (!control) throw new ControlUnavailable('Chưa bật nhận lệnh.');
+  let res: Response;
+  try {
+    res = await fetch(`http://127.0.0.1:${control.port}/jobs/${encodeURIComponent(name)}`, {
+      method: 'POST',
+      headers: { 'x-zdesk-control': control.token, 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(10_000),
+    });
+  } catch {
+    throw new ControlUnavailable('Việc nhận lệnh chạy nền không trả lời.');
+  }
+  const data = (await res.json().catch(() => ({ ok: false, error: 'Z Desk trả lời sai dạng.' }))) as { ok: boolean; data?: unknown; error?: string; missing?: boolean };
+  // 403 không kèm lời báo: bản chạy nền cũ chỉ biết /stop. missing: chưa bật hàng việc.
+  if ((res.status === 403 && !data.error) || data.missing) {
+    throw new ControlUnavailable('Việc nhận lệnh đang chạy nền chưa có hàng việc. Tắt rồi bật lại nhận lệnh ở trang Điều khiển từ xa.');
+  }
+  if (!data.ok) throw new Error(data.error ?? 'Z Desk từ chối.');
+  return data.data;
 }

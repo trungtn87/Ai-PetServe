@@ -25,4 +25,7 @@ export type RemoteErrorCode =
   | 'NOT_INSTALLED'
   | 'NEEDS_ADMIN'
   | 'READ_FAILED'
-  | 'COMMAND_FAILED';
+  | 'COMMAND_FAILED'
+  | 'JOBS_OFF'
+  | 'JOB_NOT_FOUND'
+  | 'JOB_STATE';

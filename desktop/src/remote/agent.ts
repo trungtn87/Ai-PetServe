@@ -15,6 +15,7 @@ import {
   type ResultPayload,
 } from './protocol.js';
 import type { RemoteAccess } from './remoteAccess.js';
+import { MAX_JOB_TEXT, viewJob, type AgentService } from '../agent/service.js';
 import { MAX_DEVICES, type RemoteState, type StateStore } from './state.js';
 
 export interface AgentReply {
@@ -26,6 +27,8 @@ export interface AgentOptions {
   store: StateStore;
   power: PowerController;
   access: RemoteAccess;
+  /** Hàng việc D2. Không có thì lệnh job.* báo chưa bật. */
+  jobs?: AgentService;
   now?: () => number;
   /** Ghi một dòng cho mỗi lệnh. Không bao giờ chứa mật khẩu hay mã ghép cặp. */
   log?: (line: string) => void;
@@ -96,7 +99,7 @@ export class RemoteAgent {
       }
       checkFreshness(command.issuedAt, this.now(), this.startedAt - 1000);
       this.replay.check(`${device.id}:${command.id}`, this.now());
-      const result = await this.run(command);
+      const result = await this.run(command, device);
       this.log(`${device.name}: ${command.action} xong`);
       return this.ok(state, command.id, result);
     } catch (error) {
@@ -105,8 +108,9 @@ export class RemoteAgent {
     }
   }
 
-  private async run(command: CommandRequest): Promise<unknown> {
+  private async run(command: CommandRequest, device: { id: string; name: string }): Promise<unknown> {
     const { power, access } = this.options;
+    if (command.action.startsWith('job.')) return this.runJob(command, device);
     switch (command.action) {
       case 'status': {
         const pending = power.pending();
@@ -134,6 +138,49 @@ export class RemoteAgent {
         const secret = seal(command.replyKey, Buffer.from(JSON.stringify(opened), 'utf8'));
         return { provider: credentials.provider, secret };
       }
+    }
+    return undefined;
+  }
+
+  /** Lệnh giao việc D4. Tham số nằm trong phần có chữ ký nên đã được kiểm tra cùng lệnh. */
+  private async runJob(command: CommandRequest, device: { id: string; name: string }): Promise<unknown> {
+    const jobs = this.options.jobs;
+    if (!jobs) throw new RemoteError('JOBS_OFF', 'Z Desk trên máy này chưa bật giao việc cho AI. Cập nhật Z Desk rồi bật nhận lệnh lại.', 501);
+    const p = command.params ?? {};
+    const text = (key: string, min: number, max: number): string => {
+      const v = p[key];
+      if (typeof v !== 'string' || v.length < min || v.length > max) {
+        throw new RemoteError('BAD_REQUEST', `params.${key} phải là chuỗi dài ${min} đến ${max} ký tự.`);
+      }
+      return v;
+    };
+    switch (command.action) {
+      case 'job.submit': {
+        const job = await jobs.submit({
+          text: text('text', 1, MAX_JOB_TEXT),
+          requestId: text('requestId', 8, 64),
+          source: 'phone',
+          deviceId: device.id,
+          deviceName: device.name,
+        });
+        return { job: viewJob(job) };
+      }
+      case 'job.status': {
+        const job = p.jobId === undefined ? await jobs.latest(device.id) : await jobs.get(text('jobId', 4, 64));
+        return { job: job ? viewJob(job) : null };
+      }
+      case 'job.decide': {
+        if (typeof p.approve !== 'boolean') throw new RemoteError('BAD_REQUEST', 'params.approve phải là true hoặc false.');
+        const job = await jobs.decide(text('jobId', 4, 64), text('approvalId', 4, 64), p.approve);
+        this.log(`${device.name}: ${p.approve ? 'duyệt' : 'từ chối'} một bước của việc ${job.id}`);
+        return { job: viewJob(job) };
+      }
+      case 'job.cancel': {
+        const job = await jobs.cancel(text('jobId', 4, 64));
+        return { job: viewJob(job) };
+      }
+      default:
+        throw new RemoteError('UNKNOWN_ACTION', `Z Desk chưa biết lệnh "${command.action}".`);
     }
   }
 

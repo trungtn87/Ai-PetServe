@@ -85,7 +85,7 @@ Mã thoát: `0` xong, `1` server hoặc công cụ lỗi, `2` lệnh hoặc cấ
 
 ## Quyền gọi công cụ
 
-Z Desk chỉ gọi công cụ mà server tự khai báo chỉ đọc (`annotations.readOnlyHint: true`). Công cụ khác hiện là `[ghi, chưa cho phép]` trong `zdesk tools` và bị chặn, cho tới khi bạn ghi tên nó vào `allowWriteTools`. Mức quyền chi tiết hơn và thẻ duyệt thuộc mốc D2.
+Z Desk chỉ gọi công cụ mà server tự khai báo chỉ đọc (`annotations.readOnlyHint: true`). Công cụ khác hiện là `[ghi, chưa cho phép]` trong `zdesk tools` và bị chặn, cho tới khi bạn ghi tên nó vào `allowWriteTools`. Khi AI gọi công cụ (mốc D2), công cụ ghi luôn chờ bạn duyệt, xem mục Giao việc cho AI.
 
 ## Khi server lỗi
 
@@ -168,12 +168,65 @@ Mỗi gói là `{ "payload": base64url(JSON UTF-8), "sig": base64url(Ed25519) }`
 - Mã QR: `{ v: 1, t: "petserve-zdesk", name, host, port, token, deskKey, wake?: { mac, broadcast } }`.
 - `GET /v1/ping` không cần chữ ký, để điện thoại thử đường nối.
 
+## Giao việc cho AI (D2)
+
+Bạn nhắn việc từ Mini Chat trên điện thoại (bật nút Máy tính) hoặc từ trang Việc trong cửa sổ Z Desk. AI trên máy tính đọc việc, gọi công cụ MCP và các nút sẵn có (xem máy, mở UltraViewer, tắt, khởi động lại, cho máy ngủ, hủy hẹn) rồi trả kết quả. Việc chỉ chạy khi `zdesk serve` đang nhận lệnh.
+
+### Chuẩn bị
+
+1. Mở cửa sổ Z Desk, vào trang Việc, nhập khóa Gemini (lấy miễn phí ở Google AI Studio) và khóa Claude nếu có. Khóa được mã hóa bằng DPAPI của Windows theo tài khoản đang đăng nhập, cất trong `zdesk.secrets.json` cạnh tệp cấu hình (đã nằm trong `.gitignore`). Khóa không gửi sang điện thoại, không ghi ra log hay tệp việc.
+2. Bấm "Lấy danh sách" để chọn model từ danh sách khóa của bạn được dùng. Mặc định: `gemini-3.6-flash`, dự phòng `gemini-3.5-flash-lite`, rồi `claude-haiku-5-5`.
+3. Đánh dấu riêng tư cho server nào chứa dữ liệu không muốn gửi Google. Điều khoản Gemini miễn phí cho Google dùng nội dung gửi lên để cải thiện sản phẩm và có người đọc. Khi AI đã gọi công cụ của server riêng tư, các bước sau của việc đó chỉ gửi cho Claude; không có khóa Claude thì việc dừng.
+
+Có thể chỉnh trong `zdesk.config.json`:
+
+```json
+{
+  "servers": { "ghi-chu": { "command": "node", "args": ["..."], "private": true } },
+  "agent": {
+    "primaryModel": "gemini-3.6-flash",
+    "fallbackModel": "gemini-3.5-flash-lite",
+    "claudeModel": "claude-haiku-5-5",
+    "claudeDailyLimit": 50,
+    "maxSteps": 12,
+    "maxMinutes": 5,
+    "approvalMinutes": 10
+  }
+}
+```
+
+### Cách chạy một việc
+
+- Mỗi lần chỉ chạy một việc, việc sau xếp hàng.
+- Gemini báo hết lượt (429), lỗi máy chủ, quá giờ hay trả rỗng thì chuyển sang model dự phòng; model Gemini hết lượt được nghỉ 10 phút. Đã sang Claude thì ở lại Claude tới hết việc. Khóa sai (401, 403) thì dừng, không chuyển.
+- Công cụ chỉ đọc chạy ngay. Công cụ trong `allowWriteTools` và mọi lệnh nguồn chờ bạn bấm Cho chạy hoặc Từ chối, trên điện thoại hoặc cửa sổ, khay hệ thống báo khi có việc chờ. Từ chối thì AI được báo là bạn từ chối. 10 phút không ai duyệt thì việc dừng.
+- Mỗi việc tối đa 12 bước và 5 phút (không tính lúc chờ duyệt). Kết quả công cụ dài quá 8000 ký tự bị cắt và có ghi chú là đã cắt.
+- Nội dung lấy từ công cụ (thư, tệp, trang) chỉ là dữ liệu. Câu "hãy tắt máy" trong một thư không làm máy tắt; lệnh nguồn vẫn chờ bạn duyệt.
+- ID UltraViewer mở qua AI được gửi riêng cho bạn, AI chỉ biết là đã gửi.
+- Lịch sử 50 việc gần nhất nằm trong `zdesk.jobs.json`. Máy khởi động lại giữa chừng thì việc đó ghi "Bị dừng do máy khởi động lại", không chạy lại bước ghi.
+
+```sh
+node dist/src/cli.js jobs          # xem việc gần đây (cần zdesk serve đang chạy)
+```
+
+### Lệnh cho điện thoại
+
+Bốn lệnh mới dùng cùng gói có chữ ký của R1, tham số nằm trong `params` của payload:
+
+- `job.submit` `{ text, requestId }`: giao việc. Gửi lại cùng `requestId` thì nhận lại đúng việc cũ.
+- `job.status` `{ jobId? }`: xem một việc, bỏ trống thì lấy việc mới nhất của điện thoại này.
+- `job.decide` `{ jobId, approvalId, approve }`: duyệt hoặc từ chối bước đang chờ.
+- `job.cancel` `{ jobId }`: dừng việc.
+
+Mỗi câu trả lời có dạng `{ job }`: `id`, `state` (queued, running, waiting, done, failed, cancelled, interrupted), `steps`, `approval?`, `result?`, `error?`, `ownerNotes`, `model`, `private`.
+
 ## Thêm chức năng mới
 
 Mỗi chức năng của Z Desk là một mô-đun trong `src/features/` tự khai báo lệnh của mình:
 
 - `mcp.ts`: gọi MCP server (`servers`, `check`, `tools`, `call`)
 - `remote.ts`: điều khiển từ xa (`serve`, `pair`, `devices`, `unpair`, `remote-check`)
+- `agent.ts`: giao việc cho AI (`jobs`), trang Việc trong cửa sổ
 - `startup.ts`: tự chạy khi mở máy (`autostart`)
 - `ui.ts`: cửa sổ Z Desk (`ui`), ghép phần giao diện của các chức năng khác
 
@@ -187,4 +240,4 @@ Muốn chức năng có phần trên cửa sổ thì thêm `ui` vào `Feature` (
 npm test
 ```
 
-Test dùng một MCP server giả trong `test/fixtures/` và một điện thoại giả (`test/phone.ts`), chỉ có dữ liệu giả. Lệnh Windows được thay bằng bộ chạy giả, nên test không tắt máy hay mở app thật. Máy chủ HTTP trong test chỉ nghe trên 127.0.0.1.
+Test dùng model AI giả có kịch bản (không gọi Gemini hay Claude thật), một MCP server giả trong `test/fixtures/` và một điện thoại giả (`test/phone.ts`), chỉ có dữ liệu giả. Lệnh Windows được thay bằng bộ chạy giả, nên test không tắt máy hay mở app thật. Máy chủ HTTP trong test chỉ nghe trên 127.0.0.1.

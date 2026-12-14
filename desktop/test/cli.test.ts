@@ -112,7 +112,7 @@ test('check báo từng server, server hỏng không chặn server tốt', async
   const result = await run(['check', '--config', config]);
   assert.equal(result.code, EXIT_FAILED);
   assert.match(result.out, /^LỖI {2}dead:/m);
-  assert.match(result.out, /^OK {3}notes: 6 công cụ, 5 chỉ đọc$/m);
+  assert.match(result.out, /^OK {3}notes: 7 công cụ, 6 chỉ đọc$/m);
 });
 
 test('lệnh, cấu hình và tham số sai trả mã 2 với hướng dẫn', async () => {

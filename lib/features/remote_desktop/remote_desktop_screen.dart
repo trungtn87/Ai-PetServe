@@ -11,15 +11,18 @@ import 'remote_desktop_store.dart';
 import 'station_platform.dart';
 import 'station_runtime.dart';
 import 'wake_on_lan.dart';
+import 'watch_monitor.dart';
+import 'watch_widgets.dart';
 import 'zdesk_client.dart';
 import 'zdesk_protocol.dart';
 
 /// Màn hình "Máy tính": điều khiển máy tính ở nhà, hoặc đặt điện thoại phụ làm Trạm ở nhà.
 class RemoteDesktopScreen extends StatefulWidget {
-  const RemoteDesktopScreen({super.key, this.store, this.runtime});
+  const RemoteDesktopScreen({super.key, this.store, this.runtime, this.monitor});
 
   final RemoteDesktopStore? store;
   final StationRuntime? runtime;
+  final WatchMonitor? monitor;
 
   @override
   State<RemoteDesktopScreen> createState() => _RemoteDesktopScreenState();
@@ -29,6 +32,7 @@ class _RemoteDesktopScreenState extends State<RemoteDesktopScreen> {
   late final RemoteDesktopStore _store = widget.store ?? StationRuntime.instance.store;
   late final StationRuntime _runtime = widget.runtime ?? StationRuntime.instance;
   late final ZDeskClient _client = ZDeskClient(store: _store);
+  late final WatchMonitor _monitor = widget.monitor ?? WatchMonitor.instance;
   RemoteDesktopState? _state;
   bool? _deskOnline;
   String? _busy;
@@ -55,6 +59,11 @@ class _RemoteDesktopScreenState extends State<RemoteDesktopScreen> {
         _error = null;
       });
       unawaited(_refreshOnline());
+      if (state.role == RemoteRole.main && state.station != null) {
+        unawaited(_monitor.startIfMain());
+      } else {
+        _monitor.stop();
+      }
     } on Object catch (e) {
       if (mounted) setState(() => _error = 'Không đọc được kho khóa: $e');
     }
@@ -332,6 +341,10 @@ class _RemoteDesktopScreenState extends State<RemoteDesktopScreen> {
         ),
       ),
       const SizedBox(height: 12),
+      if (station != null) ...<Widget>[
+        WatchStatusCard(monitor: _monitor, enabled: idle, onRefresh: () => unawaited(_monitor.check())),
+        const SizedBox(height: 12),
+      ],
       Card(
         child: ListTile(
           leading: const Icon(Icons.router_rounded),
@@ -405,6 +418,7 @@ class _StationPanelState extends State<StationPanel> with WidgetsBindingObserver
   PairingCode? _code;
   Timer? _codeTimer;
   StreamSubscription<StationEvent>? _events;
+  final GlobalKey<WatchSetupCardState> _watchKey = GlobalKey<WatchSetupCardState>();
 
   @override
   void initState() {
@@ -423,7 +437,10 @@ class _StationPanelState extends State<StationPanel> with WidgetsBindingObserver
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) unawaited(_refresh());
+    if (state == AppLifecycleState.resumed) {
+      unawaited(_refresh());
+      unawaited(_watchKey.currentState?.refresh());
+    }
   }
 
   Future<void> _refresh() async {
@@ -557,6 +574,8 @@ class _StationPanelState extends State<StationPanel> with WidgetsBindingObserver
             ),
           ),
         ),
+        const SizedBox(height: 12),
+        WatchSetupCard(key: _watchKey, store: widget.store, platform: widget.runtime.watch),
         if (recent.isNotEmpty) ...<Widget>[
           const SizedBox(height: 12),
           Card(

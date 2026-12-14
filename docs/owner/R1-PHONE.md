@@ -22,11 +22,30 @@ Phần máy tính (Z Desk) nằm ở PR R1 của thư mục `desktop/`. Phần n
 Để app trên điện thoại phụ luôn mở (có thể tắt màn hình), đừng vuốt tắt app.
 Mở lại app sau khi khởi động lại điện thoại phụ thì trạm tự chạy.
 
+## Theo dõi app tự gửi SMS trên trạm
+
+Trạm còn theo dõi được một app trên chính nó, ví dụ app tự gửi SMS của bạn:
+
+1. Trên điện thoại phụ, mở Máy tính, chọn Trạm ở nhà, phần **Theo dõi app tự gửi SMS**, bấm **Chọn app**.
+2. Bấm **Cấp quyền** (mở Cài đặt, bật Usage access cho PetServe Z) và **Cho phép** (đọc SMS).
+3. Chọn mốc **Báo khi im lặng quá** (1 giờ tới 2 ngày, mặc định 1 ngày).
+
+Điện thoại chính có thẻ **App gửi SMS** ở màn hình Máy tính: app còn chạy không, số tin đã gửi
+trong ngày và giờ tin cuối. Z hỏi trạm mỗi 15 phút khi app trên điện thoại chính còn chạy, và hiện
+thông báo khi app bị buộc dừng, không chạy hay không gửi tin quá mốc đã chọn, hoặc khi trạm không
+trả lời hai lần liền. Mỗi việc chỉ báo một lần, ổn lại rồi lặp lại mới báo tiếp.
+
+Z chỉ đọc giờ gửi và app nào tạo tin. Không đọc nội dung tin, không đọc số nhận, không lưu gì
+xuống máy hay Drive. Máy không cho biết app nào tạo tin thì Z đếm mọi tin đã gửi trên trạm và ghi
+rõ như vậy.
+
 ## Quyền Android thêm cho R1
 
 - `CAMERA`: quét mã QR ghép cặp.
 - `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`: điện thoại phụ xin bỏ tiết kiệm pin để trạm không ngủ.
 - Dịch vụ nền loại `specialUse` cho trạm (quyền `FOREGROUND_SERVICE_SPECIAL_USE` đã có sẵn).
+- `PACKAGE_USAGE_STATS` (Usage access, bật tay một lần trong Cài đặt): trạm xem app tự gửi SMS còn chạy không.
+- `READ_SMS`: trạm đếm tin đã gửi và giờ tin cuối. Chỉ đọc cột giờ và app tạo tin.
 
 ## An toàn
 
@@ -39,3 +58,5 @@ Mở lại app sau khi khởi động lại điện thoại phụ thì trạm t�
 ## Còn lại
 
 - Đường dự phòng qua Drive Hub khi Tailscale không nối được: chưa làm.
+- Báo khi app gửi SMS im lặng chỉ chạy lúc app trên điện thoại chính còn sống. Android đóng hẳn app
+  thì phải mở lại app mới hỏi tiếp. Muốn báo cả khi app đóng cần thêm việc nền riêng, chưa làm.

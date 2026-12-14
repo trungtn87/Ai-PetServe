@@ -25,6 +25,7 @@ import 'features/memory/memory_repository.dart';
 import 'features/memory/sqlite_memory_repository.dart';
 import 'features/pet_overlay/overlay_entry.dart';
 import 'features/remote_desktop/station_runtime.dart';
+import 'features/remote_desktop/watch_monitor.dart';
 
 @pragma('vm:entry-point')
 void overlayMain() {
@@ -38,6 +39,7 @@ void main() {
 
   runApp(PetserveApp(bridge: bridge, permissionService: permissionService));
   unawaited(StationRuntime.instance.resumeIfStation());
+  unawaited(WatchMonitor.instance.startIfMain());
 }
 
 class PetserveApp extends StatefulWidget {

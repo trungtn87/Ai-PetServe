@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import 'app_watch.dart';
 import 'remote_desktop_store.dart';
 import 'zdesk_protocol.dart';
 
@@ -140,6 +141,16 @@ class ZDeskClient {
     return command(station, 'wake', extra: <String, Object?>{
       'wake': <String, String>{'mac': mac, 'broadcast': desk.wakeBroadcast ?? '255.255.255.255'},
     });
+  }
+
+  /// Hỏi trạm ở nhà về app tự gửi SMS.
+  Future<(WatchReport?, RemoteResult)> watchStatus(PairedPeer station) async {
+    final reply = await command(station, 'watch.status');
+    if (!reply.ok) return (null, reply);
+    final result = reply.result;
+    final report = result is Map ? WatchReport.fromJson(result['watch']) : null;
+    if (report == null) return (null, const RemoteResult.fail('BAD_REPLY', 'Trạm trả lời thiếu phần app gửi SMS.'));
+    return (report, reply);
   }
 
   Future<RemoteResult> _post(PairedPeer peer, String path, Envelope envelope, {required String expectRe}) async {

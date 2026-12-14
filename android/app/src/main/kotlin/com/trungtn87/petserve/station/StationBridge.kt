@@ -1,6 +1,7 @@
 package com.trungtn87.petserve.station
 
 import android.annotation.SuppressLint
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -9,10 +10,14 @@ import android.provider.Settings
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodChannel
 
-/** Kênh `petserve/station`: bật tắt dịch vụ giữ trạm thức và xin bỏ tiết kiệm pin. */
+/**
+ * Kênh `petserve/station`: bật tắt dịch vụ giữ trạm thức, xin bỏ tiết kiệm pin, và theo dõi
+ * app tự gửi SMS (xem AppWatch).
+ */
 object StationBridge {
     fun register(messenger: BinaryMessenger, context: Context): MethodChannel {
         val app = context.applicationContext
+        val activity = java.lang.ref.WeakReference(context as? Activity)
         val channel = MethodChannel(messenger, "petserve/station")
         channel.setMethodCallHandler { call, result ->
             try {
@@ -23,6 +28,18 @@ object StationBridge {
                     "isIgnoringBatteryOptimizations" -> result.success(
                         app.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(app.packageName))
                     "requestIgnoreBatteryOptimizations" -> { requestBatteryExemption(app); result.success(true) }
+                    "installedApps" -> result.success(AppWatch.installedApps(app))
+                    "hasUsageAccess" -> result.success(AppWatch.hasUsageAccess(app))
+                    "openUsageAccessSettings" -> { AppWatch.openUsageAccessSettings(app); result.success(true) }
+                    "hasSmsAccess" -> result.success(AppWatch.hasSmsAccess(app))
+                    "requestSmsAccess" -> { AppWatch.requestSmsAccess(activity.get()); result.success(true) }
+                    "appActivity" -> result.success(AppWatch.appActivity(app, call.argument<String>("package") ?: ""))
+                    "sentSms" -> result.success(AppWatch.sentSms(
+                        app, call.argument<String>("package") ?: "", (call.argument<Number>("since") ?: 0).toLong()))
+                    "notifyWatch" -> {
+                        AppWatch.notifyWatch(app, call.argument<String>("title") ?: "", call.argument<String>("body") ?: "")
+                        result.success(true)
+                    }
                     else -> result.notImplemented()
                 }
             } catch (error: Exception) {

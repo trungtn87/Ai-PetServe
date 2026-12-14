@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'app_watch.dart';
 import 'home_station.dart';
 import 'remote_desktop_store.dart';
 import 'station_platform.dart';
@@ -12,6 +13,7 @@ class StationRuntime {
 
   RemoteDesktopStore store = const SecureRemoteDesktopStore();
   StationPlatform platform = const StationPlatform();
+  AppWatchPlatform watch = const AndroidAppWatchPlatform();
   HomeStation? _station;
   final List<StationEvent> recent = <StationEvent>[];
   StreamSubscription<StationEvent>? _sub;
@@ -22,7 +24,7 @@ class StationRuntime {
   Future<HomeStation> start() async {
     final existing = _station;
     if (existing != null && existing.running) return existing;
-    final station = HomeStation(store: store);
+    final station = HomeStation(store: store, watch: watch);
     await station.start();
     _sub = station.events.listen((event) {
       recent.insert(0, event);

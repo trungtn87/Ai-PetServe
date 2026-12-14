@@ -4,6 +4,9 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import 'zdesk_protocol.dart';
 
+/// Mặc định coi app tự gửi SMS là "im lặng quá lâu" sau 1 ngày.
+const int defaultWatchSilent = 1440;
+
 /// Một máy đã ghép cặp: máy tính chạy Z Desk, hoặc điện thoại phụ làm trạm ở nhà.
 class PairedPeer {
   const PairedPeer({
@@ -83,6 +86,9 @@ class RemoteDesktopState {
     List<StationClient>? stationClients,
     this.stationToken,
     this.stationTokenExpiresAt,
+    this.watchPackage,
+    this.watchLabel,
+    this.watchSilentMinutes = defaultWatchSilent,
   }) : stationClients = stationClients ?? <StationClient>[];
 
   final String deviceId;
@@ -100,6 +106,11 @@ class RemoteDesktopState {
   String? stationToken;
   int? stationTokenExpiresAt;
 
+  /// Ở chế độ trạm: app tự gửi SMS cần theo dõi, và sau bao nhiêu phút im lặng thì báo.
+  String? watchPackage;
+  String? watchLabel;
+  int watchSilentMinutes;
+
   Map<String, Object?> toJson() => <String, Object?>{
         'v': 1,
         'deviceId': deviceId,
@@ -111,6 +122,9 @@ class RemoteDesktopState {
         'stationClients': stationClients.map((c) => c.toJson()).toList(),
         if (stationToken != null) 'stationToken': stationToken,
         if (stationTokenExpiresAt != null) 'stationTokenExpiresAt': stationTokenExpiresAt,
+        if (watchPackage != null) 'watchPackage': watchPackage,
+        if (watchLabel != null) 'watchLabel': watchLabel,
+        'watchSilentMinutes': watchSilentMinutes,
       };
 
   static RemoteDesktopState fresh() => RemoteDesktopState(
@@ -136,6 +150,9 @@ class RemoteDesktopState {
           : <StationClient>[],
       stationToken: json['stationToken'] as String?,
       stationTokenExpiresAt: json['stationTokenExpiresAt'] as int?,
+      watchPackage: json['watchPackage'] as String?,
+      watchLabel: json['watchLabel'] as String?,
+      watchSilentMinutes: json['watchSilentMinutes'] as int? ?? defaultWatchSilent,
     );
   }
 }

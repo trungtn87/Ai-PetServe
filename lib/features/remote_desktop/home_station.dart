@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'app_watch.dart';
 import 'remote_desktop_store.dart';
 import 'wake_on_lan.dart';
 import 'zdesk_protocol.dart';
@@ -30,16 +31,19 @@ class _StationError implements Exception {
 }
 
 /// Chế độ "Trạm ở nhà": điện thoại phụ nhận lệnh có chữ ký qua Tailscale và gửi gói
-/// Wake-on-LAN vào mạng nhà. Cùng giao thức với Z Desk, chỉ có hai lệnh: status và wake.
+/// Wake-on-LAN vào mạng nhà. Cùng giao thức với Z Desk, có ba lệnh: status, wake và
+/// watch.status (app tự gửi SMS trên trạm còn chạy không, chỉ có giờ và số đếm).
 class HomeStation {
   HomeStation({
     required this.store,
     this.sender = const UdpWakeSender(),
+    this.watch,
     int Function()? now,
   }) : _now = now ?? (() => DateTime.now().millisecondsSinceEpoch);
 
   final RemoteDesktopStore store;
   final WakeSender sender;
+  final AppWatchPlatform? watch;
   final int Function() _now;
 
   final StreamController<StationEvent> _events = StreamController<StationEvent>.broadcast();
@@ -199,8 +203,13 @@ class HomeStation {
           _events.add(StationEvent(at: DateTime.now(), from: client.name, ok: false, detail: '$e'));
           throw const _StationError('COMMAND_FAILED', 'Trạm không gửi được gói bật máy vào mạng nhà.', 500);
         }
+      case 'watch.status':
+        final platform = watch;
+        if (platform == null) throw const _StationError('UNKNOWN_ACTION', 'Trạm này chưa theo dõi được app.', 400);
+        final report = await buildWatchReport(state, platform, _now());
+        return _result(id, <String, Object?>{'watch': report.toJson()});
       default:
-        throw const _StationError('UNKNOWN_ACTION', 'Trạm chỉ nhận lệnh bật máy.', 400);
+        throw const _StationError('UNKNOWN_ACTION', 'Trạm chỉ nhận lệnh bật máy và xem app gửi SMS.', 400);
     }
   }
 

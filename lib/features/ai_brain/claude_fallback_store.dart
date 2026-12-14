@@ -73,7 +73,7 @@ class ClaudeFallbackSettings {
 /// pause after repeated 429s. SharedPreferences is reloaded on every read so
 /// the app and overlay engines see the same values.
 class ClaudeFallbackStore {
-  const ClaudeFallbackStore({DateTime Function()? clock}) : _clock = clock;
+  const ClaudeFallbackStore({this._clock});
 
   final DateTime Function()? _clock;
 

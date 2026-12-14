@@ -39,9 +39,9 @@ class ClaudeCallResult {
 /// it, so prompts, memory and tool declarations stay defined in one place.
 class ClaudeTransport {
   ClaudeTransport({
-    required http.Client httpClient,
+    required this._httpClient,
     this.timeout = const Duration(seconds: 30),
-  }) : _httpClient = httpClient;
+  });
 
   static const String apiVersion = '2023-06-01';
   static const int maxTokens = 1024;

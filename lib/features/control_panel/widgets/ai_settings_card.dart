@@ -393,19 +393,40 @@ class _AiSettingsCardState extends State<AiSettingsCard> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            value: _claudeEnabled,
-            onChanged: (value) => setState(() => _claudeEnabled = value),
-            title: const Text('Dùng Claude khi Gemini lỗi'),
-            subtitle: Text(
-              hasClaudeKey
-                  ? 'Claude Key: $_maskedClaudeKey · hôm nay đã dùng '
-                        '$_claudeUsedToday/${cap ?? ClaudeFallbackSettings.defaultDailyCap} lượt'
-                  : 'Chưa lưu Claude API Key',
-              style: TextStyle(fontSize: 12, color: tokens.textSecondary),
-            ),
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      'Dùng Claude khi Gemini lỗi',
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: tokens.textPrimary,
+                      ),
+                    ),
+                    Text(
+                      hasClaudeKey
+                          ? 'Claude Key: $_maskedClaudeKey · hôm nay đã dùng '
+                                '$_claudeUsedToday/${cap ?? ClaudeFallbackSettings.defaultDailyCap} lượt'
+                          : 'Chưa lưu Claude API Key',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: tokens.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Switch(
+                value: _claudeEnabled,
+                onChanged: (value) => setState(() => _claudeEnabled = value),
+              ),
+            ],
           ),
+          const SizedBox(height: PetServeSpace.sm),
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[

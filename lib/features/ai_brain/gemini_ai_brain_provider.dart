@@ -216,7 +216,7 @@ class GeminiAiBrainProvider implements AiBrainProvider {
     if (skipGemini) {
       onErrorLog?.call(
         'GEMINI_COOLDOWN',
-        'Gemini vừa hết lượt, gọi thẳng ${claude!.model}',
+        'Gemini vừa hết lượt, gọi thẳng ${claude.model}',
       );
     }
 
@@ -459,7 +459,7 @@ class GeminiAiBrainProvider implements AiBrainProvider {
             (call) =>
                 call.name != 'manage_alarm' && call.name != CountdownTool.name,
           )) {
-        return const AiResponse(
+        return AiResponse(
           text: 'Z chưa thấy cấu hình Google Drive Hub nè. Bạn mở app chính PetServe -> mục Kết nối Google Drive Hub để dán Apps Script Webhook URL và Secret Token giúp Z nhé!',
           suggestedMood: PetMood.idle,
           isError: false,

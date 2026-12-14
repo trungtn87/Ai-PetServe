@@ -3,3 +3,4 @@ dist/
 # Cấu hình thật của Owner nằm ngoài Git (repo công khai).
 zdesk.config.json
 zdesk.remote-state.json
+build/

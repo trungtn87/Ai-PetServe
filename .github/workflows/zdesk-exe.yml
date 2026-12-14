@@ -1,0 +1,49 @@
+name: Z Desk exe
+
+# Đóng gói Z Desk thành zdesk.exe một tệp (không cần cài Node.js) và để ở mục Artifacts
+# của lần chạy. Không phát hành bản nào.
+on:
+  pull_request:
+    paths: ['desktop/**', '.github/workflows/zdesk-exe.yml']
+  push:
+    branches: [main]
+    paths: ['desktop/**', '.github/workflows/zdesk-exe.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  exe:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - run: npm ci
+      - run: npm run build:exe
+      - name: Thử zdesk.exe
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          .\build\zdesk.exe --help
+          if ($LASTEXITCODE -ne 0) { throw "zdesk.exe --help thoát mã $LASTEXITCODE" }
+          $version = .\build\zdesk.exe version
+          if ($version -notmatch '^Z Desk ') { throw "zdesk.exe version in sai: $version" }
+          .\build\zdesk.exe autostart status
+          if ($LASTEXITCODE -ne 0) { throw "zdesk.exe autostart status thoát mã $LASTEXITCODE" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zdesk-exe-${{ github.run_number }}
+          path: |
+            desktop/build/zdesk.exe
+            desktop/build/zdesk.config.example.json
+          retention-days: 30
+          if-no-files-found: error

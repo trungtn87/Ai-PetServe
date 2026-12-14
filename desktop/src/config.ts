@@ -14,10 +14,33 @@ export interface ServerConfig {
   timeoutMs: number;
 }
 
+/** Phần điều khiển từ xa (R1): Z Desk nhận lệnh có chữ ký từ điện thoại qua Tailscale. */
+export interface RemoteConfig {
+  /** Địa chỉ IP để lắng nghe. Bỏ trống thì tự tìm địa chỉ Tailscale (100.64.0.0/10). */
+  listen?: string;
+  port: number;
+  /** Tệp giữ khóa của Z Desk và danh sách điện thoại đã ghép cặp. */
+  stateFile: string;
+  provider: RemoteProvider;
+  ultraviewerPath?: string;
+  rustdeskPath?: string;
+  /** Địa chỉ MAC card mạng dây để điện thoại phụ gửi Wake-on-LAN. Bỏ trống thì tự đoán. */
+  wakeMac?: string;
+  /** Số giây chờ trước khi tắt, khởi động lại hoặc cho máy ngủ. */
+  powerDelaySeconds: number;
+}
+
+export type RemoteProvider = 'auto' | 'ultraviewer' | 'rustdesk';
+
 export interface ZDeskConfig {
   file: string;
   servers: Map<string, ServerConfig>;
+  remote?: RemoteConfig;
 }
+
+export const DEFAULT_REMOTE_PORT = 47231;
+export const DEFAULT_POWER_DELAY_SECONDS = 60;
+const MAC_PATTERN = /^[0-9A-Fa-f]{2}([:-][0-9A-Fa-f]{2}){5}$/;
 
 export const DEFAULT_TIMEOUT_MS = 30_000;
 const NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
@@ -65,12 +88,16 @@ export function parseConfig(raw: unknown, file = '<bộ nhớ>'): ZDeskConfig {
   if (!isObject(raw)) {
     throw new ConfigError(file, ['nội dung phải là một đối tượng JSON có khóa "servers".']);
   }
-  const rawServers = raw.servers;
+  for (const key of Object.keys(raw)) {
+    if (key !== 'servers' && key !== 'remote') problems.push(`${key}: khóa không được hỗ trợ.`);
+  }
+  const remote = raw.remote === undefined ? undefined : parseRemote(raw.remote, baseDir, problems);
+  const rawServers = raw.servers ?? (raw.remote !== undefined ? {} : undefined);
   if (!isObject(rawServers)) {
     throw new ConfigError(file, ['thiếu "servers", hoặc "servers" không phải đối tượng { "tên": { ... } }.']);
   }
   const entries = Object.entries(rawServers);
-  if (entries.length === 0) {
+  if (entries.length === 0 && raw.remote === undefined) {
     throw new ConfigError(file, ['"servers" đang trống, cần ít nhất một MCP server.']);
   }
 
@@ -134,7 +161,58 @@ export function parseConfig(raw: unknown, file = '<bộ nhớ>'): ZDeskConfig {
   }
 
   if (problems.length > 0) throw new ConfigError(file, problems);
-  return { file, servers };
+  return remote ? { file, servers, remote } : { file, servers };
+}
+
+function parseRemote(value: unknown, baseDir: string, problems: string[]): RemoteConfig | undefined {
+  if (!isObject(value)) {
+    problems.push('remote: phải là đối tượng, ví dụ { "port": 47231 }.');
+    return undefined;
+  }
+  const before = problems.length;
+  const remote: RemoteConfig = {
+    port: DEFAULT_REMOTE_PORT,
+    stateFile: path.resolve(baseDir, 'zdesk.remote-state.json'),
+    provider: 'auto',
+    powerDelaySeconds: DEFAULT_POWER_DELAY_SECONDS,
+  };
+  for (const [key, v] of Object.entries(value)) {
+    const at = `remote.${key}`;
+    switch (key) {
+      case 'listen':
+        if (typeof v !== 'string' || !/^[0-9a-fA-F:.]+$/.test(v)) problems.push(`${at}: cần một địa chỉ IP, ví dụ "100.64.1.2".`);
+        else remote.listen = v;
+        break;
+      case 'port':
+        if (typeof v !== 'number' || !Number.isInteger(v) || v < 1024 || v > 65535) problems.push(`${at}: số nguyên từ 1024 đến 65535.`);
+        else remote.port = v;
+        break;
+      case 'stateFile':
+        if (typeof v !== 'string' || v === '') problems.push(`${at}: phải là đường dẫn tệp.`);
+        else remote.stateFile = path.resolve(baseDir, v);
+        break;
+      case 'provider':
+        if (v !== 'auto' && v !== 'ultraviewer' && v !== 'rustdesk') problems.push(`${at}: chọn "auto", "ultraviewer" hoặc "rustdesk".`);
+        else remote.provider = v;
+        break;
+      case 'ultraviewerPath':
+      case 'rustdeskPath':
+        if (typeof v !== 'string' || v === '') problems.push(`${at}: phải là đường dẫn tệp chạy.`);
+        else remote[key] = v;
+        break;
+      case 'wakeMac':
+        if (typeof v !== 'string' || !MAC_PATTERN.test(v)) problems.push(`${at}: dạng AA:BB:CC:DD:EE:FF.`);
+        else remote.wakeMac = v.toUpperCase().replace(/-/g, ':');
+        break;
+      case 'powerDelaySeconds':
+        if (typeof v !== 'number' || !Number.isInteger(v) || v < 10 || v > 600) problems.push(`${at}: số nguyên từ 10 đến 600 (giây).`);
+        else remote.powerDelaySeconds = v;
+        break;
+      default:
+        problems.push(`${at}: khóa không được hỗ trợ.`);
+    }
+  }
+  return problems.length === before ? remote : undefined;
 }
 
 function optionalStringArray(value: unknown, at: string, problems: string[]): string[] {

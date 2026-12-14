@@ -2,8 +2,9 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { ConfigError, loadConfig, resolveConfigPath, type ServerConfig, type ZDeskConfig } from './config.js';
 import { McpConnection, ZDeskError } from './mcpHost.js';
+import { listDevices, pair, remoteCheck, RemoteSetupError, serve, unpair, type RemoteIo } from './remote/commands.js';
 
-export interface Io {
+export interface Io extends Partial<Omit<RemoteIo, 'out' | 'err'>> {
   out: (line: string) => void;
   err: (line: string) => void;
   env?: NodeJS.ProcessEnv;
@@ -15,13 +16,20 @@ export const EXIT_OK = 0;
 export const EXIT_FAILED = 1;
 export const EXIT_USAGE = 2;
 
-const HELP = `Z Desk 0.1 · gọi MCP server của bạn từ dòng lệnh
+const HELP = `Z Desk 0.2 · gọi MCP server của bạn và nhận lệnh từ điện thoại
 
 Cách dùng:
   zdesk servers                          Liệt kê MCP server trong cấu hình
   zdesk check                            Thử kết nối từng server
   zdesk tools <server>                   Liệt kê công cụ của một server
   zdesk call <server> <tool> [JSON]      Gọi một công cụ, tham số dạng JSON
+
+Điều khiển từ xa (cần mục "remote" trong cấu hình và Tailscale):
+  zdesk serve                            Nghe lệnh từ điện thoại đã ghép cặp
+  zdesk pair                             Hiện mã QR để ghép cặp điện thoại
+  zdesk devices                          Liệt kê điện thoại đã ghép cặp
+  zdesk unpair <id>                      Gỡ một điện thoại
+  zdesk remote-check                     Thử đọc ID và mật khẩu UltraViewer
 
 Tùy chọn:
   --config <tệp>      Tệp cấu hình (mặc định: ZDESK_CONFIG hoặc ./zdesk.config.json)
@@ -94,10 +102,31 @@ export async function main(argv: string[], io: Io): Promise<number> {
           : inline;
         return await callTool(config, server, tool, parseToolArgs(text), parsed.json, io);
       }
+      case 'serve':
+        expectArgs(parsed, 0, 'zdesk serve');
+        await serve(requireRemote(config), io);
+        return EXIT_OK;
+      case 'pair':
+        expectArgs(parsed, 0, 'zdesk pair');
+        await pair(requireRemote(config), io);
+        return EXIT_OK;
+      case 'devices':
+        expectArgs(parsed, 0, 'zdesk devices');
+        await listDevices(requireRemote(config), io);
+        return EXIT_OK;
+      case 'unpair':
+        return (await unpair(requireRemote(config), expectArgs(parsed, 1, 'zdesk unpair <id>')[0]!, io)) ? EXIT_OK : EXIT_FAILED;
+      case 'remote-check':
+        expectArgs(parsed, 0, 'zdesk remote-check');
+        return (await remoteCheck(requireRemote(config), io)) ? EXIT_OK : EXIT_FAILED;
       default:
         throw new UsageError(`Không có lệnh "${parsed.command}". Gõ zdesk --help để xem lệnh.`);
     }
   } catch (error) {
+    if (error instanceof RemoteSetupError) {
+      io.err(error.message);
+      return EXIT_FAILED;
+    }
     if (error instanceof UsageError || error instanceof ConfigError) {
       io.err(error.message);
       return EXIT_USAGE;
@@ -114,6 +143,13 @@ export async function main(argv: string[], io: Io): Promise<number> {
 function expectArgs(parsed: Parsed, count: number, usage: string): string[] {
   if (parsed.positionals.length !== count) throw new UsageError(`Cách dùng: ${usage}`);
   return parsed.positionals;
+}
+
+function requireRemote(config: ZDeskConfig) {
+  if (!config.remote) {
+    throw new UsageError(`Cấu hình ${config.file} chưa có mục "remote". Thêm "remote": {} để bật điều khiển từ xa.`);
+  }
+  return config.remote;
 }
 
 function pickServer(config: ZDeskConfig, name: string): ServerConfig {

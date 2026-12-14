@@ -24,6 +24,8 @@ Bấm vào phiên bản để mở câu hỏi trước khi code, thiết kế lu
 
 **D1 · Z Desk chạy MCP trên máy tính (14/12/2026).** Phần đầu của nhánh máy tính trong thiết kế: chương trình dòng lệnh trong `desktop/` gọi công cụ chỉ đọc của MCP server qua stdio. Không đụng app điện thoại nên không cản việc thử V1.1, V1.2. Trạng thái: PR nháp, chờ Owner thử với MCP server của mình. Hướng dẫn ở [desktop/README.md](../desktop/README.md).
 
+**R1 · Điều khiển máy tính từ xa (14/12/2026).** Owner duyệt: bật máy bằng Wake-on-LAN qua điện thoại phụ ở nhà, tắt, khởi động lại, cho máy ngủ có hẹn 60 giây và hủy được, mở UltraViewer và gửi ID, mật khẩu về điện thoại (RustDesk dự phòng). Lệnh đi thẳng qua Tailscale, có chữ ký ghép cặp; Drive Hub làm đường dự phòng. Phần máy tính nằm trong `desktop/src/remote/`. Trạng thái: phần máy tính đã viết và test bằng dữ liệu giả, chờ phần điện thoại và Owner thử máy thật.
+
 **Ưu tiên sau ổn định là giọng nói.** Không chen tính năng khác chỉ vì dễ làm. Tiến độ được xác định bằng kết quả dùng được và phản hồi, chưa ấn định ngày phát hành khi chưa rõ thiết bị và phần Owner chọn.
 
 ## 2. Chặng đầu tiên nên diễn ra thế nào?

@@ -1,6 +1,6 @@
 {
   "name": "zdesk",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Z Desk: trợ lý PetServe Z trên máy tính, gọi MCP server của Owner",
   "type": "module",
@@ -17,10 +17,12 @@
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
+    "qrcode-terminal": "^0.12.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",
+    "@types/qrcode-terminal": "^0.12.2",
     "typescript": "^5.9.3"
   }
 }

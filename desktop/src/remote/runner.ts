@@ -7,7 +7,7 @@ export interface RunResult {
 }
 
 /** Chạy một chương trình, không qua shell. Tách riêng để test thay bằng bản giả. */
-export type Runner = (file: string, args: string[], options?: { timeoutMs?: number; detached?: boolean }) => Promise<RunResult>;
+export type Runner = (file: string, args: string[], options?: { timeoutMs?: number; detached?: boolean; signal?: AbortSignal }) => Promise<RunResult>;
 
 export const runProcess: Runner = (file, args, options = {}) => {
   if (options.detached) {
@@ -24,7 +24,7 @@ export const runProcess: Runner = (file, args, options = {}) => {
     execFile(
       file,
       args,
-      { timeout: options.timeoutMs ?? 20_000, windowsHide: true, maxBuffer: 4 * 1024 * 1024, encoding: 'utf8' },
+      { timeout: options.timeoutMs ?? 20_000, signal: options.signal, windowsHide: true, maxBuffer: 4 * 1024 * 1024, encoding: 'utf8' },
       (error, stdout, stderr) => {
         const err = error as (NodeJS.ErrnoException & { code?: number | string }) | null;
         let code = 0;

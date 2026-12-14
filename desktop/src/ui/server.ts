@@ -1,4 +1,6 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { Transfers } from '../remote/transfers.js';
+import { StateStore } from '../remote/state.js';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { AutostartError } from '../autostart.js';
@@ -90,6 +92,14 @@ export async function startUiServer(options: UiServerOptions): Promise<UiServer>
         const origin = req.headers.origin;
         if (!hasCookie(req, token) || req.headers['x-zdesk'] !== '1' || (origin !== undefined && origin !== `http://${host}`)) {
           return json(res, 403, { ok: false, error: 'Không được phép.' });
+        }
+        if (url.pathname === '/api/remote/offer') {
+          const remote = (await context.config()).remote;
+          const device = url.searchParams.get('device');
+          if (!remote || !device || !(await new StateStore(remote.stateFile).load()).devices.some(d=>d.id===device))
+            return json(res,400,{ok:false,error:'Hãy chọn điện thoại đã ghép cặp.'});
+          await new Transfers(remote.stateFile+'.files').offerStream(device,url.searchParams.get('name') ?? '',req);
+          return json(res,200,{ok:true});
         }
         const action = routes.get(url.pathname.slice('/api/'.length));
         if (!action) return json(res, 404, { ok: false, error: 'Không có việc này.' });

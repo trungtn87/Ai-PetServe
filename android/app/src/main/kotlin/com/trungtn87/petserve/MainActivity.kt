@@ -13,14 +13,27 @@ import io.flutter.embedding.engine.FlutterEngine
 import com.trungtn87.petserve.station.StationBridge
 
 class MainActivity : AudioServiceActivity() {
+    private val transfers by lazy { TransferFiles(this) }
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        transfers.shared(intent)
+    }
+    @Deprecated("Uses platform document picker")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
+        super.onActivityResult(requestCode,resultCode,data)
+        transfers.result(requestCode,resultCode,data)
+    }
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
         super.onCreate(savedInstanceState)
         Countdown(this).restore()
+        if (savedInstanceState == null) transfers.shared(intent)
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         StationBridge.register(flutterEngine.dartExecutor.binaryMessenger, this)
+        io.flutter.plugin.common.MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "petserve/transfers")
+            .setMethodCallHandler { call, result -> transfers.method(call,result) }
     }
 
     override fun onResume() {

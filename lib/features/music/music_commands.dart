@@ -4,6 +4,7 @@ import 'dart:ui';
 
 import '../ai_brain/models/ai_response.dart';
 import 'local_music.dart';
+import '../remote_desktop/file_transfers.dart';
 
 const _musicPort = 'petserve.local_music';
 
@@ -18,7 +19,11 @@ void registerMusicCommands() {
     final title = parts[1] as String;
     final reply = parts[2] as SendPort;
     try {
-      reply.send(await LocalMusic.instance.execute(action, title));
+      reply.send(
+        action == 'download'
+            ? await DeskTransfers.instance.music(title)
+            : await LocalMusic.instance.execute(action, title),
+      );
     } catch (_) {
       reply.send('Z chưa phát được nhạc. Bạn thử lại trong Nhạc trên máy nhé.');
     }
@@ -26,6 +31,13 @@ void registerMusicCommands() {
 }
 
 (String, String)? parseMusicCommand(String text) {
+  final url = RegExp(r'https://\S+', caseSensitive: false).firstMatch(text);
+  if (url != null &&
+      RegExp(
+        r'^(?:z(?: oi)?[, ]+)?tai (?:bai(?: nay)?|nhac)(?: youtube)?\s*[:\-]?\s*$',
+      ).hasMatch(normalizeMusicText(text.substring(0, url.start)))) {
+    return ('download', url.group(0)!);
+  }
   final query = normalizeMusicText(text)
       .replaceFirst(RegExp(r'^z(?: oi)?[, ]+'), '')
       .replaceFirst(RegExp(r'[.!?]+$'), '')

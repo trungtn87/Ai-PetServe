@@ -1,5 +1,6 @@
 import { timingSafeEqual } from 'node:crypto';
 import { seal } from './crypto.js';
+import { Transfers, shaBytes } from './transfers.js';
 import { RemoteError } from './errors.js';
 import { label, type PowerController } from './power.js';
 import {
@@ -21,6 +22,7 @@ import { MAX_DEVICES, type RemoteState, type StateStore } from './state.js';
 export interface AgentReply {
   status: number;
   body: Envelope;
+  chunk?: Buffer;
 }
 
 export interface AgentOptions {
@@ -29,6 +31,7 @@ export interface AgentOptions {
   access: RemoteAccess;
   /** Hàng việc D2. Không có thì lệnh job.* báo chưa bật. */
   jobs?: AgentService;
+  transfers?: Transfers;
   now?: () => number;
   /** Ghi một dòng cho mỗi lệnh. Không bao giờ chứa mật khẩu hay mã ghép cặp. */
   log?: (line: string) => void;
@@ -79,7 +82,7 @@ export class RemoteAgent {
     }
   }
 
-  async command(body: unknown): Promise<AgentReply> {
+  async command(body: unknown, chunk?: Buffer): Promise<AgentReply> {
     const state = await this.options.store.load();
     let command: CommandRequest | undefined;
     try {
@@ -99,6 +102,12 @@ export class RemoteAgent {
       }
       checkFreshness(command.issuedAt, this.now(), this.startedAt - 1000);
       this.replay.check(`${device.id}:${command.id}`, this.now());
+      if (command.action.startsWith('file.')) {
+        if (!this.options.transfers) throw new RemoteError('UNKNOWN_ACTION','Chuyển tệp chưa bật.');
+        const data = await this.options.transfers.run(device.id,command.action,command.params ?? {},chunk);
+        if (Buffer.isBuffer(data)) return {...this.ok(state,command.id,{sha:shaBytes(data)}),chunk:data};
+        return this.ok(state,command.id,data);
+      }
       const result = await this.run(command, device);
       this.log(`${device.name}: ${command.action} xong`);
       return this.ok(state, command.id, result);

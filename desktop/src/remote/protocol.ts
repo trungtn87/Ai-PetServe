@@ -27,6 +27,7 @@ export const ACTIONS = [
   'power.sleep',
   'power.cancel',
   'remote.open',
+  'file.create','file.list','file.music','file.read','file.write','file.finish','file.cancel','file.ack',
   'job.submit',
   'job.status',
   'job.decide',

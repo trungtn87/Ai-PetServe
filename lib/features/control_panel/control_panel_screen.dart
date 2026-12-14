@@ -20,6 +20,7 @@ import '../ai_brain/ai_config.dart';
 import '../drive_hub/drive_hub_service.dart';
 import '../memory/memory_repository.dart';
 import '../music/local_music_screen.dart';
+import '../remote_desktop/transfer_screen.dart';
 import '../memory/conversation_events.dart';
 import '../pet_overlay/renderer/animated_pet_renderer.dart';
 import '../pet_overlay/state/pet_state.dart';
@@ -768,6 +769,10 @@ class ControlPanelScreenState extends State<ControlPanelScreen>
               ),
             ),
           ),
+          if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
+            Card(child:ListTile(leading:const Icon(Icons.swap_horiz),title:const Text('Chuyển tệp'),
+              subtitle:const Text('Gửi và nhận với Z Desk'),trailing:const Icon(Icons.chevron_right),
+              onTap:()=>Navigator.of(context).push(MaterialPageRoute<void>(builder:(_)=>const TransferScreen())))),
           if (!kIsWeb &&
               (defaultTargetPlatform == TargetPlatform.android ||
                   defaultTargetPlatform == TargetPlatform.iOS)) ...[

@@ -1,6 +1,6 @@
 package com.trungtn87.petserve
 
-import io.flutter.embedding.android.FlutterActivity
+import com.ryanheise.audioservice.AudioServiceActivity
 import com.trungtn87.petserve_android.PetserveAndroidPlugin
 import com.trungtn87.petserve.alarm.AlarmForegroundService
 import com.trungtn87.petserve.alarm.Countdown
@@ -12,7 +12,7 @@ import java.lang.ref.WeakReference
 import io.flutter.embedding.engine.FlutterEngine
 import com.trungtn87.petserve.station.StationBridge
 
-class MainActivity : FlutterActivity() {
+class MainActivity : AudioServiceActivity() {
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
         super.onCreate(savedInstanceState)
         Countdown(this).restore()

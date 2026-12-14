@@ -1,5 +1,11 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
+import 'package:audio_session/audio_session.dart';
+import 'package:just_audio_background/just_audio_background.dart';
+
+import 'features/music/music_commands.dart';
+
 import 'package:flutter/material.dart';
 
 import 'core/bridge/overlay_bridge.dart';
@@ -32,8 +38,20 @@ void overlayMain() {
   runPetOverlay();
 }
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  if (!kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.android ||
+          defaultTargetPlatform == TargetPlatform.iOS)) {
+    await JustAudioBackground.init(
+      androidNotificationChannelId: 'com.trungtn87.petserve.music',
+      androidNotificationChannelName: 'Nhạc trên máy',
+      androidNotificationOngoing: true,
+    );
+    final session = await AudioSession.instance;
+    await session.configure(const AudioSessionConfiguration.music());
+    registerMusicCommands();
+  }
   final bridge = FlutterOverlayBridge();
   const permissionService = FlutterOverlayPermissionService();
 

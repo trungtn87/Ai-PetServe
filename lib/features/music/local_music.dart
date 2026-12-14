@@ -1,0 +1,158 @@
+import 'dart:async';
+import 'dart:io';
+import 'dart:math';
+
+import 'package:just_audio/just_audio.dart';
+import 'package:just_audio_background/just_audio_background.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+
+class LocalMusic {
+  LocalMusic._();
+  static final instance = LocalMusic._();
+  final player = AudioPlayer();
+  final _random = Random();
+  Future<void> _pending = Future.value();
+
+  Future<T> _ordered<T>(Future<T> Function() action) {
+    final result = _pending.then((_) => action());
+    _pending = result.then<void>((_) {}, onError: (Object _, StackTrace _) {});
+    return result;
+  }
+
+  static Future<Directory> library() async {
+    final root = await getApplicationSupportDirectory();
+    return Directory(p.join(root.path, 'local_music')).create(recursive: true);
+  }
+
+  static Future<List<File>> tracks() async {
+    final files = await (await library())
+        .list()
+        .where((e) => e is File)
+        .cast<File>()
+        .toList();
+    files.sort((a, b) => a.path.toLowerCase().compareTo(b.path.toLowerCase()));
+    return files;
+  }
+
+  String? get activePath =>
+      (player.sequenceState.currentSource?.tag as MediaItem?)?.id;
+
+  AudioSource _source(File file) => AudioSource.uri(
+    file.uri,
+    tag: MediaItem(id: file.path, title: p.basenameWithoutExtension(file.path)),
+  );
+
+  Future<void> includeImported(List<File> added) => _ordered(() async {
+    if (player.sequence.isEmpty) return;
+    final queued = player.sequence.map((s) => (s.tag as MediaItem).id).toSet();
+    final newSources = [
+      for (final f in added)
+        if (queued.add(f.path)) _source(f),
+    ];
+    if (newSources.isNotEmpty) await player.addAudioSources(newSources);
+  });
+
+  Future<void> _start(List<File> files, int index) async {
+    final existing = player.sequence.indexWhere(
+      (s) => (s.tag as MediaItem).id == files[index].path,
+    );
+    if (existing >= 0) {
+      await player.seek(Duration.zero, index: existing);
+    } else {
+      await player.setAudioSources(
+        files.map(_source).toList(),
+        initialIndex: index,
+      );
+    }
+    _play();
+  }
+
+  void _play() {
+    // play() completes when playback stops. Commands must return while it is playing.
+    unawaited(player.play().catchError((Object _) {}));
+  }
+
+  Future<void> select(File file, List<File> files) =>
+      _ordered(() => _start(files, files.indexOf(file)));
+
+  Future<String> execute(
+    String action, [
+    String title = '',
+  ]) => _ordered(() async {
+    if (action == 'pause') {
+      if (activePath == null) return 'Chưa có bài nào đang phát.';
+      await player.pause();
+      return 'Đã tạm dừng nhạc.';
+    }
+    if (action == 'linear') {
+      await player.setShuffleModeEnabled(false);
+      return 'Đã tắt phát ngẫu nhiên.';
+    }
+    if (action == 'next' || action == 'previous') {
+      final next = action == 'next';
+      if (next ? !player.hasNext : !player.hasPrevious) {
+        return next ? 'Không còn bài tiếp theo.' : 'Đây là đầu danh sách.';
+      }
+      if (next) {
+        await player.seekToNext();
+      } else {
+        await player.seekToPrevious();
+      }
+      _play();
+    } else {
+      final files = await tracks();
+      if (files.isEmpty) {
+        return 'Bạn vào Tổng quan → Nhạc trên máy → Chọn tệp nhạc để thêm bài nhé.';
+      }
+      if (action == 'random') {
+        final candidates = files.where((f) => f.path != activePath).toList();
+        final first = candidates.isEmpty
+            ? files.first
+            : candidates[_random.nextInt(candidates.length)];
+        await _start(files, files.indexOf(first));
+        await player.shuffle();
+        await player.setShuffleModeEnabled(true);
+      } else if (action == 'title') {
+        final query = normalizeMusicText(title);
+        final names = files
+            .map((f) => normalizeMusicText(p.basenameWithoutExtension(f.path)))
+            .toList();
+        var index = names.indexOf(query);
+        if (index < 0) index = names.indexWhere((name) => name.contains(query));
+        if (index < 0) {
+          return 'Z chưa tìm thấy bài “$title” trong Nhạc trên máy.';
+        }
+        await _start(files, index);
+      } else if (activePath == null) {
+        await _start(files, 0);
+      } else {
+        if (player.processingState == ProcessingState.completed) {
+          await player.seek(Duration.zero);
+        }
+        _play();
+      }
+    }
+    final name = p.basenameWithoutExtension(activePath ?? '');
+    return action == 'random'
+        ? 'Đã bật phát ngẫu nhiên. Đang phát $name.'
+        : 'Đang phát $name.';
+  });
+}
+
+String normalizeMusicText(String input) {
+  var value = input.trim().toLowerCase();
+  const groups = {
+    'a': 'àáảãạăằắẳẵặâầấẩẫậ',
+    'e': 'èéẻẽẹêềếểễệ',
+    'i': 'ìíỉĩị',
+    'o': 'òóỏõọôồốổỗộơờớởỡợ',
+    'u': 'ùúủũụưừứửữự',
+    'y': 'ỳýỷỹỵ',
+    'd': 'đ',
+  };
+  groups.forEach((letter, accents) {
+    value = value.replaceAll(RegExp('[$accents]'), letter);
+  });
+  return value.replaceAll(RegExp(r'\s+'), ' ');
+}

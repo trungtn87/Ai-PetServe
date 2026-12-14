@@ -6,8 +6,12 @@ import '../../../core/storage/secure_key_storage.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../ai_brain/ai_brain_provider.dart';
 import '../../ai_brain/ai_config.dart';
+import '../../ai_brain/claude_fallback_store.dart';
+import '../../ai_brain/model_catalog.dart';
+import 'model_picker_sheet.dart';
 
-/// Card for managing Gemini API Key, AI models/prompt, and connection tests.
+/// Card for managing the Gemini and Claude keys, model choice from the model
+/// lists, the Claude fallback switch, the prompt and connection tests.
 class AiSettingsCard extends StatefulWidget {
   const AiSettingsCard({
     super.key,
@@ -20,6 +24,9 @@ class AiSettingsCard extends StatefulWidget {
     required this.chatMessageCount,
     this.configRevision = 0,
     this.onConfigSaved,
+    this.claudeKeyStorage,
+    this.claudeStore,
+    this.modelCatalog,
   });
 
   final SecureKeyStorage keyStorage;
@@ -31,6 +38,9 @@ class AiSettingsCard extends StatefulWidget {
   final int chatMessageCount;
   final int configRevision;
   final ValueChanged<AiConfig>? onConfigSaved;
+  final ClaudeKeyStorage? claudeKeyStorage;
+  final ClaudeFallbackStore? claudeStore;
+  final ModelCatalog? modelCatalog;
 
   @override
   State<AiSettingsCard> createState() => _AiSettingsCardState();
@@ -42,6 +52,26 @@ class _AiSettingsCardState extends State<AiSettingsCard> {
   final TextEditingController _fallbackModelController =
       TextEditingController();
   final TextEditingController _systemPromptController = TextEditingController();
+  final TextEditingController _claudeKeyController = TextEditingController();
+  final TextEditingController _claudeModelController = TextEditingController(
+    text: ClaudeFallbackSettings.defaultModel,
+  );
+  final TextEditingController _claudeCapController = TextEditingController(
+    text: '${ClaudeFallbackSettings.defaultDailyCap}',
+  );
+
+  late final ClaudeKeyStorage _claudeKeys =
+      widget.claudeKeyStorage ?? const FlutterClaudeKeyStorage();
+  late final ClaudeFallbackStore _claudeStore =
+      widget.claudeStore ?? const ClaudeFallbackStore();
+  ModelCatalog? _ownedCatalog;
+  ModelCatalog get _catalog =>
+      widget.modelCatalog ?? (_ownedCatalog ??= ModelCatalog());
+
+  bool _claudeEnabled = false;
+  String? _maskedClaudeKey;
+  bool _isSavingClaudeKey = false;
+  int _claudeUsedToday = 0;
 
   bool _obscureApiKey = true;
   String? _maskedSavedKey;
@@ -94,6 +124,89 @@ class _AiSettingsCardState extends State<AiSettingsCard> {
     } catch (e) {
       widget.onLog('Lỗi đọc cấu hình AI: $e');
     }
+    await _loadClaudeValues();
+  }
+
+  Future<void> _loadClaudeValues() async {
+    try {
+      final settings = await _claudeStore.load();
+      final used = await _claudeStore.usedToday();
+      if (!mounted) return;
+      setState(() {
+        _claudeEnabled = settings.enabled;
+        _claudeModelController.text = settings.model;
+        _claudeCapController.text = '${settings.dailyCap}';
+        _claudeUsedToday = used;
+      });
+    } catch (_) {}
+    try {
+      final key = await _claudeKeys.readClaudeKey();
+      if (!mounted) return;
+      setState(() {
+        _maskedClaudeKey = key == null
+            ? null
+            : FlutterSecureKeyStorage.maskApiKey(key);
+      });
+    } catch (_) {}
+  }
+
+  Future<void> _saveClaudeKey() async {
+    if (_isSavingClaudeKey) return;
+    final raw = _claudeKeyController.text.trim();
+    if (raw.isEmpty) {
+      widget.onLog('Vui lòng nhập Claude API Key trước khi lưu.');
+      return;
+    }
+    setState(() => _isSavingClaudeKey = true);
+    try {
+      await _claudeKeys.saveClaudeKey(raw);
+      if (!mounted) return;
+      setState(() {
+        _maskedClaudeKey = FlutterSecureKeyStorage.maskApiKey(raw);
+        _claudeKeyController.clear();
+        _isSavingClaudeKey = false;
+      });
+      widget.onLog('Đã lưu Claude API Key ($_maskedClaudeKey).');
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isSavingClaudeKey = false);
+      widget.onLog('Lỗi lưu Claude API Key: $e');
+    }
+  }
+
+  Future<void> _deleteClaudeKey() async {
+    if (_isSavingClaudeKey) return;
+    setState(() => _isSavingClaudeKey = true);
+    try {
+      await _claudeKeys.deleteClaudeKey();
+      if (!mounted) return;
+      setState(() {
+        _maskedClaudeKey = null;
+        _isSavingClaudeKey = false;
+      });
+      widget.onLog('Đã xóa Claude API Key.');
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isSavingClaudeKey = false);
+      widget.onLog('Lỗi xóa Claude API Key: $e');
+    }
+  }
+
+  Future<void> _pickModel(
+    ModelVendor vendor,
+    TextEditingController target,
+  ) async {
+    final picked = await showModelPickerSheet(
+      context: context,
+      catalog: _catalog,
+      vendor: vendor,
+      apiKeyLoader: vendor == ModelVendor.gemini
+          ? widget.keyStorage.readApiKey
+          : _claudeKeys.readClaudeKey,
+      current: target.text.trim(),
+    );
+    if (picked == null || !mounted) return;
+    setState(() => target.text = picked);
   }
 
   Future<void> _saveApiKey() async {
@@ -162,6 +275,19 @@ class _AiSettingsCardState extends State<AiSettingsCard> {
       );
       await widget.configStore.save(config);
       widget.onConfigSaved?.call(config);
+      final cap = int.tryParse(_claudeCapController.text.trim());
+      final claudeModel = _claudeModelController.text.trim();
+      await _claudeStore.save(
+        ClaudeFallbackSettings(
+          enabled: _claudeEnabled,
+          model: claudeModel.isEmpty
+              ? ClaudeFallbackSettings.defaultModel
+              : claudeModel,
+          dailyCap: cap == null || cap < 0
+              ? ClaudeFallbackSettings.defaultDailyCap
+              : cap,
+        ),
+      );
       if (!mounted) return;
       setState(() {
         _primaryModelController.text = primary;
@@ -205,7 +331,11 @@ class _AiSettingsCardState extends State<AiSettingsCard> {
         widget.onLog('Test AI thất bại ($code)');
       } else {
         final modelLabel = reply.modelUsed ?? 'unknown';
-        final fallbackTag = reply.isFallbackUsed ? ' (fallback Lite)' : '';
+        final fallbackTag = !reply.isFallbackUsed
+            ? ''
+            : modelLabel.startsWith('claude-')
+            ? ' (dự phòng Claude)'
+            : ' (dự phòng Gemini)';
         final msg = 'OK [$modelLabel$fallbackTag]: ${reply.text}';
         setState(() {
           _isTestingAi = false;
@@ -243,7 +373,120 @@ class _AiSettingsCardState extends State<AiSettingsCard> {
     _primaryModelController.dispose();
     _fallbackModelController.dispose();
     _systemPromptController.dispose();
+    _claudeKeyController.dispose();
+    _claudeModelController.dispose();
+    _claudeCapController.dispose();
+    _ownedCatalog?.dispose();
     super.dispose();
+  }
+
+  Widget _buildClaudeSection(PetServeTokens tokens) {
+    final hasClaudeKey = _maskedClaudeKey != null;
+    final cap = int.tryParse(_claudeCapController.text.trim());
+    return Container(
+      padding: const EdgeInsets.all(PetServeSpace.md),
+      decoration: BoxDecoration(
+        color: tokens.surfaceMuted,
+        borderRadius: BorderRadius.circular(PetServeRadius.sm),
+        border: Border.all(color: tokens.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      'Dùng Claude khi Gemini lỗi',
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: tokens.textPrimary,
+                      ),
+                    ),
+                    Text(
+                      hasClaudeKey
+                          ? 'Claude Key: $_maskedClaudeKey · hôm nay đã dùng '
+                                '$_claudeUsedToday/${cap ?? ClaudeFallbackSettings.defaultDailyCap} lượt'
+                          : 'Chưa lưu Claude API Key',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: tokens.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Switch(
+                value: _claudeEnabled,
+                onChanged: (value) => setState(() => _claudeEnabled = value),
+              ),
+            ],
+          ),
+          const SizedBox(height: PetServeSpace.sm),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Expanded(
+                child: TextField(
+                  controller: _claudeKeyController,
+                  obscureText: true,
+                  decoration: InputDecoration(
+                    labelText: 'Claude API Key',
+                    hintText: hasClaudeKey
+                        ? 'Dán key mới để cập nhật...'
+                        : 'sk-ant-...',
+                  ),
+                ),
+              ),
+              const SizedBox(width: PetServeSpace.sm),
+              FilledButton(
+                onPressed: _isSavingClaudeKey ? null : _saveClaudeKey,
+                child: const Text('Lưu Key'),
+              ),
+              if (hasClaudeKey)
+                IconButton(
+                  tooltip: 'Xóa Claude API Key',
+                  onPressed: _isSavingClaudeKey ? null : _deleteClaudeKey,
+                  icon: Icon(
+                    Icons.delete_outline_rounded,
+                    size: 19,
+                    color: tokens.textSecondary,
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: PetServeSpace.sm),
+          Row(
+            children: <Widget>[
+              Expanded(
+                flex: 3,
+                child: _ModelField(
+                  controller: _claudeModelController,
+                  label: 'Model Claude',
+                  onTap: () =>
+                      _pickModel(ModelVendor.claude, _claudeModelController),
+                ),
+              ),
+              const SizedBox(width: PetServeSpace.sm),
+              Expanded(
+                flex: 2,
+                child: TextField(
+                  controller: _claudeCapController,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: 'Lượt Claude/ngày',
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -384,24 +627,28 @@ class _AiSettingsCardState extends State<AiSettingsCard> {
             Row(
               children: <Widget>[
                 Expanded(
-                  child: TextField(
+                  child: _ModelField(
                     controller: _primaryModelController,
-                    decoration: const InputDecoration(
-                      labelText: 'Primary Model',
-                    ),
+                    label: 'Model chính',
+                    onTap: () =>
+                        _pickModel(ModelVendor.gemini, _primaryModelController),
                   ),
                 ),
                 const SizedBox(width: PetServeSpace.sm),
                 Expanded(
-                  child: TextField(
+                  child: _ModelField(
                     controller: _fallbackModelController,
-                    decoration: const InputDecoration(
-                      labelText: 'Fallback Model',
+                    label: 'Model dự phòng',
+                    onTap: () => _pickModel(
+                      ModelVendor.gemini,
+                      _fallbackModelController,
                     ),
                   ),
                 ),
               ],
             ),
+            const SizedBox(height: PetServeSpace.md),
+            _buildClaudeSection(tokens),
             const SizedBox(height: PetServeSpace.md),
             TextField(
               controller: _systemPromptController,
@@ -515,6 +762,32 @@ class _AiSettingsCardState extends State<AiSettingsCard> {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Read-only model name; tapping it opens the model list.
+class _ModelField extends StatelessWidget {
+  const _ModelField({
+    required this.controller,
+    required this.label,
+    required this.onTap,
+  });
+
+  final TextEditingController controller;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return TextField(
+      controller: controller,
+      readOnly: true,
+      onTap: onTap,
+      decoration: InputDecoration(
+        labelText: label,
+        suffixIcon: const Icon(Icons.arrow_drop_down_rounded),
       ),
     );
   }

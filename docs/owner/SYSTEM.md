@@ -10,7 +10,7 @@
 |---|---|---|
 | [App](../../lib/main.dart) và [overlay](../../lib/features/pet_overlay/overlay_entry.dart) | Hai Flutter engine, mỗi bên tạo dịch vụ riêng | Tạo cùng cách điều phối cho cả hai, không giả định biến trong RAM được chia sẻ. |
 | [OverlayBridge](../../lib/core/bridge/overlay_bridge.dart) và [OverlayMessage](../../lib/core/bridge/overlay_message.dart) | Sự kiện kiểu, payload JSON, thời điểm | Thông báo dữ liệu đổi theo phiên bản, đọc lại từ kho lưu khi mất sự kiện. |
-| [AiBrainProvider](../../lib/features/ai_brain/ai_brain_provider.dart) và [Gemini](../../lib/features/ai_brain/gemini_ai_brain_provider.dart) | Gemini trả lời, đổi model ở 429/503, hiện thực thi công cụ trực tiếp | Tách khâu đề nghị hành động khỏi khâu kiểm tra và thi hành. Duy trì chat thường. |
+| [AiBrainProvider](../../lib/features/ai_brain/ai_brain_provider.dart) và [Gemini](../../lib/features/ai_brain/gemini_ai_brain_provider.dart) | Gemini trả lời; chuỗi dự phòng Gemini chính, Gemini dự phòng, rồi Claude nếu Owner bật (C1, xem DECISIONS.md); hiện thực thi công cụ trực tiếp | Tách khâu đề nghị hành động khỏi khâu kiểm tra và thi hành. Duy trì chat thường. |
 | [SQLite chat](../../lib/features/memory/sqlite_memory_repository.dart) | `petserve.db` v2, `conversation_state.session` và lịch sử | Giữ phiên khi thêm xác nhận, nhớ dài hạn và việc cá nhân. |
 | [Cầu Android](../../packages/petserve_android/android/src/main/java/com/trungtn87/petserve_android/PetserveAndroidPlugin.java) và [báo thức](../../android/app/src/main/kotlin/com/trungtn87/petserve/alarm/) | Lịch, phiên, hàng chờ, hạn và chuông do Android nắm giữ | Cùng một đường gọi từ cả hai engine. Chức năng mới không được phụ thuộc vào giao diện Flutter đang mở. |
 | [Kho học](../../lib/features/alarm/data/alarm_storage.dart) và [bản tin](../../lib/features/alarm/data/briefing_repository.dart) | `z_alarm.db` v1 chứa từ đã học, phiên học, cache bản tin | Tách nguồn dữ liệu công việc. Không dùng cache làm nguồn duy nhất cho việc cá nhân. |
@@ -88,7 +88,7 @@ Một xác nhận chỉ có hiệu lực cho đúng hành động, đối tượ
 
 1. Thêm khả năng đầu tiên ngay cạnh tính năng đang dùng. Tách giao diện chung khi có ít nhất hai nơi cần chung hành vi. Không dựng hệ thống plugin tải mã động.
 2. Thêm một nguồn đầu vào bằng cách trả về yêu cầu chuẩn. Thêm một công cụ bằng cách khai báo tham số, quyền, ví dụ, điều kiện chạy, khả năng hoàn tác và cách kiểm tra kết quả. Giao diện không gọi API mới một cách riêng lẻ.
-3. Khi thêm model khác, dùng cùng bộ kiểm tra câu trả lời và đề nghị hành động. Không đổi nhà cung cấp hoặc đưa dữ liệu sang nơi khác khi hết hạn mức nếu chưa được chốt.
+3. Khi thêm model khác, dùng cùng bộ kiểm tra câu trả lời và đề nghị hành động. Không đổi nhà cung cấp hoặc đưa dữ liệu sang nơi khác khi hết hạn mức nếu chưa được chốt. Riêng chuyển sang Claude khi Gemini lỗi đã được chốt ở C1.
 4. Nếu muốn thêm nhân vật, giữ `PetState`, `PetAvatarRenderer` và [gói ảnh](../../lib/features/pet_overlay/renderer/zodiac_pet_pack.dart) độc lập. Thử thiếu ảnh và giảm chuyển động. Chỉ làm khi Owner muốn.
 5. Với kết nối mới, dùng [quy trình V2.0](V2.0.md). Tắt riêng từng nguồn, thử với dữ liệu mô phỏng rồi mới xem xét quyền đọc thật. Không yêu cầu thay kho dữ liệu chính, đăng nhập chung hoặc dịch vụ chạy liên tục.
 

@@ -313,6 +313,7 @@ class _MiniChatPanelState extends State<MiniChatPanel>
   bool _isSending = false;
   bool _hasInputText = false;
   bool _isFallbackActive = false;
+  bool _isClaudeActive = false;
   PetMood _petMood = PetMood.idle;
   int? _copiedMessageIndex;
   Timer? _happyRevertTimer;
@@ -407,15 +408,18 @@ class _MiniChatPanelState extends State<MiniChatPanel>
         _happyRevertTimer?.cancel();
       }
       bool lastFallback = false;
+      bool lastClaude = false;
       for (var i = loaded.length - 1; i >= 0; i--) {
         if (loaded[i].role == ChatRole.model) {
           lastFallback = loaded[i].isFallback;
+          lastClaude = loaded[i].modelUsed?.startsWith('claude-') ?? false;
           break;
         }
       }
       setState(() {
         _messages = loaded;
         _isFallbackActive = lastFallback;
+        _isClaudeActive = lastClaude;
         _isLoadingHistory = false;
       });
       _scrollToBottom();
@@ -735,6 +739,8 @@ class _MiniChatPanelState extends State<MiniChatPanel>
   Widget _buildHeader(MiniChatPalette palette, PetServeTokens tokens) {
     final statusLabel = _isSending
         ? 'Đang nghĩ...'
+        : _isClaudeActive
+        ? 'Claude'
         : (_isFallbackActive ? 'Lite' : 'Flash AI');
     final canDrag =
         widget.onHeaderPanStart != null ||

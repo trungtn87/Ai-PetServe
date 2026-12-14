@@ -1,7 +1,8 @@
 import qrcode from 'qrcode-terminal';
 import type { RemoteConfig } from '../config.js';
 import { RemoteAgent } from './agent.js';
-import { findTailscaleAddress, guessWakeTarget } from './network.js';
+import { startControl } from './control.js';
+import { findTailscaleAddress, guessWakeTarget, type WakeTarget } from './network.js';
 import { PowerController } from './power.js';
 import type { PairingCode } from './protocol.js';
 import { RemoteAccess, shapeOf } from './remoteAccess.js';
@@ -44,8 +45,15 @@ export function buildAccess(remote: RemoteConfig, io: RemoteIo): RemoteAccess {
   });
 }
 
-/** zdesk serve: nghe lệnh từ điện thoại cho tới khi Owner bấm Ctrl+C. */
-export async function serve(remote: RemoteConfig, io: RemoteIo): Promise<void> {
+export interface RunningRemote {
+  url: string;
+  deskName: string;
+  deviceCount: number;
+  close: () => Promise<void>;
+}
+
+/** Bắt đầu nghe lệnh từ điện thoại. Dùng chung cho zdesk serve và giao diện. */
+export async function startRemote(remote: RemoteConfig, io: RemoteIo): Promise<RunningRemote> {
   const host = resolveListenHost(remote, io);
   const store = new StateStore(remote.stateFile);
   const state = await store.load();
@@ -56,12 +64,45 @@ export async function serve(remote: RemoteConfig, io: RemoteIo): Promise<void> {
     access: buildAccess(remote, io),
     log: io.out,
   });
-  const { server, url } = await startServer(agent, host, remote.port);
-  io.out(`Z Desk đang nghe lệnh tại ${url} (máy "${state.deskName}", ${state.devices.length} điện thoại đã ghép cặp).`);
-  if (state.devices.length === 0) io.out('Chưa có điện thoại nào. Mở thêm một cửa sổ và chạy zdesk pair để ghép cặp.');
+  let server: import('node:http').Server;
+  try {
+    ({ server } = await startServer(agent, host, remote.port));
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'EADDRINUSE') {
+      throw new RemoteSetupError(`Cổng ${remote.port} đang bận. Có thể Z Desk đã đang nhận lệnh ở chế độ chạy nền.`);
+    }
+    throw error;
+  }
+  const address = server.address() as import('node:net').AddressInfo;
+  const shown = address.family === 'IPv6' ? `[${address.address}]` : address.address;
+  let closed = false;
+  return {
+    url: `http://${shown}:${address.port}`,
+    deskName: state.deskName,
+    deviceCount: state.devices.length,
+    close: async () => {
+      if (closed) return;
+      closed = true;
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+      server.closeAllConnections();
+    },
+  };
+}
+
+/** zdesk serve: nghe lệnh từ điện thoại cho tới khi Owner bấm Ctrl+C. */
+export async function serve(remote: RemoteConfig, io: RemoteIo): Promise<void> {
+  const running = await startRemote(remote, io);
+  io.out(`Z Desk đang nghe lệnh tại ${running.url} (máy "${running.deskName}", ${running.deviceCount} điện thoại đã ghép cặp).`);
+  if (running.deviceCount === 0) io.out('Chưa có điện thoại nào. Mở thêm một cửa sổ và chạy zdesk pair để ghép cặp.');
   io.out('Bấm Ctrl+C để dừng.');
+  let stopFromControl: () => void = () => {};
+  const stoppedByControl = new Promise<void>((resolve) => {
+    stopFromControl = resolve;
+  });
+  const control = await startControl(remote.stateFile, () => stopFromControl());
   await new Promise<void>((resolve) => {
     const stop = () => resolve();
+    void stoppedByControl.then(stop);
     if (io.signal) {
       if (io.signal.aborted) return resolve();
       io.signal.addEventListener('abort', stop, { once: true });
@@ -70,13 +111,21 @@ export async function serve(remote: RemoteConfig, io: RemoteIo): Promise<void> {
       process.once('SIGTERM', stop);
     }
   });
-  await new Promise<void>((resolve) => server.close(() => resolve()));
-  server.closeAllConnections();
+  await control.close();
+  await running.close();
   io.out('Z Desk đã dừng nhận lệnh.');
 }
 
-/** zdesk pair: tạo mã ghép cặp dùng một lần, hiện thành mã QR. */
-export async function pair(remote: RemoteConfig, io: RemoteIo): Promise<PairingCode> {
+export interface Pairing {
+  code: PairingCode;
+  expiresAt: number;
+  wake?: WakeTarget;
+  /** Z Desk có đang nghe ở địa chỉ trong mã không. */
+  reachable: boolean;
+}
+
+/** Tạo mã ghép cặp dùng một lần. Dùng chung cho zdesk pair và giao diện. */
+export async function createPairing(remote: RemoteConfig, io: RemoteIo): Promise<Pairing> {
   const host = resolveListenHost(remote, io);
   const store = new StateStore(remote.stateFile);
   const { state, pending } = await store.openPairing();
@@ -91,13 +140,18 @@ export async function pair(remote: RemoteConfig, io: RemoteIo): Promise<PairingC
     deskKey: state.desk.publicKey,
     ...(wake ? { wake: { mac: wake.mac, broadcast: wake.broadcast } } : {}),
   };
-  const reachable = await ping(host, remote.port);
+  return { code, expiresAt: pending.expiresAt, wake, reachable: await ping(host, remote.port) };
+}
+
+/** zdesk pair: tạo mã ghép cặp dùng một lần, hiện thành mã QR. */
+export async function pair(remote: RemoteConfig, io: RemoteIo): Promise<PairingCode> {
+  const { code, wake, reachable } = await createPairing(remote, io);
   if (io.onPairingCode) io.onPairingCode(code);
   else qrcode.generate(JSON.stringify(code), { small: true }, (qr) => io.out(qr));
   io.out(`Mở PetServe Z trên điện thoại, chọn Ghép cặp máy tính và quét mã này. Mã dùng một lần, hết hạn sau ${PAIRING_TTL_MS / 60_000} phút.`);
   if (wake) io.out(`Bật máy từ xa sẽ gửi tới card "${wake.interfaceName}" (${wake.mac}). Sai card thì ghi remote.wakeMac trong cấu hình.`);
   else io.out('Không tìm thấy card mạng dây để bật máy từ xa. Ghi remote.wakeMac trong cấu hình nếu máy cắm dây mạng.');
-  if (!reachable) io.err(`Chưa thấy Z Desk nghe ở ${host}:${remote.port}. Mở một cửa sổ khác và chạy zdesk serve trước khi quét mã.`);
+  if (!reachable) io.err(`Chưa thấy Z Desk nghe ở ${code.host}:${code.port}. Mở một cửa sổ khác và chạy zdesk serve trước khi quét mã.`);
   return code;
 }
 
@@ -141,7 +195,7 @@ export async function remoteCheck(remote: RemoteConfig, io: RemoteIo): Promise<b
   return false;
 }
 
-async function ping(host: string, port: number): Promise<boolean> {
+export async function ping(host: string, port: number): Promise<boolean> {
   try {
     const shown = host.includes(':') ? `[${host}]` : host;
     const res = await fetch(`http://${shown}:${port}/v1/ping`, { signal: AbortSignal.timeout(1500) });

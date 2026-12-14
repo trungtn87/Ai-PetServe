@@ -1,10 +1,11 @@
 import { mcpFeature } from './mcp.js';
 import { remoteFeature } from './remote.js';
 import { startupFeature } from './startup.js';
+import { uiFeature } from './ui.js';
 import type { Command, Feature } from './types.js';
 
 /** Mọi chức năng của Z Desk, theo thứ tự hiện trong hướng dẫn. Thêm chức năng mới ở đây. */
-export const FEATURES: readonly Feature[] = [mcpFeature, remoteFeature, startupFeature];
+export const FEATURES: readonly Feature[] = [uiFeature, mcpFeature, remoteFeature, startupFeature];
 
 export function findCommand(name: string, features: readonly Feature[] = FEATURES): Command | undefined {
   for (const feature of features) {

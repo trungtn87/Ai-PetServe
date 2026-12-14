@@ -4,12 +4,13 @@ import { FEATURES, findCommand } from './features/index.js';
 import { indent } from './features/mcp.js';
 import { EXIT_FAILED, EXIT_OK, EXIT_USAGE, UsageError, type Feature, type Io } from './features/types.js';
 import { ZDeskError } from './mcpHost.js';
+import { VERSION } from './version.js';
 import { RemoteSetupError } from './remote/commands.js';
 
 export { EXIT_FAILED, EXIT_OK, EXIT_USAGE, type Io } from './features/types.js';
 export { parseToolArgs } from './features/mcp.js';
 
-export const VERSION = '0.3';
+export { VERSION } from './version.js';
 
 export function helpText(features: readonly Feature[] = FEATURES): string {
   const lines = [`Z Desk ${VERSION} · trợ lý PetServe Z trên máy tính`, ''];

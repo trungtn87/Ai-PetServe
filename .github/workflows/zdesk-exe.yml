@@ -1,7 +1,7 @@
 name: Z Desk exe
 
-# Đóng gói Z Desk thành zdesk.exe một tệp (không cần cài Node.js) và để ở mục Artifacts
-# của lần chạy. Không phát hành bản nào.
+# Đóng gói Z Desk thành Z Desk.exe (bấm đúp mở cửa sổ) và zdesk.exe (dòng lệnh), mỗi bản một
+# tệp, không cần cài Node.js, để ở mục Artifacts của lần chạy. Không phát hành bản nào.
 on:
   pull_request:
     paths: ['desktop/**', '.github/workflows/zdesk-exe.yml']
@@ -39,11 +39,29 @@ jobs:
           if ($version -notmatch '^Z Desk ') { throw "zdesk.exe version in sai: $version" }
           .\build\zdesk.exe autostart status
           if ($LASTEXITCODE -ne 0) { throw "zdesk.exe autostart status thoát mã $LASTEXITCODE" }
+      - name: Kiểm tra Z Desk.exe là bản cửa sổ
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          function Subsystem($file) {
+            $bytes = [IO.File]::ReadAllBytes((Resolve-Path $file))
+            $pe = [BitConverter]::ToInt32($bytes, 0x3C)
+            return [BitConverter]::ToUInt16($bytes, $pe + 0x5C)
+          }
+          $cli = Subsystem '.\build\zdesk.exe'
+          $app = Subsystem '.\build\Z Desk.exe'
+          if ($cli -ne 3) { throw "zdesk.exe phải là bản dòng lệnh (3), đang là $cli" }
+          if ($app -ne 2) { throw "Z Desk.exe phải là bản cửa sổ (2), đang là $app" }
+          $info = (Get-Item '.\build\Z Desk.exe').VersionInfo
+          if ($info.ProductName -ne 'PetServe Z Desk') { throw "Thiếu tên sản phẩm: $($info.ProductName)" }
+          (Get-FileHash '.\build\zdesk.exe').Hash
+          (Get-FileHash '.\build\Z Desk.exe').Hash
       - uses: actions/upload-artifact@v4
         with:
           name: zdesk-exe-${{ github.run_number }}
           path: |
             desktop/build/zdesk.exe
+            desktop/build/Z Desk.exe
             desktop/build/zdesk.config.example.json
           retention-days: 30
           if-no-files-found: error

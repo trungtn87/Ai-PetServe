@@ -1,11 +1,14 @@
 // Đóng gói Z Desk thành một tệp chạy được, không cần cài Node.js (Node single executable).
 // Cách dùng: npm run build && node scripts/build-exe.mjs
-// Ra: build/zdesk.exe trên Windows, build/zdesk trên máy khác (dùng để thử).
+// Ra trên Windows: build/zdesk.exe (dòng lệnh) và build/Z Desk.exe (bấm đúp mở cửa sổ, không có
+// màn hình đen). Trên máy khác ra build/zdesk để thử.
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
+import { ico, setGuiSubsystem } from './icon.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const out = path.join(root, 'build');
@@ -34,8 +37,28 @@ writeFileSync(
 );
 execFileSync(process.execPath, ['--experimental-sea-config', seaConfig], { stdio: 'inherit' });
 
-// 3. Chép node đang chạy rồi gắn blob vào.
+// 3. Chép node đang chạy, đặt biểu tượng và tên (chỉ trên Windows) rồi gắn blob vào.
 copyFileSync(process.execPath, exe);
+if (windows) {
+  const icon = path.join(out, 'zdesk.ico');
+  writeFileSync(icon, ico());
+  const { version } = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'));
+  const rceditModule = createRequire(import.meta.url)('rcedit');
+  const rcedit = rceditModule.rcedit ?? rceditModule;
+  await rcedit(exe, {
+    icon,
+    'file-version': version,
+    'product-version': version,
+    'version-string': {
+      ProductName: 'PetServe Z Desk',
+      FileDescription: 'PetServe Z Desk',
+      CompanyName: 'PetServe',
+      OriginalFilename: 'zdesk.exe',
+      InternalName: 'zdesk',
+      LegalCopyright: '',
+    },
+  });
+}
 if (process.platform === 'darwin') execFileSync('codesign', ['--remove-signature', exe]);
 execFileSync(
   process.execPath,
@@ -51,5 +74,13 @@ execFileSync(
   { stdio: 'inherit' },
 );
 if (process.platform === 'darwin') execFileSync('codesign', ['--sign', '-', exe]);
+// 4. Bản bấm đúp: cùng nội dung nhưng là kiểu cửa sổ, Windows không mở màn hình đen.
+if (windows) {
+  const app = path.join(out, 'Z Desk.exe');
+  const bytes = readFileSync(exe);
+  setGuiSubsystem(bytes);
+  writeFileSync(app, bytes);
+  console.log(`Xong: ${app}`);
+}
 copyFileSync(path.join(root, 'zdesk.config.example.json'), path.join(out, 'zdesk.config.example.json'));
 console.log(`Xong: ${exe}`);

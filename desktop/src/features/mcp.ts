@@ -2,12 +2,14 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { ServerConfig, ZDeskConfig } from '../config.js';
 import { McpConnection, ZDeskError } from '../mcpHost.js';
+import { mcpUi } from './mcp.ui.js';
 import { EXIT_FAILED, EXIT_OK, expectArgs, UsageError, type Feature, type Io } from './types.js';
 
 /** Chức năng D1: gọi MCP server của Owner trên máy tính. */
 export const mcpFeature: Feature = {
   id: 'mcp',
   title: 'MCP server trên máy tính',
+  ui: mcpUi,
   commands: [
     {
       name: 'servers',

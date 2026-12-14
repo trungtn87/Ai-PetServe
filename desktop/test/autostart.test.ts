@@ -94,7 +94,7 @@ test('zdesk autostart on cần cấu hình có mục remote', async () => {
 
 test('mỗi chức năng tự khai báo lệnh, không trùng tên, có trong hướng dẫn', () => {
   assert.doesNotThrow(() => assertUniqueCommands());
-  assert.deepEqual(FEATURES.map((f) => f.id), ['mcp', 'remote', 'startup']);
+  assert.deepEqual(FEATURES.map((f) => f.id), ['ui', 'mcp', 'remote', 'startup']);
   const help = helpText();
   for (const feature of FEATURES) {
     assert.ok(help.includes(`${feature.title}:`));
@@ -103,7 +103,7 @@ test('mỗi chức năng tự khai báo lệnh, không trùng tên, có trong h�
   assert.equal(findCommand('autostart')?.name, 'autostart');
   assert.equal(findCommand('xoa'), undefined);
   assert.throws(
-    () => assertUniqueCommands([...FEATURES, { id: 'trung', title: 'x', commands: [FEATURES[0]!.commands[0]!] }]),
+    () => assertUniqueCommands([...FEATURES, { id: 'trung', title: 'x', commands: [FEATURES[1]!.commands[0]!] }]),
     /bị khai báo ở cả mcp và trung/,
   );
 });

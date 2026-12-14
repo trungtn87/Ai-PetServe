@@ -1,5 +1,6 @@
 import type { ZDeskConfig } from '../config.js';
 import { listDevices, pair, remoteCheck, serve, unpair } from '../remote/commands.js';
+import { remoteUi } from './remote.ui.js';
 import { EXIT_FAILED, EXIT_OK, expectArgs, UsageError, type CommandContext, type Feature } from './types.js';
 
 async function requireRemote(ctx: CommandContext): Promise<NonNullable<ZDeskConfig['remote']>> {
@@ -14,6 +15,7 @@ async function requireRemote(ctx: CommandContext): Promise<NonNullable<ZDeskConf
 export const remoteFeature: Feature = {
   id: 'remote',
   title: 'Điều khiển từ xa (cần mục "remote" trong cấu hình và Tailscale)',
+  ui: remoteUi,
   commands: [
     {
       name: 'serve',

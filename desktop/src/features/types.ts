@@ -15,6 +15,20 @@ export interface Io extends Partial<Omit<RemoteIo, 'out' | 'err'>> {
   cwd?: string;
   /** Cách Z Desk đang được chạy, để lệnh autostart biết ghi gì vào tệp khởi động. */
   launcher?: Launcher;
+  /** Mở cửa sổ giao diện. Test thay bằng hàm giả để không mở trình duyệt thật. */
+  openWindow?: (url: string) => WindowHandle;
+  /** Chạy một lệnh Z Desk ở chế độ nền (ẩn cửa sổ). Test có thể thay. */
+  spawnBackground?: (args: string[], logFile: string) => void;
+  /** Dừng zdesk serve hoặc zdesk ui. Không có thì chờ Ctrl+C. */
+  signal?: AbortSignal;
+}
+
+export interface WindowHandle {
+  /** Kết thúc khi người dùng đóng cửa sổ. Không biết được (mở bằng trình duyệt thường) thì không có. */
+  closed?: Promise<void>;
+  /** Còn theo dõi được cửa sổ đang mở không. Có thì Z Desk không tự đóng khi trang im lâu. */
+  isAlive?: () => boolean;
+  close?: () => void;
 }
 
 /** Mã thoát: 0 xong, 1 server hoặc công cụ lỗi, 2 lệnh hoặc cấu hình sai. */
@@ -47,9 +61,32 @@ export interface Command {
 
 export interface Feature {
   id: string;
-  /** Tiêu đề nhóm lệnh trong hướng dẫn. */
+  /** Tiêu đề nhóm lệnh trong hướng dẫn và trên giao diện. */
   title: string;
   commands: Command[];
+  /** Phần của chức năng trên giao diện Z Desk. Không có thì chức năng chỉ dùng bằng lệnh. */
+  ui?: FeatureUi;
+}
+
+export interface UiContext {
+  io: Io;
+  configPath: string;
+  /** Đọc lại cấu hình mỗi lần gọi, để Owner sửa tệp xong bấm Làm mới là thấy ngay. */
+  config: () => Promise<ZDeskConfig>;
+}
+
+export type UiAction = (body: Record<string, unknown>) => Promise<unknown>;
+
+export interface FeatureUi {
+  /** Tên ngắn trên thanh bên của cửa sổ. */
+  label: string;
+  /**
+   * Mã chạy trên trang, gọi ZDesk.panel(id, render). Dữ liệu chỉ được đưa vào trang bằng
+   * textContent (qua ZDesk.h), không ghép thành HTML.
+   */
+  script: string;
+  /** Các việc trang gọi được, ứng với POST /api/<id>/<tên>. Tạo một lần cho mỗi lần mở giao diện. */
+  actions: (ctx: UiContext) => Record<string, UiAction>;
 }
 
 export function expectArgs(ctx: CommandContext, count: number, usage: string): string[] {

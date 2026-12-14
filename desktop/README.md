@@ -2,16 +2,33 @@
 
 Z Desk là phần của Z chạy trên máy tính. Mốc D1: chạy MCP server của bạn qua stdio, liệt kê và gọi công cụ từ dòng lệnh. Mốc R1: nhận lệnh có chữ ký từ điện thoại qua Tailscale để tắt máy, khởi động lại, cho máy ngủ và mở UltraViewer. Chưa có AI. Xem [lộ trình](../docs/ROADMAP.md) và [phiếu chốt](../docs/owner/DECISIONS.md).
 
-## Cài bằng zdesk.exe (Windows, không cần Node.js)
+## Cài bằng Z Desk.exe (Windows, không cần Node.js)
 
 1. Mở mục **Actions** của repo trên GitHub, chọn workflow **Z Desk exe**, mở lần chạy mới nhất có dấu xanh và tải gói `zdesk-exe-N` ở mục Artifacts (gói giữ 30 ngày). Gói chỉ có trên Actions, không có bản phát hành.
 2. Giải nén vào một thư mục cố định, ví dụ `C:\ZDesk`. Đường dẫn không được có dấu `"` hay `%`.
-3. Chép `zdesk.config.example.json` thành `zdesk.config.json` cạnh `zdesk.exe` rồi sửa như mục Cấu hình bên dưới. `zdesk.exe` tự tìm tệp này cạnh nó, nên không cần `--config`.
-4. Mở PowerShell trong thư mục đó và gõ `.\zdesk.exe check`, `.\zdesk.exe serve` và các lệnh khác như mục Dùng, chỉ thay `node dist/src/cli.js` bằng `.\zdesk.exe`.
+3. Bấm đúp **Z Desk.exe**. Cửa sổ Z Desk mở riêng như một app (dùng Edge hoặc Chrome có sẵn ở chế độ app, không có thanh địa chỉ) và không có màn hình đen. Lần đầu bấm **Tạo tệp cấu hình** rồi **Sửa tệp cấu hình** để điền như mục Cấu hình bên dưới.
+
+Gói có hai tệp chạy cùng nội dung:
+
+- **Z Desk.exe**: bấm đúp để mở cửa sổ. Bấm đúp lần nữa khi đang mở thì hiện lại cửa sổ cũ.
+- **zdesk.exe**: bản dòng lệnh cho PowerShell, gõ `.\zdesk.exe check`, `.\zdesk.exe serve` và các lệnh khác như mục Dùng, chỉ thay `node dist/src/cli.js` bằng `.\zdesk.exe`.
+
+Cả hai tự tìm `zdesk.config.json` cạnh nó. Chữ in ra của bản cửa sổ ghi vào `zdesk.log` cùng thư mục.
+
+Cửa sổ có các phần:
+
+- **Tổng quan**: tên máy, tệp cấu hình, nút tạo, sửa và mở thư mục.
+- **Server MCP**: mỗi server tự được kiểm tra, xem danh sách công cụ và quyền của từng công cụ.
+- **Điều khiển từ xa**: bật hoặc tắt nhận lệnh từ điện thoại. Bật thì Z Desk nghe ở chế độ nền, vẫn nghe tiếp khi bạn đóng cửa sổ, cho tới khi bấm Tắt. Có mã QR để ghép cặp điện thoại, danh sách điện thoại đã ghép (gỡ được) và kiểm tra UltraViewer (mật khẩu chỉ hiện số ký tự).
+- **Tự chạy khi mở máy**: bật hoặc tắt.
+
+Đóng cửa sổ hoặc bấm **Thoát Z Desk** là thoát giao diện. Không có Edge hay Chrome thì Z Desk mở trong trình duyệt mặc định và tự thoát khoảng 2 phút sau khi bạn đóng thẻ. Dùng trình duyệt Chromium khác (như Brave) thì đặt biến môi trường `ZDESK_BROWSER` là đường dẫn tệp chạy của nó.
+
+Giao diện chỉ mở trên máy này (`127.0.0.1`), cần mã dùng một lần do Z Desk tự gửi cho cửa sổ, nên trang web hay máy khác không gọi được.
 
 Windows SmartScreen có thể báo tệp chưa được ký. Chọn "More info" rồi "Run anyway" nếu bạn tải từ Actions của chính repo này.
 
-Tự build: `npm ci` rồi `npm run build:exe`, ra `build\zdesk.exe` (trên máy không phải Windows thì ra `build/zdesk` để thử).
+Tự build: `npm ci` rồi `npm run build:exe`, ra `build\Z Desk.exe` và `build\zdesk.exe` (trên máy không phải Windows chỉ ra `build/zdesk` để thử).
 
 ## Cài từ mã nguồn
 
@@ -126,7 +143,7 @@ Lệnh điện thoại gửi được: `status`, `power.shutdown`, `power.restar
 .\zdesk.exe autostart off      # tắt
 ```
 
-Z Desk ghi một tệp nhỏ `PetServe Z Desk.vbs` vào thư mục Startup của bạn, không cần quyền quản trị. Tệp này chạy `zdesk serve` ẩn cửa sổ và ghi nhật ký vào `zdesk.log` cạnh tệp cấu hình. Chạy bằng mã nguồn (`node dist/src/cli.js autostart on`) cũng được, khi đó tệp ghi đường dẫn tới node và cli.js.
+Bấm trên cửa sổ Z Desk (phần Tự chạy khi mở máy) hoặc gõ lệnh như trên. Z Desk ghi một tệp nhỏ `PetServe Z Desk.vbs` vào thư mục Startup của bạn, không cần quyền quản trị. Tệp này chạy `zdesk serve` ẩn cửa sổ và ghi nhật ký vào `zdesk.log` cạnh tệp cấu hình. Chạy bằng mã nguồn (`node dist/src/cli.js autostart on`) cũng được, khi đó tệp ghi đường dẫn tới node và cli.js.
 
 Thư mục Startup chỉ chạy sau khi đăng nhập Windows. Bật máy bằng Wake-on-LAN xong mà Windows còn đứng ở màn hình đăng nhập thì `zdesk serve` chưa chạy, điện thoại chỉ tắt máy hay mở UltraViewer được sau khi đăng nhập. Muốn bật máy là dùng được ngay, hãy cho Windows tự đăng nhập (ví dụ bằng công cụ Autologon của Microsoft) và chỉ làm vậy khi máy để ở nơi an toàn.
 
@@ -155,8 +172,11 @@ Mỗi chức năng của Z Desk là một mô-đun trong `src/features/` tự kh
 - `mcp.ts`: gọi MCP server (`servers`, `check`, `tools`, `call`)
 - `remote.ts`: điều khiển từ xa (`serve`, `pair`, `devices`, `unpair`, `remote-check`)
 - `startup.ts`: tự chạy khi mở máy (`autostart`)
+- `ui.ts`: cửa sổ Z Desk (`ui`), ghép phần giao diện của các chức năng khác
 
 Thêm chức năng: viết một tệp mới xuất ra một `Feature` (`id`, `title`, danh sách `commands`, mỗi lệnh có `name`, `usage`, `summary`, `run`), rồi thêm vào `FEATURES` trong `src/features/index.ts`. Hướng dẫn `--help` tự liệt kê lệnh mới, và test báo lỗi nếu hai chức năng trùng tên lệnh. Lệnh nào cần cấu hình thì gọi `ctx.config()`.
+
+Muốn chức năng có phần trên cửa sổ thì thêm `ui` vào `Feature` (xem `mcp.ui.ts`, `remote.ui.ts`, `startup.ui.ts`): `label` là tên ở thanh bên, `actions` là các việc trang được gọi (chạy trên máy, nhận và trả JSON), `script` là đoạn JavaScript vẽ phần đó bằng `ZDesk.panel(id, render)` và các hàm dựng sẵn như `ZDesk.card`, `ZDesk.button`, `ZDesk.call`. Không cần sửa máy chủ hay trang chính.
 
 ## Kiểm thử
 

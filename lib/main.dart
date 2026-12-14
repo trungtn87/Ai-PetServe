@@ -24,6 +24,7 @@ import 'features/drive_hub/drive_hub_service.dart';
 import 'features/memory/memory_repository.dart';
 import 'features/memory/sqlite_memory_repository.dart';
 import 'features/pet_overlay/overlay_entry.dart';
+import 'features/remote_desktop/station_runtime.dart';
 
 @pragma('vm:entry-point')
 void overlayMain() {
@@ -36,6 +37,7 @@ void main() {
   const permissionService = FlutterOverlayPermissionService();
 
   runApp(PetserveApp(bridge: bridge, permissionService: permissionService));
+  unawaited(StationRuntime.instance.resumeIfStation());
 }
 
 class PetserveApp extends StatefulWidget {

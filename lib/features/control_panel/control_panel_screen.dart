@@ -24,6 +24,8 @@ import '../pet_overlay/state/pet_state.dart';
 import '../pet_overlay/widgets/mini_chat_panel.dart';
 import 'widgets/ai_settings_card.dart';
 import 'widgets/drive_hub_card.dart';
+import '../remote_desktop/desk_jobs.dart';
+import '../remote_desktop/remote_desktop_store.dart';
 
 /// Main control panel for managing overlay, theme, AI brain, Drive Hub, and memory.
 class ControlPanelScreen extends StatefulWidget {
@@ -454,6 +456,7 @@ class ControlPanelScreenState extends State<ControlPanelScreen>
               memoryRepository: widget.memoryRepository,
               quickChips: _aiConfig.quickChips,
               onClose: () => Navigator.of(sheetContext).pop(),
+              deskJobsBuilder: () => DeskJobController(store: const SecureRemoteDesktopStore()),
               onChatUpdated: () {
                 unawaited(_refreshChatCount());
                 unawaited(

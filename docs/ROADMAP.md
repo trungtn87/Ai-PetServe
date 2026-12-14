@@ -22,6 +22,8 @@ Bấm vào phiên bản để mở câu hỏi trước khi code, thiết kế lu
 
 **Chen ngoài thứ tự, Owner đã duyệt (13/12/2026): C1 · AI dự phòng.** Gemini lỗi thì chuyển sang model Gemini dự phòng rồi sang Claude nếu bật; chọn model từ danh sách thay vì gõ tay. Trạng thái: PR nháp, chờ Owner thử bằng khóa thật. Chi tiết ở [phiếu chốt](owner/DECISIONS.md).
 
+**D2 + D4 · Giao việc cho máy tính (14/12/2026).** Owner duyệt: trong Mini Chat bật nút Máy tính rồi nhắn việc, AI trên máy tính (Gemini, dự phòng Claude) dùng công cụ MCP và nút nguồn để làm, bước ghi hoặc tắt máy chờ Owner bấm Cho chạy. Phần điện thoại nằm trong `lib/features/remote_desktop/desk_jobs.dart`, phần máy tính ở PR D2. Trạng thái: test bằng Z Desk giả, chờ Owner thử máy thật.
+
 **Ưu tiên sau ổn định là giọng nói.** Không chen tính năng khác chỉ vì dễ làm. Tiến độ được xác định bằng kết quả dùng được và phản hồi, chưa ấn định ngày phát hành khi chưa rõ thiết bị và phần Owner chọn.
 
 ## 2. Chặng đầu tiên nên diễn ra thế nào?

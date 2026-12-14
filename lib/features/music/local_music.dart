@@ -52,7 +52,19 @@ class LocalMusic {
       (player.sequenceState.currentSource?.tag as MediaItem?)?.id;
 
   static const folderChannel = MethodChannel('petserve/music-folder');
+  static const publicChannel = MethodChannel('petserve/public-music');
+  static bool isPublic(String id) => id.startsWith('content://media/');
+  static Future<bool> targetExists(String id) async => isPublic(id)
+      ? await publicChannel.invokeMethod<bool>('exists', id) == true
+      : File(id).exists();
+
   String? folderName;
+  String get playbackStatus {
+    if (activePath == null) return 'chưa có bài';
+    if (player.processingState == ProcessingState.completed) return 'đã phát hết';
+    return player.playing ? 'đang phát' : 'đang tạm dừng';
+  }
+
   String? get activeTitle =>
       (player.sequenceState.currentSource?.tag as MediaItem?)?.title;
 
@@ -61,7 +73,20 @@ class LocalMusic {
         ? await folderChannel.invokeMapMethod<String, dynamic>('list')
         : null;
     folderName = folder?['name'] as String?;
-    if (folder == null) return (await tracks()).map(MusicTrack.file).toList();
+    if (folder == null) {
+      final shared = Platform.isAndroid
+          ? await publicChannel.invokeListMethod<dynamic>('tracks')
+          : null;
+      final combined = [
+        ...(await tracks()).map(MusicTrack.file),
+        for (final row in shared ?? [])
+          MusicTrack(row['uri'], row['name'], Uri.parse(row['uri'])),
+      ];
+      combined.sort(
+        (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
+      );
+      return combined;
+    }
     return [
       for (final row in folder['tracks'] as List)
         MusicTrack(row['uri'], row['name'], Uri.parse(row['uri'])),
@@ -85,7 +110,9 @@ class LocalMusic {
   }
 
   Future<void> remove(MusicTrack track) => _ordered(() async {
-    if (track.uri.scheme == 'content') {
+    if (isPublic(track.id)) {
+      await publicChannel.invokeMethod<void>('hide', track.id);
+    } else if (track.uri.scheme == 'content') {
       await folderChannel.invokeMethod<void>('hide', track.id);
     } else {
       final file = File.fromUri(track.uri);
@@ -112,16 +139,20 @@ class LocalMusic {
     tag: MediaItem(id: track.id, title: track.title),
   );
 
-  Future<void> includeImported(List<File> added) => _ordered(() async {
+  Future<void> includeImported(List<File> added) =>
+      includeTracks(added.map(MusicTrack.file).toList());
+
+  Future<void> includeTracks(List<MusicTrack> added) => _ordered(() async {
     if (added.isNotEmpty) libraryChanges.add(null);
     if (player.sequence.isEmpty ||
-        (player.sequence.first.tag as MediaItem).id.startsWith('content://')) {
+        ((player.sequence.first.tag as MediaItem).id.startsWith('content://') &&
+            !isPublic((player.sequence.first.tag as MediaItem).id))) {
       return;
     }
     final queued = player.sequence.map((s) => (s.tag as MediaItem).id).toSet();
     final newSources = [
       for (final f in added)
-        if (queued.add(f.path)) _source(MusicTrack.file(f)),
+        if (queued.add(f.id)) _source(f),
     ];
     if (newSources.isNotEmpty) await player.addAudioSources(newSources);
   });
@@ -149,10 +180,10 @@ class LocalMusic {
   Future<void> select(MusicTrack file, List<MusicTrack> files) =>
       _ordered(() => _start(files, files.indexOf(file)));
 
-  Future<void> playImported(File file) => _ordered(() async {
+  Future<void> playImported(String id) => _ordered(() async {
     if (Platform.isAndroid) await folderChannel.invokeMethod<void>('library');
     final files = await visibleTracks();
-    final index = files.indexWhere((f) => f.id == file.path);
+    final index = files.indexWhere((f) => f.id == id);
     if (index < 0) throw StateError('Bài đã bị gỡ.');
     libraryChanges.add(null);
     await _start(files, index);
@@ -162,6 +193,10 @@ class LocalMusic {
     String action, [
     String title = '',
   ]) => _ordered(() async {
+    if (action == 'stop') {
+      await _clearQueue();
+      return 'Nhạc đã tắt.';
+    }
     if (action == 'pause') {
       if (activePath == null) return 'Chưa có bài nào đang phát.';
       await player.pause();

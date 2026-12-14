@@ -13,6 +13,8 @@ void main() {
 
   test('Z recognizes accented and unaccented shuffle commands', () {
     expect(parseMusicCommand('Z ơi, mở nhạc ngẫu nhiên!'), ('random', ''));
+    expect(parseMusicCommand('Z ơi, tắt nhạc!'), ('stop', ''));
+    expect(parseMusicCommand('tạm dừng nhạc'), ('pause', ''));
     expect(parseMusicCommand('mo nhac random'), ('random', ''));
     expect(parseMusicCommand('tắt phát ngẫu nhiên'), ('linear', ''));
   });

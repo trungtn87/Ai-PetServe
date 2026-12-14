@@ -109,7 +109,8 @@ class DeskTransfers extends ChangeNotifier with WidgetsBindingObserver {
         continue;
       }
       if (old['state'] == 'done' &&
-          (old['target'] == null || !await File(old['target']).exists())) {
+          (old['target'] == null ||
+              !await LocalMusic.targetExists(old['target']))) {
         continue;
       }
       if (old['state'] == 'failed') {
@@ -393,7 +394,7 @@ class DeskTransfers extends ChangeNotifier with WidgetsBindingObserver {
     }
     final part = File(p.join(folder(id).path, 'part'));
     if (e['target'] != null &&
-        await File(e['target']).exists() &&
+        await LocalMusic.targetExists(e['target']) &&
         !await part.exists()) {
       e['state'] = 'ack';
       await save(e);
@@ -421,6 +422,23 @@ class DeskTransfers extends ChangeNotifier with WidgetsBindingObserver {
       throw StateError('Tệp sai mã kiểm tra, đang tải lại.');
     }
     if (e['kind'] == 'music') {
+      final uri = Platform.isAndroid
+          ? await LocalMusic.publicChannel.invokeMethod<String>('publish', {
+              'id': id,
+              'name': e['name'],
+              'size': e['size'],
+            })
+          : null;
+      if (uri != null) {
+        e['target'] = uri;
+        e['state'] = 'ack';
+        e.remove('error');
+        await save(e);
+        await LocalMusic.instance.includeTracks([
+          MusicTrack(uri, e['name'], Uri.parse(uri)),
+        ]);
+        return;
+      }
       final library = await LocalMusic.library();
       var file = File(p.join(library.path, p.basename(e['name'])));
       var n = 2;

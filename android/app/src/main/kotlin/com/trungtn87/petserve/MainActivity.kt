@@ -35,6 +35,8 @@ class MainActivity : AudioServiceActivity() {
         super.configureFlutterEngine(flutterEngine)
         io.flutter.plugin.common.MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "petserve/music-folder")
             .setMethodCallHandler(musicFolder::method)
+        io.flutter.plugin.common.MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "petserve/public-music")
+            .setMethodCallHandler(PublicMusic(this)::method)
         StationBridge.register(flutterEngine.dartExecutor.binaryMessenger, this)
         io.flutter.plugin.common.MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "petserve/transfers")
             .setMethodCallHandler { call, result -> transfers.method(call,result) }

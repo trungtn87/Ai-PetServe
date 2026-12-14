@@ -138,6 +138,7 @@ class GeminiAiBrainProvider implements AiBrainProvider {
 
     final policy = ChatActionContext(
       current: current,
+      music: actions?.music,
       confirm: (text) async => await actions?.confirm(text) ?? false,
     );
 
@@ -187,6 +188,8 @@ class GeminiAiBrainProvider implements AiBrainProvider {
       systemPrompt: config.systemPrompt,
       memoryCore: config.memoryCore,
       includeDriveTools: hubConfigured,
+      includeMusic: actions?.music != null && interpreter == null,
+      playbackContext: interpreter == null ? await actions?.playbackContext?.call() : null,
     );
 
     if (interpreter != null) {
@@ -457,7 +460,7 @@ class GeminiAiBrainProvider implements AiBrainProvider {
       if (hubService == null &&
           outcome.functionCalls.any(
             (call) =>
-                call.name != 'manage_alarm' && call.name != CountdownTool.name,
+                call.name != 'control_music' && call.name != 'manage_alarm' && call.name != CountdownTool.name,
           )) {
         return AiResponse(
           text: 'Z chưa thấy cấu hình Google Drive Hub nè. Bạn mở app chính PetServe -> mục Kết nối Google Drive Hub để dán Apps Script Webhook URL và Secret Token giúp Z nhé!',
@@ -509,6 +512,8 @@ class GeminiAiBrainProvider implements AiBrainProvider {
     errorCode: 'STALE_OR_CANCELLED',
   );
 
+  static const _musicActions = ['play','pause','stop','next','previous','random','linear','title','download'];
+
   Future<AiResponse> _executeToolCalls({
     required List<_GeminiFunctionCall> calls,
     required ChatActionContext policy,
@@ -528,7 +533,19 @@ class GeminiAiBrainProvider implements AiBrainProvider {
         return _cancelled(confirmations);
       }
       executedNames.add(call.name);
-      if (call.name == CountdownTool.name && alarmTool != null) {
+      if (call.name == 'control_music' && policy.music != null) {
+        final action = call.args['action'];
+        final value = call.args['value'];
+        if (action is! String || !_musicActions.contains(action) ||
+            (value != null && value is! String) ||
+            (action == 'title' && (value is! String || value.trim().isEmpty)) ||
+            (action == 'download' && (value is! String || !value.startsWith('https://') || !prompt.contains(value)))) {
+          return const AiResponse(text: 'Z chưa rõ bạn muốn phát bài nào hoặc tải link nào.', isError: true);
+        }
+        final result = await policy.music!(action, value as String? ?? '');
+        if (result.isError) return result;
+        confirmations.add(result.text);
+      } else if (call.name == CountdownTool.name && alarmTool != null) {
         try {
           final reply = await CountdownTool.execute(
             alarmTool!.platform,
@@ -727,6 +744,8 @@ class GeminiAiBrainProvider implements AiBrainProvider {
     required String systemPrompt,
     required String memoryCore,
     required bool includeDriveTools,
+    required bool includeMusic,
+    String? playbackContext,
   }) {
     final nonEmpty = contextMemories
         .map((entry) => entry.trim())
@@ -757,6 +776,9 @@ class GeminiAiBrainProvider implements AiBrainProvider {
             'Nếu người dùng yêu cầu giao việc, lưu task hoặc ghi nhớ lâu dài vào Google Drive Hub, hãy lịch sự nhắc người dùng vào mục Cài đặt -> Kết nối Google Drive Hub để dán Apps Script Webhook URL và Secret Token.',
           ].join(' ');
 
+    if (includeMusic) {
+      effectiveSystem += '\nTrình phát nhạc trên điện thoại: ${playbackContext ?? "chưa rõ trạng thái"}. Dùng sở thích người dùng đã lưu làm mặc định khi phù hợp với yêu cầu hiện tại. Ưu tiên lời vừa dặn nếu khác sở thích cũ. Kết hợp các lượt hội thoại gần đây và trạng thái trình phát để hiểu đối tượng đang được nhắc tới. Khi rõ ý điều khiển nhạc, hãy gọi control_music; hỏi lại nếu có nhiều đối tượng hợp lý. Không báo đã thực hiện khi chưa có kết quả công cụ.';
+    }
     final trimmedMemory = memoryCore.trim();
     if (alarmTool != null) {
       effectiveSystem +=
@@ -778,10 +800,22 @@ class GeminiAiBrainProvider implements AiBrainProvider {
       };
     }
 
-    if (includeDriveTools || alarmTool != null) {
+    if (includeMusic || includeDriveTools || alarmTool != null) {
       body['tools'] = <Map<String, dynamic>>[
         <String, dynamic>{
           'functionDeclarations': [
+            if (includeMusic) {
+              'name': 'control_music',
+              'description': 'Điều khiển nhạc thật trên điện thoại khi người dùng muốn nghe, tiếp tục, tạm nghỉ, tắt, đổi bài, phát ngẫu nhiên, nghe bài theo tên hoặc tải nhạc từ link YouTube. Hiểu ý trong ngữ cảnh dù diễn đạt gián tiếp. Chỉ thực hiện khi có yêu cầu. Với câu hỏi cách dùng, phủ định, hoặc ý chưa rõ hãy trả lời hoặc hỏi lại.',
+              'parameters': {
+                'type': 'OBJECT',
+                'properties': {
+                  'action': {'type':'STRING','enum':_musicActions},
+                  'value': {'type':'STRING','description':'Tên bài khi chọn title hoặc URL YouTube nguyên văn từ tin nhắn hiện tại khi chọn download.'},
+                },
+                'required':['action'],
+              },
+            },
             if (includeDriveTools) ..._driveHubFunctionDeclarations(),
             if (alarmTool != null) ...[
               ManageAlarmTool.declaration,

@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 
 import '../music/local_music.dart';
 
@@ -95,7 +94,9 @@ class _TransferScreenState extends State<TransferScreen> {
             Text(
               e['error'] ??
                   (state == 'done' && e['kind'] == 'music'
-                      ? 'Đã lưu trong Nhạc trên máy'
+                      ? (LocalMusic.isPublic(e['target'] ?? '')
+                            ? 'Đã lưu vào Music/PetServe'
+                            : 'Đã lưu trong Nhạc trên máy')
                       : state == 'done' && e['kind'] == 'upload'
                       ? 'Đã lưu trong thư mục nhận trên PC'
                       : labels[state] ?? ''),
@@ -115,13 +116,27 @@ class _TransferScreenState extends State<TransferScreen> {
                     e['target'] != null)
                   TextButton(
                     onPressed: () => act(() async {
-                      final file = File(e['target']);
-                      if (!await file.exists()) {
+                      final target = e['target'] as String;
+                      if (!await LocalMusic.targetExists(target)) {
                         throw StateError('Bài đã bị xóa khỏi thư viện.');
                       }
-                      await LocalMusic.instance.playImported(file);
+                      await LocalMusic.instance.playImported(target);
                     }),
                     child: const Text('Phát ngay'),
+                  ),
+                if (state == 'done' &&
+                    e['kind'] == 'music' &&
+                    e['target'] != null &&
+                    !LocalMusic.isPublic(e['target']))
+                  TextButton(
+                    onPressed: () => act(() async {
+                      await DeskTransfers.native.invokeMethod<bool>('save', {
+                        'id': e['id'],
+                        'name': e['name'],
+                        'libraryFile': e['target'],
+                      });
+                    }),
+                    child: const Text('Lưu bản sao vào…'),
                   ),
                 if (state == 'offered')
                   TextButton(

@@ -78,7 +78,9 @@ class _LocalMusicScreenState extends State<LocalMusicScreen> {
       builder: (ctx) => AlertDialog(
         title: Text('Gỡ “${track.title}”?'),
         content: Text(
-          folder
+          LocalMusic.isPublic(track.id)
+              ? 'Tệp nhạc vẫn còn trong Music/PetServe sau khi gỡ khỏi thư viện Z.'
+              : folder
               ? 'Bài sẽ được ẩn khỏi danh sách của thư mục này trong Z. Tệp gốc vẫn ở trên máy.'
               : 'Bản nhạc lưu trong thư viện Z sẽ bị xóa. Tệp bạn đã chọn để nhập vẫn ở vị trí ban đầu.',
         ),

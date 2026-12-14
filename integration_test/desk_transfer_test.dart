@@ -1,4 +1,6 @@
 import 'dart:io';
+
+import 'package:petserve/features/music/local_music.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:path/path.dart' as p;
@@ -9,32 +11,62 @@ import 'package:uuid/uuid.dart';
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   const pairing = String.fromEnvironment('deskTest');
-  testWidgets('Android pairs, sends, receives and imports the PC audio fixture', (tester) async {
+  testWidgets('Android pairs, sends, receives and imports the PC audio fixture', (
+    tester,
+  ) async {
     final service = DeskTransfers.instance;
-    final paired = await service.client.pair(PairingCode.tryParse(pairing)!,phoneName:'Android fixture');
-    expect(paired.ok,isTrue,reason:paired.message);
-    final out=Directory((await DeskTransfers.native.invokeMethod<String>('outbox'))!);
-    final id=const Uuid().v4();
-    final dir=await Directory(p.join(out.path,id)).create(recursive:true);
-    await File(p.join(dir.path,'name')).writeAsString('android-fixture.bin');
-    await File(p.join(dir.path,'data')).writeAsBytes(List.filled(1048576+13,27));
+    final paired = await service.client.pair(
+      PairingCode.tryParse(pairing)!,
+      phoneName: 'Android fixture',
+    );
+    expect(paired.ok, isTrue, reason: paired.message);
+    final out = Directory(
+      (await DeskTransfers.native.invokeMethod<String>('outbox'))!,
+    );
+    final id = const Uuid().v4();
+    final dir = await Directory(p.join(out.path, id)).create(recursive: true);
+    await File(p.join(dir.path, 'name')).writeAsString('android-fixture.bin');
+    await File(p.join(dir.path, 'data'))
+        .writeAsBytes(List.filled(1048576 + 13, 27));
     await service.sync();
-    expect(service.items[id]?['state'],'done',reason:service.status);
-    for(var i=0;i<8 && !service.items.values.any((e)=>e['state']=='offered');i++){
-      await Future<void>.delayed(const Duration(milliseconds:300));await service.sync();
+    expect(service.items[id]?['state'], 'done', reason: service.status);
+    for (
+      var i = 0;
+      i < 8 && !service.items.values.any((e) => e['state'] == 'offered');
+      i++
+    ) {
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      await service.sync();
     }
-    final offer=service.items.values.firstWhere((e)=>e['state']=='offered');
+    final offer = service.items.values.firstWhere(
+      (e) => e['state'] == 'offered',
+    );
     await service.receive(offer);
-    expect(offer['state'],'save',reason:service.status);
-    final received=await File(p.join(service.folder(offer['id']).path,'part')).readAsBytes();
-    expect(received.length,1048576+17); expect(received.every((b)=>b==41),isTrue);
+    expect(offer['state'], 'save', reason: service.status);
+    final received = await File(
+      p.join(service.folder(offer['id']).path, 'part'),
+    ).readAsBytes();
+    expect(received.length, 1048576 + 17);
+    expect(received.every((b) => b == 41), isTrue);
     await service.music('https://youtu.be/abcdefghijk');
-    for(var i=0;i<20;i++){
-      await Future<void>.delayed(const Duration(milliseconds:400));await service.sync();
-      if(service.items.values.any((e)=>e['kind']=='music' && e['state']=='done')) break;
+    for (var i = 0; i < 20; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 400));
+      await service.sync();
+      if (service.items.values.any(
+        (e) => e['kind'] == 'music' && e['state'] == 'done',
+      )) {
+        break;
+      }
     }
-    final music=service.items.values.firstWhere((e)=>e['kind']=='music');
-    expect(music['state'],'done',reason:music.toString()+service.status);
-    expect(await File(music['target']).length(),32044);
-  },skip:pairing.isEmpty);
+    final music = service.items.values.firstWhere((e) => e['kind'] == 'music');
+    expect(music['state'], 'done', reason: music.toString() + service.status);
+    final target = music['target'] as String;
+    expect(target, startsWith('content://media/'));
+    final library = await LocalMusic.instance.visibleTracks();
+    expect(library.any((track) => track.id == target), isTrue);
+    final published = File(
+      '/storage/emulated/0/Music/PetServe/${library.firstWhere((track) => track.id == target).name}',
+    );
+    expect(await published.length(), 32044);
+  }, skip: pairing.isEmpty);
 }

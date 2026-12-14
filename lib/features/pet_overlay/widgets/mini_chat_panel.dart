@@ -17,6 +17,8 @@ import '../../ai_brain/ai_brain_provider.dart';
 import '../../ai_brain/ai_config.dart';
 import '../../memory/memory_repository.dart';
 import '../../memory/models/chat_message.dart';
+import '../../remote_desktop/desk_job_card.dart';
+import '../../remote_desktop/desk_jobs.dart';
 import '../renderer/animated_pet_renderer.dart';
 import '../renderer/pet_avatar_renderer.dart';
 import '../state/pet_state.dart';
@@ -44,6 +46,7 @@ class MiniChatPanel extends StatefulWidget {
     this.onHeaderPanUpdate,
     this.onHeaderPanEnd,
     this.onHeaderPanCancel,
+    this.deskJobsBuilder,
   });
 
   final AiBrainProvider aiBrain;
@@ -64,6 +67,9 @@ class MiniChatPanel extends StatefulWidget {
   final GestureDragUpdateCallback? onHeaderPanUpdate;
   final GestureDragEndCallback? onHeaderPanEnd;
   final VoidCallback? onHeaderPanCancel;
+
+  /// Tạo bộ giao việc cho máy tính (D4). Bỏ trống thì Mini Chat không có nút "Máy tính".
+  final DeskJobController Function()? deskJobsBuilder;
 
   @override
   State<MiniChatPanel> createState() => _MiniChatPanelState();
@@ -95,6 +101,13 @@ class _MiniChatPanelState extends State<MiniChatPanel>
   bool _listening = false, _reading = false;
   int _voiceRequest = 0, _readingRequest = 0;
   String _voiceNotice = '';
+  DeskJobController? _desk;
+
+  bool get _deskOn => _desk?.enabled ?? false;
+
+  void _onDeskChanged() {
+    if (mounted) setState(() {});
+  }
 
   void _cancelVoice() {
     _voiceRequest++;
@@ -338,6 +351,11 @@ class _MiniChatPanelState extends State<MiniChatPanel>
       }
     });
     WidgetsBinding.instance.addObserver(this);
+    final desk = widget.deskJobsBuilder?.call();
+    if (desk != null) {
+      _desk = desk..addListener(_onDeskChanged);
+      unawaited(desk.attach().catchError((Object _) {}));
+    }
     _watchHistory();
     unawaited(_loadHistory());
   }
@@ -443,6 +461,15 @@ class _MiniChatPanelState extends State<MiniChatPanel>
     final raw = overrideText ?? _inputController.text;
     final text = raw.trim();
     if (text.isEmpty) return;
+
+    final desk = _desk;
+    if (desk != null && desk.enabled) {
+      // Việc cho máy tính không vào bộ nhớ chat và không gửi cho AI trên điện thoại.
+      if (await desk.submit(text) && overrideText == null && _inputController.text.trim() == text) {
+        _inputController.clear();
+      }
+      return;
+    }
 
     if (overrideText == null) {
       _inputController.clear();
@@ -614,6 +641,9 @@ class _MiniChatPanelState extends State<MiniChatPanel>
     _historyPoll?.cancel();
     unawaited(_localChanges?.cancel());
     unawaited(_remoteChanges?.cancel());
+    _desk
+      ?..removeListener(_onDeskChanged)
+      ..dispose();
     if (widget.draftController == null) _inputController.dispose();
     _inputFocusNode.dispose();
     _scrollController.dispose();
@@ -654,7 +684,9 @@ class _MiniChatPanelState extends State<MiniChatPanel>
                 Divider(height: 1, thickness: 1, color: palette.cardBorder),
                 Expanded(
                   child: _confirmation == null
-                      ? _buildMessagesList(palette, tokens, reduceMotion)
+                      ? (_deskOn
+                          ? DeskJobPane(controller: _desk!)
+                          : _buildMessagesList(palette, tokens, reduceMotion))
                       : ListView(
                           padding: const EdgeInsets.all(12),
                           children: [
@@ -676,7 +708,7 @@ class _MiniChatPanelState extends State<MiniChatPanel>
                           ],
                         ),
                 ),
-                if (widget.showQuickChips)
+                if (widget.showQuickChips && !_deskOn)
                   AnimatedSize(
                     duration: reduceMotion
                         ? Duration.zero
@@ -737,7 +769,9 @@ class _MiniChatPanelState extends State<MiniChatPanel>
   }
 
   Widget _buildHeader(MiniChatPalette palette, PetServeTokens tokens) {
-    final statusLabel = _isSending
+    final statusLabel = _deskOn
+        ? 'Giao việc cho ${_desk!.deskName}'
+        : _isSending
         ? 'Đang nghĩ...'
         : _isClaudeActive
         ? 'Claude'
@@ -834,6 +868,18 @@ class _MiniChatPanelState extends State<MiniChatPanel>
                   )
                 : headerContent,
           ),
+          if (_desk?.available ?? false) ...<Widget>[
+            const SizedBox(width: 6),
+            _HeaderIconButton(
+              key: const Key('mini_chat_desk_toggle'),
+              icon: Icons.computer_rounded,
+              tooltip: _deskOn ? 'Tắt giao việc cho máy tính' : 'Giao việc cho máy tính',
+              selected: _deskOn,
+              backgroundColor: _deskOn ? tokens.accent : palette.iconButtonBg,
+              iconColor: _deskOn ? Colors.white : palette.textPrimary,
+              onPressed: () => unawaited(_desk!.setEnabled(!_deskOn)),
+            ),
+          ],
           const SizedBox(width: 6),
           PopupMenuButton<String>(
             key: const Key('mini_chat_menu'),
@@ -1152,7 +1198,7 @@ class _MiniChatPanelState extends State<MiniChatPanel>
                   minWidth: 40,
                   minHeight: 34,
                 ),
-                hintText: 'Nhắn gì cho Z...',
+                hintText: _deskOn ? 'Giao việc cho máy tính...' : 'Nhắn gì cho Z...',
                 hintStyle: TextStyle(
                   color: palette.textSecondary,
                   fontSize: 13.5,
@@ -1191,7 +1237,7 @@ class _MiniChatPanelState extends State<MiniChatPanel>
               shape: const CircleBorder(),
               child: InkWell(
                 customBorder: const CircleBorder(),
-                onTap: _isSending ? null : () => unawaited(_sendMessage()),
+                onTap: _isSending || (_desk?.busy ?? false) ? null : () => unawaited(_sendMessage()),
                 child: SizedBox(
                   width: 40,
                   height: 40,
@@ -1212,6 +1258,8 @@ class _MiniChatPanelState extends State<MiniChatPanel>
 
 class _HeaderIconButton extends StatelessWidget {
   const _HeaderIconButton({
+    super.key,
+    this.selected,
     required this.icon,
     required this.tooltip,
     required this.backgroundColor,
@@ -1224,11 +1272,13 @@ class _HeaderIconButton extends StatelessWidget {
   final Color backgroundColor;
   final Color iconColor;
   final VoidCallback onPressed;
+  final bool? selected;
 
   @override
   Widget build(BuildContext context) {
     return Semantics(
       button: true,
+      toggled: selected,
       label: tooltip,
       child: Tooltip(
         message: tooltip,

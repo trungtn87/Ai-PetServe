@@ -21,6 +21,8 @@ import 'renderer/pet_speech_bubble.dart';
 import 'state/pet_behavior_controller.dart';
 import 'state/pet_state.dart';
 import 'widgets/mini_chat_panel.dart';
+import '../remote_desktop/desk_jobs.dart';
+import '../remote_desktop/remote_desktop_store.dart';
 
 typedef OverlayResizer = Future<void> Function(
   int width,
@@ -505,6 +507,7 @@ class _PetOverlayViewState extends State<PetOverlayView> {
             onHeaderPanUpdate: _onHeaderPanUpdate,
             onHeaderPanEnd: _onHeaderPanEnd,
             onHeaderPanCancel: _onHeaderPanCancel,
+            deskJobsBuilder: () => DeskJobController(store: const SecureRemoteDesktopStore()),
             onClose: () => unawaited(_closeMiniChat()),
             onChatUpdated: () {
               unawaited(_loadHoldPreference());

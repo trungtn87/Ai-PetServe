@@ -1,6 +1,6 @@
 {
   "name": "zdesk",
-  "version": "0.1.0",
+  "version": "0.4.0",
   "private": true,
   "description": "Z Desk: trợ lý PetServe Z trên máy tính, gọi MCP server của Owner",
   "type": "module",
@@ -13,14 +13,20 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "test": "tsc -p tsconfig.json && node --test \"dist/test/*.test.js\"",
-    "zdesk": "node dist/src/cli.js"
+    "zdesk": "node dist/src/cli.js",
+    "build:exe": "npm run build && node scripts/build-exe.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
+    "qrcode-terminal": "^0.12.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",
+    "@types/qrcode-terminal": "^0.12.2",
+    "esbuild": "^0.25.12",
+    "postject": "^1.0.0-alpha.6",
+    "rcedit": "^4.0.1",
     "typescript": "^5.9.3"
   }
 }

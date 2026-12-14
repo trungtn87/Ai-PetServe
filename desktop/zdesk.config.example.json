@@ -2,9 +2,12 @@
   "servers": {
     "vi-du": {
       "command": "node",
-      "args": ["C:/duong-dan/toi/mcp-server/index.js"],
+      "args": [
+        "C:/duong-dan/toi/mcp-server/index.js"
+      ],
       "env": {},
       "allowWriteTools": []
     }
-  }
+  },
+  "remote": {}
 }

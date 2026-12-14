@@ -185,6 +185,22 @@ export const remoteUi: FeatureUi = {
 ZDesk.panel('remote', async function (el, kit) {
   const s = await kit.call('status');
 
+  const music = kit.card('Tải nhạc YouTube');
+  const musicReady = await kit.call('musicReady');
+  music.head.append(kit.badge(musicReady ? 'Đã cài bộ tải' : 'Chưa cài bộ tải', musicReady ? 'good' : ''));
+  if (!musicReady) {
+    music.body.append(kit.button('Cài bộ tải nhạc YouTube trên PC', async function () {
+      if (!confirm('Tải yt-dlp và Deno từ GitHub chính thức (khoảng 68 MB) vào thư mục riêng của Z Desk?')) return;
+      await kit.call('musicSetup');
+      kit.toast('Đã cài bộ tải nhạc.', 'good');
+      await kit.refresh();
+    }, 'primary'));
+  }
+  music.body.append(kit.message(s.devices.length
+    ? 'Trên điện thoại, chia sẻ video YouTube tới PetServe Z để tải nhạc.'
+    : 'Ghép cặp điện thoại để gửi yêu cầu tải nhạc tới PC.'));
+  el.append(music.el);
+
   const listen = kit.card('Nhận lệnh từ điện thoại');
   listen.head.append(kit.badge(s.listening ? 'Đang nhận lệnh' : 'Đang tắt', s.listening ? 'good' : ''));
   if (s.listenError) listen.body.append(kit.message(s.listenError, 'warn'));
@@ -250,10 +266,6 @@ ZDesk.panel('remote', async function (el, kit) {
     panel.body.append(select,picker,info,inbox);
     if (s.devices.length) panel.body.append(kit.button('Chọn thư mục nhận trên PC…',async function(){
       inbox.textContent='Thư mục nhận: '+await kit.call('chooseInbox');
-    }));
-    if (!await kit.call('musicReady')) panel.body.append(kit.button('Cài bộ tải nhạc YouTube trên PC',async function(){
-      if (!confirm('Tải yt-dlp và Deno từ GitHub chính thức (khoảng 68 MB) vào thư mục riêng của Z Desk?')) return;
-      await kit.call('musicSetup'); kit.toast('Đã cài bộ tải nhạc.','good'); await kit.refresh();
     }));
     el.append(panel.el);
   }

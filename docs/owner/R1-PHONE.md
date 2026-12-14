@@ -52,11 +52,15 @@ rõ như vậy.
 - Mỗi lệnh ký Ed25519, có giờ gửi (lệch tối đa 2 phút) và mã riêng. Lệnh gửi lại lần hai bị từ chối.
 - Mã QR ghép cặp dùng một lần trong 5 phút. Mỗi máy nhận tối đa 5 điện thoại.
 - Khóa của điện thoại nằm trong kho an toàn của Android, không lên Drive hay Git.
-- ID và mật khẩu UltraViewer đi về dạng gói kín chỉ điện thoại chính mở được. App chỉ hiện
+- ID và mật khẩu UltraViewer đi về dạng gói kín chỉ điện thoại chính mở được. Mật khẩu chỉ hiện
   trong hộp thoại, không lưu, không đưa qua AI.
+- Điện thoại nhớ ID của lần đọc gần nhất (kèm giờ đọc) trong kho an toàn, hiện trên thẻ máy tính.
+  Khi không lấy được ID mới (máy còn ở màn hình đăng nhập Windows, Z Desk chưa chạy), app hiện ID
+  lần trước để bạn kết nối bằng mật khẩu riêng đặt trong UltraViewer. Bỏ ghép máy tính là quên ID.
+  Một số bản UltraViewer có thể đổi ID sau khi khởi động lại, nên ID lần trước có thể cũ.
 
 ## Còn lại
 
 - Đường dự phòng qua Drive Hub khi Tailscale không nối được: chưa làm.
-- Báo khi app gửi SMS im lặng chỉ chạy lúc app trên điện thoại chính còn sống. Android đóng hẳn app
-  thì phải mở lại app mới hỏi tiếp. Muốn báo cả khi app đóng cần thêm việc nền riêng, chưa làm.
+- Báo khi app gửi SMS im lặng chỉ chạy lúc app trên điện thoại chính còn sống. Owner chọn không cần
+  báo nền: máy chính hỏi thì trạm mới trả lời.

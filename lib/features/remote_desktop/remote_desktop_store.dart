@@ -89,6 +89,9 @@ class RemoteDesktopState {
     this.watchPackage,
     this.watchLabel,
     this.watchSilentMinutes = defaultWatchSilent,
+    this.lastRemoteId,
+    this.lastRemoteProvider,
+    this.lastRemoteAt,
   }) : stationClients = stationClients ?? <StationClient>[];
 
   final String deviceId;
@@ -111,6 +114,24 @@ class RemoteDesktopState {
   String? watchLabel;
   int watchSilentMinutes;
 
+  /// ID UltraViewer (hoặc RustDesk) của lần đọc được gần nhất, để dùng khi máy còn ở màn hình
+  /// đăng nhập Windows. Chỉ nhớ ID, không bao giờ nhớ mật khẩu.
+  String? lastRemoteId;
+  String? lastRemoteProvider;
+  int? lastRemoteAt;
+
+  void rememberRemoteId(String provider, String id, int at) {
+    lastRemoteProvider = provider;
+    lastRemoteId = id;
+    lastRemoteAt = at;
+  }
+
+  void forgetRemoteId() {
+    lastRemoteProvider = null;
+    lastRemoteId = null;
+    lastRemoteAt = null;
+  }
+
   Map<String, Object?> toJson() => <String, Object?>{
         'v': 1,
         'deviceId': deviceId,
@@ -125,6 +146,9 @@ class RemoteDesktopState {
         if (watchPackage != null) 'watchPackage': watchPackage,
         if (watchLabel != null) 'watchLabel': watchLabel,
         'watchSilentMinutes': watchSilentMinutes,
+        if (lastRemoteId != null) 'lastRemoteId': lastRemoteId,
+        if (lastRemoteProvider != null) 'lastRemoteProvider': lastRemoteProvider,
+        if (lastRemoteAt != null) 'lastRemoteAt': lastRemoteAt,
       };
 
   static RemoteDesktopState fresh() => RemoteDesktopState(
@@ -153,6 +177,9 @@ class RemoteDesktopState {
       watchPackage: json['watchPackage'] as String?,
       watchLabel: json['watchLabel'] as String?,
       watchSilentMinutes: json['watchSilentMinutes'] as int? ?? defaultWatchSilent,
+      lastRemoteId: json['lastRemoteId'] as String?,
+      lastRemoteProvider: json['lastRemoteProvider'] as String?,
+      lastRemoteAt: json['lastRemoteAt'] as int?,
     );
   }
 }

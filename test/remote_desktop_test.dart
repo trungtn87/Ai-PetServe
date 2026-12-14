@@ -223,4 +223,18 @@ void main() {
       expect(result.code, 'UNREACHABLE');
     });
   });
+
+  group('Nhớ ID', () {
+    test('lưu và đọc lại ID, quên khi bỏ ghép', () {
+      final state = RemoteDesktopState.fresh()..rememberRemoteId('ultraviewer', '123 456 789', 1700000000000);
+      final json = jsonDecode(jsonEncode(state.toJson())) as Map<String, Object?>;
+      expect(json.containsKey('password'), isFalse);
+      final back = RemoteDesktopState.fromJson(json)!;
+      expect(back.lastRemoteId, '123 456 789');
+      expect(back.lastRemoteProvider, 'ultraviewer');
+      expect(back.lastRemoteAt, 1700000000000);
+      back.forgetRemoteId();
+      expect(back.toJson().containsKey('lastRemoteId'), isFalse);
+    });
+  });
 }

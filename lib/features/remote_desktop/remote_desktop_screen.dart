@@ -122,6 +122,7 @@ class _RemoteDesktopScreenState extends State<RemoteDesktopScreen> {
     final state = await _store.load();
     if (desk) {
       state.desk = null;
+      state.forgetRemoteId();
     } else {
       state.station = null;
     }
@@ -202,19 +203,42 @@ class _RemoteDesktopScreenState extends State<RemoteDesktopScreen> {
     final desk = _state?.desk;
     if (desk == null) return;
     RemoteCredentials? creds;
+    String? failure;
     await _run('Đang mở UltraViewer…', () async {
       final (opened, result) = await _client.openRemote(desk);
       if (opened == null) {
-        _toast(result.message ?? 'Không lấy được ID và mật khẩu.');
+        failure = result.message ?? 'Không lấy được ID và mật khẩu.';
         return;
       }
       creds = opened;
+      // Nhớ ID (không nhớ mật khẩu) để dùng khi máy còn ở màn hình đăng nhập Windows.
+      final state = await _store.load();
+      state.rememberRemoteId(opened.provider, opened.id, DateTime.now().millisecondsSinceEpoch);
+      await _store.save(state);
+      if (mounted) setState(() => _state = state);
     });
+    if (!mounted) return;
     final shown = creds;
-    if (shown == null || !mounted) return;
+    if (shown != null) {
+      await showDialog<void>(
+        context: context,
+        builder: (context) => _CredentialsDialog(credentials: shown),
+      );
+      return;
+    }
+    final lastId = _state?.lastRemoteId;
+    if (lastId == null) {
+      _toast(failure ?? 'Không lấy được ID và mật khẩu.');
+      return;
+    }
     await showDialog<void>(
       context: context,
-      builder: (context) => _CredentialsDialog(credentials: shown),
+      builder: (context) => _LastIdDialog(
+        reason: failure ?? 'Không lấy được ID mới.',
+        provider: _state?.lastRemoteProvider,
+        id: lastId,
+        at: _state?.lastRemoteAt,
+      ),
     );
   }
 
@@ -323,6 +347,27 @@ class _RemoteDesktopScreenState extends State<RemoteDesktopScreen> {
                       _deskOnline == null ? 'Đang kiểm tra…' : (_deskOnline! ? 'Z Desk đang chạy' : 'Máy đang tắt hoặc chưa nối Tailscale'),
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
+                    if (state.lastRemoteId != null)
+                      Row(
+                        children: <Widget>[
+                          Expanded(
+                            child: Text(
+                              '${_providerName(state.lastRemoteProvider)} lần trước: ${state.lastRemoteId}'
+                              '${state.lastRemoteAt == null ? '' : ' (${formatWhen(state.lastRemoteAt!, DateTime.now().millisecondsSinceEpoch)})'}',
+                              style: Theme.of(context).textTheme.bodySmall,
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: 'Chép ID',
+                            visualDensity: VisualDensity.compact,
+                            icon: const Icon(Icons.copy_rounded, size: 18),
+                            onPressed: () {
+                              unawaited(Clipboard.setData(ClipboardData(text: state.lastRemoteId!)));
+                              _toast('Đã chép ID.');
+                            },
+                          ),
+                        ],
+                      ),
                     const SizedBox(height: 12),
                     Wrap(
                       spacing: 8,
@@ -361,7 +406,52 @@ class _RemoteDesktopScreenState extends State<RemoteDesktopScreen> {
   }
 }
 
-/// Hiện ID và mật khẩu một lần. Không lưu ở đâu cả, đóng là mất.
+String _providerName(String? provider) => provider == 'rustdesk' ? 'RustDesk' : 'UltraViewer';
+
+/// Khi chưa lấy được ID mới (máy còn ở màn hình đăng nhập, Z Desk chưa chạy…), hiện ID lần trước.
+class _LastIdDialog extends StatelessWidget {
+  const _LastIdDialog({required this.reason, required this.provider, required this.id, required this.at});
+
+  final String reason;
+  final String? provider;
+  final String id;
+  final int? at;
+
+  @override
+  Widget build(BuildContext context) {
+    final name = _providerName(provider);
+    final when = at == null ? '' : ' (đọc lúc ${formatWhen(at!, DateTime.now().millisecondsSinceEpoch)})';
+    return AlertDialog(
+      title: Text('Dùng ID $name lần trước'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Text(reason),
+          const SizedBox(height: 12),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text('ID$when'),
+            subtitle: SelectableText(id, style: Theme.of(context).textTheme.titleLarge),
+            trailing: IconButton(
+              tooltip: 'Chép ID',
+              icon: const Icon(Icons.copy_rounded),
+              onPressed: () {
+                unawaited(Clipboard.setData(ClipboardData(text: id)));
+                ScaffoldMessenger.maybeOf(context)?.showSnackBar(const SnackBar(content: Text('Đã chép ID.')));
+              },
+            ),
+          ),
+          Text('Nếu $name chạy cùng Windows, bạn kết nối được cả khi máy còn ở màn hình đăng nhập, '
+              'bằng mật khẩu riêng bạn đặt trong $name. Z không lưu mật khẩu.'),
+        ],
+      ),
+      actions: <Widget>[FilledButton(onPressed: () => Navigator.pop(context), child: const Text('Xong'))],
+    );
+  }
+}
+
+/// Hiện ID và mật khẩu một lần. Không lưu mật khẩu ở đâu cả, đóng là mất.
 class _CredentialsDialog extends StatelessWidget {
   const _CredentialsDialog({required this.credentials});
 
@@ -391,7 +481,7 @@ class _CredentialsDialog extends StatelessWidget {
           row('ID', credentials.id),
           row('Mật khẩu', credentials.password),
           const SizedBox(height: 8),
-          const Text('Z không lưu mật khẩu này. Đóng hộp thoại là mất.'),
+          const Text('Z chỉ nhớ ID, không lưu mật khẩu này. Đóng hộp thoại là mất mật khẩu.'),
         ],
       ),
       actions: <Widget>[FilledButton(onPressed: () => Navigator.pop(context), child: const Text('Xong'))],

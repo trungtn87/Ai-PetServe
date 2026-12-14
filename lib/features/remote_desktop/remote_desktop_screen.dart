@@ -207,7 +207,7 @@ class _RemoteDesktopScreenState extends State<RemoteDesktopScreen> {
     await _run('Đang mở UltraViewer…', () async {
       final (opened, result) = await _client.openRemote(desk);
       if (opened == null) {
-        failure = result.message ?? 'Không lấy được ID và mật khẩu.';
+        failure = result.message ?? 'Không lấy được ID.';
         return;
       }
       creds = opened;
@@ -228,7 +228,7 @@ class _RemoteDesktopScreenState extends State<RemoteDesktopScreen> {
     }
     final lastId = _state?.lastRemoteId;
     if (lastId == null) {
-      _toast(failure ?? 'Không lấy được ID và mật khẩu.');
+      _toast(failure ?? 'Không lấy được ID.');
       return;
     }
     await showDialog<void>(
@@ -451,7 +451,7 @@ class _LastIdDialog extends StatelessWidget {
   }
 }
 
-/// Hiện ID và mật khẩu một lần. Không lưu mật khẩu ở đâu cả, đóng là mất.
+/// Hiện ID vừa đọc. RustDesk có thêm mật khẩu mới, chỉ hiện một lần, không lưu.
 class _CredentialsDialog extends StatelessWidget {
   const _CredentialsDialog({required this.credentials});
 
@@ -479,9 +479,11 @@ class _CredentialsDialog extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
           row('ID', credentials.id),
-          row('Mật khẩu', credentials.password),
+          if (credentials.password != null) row('Mật khẩu', credentials.password!),
           const SizedBox(height: 8),
-          const Text('Z chỉ nhớ ID, không lưu mật khẩu này. Đóng hộp thoại là mất mật khẩu.'),
+          Text(credentials.password != null
+              ? 'Z chỉ nhớ ID, không lưu mật khẩu này. Đóng hộp thoại là mất mật khẩu.'
+              : 'Z đã nhớ ID này. Kết nối bằng mật khẩu riêng bạn đặt trong $name.'),
         ],
       ),
       actions: <Widget>[FilledButton(onPressed: () => Navigator.pop(context), child: const Text('Xong'))],

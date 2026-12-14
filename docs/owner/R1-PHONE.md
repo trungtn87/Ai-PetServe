@@ -5,7 +5,7 @@ Phần máy tính (Z Desk) nằm ở PR R1 của thư mục `desktop/`. Phần n
 ## Hai vai
 
 - **Điện thoại chính**: mở biểu tượng máy tính trên thanh trên cùng. Từ đây bật máy, tắt máy,
-  khởi động lại, cho ngủ, hủy lệnh và mở UltraViewer để lấy ID và mật khẩu.
+  khởi động lại, cho ngủ, hủy lệnh và mở UltraViewer để lấy ID.
 - **Trạm ở nhà**: điện thoại phụ luôn cắm sạc, nối Wi-Fi nhà. Nó nhận lệnh có chữ ký qua
   Tailscale và gửi gói Wake-on-LAN vào mạng nhà để bật máy tính.
 
@@ -52,8 +52,9 @@ rõ như vậy.
 - Mỗi lệnh ký Ed25519, có giờ gửi (lệch tối đa 2 phút) và mã riêng. Lệnh gửi lại lần hai bị từ chối.
 - Mã QR ghép cặp dùng một lần trong 5 phút. Mỗi máy nhận tối đa 5 điện thoại.
 - Khóa của điện thoại nằm trong kho an toàn của Android, không lên Drive hay Git.
-- ID và mật khẩu UltraViewer đi về dạng gói kín chỉ điện thoại chính mở được. Mật khẩu chỉ hiện
-  trong hộp thoại, không lưu, không đưa qua AI.
+- Z Desk chỉ đọc ID UltraViewer, không đọc mật khẩu: trong UltraViewer, tắt mật khẩu ngẫu nhiên và
+  đặt mật khẩu riêng. ID đi về dạng gói kín chỉ điện thoại chính mở được, không đưa qua AI.
+  (RustDesk dự phòng vẫn đặt mật khẩu mới mỗi lần; mật khẩu đó chỉ hiện trong hộp thoại, không lưu.)
 - Điện thoại nhớ ID của lần đọc gần nhất (kèm giờ đọc) trong kho an toàn, hiện trên thẻ máy tính.
   Khi không lấy được ID mới (máy còn ở màn hình đăng nhập Windows, Z Desk chưa chạy), app hiện ID
   lần trước để bạn kết nối bằng mật khẩu riêng đặt trong UltraViewer. Bỏ ghép máy tính là quên ID.

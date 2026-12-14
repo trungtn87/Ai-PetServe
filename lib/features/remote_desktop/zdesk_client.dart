@@ -24,13 +24,14 @@ class RemoteResult {
   final String? message;
 }
 
-/// ID và mật khẩu chỉ nằm trong bộ nhớ, không lưu xuống máy.
+/// ID (và mật khẩu mới của RustDesk) nhận từ máy tính. Mật khẩu chỉ nằm trong bộ nhớ, không lưu.
+/// UltraViewer không có mật khẩu ở đây: Owner dùng mật khẩu riêng tự đặt, Z Desk không đọc.
 class RemoteCredentials {
-  const RemoteCredentials({required this.provider, required this.id, required this.password});
+  const RemoteCredentials({required this.provider, required this.id, this.password});
 
   final String provider;
   final String id;
-  final String password;
+  final String? password;
 }
 
 const String unreachableMessage =
@@ -108,7 +109,7 @@ class ZDeskClient {
     return _post(peer, '/v1/command', envelope, expectRe: id);
   }
 
-  /// Mở UltraViewer (hoặc RustDesk) trên máy tính, nhận ID và mật khẩu đã gói kín.
+  /// Mở UltraViewer (hoặc RustDesk) trên máy tính, nhận ID đã gói kín.
   Future<(RemoteCredentials?, RemoteResult)> openRemote(PairedPeer desk) async {
     final state = await store.load();
     final reply = await command(desk, 'remote.open', extra: <String, Object?>{'replyKey': await state.keys.agreePublicKey()});
@@ -120,12 +121,12 @@ class ZDeskClient {
         RemoteCredentials(
           provider: result['provider'] as String? ?? 'ultraviewer',
           id: (opened as Map)['id'] as String,
-          password: opened['password'] as String,
+          password: opened['password'] as String?,
         ),
         reply,
       );
     } on Object {
-      return (null, const RemoteResult.fail('BAD_REPLY', 'Không mở được gói ID và mật khẩu. Thử ghép cặp lại máy tính.'));
+      return (null, const RemoteResult.fail('BAD_REPLY', 'Không mở được gói ID. Thử ghép cặp lại máy tính.'));
     }
   }
 

@@ -94,6 +94,8 @@ class FakeNative extends AlarmPlatform {
       case 'pauseRingtoneForMission':
         snapshot['stage'] = 'GRACE_MUTE';
         result = snapshot;
+      case 'setAnswerPaused':
+        snapshot['answerPaused'] = args!['paused'];
       case 'beginEvaluation':
         snapshot['stage'] = 'EVALUATING';
         result = snapshot;
@@ -658,6 +660,35 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     c.dispose();
     hub.dispose();
+  });
+
+  testWidgets('mission keeps its example and draft while answering', (
+    tester,
+  ) async {
+    final native = FakeNative();
+    final c =
+        AlarmSessionController(
+            platform: native,
+            vocabulary: VocabRepository(storage, loader: () async => [sample]),
+            grader: ZVocabGrader(keyStorage: Keys()),
+          )
+          ..word = sample
+          ..sessionId = 's1'
+          ..stage = AlarmStage.graceMute;
+    final screen = MaterialApp(home: AlarmMissionScreen(controller: c));
+    await tester.pumpWidget(screen);
+    expect(native.calls, isNot(contains('setAnswerPaused')));
+    await tester.enterText(find.byType(TextField), 'I prepare my');
+    await tester.pump();
+    expect(find.text('Câu mẫu: ${sample.example}'), findsOneWidget);
+    expect(native.snapshot['answerPaused'], true);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpWidget(screen);
+    expect(find.text('I prepare my'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), '');
+    expect(native.snapshot['answerPaused'], false);
+    await tester.pumpWidget(const SizedBox.shrink());
+    c.dispose();
   });
 
   testWidgets(

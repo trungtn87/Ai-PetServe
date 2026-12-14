@@ -56,6 +56,7 @@ class AlarmMethodHandler {
                         }
                         "pauseRingtoneForMission" -> { service().pause(call.argument<Int>("durationSec") ?: 60); result.success(AlarmForegroundService.snapshot(context)) }
                         "resumeRingtoneImmediately" -> { service().resumeRingtone(); result.success(null) }
+                        "setAnswerPaused" -> { service().setAnswerPaused(call.argument<Boolean>("paused") == true); result.success(null) }
                         "beginEvaluation" -> { service().beginEvaluation(); result.success(AlarmForegroundService.snapshot(context)) }
                         "finishEvaluation" -> result.success(service().finishEvaluation(call.argument<Boolean>("passed") ?: false, call.argument<Boolean>("fallback") ?: false))
                         "acceptOfflineAnswer" -> result.success(service().acceptsOfflineAnswer())

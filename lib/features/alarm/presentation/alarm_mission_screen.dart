@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -15,7 +17,38 @@ class _AlarmMissionScreenState extends State<AlarmMissionScreen> {
   final _sentence = TextEditingController(),
       _first = TextEditingController(),
       _second = TextEditingController();
-  bool _example = false;
+  @override
+  void initState() {
+    super.initState();
+    final c = widget.controller;
+    if (c.stage == AlarmStage.offlineFallback) {
+      _sentence.text = c.spellingDraft;
+      _first.text = c.firstDraft;
+      _second.text = c.secondDraft;
+    } else if (c.stage != AlarmStage.emergencyEscape) {
+      _sentence.text = c.sentenceDraft;
+    }
+  }
+
+  void _answerChanged(String _) {
+    final c = widget.controller;
+    if (c.stage == AlarmStage.offlineFallback) {
+      c.spellingDraft = _sentence.text;
+      c.firstDraft = _first.text;
+      c.secondDraft = _second.text;
+    } else if (c.stage == AlarmStage.graceMute) {
+      c.sentenceDraft = _sentence.text;
+    } else {
+      return;
+    }
+    final hasAnswer = [
+      _sentence,
+      _first,
+      _second,
+    ].any((field) => field.text.trim().isNotEmpty);
+    unawaited(c.updateAnswerPause(hasAnswer));
+  }
+
   @override
   void dispose() {
     _sentence.dispose();
@@ -32,7 +65,7 @@ class _AlarmMissionScreenState extends State<AlarmMissionScreen> {
     final evaluating = c.stage == AlarmStage.evaluating;
     final word = c.word;
     final seconds = (c.remainingMillis / 1000).ceil();
-    final keyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
+
     return Scaffold(
       appBar: AppBar(
         automaticallyImplyLeading: false,
@@ -60,6 +93,8 @@ class _AlarmMissionScreenState extends State<AlarmMissionScreen> {
                 Text(
                   evaluating
                       ? 'Z đang chấm bài · tối đa 5 giây'
+                      : c.answerPaused
+                      ? 'Đang trả lời · Tạm dừng ở $seconds giây'
                       : 'Còn $seconds giây',
                   style: TextStyle(
                     color: seconds < 15 ? alarmWarning : alarmAccent,
@@ -102,6 +137,10 @@ class _AlarmMissionScreenState extends State<AlarmMissionScreen> {
                   ),
                 ),
                 const SizedBox(height: 12),
+                Text(
+                  'Câu mẫu: ${word.example.replaceAll(RegExp(RegExp.escape(word.word), caseSensitive: false), "____")}',
+                ),
+                const SizedBox(height: 12),
                 const Text(
                   'Gõ từ tiếng Anh đúng với nghĩa này, rồi giải hai phép tính.',
                 ),
@@ -134,18 +173,11 @@ class _AlarmMissionScreenState extends State<AlarmMissionScreen> {
                         word.meaningVi,
                         style: const TextStyle(fontSize: 18, height: 1.5),
                       ),
-                      TextButton(
-                        onPressed: keyboard
-                            ? null
-                            : () => setState(() => _example = !_example),
-                        child: Text(
-                          _example && !keyboard
-                              ? 'Ẩn câu ví dụ'
-                              : 'Xem câu ví dụ',
-                        ),
+                      const SizedBox(height: 12),
+                      Text(
+                        'Câu mẫu: ${word.example}',
+                        style: const TextStyle(height: 1.5),
                       ),
-                      if (_example && !keyboard)
-                        Text(word.example, style: const TextStyle(height: 1.5)),
                     ],
                   ),
                 ),
@@ -161,6 +193,7 @@ class _AlarmMissionScreenState extends State<AlarmMissionScreen> {
                 },
                 child: TextField(
                   controller: _sentence,
+                  onChanged: _answerChanged,
                   autofocus: true,
                   enabled: !c.busy && !evaluating,
                   enableInteractiveSelection: false,
@@ -185,6 +218,7 @@ class _AlarmMissionScreenState extends State<AlarmMissionScreen> {
                 const SizedBox(height: 16),
                 TextField(
                   controller: _first,
+                  onChanged: _answerChanged,
                   enabled: !c.busy,
                   keyboardType: const TextInputType.numberWithOptions(
                     signed: true,
@@ -194,6 +228,7 @@ class _AlarmMissionScreenState extends State<AlarmMissionScreen> {
                 const SizedBox(height: 16),
                 TextField(
                   controller: _second,
+                  onChanged: _answerChanged,
                   enabled: !c.busy,
                   keyboardType: const TextInputType.numberWithOptions(
                     signed: true,

@@ -40,7 +40,8 @@ class AlarmForegroundService : Service() {
             return mapOf("alarmId" to alarm.getString("id"), "label" to alarm.optString("label"),
                 "sessionId" to alarm.getString("sessionId"), "stage" to prefs.getString("stage", "RINGING"),
                 "fallback" to prefs.getBoolean("fallback", false),
-                "remainingMillis" to (prefs.getLong("deadline", 0) - SystemClock.elapsedRealtime()).coerceAtLeast(0))
+                "answerPaused" to (instance?.answerRemaining != null),
+                "remainingMillis" to (instance?.answerRemaining ?: (prefs.getLong("deadline", 0) - SystemClock.elapsedRealtime()).coerceAtLeast(0)))
         }
     }
 
@@ -51,6 +52,7 @@ class AlarmForegroundService : Service() {
     private var vibrator: Vibrator? = null
     private var wake: PowerManager.WakeLock? = null
     private var active: JSONObject? = null
+    private var answerRemaining: Long? = null
     private var backgroundSince = 0L
     private var priorVolume: Int? = null
     private var lastLaunch = 0L
@@ -81,6 +83,7 @@ class AlarmForegroundService : Service() {
     }
 
     private fun advanceQueue() {
+        answerRemaining = null
         val queue = JSONArray(scheduler.prefs.getString("queue", "[]"))
         val next = queue.optJSONObject(0)
         val edit = scheduler.prefs.edit().remove("deadline").remove("wallDeadline").putBoolean("fallback", false)
@@ -111,9 +114,10 @@ class AlarmForegroundService : Service() {
             if (active == null) return
             val now = SystemClock.elapsedRealtime()
             val stage = scheduler.prefs.getString("stage", "RINGING")
+            if (!activityVisible && answerRemaining != null) setAnswerPaused(false)
             if (stage == "EVALUATING" && now >= scheduler.prefs.getLong("deadline", 0)) {
                 finishEvaluation(false, true)
-            } else if ((stage == "GRACE_MUTE" || stage == "OFFLINE_FALLBACK") && now >= scheduler.prefs.getLong("deadline", 0)) {
+            } else if ((stage == "GRACE_MUTE" || stage == "OFFLINE_FALLBACK") && answerRemaining == null && now >= scheduler.prefs.getLong("deadline", 0)) {
                 resumeRingtone()
                 AlarmMethodHandler.emit("onGraceMuteExpired", snapshot(this@AlarmForegroundService))
             }
@@ -143,10 +147,26 @@ class AlarmForegroundService : Service() {
         silence()
     }
 
+    fun setAnswerPaused(paused: Boolean) {
+        if (scheduler.prefs.getString("stage", "") !in listOf("GRACE_MUTE", "OFFLINE_FALLBACK")) return
+        if (paused) {
+            if (activityVisible && answerRemaining == null) {
+                val left = scheduler.prefs.getLong("deadline", 0) - SystemClock.elapsedRealtime()
+                if (left > 0) answerRemaining = left
+            }
+        } else {
+            val left = answerRemaining ?: return
+            scheduler.prefs.edit().putLong("deadline", SystemClock.elapsedRealtime() + left)
+                .putLong("wallDeadline", System.currentTimeMillis() + left).commit()
+            answerRemaining = null
+        }
+    }
+
     fun beginEvaluation() {
         check(scheduler.prefs.getString("stage", "") == "GRACE_MUTE")
-        val remaining = (scheduler.prefs.getLong("deadline", 0) - SystemClock.elapsedRealtime()).coerceAtLeast(0)
+        val remaining = answerRemaining ?: (scheduler.prefs.getLong("deadline", 0) - SystemClock.elapsedRealtime()).coerceAtLeast(0)
         check(remaining > 0)
+        answerRemaining = null
         scheduler.prefs.edit().putString("stage", "EVALUATING").putLong("evaluationRemaining", remaining)
             .putLong("wallDeadline", System.currentTimeMillis() + 5000).putLong("deadline", SystemClock.elapsedRealtime() + 5000).commit()
     }
@@ -166,6 +186,7 @@ class AlarmForegroundService : Service() {
     }
 
     fun resumeRingtone() {
+        answerRemaining = null
         scheduler.prefs.edit().putString("stage", "RINGING").remove("deadline").commit()
         ring()
     }
@@ -210,7 +231,7 @@ class AlarmForegroundService : Service() {
 
     fun acceptsOfflineAnswer(): Boolean =
         scheduler.prefs.getString("stage", "") == "OFFLINE_FALLBACK" &&
-            SystemClock.elapsedRealtime() < scheduler.prefs.getLong("deadline", 0)
+            (answerRemaining != null || SystemClock.elapsedRealtime() < scheduler.prefs.getLong("deadline", 0))
 
     fun isSession(id: String) = active?.optString("sessionId") == id
 

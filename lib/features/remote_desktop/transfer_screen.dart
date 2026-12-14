@@ -119,11 +119,7 @@ class _TransferScreenState extends State<TransferScreen> {
                       if (!await file.exists()) {
                         throw StateError('Bài đã bị xóa khỏi thư viện.');
                       }
-                      final tracks = await LocalMusic.tracks();
-                      final selected = tracks.firstWhere(
-                        (t) => t.path == file.path,
-                      );
-                      await LocalMusic.instance.select(selected, tracks);
+                      await LocalMusic.instance.playImported(file);
                     }),
                     child: const Text('Phát ngay'),
                   ),

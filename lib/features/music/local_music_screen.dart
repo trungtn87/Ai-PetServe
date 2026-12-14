@@ -18,7 +18,7 @@ class LocalMusicScreen extends StatefulWidget {
 class _LocalMusicScreenState extends State<LocalMusicScreen> {
   final _music = LocalMusic.instance;
   AudioPlayer get _player => _music.player;
-  final _tracks = <File>[];
+  final _tracks = <MusicTrack>[];
   Directory? _library;
   bool _busy = true;
   bool _loadingTrack = false;
@@ -29,7 +29,9 @@ class _LocalMusicScreenState extends State<LocalMusicScreen> {
   @override
   void initState() {
     super.initState();
-    _libraryChanges=_music.libraryChanges.stream.listen((_) {if(mounted && !_busy) unawaited(_loadLibrary());});
+    _libraryChanges = _music.libraryChanges.stream.listen((_) {
+      if (mounted && !_busy) unawaited(_loadLibrary());
+    });
     _errors = _player.errorStream.listen(
       (_) => _message('Tệp này không phát được. Hãy chọn bài khác.'),
     );
@@ -43,20 +45,65 @@ class _LocalMusicScreenState extends State<LocalMusicScreen> {
     });
     try {
       final library = await LocalMusic.library();
-      final files = await LocalMusic.tracks();
+      final files = await _music.visibleTracks();
       if (!mounted) return;
       _library = library;
       _tracks
         ..clear()
         ..addAll(files);
     } catch (_) {
-      _libraryError = 'Chưa mở được thư viện nhạc.';
+      _tracks.clear();
+      _libraryError =
+          'Chưa đọc được nhạc. Hãy chọn lại thư mục hoặc mở thư viện Z.';
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
-  String _title(File file) => p.basenameWithoutExtension(file.path);
+  Future<void> _source(bool pick) async {
+    setState(() => _busy = true);
+    try {
+      await _music.changeSource(pick: pick);
+    } catch (_) {
+      _message('Chưa mở được thư mục. Hãy thử lại.');
+    } finally {
+      if (mounted) await _loadLibrary();
+    }
+  }
+
+  Future<void> _remove(MusicTrack track) async {
+    final folder = track.uri.scheme == 'content';
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Gỡ “${track.title}”?'),
+        content: Text(
+          folder
+              ? 'Bài sẽ được ẩn khỏi danh sách của thư mục này trong Z. Tệp gốc vẫn ở trên máy.'
+              : 'Bản nhạc lưu trong thư viện Z sẽ bị xóa. Tệp bạn đã chọn để nhập vẫn ở vị trí ban đầu.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Giữ lại'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Gỡ bài'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      await _music.remove(track);
+    } catch (_) {
+      _message('Chưa gỡ được bài. Hãy thử lại.');
+    } finally {
+      if (mounted) await _loadLibrary();
+    }
+  }
 
   void _message(String message) {
     if (mounted) {
@@ -103,7 +150,7 @@ class _LocalMusicScreenState extends State<LocalMusicScreen> {
           final pending = File(p.join(staging.path, 'pending'));
           await input.saveTo(pending.path);
           final file = await pending.rename(destination.path);
-          _tracks.add(file);
+          _tracks.add(MusicTrack.file(file));
           imported.add(file);
         } catch (_) {
           failed++;
@@ -129,7 +176,7 @@ class _LocalMusicScreenState extends State<LocalMusicScreen> {
     }
   }
 
-  Future<void> _select(File track) async {
+  Future<void> _select(MusicTrack track) async {
     if (_loadingTrack) return;
     setState(() => _loadingTrack = true);
     try {
@@ -188,7 +235,7 @@ class _LocalMusicScreenState extends State<LocalMusicScreen> {
                   ),
                 ),
 
-              if (_tracks.isNotEmpty)
+              if (_tracks.isNotEmpty && _music.folderName == null)
                 IconButton(
                   tooltip: 'Thêm nhạc',
                   onPressed: _busy ? null : _import,
@@ -199,6 +246,43 @@ class _LocalMusicScreenState extends State<LocalMusicScreen> {
           body: SafeArea(
             child: Column(
               children: [
+                if (Platform.isAndroid)
+                  ListTile(
+                    leading: const Icon(Icons.folder_outlined),
+                    title: Text(
+                      _music.folderName ?? 'Thư viện Z',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    trailing: PopupMenuButton<bool>(
+                      enabled: !_busy,
+                      tooltip: 'Chọn nguồn nhạc',
+                      onSelected: _source,
+                      itemBuilder: (_) => const [
+                        PopupMenuItem(
+                          value: true,
+                          child: Text('Chọn thư mục…'),
+                        ),
+                        PopupMenuItem(
+                          value: false,
+                          child: Text('Mở thư viện Z'),
+                        ),
+                      ],
+                      child: const Padding(
+                        padding: EdgeInsets.all(8),
+                        child: Text('Chọn thư mục ▾'),
+                      ),
+                    ),
+                  ),
+                if (_tracks.isNotEmpty && _music.folderName != null)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton.icon(
+                      onPressed: _busy ? null : () => _command('all'),
+                      icon: const Icon(Icons.play_arrow),
+                      label: const Text('Phát tất cả'),
+                    ),
+                  ),
                 if (_busy) const LinearProgressIndicator(),
                 Expanded(
                   child: _tracks.isEmpty
@@ -209,12 +293,17 @@ class _LocalMusicScreenState extends State<LocalMusicScreen> {
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 Text(
-                                  _libraryError ?? 'Thư viện nhạc của bạn',
+                                  _libraryError ??
+                                      (_music.folderName == null
+                                          ? 'Thư viện nhạc của bạn'
+                                          : 'Thư mục chưa có bài để phát'),
                                   style: Theme.of(context).textTheme.titleLarge,
                                 ),
                                 const SizedBox(height: 8),
-                                const Text(
-                                  'Chọn tệp âm thanh để lưu và nghe ngoại tuyến.',
+                                Text(
+                                  _music.folderName == null
+                                      ? 'Chọn tệp âm thanh để lưu và nghe ngoại tuyến.'
+                                      : 'Chọn thư mục khác hoặc thêm tệp âm thanh vào thư mục này.',
                                   textAlign: TextAlign.center,
                                 ),
                                 const SizedBox(height: 20),
@@ -223,11 +312,15 @@ class _LocalMusicScreenState extends State<LocalMusicScreen> {
                                       ? null
                                       : _libraryError != null
                                       ? _loadLibrary
-                                      : _import,
+                                      : _music.folderName == null
+                                      ? _import
+                                      : () => _source(true),
                                   child: Text(
                                     _libraryError != null
                                         ? 'Thử lại'
-                                        : 'Chọn tệp nhạc',
+                                        : _music.folderName == null
+                                        ? 'Chọn tệp nhạc'
+                                        : 'Chọn thư mục khác',
                                   ),
                                 ),
                               ],
@@ -238,29 +331,38 @@ class _LocalMusicScreenState extends State<LocalMusicScreen> {
                           itemCount: _tracks.length,
                           itemBuilder: (context, i) {
                             final file = _tracks[i];
-                            final selected = file.path == active;
+                            final selected = file.id == active;
                             return ListTile(
                               selected: selected,
                               leading: selected
                                   ? const Icon(Icons.graphic_eq)
                                   : Text('${i + 1}'),
                               title: Text(
-                                _title(file),
+                                file.title,
                                 maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
                               ),
                               subtitle: Text(
                                 p
-                                    .extension(file.path)
+                                    .extension(file.name)
                                     .replaceFirst('.', '')
                                     .toUpperCase(),
                               ),
-                              onTap: _loadingTrack ? null : () => _select(file),
+                              trailing: IconButton(
+                                tooltip: 'Gỡ khỏi danh sách',
+                                onPressed: _busy || _loadingTrack
+                                    ? null
+                                    : () => _remove(file),
+                                icon: const Icon(Icons.remove_circle_outline),
+                              ),
+                              onTap: _busy || _loadingTrack
+                                  ? null
+                                  : () => _select(file),
                             );
                           },
                         ),
                 ),
-                if (active != null) _controls(active),
+                if (active != null) _controls(),
               ],
             ),
           ),
@@ -272,14 +374,14 @@ class _LocalMusicScreenState extends State<LocalMusicScreen> {
   String _time(Duration value) =>
       '${value.inMinutes}:${(value.inSeconds % 60).toString().padLeft(2, '0')}';
 
-  Widget _controls(String path) => Material(
+  Widget _controls() => Material(
     color: Theme.of(context).colorScheme.surfaceContainer,
     child: Padding(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
       child: Column(
         children: [
           Text(
-            _title(File(path)),
+            _music.activeTitle ?? '',
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: Theme.of(context).textTheme.titleMedium,

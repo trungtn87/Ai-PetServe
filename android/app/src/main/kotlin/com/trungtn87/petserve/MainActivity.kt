@@ -13,6 +13,7 @@ import io.flutter.embedding.engine.FlutterEngine
 import com.trungtn87.petserve.station.StationBridge
 
 class MainActivity : AudioServiceActivity() {
+    private val musicFolder by lazy { MusicFolder(this) }
     private val transfers by lazy { TransferFiles(this) }
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
@@ -21,6 +22,7 @@ class MainActivity : AudioServiceActivity() {
     @Deprecated("Uses platform document picker")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
         super.onActivityResult(requestCode,resultCode,data)
+        musicFolder.result(requestCode, resultCode, data)
         transfers.result(requestCode,resultCode,data)
     }
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
@@ -31,6 +33,8 @@ class MainActivity : AudioServiceActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        io.flutter.plugin.common.MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "petserve/music-folder")
+            .setMethodCallHandler(musicFolder::method)
         StationBridge.register(flutterEngine.dartExecutor.binaryMessenger, this)
         io.flutter.plugin.common.MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "petserve/transfers")
             .setMethodCallHandler { call, result -> transfers.method(call,result) }

@@ -22,6 +22,7 @@ class VoiceActivity : Activity(), RecognitionListener {
     private lateinit var status: TextView
     private lateinit var done: Button
     private var lastPartial = ""
+    private var usingSystem = false
     private var stopped = false
     private var removeCallListener: (() -> Unit)? = null
 
@@ -86,31 +87,81 @@ class VoiceActivity : Activity(), RecognitionListener {
 
     private fun listen() {
         if (speech != null || closing) return
+        if (Build.VERSION.SDK_INT >= 31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(this)) {
+            startEngine(onDevice = true)
+        } else useSystemRecognition()
+    }
+
+    private fun useSystemRecognition() {
+        if (closing || usingSystem || stopped) return
+        usingSystem = true
+        main.removeCallbacks(timeout)
+        val previous = speech
+        speech = null
+        previous?.destroy()
+        lastPartial = ""
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            end(error = "Android chưa cung cấp dịch vụ nhận giọng cho Z.")
+            return
+        }
+        startEngine(onDevice = false)
+    }
+
+    private fun startEngine(onDevice: Boolean) {
+        if (closing || !VoiceBridge.attach(id, this)) { end(); return }
         try {
-            if (Build.VERSION.SDK_INT < 31 || !SpeechRecognizer.isOnDeviceRecognitionAvailable(this)) {
-                end(error = "Máy chưa có bộ nhận giọng trên thiết bị. Bạn vẫn có thể gõ trong chat."); return
-            }
             val audio = getSystemService(AudioManager::class.java)
-            val onMode = AudioManager.OnModeChangedListener { mode ->
-                if (mode == AudioManager.MODE_IN_CALL || mode == AudioManager.MODE_IN_COMMUNICATION ||
-                    mode == AudioManager.MODE_RINGTONE) end()
+            if (Build.VERSION.SDK_INT >= 31 && removeCallListener == null) {
+                val onMode = AudioManager.OnModeChangedListener { mode ->
+                    if (mode == AudioManager.MODE_IN_CALL || mode == AudioManager.MODE_IN_COMMUNICATION ||
+                        mode == AudioManager.MODE_RINGTONE) end()
+                }
+                audio.addOnModeChangedListener(mainExecutor, onMode)
+                removeCallListener = { audio.removeOnModeChangedListener(onMode) }
+            } else if (Build.VERSION.SDK_INT < 31 && removeCallListener == null) {
+                val checkMode = object : Runnable {
+                    override fun run() {
+                        if (closing) return
+                        if (!VoiceBridge.attach(id, this@VoiceActivity)) end()
+                        else main.postDelayed(this, 250)
+                    }
+                }
+                main.post(checkMode)
+                removeCallListener = { main.removeCallbacks(checkMode) }
             }
-            audio.addOnModeChangedListener(mainExecutor, onMode)
-            removeCallListener = { audio.removeOnModeChangedListener(onMode) }
             val language = intent.getStringExtra("language") ?: "vi-VN"
-            val engine = SpeechRecognizer.createOnDeviceSpeechRecognizer(this)
+            val engine = if (onDevice && Build.VERSION.SDK_INT >= 31)
+                SpeechRecognizer.createOnDeviceSpeechRecognizer(this)
+            else SpeechRecognizer.createSpeechRecognizer(this)
             speech = engine
-            engine.setRecognitionListener(this)
+            engine.setRecognitionListener(object : RecognitionListener by this@VoiceActivity {
+                override fun onError(error: Int) {
+                    if (speech === engine && !closing) this@VoiceActivity.onError(error)
+                }
+                override fun onResults(results: Bundle?) {
+                    if (speech === engine && !closing) this@VoiceActivity.onResults(results)
+                }
+                override fun onPartialResults(partialResults: Bundle?) {
+                    if (speech === engine && !closing) this@VoiceActivity.onPartialResults(partialResults)
+                }
+            })
             engine.startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE, language)
                 putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
             })
-            status.text = "Đang nghe · " + Locale.forLanguageTag(language).getDisplayLanguage(Locale.forLanguageTag("vi"))
+            val languageName = Locale.forLanguageTag(language).getDisplayLanguage(Locale.forLanguageTag("vi"))
+            status.text = if (onDevice) "Đang nghe · $languageName"
+                else "Đang nghe · $languageName · Dịch vụ Android"
             done.isEnabled = true
             main.postDelayed(timeout, 40000)
-        } catch (e: Exception) { end(error = "Không mở được mic. Bạn có thể thử lại hoặc gõ.") }
+        } catch (e: SecurityException) {
+            end(error = "Android chưa cho phép Z dùng mic.")
+        } catch (e: Exception) {
+            if (onDevice) useSystemRecognition()
+            else end(error = "Android chưa mở được dịch vụ nhận giọng. Bạn có thể thử lại.")
+        }
     }
 
     override fun onPartialResults(data: Bundle?) {
@@ -126,9 +177,14 @@ class VoiceActivity : Activity(), RecognitionListener {
     }
     override fun onError(code: Int) {
         if (stopped && lastPartial.isNotBlank()) { end(lastPartial); return }
+        if (!usingSystem && !stopped && (code == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED ||
+                code == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE || code == SpeechRecognizer.ERROR_SERVER_DISCONNECTED)) {
+            useSystemRecognition()
+            return
+        }
         end(error = when (code) {
             SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED, SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE ->
-                "Máy chưa sẵn sàng cho ngôn ngữ này. Hãy kiểm tra gói giọng ngoại tuyến hoặc gõ trong chat."
+                "Dịch vụ nhận giọng chưa hỗ trợ ngôn ngữ đã chọn."
             SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Quyền mic đã tắt. Bạn vẫn có thể gõ."
             SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "Z chưa nghe rõ. Hãy thử lại hoặc gõ."
             else -> "Nhận giọng bị gián đoạn. Bạn có thể thử lại."

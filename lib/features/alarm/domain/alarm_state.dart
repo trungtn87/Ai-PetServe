@@ -31,6 +31,27 @@ class AlarmSessionController extends ChangeNotifier {
   String label = '', feedback = '', sentence = '', corrected = '';
   Vocab? word;
   AlarmStage stage = AlarmStage.ringing;
+  bool answerPaused = false;
+  String sentenceDraft = '',
+      spellingDraft = '',
+      firstDraft = '',
+      secondDraft = '';
+
+  Future<void> updateAnswerPause(bool paused) async {
+    if (stage != AlarmStage.graceMute && stage != AlarmStage.offlineFallback) {
+      return;
+    }
+    try {
+      await platform.invoke<void>('setAnswerPaused', {
+        'sessionId': sessionId,
+        'paused': paused,
+      });
+    } catch (_) {
+      feedback = 'Chưa cập nhật được đồng hồ. Bài đang nhập đã được giữ lại.';
+      _notify();
+    }
+  }
+
   int remainingMillis = 60000;
   bool busy = false, _disposed = false, _finishing = false;
   final List<(String, int)> math = [];
@@ -45,6 +66,7 @@ class AlarmSessionController extends ChangeNotifier {
       sessionId = next;
       alarmId = snapshot['alarmId'] as String;
       label = snapshot['label'] as String? ?? '';
+      sentenceDraft = spellingDraft = firstDraft = secondDraft = '';
       word = null;
       feedback = '';
       sentence = '';
@@ -71,6 +93,7 @@ class AlarmSessionController extends ChangeNotifier {
       'EMERGENCY_ESCAPE' => AlarmStage.emergencyEscape,
       _ => AlarmStage.ringing,
     };
+    answerPaused = snapshot['answerPaused'] == true;
     remainingMillis = (snapshot['remainingMillis'] as num? ?? 0).toInt();
     _notify();
   }
@@ -152,6 +175,7 @@ class AlarmSessionController extends ChangeNotifier {
   });
   Future<void> submitOffline(String spelling, String first, String second) =>
       _guard(() async {
+        await updateAnswerPause(false);
         await refresh();
         if (stage != AlarmStage.offlineFallback || word == null) return;
         if (spelling.trim().toLowerCase() != word!.word.toLowerCase() ||

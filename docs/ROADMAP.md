@@ -20,7 +20,13 @@ Bấm vào phiên bản để mở câu hỏi trước khi code, thiết kế lu
 | [V1.6 · Đọc nội dung](owner/V1.6.md) | Dịch hoặc giải thích đúng phần chữ, ảnh đã chọn | Xem trước, hủy được, không gửi phần thừa | Chờ V1.5 |
 | [V2.0 · Kết nối](owner/V2.0.md) | Tra cứu từ ứng dụng cá nhân thường dùng | Một luồng hoàn chỉnh từ câu hỏi đến nguồn đã kiểm chứng, tắt được riêng | Chờ V1.6 |
 
-**Chen ngoài thứ tự, Owner đã duyệt (13/12/2026): C1 · AI dự phòng.** Gemini lỗi thì chuyển sang model Gemini dự phòng rồi sang Claude nếu bật; chọn model từ danh sách thay vì gõ tay. Trạng thái: PR nháp, chờ Owner thử bằng khóa thật. Chi tiết ở [phiếu chốt](owner/DECISIONS.md).
+**Chen ngoài thứ tự, Owner đã duyệt (13/12/2026): C1 · AI dự phòng.** Gemini lỗi thì chuyển sang model Gemini dự phòng rồi sang Claude nếu bật; chọn model từ danh sách thay vì gõ tay. Trạng thái: đã merge vào main (14/12/2026), chờ Owner thử bằng khóa thật. Chi tiết ở [phiếu chốt](owner/DECISIONS.md).
+
+**D1 · Z Desk chạy MCP trên máy tính (14/12/2026).** Phần đầu của nhánh máy tính trong thiết kế: chương trình dòng lệnh trong `desktop/` gọi công cụ chỉ đọc của MCP server qua stdio. Không đụng app điện thoại nên không cản việc thử V1.1, V1.2. Trạng thái: PR nháp, chờ Owner thử với MCP server của mình. Hướng dẫn ở [desktop/README.md](../desktop/README.md).
+
+**R1 · Điều khiển máy tính từ xa (14/12/2026).** Owner duyệt: bật máy bằng Wake-on-LAN qua điện thoại phụ ở nhà, tắt, khởi động lại, cho máy ngủ có hẹn 60 giây và hủy được, mở UltraViewer và gửi ID, mật khẩu về điện thoại (RustDesk dự phòng). Lệnh đi thẳng qua Tailscale, có chữ ký ghép cặp; Drive Hub làm đường dự phòng. Phần máy tính nằm trong `desktop/src/remote/`. Trạng thái: phần máy tính đã viết và test bằng dữ liệu giả, chờ phần điện thoại và Owner thử máy thật.
+
+**D2 + D4 · Giao việc cho máy tính (14/12/2026).** Owner duyệt: trong Mini Chat bật nút Máy tính rồi nhắn việc, AI trên máy tính (Gemini, dự phòng Claude) dùng công cụ MCP và nút nguồn để làm, bước ghi hoặc tắt máy chờ Owner bấm Cho chạy. Phần máy tính nằm trong `desktop/src/agent/`. Trạng thái: đang làm, test bằng model và server giả.
 
 **D2 + D4 · Giao việc cho máy tính (14/12/2026).** Owner duyệt: trong Mini Chat bật nút Máy tính rồi nhắn việc, AI trên máy tính (Gemini, dự phòng Claude) dùng công cụ MCP và nút nguồn để làm, bước ghi hoặc tắt máy chờ Owner bấm Cho chạy. Phần điện thoại nằm trong `lib/features/remote_desktop/desk_jobs.dart`, phần máy tính ở PR D2. Trạng thái: test bằng Z Desk giả, chờ Owner thử máy thật.
 

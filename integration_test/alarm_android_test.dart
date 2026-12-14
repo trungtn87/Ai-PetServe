@@ -318,6 +318,19 @@ void main() {
         );
         await native.invoke<Map>('pauseRingtoneForMission', {'durationSec': 1});
         expect((await native.active())!['stage'], 'GRACE_MUTE');
+        await native.invoke<void>('setAnswerPaused', {
+          'sessionId': session,
+          'paused': true,
+        });
+        final frozen = (await native.active())!['remainingMillis'];
+        await Future<void>.delayed(const Duration(milliseconds: 1300));
+        final writing = (await native.active())!;
+        expect(writing['stage'], 'GRACE_MUTE');
+        expect(writing['remainingMillis'], frozen);
+        await native.invoke<void>('setAnswerPaused', {
+          'sessionId': session,
+          'paused': false,
+        });
         await waitFor((s) => s['stage'] == 'RINGING');
         expect((await native.active())!['sessionId'], session);
         await native.invoke<Map>('pauseRingtoneForMission', {

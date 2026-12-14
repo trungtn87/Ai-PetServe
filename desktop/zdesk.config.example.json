@@ -6,8 +6,18 @@
         "C:/duong-dan/toi/mcp-server/index.js"
       ],
       "env": {},
-      "allowWriteTools": []
+      "allowWriteTools": [],
+      "private": false
     }
   },
-  "remote": {}
+  "remote": {},
+  "agent": {
+    "primaryModel": "gemini-3.6-flash",
+    "fallbackModel": "gemini-3.5-flash-lite",
+    "claudeModel": "claude-haiku-5-5",
+    "claudeDailyLimit": 50,
+    "maxSteps": 12,
+    "maxMinutes": 5,
+    "approvalMinutes": 10
+  }
 }

@@ -26,6 +26,8 @@ Bấm vào phiên bản để mở câu hỏi trước khi code, thiết kế lu
 
 **R1 · Điều khiển máy tính từ xa (14/12/2026).** Owner duyệt: bật máy bằng Wake-on-LAN qua điện thoại phụ ở nhà, tắt, khởi động lại, cho máy ngủ có hẹn 60 giây và hủy được, mở UltraViewer và gửi ID, mật khẩu về điện thoại (RustDesk dự phòng). Lệnh đi thẳng qua Tailscale, có chữ ký ghép cặp; Drive Hub làm đường dự phòng. Phần máy tính nằm trong `desktop/src/remote/`. Trạng thái: phần máy tính đã viết và test bằng dữ liệu giả, chờ phần điện thoại và Owner thử máy thật.
 
+**D2 + D4 · Giao việc cho máy tính (14/12/2026).** Owner duyệt: trong Mini Chat bật nút Máy tính rồi nhắn việc, AI trên máy tính (Gemini, dự phòng Claude) dùng công cụ MCP và nút nguồn để làm, bước ghi hoặc tắt máy chờ Owner bấm Cho chạy. Phần máy tính nằm trong `desktop/src/agent/`. Trạng thái: đang làm, test bằng model và server giả.
+
 **Ưu tiên sau ổn định là giọng nói.** Không chen tính năng khác chỉ vì dễ làm. Tiến độ được xác định bằng kết quả dùng được và phản hồi, chưa ấn định ngày phát hành khi chưa rõ thiết bị và phần Owner chọn.
 
 ## 2. Chặng đầu tiên nên diễn ra thế nào?

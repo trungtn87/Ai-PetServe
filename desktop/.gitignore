@@ -4,3 +4,7 @@ dist/
 zdesk.config.json
 zdesk.remote-state.json
 build/
+# Khóa AI (đã mã hóa) và lịch sử việc của máy, không đưa lên Git.
+zdesk.secrets.json
+zdesk.jobs.json
+*.broken

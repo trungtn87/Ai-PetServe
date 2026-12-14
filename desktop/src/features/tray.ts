@@ -31,7 +31,7 @@ function openWindow(ctx: CommandContext): void {
 
 /**
  * Gắn biểu tượng Z Desk vào khay hệ thống khi đang nhận lệnh: mở cửa sổ, mở UltraViewer rồi đọc
- * và nhớ ID, tắt nhận lệnh. Trả về hàm gỡ khay.
+ * và nhớ ID, tắt nhận lệnh, báo khi việc AI cần duyệt. Trả về hàm gỡ khay.
  */
 export function attachTray(ctx: CommandContext, remote: RemoteConfig, running: RunningRemote, stop: () => void, hooks: TrayHooks = {}): () => Promise<void> {
   const launcher = launcherOf(ctx.io);
@@ -68,5 +68,15 @@ export function attachTray(ctx: CommandContext, remote: RemoteConfig, running: R
       else if (command === 'quit') stop();
     },
   });
-  return () => tray.close();
+  // Việc AI cần duyệt: báo một lần cho mỗi bước, để Owner ngồi ở máy duyệt được ngay.
+  let lastAsked = '';
+  const unsubscribe = running.jobs?.onChange((job) => {
+    if (job.state !== 'waiting' || !job.approval || job.approval.id === lastAsked) return;
+    lastAsked = job.approval.id;
+    tray.notify('Việc cần bạn duyệt', `${job.approval.title}. Mở cửa sổ Z Desk (trang Việc) hoặc PetServe Z để duyệt.`, 'warn');
+  });
+  return async () => {
+    unsubscribe?.();
+    await tray.close();
+  };
 }

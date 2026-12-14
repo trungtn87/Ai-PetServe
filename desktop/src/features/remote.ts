@@ -26,6 +26,7 @@ export const remoteFeature: Feature = {
         expectArgs(ctx, 0, 'serve');
         const remote = await requireRemote(ctx);
         await serve(remote, ctx.io, {
+          extras: { config: ctx.config },
           attach: async (running, stop) => (wantsTray(ctx) ? attachTray(ctx, remote, running, stop, ctx.io.tray) : undefined),
         });
         return EXIT_OK;

@@ -12,6 +12,11 @@ export interface ServerConfig {
   allowWriteTools: string[];
   /** Giới hạn thời gian cho mỗi lần kết nối hoặc gọi công cụ. */
   timeoutMs: number;
+  /**
+   * Dữ liệu riêng tư: việc nào gọi công cụ của server này thì từ bước đó chỉ gửi cho Claude,
+   * không gửi cho Gemini gói miễn phí.
+   */
+  private: boolean;
 }
 
 /** Phần điều khiển từ xa (R1): Z Desk nhận lệnh có chữ ký từ điện thoại qua Tailscale. */
@@ -33,11 +38,42 @@ export interface RemoteConfig {
 
 export type RemoteProvider = 'auto' | 'ultraviewer' | 'rustdesk';
 
+/** Phần AI trên máy tính (D2): model, trần và nơi giữ khóa, việc. */
+export interface AgentConfig {
+  primaryModel: string;
+  fallbackModel: string;
+  claudeModel: string;
+  /** Số lượt gọi Claude tối đa mỗi ngày trên Z Desk. 0 là không dùng Claude. */
+  claudeDailyLimit: number;
+  /** Số lượt gọi model tối đa cho một việc. */
+  maxSteps: number;
+  /** Thời gian làm việc tối đa cho một việc, không tính lúc chờ duyệt. */
+  maxMinutes: number;
+  /** Chờ duyệt quá chừng này phút thì việc dừng. */
+  approvalMinutes: number;
+  /** Tệp giữ khóa AI (đã mã hóa trên Windows), ngoài Git. */
+  secretsFile: string;
+  /** Tệp giữ danh sách việc gần đây, ngoài Git. */
+  jobsFile: string;
+}
+
 export interface ZDeskConfig {
   file: string;
   servers: Map<string, ServerConfig>;
   remote?: RemoteConfig;
+  agent: AgentConfig;
 }
+
+export const DEFAULT_AGENT = {
+  primaryModel: 'gemini-3.6-flash',
+  fallbackModel: 'gemini-3.5-flash-lite',
+  claudeModel: 'claude-haiku-5-5',
+  claudeDailyLimit: 50,
+  maxSteps: 12,
+  maxMinutes: 5,
+  approvalMinutes: 10,
+} as const;
+const MODEL_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
 
 export const DEFAULT_REMOTE_PORT = 47231;
 export const DEFAULT_POWER_DELAY_SECONDS = 60;
@@ -90,8 +126,9 @@ export function parseConfig(raw: unknown, file = '<bộ nhớ>'): ZDeskConfig {
     throw new ConfigError(file, ['nội dung phải là một đối tượng JSON có khóa "servers".']);
   }
   for (const key of Object.keys(raw)) {
-    if (key !== 'servers' && key !== 'remote') problems.push(`${key}: khóa không được hỗ trợ.`);
+    if (key !== 'servers' && key !== 'remote' && key !== 'agent') problems.push(`${key}: khóa không được hỗ trợ.`);
   }
+  const agent = parseAgent(raw.agent, baseDir, problems);
   const remote = raw.remote === undefined ? undefined : parseRemote(raw.remote, baseDir, problems);
   const rawServers = raw.servers ?? (raw.remote !== undefined ? {} : undefined);
   if (!isObject(rawServers)) {
@@ -143,8 +180,13 @@ export function parseConfig(raw: unknown, file = '<bộ nhớ>'): ZDeskConfig {
         timeoutMs = value.timeoutMs;
       }
     }
+    let isPrivate = false;
+    if (value.private !== undefined) {
+      if (typeof value.private !== 'boolean') problems.push(`${at}.private: true hoặc false.`);
+      else isPrivate = value.private;
+    }
     for (const key of Object.keys(value)) {
-      if (!['command', 'args', 'env', 'cwd', 'allowWriteTools', 'timeoutMs'].includes(key)) {
+      if (!['command', 'args', 'env', 'cwd', 'allowWriteTools', 'timeoutMs', 'private'].includes(key)) {
         problems.push(`${at}.${key}: khóa không được hỗ trợ.`);
       }
     }
@@ -157,12 +199,51 @@ export function parseConfig(raw: unknown, file = '<bộ nhớ>'): ZDeskConfig {
         cwd,
         allowWriteTools,
         timeoutMs,
+        private: isPrivate,
       });
     }
   }
 
   if (problems.length > 0) throw new ConfigError(file, problems);
-  return remote ? { file, servers, remote } : { file, servers };
+  return remote ? { file, servers, remote, agent } : { file, servers, agent };
+}
+
+function parseAgent(value: unknown, baseDir: string, problems: string[]): AgentConfig {
+  const agent: AgentConfig = {
+    ...DEFAULT_AGENT,
+    secretsFile: path.resolve(baseDir, 'zdesk.secrets.json'),
+    jobsFile: path.resolve(baseDir, 'zdesk.jobs.json'),
+  };
+  if (value === undefined) return agent;
+  if (!isObject(value)) {
+    problems.push('agent: phải là đối tượng, ví dụ { "claudeDailyLimit": 50 }.');
+    return agent;
+  }
+  const ints: Record<string, [number, number]> = {
+    claudeDailyLimit: [0, 1000],
+    maxSteps: [1, 40],
+    maxMinutes: [1, 30],
+    approvalMinutes: [1, 60],
+  };
+  for (const [key, v] of Object.entries(value)) {
+    const at = `agent.${key}`;
+    if (key === 'primaryModel' || key === 'fallbackModel' || key === 'claudeModel') {
+      if (typeof v !== 'string' || !MODEL_PATTERN.test(v)) problems.push(`${at}: tên model, ví dụ "${DEFAULT_AGENT[key]}".`);
+      else if (key === 'claudeModel' ? !v.startsWith('claude-') : !v.startsWith('gemini-')) {
+        problems.push(`${at}: ${key === 'claudeModel' ? 'cần model Claude (bắt đầu bằng "claude-")' : 'cần model Gemini (bắt đầu bằng "gemini-")'}.`);
+      } else agent[key] = v;
+    } else if (key in ints) {
+      const [min, max] = ints[key]!;
+      if (typeof v !== 'number' || !Number.isInteger(v) || v < min || v > max) problems.push(`${at}: số nguyên từ ${min} đến ${max}.`);
+      else (agent as unknown as Record<string, number>)[key] = v;
+    } else if (key === 'secretsFile' || key === 'jobsFile') {
+      if (typeof v !== 'string' || v === '') problems.push(`${at}: phải là đường dẫn tệp.`);
+      else agent[key] = path.resolve(baseDir, v);
+    } else {
+      problems.push(`${at}: khóa không được hỗ trợ.`);
+    }
+  }
+  return agent;
 }
 
 function parseRemote(value: unknown, baseDir: string, problems: string[]): RemoteConfig | undefined {
@@ -243,9 +324,35 @@ export async function setRemoteSetting(file: string, key: 'ultraviewerPath', val
   }
   if (value === undefined) delete raw.remote[key];
   else raw.remote[key] = value;
+  return writeChecked(file, raw);
+}
+
+/** Ghi các khóa trong mục "agent" (tạo mục nếu chưa có), kiểm tra toàn bộ cấu hình trước khi ghi. */
+export async function setAgentSettings(file: string, values: Partial<Record<'primaryModel' | 'fallbackModel' | 'claudeModel' | 'claudeDailyLimit', string | number>>): Promise<ZDeskConfig> {
+  const raw = JSON.parse((await readFile(file, 'utf8')).replace(/^\uFEFF/, '')) as unknown;
+  if (!isObject(raw)) throw new ConfigError(file, ['nội dung phải là một đối tượng JSON.']);
+  const agent = isObject(raw.agent) ? raw.agent : {};
+  for (const [key, value] of Object.entries(values)) if (value !== undefined) agent[key] = value;
+  raw.agent = agent;
+  return writeChecked(file, raw);
+}
+
+async function writeChecked(file: string, raw: Record<string, unknown>): Promise<ZDeskConfig> {
   const parsed = parseConfig(raw, file);
   const tmp = `${file}.${process.pid}.tmp`;
   await writeFile(tmp, `${JSON.stringify(raw, null, 2)}\n`, 'utf8');
   await rename(tmp, file);
   return parsed;
+}
+
+/** Đánh dấu một MCP server là riêng tư (kết quả của nó chỉ gửi cho Claude) hoặc bỏ đánh dấu. */
+export async function setServerPrivate(file: string, name: string, value: boolean): Promise<ZDeskConfig> {
+  const raw = JSON.parse((await readFile(file, 'utf8')).replace(/^﻿/, '')) as unknown;
+  if (!isObject(raw) || !isObject(raw.servers) || !isObject(raw.servers[name])) {
+    throw new ConfigError(file, [`không có server "${name}".`]);
+  }
+  const server = raw.servers[name] as Record<string, unknown>;
+  if (value) server.private = true;
+  else delete server.private;
+  return writeChecked(file, raw);
 }

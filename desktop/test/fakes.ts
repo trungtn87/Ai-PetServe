@@ -1,6 +1,7 @@
 import { mkdtemp } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import type { AgentService } from '../src/agent/service.js';
 import { RemoteAgent } from '../src/remote/agent.js';
 import { PowerController } from '../src/remote/power.js';
 import { RemoteAccess, type UiElement } from '../src/remote/remoteAccess.js';
@@ -45,7 +46,7 @@ export interface Rig {
   timers: { fn: () => void; ms: number; cleared: boolean }[];
 }
 
-export async function makeRig(options: { platform?: NodeJS.Platform; respond?: (call: Call) => Partial<RunResult>; provider?: 'auto' | 'ultraviewer' | 'rustdesk' } = {}): Promise<Rig> {
+export async function makeRig(options: { platform?: NodeJS.Platform; respond?: (call: Call) => Partial<RunResult>; provider?: 'auto' | 'ultraviewer' | 'rustdesk'; jobs?: AgentService } = {}): Promise<Rig> {
   const clock = { now: Date.now() };
   const { runner, calls } = fakeRunner(
     options.respond ??
@@ -57,6 +58,7 @@ export async function makeRig(options: { platform?: NodeJS.Platform; respond?: (
   const platform = options.platform ?? 'win32';
   const agent = new RemoteAgent({
     store,
+    jobs: options.jobs,
     now: () => clock.now,
     log: (line) => logs.push(line),
     power: new PowerController({

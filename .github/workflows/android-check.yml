@@ -28,6 +28,6 @@ jobs:
 
       - run: flutter pub get --enforce-lockfile
       - run: flutter analyze
-      - run: flutter test test/remote_desktop_test.dart test/remote_desktop_screen_test.dart
+      - run: flutter test test/remote_desktop_test.dart test/remote_desktop_screen_test.dart test/app_watch_test.dart test/app_watch_screen_test.dart
       - name: Build debug APK
         run: flutter build apk --debug

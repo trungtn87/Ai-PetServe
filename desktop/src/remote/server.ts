@@ -2,6 +2,7 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { RemoteAgent } from './agent.js';
 import { MAX_BODY_BYTES } from './protocol.js';
+import { CHUNK } from './transfers.js';
 
 /**
  * Máy chủ HTTP nhỏ của Z Desk. Chỉ nghe trên địa chỉ Tailscale (hoặc địa chỉ Owner ghi),
@@ -31,6 +32,25 @@ export async function startServer(agent: RemoteAgent, host: string, port: number
 async function handle(agent: RemoteAgent, req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
   try {
     if (req.method === 'GET' && req.url === '/v1/ping') return send(res, 200, { ok: true, v: 1, app: 'zdesk' });
+    if (req.method === 'POST' && req.url === '/v1/file') {
+      const header = req.headers['x-zdesk-command'];
+      const length = Number(req.headers['content-length']);
+      if (typeof header !== 'string' || !Number.isSafeInteger(length) || length < 0 || length > CHUNK) return send(res,400,{});
+      const parts: Buffer[] = [];
+      let received = 0;
+      for await (const block of req) {
+        received += block.length;
+        if (received > length) return send(res,413,{});
+        parts.push(block);
+      }
+      if (received !== length) return send(res,400,{});
+      const reply = await agent.command(JSON.parse(Buffer.from(header,'base64url').toString()),Buffer.concat(parts));
+      if (!reply.chunk) return send(res,reply.status,reply.body);
+      res.writeHead(200,{'content-type':'application/octet-stream','cache-control':'no-store','content-length':reply.chunk.length,
+        'x-zdesk-result':Buffer.from(JSON.stringify(reply.body)).toString('base64url')});
+      res.end(reply.chunk);
+      return;
+    }
     if (req.method !== 'POST' || (req.url !== '/v1/pair' && req.url !== '/v1/command')) {
       return send(res, 404, { ok: false, error: { code: 'NOT_FOUND', message: 'Không có đường dẫn này.' } });
     }

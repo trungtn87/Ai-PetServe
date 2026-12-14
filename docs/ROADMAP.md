@@ -30,6 +30,8 @@ Bấm vào phiên bản để mở câu hỏi trước khi code, thiết kế lu
 
 **Ưu tiên sau ổn định là giọng nói.** Không chen tính năng khác chỉ vì dễ làm. Tiến độ được xác định bằng kết quả dùng được và phản hồi, chưa ấn định ngày phát hành khi chưa rõ thiết bị và phần Owner chọn.
 
+**Chuyển tệp và tải nhạc qua Z Desk.** Đã kiểm tra gửi nhận hai chiều và nhập nhạc trên Android giả lập, cùng lượt tải âm thanh YouTube trên PC. Chờ thử trên điện thoại thật qua Tailscale. [Hướng dẫn sử dụng](owner/DESK-TRANSFER.md).
+
 ## 2. Chặng đầu tiên nên diễn ra thế nào?
 
 | Thứ tự trong V1.1 | Việc thực hiện | Bằng chứng trước khi chuyển tiếp |

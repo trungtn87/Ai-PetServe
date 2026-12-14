@@ -11,6 +11,7 @@ class LocalMusic {
   LocalMusic._();
   static final instance = LocalMusic._();
   final player = AudioPlayer();
+  final libraryChanges = StreamController<void>.broadcast();
   final _random = Random();
   Future<void> _pending = Future.value();
 
@@ -44,6 +45,7 @@ class LocalMusic {
   );
 
   Future<void> includeImported(List<File> added) => _ordered(() async {
+    if (added.isNotEmpty) libraryChanges.add(null);
     if (player.sequence.isEmpty) return;
     final queued = player.sequence.map((s) => (s.tag as MediaItem).id).toSet();
     final newSources = [

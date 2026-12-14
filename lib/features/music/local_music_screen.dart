@@ -24,10 +24,12 @@ class _LocalMusicScreenState extends State<LocalMusicScreen> {
   bool _loadingTrack = false;
   String? _libraryError;
   late final StreamSubscription<PlayerException> _errors;
+  late final StreamSubscription<void> _libraryChanges;
 
   @override
   void initState() {
     super.initState();
+    _libraryChanges=_music.libraryChanges.stream.listen((_) {if(mounted && !_busy) unawaited(_loadLibrary());});
     _errors = _player.errorStream.listen(
       (_) => _message('Tệp này không phát được. Hãy chọn bài khác.'),
     );
@@ -151,6 +153,7 @@ class _LocalMusicScreenState extends State<LocalMusicScreen> {
   @override
   void dispose() {
     unawaited(_errors.cancel());
+    unawaited(_libraryChanges.cancel());
     super.dispose();
   }
 

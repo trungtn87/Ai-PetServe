@@ -5,6 +5,7 @@ import 'package:audio_session/audio_session.dart';
 import 'package:just_audio_background/just_audio_background.dart';
 
 import 'features/music/music_commands.dart';
+import 'features/remote_desktop/file_transfers.dart';
 
 import 'package:flutter/material.dart';
 
@@ -51,6 +52,7 @@ Future<void> main() async {
     final session = await AudioSession.instance;
     await session.configure(const AudioSessionConfiguration.music());
     registerMusicCommands();
+    if (defaultTargetPlatform == TargetPlatform.android) DeskTransfers.instance.start();
   }
   final bridge = FlutterOverlayBridge();
   const permissionService = FlutterOverlayPermissionService();

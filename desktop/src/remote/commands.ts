@@ -4,6 +4,7 @@ import { JobStore } from '../agent/jobs.js';
 import { AgentService, viewJob } from '../agent/service.js';
 import { builtinTools } from '../agent/tools.js';
 import { RemoteAgent } from './agent.js';
+import { Transfers } from './transfers.js';
 import { startControl } from './control.js';
 import { findTailscaleAddress, guessWakeTarget, type WakeTarget } from './network.js';
 import { PowerController } from './power.js';
@@ -99,7 +100,7 @@ export async function startRemote(remote: RemoteConfig, io: RemoteIo, extras: Re
     });
     await jobs.start();
   }
-  const agent = new RemoteAgent({ store, power, access, jobs, log: io.out });
+  const agent = new RemoteAgent({ store, power, access, jobs, transfers: new Transfers(remote.stateFile+'.files'), log: io.out });
   let server: import('node:http').Server;
   try {
     ({ server } = await startServer(agent, host, remote.port));

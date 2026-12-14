@@ -464,7 +464,7 @@ class _MiniChatPanelState extends State<MiniChatPanel>
     if (text.isEmpty) return;
 
     final desk = _desk;
-    if (desk != null && desk.enabled) {
+    if (desk != null && desk.enabled && parseMusicCommand(text)?.$1 != 'download') {
       // Việc cho máy tính không vào bộ nhớ chat và không gửi cho AI trên điện thoại.
       if (await desk.submit(text) && overrideText == null && _inputController.text.trim() == text) {
         _inputController.clear();

@@ -6,6 +6,8 @@ import { readControl, requestStop } from '../remote/control.js';
 import { runProcess } from '../remote/runner.js';
 import { pickFolder, resolveUltraViewerExe } from '../remote/ultraviewerPath.js';
 import { StateStore } from '../remote/state.js';
+import { Transfers } from '../remote/transfers.js';
+import { installMusicTools, musicToolPaths } from '../remote/music-tools.js';
 import { qrMatrix } from '../ui/qr.js';
 import { spawnBackground } from '../ui/window.js';
 import { launcherOf } from './launcher.js';
@@ -132,6 +134,15 @@ export const remoteUi: FeatureUi = {
         if (typeof body.id !== 'string') throw new UsageError('Thiếu mã điện thoại.');
         return { removed: await new StateStore(remote.stateFile).removeDevice(body.id) };
       },
+      musicReady: async () => Boolean(await musicToolPaths((await remoteOf(ctx)).remote.stateFile+'.files')),
+      musicSetup: async () => { await installMusicTools((await remoteOf(ctx)).remote.stateFile+'.files'); return true; },
+      inboxFolder: async () => new Transfers((await remoteOf(ctx)).remote.stateFile+'.files').inboxFolder(),
+      chooseInbox: async () => {
+        const transfer = new Transfers((await remoteOf(ctx)).remote.stateFile+'.files');
+        const chosen = await pickFolder(runner,await transfer.inboxFolder());
+        if (chosen) await transfer.setInbox(chosen);
+        return transfer.inboxFolder();
+      },
       viewerInfo: async () => viewerState((await remoteOf(ctx)).remote),
       viewerBrowse: async (body) => {
         if (platform !== 'win32') throw new UsageError('Hộp chọn thư mục chỉ có trên Windows. Gõ đường dẫn vào ô bên dưới.');
@@ -211,6 +222,41 @@ ZDesk.panel('remote', async function (el, kit) {
       }, 'danger'));
   })));
   el.append(devices.el);
+  if (s.devices.length) {
+    const panel = kit.card('Chuyển tệp sang điện thoại');
+    const select = kit.h('select', {class:'field','aria-label':'Điện thoại nhận'}, s.devices.map(d=>kit.h('option',{value:d.id},d.name)));
+    const picker = kit.h('input',{type:'file', multiple:'multiple','aria-label':'Chọn tệp gửi'});
+    const info = kit.h('p',{},'Chọn tệp hoặc kéo tệp vào đây. Mở Chuyển tệp trên điện thoại để nhận.');
+    let busy = false;
+    async function send(files) {
+      if (busy) return;
+      busy = true; picker.disabled = true; select.disabled = true;
+      try {
+        for (const f of files) {
+          info.textContent = 'Đang chuẩn bị ' + f.name;
+          const query = new URLSearchParams({device:select.value,name:f.name});
+          const res = await fetch('/api/remote/offer?'+query,{method:'POST',headers:{'x-zdesk':'1'},body:f});
+          const result = await res.json();
+          if (!result.ok) throw new Error(result.error);
+          info.textContent = 'Chờ điện thoại nhận ' + f.name;
+        }
+      } catch (e) {info.textContent = 'Gửi tệp thất bại: ' + e.message;}
+      finally {busy=false; picker.disabled=false; select.disabled=false; picker.value='';}
+    }
+    picker.onchange=()=>send(Array.from(picker.files));
+    panel.el.ondragover=e=>e.preventDefault();
+    panel.el.ondrop=e=>{e.preventDefault();send(Array.from(e.dataTransfer.files));};
+    const inbox = kit.h('p',{},'Thư mục nhận: ' + await kit.call('inboxFolder'));
+    panel.body.append(select,picker,info,inbox);
+    if (s.devices.length) panel.body.append(kit.button('Chọn thư mục nhận trên PC…',async function(){
+      inbox.textContent='Thư mục nhận: '+await kit.call('chooseInbox');
+    }));
+    if (!await kit.call('musicReady')) panel.body.append(kit.button('Cài bộ tải nhạc YouTube trên PC',async function(){
+      if (!confirm('Tải yt-dlp và Deno từ GitHub chính thức (khoảng 68 MB) vào thư mục riêng của Z Desk?')) return;
+      await kit.call('musicSetup'); kit.toast('Đã cài bộ tải nhạc.','good'); await kit.refresh();
+    }));
+    el.append(panel.el);
+  }
 
   const viewer = kit.card('UltraViewer');
   const v = await kit.call('viewerInfo');

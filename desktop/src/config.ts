@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises';
+import { readFile, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 /** Một MCP server của Owner, chạy bằng stdio trên máy tính. */
@@ -22,6 +22,7 @@ export interface RemoteConfig {
   /** Tệp giữ khóa của Z Desk và danh sách điện thoại đã ghép cặp. */
   stateFile: string;
   provider: RemoteProvider;
+  /** Thư mục cài UltraViewer hoặc chính tệp UltraViewer_Desktop.exe. Bỏ trống thì tự tìm. */
   ultraviewerPath?: string;
   rustdeskPath?: string;
   /** Địa chỉ MAC card mạng dây để điện thoại phụ gửi Wake-on-LAN. Bỏ trống thì tự đoán. */
@@ -196,9 +197,12 @@ function parseRemote(value: unknown, baseDir: string, problems: string[]): Remot
         else remote.provider = v;
         break;
       case 'ultraviewerPath':
+        if (typeof v !== 'string' || v.trim() === '') problems.push(`${at}: phải là thư mục cài hoặc đường dẫn UltraViewer_Desktop.exe.`);
+        else remote.ultraviewerPath = v.trim();
+        break;
       case 'rustdeskPath':
         if (typeof v !== 'string' || v === '') problems.push(`${at}: phải là đường dẫn tệp chạy.`);
-        else remote[key] = v;
+        else remote.rustdeskPath = v;
         break;
       case 'wakeMac':
         if (typeof v !== 'string' || !MAC_PATTERN.test(v)) problems.push(`${at}: dạng AA:BB:CC:DD:EE:FF.`);
@@ -226,4 +230,22 @@ function optionalStringArray(value: unknown, at: string, problems: string[]): st
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/**
+ * Ghi một khóa trong mục "remote" của tệp cấu hình (undefined để xóa khóa), giữ nguyên phần còn lại.
+ * Kiểm tra lại toàn bộ cấu hình trước khi ghi, để không bao giờ để lại tệp hỏng.
+ */
+export async function setRemoteSetting(file: string, key: 'ultraviewerPath', value: string | undefined): Promise<ZDeskConfig> {
+  const raw = JSON.parse((await readFile(file, 'utf8')).replace(/^\uFEFF/, '')) as unknown;
+  if (!isObject(raw) || !isObject(raw.remote)) {
+    throw new ConfigError(file, ['chưa có mục "remote". Thêm "remote": {} để bật điều khiển từ xa.']);
+  }
+  if (value === undefined) delete raw.remote[key];
+  else raw.remote[key] = value;
+  const parsed = parseConfig(raw, file);
+  const tmp = `${file}.${process.pid}.tmp`;
+  await writeFile(tmp, `${JSON.stringify(raw, null, 2)}\n`, 'utf8');
+  await rename(tmp, file);
+  return parsed;
 }

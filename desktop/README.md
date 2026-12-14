@@ -19,7 +19,7 @@ Cửa sổ có các phần:
 
 - **Tổng quan**: tên máy, tệp cấu hình, nút tạo, sửa và mở thư mục.
 - **Server MCP**: mỗi server tự được kiểm tra, xem danh sách công cụ và quyền của từng công cụ.
-- **Điều khiển từ xa**: bật hoặc tắt nhận lệnh từ điện thoại. Bật thì Z Desk nghe ở chế độ nền, vẫn nghe tiếp khi bạn đóng cửa sổ, cho tới khi bấm Tắt. Có mã QR để ghép cặp điện thoại, danh sách điện thoại đã ghép (gỡ được) và kiểm tra UltraViewer (mật khẩu chỉ hiện số ký tự).
+- **Điều khiển từ xa**: bật hoặc tắt nhận lệnh từ điện thoại. Bật thì Z Desk nghe ở chế độ nền, vẫn nghe tiếp khi bạn đóng cửa sổ, cho tới khi bấm Tắt. Có mã QR để ghép cặp điện thoại, danh sách điện thoại đã ghép (gỡ được) và thẻ UltraViewer: xem Z Desk đang dùng tệp chạy nào, bấm **Chọn thư mục…** để chọn thư mục cài (hoặc gõ đường dẫn rồi **Lưu đường dẫn**), **Tự tìm lại** để bỏ lựa chọn, và **Kiểm tra** (mật khẩu chỉ hiện số ký tự). Đổi thư mục khi đang nhận lệnh thì Z Desk tự bật lại việc nhận lệnh để dùng đường dẫn mới.
 - **Tự chạy khi mở máy**: bật hoặc tắt.
 
 Đóng cửa sổ hoặc bấm **Thoát Z Desk** là thoát giao diện. Không có Edge hay Chrome thì Z Desk mở trong trình duyệt mặc định và tự thoát khoảng 2 phút sau khi bạn đóng thẻ. Dùng trình duyệt Chromium khác (như Brave) thì đặt biến môi trường `ZDESK_BROWSER` là đường dẫn tệp chạy của nó.
@@ -112,7 +112,8 @@ Mỗi lệnh mở một kết nối rồi đóng. Server sập, treo hay báo l�
 | `listen` | địa chỉ Tailscale của máy | IP để nghe lệnh. Z Desk không tự nghe trên mọi card mạng |
 | `port` | `47231` | Cổng nghe lệnh |
 | `provider` | `auto` | `ultraviewer`, `rustdesk`, hoặc `auto` (UltraViewer trước, RustDesk dự phòng) |
-| `ultraviewerPath`, `rustdeskPath` | thư mục cài mặc định | Đường dẫn tệp chạy nếu bạn cài chỗ khác |
+| `ultraviewerPath` | tự tìm | Thư mục cài UltraViewer hoặc đường dẫn `UltraViewer_Desktop.exe`. Nên chọn bằng nút Chọn thư mục trong cửa sổ. Bỏ trống thì Z Desk tìm trong Program Files (theo ổ cài Windows), AppData và chỗ bộ cài ghi trong registry |
+| `rustdeskPath` | thư mục cài mặc định | Đường dẫn tệp chạy nếu bạn cài chỗ khác |
 | `wakeMac` | tự đoán card mạng dây | Địa chỉ MAC để bật máy từ xa, dạng `AA:BB:CC:DD:EE:FF` |
 | `powerDelaySeconds` | `60` | Số giây chờ trước khi tắt, khởi động lại hoặc ngủ (10 đến 600) |
 | `stateFile` | `zdesk.remote-state.json` | Khóa của máy và danh sách điện thoại đã ghép. Tệp này nằm ngoài Git, đừng gửi cho ai |

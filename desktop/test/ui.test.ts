@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { access, mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { access, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
@@ -64,7 +64,11 @@ test('giao diện: mở cửa sổ, chặn trang lạ, gọi các chức năng, 
 
   const opened: string[] = [];
   const out: string[] = [];
-  const { runner } = fakeRunner();
+  // Thư mục cài UltraViewer giả, và hộp chọn thư mục giả trả về thư mục đó.
+  const uvDir = path.join(dir, 'Apps', 'UltraViewer');
+  await mkdir(uvDir, { recursive: true });
+  await writeFile(path.join(uvDir, 'UltraViewer_Desktop.exe'), '');
+  const { runner, calls } = fakeRunner((call) => (call.args.includes('-STA') ? { stdout: `${uvDir}\r\n` } : {}));
   const serveStop = new AbortController();
   let serving: Promise<number> | undefined;
   const base = {
@@ -140,6 +144,26 @@ test('giao diện: mở cửa sổ, chặn trang lạ, gọi các chức năng, 
     remote = await api('remote/status');
     assert.equal(remote.data.listening, true);
     assert.equal(remote.data.background, true);
+
+    // UltraViewer: chưa thấy, chọn thư mục, lưu vào cấu hình, bật lại việc nhận lệnh để dùng đường dẫn mới.
+    let viewer = await api('remote/viewerInfo');
+    assert.deepEqual(viewer.data, { configured: null, found: null, canBrowse: true });
+    const browsed = await api('remote/viewerBrowse', { start: 'C:\\' });
+    assert.equal(browsed.data.folder, uvDir);
+    assert.ok(calls.some((c) => c.args.includes('-STA')), 'đã mở hộp chọn thư mục');
+    assert.match(String((await api('remote/viewerSet', { path: path.join(dir, 'Apps', 'khong-co') })).error), /Không thấy UltraViewer_Desktop.exe/);
+    const set = await api('remote/viewerSet', { path: path.join(dir, 'Apps') });
+    assert.equal(set.ok, true, set.error);
+    assert.equal(set.data.exe, path.join(uvDir, 'UltraViewer_Desktop.exe'));
+    assert.equal(set.data.restarted, true);
+    assert.equal(JSON.parse(await readFile(config, 'utf8')).remote.ultraviewerPath, set.data.exe);
+    assert.equal((await api('remote/status')).data.listening, true, 'vẫn nhận lệnh sau khi bật lại');
+    viewer = await api('remote/viewerInfo');
+    assert.deepEqual(viewer.data, { configured: set.data.exe, found: set.data.exe, canBrowse: true });
+    const cleared = await api('remote/viewerClear');
+    assert.equal(cleared.data.configured, null);
+    assert.equal(JSON.parse(await readFile(config, 'utf8')).remote.ultraviewerPath, undefined);
+
     const pairing = await api('remote/pair');
     assert.equal(pairing.data.reachable, true);
     assert.equal(pairing.data.qr[0].length, pairing.data.qr.length);

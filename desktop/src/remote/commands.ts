@@ -176,9 +176,12 @@ export async function remoteCheck(remote: RemoteConfig, io: RemoteIo): Promise<b
   const access = buildAccess(remote, io);
   const ultra = await access.findExe('ultraviewer');
   const rust = await access.findExe('rustdesk');
-  io.out(`UltraViewer: ${ultra ?? 'không thấy'}`);
+  io.out(`UltraViewer: ${ultra ?? (remote.ultraviewerPath ? `không thấy trong ${remote.ultraviewerPath}` : 'không thấy')}`);
   io.out(`RustDesk:    ${rust ?? 'không thấy'}`);
-  if (!ultra) return Boolean(rust);
+  if (!ultra) {
+    io.out('Nếu đã cài UltraViewer, chọn thư mục cài ở thẻ UltraViewer trong cửa sổ Z Desk.');
+    return Boolean(rust);
+  }
   const read = await access.readUltraViewer(ultra);
   if (read.elements.length === 0) {
     io.out('UltraViewer chưa mở. Mở UltraViewer rồi chạy lại lệnh này.');

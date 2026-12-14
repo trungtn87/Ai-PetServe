@@ -285,6 +285,9 @@ body { font: 14px/1.5 "Segoe UI", system-ui, -apple-system, sans-serif; backgrou
 table { width: 100%; border-collapse: collapse; margin-top: 8px; }
 th, td { text-align: left; padding: 6px 8px; border-top: 1px solid var(--line); vertical-align: top; }
 th { color: var(--muted); font-weight: 500; }
+.field-label { display: block; color: var(--muted); margin: 10px 0 4px; }
+.field { width: 100%; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); }
+.field:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 .qr-box { display: flex; gap: 20px; align-items: center; flex-wrap: wrap; }
 .qr { width: 240px; height: 240px; border-radius: 8px; border: 1px solid var(--line); }
 .steps { margin: 0; padding-left: 20px; }

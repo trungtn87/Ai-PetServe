@@ -4,11 +4,10 @@ import path from 'node:path';
 import type { RemoteProvider } from '../config.js';
 import { RemoteError } from './errors.js';
 import type { Runner } from './runner.js';
+import { defaultUltraViewerPaths, realFiles, registryUltraViewerPaths, resolveUltraViewerExe, type FileLookup } from './ultraviewerPath.js';
 
-export const DEFAULT_ULTRAVIEWER_PATHS = [
-  'C:\\Program Files (x86)\\UltraViewer\\UltraViewer_Desktop.exe',
-  'C:\\Program Files\\UltraViewer\\UltraViewer_Desktop.exe',
-];
+/** Chỗ cài UltraViewer mặc định trên máy này (theo biến môi trường của Windows). */
+export const DEFAULT_ULTRAVIEWER_PATHS = defaultUltraViewerPaths();
 export const DEFAULT_RUSTDESK_PATHS = ['C:\\Program Files\\RustDesk\\rustdesk.exe'];
 
 export interface RemoteCredentials {
@@ -32,6 +31,10 @@ export interface RemoteAccessOptions {
   rustdeskPath?: string;
   platform?: NodeJS.Platform;
   exists?: (file: string) => Promise<boolean>;
+  /** Xem thư mục Owner chọn có những tệp gì. */
+  files?: FileLookup;
+  /** Biến môi trường để tìm chỗ cài mặc định. */
+  env?: NodeJS.ProcessEnv;
   wait?: (ms: number) => Promise<void>;
   /** Số lần đọc lại giao diện UltraViewer trong lúc app đang mở. */
   readAttempts?: number;
@@ -124,7 +127,7 @@ export class RemoteAccess {
     }
     const rust = await this.findExe('rustdesk');
     if (rust) return this.openRustDesk(rust);
-    throw new RemoteError('NOT_INSTALLED', 'Máy chưa cài UltraViewer hay RustDesk ở thư mục mặc định. Ghi đường dẫn vào remote.ultraviewerPath hoặc remote.rustdeskPath.', 404);
+    throw new RemoteError('NOT_INSTALLED', 'Không thấy UltraViewer hay RustDesk trên máy. Nếu đã cài UltraViewer ở chỗ khác, mở cửa sổ Z Desk, mục Điều khiển từ xa, bấm Chọn thư mục ở thẻ UltraViewer.', 404);
   }
 
   /** Đọc giao diện UltraViewer đang mở, dùng cho lệnh zdesk remote-check. */
@@ -148,9 +151,25 @@ export class RemoteAccess {
   }
 
   async findExe(kind: 'ultraviewer' | 'rustdesk'): Promise<string | undefined> {
-    const configured = kind === 'ultraviewer' ? this.options.ultraviewerPath : this.options.rustdeskPath;
-    const candidates = configured ? [configured] : kind === 'ultraviewer' ? DEFAULT_ULTRAVIEWER_PATHS : DEFAULT_RUSTDESK_PATHS;
-    for (const file of candidates) if (await this.exists(file)) return file;
+    if (kind === 'rustdesk') {
+      const configured = this.options.rustdeskPath;
+      for (const file of configured ? [configured] : DEFAULT_RUSTDESK_PATHS) if (await this.exists(file)) return file;
+      return undefined;
+    }
+    const files = this.options.files ?? realFiles;
+    const configured = this.options.ultraviewerPath;
+    if (configured) {
+      // Owner đã chọn: có thể là tệp .exe hoặc thư mục cài.
+      if ((await this.exists(configured)) && (await files.kind(configured)) !== 'dir') return configured;
+      return resolveUltraViewerExe(configured, files);
+    }
+    const defaults = this.options.env ? defaultUltraViewerPaths(this.options.env) : DEFAULT_ULTRAVIEWER_PATHS;
+    for (const file of defaults) if (await this.exists(file)) return file;
+    if (this.platform !== 'win32') return undefined;
+    for (const place of await registryUltraViewerPaths(this.options.runner)) {
+      const found = await resolveUltraViewerExe(place, files);
+      if (found) return found;
+    }
     return undefined;
   }
 
@@ -158,7 +177,12 @@ export class RemoteAccess {
     const exe = await this.findExe(kind);
     if (!exe) {
       const name = kind === 'ultraviewer' ? 'UltraViewer' : 'RustDesk';
-      throw new RemoteError('NOT_INSTALLED', `Không thấy ${name} trên máy. Ghi đường dẫn vào remote.${kind}Path nếu đã cài ở chỗ khác.`, 404);
+      const hint = kind === 'ultraviewer'
+        ? (this.options.ultraviewerPath
+          ? `Thư mục đã chọn (${this.options.ultraviewerPath}) không có UltraViewer_Desktop.exe. Chọn lại thư mục ở thẻ UltraViewer trong cửa sổ Z Desk.`
+          : 'Nếu đã cài ở chỗ khác, chọn thư mục cài ở thẻ UltraViewer trong cửa sổ Z Desk.')
+        : 'Nếu đã cài ở chỗ khác, ghi đường dẫn vào remote.rustdeskPath.';
+      throw new RemoteError('NOT_INSTALLED', `Không thấy ${name} trên máy. ${hint}`, 404);
     }
     return exe;
   }

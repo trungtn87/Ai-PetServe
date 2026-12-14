@@ -1,8 +1,10 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import type { RemoteConfig } from '../config.js';
-import { createPairing, ping, remoteCheck, resolveListenHost, RemoteSetupError } from '../remote/commands.js';
+import { setRemoteSetting, type RemoteConfig } from '../config.js';
+import { buildAccess, createPairing, ping, remoteCheck, resolveListenHost, RemoteSetupError } from '../remote/commands.js';
 import { readControl, requestStop } from '../remote/control.js';
+import { runProcess } from '../remote/runner.js';
+import { pickFolder, resolveUltraViewerExe } from '../remote/ultraviewerPath.js';
 import { StateStore } from '../remote/state.js';
 import { qrMatrix } from '../ui/qr.js';
 import { spawnBackground } from '../ui/window.js';
@@ -39,6 +41,48 @@ export const remoteUi: FeatureUi = {
   label: 'Điều khiển từ xa',
   actions: (ctx) => {
     const remoteIo = ctx.io;
+    const platform = ctx.io.platform ?? process.platform;
+    const runner = ctx.io.runner ?? runProcess;
+
+    async function startListening(remote: RemoteConfig, file: string): Promise<{ listening: boolean }> {
+      const host = resolveListenHost(remote, remoteIo);
+      if (await ping(host, remote.port)) return { listening: true };
+      const log = path.join(path.dirname(file), 'zdesk.log');
+      const args = ['serve', '--config', file];
+      if (ctx.io.spawnBackground) ctx.io.spawnBackground(args, log);
+      else spawnBackground(launcherOf(ctx.io), args, log);
+      if (await waitFor(() => ping(host, remote.port), 10_000)) return { listening: true };
+      const tail = await lastLogLines(log, 3);
+      throw new RemoteSetupError(`Chưa bật được việc nhận lệnh.${tail ? `\n${tail}` : ''}`);
+    }
+
+    async function stopListening(remote: RemoteConfig): Promise<{ listening: boolean }> {
+      if (!(await requestStop(remote.stateFile))) {
+        throw new RemoteSetupError('Không tìm thấy việc nhận lệnh nào đang chạy nền để tắt.');
+      }
+      const host = resolveListenHost(remote, remoteIo);
+      await waitFor(async () => !(await ping(host, remote.port)), 5000);
+      return { listening: false };
+    }
+
+    /** Việc nhận lệnh chạy nền đọc cấu hình lúc bật, nên bật lại để dùng đường dẫn mới. */
+    async function restartIfRunning(before: RemoteConfig, file: string): Promise<boolean> {
+      if (!(await readControl(before.stateFile))) return false;
+      await stopListening(before);
+      const { remote } = await remoteOf(ctx);
+      await startListening(remote, file);
+      return true;
+    }
+
+    async function viewerState(remote: RemoteConfig) {
+      const access = buildAccess(remote, { ...remoteIo, runner, platform });
+      return {
+        configured: remote.ultraviewerPath ?? null,
+        found: (await access.findExe('ultraviewer')) ?? null,
+        canBrowse: platform === 'win32',
+      };
+    }
+
     return {
       status: async () => {
         const { remote } = await remoteOf(ctx);
@@ -63,24 +107,11 @@ export const remoteUi: FeatureUi = {
       },
       start: async () => {
         const { remote, file } = await remoteOf(ctx);
-        const host = resolveListenHost(remote, remoteIo);
-        if (await ping(host, remote.port)) return { listening: true };
-        const log = path.join(path.dirname(file), 'zdesk.log');
-        const args = ['serve', '--config', file];
-        if (ctx.io.spawnBackground) ctx.io.spawnBackground(args, log);
-        else spawnBackground(launcherOf(ctx.io), args, log);
-        if (await waitFor(() => ping(host, remote.port), 10_000)) return { listening: true };
-        const tail = await lastLogLines(log, 3);
-        throw new RemoteSetupError(`Chưa bật được việc nhận lệnh.${tail ? `\n${tail}` : ''}`);
+        return startListening(remote, file);
       },
       stop: async () => {
         const { remote } = await remoteOf(ctx);
-        if (!(await requestStop(remote.stateFile))) {
-          throw new RemoteSetupError('Không tìm thấy việc nhận lệnh nào đang chạy nền để tắt.');
-        }
-        const host = resolveListenHost(remote, remoteIo);
-        await waitFor(async () => !(await ping(host, remote.port)), 5000);
-        return { listening: false };
+        return stopListening(remote);
       },
       pair: async () => {
         const { remote } = await remoteOf(ctx);
@@ -98,6 +129,30 @@ export const remoteUi: FeatureUi = {
         const { remote } = await remoteOf(ctx);
         if (typeof body.id !== 'string') throw new UsageError('Thiếu mã điện thoại.');
         return { removed: await new StateStore(remote.stateFile).removeDevice(body.id) };
+      },
+      viewerInfo: async () => viewerState((await remoteOf(ctx)).remote),
+      viewerBrowse: async (body) => {
+        if (platform !== 'win32') throw new UsageError('Hộp chọn thư mục chỉ có trên Windows. Gõ đường dẫn vào ô bên dưới.');
+        const start = typeof body.start === 'string' ? body.start : undefined;
+        return { folder: (await pickFolder(runner, start)) ?? null };
+      },
+      viewerSet: async (body) => {
+        const { remote, file } = await remoteOf(ctx);
+        const chosen = typeof body.path === 'string' ? body.path.trim() : '';
+        if (!chosen) throw new UsageError('Chọn hoặc gõ thư mục cài UltraViewer.');
+        const exe = await resolveUltraViewerExe(chosen);
+        if (!exe) {
+          throw new UsageError(`Không thấy UltraViewer_Desktop.exe trong ${chosen}. Chọn thư mục có tệp đó (thường là thư mục UltraViewer trong Program Files).`);
+        }
+        await setRemoteSetting(file, 'ultraviewerPath', exe);
+        const restarted = await restartIfRunning(remote, file);
+        return { exe, restarted };
+      },
+      viewerClear: async () => {
+        const { remote, file } = await remoteOf(ctx);
+        const next = await setRemoteSetting(file, 'ultraviewerPath', undefined);
+        const restarted = await restartIfRunning(remote, file);
+        return { ...(await viewerState(next.remote!)), restarted };
       },
       viewer: async () => {
         const { remote } = await remoteOf(ctx);
@@ -150,8 +205,34 @@ ZDesk.panel('remote', async function (el, kit) {
   el.append(devices.el);
 
   const viewer = kit.card('UltraViewer');
+  const v = await kit.call('viewerInfo');
+  viewer.head.append(kit.badge(v.found ? (v.configured ? 'Bạn đã chọn' : 'Tự tìm thấy') : 'Chưa thấy', v.found ? 'good' : 'warn'));
   const vbox = kit.h('div');
-  viewer.body.append(kit.message('Thử đọc ID và mật khẩu UltraViewer trên máy này. Mật khẩu không hiện ra, chỉ hiện số ký tự.'), vbox,
+  const field = kit.h('input', { type: 'text', class: 'field mono', spellcheck: 'false', placeholder: 'Ví dụ D:\\Apps\\UltraViewer', value: (function (p) { return /\.exe$/i.test(p) ? p.replace(/[\\/][^\\/]*$/, '') : p; })(v.configured || v.found || '') });
+  async function save(p) {
+    const r = await kit.call('viewerSet', { path: p });
+    kit.toast('Đã lưu: ' + r.exe + (r.restarted ? '. Đã bật lại việc nhận lệnh.' : ''), 'good');
+    await kit.refresh();
+  }
+  viewer.body.append(
+    v.found ? kit.h('dl', { class: 'facts' }, kit.h('dt', null, 'Tệp chạy'), kit.h('dd', { class: 'mono' }, v.found))
+      : kit.message(v.configured ? 'Thư mục đã chọn không có UltraViewer_Desktop.exe. Chọn lại thư mục cài.' : 'Không thấy UltraViewer ở chỗ cài thường gặp. Chọn thư mục bạn đã cài UltraViewer.', 'warn'),
+    kit.h('label', { class: 'field-label' }, 'Thư mục cài UltraViewer'),
+    field,
+    kit.h('div', { class: 'actions' },
+      v.canBrowse ? kit.button('Chọn thư mục…', async function () {
+        const r = await kit.call('viewerBrowse', { start: field.value });
+        if (!r.folder) return;
+        field.value = r.folder;
+        await save(r.folder);
+      }, 'primary') : null,
+      kit.button('Lưu đường dẫn', function () { return save(field.value); }),
+      v.configured ? kit.button('Tự tìm lại', async function () {
+        await kit.call('viewerClear');
+        kit.toast('Z Desk sẽ tự tìm UltraViewer ở chỗ cài thường gặp.');
+        await kit.refresh();
+      }, 'ghost') : null),
+    kit.message('Thử đọc ID và mật khẩu UltraViewer trên máy này. Mật khẩu không hiện ra, chỉ hiện số ký tự.'), vbox,
     kit.h('div', { class: 'actions' }, kit.button('Kiểm tra', async function () {
       const r = await kit.call('viewer');
       vbox.replaceChildren(kit.message(r.lines.join('\n'), r.ok ? 'good' : 'warn'));

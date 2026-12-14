@@ -116,3 +116,21 @@ test('khay: không đọc được ID thì báo kèm ID lần trước', async (
   assert.equal(tray.notes[0]?.[0], 'warn');
   assert.match(tray.notes[0]![2]!, /quyền quản trị.*ID lần trước: 555 666 777/);
 });
+
+test('khay: PowerShell đọc được câu lệnh (chỉ kiểm tra cú pháp, không chạy)', { skip: process.platform !== 'win32' }, async () => {
+  const { execFile } = await import('node:child_process');
+  const script = trayScript('C:\\Z\\Z Desk.exe', 'Z Desk');
+  const check = [
+    `$code = [System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${Buffer.from(script, 'utf8').toString('base64')}'))`,
+    '$errors = $null',
+    '[void][System.Management.Automation.Language.Parser]::ParseInput($code, [ref]$null, [ref]$errors)',
+    'if ($errors.Count -gt 0) { $errors | ForEach-Object { Write-Output $_.Message }; exit 1 }',
+  ].join('\n');
+  const encoded = Buffer.from(check, 'utf16le').toString('base64');
+  const result = await new Promise<{ code: number; out: string }>((resolve) => {
+    execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', encoded], (error, stdout) => {
+      resolve({ code: error ? 1 : 0, out: stdout });
+    });
+  });
+  assert.equal(result.code, 0, result.out);
+});

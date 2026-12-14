@@ -6,6 +6,9 @@
  *   1. action = "add_task"   -> Thêm dòng vào sheet AI_Task_Queue
  *   2. action = "add_memory" -> Thêm dòng vào sheet AI_Memory_Core
  *   3. action = "get_config" -> Trả về config từ AI_Config + chuỗi memoryCore
+ *      và bộ quy tắc trong thư mục Drive "PetServe Z/rules" (M1)
+ *   4. action = "append_chat" -> Ghi tin chat vào "PetServe Z/chats" (M2)
+ *   5. action = "delete_chat_session" -> Xóa một phiên chat khỏi "chats" (M2)
  *
  * HƯỚNG DẪN CÀI ĐẶT & DEPLOY:
  *   1. Mở Google Sheet làm Drive Hub, copy ID trên URL (giữa /d/ và /edit)
@@ -21,6 +24,10 @@
  *   5. Copy Web App URL (dạng https://script.google.com/macros/s/.../exec)
  *      dán vào app PetServe Z -> Lưu cấu hình Hub -> bấm "Đồng bộ từ Drive"
  *      hoặc "Test đẩy 1 task mẫu".
+ *   6. Từ bản M1 + M2, script cần thêm quyền Google Drive để tạo thư mục
+ *      "PetServe Z" trong Drive của bạn. Khi Deploy bản mới, Google sẽ hỏi
+ *      quyền này: bấm Review permissions rồi Allow. Script chỉ đọc ghi trong
+ *      thư mục "PetServe Z", không đụng tệp khác.
  * ============================================================================
  */
 
@@ -32,6 +39,27 @@ const SHEET_MEMORY_CORE = 'AI_Memory_Core';
 const SHEET_AI_CONFIG = 'AI_Config';
 
 const SUPPORTED_AI_TARGETS = ['@gemini', '@claude', '@chatgpt'];
+
+// M1 + M2 · Thư mục trên Drive của Owner. Script chỉ đọc ghi bên trong thư mục này.
+const DRIVE_FOLDER_NAME = 'PetServe Z';
+const DRIVE_FOLDER_PROPERTY = 'PETSERVE_FOLDER_ID';
+const DRIVE_SUBFOLDERS = ['rules', 'chats', 'memory', 'summaries'];
+const RULE_FILES = ['core.md', 'phone.md', 'desk.md', 'memory.md'];
+const RULE_TEMPLATES = {
+  'core.md': '<!--\nQuy tắc chung cho Z. Bạn tự sửa tệp này; Z đọc nó trước mỗi lượt trả lời trên điện thoại và trên máy tính.\n'
+    + 'Z không tự sửa tệp này. Quy tắc ở đây không bỏ được bước xác nhận, báo thức hay việc giữ kín khóa và mật khẩu.\n'
+    + 'Phần nằm giữa hai dấu chú thích này không được gửi cho AI.\n-->\n# Quy tắc chung\n\n- Trả lời bằng tiếng Việt, ngắn gọn.\n',
+  'phone.md': '<!--\nQuy tắc riêng cho Mini Chat trên điện thoại. Viết mỗi quy tắc một dòng bắt đầu bằng dấu gạch.\n-->\n# Khi chat trên điện thoại\n',
+  'desk.md': '<!--\nQuy tắc riêng khi Z Desk làm việc trên máy tính. Mọi lệnh ghi và lệnh tắt máy vẫn chờ bạn bấm Cho chạy.\n-->\n# Khi làm việc trên máy tính\n',
+  'memory.md': '<!--\nĐiều Z được và không được nhớ. Tệp này dùng từ phần M3; hiện Z chưa đọc.\n-->\n# Ghi nhớ\n',
+};
+const CHAT_DEVICES = ['phone'];
+const CHAT_ROLES = ['user', 'model'];
+const CHAT_ID_PATTERN = /^[a-zA-Z0-9_-]{1,64}$/;
+const CHAT_DAY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+const MAX_CHAT_ENTRIES = 50;
+const MAX_CHAT_TEXT = 8000;
+const MAX_DELETE_DAYS = 400;
 
 /**
  * Endpoint GET để kiểm tra nhanh trên trình duyệt xem Web App đã hoạt động chưa.
@@ -98,7 +126,11 @@ function doPost(e) {
       case 'add_memory':
         return _handleAddMemory(body);
       case 'get_capabilities':
-        return _jsonResponse({ok: true, requestIdSupported: true});
+        return _jsonResponse({ok: true, requestIdSupported: true, rules: true, chatLog: true});
+      case 'append_chat':
+        return _handleAppendChat(body);
+      case 'delete_chat_session':
+        return _handleDeleteChatSession(body);
       case 'get_config':
         return _handleGetConfig();
       case 'get_tasks':
@@ -225,9 +257,19 @@ function _handleGetConfig() {
     }
   }
 
+  var rules = null;
+  var rulesError = null;
+  try {
+    rules = _locked(_readRules);
+  } catch (rulesErr) {
+    rulesError = 'Chưa đọc được thư mục quy tắc trên Drive: ' + (rulesErr && rulesErr.message ? rulesErr.message : String(rulesErr));
+  }
+
   return _jsonResponse({
     ok: true,
     requestIdSupported: true,
+    rules: rules,
+    rulesError: rulesError,
     config: {
       primaryModel: configMap.primaryModel || '',
       fallbackModel: configMap.fallbackModel || '',
@@ -237,6 +279,182 @@ function _handleGetConfig() {
     memoryCore: memoryLines.join('\n'),
     message: 'Đồng bộ thành công ' + memoryLines.length + ' ghi nhớ từ Drive.',
   });
+}
+
+// ---------------------------------------------------------------------------
+// M1 · Thư mục PetServe Z và bộ quy tắc
+// ---------------------------------------------------------------------------
+
+/** Runs [operation] under the script lock and returns its value. */
+function _locked(operation) {
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(10000)) throw Error('Hub đang bận.');
+  try { return operation(); }
+  finally { lock.releaseLock(); }
+}
+
+function _rootFolder() {
+  var props = PropertiesService.getScriptProperties();
+  var id = props.getProperty(DRIVE_FOLDER_PROPERTY);
+  if (id) {
+    try {
+      var saved = DriveApp.getFolderById(id);
+      if (!saved.isTrashed()) return saved;
+    } catch (missing) {}
+  }
+  var root = DriveApp.getRootFolder();
+  var found = root.getFoldersByName(DRIVE_FOLDER_NAME);
+  var folder = found.hasNext() ? found.next() : root.createFolder(DRIVE_FOLDER_NAME);
+  props.setProperty(DRIVE_FOLDER_PROPERTY, folder.getId());
+  return folder;
+}
+
+function _childFolder(parent, name) {
+  var found = parent.getFoldersByName(name);
+  return found.hasNext() ? found.next() : parent.createFolder(name);
+}
+
+function _childFile(folder, name) {
+  var found = folder.getFilesByName(name);
+  while (found.hasNext()) {
+    var file = found.next();
+    if (!file.isTrashed()) return file;
+  }
+  return null;
+}
+
+/** Creates the folder tree and the rule templates that are missing. Call under the lock. */
+function _ensureTree() {
+  var root = _rootFolder();
+  DRIVE_SUBFOLDERS.forEach(function (name) { _childFolder(root, name); });
+  var rules = _childFolder(root, 'rules');
+  RULE_FILES.forEach(function (name) {
+    if (!_childFile(rules, name)) rules.createFile(name, RULE_TEMPLATES[name], MimeType.PLAIN_TEXT);
+  });
+  return root;
+}
+
+/** Reads every rule file. The app decides which files it uses and how much. */
+function _readRules() {
+  var rules = _childFolder(_ensureTree(), 'rules');
+  return RULE_FILES.map(function (name) {
+    var file = _childFile(rules, name);
+    return {
+      name: name,
+      text: file ? file.getBlob().getDataAsString('UTF-8') : '',
+      updatedAt: file ? file.getLastUpdated().getTime() : 0,
+    };
+  });
+}
+
+// ---------------------------------------------------------------------------
+// M2 · Nhật ký chat: chats/<yyyy-MM>/<thiết bị>-<yyyy-MM-dd>.jsonl
+// ---------------------------------------------------------------------------
+
+function _handleAppendChat(body) {
+  var device = String(body.device || '');
+  var requestId = String(body.requestId || '');
+  var entries = Array.isArray(body.entries) ? body.entries : null;
+  if (CHAT_DEVICES.indexOf(device) < 0 || !CHAT_ID_PATTERN.test(requestId))
+    return _jsonResponse({ok: false, error: 'Thiết bị hoặc mã yêu cầu không hợp lệ.'});
+  if (!entries || entries.length === 0 || entries.length > MAX_CHAT_ENTRIES)
+    return _jsonResponse({ok: false, error: 'Mỗi lần gửi từ 1 đến ' + MAX_CHAT_ENTRIES + ' tin.'});
+  var clean = [];
+  for (var i = 0; i < entries.length; i++) {
+    var entry = _cleanChatEntry(entries[i]);
+    if (!entry) return _jsonResponse({ok: false, error: 'Tin chat thứ ' + (i + 1) + ' không hợp lệ.'});
+    clean.push(entry);
+  }
+  return _withWriteLock(function () {
+    var chats = _childFolder(_ensureTree(), 'chats');
+    var byDay = {};
+    clean.forEach(function (entry) { (byDay[entry.day] = byDay[entry.day] || []).push(entry); });
+    var stored = 0;
+    var skipped = 0;
+    Object.keys(byDay).sort().forEach(function (day) {
+      var month = _childFolder(chats, day.slice(0, 7));
+      var name = device + '-' + day + '.jsonl';
+      var file = _childFile(month, name);
+      var existing = file ? file.getBlob().getDataAsString('UTF-8') : '';
+      var seen = {};
+      _chatLines(existing).forEach(function (line) { if (line.id) seen[line.id] = true; });
+      var lines = [];
+      byDay[day].forEach(function (entry) {
+        if (seen[entry.id]) { skipped++; return; }
+        seen[entry.id] = true;
+        lines.push(JSON.stringify({id: entry.id, session: entry.session, role: entry.role, text: entry.text, model: entry.model, at: entry.at}));
+      });
+      if (!lines.length) return;
+      var content = existing + (existing && existing.slice(-1) !== '\n' ? '\n' : '') + lines.join('\n') + '\n';
+      if (file) file.setContent(content);
+      else month.createFile(name, content, MimeType.PLAIN_TEXT);
+      stored += lines.length;
+    });
+    return {ok: true, requestId: requestId, stored: stored, skipped: skipped};
+  });
+}
+
+function _handleDeleteChatSession(body) {
+  var device = String(body.device || '');
+  var requestId = String(body.requestId || '');
+  var session = String(body.session || '');
+  var days = Array.isArray(body.days) ? body.days.map(String) : null;
+  if (CHAT_DEVICES.indexOf(device) < 0 || !CHAT_ID_PATTERN.test(requestId) || !CHAT_ID_PATTERN.test(session))
+    return _jsonResponse({ok: false, error: 'Thiết bị, phiên hoặc mã yêu cầu không hợp lệ.'});
+  if (!days || days.length === 0 || days.length > MAX_DELETE_DAYS || days.some(function (d) { return !CHAT_DAY_PATTERN.test(d); }))
+    return _jsonResponse({ok: false, error: 'Danh sách ngày không hợp lệ.'});
+  return _withWriteLock(function () {
+    var chats = _childFolder(_ensureTree(), 'chats');
+    var removed = 0;
+    days.forEach(function (day) {
+      var months = chats.getFoldersByName(day.slice(0, 7));
+      if (!months.hasNext()) return;
+      var file = _childFile(months.next(), device + '-' + day + '.jsonl');
+      if (!file) return;
+      var raw = file.getBlob().getDataAsString('UTF-8');
+      var kept = [];
+      var dropped = 0;
+      raw.split('\n').forEach(function (text) {
+        if (!text.trim()) return;
+        var parsed = _parseChatLine(text);
+        if (parsed && parsed.session === session) { dropped++; return; }
+        kept.push(text);
+      });
+      if (!dropped) return;
+      removed += dropped;
+      if (!kept.length) file.setTrashed(true);
+      else file.setContent(kept.join('\n') + '\n');
+    });
+    return {ok: true, requestId: requestId, removed: removed};
+  });
+}
+
+function _cleanChatEntry(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  var id = String(raw.id || '');
+  var session = String(raw.session || '');
+  var role = String(raw.role || '');
+  var day = String(raw.day || '');
+  var text = raw.text;
+  var at = Number(raw.at);
+  if (!CHAT_ID_PATTERN.test(id) || !CHAT_ID_PATTERN.test(session) || CHAT_ROLES.indexOf(role) < 0) return null;
+  if (!CHAT_DAY_PATTERN.test(day) || typeof text !== 'string' || text.length > MAX_CHAT_TEXT || !Number.isFinite(at)) return null;
+  var model = raw.model == null ? null : String(raw.model).slice(0, 80);
+  return {id: id, session: session, role: role, day: day, text: text, model: model, at: at};
+}
+
+function _parseChatLine(text) {
+  try {
+    var parsed = JSON.parse(text);
+    return parsed && typeof parsed === 'object' ? parsed : null;
+  } catch (bad) {
+    return null;
+  }
+}
+
+function _chatLines(content) {
+  return content.split('\n').map(function (text) { return text.trim() ? _parseChatLine(text) || {} : null; })
+    .filter(function (line) { return line; });
 }
 
 function _openSpreadsheet() {

@@ -38,8 +38,9 @@ class AlarmSessionController extends ChangeNotifier {
       secondDraft = '';
 
   Future<void> updateAnswerPause(bool paused) async {
-    if (stage != AlarmStage.graceMute && stage != AlarmStage.offlineFallback)
+    if (stage != AlarmStage.graceMute && stage != AlarmStage.offlineFallback) {
       return;
+    }
     try {
       await platform.invoke<void>('setAnswerPaused', {
         'sessionId': sessionId,

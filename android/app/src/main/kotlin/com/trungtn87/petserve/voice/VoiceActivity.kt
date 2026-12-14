@@ -23,8 +23,6 @@ class VoiceActivity : Activity(), RecognitionListener {
     private lateinit var done: Button
     private var lastPartial = ""
     private var usingSystem = false
-    private var awaitingConsent = false
-    private val voicePrefs by lazy { getSharedPreferences("voice_input", MODE_PRIVATE) }
     private var stopped = false
     private var removeCallListener: (() -> Unit)? = null
 
@@ -46,12 +44,6 @@ class VoiceActivity : Activity(), RecognitionListener {
             text = "Dừng để xem lại"
             isEnabled = false
             setOnClickListener {
-                if (awaitingConsent) {
-                    awaitingConsent = false
-                    voicePrefs.edit().putBoolean("allowSystemRecognition", true).apply()
-                    startEngine(onDevice = false)
-                    return@setOnClickListener
-                }
                 stopped = true
                 isEnabled = false
                 speech?.stopListening()
@@ -94,13 +86,13 @@ class VoiceActivity : Activity(), RecognitionListener {
     }
 
     private fun listen() {
-        if (speech != null || closing || awaitingConsent) return
+        if (speech != null || closing) return
         if (Build.VERSION.SDK_INT >= 31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(this)) {
             startEngine(onDevice = true)
-        } else offerSystemRecognition()
+        } else useSystemRecognition()
     }
 
-    private fun offerSystemRecognition() {
+    private fun useSystemRecognition() {
         if (closing || usingSystem || stopped) return
         usingSystem = true
         main.removeCallbacks(timeout)
@@ -112,14 +104,7 @@ class VoiceActivity : Activity(), RecognitionListener {
             end(error = "Android chưa cung cấp dịch vụ nhận giọng cho Z.")
             return
         }
-        if (voicePrefs.getBoolean("allowSystemRecognition", false)) {
-            startEngine(onDevice = false)
-            return
-        }
-        awaitingConsent = true
-        status.text = "Nhận ngoại tuyến chưa khả dụng. Cho phép Z dùng dịch vụ giọng nói mặc định của Android khi cần? Dịch vụ có thể gửi âm thanh qua mạng. Z sẽ nhớ lựa chọn cho phép."
-        done.text = "Cho phép và nói"
-        done.isEnabled = true
+        startEngine(onDevice = false)
     }
 
     private fun startEngine(onDevice: Boolean) {
@@ -166,14 +151,15 @@ class VoiceActivity : Activity(), RecognitionListener {
                 putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
             })
-            done.text = "Dừng để xem lại"
-            status.text = "Đang nghe · " + Locale.forLanguageTag(language).getDisplayLanguage(Locale.forLanguageTag("vi"))
+            val languageName = Locale.forLanguageTag(language).getDisplayLanguage(Locale.forLanguageTag("vi"))
+            status.text = if (onDevice) "Đang nghe · $languageName"
+                else "Đang nghe · $languageName · Dịch vụ Android"
             done.isEnabled = true
             main.postDelayed(timeout, 40000)
         } catch (e: SecurityException) {
             end(error = "Android chưa cho phép Z dùng mic.")
         } catch (e: Exception) {
-            if (onDevice) offerSystemRecognition()
+            if (onDevice) useSystemRecognition()
             else end(error = "Android chưa mở được dịch vụ nhận giọng. Bạn có thể thử lại.")
         }
     }
@@ -193,7 +179,7 @@ class VoiceActivity : Activity(), RecognitionListener {
         if (stopped && lastPartial.isNotBlank()) { end(lastPartial); return }
         if (!usingSystem && !stopped && (code == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED ||
                 code == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE || code == SpeechRecognizer.ERROR_SERVER_DISCONNECTED)) {
-            offerSystemRecognition()
+            useSystemRecognition()
             return
         }
         end(error = when (code) {
@@ -218,7 +204,7 @@ class VoiceActivity : Activity(), RecognitionListener {
         finishAndRemoveTask()
     }
     override fun onPause() {
-        if (!awaitingGrant && (speech != null || awaitingConsent)) end()
+        if (!awaitingGrant && speech != null) end()
         super.onPause()
     }
     override fun onDestroy() { end(); super.onDestroy() }

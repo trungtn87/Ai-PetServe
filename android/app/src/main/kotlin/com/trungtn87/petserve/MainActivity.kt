@@ -9,11 +9,18 @@ import android.view.KeyEvent
 import android.view.WindowManager
 import android.os.Build
 import java.lang.ref.WeakReference
+import io.flutter.embedding.engine.FlutterEngine
+import com.trungtn87.petserve.station.StationBridge
 
 class MainActivity : FlutterActivity() {
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
         super.onCreate(savedInstanceState)
         Countdown(this).restore()
+    }
+
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        StationBridge.register(flutterEngine.dartExecutor.binaryMessenger, this)
     }
 
     override fun onResume() {

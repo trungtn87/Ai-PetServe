@@ -2,6 +2,7 @@ import 'dart:async';
 
 import '../alarm/data/alarm_platform.dart';
 import '../alarm/presentation/alarm_list_screen.dart';
+import '../remote_desktop/remote_desktop_screen.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_overlay_window/flutter_overlay_window.dart';
@@ -547,6 +548,13 @@ class ControlPanelScreenState extends State<ControlPanelScreen>
               ),
             ),
             icon: const Icon(Icons.alarm_rounded),
+          ),
+          IconButton(
+            tooltip: 'Máy tính',
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(builder: (_) => const RemoteDesktopScreen()),
+            ),
+            icon: const Icon(Icons.computer_rounded),
           ),
           IconButton(
             tooltip: 'Chat nhanh trong App',

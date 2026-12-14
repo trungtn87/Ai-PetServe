@@ -1,0 +1,14 @@
+{
+  "note": "Khóa giả chỉ dùng cho test. Tạo bằng mã Node của Z Desk.",
+  "phoneSignSeed": "AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA",
+  "phoneAgreeSeed": "ZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5_gIGCg4Q",
+  "phoneSignPublic": "ebVWLo_mVPlAeLES6KmLp5AfhTrmlb7X4OORC60ElmQ",
+  "phoneAgreePublic": "VxR2nRFr92Q2rnS8eT0sMK0ZA8WaxSc4BcfiaYtBDDY",
+  "commandPayload": "eyJ2IjoxLCJraW5kIjoiY29tbWFuZCIsImlkIjoidmVjdG9yLTEiLCJkZXZpY2VJZCI6InBob25lLXRlc3QiLCJpc3N1ZWRBdCI6MTc2NTcwMDAwMDAwMCwiYWN0aW9uIjoicmVtb3RlLm9wZW4iLCJyZXBseUtleSI6IlZ4UjJuUkZyOTJRMnJuUzhlVDBzTUswWkE4V2F4U2M0QmNmaWFZdEJERFkifQ",
+  "commandSigByNode": "Btpy8BSK0cEQ99C9HhidH4U83eaRjJo2gWroVJaYhVIfO_LAH9CkhZn8dARyzZ2zQn-CRm5Pm_bYKTqpQSBeAg",
+  "deskKey": "_1E9SLCAzHNZ0vtBBRgtDeitq0mb6Itm5d0Ii4K5oHQ",
+  "reply": {
+    "payload": "eyJ2IjoxLCJraW5kIjoicmVzdWx0IiwicmUiOiJ2ZWN0b3ItMSIsIm9rIjp0cnVlLCJhdCI6MTc2NTcwMDAwMDUwMCwicmVzdWx0Ijp7InByb3ZpZGVyIjoidWx0cmF2aWV3ZXIiLCJzZWNyZXQiOnsiZXBrIjoiREJWNVdYVEE5T1E1VFItMk91V0ZUc3p2cE1GazJ6ZzJkX3loWTZnVEVtMCIsIm5vbmNlIjoiMFd3alhZR3B1R25IR1MtRyIsImN0IjoiVEdpS1VubU5RZTBlOVFySjZpR0ZDU0xLdUU5cHVuUWp0WlNVN2dZZGZuNlRVWUNsbkxoZ3RHZGhCdGVOLXRuT2dGOFNvTDZXVzdNIn19fQ",
+    "sig": "JDJEHV8coIHKGtJKTSUfE7k2HogUcZO0UNy9xJUkpTV8ssdGYXX5o6rIy6kdaRAP5w16KTdBH9AsuZmPcsZeCw"
+  }
+}

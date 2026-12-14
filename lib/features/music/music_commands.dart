@@ -1,0 +1,84 @@
+import 'dart:async';
+import 'dart:isolate';
+import 'dart:ui';
+
+import '../ai_brain/models/ai_response.dart';
+import 'local_music.dart';
+
+const _musicPort = 'petserve.local_music';
+
+/// The floating Z runs in a separate engine. Both chats address the same player.
+void registerMusicCommands() {
+  final port = ReceivePort();
+  IsolateNameServer.removePortNameMapping(_musicPort);
+  IsolateNameServer.registerPortWithName(port.sendPort, _musicPort);
+  port.listen((dynamic request) async {
+    final parts = request as List;
+    final action = parts[0] as String;
+    final title = parts[1] as String;
+    final reply = parts[2] as SendPort;
+    try {
+      reply.send(await LocalMusic.instance.execute(action, title));
+    } catch (_) {
+      reply.send('Z chưa phát được nhạc. Bạn thử lại trong Nhạc trên máy nhé.');
+    }
+  });
+}
+
+(String, String)? parseMusicCommand(String text) {
+  final query = normalizeMusicText(text)
+      .replaceFirst(RegExp(r'^z(?: oi)?[, ]+'), '')
+      .replaceFirst(RegExp(r'[.!?]+$'), '')
+      .trim();
+  const commands = {
+    'phat nhac': 'play',
+    'mo nhac': 'play',
+    'nghe tiep': 'play',
+    'phat tiep': 'play',
+    'tam dung': 'pause',
+    'tam dung nhac': 'pause',
+    'dung nhac': 'pause',
+    'bai sau': 'next',
+    'bai tiep theo': 'next',
+    'chuyen bai': 'next',
+    'bai truoc': 'previous',
+    'phat ngau nhien': 'random',
+    'bat phat ngau nhien': 'random',
+    'mo nhac random': 'random',
+    'phat nhac random': 'random',
+    'mo nhac ngau nhien': 'random',
+    'phat nhac ngau nhien': 'random',
+    'tat phat ngau nhien': 'linear',
+    'tat ngau nhien': 'linear',
+    'tat random': 'linear',
+  };
+  final action = commands[query];
+  if (action != null) return (action, '');
+  final title = RegExp(r'^(?:mo|phat) bai (.+)$').firstMatch(query)?.group(1);
+  return title == null ? null : ('title', title);
+}
+
+Future<AiResponse?> replyToMusic(String text) async {
+  final command = parseMusicCommand(text);
+  if (command == null) return null;
+  final target = IsolateNameServer.lookupPortByName(_musicPort);
+  final reply = ReceivePort();
+  try {
+    if (target != null) {
+      target.send([command.$1, command.$2, reply.sendPort]);
+      final result = await reply.first.timeout(const Duration(seconds: 12));
+      return AiResponse(text: result as String, modelUsed: 'Z');
+    }
+  } on TimeoutException {
+    return const AiResponse(
+      text: 'Trình phát chưa phản hồi. Bạn kiểm tra mục Nhạc trên máy nhé.',
+      isError: true,
+    );
+  } finally {
+    reply.close();
+  }
+  return const AiResponse(
+    text: 'Bạn mở Petserve trên điện thoại để Z điều khiển nhạc nhé.',
+    isError: true,
+  );
+}

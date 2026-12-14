@@ -7,6 +7,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/bridge/overlay_bridge.dart';
 import '../../../core/bridge/overlay_message.dart';
 import '../../memory/conversation_events.dart';
+import '../../music/music_commands.dart';
 import '../../memory/interpreter_mode.dart';
 import '../voice_input.dart';
 
@@ -516,7 +517,7 @@ class _MiniChatPanelState extends State<MiniChatPanel>
                       r'^z[\s,!:]+',
                       caseSensitive: false,
                     ).hasMatch(text.toLowerCase()))
-          ? await _voiceCommand(text, snapshot.messages)
+          ? await replyToMusic(text) ?? await _voiceCommand(text, snapshot.messages)
           : null;
       final reply =
           local ??

@@ -5,6 +5,7 @@ import '../alarm/presentation/alarm_list_screen.dart';
 import '../remote_desktop/remote_desktop_screen.dart';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_overlay_window/flutter_overlay_window.dart';
 
 import '../../core/bridge/overlay_bridge.dart';
@@ -18,6 +19,7 @@ import '../ai_brain/ai_brain_provider.dart';
 import '../ai_brain/ai_config.dart';
 import '../drive_hub/drive_hub_service.dart';
 import '../memory/memory_repository.dart';
+import '../music/local_music_screen.dart';
 import '../memory/conversation_events.dart';
 import '../pet_overlay/renderer/animated_pet_renderer.dart';
 import '../pet_overlay/state/pet_state.dart';
@@ -766,6 +768,24 @@ class ControlPanelScreenState extends State<ControlPanelScreen>
               ),
             ),
           ),
+          if (!kIsWeb &&
+              (defaultTargetPlatform == TargetPlatform.android ||
+                  defaultTargetPlatform == TargetPlatform.iOS)) ...[
+            const SizedBox(height: PetServeSpace.md),
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.library_music_outlined),
+                title: const Text('Nhạc trên máy'),
+                subtitle: const Text('Nghe tệp âm thanh trên điện thoại'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const LocalMusicScreen(),
+                  ),
+                ),
+              ),
+            ),
+          ],
           const SizedBox(height: PetServeSpace.md),
           Card(
             shape: RoundedRectangleBorder(

@@ -166,7 +166,8 @@ test('giao diện: mở cửa sổ, chặn trang lạ, gọi các chức năng, 
   }
 });
 
-test('cửa sổ app: biết cửa sổ còn mở, thoát Z Desk thì đóng cửa sổ', async () => {
+// Trình duyệt giả là một script có dòng #!, Windows không chạy kiểu này được.
+test('cửa sổ app: biết cửa sổ còn mở, thoát Z Desk thì đóng cửa sổ', { skip: process.platform === 'win32' }, async () => {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'zdesk-browser-'));
   const browser = path.join(dir, 'fake-browser');
   const argsFile = path.join(dir, 'args.json');

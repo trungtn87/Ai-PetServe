@@ -895,7 +895,7 @@ class _MiniChatPanelState extends State<MiniChatPanel>
             itemBuilder: (_) => [
               if (widget.onOpenApp != null)
                 const PopupMenuItem(value: 'open', child: Text('Vào app')),
-              const PopupMenuItem(value: 'clear', child: Text('Xóa hội thoại')),
+              const PopupMenuItem(value: 'clear', child: Text('Bắt đầu hội thoại mới')),
             ],
           ),
           const SizedBox(width: 6),

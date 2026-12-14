@@ -16,6 +16,8 @@ import '../ai_brain/gemini_ai_brain_provider.dart';
 import '../drive_hub/drive_hub_service.dart';
 import '../memory/sqlite_memory_repository.dart';
 import 'pet_overlay_view.dart';
+import '../chat_log/app_secrets.dart';
+import '../chat_log/chat_log_sync.dart';
 
 OverlayBridge? _bridge;
 
@@ -105,12 +107,19 @@ class _PetOverlayAppState extends State<_PetOverlayApp> {
     onErrorLog: _sendAiErrorLog,
   );
 
+  late final ChatLogSync _chatLogSync = ChatLogSync(
+    store: _memoryRepository,
+    hub: _driveHubService,
+    secrets: loadAppSecrets,
+  );
+
   ThemeMode _themeMode = ThemeMode.system;
   StreamSubscription<OverlayMessage>? _subscription;
 
   @override
   void initState() {
     super.initState();
+    _chatLogSync.start();
     unawaited(_loadInitialTheme());
     _subscription = widget.bridge.messages.listen(_onMessage);
   }
@@ -153,6 +162,7 @@ class _PetOverlayAppState extends State<_PetOverlayApp> {
   @override
   void dispose() {
     unawaited(_subscription?.cancel());
+    _chatLogSync.dispose();
     _aiBrain.dispose();
     _driveHubService.dispose();
     unawaited(_alarmStorage.close());

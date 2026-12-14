@@ -1,17 +1,24 @@
+import 'dart:convert';
+import 'dart:math';
+
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
+import '../chat_log/chat_log_store.dart';
+import '../chat_log/vietnamese_fold.dart';
 import 'memory_repository.dart';
 import 'interpreter_mode.dart';
 import 'models/chat_message.dart';
 
 /// 2-Isolate-safe SQLite [ChatMemoryRepository] using WAL mode and short transactions.
-class SqliteMemoryRepository implements ChatMemoryRepository {
+class SqliteMemoryRepository implements ChatMemoryRepository, ChatLogStore {
   SqliteMemoryRepository({this.customPath});
 
   static const String databaseName = 'petserve.db';
   static const String tableName = 'chat_messages';
-  static const int _databaseVersion = 3;
+  static const int _databaseVersion = 4;
+  static const String logTable = 'chat_log';
+  static const String logOpsTable = 'chat_log_ops';
 
   /// Optional path override (useful for isolated tests).
   final String? customPath;
@@ -50,6 +57,10 @@ class SqliteMemoryRepository implements ChatMemoryRepository {
             'ALTER TABLE conversation_state ADD COLUMN interpreter TEXT',
           );
         }
+        if (oldVersion < 4) {
+          await _createChatLog(db);
+          await _backfillChatLog(db);
+        }
       },
       onCreate: (db, version) async {
         await db.execute('''
@@ -67,9 +78,116 @@ class SqliteMemoryRepository implements ChatMemoryRepository {
           CREATE INDEX idx_chat_messages_created_at
           ON $tableName (created_at DESC, id DESC)
         ''');
+        await _createChatLog(db);
       },
     );
   }
+
+  static Future<void> _createChatLog(DatabaseExecutor db) async {
+    await db.execute('ALTER TABLE $tableName ADD COLUMN log_uid TEXT');
+    for (final column in [
+      'log_session TEXT',
+      'log_last_at INTEGER',
+      'log_conv INTEGER',
+    ]) {
+      await db.execute('ALTER TABLE conversation_state ADD COLUMN $column');
+    }
+    await db.execute('''
+      CREATE TABLE $logTable (
+        uid TEXT PRIMARY KEY,
+        session TEXT NOT NULL,
+        role TEXT NOT NULL,
+        content TEXT NOT NULL,
+        plain TEXT NOT NULL,
+        model_used TEXT,
+        created_at INTEGER NOT NULL,
+        day TEXT NOT NULL,
+        synced INTEGER NOT NULL DEFAULT 0
+      )
+    ''');
+    await db.execute(
+      'CREATE INDEX idx_chat_log_session ON $logTable (session, created_at)',
+    );
+    await db.execute(
+      'CREATE INDEX idx_chat_log_synced ON $logTable (synced, created_at)',
+    );
+    await db.execute('''
+      CREATE TABLE $logOpsTable (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        session TEXT NOT NULL,
+        days TEXT NOT NULL,
+        created_at INTEGER NOT NULL
+      )
+    ''');
+  }
+
+  /// Đưa tin cũ (trước M2) vào nhật ký, chia phiên theo khoảng nghỉ 30 phút.
+  static Future<void> _backfillChatLog(DatabaseExecutor db) async {
+    final rows = await db.query(tableName, orderBy: 'created_at ASC, id ASC');
+    String? session;
+    int? lastAt;
+    for (final row in rows) {
+      final message = ChatMessage.fromMap(row);
+      if (session == null ||
+          lastAt == null ||
+          message.createdAt - lastAt > chatLogSessionGap.inMilliseconds) {
+        session = newLogSessionId(message.createdAt);
+      }
+      lastAt = message.createdAt;
+      final uid = newLogUid();
+      await db.update(
+        tableName,
+        {'log_uid': uid},
+        where: 'id = ?',
+        whereArgs: [message.id],
+      );
+      await db.insert(logTable, _logRow(uid, session, message));
+    }
+    if (session != null) {
+      await db.rawUpdate(
+        'UPDATE conversation_state SET log_session = ?, log_last_at = ?, log_conv = session WHERE id = 1',
+        [session, lastAt],
+      );
+    }
+  }
+
+  static final Random _random = Random.secure();
+
+  static String _hex(int bytes) => List.generate(
+    bytes,
+    (_) => _random.nextInt(256).toRadixString(16).padLeft(2, '0'),
+  ).join();
+
+  static String newLogUid() => _hex(12);
+
+  /// Mã phiên dễ đọc: p20261215-0830-ab12 (giờ máy lúc bắt đầu).
+  static String newLogSessionId(int createdAtMs) {
+    final t = DateTime.fromMillisecondsSinceEpoch(createdAtMs);
+    String two(int v) => v.toString().padLeft(2, '0');
+    return 'p${t.year}${two(t.month)}${two(t.day)}-${two(t.hour)}${two(t.minute)}-${_hex(2)}';
+  }
+
+  static String logDay(int createdAtMs) {
+    final t = DateTime.fromMillisecondsSinceEpoch(createdAtMs);
+    String two(int v) => v.toString().padLeft(2, '0');
+    return '${t.year}-${two(t.month)}-${two(t.day)}';
+  }
+
+  static Map<String, Object?> _logRow(
+    String uid,
+    String session,
+    ChatMessage message,
+  ) => {
+    'uid': uid,
+    'session': session,
+    'role': message.role.name,
+    'content': message.content,
+    'plain': foldVietnamese(message.content),
+    'model_used': message.modelUsed,
+    'created_at': message.createdAt,
+    'day': logDay(message.createdAt),
+    'synced': 0,
+  };
 
   static Future<void> _createSession(DatabaseExecutor db) async {
     await db.execute(
@@ -129,15 +247,16 @@ class SqliteMemoryRepository implements ChatMemoryRepository {
         where: 'id = 1',
       )).single;
       if (state['session'] != session) return null;
-      return _insert(txn, message, state['interpreter'] as String?);
+      return _insert(txn, message, state);
     });
   }
 
   Future<ChatMessage> _insert(
     Transaction txn,
     ChatMessage message,
-    String? current,
+    Map<String, Object?> state,
   ) async {
+    final current = state['interpreter'] as String?;
     if (message.role == ChatRole.user) {
       final next = InterpreterMode.after(current, message.content);
       if (next != current) {
@@ -146,7 +265,26 @@ class SqliteMemoryRepository implements ChatMemoryRepository {
         }, where: 'id = 1');
       }
     }
-    final id = await txn.insert(tableName, message.toMap());
+    final conversation = state['session'] as int;
+    var logSession = state['log_session'] as String?;
+    final lastAt = state['log_last_at'] as int?;
+    if (logSession == null ||
+        lastAt == null ||
+        state['log_conv'] != conversation ||
+        message.createdAt - lastAt > chatLogSessionGap.inMilliseconds) {
+      logSession = newLogSessionId(message.createdAt);
+    }
+    final uid = newLogUid();
+    final id = await txn.insert(tableName, {
+      ...message.toMap(),
+      'log_uid': uid,
+    });
+    await txn.insert(logTable, _logRow(uid, logSession, message));
+    await txn.update('conversation_state', {
+      'log_session': logSession,
+      'log_last_at': message.createdAt,
+      'log_conv': conversation,
+    }, where: 'id = 1');
     return message.copyWith(id: id);
   }
 
@@ -158,7 +296,7 @@ class SqliteMemoryRepository implements ChatMemoryRepository {
         'conversation_state',
         where: 'id = 1',
       )).single;
-      return _insert(txn, message, state['interpreter'] as String?);
+      return _insert(txn, message, state);
     });
   }
 
@@ -220,6 +358,172 @@ class SqliteMemoryRepository implements ChatMemoryRepository {
 
   @override
   Future<void> clear() => clearHistory();
+
+  // ---------------------------------------------------------------------------
+  // ChatLogStore (M2)
+  // ---------------------------------------------------------------------------
+
+  @override
+  Future<List<ChatLogEntry>> pendingEntries({int limit = 50}) async {
+    final db = await _getDb();
+    final rows = await db.query(
+      logTable,
+      where: 'synced = 0',
+      orderBy: 'created_at ASC, uid ASC',
+      limit: limit,
+    );
+    return rows.map(ChatLogEntry.fromRow).toList(growable: false);
+  }
+
+  @override
+  Future<void> markSynced(Iterable<String> uids) async {
+    final list = uids.toList();
+    if (list.isEmpty) return;
+    final db = await _getDb();
+    await db.transaction((txn) async {
+      for (var i = 0; i < list.length; i += 100) {
+        final chunk = list.sublist(i, min(i + 100, list.length));
+        await txn.update(
+          logTable,
+          {'synced': 1},
+          where: 'uid IN (${List.filled(chunk.length, '?').join(',')})',
+          whereArgs: chunk,
+        );
+      }
+    });
+  }
+
+  @override
+  Future<List<ChatLogDelete>> pendingDeletes() async {
+    final db = await _getDb();
+    final rows = await db.query(logOpsTable, orderBy: 'id ASC');
+    return rows
+        .map(
+          (row) => ChatLogDelete(
+            id: row['id'] as int,
+            session: row['session'] as String,
+            days: (jsonDecode(row['days'] as String) as List)
+                .map((d) => d.toString())
+                .toList(growable: false),
+          ),
+        )
+        .toList(growable: false);
+  }
+
+  @override
+  Future<void> completeDelete(int id) async {
+    final db = await _getDb();
+    await db.delete(logOpsTable, where: 'id = ?', whereArgs: [id]);
+  }
+
+  @override
+  Future<ChatLogCounts> counts() async {
+    final db = await _getDb();
+    final row = (await db.rawQuery(
+      'SELECT (SELECT COUNT(*) FROM $logTable WHERE synced = 0) AS pending, '
+      '(SELECT COUNT(*) FROM $logOpsTable) AS deletes',
+    )).single;
+    return ChatLogCounts(
+      pending: row['pending'] as int? ?? 0,
+      deletes: row['deletes'] as int? ?? 0,
+    );
+  }
+
+  @override
+  Future<List<ChatLogSession>> sessions({
+    String query = '',
+    int limit = 200,
+  }) async {
+    final db = await _getDb();
+    final folded = foldVietnamese(query.trim());
+    final like = '%${folded.replaceAll(r'\', r'\\').replaceAll('%', r'\%').replaceAll('_', r'\_')}%';
+    final filter = folded.isEmpty
+        ? ''
+        : "WHERE session IN (SELECT session FROM $logTable WHERE plain LIKE ? ESCAPE '\\')";
+    final rows = await db.rawQuery(
+      'SELECT session, MIN(created_at) AS started, MAX(created_at) AS ended, '
+      'COUNT(*) AS n, SUM(CASE WHEN synced = 0 THEN 1 ELSE 0 END) AS pending '
+      'FROM $logTable $filter GROUP BY session ORDER BY ended DESC LIMIT ?',
+      [if (folded.isNotEmpty) like, limit],
+    );
+    final result = <ChatLogSession>[];
+    for (final row in rows) {
+      final id = row['session'] as String;
+      final previewRows = await db.query(
+        logTable,
+        columns: ['content'],
+        where: folded.isEmpty
+            ? "session = ? AND role = 'user'"
+            : "session = ? AND plain LIKE ? ESCAPE '\\'",
+        whereArgs: [id, if (folded.isNotEmpty) like],
+        orderBy: 'created_at ASC, uid ASC',
+        limit: 1,
+      );
+      final fallback = previewRows.isEmpty
+          ? await db.query(
+              logTable,
+              columns: ['content'],
+              where: 'session = ?',
+              whereArgs: [id],
+              orderBy: 'created_at ASC',
+              limit: 1,
+            )
+          : previewRows;
+      result.add(
+        ChatLogSession(
+          id: id,
+          startedAt: row['started'] as int,
+          endedAt: row['ended'] as int,
+          count: row['n'] as int,
+          pending: row['pending'] as int? ?? 0,
+          preview: fallback.isEmpty
+              ? ''
+              : (fallback.first['content'] as String? ?? ''),
+        ),
+      );
+    }
+    return result;
+  }
+
+  @override
+  Future<List<ChatLogEntry>> entries(String session) async {
+    final db = await _getDb();
+    final rows = await db.query(
+      logTable,
+      where: 'session = ?',
+      whereArgs: [session],
+      orderBy: 'created_at ASC, uid ASC',
+    );
+    return rows.map(ChatLogEntry.fromRow).toList(growable: false);
+  }
+
+  @override
+  Future<bool> deleteSession(String session) async {
+    final db = await _getDb();
+    return db.transaction((txn) async {
+      final days = (await txn.rawQuery(
+        'SELECT DISTINCT day FROM $logTable WHERE session = ? ORDER BY day',
+        [session],
+      )).map((row) => row['day'] as String).toList();
+      if (days.isEmpty) return false;
+      final removedFromChat = await txn.rawDelete(
+        'DELETE FROM $tableName WHERE log_uid IN (SELECT uid FROM $logTable WHERE session = ?)',
+        [session],
+      );
+      await txn.delete(logTable, where: 'session = ?', whereArgs: [session]);
+      await txn.insert(logOpsTable, {
+        'session': session,
+        'days': jsonEncode(days),
+        'created_at': DateTime.now().millisecondsSinceEpoch,
+      });
+      if (removedFromChat > 0) {
+        await txn.rawUpdate(
+          'UPDATE conversation_state SET session = session + 1 WHERE id = 1',
+        );
+      }
+      return removedFromChat > 0;
+    });
+  }
 
   Future<void> close() async {
     final dbFuture = _dbFuture;

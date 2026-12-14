@@ -27,6 +27,9 @@ import '../pet_overlay/state/pet_state.dart';
 import '../pet_overlay/widgets/mini_chat_panel.dart';
 import 'widgets/ai_settings_card.dart';
 import 'widgets/drive_hub_card.dart';
+import 'widgets/drive_memory_card.dart';
+import '../chat_log/chat_log_store.dart';
+import '../chat_log/chat_log_sync.dart';
 import '../remote_desktop/desk_jobs.dart';
 import '../remote_desktop/remote_desktop_store.dart';
 
@@ -42,6 +45,7 @@ class ControlPanelScreen extends StatefulWidget {
     required this.driveHubService,
     required this.aiBrain,
     required this.memoryRepository,
+    this.chatLogSync,
     required this.themeMode,
     required this.onThemeModeChanged,
   });
@@ -54,6 +58,7 @@ class ControlPanelScreen extends StatefulWidget {
   final DriveHubService driveHubService;
   final AiBrainProvider aiBrain;
   final ChatMemoryRepository memoryRepository;
+  final ChatLogSync? chatLogSync;
   final ThemeMode themeMode;
   final Future<void> Function(ThemeMode mode) onThemeModeChanged;
 
@@ -153,6 +158,9 @@ class ControlPanelScreenState extends State<ControlPanelScreen>
         systemPrompt: fetched.systemPrompt,
         quickChips: fetched.quickChips,
         memoryCore: fetched.memoryCore,
+        rules: fetched.rules,
+        rulesError: fetched.rulesError,
+        rulesSupported: fetched.rulesSupported,
       );
 
       if (mounted) {
@@ -176,8 +184,13 @@ class ControlPanelScreenState extends State<ControlPanelScreen>
           ? _formatSyncTime(merged.lastSyncedAt!)
           : 'vừa xong';
       final memChars = merged.memoryCore.length;
+      final rulesNote = fetched.rules != null
+          ? ' • Bộ quy tắc: ${merged.rules.length} ký tự'
+          : (fetched.rulesError != null
+                ? ' • Chưa đọc được bộ quy tắc'
+                : '');
       final summary =
-          'Đồng bộ thành công ($timeStr) • Bộ nhớ chung: $memChars ký tự';
+          'Đồng bộ thành công ($timeStr) • Bộ nhớ chung: $memChars ký tự$rulesNote';
       _log(summary);
       return (ok: true, message: summary);
     } catch (e) {
@@ -436,7 +449,21 @@ class ControlPanelScreenState extends State<ControlPanelScreen>
       bridge: widget.bridge,
     );
     await _refreshChatCount();
-    _log('Đã xóa toàn bộ lịch sử chat SQLite.');
+    _log('Đã làm mới cuộc trò chuyện. Tin cũ vẫn còn trong Lịch sử chat.');
+  }
+
+  Future<void> _onChatLogChanged(bool currentChatChanged) async {
+    ConversationEvents.changed();
+    try {
+      await widget.bridge.send(
+        OverlayMessage.now(
+          type: OverlayMessageType.chatUpdated,
+          payload: <String, dynamic>{'source': 'chatHistory'},
+        ),
+      );
+    } catch (_) {}
+    await _refreshChatCount();
+    _log('Đã xóa một phiên trong Lịch sử chat.');
   }
 
   final _chatDraft = TextEditingController();
@@ -1038,6 +1065,15 @@ class ControlPanelScreenState extends State<ControlPanelScreen>
             lastSyncedAt: _aiConfig.lastSyncedAt,
             isAutoSyncing: _isSyncingDrive,
             onLog: _log,
+          ),
+          const SizedBox(height: PetServeSpace.lg),
+          DriveMemoryCard(
+            config: _aiConfig,
+            chatLog: widget.memoryRepository is ChatLogStore
+                ? widget.memoryRepository as ChatLogStore
+                : null,
+            sync: widget.chatLogSync,
+            onChatChanged: _onChatLogChanged,
           ),
         ],
       ),

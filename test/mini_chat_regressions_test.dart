@@ -264,14 +264,14 @@ void main() {
         await tester.pumpAndSettle();
         expect(drags, 0);
         expect(find.text('Vào app'), overlay ? findsOneWidget : findsNothing);
-        expect(find.text('Xóa hội thoại'), findsOneWidget);
+        expect(find.text('Bắt đầu hội thoại mới'), findsOneWidget);
         if (overlay) {
           expect(
             tester.getCenter(find.text('Vào app')).dy,
-            lessThan(tester.getCenter(find.text('Xóa hội thoại')).dy),
+            lessThan(tester.getCenter(find.text('Bắt đầu hội thoại mới')).dy),
           );
         }
-        await tester.tap(find.text('Xóa hội thoại'));
+        await tester.tap(find.text('Bắt đầu hội thoại mới'));
         await tester.pumpAndSettle();
         expect(await repo.countMessages(), 0);
         expect(find.text('history'), findsNothing);
@@ -393,7 +393,7 @@ void main() {
       );
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
-      await tester.tap(find.text('Xóa hội thoại'));
+      await tester.tap(find.text('Bắt đầu hội thoại mới'));
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.text('A'), findsNothing);
       await send('B');

@@ -1,0 +1,107 @@
+/// Nhật ký chat trên điện thoại (M2): mỗi tin có mã riêng, chờ đẩy lên
+/// `PetServe Z/chats` trên Drive, và được nhóm thành phiên để xem lại.
+library;
+
+/// Một khoảng nghỉ dài hơn mức này mở phiên mới.
+const Duration chatLogSessionGap = Duration(minutes: 30);
+
+class ChatLogEntry {
+  const ChatLogEntry({
+    required this.uid,
+    required this.session,
+    required this.role,
+    required this.content,
+    required this.createdAt,
+    required this.day,
+    this.modelUsed,
+    this.synced = false,
+  });
+
+  factory ChatLogEntry.fromRow(Map<String, Object?> row) => ChatLogEntry(
+    uid: row['uid'] as String,
+    session: row['session'] as String,
+    role: row['role'] as String,
+    content: row['content'] as String? ?? '',
+    createdAt: row['created_at'] as int? ?? 0,
+    day: row['day'] as String,
+    modelUsed: row['model_used'] as String?,
+    synced: (row['synced'] as int? ?? 0) == 1,
+  );
+
+  final String uid;
+  final String session;
+
+  /// `user` hoặc `model`.
+  final String role;
+  final String content;
+  final int createdAt;
+
+  /// Ngày theo giờ máy, dạng yyyy-MM-dd (tên tệp trên Drive).
+  final String day;
+  final String? modelUsed;
+  final bool synced;
+}
+
+class ChatLogSession {
+  const ChatLogSession({
+    required this.id,
+    required this.startedAt,
+    required this.endedAt,
+    required this.count,
+    required this.preview,
+    required this.pending,
+  });
+
+  final String id;
+  final int startedAt;
+  final int endedAt;
+  final int count;
+
+  /// Câu đầu của phiên, hoặc câu khớp với từ tìm kiếm.
+  final String preview;
+
+  /// Số tin chưa lên Drive.
+  final int pending;
+}
+
+class ChatLogDelete {
+  const ChatLogDelete({
+    required this.id,
+    required this.session,
+    required this.days,
+  });
+
+  final int id;
+  final String session;
+  final List<String> days;
+}
+
+class ChatLogCounts {
+  const ChatLogCounts({required this.pending, required this.deletes});
+
+  final int pending;
+  final int deletes;
+}
+
+abstract interface class ChatLogStore {
+  /// Các tin chưa lên Drive, cũ trước.
+  Future<List<ChatLogEntry>> pendingEntries({int limit = 50});
+
+  Future<void> markSynced(Iterable<String> uids);
+
+  /// Các phiên đã xóa trên máy nhưng chưa xóa trên Drive.
+  Future<List<ChatLogDelete>> pendingDeletes();
+
+  Future<void> completeDelete(int id);
+
+  Future<ChatLogCounts> counts();
+
+  /// Phiên mới trước. [query] tìm có dấu hoặc không dấu.
+  Future<List<ChatLogSession>> sessions({String query = '', int limit = 200});
+
+  Future<List<ChatLogEntry>> entries(String session);
+
+  /// Xóa phiên trên máy và xếp lệnh xóa trên Drive. Trả về true khi cuộc trò
+  /// chuyện đang hiện trong khung chat cũng bị đổi.
+  Future<bool> deleteSession(String session);
+}

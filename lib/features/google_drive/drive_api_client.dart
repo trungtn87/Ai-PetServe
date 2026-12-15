@@ -351,6 +351,139 @@ class DriveApiClient {
     );
   }
 
+  // -------------------------------------------------------------------------
+  // Google Sheets API v4 (G2). Cùng quyền drive.file: app chỉ mở được bảng do
+  // chính nó tạo.
+  // -------------------------------------------------------------------------
+
+  static const String sheetMime = 'application/vnd.google-apps.spreadsheet';
+  static const String _sheets =
+      'https://sheets.googleapis.com/v4/spreadsheets/';
+
+  // Không dùng Uri.resolve: "mã:batchUpdate" sẽ bị hiểu nhầm thành scheme.
+  Uri _sheet(String id, [String suffix = '']) =>
+      Uri.parse('$_sheets${Uri.encodeComponent(id)}$suffix');
+
+  /// Tạo Google Sheet trống tên [name] ngay trong thư mục [parentId].
+  Future<DriveFile> createSpreadsheet(String name, String parentId) async {
+    final data = await sendJson(
+      'POST',
+      _api
+          .resolve('files')
+          .replace(queryParameters: <String, String>{'fields': _fileFields}),
+      json: <String, dynamic>{
+        'name': name,
+        'mimeType': sheetMime,
+        'parents': <String>[parentId],
+      },
+    );
+    return DriveFile.fromJson(data);
+  }
+
+  /// Tên và mã các trang tính trong bảng [id].
+  Future<Map<String, int>> sheetTabs(String id) async {
+    final data = await sendJson(
+      'GET',
+      _sheet(id).replace(
+        queryParameters: <String, String>{
+          'fields': 'sheets.properties(sheetId,title)',
+        },
+      ),
+    );
+    final tabs = <String, int>{};
+    final sheets = data['sheets'];
+    if (sheets is List) {
+      for (final sheet in sheets.whereType<Map>()) {
+        final props = sheet['properties'];
+        if (props is! Map) continue;
+        final title = props['title']?.toString();
+        final sheetId = props['sheetId'];
+        if (title != null && sheetId is num) tabs[title] = sheetId.toInt();
+      }
+    }
+    return tabs;
+  }
+
+  /// `spreadsheets.batchUpdate` (đổi tên, thêm trang tính...).
+  Future<void> sheetsBatchUpdate(
+    String id,
+    List<Map<String, dynamic>> requests,
+  ) async {
+    if (requests.isEmpty) return;
+    await sendJson(
+      'POST',
+      _sheet(id, ':batchUpdate'),
+      json: <String, dynamic>{'requests': requests},
+    );
+  }
+
+  /// Đọc nhiều vùng một lần. Ô ngày trả về số ngày kiểu Google Sheets.
+  Future<List<List<List<Object?>>>> getValues(
+    String id,
+    List<String> ranges,
+  ) async {
+    final data = await sendJson(
+      'GET',
+      _sheet(id, '/values:batchGet').replace(
+        queryParameters: <String, dynamic>{
+          'ranges': ranges,
+          'valueRenderOption': 'UNFORMATTED_VALUE',
+          'dateTimeRenderOption': 'SERIAL_NUMBER',
+        },
+      ),
+    );
+    final raw = data['valueRanges'];
+    final result = <List<List<Object?>>>[];
+    for (var i = 0; i < ranges.length; i++) {
+      final range = raw is List && i < raw.length ? raw[i] : null;
+      final values = range is Map ? range['values'] : null;
+      result.add(<List<Object?>>[
+        if (values is List)
+          for (final row in values)
+            if (row is List) List<Object?>.from(row) else <Object?>[],
+      ]);
+    }
+    return result;
+  }
+
+  /// Thêm dòng vào cuối trang tính. Giá trị ghi nguyên văn, không tính công thức.
+  Future<void> appendValues(
+    String id,
+    String range,
+    List<List<Object?>> rows,
+  ) async {
+    if (rows.isEmpty) return;
+    await sendJson(
+      'POST',
+      _sheet(id, '/values/${Uri.encodeComponent(range)}:append').replace(
+        queryParameters: <String, String>{
+          'valueInputOption': 'RAW',
+          'insertDataOption': 'INSERT_ROWS',
+        },
+      ),
+      json: <String, dynamic>{'values': rows},
+    );
+  }
+
+  /// Ghi nhiều vùng một lần, giá trị nguyên văn.
+  Future<void> updateValues(
+    String id,
+    Map<String, List<List<Object?>>> ranges,
+  ) async {
+    if (ranges.isEmpty) return;
+    await sendJson(
+      'POST',
+      _sheet(id, '/values:batchUpdate'),
+      json: <String, dynamic>{
+        'valueInputOption': 'RAW',
+        'data': <Map<String, dynamic>>[
+          for (final MapEntry(key: range, value: values) in ranges.entries)
+            <String, dynamic>{'range': range, 'values': values},
+        ],
+      },
+    );
+  }
+
   /// Thoát dấu nháy cho cú pháp `q` của Drive.
   static String quote(String value) =>
       value.replaceAll(r'\', r'\\').replaceAll("'", r"\'");

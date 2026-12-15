@@ -46,8 +46,8 @@ class GoogleDriveAccount {
   bool get hasWorkspace =>
       folderId != null && rulesId != null && chatsId != null;
 
-  /// Phạm vi bộ đệm cấu hình khi Google là nguồn chính.
-  String? get cacheScope => folderId == null ? null : 'g:$folderId';
+  /// Phạm vi bộ đệm cấu hình và việc khi Google là nguồn chính.
+  String? get cacheScope => signedIn ? 'g:$email' : null;
 
   Map<String, dynamic> toJson() => <String, dynamic>{
     'email': email,

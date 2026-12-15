@@ -187,9 +187,7 @@ class ControlPanelScreenState extends State<ControlPanelScreen>
       final memChars = merged.memoryCore.length;
       final rulesNote = fetched.rules != null
           ? ' • Bộ quy tắc: ${merged.rules.length} ký tự'
-          : (fetched.rulesError != null
-                ? ' • Chưa đọc được bộ quy tắc'
-                : '');
+          : (fetched.rulesError != null ? ' • Chưa đọc được bộ quy tắc' : '');
       final summary =
           'Đồng bộ thành công ($timeStr) • Bộ nhớ chung: $memChars ký tự$rulesNote';
       _log(summary);
@@ -400,7 +398,9 @@ class ControlPanelScreenState extends State<ControlPanelScreen>
         );
       }
       if (!_isOverlayActive) {
-        _log('CẢNH BÁO: Android chưa xác nhận overlay đang chạy (overlay có thể crash).');
+        _log(
+          'CẢNH BÁO: Android chưa xác nhận overlay đang chạy (overlay có thể crash).',
+        );
       }
     } catch (e, st) {
       _log('LỖI Hiện Pet: $e\n${_shortStack(st)}');
@@ -487,7 +487,8 @@ class ControlPanelScreenState extends State<ControlPanelScreen>
               memoryRepository: widget.memoryRepository,
               quickChips: _aiConfig.quickChips,
               onClose: () => Navigator.of(sheetContext).pop(),
-              deskJobsBuilder: () => DeskJobController(store: const SecureRemoteDesktopStore()),
+              deskJobsBuilder: () =>
+                  DeskJobController(store: const SecureRemoteDesktopStore()),
               onChatUpdated: () {
                 unawaited(_refreshChatCount());
                 unawaited(
@@ -586,7 +587,9 @@ class ControlPanelScreenState extends State<ControlPanelScreen>
           IconButton(
             tooltip: 'Máy tính',
             onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(builder: (_) => const RemoteDesktopScreen()),
+              MaterialPageRoute<void>(
+                builder: (_) => const RemoteDesktopScreen(),
+              ),
             ),
             icon: const Icon(Icons.computer_rounded),
           ),
@@ -798,9 +801,19 @@ class ControlPanelScreenState extends State<ControlPanelScreen>
             ),
           ),
           if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
-            Card(child:ListTile(leading:const Icon(Icons.swap_horiz),title:const Text('Chuyển tệp'),
-              subtitle:const Text('Gửi và nhận với Z Desk'),trailing:const Icon(Icons.chevron_right),
-              onTap:()=>Navigator.of(context).push(MaterialPageRoute<void>(builder:(_)=>const TransferScreen())))),
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.swap_horiz),
+                title: const Text('Chuyển tệp'),
+                subtitle: const Text('Gửi và nhận với Z Desk'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const TransferScreen(),
+                  ),
+                ),
+              ),
+            ),
           if (!kIsWeb &&
               (defaultTargetPlatform == TargetPlatform.android ||
                   defaultTargetPlatform == TargetPlatform.iOS)) ...[
@@ -1051,34 +1064,49 @@ class ControlPanelScreenState extends State<ControlPanelScreen>
               backend: widget.driveHubService.google!,
               driveHubService: widget.driveHubService,
               onChanged: () async {
+                // Đổi tài khoản thì đổi luôn bộ đệm cấu hình và việc.
+                final config = await widget.configStore.load(reload: true);
+                if (mounted) {
+                  setState(() {
+                    _aiConfig = config;
+                    _configRevision++;
+                  });
+                }
+                await widget.bridge.send(
+                  OverlayMessage.now(type: OverlayMessageType.configUpdated),
+                );
                 await _syncFromDrive(silent: true);
                 unawaited(widget.chatLogSync?.syncNow());
               },
+              onSyncNow: () => _syncFromDrive(silent: false),
+              lastSyncedAt: _aiConfig.lastSyncedAt,
+              isAutoSyncing: _isSyncingDrive,
+              onLog: _log,
+            ),
+          ] else ...<Widget>[
+            const SizedBox(height: PetServeSpace.lg),
+            DriveHubCard(
+              storage: widget.driveHubStorage,
+              driveHubService: widget.driveHubService,
+              onConnectionChanged: (oldScope) async {
+                await widget.configStore.forgetScope(oldScope);
+                final config = await widget.configStore.load(reload: true);
+                if (mounted) {
+                  setState(() {
+                    _aiConfig = config;
+                    _configRevision++;
+                  });
+                }
+                await widget.bridge.send(
+                  OverlayMessage.now(type: OverlayMessageType.configUpdated),
+                );
+              },
+              onSyncFromDrive: () => _syncFromDrive(silent: false),
+              lastSyncedAt: _aiConfig.lastSyncedAt,
+              isAutoSyncing: _isSyncingDrive,
               onLog: _log,
             ),
           ],
-          const SizedBox(height: PetServeSpace.lg),
-          DriveHubCard(
-            storage: widget.driveHubStorage,
-            driveHubService: widget.driveHubService,
-            onConnectionChanged: (oldScope) async {
-              await widget.configStore.forgetScope(oldScope);
-              final config = await widget.configStore.load(reload: true);
-              if (mounted) {
-                setState(() {
-                  _aiConfig = config;
-                  _configRevision++;
-                });
-              }
-              await widget.bridge.send(
-                OverlayMessage.now(type: OverlayMessageType.configUpdated),
-              );
-            },
-            onSyncFromDrive: () => _syncFromDrive(silent: false),
-            lastSyncedAt: _aiConfig.lastSyncedAt,
-            isAutoSyncing: _isSyncingDrive,
-            onLog: _log,
-          ),
           const SizedBox(height: PetServeSpace.lg),
           DriveMemoryCard(
             config: _aiConfig,

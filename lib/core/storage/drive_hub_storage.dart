@@ -3,13 +3,26 @@ import 'dart:math';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
-/// Immutable Google Drive Hub webhook configuration.
+/// Kết nối dữ liệu của app: Google Drive gọi thẳng (G1 + G2) hoặc Apps Script cũ.
 class DriveHubConfig {
-  const DriveHubConfig({this.webhookUrl, this.secretToken, this.revision});
+  const DriveHubConfig({
+    this.webhookUrl,
+    this.secretToken,
+    this.revision,
+    this.google = false,
+  });
+
+  /// Google Drive gọi thẳng. Khi đó [webhookUrl] và [secretToken] để trống.
+  const DriveHubConfig.google(String this.revision)
+    : webhookUrl = null,
+      secretToken = null,
+      google = true;
 
   final String? revision;
+  final bool google;
   String get cacheScope => revision ?? (isConfigured ? 'legacy' : 'offline');
   bool matches(DriveHubConfig other) =>
+      google == other.google &&
       revision == other.revision &&
       webhookUrl == other.webhookUrl &&
       secretToken == other.secretToken;
@@ -25,6 +38,7 @@ class DriveHubConfig {
   final String? secretToken;
 
   bool get isConfigured {
+    if (google) return true;
     final url = webhookUrl?.trim();
     final token = secretToken?.trim();
     return url != null && url.isNotEmpty && token != null && token.isNotEmpty;

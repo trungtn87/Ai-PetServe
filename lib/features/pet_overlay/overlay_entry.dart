@@ -7,7 +7,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/bridge/overlay_bridge.dart';
 import '../../core/bridge/overlay_message.dart';
-import '../../core/storage/drive_hub_storage.dart';
+import '../../core/storage/connection_storage.dart';
 import '../../core/storage/secure_key_storage.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/theme_mode_store.dart';
@@ -96,14 +96,14 @@ class _PetOverlayAppState extends State<_PetOverlayApp> {
   late final SqliteMemoryRepository _memoryRepository =
       SqliteMemoryRepository();
   late final DriveHubService _driveHubService = DriveHubService.withStorage(
-    storage: const FlutterDriveHubStorage(),
+    storage: const PetServeConnectionStorage(),
     google: GoogleDriveBackend.forDevice(),
     onTaskAdded: (title, ai, id, scope) =>
         _briefing.rememberTask(title, ai, id: id, scope: scope),
   );
   late final GeminiAiBrainProvider _aiBrain = GeminiAiBrainProvider.withStores(
     keyStorage: const FlutterSecureKeyStorage(),
-    configStore: const AiConfigStore(connection: FlutterDriveHubStorage()),
+    configStore: const AiConfigStore(connection: PetServeConnectionStorage()),
     driveHubService: _driveHubService,
     reloadConfig: true,
     onErrorLog: _sendAiErrorLog,

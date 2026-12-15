@@ -5,6 +5,7 @@ import '../../core/storage/google_drive_storage.dart';
 import '../rules/owner_rules.dart';
 import 'drive_api_client.dart';
 import 'google_auth.dart';
+import 'google_sheets_store.dart';
 
 /// Thư mục, tệp quy tắc và nhật ký chat của PetServe Z trên Google Drive,
 /// gọi thẳng Drive API bằng quyền `drive.file` (G1).
@@ -12,7 +13,11 @@ import 'google_auth.dart';
 /// App chỉ thấy tệp do chính nó tạo, nên thư mục cũ do Apps Script tạo không
 /// bị đụng tới.
 class GoogleDriveBackend {
-  GoogleDriveBackend({required this.storage, required this.api});
+  GoogleDriveBackend({
+    required this.storage,
+    required this.api,
+    GoogleSheetsStore? sheets,
+  }) : sheets = sheets ?? GoogleSheetsStore(api);
 
   /// Bản dùng trên điện thoại: mã truy cập lấy từ Google Play Services.
   factory GoogleDriveBackend.forDevice({
@@ -56,6 +61,9 @@ class GoogleDriveBackend {
 
   final GoogleDriveStorage storage;
   final DriveApiClient api;
+
+  /// Google Sheet "PetServe Z dữ liệu" cho việc, ghi nhớ và cấu hình AI (G2).
+  final GoogleSheetsStore sheets;
   Future<void> _queue = Future<void>.value();
 
   /// Chạy lần lượt các thao tác ghi trong cùng isolate.
@@ -88,13 +96,20 @@ class GoogleDriveBackend {
     await storage.clear();
   }
 
-  /// Tạo (hoặc tìm lại) `PetServe Z` với 4 thư mục con và tệp quy tắc mẫu.
+  /// Tạo (hoặc tìm lại) `PetServe Z` với 4 thư mục con, tệp quy tắc mẫu và
+  /// Google Sheet dữ liệu.
   Future<GoogleDriveAccount> ensureWorkspace() => _serial(_ensureWorkspace);
 
   Future<GoogleDriveAccount> _ensureWorkspace() async {
     var account = await storage.read();
     if (!account.signedIn) throw StateError('Chưa đăng nhập Google.');
     if (account.hasWorkspace && await api.exists(account.folderId!)) {
+      if (account.sheetId != null) return account;
+      // Máy đã dùng G1: chỉ cần thêm Google Sheet.
+      account = account.copyWith(
+        sheetId: await sheets.ensure(account.folderId!, null),
+      );
+      await storage.save(account);
       return account;
     }
     final root = await api.ensureFolder(folderName, 'root');
@@ -119,6 +134,9 @@ class GoogleDriveBackend {
       memoryId: ids['memory'],
       summariesId: ids['summaries'],
     );
+    account = account.copyWith(
+      sheetId: await sheets.ensure(root.id, account.sheetId),
+    );
     await storage.save(account);
     return account;
   }
@@ -126,7 +144,50 @@ class GoogleDriveBackend {
   Future<GoogleDriveAccount> _workspace() async {
     final account = await storage.read();
     if (!account.signedIn) throw StateError('Chưa đăng nhập Google.');
-    return account.hasWorkspace ? account : _ensureWorkspace();
+    return account.hasWorkspace && account.sheetId != null
+        ? account
+        : _ensureWorkspace();
+  }
+
+  /// Thêm việc vào trang `TaskQueue`. Trả về mã yêu cầu.
+  Future<String> addTask({
+    required String content,
+    required String ai,
+    required String requestId,
+  }) => _serial(() async {
+    final account = await _workspace();
+    return sheets.addTask(
+      account.sheetId!,
+      content: content,
+      ai: ai,
+      requestId: requestId,
+    );
+  });
+
+  /// Thêm ghi nhớ vào trang `MemoryCore`. Trả về mã yêu cầu.
+  Future<String> addMemory({
+    required String content,
+    required String requestId,
+  }) => _serial(() async {
+    final account = await _workspace();
+    return sheets.addMemory(
+      account.sheetId!,
+      content: content,
+      requestId: requestId,
+    );
+  });
+
+  /// Tối đa 5 việc hôm nay cho bản tin buổi sáng.
+  Future<List<Map<String, dynamic>>> priorityTasks() => _serial(() async {
+    final account = await _workspace();
+    return sheets.priorityTasks(account.sheetId!);
+  });
+
+  /// Cấu hình AI và các ghi nhớ đang bật trong Google Sheet.
+  Future<({Map<String, String> config, List<String> memories})>
+  readSheetConfig() async {
+    final account = await _workspace();
+    return sheets.readConfig(account.sheetId!);
   }
 
   /// Đọc các tệp trong `rules`. Thiếu `core.md` thì báo lỗi để app giữ bản đã lưu.
@@ -266,13 +327,13 @@ class GoogleDriveBackend {
     'and trashed = false',
   );
 
-  /// Chép quy tắc và nhật ký chat từ bản xuất `export_all` của Apps Script.
+  /// Chép quy tắc, nhật ký chat và các dòng trong bảng từ bản xuất
+  /// `export_all` của Apps Script.
   ///
   /// Quy tắc chỉ ghi đè tệp còn là mẫu mặc định, để không mất phần bạn đã sửa
   /// trên thư mục mới. Tin chat trùng mã được bỏ qua, nên chạy lại an toàn.
-  Future<({int rules, int chats, int sessions})> importAppsScript(
-    Map<String, dynamic> export,
-  ) {
+  Future<({int rules, int chats, int sessions, int tasks, int memories})>
+  importAppsScript(Map<String, dynamic> export) {
     return _serial(() async {
       final account = await _workspace();
       var rulesCopied = 0;
@@ -322,6 +383,10 @@ class GoogleDriveBackend {
       final written = entries.isEmpty
           ? (stored: 0, skipped: 0)
           : await _writeSessions(entries);
+      final oldSheets = export['sheets'];
+      final copied = oldSheets is Map
+          ? await sheets.importRows(account.sheetId!, oldSheets)
+          : (tasks: 0, memories: 0, config: 0);
       await storage.save(
         (await storage.read()).copyWith(
           migratedAt: DateTime.now().millisecondsSinceEpoch,
@@ -331,6 +396,8 @@ class GoogleDriveBackend {
         rules: rulesCopied,
         chats: written.stored,
         sessions: sessions.length,
+        tasks: copied.tasks,
+        memories: copied.memories,
       );
     });
   }

@@ -159,7 +159,7 @@ class GeminiAiBrainProvider implements AiBrainProvider {
         !hubConfigured &&
         _looksLikeDriveHubCommand(trimmedPrompt)) {
       return const AiResponse(
-        text: 'Z chưa thấy cấu hình Google Drive Hub nè. Bạn mở app chính PetServe -> mục Kết nối Google Drive Hub để dán Apps Script Webhook URL và Secret Token giúp Z nhé!',
+        text: 'Z chưa kết nối Google Drive nè. Bạn mở app chính PetServe Z, vào thẻ Google Drive và bấm Đăng nhập Google giúp Z nhé!',
         suggestedMood: PetMood.idle,
         isError: false,
         metadata: <String, dynamic>{
@@ -477,7 +477,7 @@ class GeminiAiBrainProvider implements AiBrainProvider {
                 call.name != 'control_music' && call.name != 'manage_alarm' && call.name != CountdownTool.name,
           )) {
         return AiResponse(
-          text: 'Z chưa thấy cấu hình Google Drive Hub nè. Bạn mở app chính PetServe -> mục Kết nối Google Drive Hub để dán Apps Script Webhook URL và Secret Token giúp Z nhé!',
+          text: 'Z chưa kết nối Google Drive nè. Bạn mở app chính PetServe Z, vào thẻ Google Drive và bấm Đăng nhập Google giúp Z nhé!',
           suggestedMood: PetMood.idle,
           isError: false,
           metadata: <String, dynamic>{

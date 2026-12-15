@@ -14,6 +14,7 @@ import 'fakes/fake_google.dart';
 
 class _Setup {
   _Setup() {
+    sheets;
     api = DriveApiClient(
       tokens: tokens,
       email: () async => (await storage.read()).email,
@@ -23,6 +24,7 @@ class _Setup {
   }
 
   final drive = FakeDrive();
+  late final sheets = FakeSheets(drive);
   final tokens = FakeTokens();
   final storage = MemoryGoogleDriveStorage();
   late final DriveApiClient api;

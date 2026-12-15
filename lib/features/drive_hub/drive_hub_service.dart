@@ -197,6 +197,10 @@ class DriveHubService {
   /// Authenticated task read for the morning briefing; failures retain local cache.
   Future<List<Map<String, dynamic>>> fetchPriorityTasks() async {
     final config = await configLoader();
+    if (config.google) {
+      if (google == null) throw StateError('NOT_CONFIGURED');
+      return google!.priorityTasks();
+    }
     if (!config.isConfigured) throw StateError('NOT_CONFIGURED');
     final uri = Uri.parse(config.webhookUrl!);
     if (uri.scheme != 'https' || uri.host.isEmpty || uri.userInfo.isNotEmpty) {
@@ -239,16 +243,25 @@ class DriveHubService {
 
     final connection = expected ?? await configLoader();
     final id = requestId ?? DriveHubConfig.newId();
-    final result = await _sendAction(
-      <String, dynamic>{
-        'requestId': id,
-        'action': 'add_task',
-        'ai': normalizeAiTarget(ai),
-        'content': trimmedContent,
-      },
-      connection,
-      current,
-    );
+    final result = connection.google
+        ? await _viaGoogle(connection, current, () async {
+            await google!.addTask(
+              content: trimmedContent,
+              ai: normalizeAiTarget(ai),
+              requestId: id,
+            );
+            return 'Đã thêm việc vào Google Sheet.';
+          })
+        : await _sendAction(
+            <String, dynamic>{
+              'requestId': id,
+              'action': 'add_task',
+              'ai': normalizeAiTarget(ai),
+              'content': trimmedContent,
+            },
+            connection,
+            current,
+          );
     if (result.ok && onTaskAdded != null) {
       try {
         await onTaskAdded!(
@@ -279,15 +292,39 @@ class DriveHubService {
       );
     }
 
+    final connection = expected ?? await configLoader();
+    final id = requestId ?? DriveHubConfig.newId();
+    if (connection.google) {
+      return _viaGoogle(connection, current, () async {
+        await google!.addMemory(content: trimmedContent, requestId: id);
+        return 'Đã lưu ghi nhớ vào Google Sheet.';
+      });
+    }
     return _sendAction(
       <String, dynamic>{
-        'requestId': requestId ?? DriveHubConfig.newId(),
+        'requestId': id,
         'action': 'add_memory',
         'content': trimmedContent,
       },
-      expected ?? await configLoader(),
+      connection,
       current,
     );
+  }
+
+  /// Ghi lên Google khi kết nối [connection] vẫn còn hiệu lực.
+  Future<DriveHubResult> _viaGoogle(
+    DriveHubConfig connection,
+    Future<bool> Function()? current,
+    Future<String> Function() operation,
+  ) async {
+    if (google == null) {
+      return const DriveHubResult(ok: false, error: 'NOT_CONFIGURED');
+    }
+    if (!connection.matches(await configLoader()) ||
+        (current != null && !await current())) {
+      return const DriveHubResult(ok: false, error: 'Yêu cầu đã hết hiệu lực.');
+    }
+    return _googleResult(operation);
   }
 
   /// Ghi một lô tin chat (tối đa 50) vào `PetServe Z/chats` (M2).
@@ -358,7 +395,10 @@ class DriveHubService {
       ((result.error ?? '').contains('Action không được hỗ trợ') ||
           (result.message ?? '').contains('Action không được hỗ trợ'));
 
-  /// Fetches dynamic config (`AI_Config`) and `AI_Memory_Core` via `action: get_config`.
+  /// Tải cấu hình AI, ghi nhớ chung và bộ quy tắc.
+  ///
+  /// Đã đăng nhập Google: quy tắc đọc từ thư mục `rules`, cấu hình và ghi nhớ
+  /// đọc từ Google Sheet (G2). Chưa đăng nhập: gọi Apps Script `get_config`.
   Future<DriveHubConfigFetchResult> fetchConfig() async {
     if (!await usesGoogle()) return _fetchHubConfig();
     final rulesFuture = google!.readRules().then(
@@ -370,48 +410,53 @@ class DriveHubService {
             : 'Chưa đọc được quy tắc trên Google Drive: $e',
       ),
     );
-    final hubReady = (await configLoader()).isConfigured;
-    final hub = hubReady ? await _fetchHubConfig() : null;
+    ({Map<String, String> config, List<String> memories})? sheet;
+    String? sheetError;
+    try {
+      sheet = await google!.readSheetConfig();
+    } on GoogleAuthRequired catch (e) {
+      sheetError = e.message;
+    } on DriveApiException catch (e) {
+      sheetError = 'Chưa đọc được Google Sheet: ${e.message}';
+    } catch (e) {
+      sheetError = 'Chưa đọc được Google Sheet: $e';
+    }
     final drive = await rulesFuture;
-    if (hub != null && !hub.ok) {
+    if (sheet == null && drive.rules == null) {
       return DriveHubConfigFetchResult(
-        ok: drive.rules != null,
-        rules: drive.rules,
-        rulesError: drive.error,
-        rulesSupported: true,
-        message:
-            'Đã đọc quy tắc từ Google Drive. Apps Script báo lỗi: '
-            '${hub.error ?? hub.message}',
-        error: drive.rules == null ? (hub.error ?? drive.error) : null,
+        ok: false,
+        error: sheetError ?? drive.error,
       );
     }
-    if (hub == null && drive.rules == null) {
-      return DriveHubConfigFetchResult(ok: false, error: drive.error);
-    }
+    final config = sheet?.config ?? const <String, String>{};
+    final chips = AiConfig.parseQuickChips(config['quickChips']);
+    final problems = <String>[?sheetError, ?drive.error];
     return DriveHubConfigFetchResult(
       ok: true,
-      supportsRetry: hub?.supportsRetry ?? false,
-      primaryModel: hub?.primaryModel,
-      fallbackModel: hub?.fallbackModel,
-      systemPrompt: hub?.systemPrompt,
-      quickChips: hub?.quickChips,
-      memoryCore: hub?.memoryCore,
+      supportsRetry: true,
+      primaryModel: _nonEmptyString(config['primaryModel']),
+      fallbackModel: _nonEmptyString(config['fallbackModel']),
+      systemPrompt: _nonEmptyString(config['systemPrompt']),
+      quickChips: chips.isNotEmpty ? chips : null,
+      memoryCore: sheet?.memories.join('\n'),
       rules: drive.rules,
       rulesError: drive.error,
       rulesSupported: true,
-      statusCode: hub?.statusCode,
-      message: drive.rules == null
-          ? 'Đã đồng bộ cấu hình. ${drive.error}'
-          : 'Đã đồng bộ quy tắc từ Google Drive.',
+      message: problems.isEmpty
+          ? 'Đã đồng bộ ${sheet!.memories.length} ghi nhớ và bộ quy tắc từ Google Drive.'
+          : 'Đã đồng bộ một phần. ${problems.join(' ')}',
     );
   }
 
   /// Lấy toàn bộ dữ liệu cũ từ Apps Script (`export_all`) một lần để chép
   /// sang thư mục Google Drive mới.
-  Future<({Map<String, dynamic>? data, String? error})>
-  exportAppsScript() async {
-    final config = await configLoader();
-    if (!config.isConfigured) {
+  ///
+  /// [legacy] là địa chỉ và mã bí mật của Apps Script cũ.
+  Future<({Map<String, dynamic>? data, String? error})> exportAppsScript(
+    DriveHubConfig legacy,
+  ) async {
+    final config = legacy;
+    if (config.google || !config.isConfigured) {
       return (data: null, error: 'Chưa có địa chỉ Apps Script cũ trong app.');
     }
     final uri = Uri.tryParse(config.webhookUrl!.trim());
@@ -456,7 +501,7 @@ class DriveHubService {
 
   Future<DriveHubConfigFetchResult> _fetchHubConfig() async {
     final config = await configLoader();
-    if (!config.isConfigured) {
+    if (config.google || !config.isConfigured) {
       return const DriveHubConfigFetchResult(
         ok: false,
         error: 'NOT_CONFIGURED',
@@ -622,7 +667,7 @@ class DriveHubService {
     DriveHubConfig config,
     Future<bool> Function()? current,
   ) async {
-    if (!config.isConfigured) {
+    if (config.google || !config.isConfigured) {
       return const DriveHubResult(
         ok: false,
         error: 'NOT_CONFIGURED',

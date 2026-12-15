@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'voice_input.dart';
 
-import '../../core/storage/drive_hub_storage.dart';
+import '../../core/storage/connection_storage.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -143,7 +143,7 @@ class _PetOverlayViewState extends State<PetOverlayView> {
     _memoryRepository = widget.memoryRepository ?? InMemoryChatRepository();
     _configStore =
         widget.configStore ??
-        const AiConfigStore(connection: FlutterDriveHubStorage());
+        const AiConfigStore(connection: PetServeConnectionStorage());
     _controller.addListener(_onControllerChanged);
     _subscription = widget.bridge.messages.listen(_handleMessage);
     unawaited(_reloadQuickChips());
@@ -507,7 +507,8 @@ class _PetOverlayViewState extends State<PetOverlayView> {
             onHeaderPanUpdate: _onHeaderPanUpdate,
             onHeaderPanEnd: _onHeaderPanEnd,
             onHeaderPanCancel: _onHeaderPanCancel,
-            deskJobsBuilder: () => DeskJobController(store: const SecureRemoteDesktopStore()),
+            deskJobsBuilder: () =>
+                DeskJobController(store: const SecureRemoteDesktopStore()),
             onClose: () => unawaited(_closeMiniChat()),
             onChatUpdated: () {
               unawaited(_loadHoldPreference());

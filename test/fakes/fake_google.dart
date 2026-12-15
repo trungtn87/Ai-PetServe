@@ -226,3 +226,140 @@ class FakeDrive {
     headers: {'content-type': 'application/json; charset=utf-8'},
   );
 }
+
+/// Google Sheets API v4 giả, gắn vào [FakeDrive.extra] (G2).
+///
+/// Hỗ trợ đúng các lệnh app dùng: đọc tên trang, thêm hoặc xóa trang, đọc
+/// nhiều vùng, thêm dòng và ghi nhiều vùng.
+class FakeSheets {
+  FakeSheets(this.drive) {
+    drive.extra = _handle;
+  }
+
+  final FakeDrive drive;
+
+  /// Mã bảng → tên trang → các dòng.
+  final Map<String, Map<String, List<List<Object?>>>> books =
+      <String, Map<String, List<List<Object?>>>>{};
+  final Map<String, Map<String, int>> _tabIds = <String, Map<String, int>>{};
+  int _nextTab = 100;
+
+  Map<String, List<List<Object?>>> _book(String id) =>
+      books.putIfAbsent(id, () {
+        _tabIds[id] = <String, int>{'Sheet1': 0};
+        return <String, List<List<Object?>>>{'Sheet1': <List<Object?>>[]};
+      });
+
+  /// Các dòng của trang [tab] trong bảng [id].
+  List<List<Object?>> rows(String id, String tab) => _book(id)[tab]!;
+
+  Future<http.Response?> _handle(http.Request request) async {
+    final path = Uri.decodeComponent(request.url.path);
+    final match = RegExp(r'^/v4/spreadsheets/([^/:]+)(.*)$').firstMatch(path);
+    if (match == null) return null;
+    final id = match.group(1)!;
+    final rest = match.group(2)!;
+    if (!drive.nodes.containsKey(id) || drive.nodes[id]!.trashed) {
+      return http.Response('{"error":{"message":"not found"}}', 404);
+    }
+    final book = _book(id);
+    final body = request.body.isEmpty
+        ? const {}
+        : jsonDecode(request.body) as Map;
+    if (rest.isEmpty && request.method == 'GET') {
+      return FakeDrive._json({
+        'sheets': [
+          for (final MapEntry(key: title, value: sheetId)
+              in _tabIds[id]!.entries)
+            {
+              'properties': {'title': title, 'sheetId': sheetId},
+            },
+        ],
+      });
+    }
+    if (rest == ':batchUpdate') {
+      for (final raw in body['requests'] as List) {
+        final req = raw as Map;
+        if (req['addSheet'] != null) {
+          final title = req['addSheet']['properties']['title'] as String;
+          book[title] = <List<Object?>>[];
+          _tabIds[id]![title] = _nextTab++;
+        }
+        if (req['deleteSheet'] != null) {
+          final sheetId = req['deleteSheet']['sheetId'];
+          final title = _tabIds[id]!.entries
+              .firstWhere((e) => e.value == sheetId)
+              .key;
+          _tabIds[id]!.remove(title);
+          book.remove(title);
+        }
+      }
+      return FakeDrive._json({});
+    }
+    if (rest == '/values:batchGet') {
+      final ranges = request.url.queryParametersAll['ranges'] ?? const [];
+      return FakeDrive._json({
+        'valueRanges': [
+          for (final range in ranges)
+            {'range': range, 'values': _read(book, range)},
+        ],
+      });
+    }
+    final append = RegExp(r'^/values/(.+):append$').firstMatch(rest);
+    if (append != null) {
+      final tab = book[append.group(1)!.split('!').first]!;
+      for (final row in body['values'] as List) {
+        tab.add(List<Object?>.from(row as List));
+      }
+      return FakeDrive._json({});
+    }
+    if (rest == '/values:batchUpdate') {
+      for (final raw in body['data'] as List) {
+        _write(book, raw['range'] as String, raw['values'] as List);
+      }
+      return FakeDrive._json({});
+    }
+    return null;
+  }
+
+  static List<List<Object?>> _read(
+    Map<String, List<List<Object?>>> book,
+    String range,
+  ) {
+    final parts = range.split('!');
+    final rows = book[parts.first];
+    if (rows == null) throw StateError('Unable to parse range: $range');
+    final firstRowOnly = parts.length > 1 && parts[1].endsWith('1');
+    final picked = firstRowOnly ? rows.take(1) : rows;
+    return [for (final row in picked) List<Object?>.from(row)];
+  }
+
+  static void _write(
+    Map<String, List<List<Object?>>> book,
+    String range,
+    List values,
+  ) {
+    final parts = range.split('!');
+    final rows = book[parts.first]!;
+    final cell = RegExp(r'^([A-Z]+)(\d+)$').firstMatch(parts[1])!;
+    var col = 0;
+    for (final code in cell.group(1)!.codeUnits) {
+      col = col * 26 + (code - 64);
+    }
+    col -= 1;
+    final top = int.parse(cell.group(2)!) - 1;
+    for (var r = 0; r < values.length; r++) {
+      while (rows.length <= top + r) {
+        rows.add(<Object?>[]);
+      }
+      final row = rows[top + r];
+      final data = values[r] as List;
+      for (var c = 0; c < data.length; c++) {
+        while (row.length <= col + c) {
+          row.add('');
+        }
+        row[col + c] = data[c];
+      }
+    }
+  }
+}

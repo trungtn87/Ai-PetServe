@@ -34,7 +34,7 @@ flutter run
 
 Chức năng overlay và báo thức native dành cho Android. Cấp các quyền mà ứng dụng hiển thị trước khi sử dụng; khả năng mở màn hình từ nền và phát chuông trong DND phụ thuộc cài đặt Android/ROM.
 
-Trong phần cài đặt của ứng dụng, nhập khóa Gemini của bạn. Để lưu quy tắc và nhật ký chat lên Google Drive, làm theo [docs/owner/G1-GOOGLE.md](docs/owner/G1-GOOGLE.md) rồi bấm Đăng nhập Google trong thẻ Google Drive. Nếu dùng Drive Hub, triển khai [apps_script/Code.gs](apps_script/Code.gs), rồi nhập Webhook URL và Secret Token. Không đưa khóa thật, keystore, dữ liệu cục bộ hoặc file build vào Git.
+Trong phần cài đặt của ứng dụng, nhập khóa Gemini của bạn. Để lưu quy tắc, nhật ký chat, việc và ghi nhớ lên Google Drive, làm theo [docs/owner/G1-GOOGLE.md](docs/owner/G1-GOOGLE.md) rồi bấm Đăng nhập Google trong thẻ Google Drive. [apps_script/Code.gs](apps_script/Code.gs) chỉ còn dùng để chép dữ liệu cũ một lần. Không đưa khóa thật, keystore, dữ liệu cục bộ hoặc file build vào Git.
 
 ## Kiểm tra và build
 

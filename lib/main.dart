@@ -13,6 +13,7 @@ import 'core/bridge/overlay_bridge.dart';
 import 'core/bridge/overlay_message.dart';
 import 'core/permissions/overlay_permission_service.dart';
 import 'core/storage/drive_hub_storage.dart';
+import 'core/storage/connection_storage.dart';
 import 'core/storage/secure_key_storage.dart';
 import 'core/theme/app_theme.dart';
 import 'core/theme/theme_mode_store.dart';
@@ -100,7 +101,7 @@ class _PetserveAppState extends State<PetserveApp> {
   late final AiConfigStore _configStore =
       widget.configStore ?? AiConfigStore(connection: _driveHubStorage);
   late final DriveHubStorage _driveHubStorage =
-      widget.driveHubStorage ?? const FlutterDriveHubStorage();
+      widget.driveHubStorage ?? const PetServeConnectionStorage();
   late final ThemeModeStore _themeModeStore =
       widget.themeModeStore ?? const ThemeModeStore();
   late final ChatMemoryRepository _memoryRepository =

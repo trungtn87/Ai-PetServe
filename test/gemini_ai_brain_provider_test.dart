@@ -541,9 +541,9 @@ void main() {
 
     expect(geminiCalled, isFalse);
     expect(taskReply.isError, isFalse);
-    expect(taskReply.text, contains('Kết nối Google Drive Hub'));
+    expect(taskReply.text, contains('Đăng nhập Google'));
     expect(memoryReply.isError, isFalse);
-    expect(memoryReply.text, contains('Kết nối Google Drive Hub'));
+    expect(memoryReply.text, contains('Đăng nhập Google'));
   });
 
   test('appends AI_Memory_Core section to systemInstruction only when memoryCore is non-empty', () async {

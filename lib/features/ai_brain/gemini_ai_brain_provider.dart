@@ -8,6 +8,8 @@ import 'package:http/http.dart' as http;
 import '../../core/storage/secure_key_storage.dart';
 import '../../core/storage/drive_hub_storage.dart';
 import '../drive_hub/drive_hub_service.dart';
+import '../rules/drive_config_sync.dart';
+import '../rules/owner_rules.dart';
 import '../alarm/data/alarm_platform.dart';
 import '../alarm/domain/manage_alarm_tool.dart';
 import '../alarm/domain/countdown_tool.dart';
@@ -40,6 +42,7 @@ class GeminiAiBrainProvider implements AiBrainProvider {
     this.claudeStore,
     this.claudeTransport,
     this.modelNameCheck,
+    this.staleRefresher,
   }) : _httpClient = httpClient ?? http.Client(),
        _ownsClient = httpClient == null;
 
@@ -56,6 +59,7 @@ class GeminiAiBrainProvider implements AiBrainProvider {
     ClaudeFallbackStore? claudeStore,
     ModelNameCheck? modelNameCheck,
   }) {
+    final hub = driveHubService;
     final claudeKeys = claudeKeyStorage ?? const FlutterClaudeKeyStorage();
     return GeminiAiBrainProvider(
       apiKeyLoader: keyStorage.readApiKey,
@@ -72,6 +76,11 @@ class GeminiAiBrainProvider implements AiBrainProvider {
       claudeKeyLoader: claudeKeys.readClaudeKey,
       claudeStore: claudeStore ?? const ClaudeFallbackStore(),
       modelNameCheck: modelNameCheck ?? ModelCatalog.accepts,
+      staleRefresher: hub == null
+          ? null
+          : StaleConfigRefresher(() async {
+              await DriveConfigSync(service: hub, store: configStore).run();
+            }),
     );
   }
 
@@ -105,6 +114,9 @@ class GeminiAiBrainProvider implements AiBrainProvider {
   /// When set, a model name missing from the saved list is replaced by the
   /// default model and logged as MODEL_NOT_IN_LIST.
   final ModelNameCheck? modelNameCheck;
+
+  /// Tải lại cấu hình và bộ quy tắc khi bản đệm cũ hơn 30 phút.
+  final StaleConfigRefresher? staleRefresher;
 
   late final ClaudeTransport _claude =
       claudeTransport ?? ClaudeTransport(httpClient: _httpClient);
@@ -170,6 +182,7 @@ class GeminiAiBrainProvider implements AiBrainProvider {
     }
 
     final config = await configLoader();
+    if (hubConfigured) staleRefresher?.maybeRefresh(config.lastSyncedAt);
     final primaryModel = await _checkedModel(
       ModelVendor.gemini,
       config.primaryModel,
@@ -186,6 +199,7 @@ class GeminiAiBrainProvider implements AiBrainProvider {
       contextMemories: contextMemories,
       systemPrompt: config.systemPrompt,
       memoryCore: config.memoryCore,
+      ownerRules: config.rules,
       includeDriveTools: hubConfigured,
     );
 
@@ -726,6 +740,7 @@ class GeminiAiBrainProvider implements AiBrainProvider {
     required List<String> contextMemories,
     required String systemPrompt,
     required String memoryCore,
+    String ownerRules = '',
     required bool includeDriveTools,
   }) {
     final nonEmpty = contextMemories
@@ -761,6 +776,12 @@ class GeminiAiBrainProvider implements AiBrainProvider {
     if (alarmTool != null) {
       effectiveSystem +=
           '\nThời gian địa phương hiện tại: ${DateTime.now().toIso8601String()}. Dùng manage_alarm để thao tác báo thức thật; không khẳng định đã đặt nếu chưa gọi công cụ thành công. Nếu thiếu giờ hoặc mã báo thức thì hỏi lại; dùng list để lấy mã. repeat_days 1=Thứ hai, 7=Chủ nhật. Công cụ không tắt phiên đang đổ chuông. Dùng manage_countdown cho khoảng thời gian tương đối, truy vấn thời gian còn lại và hủy bộ đếm. Quy đổi thời lượng sang giây, không tự đoán thời lượng.';
+    }
+    final rulesSection = OwnerRules.promptSection(ownerRules);
+    if (rulesSection.isNotEmpty) {
+      effectiveSystem = effectiveSystem.isEmpty
+          ? rulesSection
+          : '$effectiveSystem\n\n$rulesSection';
     }
     if (trimmedMemory.isNotEmpty) {
       final memorySection =

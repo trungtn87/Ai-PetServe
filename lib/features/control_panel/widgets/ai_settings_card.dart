@@ -752,7 +752,7 @@ class _AiSettingsCardState extends State<AiSettingsCard> {
                     onPressed: _isClearingChat ? null : _clearHistory,
                     icon: const Icon(Icons.delete_sweep_outlined, size: 18),
                     label: const Text(
-                      'Xóa lịch sử chat',
+                      'Làm mới cuộc chat',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),

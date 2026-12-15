@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import '../../core/storage/drive_hub_storage.dart';
+import '../rules/owner_rules.dart';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -13,6 +14,12 @@ class AiConfig {
     this.quickChips = defaultQuickChips,
     this.memoryCore = '',
     this.lastSyncedAt,
+    this.rules = '',
+    this.rulesTruncated = false,
+    this.rulesUpdatedAt,
+    this.rulesLoadedAt,
+    this.rulesError,
+    this.rulesSupported,
   });
 
   static const String defaultPrimaryModel = 'gemini-3.6-flash';
@@ -34,6 +41,24 @@ class AiConfig {
   final String memoryCore;
   final int? lastSyncedAt;
 
+  /// Bộ quy tắc của Owner (core.md + phone.md, đã bỏ chú thích, tối đa 4.000 ký tự).
+  final String rules;
+
+  /// True khi bộ quy tắc dài hơn 4.000 ký tự và đã bị cắt.
+  final bool rulesTruncated;
+
+  /// Lần sửa mới nhất của các tệp quy tắc trên Drive.
+  final int? rulesUpdatedAt;
+
+  /// Lúc app tải được bộ quy tắc gần nhất.
+  final int? rulesLoadedAt;
+
+  /// Lỗi đọc quy tắc gần nhất (bản đang dùng vẫn là bản tải được trước đó).
+  final String? rulesError;
+
+  /// False khi Apps Script chưa có bản biết đọc quy tắc; null khi chưa đồng bộ.
+  final bool? rulesSupported;
+
   AiConfig copyWith({
     String? primaryModel,
     String? fallbackModel,
@@ -52,6 +77,12 @@ class AiConfig {
       lastSyncedAt: clearLastSyncedAt
           ? null
           : (lastSyncedAt ?? this.lastSyncedAt),
+      rules: rules,
+      rulesTruncated: rulesTruncated,
+      rulesUpdatedAt: rulesUpdatedAt,
+      rulesLoadedAt: rulesLoadedAt,
+      rulesError: rulesError,
+      rulesSupported: rulesSupported,
     );
   }
 
@@ -124,6 +155,12 @@ class AiConfigStore {
       quickChips: chips.isEmpty ? AiConfig.defaultQuickChips : chips,
       memoryCore: remote['memory'] as String? ?? '',
       lastSyncedAt: remote['synced'] as int?,
+      rules: remote['rules'] as String? ?? '',
+      rulesTruncated: remote['rulesCut'] == true,
+      rulesUpdatedAt: remote['rulesAt'] as int?,
+      rulesLoadedAt: remote['rulesLoaded'] as int?,
+      rulesError: remote['rulesErr'] as String?,
+      rulesSupported: remote['rulesOk'] as bool?,
     );
   }
 
@@ -180,6 +217,9 @@ class AiConfigStore {
     String? memoryCore,
     int? syncedAtMs,
     String? expectedScope,
+    List<OwnerRuleFile>? rules,
+    String? rulesError,
+    bool? rulesSupported,
   }) async {
     final active = expectedScope ?? await scope();
     final prefs = await SharedPreferences.getInstance();
@@ -196,7 +236,19 @@ class AiConfigStore {
     final chips = AiConfig.parseQuickChips(quickChips);
     if (chips.isNotEmpty) fields['chips'] = chips;
     if (memoryCore != null) fields['memory'] = memoryCore.trim();
-    fields['synced'] = syncedAtMs ?? DateTime.now().millisecondsSinceEpoch;
+    final now = syncedAtMs ?? DateTime.now().millisecondsSinceEpoch;
+    fields['synced'] = now;
+    if (rulesSupported != null) fields['rulesOk'] = rulesSupported;
+    if (rules != null) {
+      final combined = OwnerRules.combine(rules);
+      fields['rules'] = combined.text;
+      fields['rulesCut'] = combined.truncated;
+      fields['rulesAt'] = combined.updatedAt;
+      fields['rulesLoaded'] = now;
+      fields.remove('rulesErr');
+    } else if (rulesError != null) {
+      fields['rulesErr'] = rulesError;
+    }
     if (active != await scope()) throw StateError('Kết nối Hub đã thay đổi.');
     await prefs.setString(key, jsonEncode(fields));
     return load(reload: true);

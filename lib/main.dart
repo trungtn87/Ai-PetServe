@@ -33,6 +33,9 @@ import 'features/memory/sqlite_memory_repository.dart';
 import 'features/pet_overlay/overlay_entry.dart';
 import 'features/remote_desktop/station_runtime.dart';
 import 'features/remote_desktop/watch_monitor.dart';
+import 'features/chat_log/app_secrets.dart';
+import 'features/chat_log/chat_log_store.dart';
+import 'features/chat_log/chat_log_sync.dart';
 
 @pragma('vm:entry-point')
 void overlayMain() {
@@ -113,6 +116,7 @@ class _PetserveAppState extends State<PetserveApp> {
   late final bool _ownsDriveHubService;
   late final bool _ownsAiBrain;
   late final bool _ownsMemoryRepo;
+  ChatLogSync? _chatLogSync;
 
   ThemeMode _themeMode = ThemeMode.system;
 
@@ -146,6 +150,14 @@ class _PetserveAppState extends State<PetserveApp> {
             _panelKey.currentState?.appendExternalLog('AI [$code]: $detail');
           },
         );
+    final repo = _memoryRepository;
+    if (repo is ChatLogStore && widget.driveHubService == null) {
+      _chatLogSync = ChatLogSync(
+        store: repo as ChatLogStore,
+        hub: _driveHubService,
+        secrets: loadAppSecrets,
+      )..start();
+    }
     unawaited(_loadThemeMode());
   }
 
@@ -172,6 +184,7 @@ class _PetserveAppState extends State<PetserveApp> {
   @override
   void dispose() {
     _alarmController.dispose();
+    _chatLogSync?.dispose();
     unawaited(_alarmStorage.close());
     if (_ownsAiBrain && _aiBrain is GeminiAiBrainProvider) {
       _aiBrain.dispose();
@@ -210,6 +223,7 @@ class _PetserveAppState extends State<PetserveApp> {
         driveHubService: _driveHubService,
         aiBrain: _aiBrain,
         memoryRepository: _memoryRepository,
+        chatLogSync: _chatLogSync,
         themeMode: _themeMode,
         onThemeModeChanged: _onThemeModeChanged,
       ),

@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 
 import '../../core/storage/drive_hub_storage.dart';
 import '../ai_brain/ai_config.dart';
+import '../rules/owner_rules.dart';
 
 /// Structured outcome returned by [DriveHubService].
 class DriveHubResult {
@@ -41,6 +42,9 @@ class DriveHubConfigFetchResult {
     this.systemPrompt,
     this.quickChips,
     this.memoryCore,
+    this.rules,
+    this.rulesError,
+    this.rulesSupported = false,
     this.message,
     this.error,
     this.statusCode,
@@ -53,6 +57,13 @@ class DriveHubConfigFetchResult {
   final String? systemPrompt;
   final List<String>? quickChips;
   final String? memoryCore;
+
+  /// Các tệp trong `PetServe Z/rules` (M1). Null khi Apps Script chưa đọc được.
+  final List<OwnerRuleFile>? rules;
+  final String? rulesError;
+
+  /// False khi Apps Script còn bản cũ, chưa biết đọc thư mục quy tắc.
+  final bool rulesSupported;
   final String? message;
   final String? error;
   final int? statusCode;
@@ -224,6 +235,56 @@ class DriveHubService {
     );
   }
 
+  /// Ghi một lô tin chat (tối đa 50) vào `PetServe Z/chats` (M2).
+  ///
+  /// Apps Script bỏ qua những tin có `id` đã ghi, nên gửi lại an toàn.
+  Future<DriveHubResult> appendChat({
+    required List<Map<String, dynamic>> entries,
+    String? requestId,
+  }) async {
+    if (entries.isEmpty || entries.length > 50) {
+      return const DriveHubResult(ok: false, error: 'Mỗi lần gửi từ 1 đến 50 tin.');
+    }
+    return _sendAction(
+      <String, dynamic>{
+        'requestId': requestId ?? DriveHubConfig.newId(),
+        'action': 'append_chat',
+        'device': 'phone',
+        'entries': entries,
+      },
+      await configLoader(),
+      null,
+    );
+  }
+
+  /// Xóa mọi dòng của một phiên chat trong các ngày [days] trên Drive (M2).
+  Future<DriveHubResult> deleteChatSession({
+    required String session,
+    required List<String> days,
+    String? requestId,
+  }) async {
+    if (days.isEmpty) {
+      return const DriveHubResult(ok: true, message: 'Không có ngày nào cần xóa.');
+    }
+    return _sendAction(
+      <String, dynamic>{
+        'requestId': requestId ?? DriveHubConfig.newId(),
+        'action': 'delete_chat_session',
+        'device': 'phone',
+        'session': session,
+        'days': days,
+      },
+      await configLoader(),
+      null,
+    );
+  }
+
+  /// True khi lỗi cho thấy Apps Script còn bản cũ, chưa có action mới.
+  static bool isOldScriptError(DriveHubResult result) =>
+      !result.ok &&
+      ((result.error ?? '').contains('Action không được hỗ trợ') ||
+          (result.message ?? '').contains('Action không được hỗ trợ'));
+
   /// Fetches dynamic config (`AI_Config`) and `AI_Memory_Core` via `action: get_config`.
   Future<DriveHubConfigFetchResult> fetchConfig() async {
     final config = await configLoader();
@@ -356,6 +417,9 @@ class DriveHubService {
         ),
         quickChips: parsedChips.isNotEmpty ? parsedChips : null,
         memoryCore: _memoryString(decoded, cfg),
+        rules: OwnerRules.parse(decoded['rules']),
+        rulesError: _nonEmptyString(decoded['rulesError']),
+        rulesSupported: decoded.containsKey('rules'),
         message: message ?? 'Đồng bộ cấu hình & bộ nhớ từ Drive thành công.',
       );
     } catch (_) {

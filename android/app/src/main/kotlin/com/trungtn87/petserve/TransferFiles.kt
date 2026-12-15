@@ -32,7 +32,13 @@ class TransferFiles(private val activity: Activity) {
                 if (export != null) { result.error("BUSY","Đang chọn nơi lưu.",null); return }
                 val id = call.argument<String>("id") ?: ""
                 if (!Regex("[a-fA-F0-9-]{36}").matches(id)) { result.error("ID","Mã tệp sai.",null); return }
-                val source = File(activity.filesDir,"desk-transfers/$id/part")
+                val legacy = call.argument<String>("libraryFile")
+                val source = if (legacy == null) File(activity.filesDir,"desk-transfers/$id/part") else {
+                    val library = File(activity.filesDir, "local_music").canonicalFile
+                    val track = File(legacy).canonicalFile
+                    if (track.parentFile != library) { result.error("FILE","Tệp nằm ngoài thư viện Z.",null); return }
+                    track
+                }
                 if (!source.isFile) { result.error("FILE","Không thấy tệp đã nhận.",null); return }
                 export = source to result
                 activity.startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT)

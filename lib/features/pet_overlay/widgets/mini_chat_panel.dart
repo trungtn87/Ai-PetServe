@@ -464,7 +464,7 @@ class _MiniChatPanelState extends State<MiniChatPanel>
     if (text.isEmpty) return;
 
     final desk = _desk;
-    if (desk != null && desk.enabled && parseMusicCommand(text)?.$1 != 'download') {
+    if (desk != null && desk.enabled && parseMusicCommand(text) == null) {
       // Việc cho máy tính không vào bộ nhớ chat và không gửi cho AI trên điện thoại.
       if (await desk.submit(text) && overrideText == null && _inputController.text.trim() == text) {
         _inputController.clear();
@@ -509,7 +509,7 @@ class _MiniChatPanelState extends State<MiniChatPanel>
       final mode = InterpreterMode.after(snapshot.interpreter, text);
       final stop = snapshot.interpreter != null && InterpreterMode.stops(text);
       final translation = mode ?? (InterpreterMode.oneTurn(text) ? text : null);
-      final local = stop
+      var local = stop
           ? const AiResponse(text: 'Đã dừng phiên dịch.')
           : mounted &&
                 (translation == null ||
@@ -517,14 +517,16 @@ class _MiniChatPanelState extends State<MiniChatPanel>
                       r'^z[\s,!:]+',
                       caseSensitive: false,
                     ).hasMatch(text.toLowerCase()))
-          ? await replyToMusic(text) ?? await _voiceCommand(text, snapshot.messages)
+          ? await _voiceCommand(text, snapshot.messages)
           : null;
-      final reply =
+      var reply =
           local ??
           await brain.generateReply(
             prompt: text,
             actions: ChatActionContext(
               interpreter: translation,
+              music: dispatchMusicCommand,
+              playbackContext: musicPlaybackContext,
               current: () async {
                 if (requestId != _requestId) return false;
                 final latest = await repository.readConversation(limit: 0);
@@ -537,6 +539,14 @@ class _MiniChatPanelState extends State<MiniChatPanel>
                 .map((m) => m.toContextMemory())
                 .toList(),
           );
+      if (local == null && translation == null && reply.isError &&
+          (const {'MISSING_API_KEY', 'TIMEOUT', 'NETWORK_ERROR', 'CLAUDE_DAILY_CAP'}.contains(reply.errorCode) ||
+              (reply.errorCode?.startsWith('HTTP_') ?? false)) &&
+          requestId == _requestId && mounted &&
+          (await repository.readConversation(limit: 0)).session == snapshot.session) {
+        local = await replyToMusic(text);
+        if (local != null) reply = local;
+      }
       final stored = await repository.insertMessageIfSession(
         ChatMessage.now(
           role: ChatRole.model,

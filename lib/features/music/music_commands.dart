@@ -19,6 +19,10 @@ void registerMusicCommands() {
     final title = parts[1] as String;
     final reply = parts[2] as SendPort;
     try {
+      if (action == 'status') {
+        reply.send(LocalMusic.instance.playbackStatus);
+        return;
+      }
       reply.send(
         action == 'download'
             ? await DeskTransfers.instance.music(title)
@@ -45,6 +49,9 @@ void registerMusicCommands() {
   const commands = {
     'phat nhac': 'play',
     'mo nhac': 'play',
+    'bat nhac': 'play',
+    'tat nhac': 'stop',
+    'ngung phat nhac': 'stop',
     'nghe tiep': 'play',
     'phat tiep': 'play',
     'tam dung': 'pause',
@@ -70,14 +77,32 @@ void registerMusicCommands() {
   return title == null ? null : ('title', title);
 }
 
+Future<String?> musicPlaybackContext() async {
+  final port = IsolateNameServer.lookupPortByName(_musicPort);
+  if (port == null) return null;
+  final reply = ReceivePort();
+  try {
+    port.send(['status', '', reply.sendPort]);
+    return await reply.first.timeout(const Duration(milliseconds: 500)) as String;
+  } on TimeoutException {
+    return null;
+  } finally {
+    reply.close();
+  }
+}
+
 Future<AiResponse?> replyToMusic(String text) async {
   final command = parseMusicCommand(text);
   if (command == null) return null;
+  return dispatchMusicCommand(command.$1, command.$2);
+}
+
+Future<AiResponse> dispatchMusicCommand(String action, String value) async {
   final target = IsolateNameServer.lookupPortByName(_musicPort);
   final reply = ReceivePort();
   try {
     if (target != null) {
-      target.send([command.$1, command.$2, reply.sendPort]);
+      target.send([action, value, reply.sendPort]);
       final result = await reply.first.timeout(const Duration(seconds: 12));
       return AiResponse(text: result as String, modelUsed: 'Z');
     }

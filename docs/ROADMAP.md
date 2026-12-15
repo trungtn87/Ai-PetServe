@@ -34,6 +34,10 @@ Bấm vào phiên bản để mở câu hỏi trước khi code, thiết kế lu
 
 **Chuyển tệp và tải nhạc qua Z Desk.** Đã kiểm tra gửi nhận hai chiều và nhập nhạc trên Android giả lập, cùng lượt tải âm thanh YouTube trên PC. Chờ thử trên điện thoại thật qua Tailscale. [Hướng dẫn sử dụng](owner/DESK-TRANSFER.md).
 
+**Nhạc theo thư mục trên Android.** Trong Nhạc trên máy, chọn thư mục rồi phát tất cả hoặc phát ngẫu nhiên các tệp âm thanh nằm trực tiếp trong đó. Nút gỡ bên cạnh mỗi bài cho phép ẩn bài của thư mục hoặc xóa bản sao đã nhập trong thư viện Z. Đã thử phát, gỡ bài, kiểm tra tệp nguồn và mở lại ứng dụng trên Android 14 giả lập. Chờ thử trên điện thoại thật.
+
+**Tải nhạc vào Music/PetServe và điều khiển qua chat.** Trên Android 10 trở lên, tệp tải từ Z Desk xuất hiện trong bộ nhớ chung. Đã thử gửi tệp âm thanh từ trạm giả lập, đọc trong thư viện Z và kiểm tra tệp còn trên máy sau khi gói ứng dụng đã được gỡ. Đã thử luồng gọi công cụ nhạc với phản hồi AI mô phỏng, lịch sử hội thoại, sở thích đã lưu và trạng thái phát. Chờ thử cách diễn đạt thực tế với AI đã cấu hình trên điện thoại.
+
 ## 2. Chặng đầu tiên nên diễn ra thế nào?
 
 | Thứ tự trong V1.1 | Việc thực hiện | Bằng chứng trước khi chuyển tiếp |

@@ -2,10 +2,22 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:flutter/services.dart';
+import 'package:flutter/foundation.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:just_audio_background/just_audio_background.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
+
+class MusicTrack {
+  final String id;
+  final String name;
+  final Uri uri;
+  MusicTrack(this.id, this.name, this.uri);
+  factory MusicTrack.file(File file) =>
+      MusicTrack(file.path, p.basename(file.path), file.uri);
+  String get title => p.basenameWithoutExtension(name);
+}
 
 class LocalMusic {
   LocalMusic._();
@@ -39,28 +51,118 @@ class LocalMusic {
   String? get activePath =>
       (player.sequenceState.currentSource?.tag as MediaItem?)?.id;
 
-  AudioSource _source(File file) => AudioSource.uri(
-    file.uri,
-    tag: MediaItem(id: file.path, title: p.basenameWithoutExtension(file.path)),
+  static const folderChannel = MethodChannel('petserve/music-folder');
+  static const publicChannel = MethodChannel('petserve/public-music');
+  static bool isPublic(String id) => id.startsWith('content://media/');
+  static Future<bool> targetExists(String id) async => isPublic(id)
+      ? await publicChannel.invokeMethod<bool>('exists', id) == true
+      : File(id).exists();
+
+  String? folderName;
+  String get playbackStatus {
+    if (activePath == null) return 'chưa có bài';
+    if (player.processingState == ProcessingState.completed) return 'đã phát hết';
+    return player.playing ? 'đang phát' : 'đang tạm dừng';
+  }
+
+  String? get activeTitle =>
+      (player.sequenceState.currentSource?.tag as MediaItem?)?.title;
+
+  Future<List<MusicTrack>> visibleTracks() async {
+    final folder = Platform.isAndroid
+        ? await folderChannel.invokeMapMethod<String, dynamic>('list')
+        : null;
+    folderName = folder?['name'] as String?;
+    if (folder == null) {
+      final shared = Platform.isAndroid
+          ? await publicChannel.invokeListMethod<dynamic>('tracks')
+          : null;
+      final combined = [
+        ...(await tracks()).map(MusicTrack.file),
+        for (final row in shared ?? [])
+          MusicTrack(row['uri'], row['name'], Uri.parse(row['uri'])),
+      ];
+      combined.sort(
+        (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
+      );
+      return combined;
+    }
+    return [
+      for (final row in folder['tracks'] as List)
+        MusicTrack(row['uri'], row['name'], Uri.parse(row['uri'])),
+    ];
+  }
+
+  Future<void> changeSource({required bool pick}) => _ordered(() async {
+    if (pick) {
+      if (await folderChannel.invokeMethod<bool>('pick') != true) return;
+    } else {
+      await folderChannel.invokeMethod<void>('library');
+    }
+    await _clearQueue();
+    libraryChanges.add(null);
+  });
+
+  Future<void> _clearQueue() async {
+    if (player.sequence.isEmpty) return;
+    await player.stop();
+    await player.clearAudioSources();
+  }
+
+  Future<void> remove(MusicTrack track) => _ordered(() async {
+    if (isPublic(track.id)) {
+      await publicChannel.invokeMethod<void>('hide', track.id);
+    } else if (track.uri.scheme == 'content') {
+      await folderChannel.invokeMethod<void>('hide', track.id);
+    } else {
+      final file = File.fromUri(track.uri);
+      if (p.dirname(file.path) != (await library()).path) {
+        throw StateError('Tệp nằm ngoài thư viện Z.');
+      }
+      if (await file.exists()) await file.delete();
+    }
+    final index = player.sequence.indexWhere(
+      (s) => (s.tag as MediaItem).id == track.id,
+    );
+    if (index >= 0) {
+      if (player.sequence.length == 1) {
+        await _clearQueue();
+      } else {
+        await player.removeAudioSourceAt(index);
+      }
+    }
+    libraryChanges.add(null);
+  });
+
+  AudioSource _source(MusicTrack track) => AudioSource.uri(
+    track.uri,
+    tag: MediaItem(id: track.id, title: track.title),
   );
 
-  Future<void> includeImported(List<File> added) => _ordered(() async {
+  Future<void> includeImported(List<File> added) =>
+      includeTracks(added.map(MusicTrack.file).toList());
+
+  Future<void> includeTracks(List<MusicTrack> added) => _ordered(() async {
     if (added.isNotEmpty) libraryChanges.add(null);
-    if (player.sequence.isEmpty) return;
+    if (player.sequence.isEmpty ||
+        ((player.sequence.first.tag as MediaItem).id.startsWith('content://') &&
+            !isPublic((player.sequence.first.tag as MediaItem).id))) {
+      return;
+    }
     final queued = player.sequence.map((s) => (s.tag as MediaItem).id).toSet();
     final newSources = [
       for (final f in added)
-        if (queued.add(f.path)) _source(f),
+        if (queued.add(f.id)) _source(f),
     ];
     if (newSources.isNotEmpty) await player.addAudioSources(newSources);
   });
 
-  Future<void> _start(List<File> files, int index) async {
-    final existing = player.sequence.indexWhere(
-      (s) => (s.tag as MediaItem).id == files[index].path,
-    );
-    if (existing >= 0) {
-      await player.seek(Duration.zero, index: existing);
+  Future<void> _start(List<MusicTrack> files, int index) async {
+    if (listEquals(
+      player.sequence.map((s) => (s.tag as MediaItem).id).toList(),
+      files.map((f) => f.id).toList(),
+    )) {
+      await player.seek(Duration.zero, index: index);
     } else {
       await player.setAudioSources(
         files.map(_source).toList(),
@@ -75,13 +177,26 @@ class LocalMusic {
     unawaited(player.play().catchError((Object _) {}));
   }
 
-  Future<void> select(File file, List<File> files) =>
+  Future<void> select(MusicTrack file, List<MusicTrack> files) =>
       _ordered(() => _start(files, files.indexOf(file)));
+
+  Future<void> playImported(String id) => _ordered(() async {
+    if (Platform.isAndroid) await folderChannel.invokeMethod<void>('library');
+    final files = await visibleTracks();
+    final index = files.indexWhere((f) => f.id == id);
+    if (index < 0) throw StateError('Bài đã bị gỡ.');
+    libraryChanges.add(null);
+    await _start(files, index);
+  });
 
   Future<String> execute(
     String action, [
     String title = '',
   ]) => _ordered(() async {
+    if (action == 'stop') {
+      await _clearQueue();
+      return 'Nhạc đã tắt.';
+    }
     if (action == 'pause') {
       if (activePath == null) return 'Chưa có bài nào đang phát.';
       await player.pause();
@@ -103,12 +218,16 @@ class LocalMusic {
       }
       _play();
     } else {
-      final files = await tracks();
+      final files = await visibleTracks();
       if (files.isEmpty) {
+        if (folderName != null) return 'Thư mục đã chọn chưa có bài để phát.';
         return 'Bạn vào Tổng quan → Nhạc trên máy → Chọn tệp nhạc để thêm bài nhé.';
       }
-      if (action == 'random') {
-        final candidates = files.where((f) => f.path != activePath).toList();
+      if (action == 'all') {
+        await player.setShuffleModeEnabled(false);
+        await _start(files, 0);
+      } else if (action == 'random') {
+        final candidates = files.where((f) => f.id != activePath).toList();
         final first = candidates.isEmpty
             ? files.first
             : candidates[_random.nextInt(candidates.length)];
@@ -117,9 +236,7 @@ class LocalMusic {
         await player.setShuffleModeEnabled(true);
       } else if (action == 'title') {
         final query = normalizeMusicText(title);
-        final names = files
-            .map((f) => normalizeMusicText(p.basenameWithoutExtension(f.path)))
-            .toList();
+        final names = files.map((f) => normalizeMusicText(f.title)).toList();
         var index = names.indexOf(query);
         if (index < 0) index = names.indexWhere((name) => name.contains(query));
         if (index < 0) {
@@ -135,7 +252,7 @@ class LocalMusic {
         _play();
       }
     }
-    final name = p.basenameWithoutExtension(activePath ?? '');
+    final name = activeTitle ?? '';
     return action == 'random'
         ? 'Đã bật phát ngẫu nhiên. Đang phát $name.'
         : 'Đang phát $name.';

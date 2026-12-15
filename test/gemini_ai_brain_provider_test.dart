@@ -1,4 +1,5 @@
 import 'package:petserve/features/ai_brain/ai_brain_provider.dart';
+import 'package:petserve/features/ai_brain/models/ai_response.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -65,6 +66,37 @@ void main() {
       expect(count, fallback ? 2 : 1);
       provider.dispose();
     }
+  });
+
+  test('implicit music request exposes history and playback then executes the model decision', () async {
+    const prompt = 'Cho qua cái này đi';
+    final provider = GeminiAiBrainProvider(
+      apiKeyLoader: () async => 'test',
+      configLoader: () async => defaultConfig.copyWith(memoryCore: 'Tôi thích phát ngẫu nhiên.'),
+      httpClient: MockClient((request) async {
+        final body = jsonDecode(request.body);
+        expect(body['tools'].toString(), contains('control_music'));
+        expect(body['systemInstruction'].toString(), contains('đang phát'));
+        expect(body['contents'].toString(), contains('Đang nghe nhạc'));
+        expect(body['systemInstruction'].toString(), contains('Tôi thích phát ngẫu nhiên.'));
+        return http.Response(jsonEncode({'candidates': [{'content': {'parts': [
+          {'functionCall': {'name':'control_music','args':{'action':'next'}}}
+        ]}}]}), 200);
+      }),
+    );
+    var count = 0;
+    final reply = await provider.generateReply(prompt: prompt,
+      contextMemories: const ['user: Đang nghe nhạc'],
+      actions: ChatActionContext(current: () async => true,
+        confirm: (_) async => false, playbackContext: () async => 'đang phát',
+        music: (action, _) async {
+          expect(action,'next'); count++;
+          return const AiResponse(text:'Đã chuyển bài.');
+        }),
+    );
+    expect(count, 1);
+    expect(reply.text,'Đã chuyển bài.');
+    provider.dispose();
   });
 
   const configuredHub = DriveHubConfig(

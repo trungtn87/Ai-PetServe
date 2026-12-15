@@ -5,8 +5,12 @@ class ChatActionContext {
     required this.current,
     required this.confirm,
     this.interpreter,
+    this.music,
+    this.playbackContext,
   });
   final String? interpreter;
+  final Future<String?> Function()? playbackContext;
+  final Future<AiResponse> Function(String action, String value)? music;
   final Future<bool> Function() current;
   final Future<bool> Function(String description) confirm;
 }

@@ -1,6 +1,6 @@
 name: Android check
 
-# Kiểm tra PR: phân tích mã, chạy test R1, D4, M1 + M2 (cả Apps Script) và build thử APK debug (không ký, không phát hành).
+# Kiểm tra PR: phân tích mã, chạy test R1, D4, M1 + M2, G1 (cả Apps Script) và build thử APK debug (không ký, không phát hành).
 on:
   pull_request:
   workflow_dispatch:
@@ -28,7 +28,7 @@ jobs:
 
       - run: flutter pub get --enforce-lockfile
       - run: flutter analyze
-      - run: flutter test test/remote_desktop_test.dart test/remote_desktop_screen_test.dart test/app_watch_test.dart test/app_watch_screen_test.dart test/desk_jobs_test.dart test/mini_chat_regressions_test.dart test/drive_memory_test.dart
+      - run: flutter test test/remote_desktop_test.dart test/remote_desktop_screen_test.dart test/app_watch_test.dart test/app_watch_screen_test.dart test/desk_jobs_test.dart test/mini_chat_regressions_test.dart test/drive_memory_test.dart test/google_drive_test.dart
       - name: Apps Script tests
         run: node --test apps_script/drive_memory.test.cjs apps_script/text_content.test.cjs
       - name: Build debug APK

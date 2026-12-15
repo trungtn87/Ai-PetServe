@@ -28,6 +28,7 @@ import 'features/ai_brain/ai_config.dart';
 import 'features/ai_brain/gemini_ai_brain_provider.dart';
 import 'features/control_panel/control_panel_screen.dart';
 import 'features/drive_hub/drive_hub_service.dart';
+import 'features/google_drive/google_drive_backend.dart';
 import 'features/memory/memory_repository.dart';
 import 'features/memory/sqlite_memory_repository.dart';
 import 'features/pet_overlay/overlay_entry.dart';
@@ -130,6 +131,7 @@ class _PetserveAppState extends State<PetserveApp> {
         widget.driveHubService ??
         DriveHubService.withStorage(
           storage: _driveHubStorage,
+          google: GoogleDriveBackend.forDevice(),
           onTaskAdded: (title, ai, id, scope) =>
               _briefing.rememberTask(title, ai, id: id, scope: scope),
         );

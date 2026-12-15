@@ -1,0 +1,384 @@
+import 'dart:async';
+import 'dart:convert';
+
+import '../../core/storage/google_drive_storage.dart';
+import '../rules/owner_rules.dart';
+import 'drive_api_client.dart';
+import 'google_auth.dart';
+
+/// Thư mục, tệp quy tắc và nhật ký chat của PetServe Z trên Google Drive,
+/// gọi thẳng Drive API bằng quyền `drive.file` (G1).
+///
+/// App chỉ thấy tệp do chính nó tạo, nên thư mục cũ do Apps Script tạo không
+/// bị đụng tới.
+class GoogleDriveBackend {
+  GoogleDriveBackend({required this.storage, required this.api});
+
+  /// Bản dùng trên điện thoại: mã truy cập lấy từ Google Play Services.
+  factory GoogleDriveBackend.forDevice({
+    GoogleDriveStorage storage = const FlutterGoogleDriveStorage(),
+  }) => GoogleDriveBackend(
+    storage: storage,
+    api: DriveApiClient(
+      tokens: GoogleSignInTokenSource(),
+      email: () async => (await storage.read()).email,
+    ),
+  );
+
+  static const String folderName = 'PetServe Z';
+  static const List<String> subfolders = <String>[
+    'rules',
+    'chats',
+    'memory',
+    'summaries',
+  ];
+  static const List<String> ruleFiles = <String>[
+    'core.md',
+    'phone.md',
+    'desk.md',
+    'memory.md',
+  ];
+
+  /// Giống mẫu trong Code.gs, để Z Desk và điện thoại thấy cùng nội dung.
+  static const Map<String, String> ruleTemplates = <String, String>{
+    'core.md':
+        '<!--\nQuy tắc chung cho Z. Bạn tự sửa tệp này; Z đọc nó trước mỗi lượt trả lời trên điện thoại và trên máy tính.\n'
+        'Z không tự sửa tệp này. Quy tắc ở đây không bỏ được bước xác nhận, báo thức hay việc giữ kín khóa và mật khẩu.\n'
+        'Phần nằm giữa hai dấu chú thích này không được gửi cho AI.\n-->\n# Quy tắc chung\n\n- Trả lời bằng tiếng Việt, ngắn gọn.\n',
+    'phone.md': '<!--\nQuy tắc riêng cho Mini Chat trên điện thoại. Viết mỗi quy tắc một dòng bắt đầu bằng dấu gạch.\n-->\n# Khi chat trên điện thoại\n',
+    'desk.md': '<!--\nQuy tắc riêng khi Z Desk làm việc trên máy tính. Mọi lệnh ghi và lệnh tắt máy vẫn chờ bạn bấm Cho chạy.\n-->\n# Khi làm việc trên máy tính\n',
+    'memory.md': '<!--\nĐiều Z được và không được nhớ. Tệp này dùng từ phần M3; hiện Z chưa đọc.\n-->\n# Ghi nhớ\n',
+  };
+
+  static final RegExp _chatId = RegExp(r'^[a-zA-Z0-9_-]{1,64}$');
+  static final RegExp _chatDay = RegExp(r'^\d{4}-\d{2}-\d{2}$');
+  static const String _sessionKey = 'petserveSession';
+
+  final GoogleDriveStorage storage;
+  final DriveApiClient api;
+  Future<void> _queue = Future<void>.value();
+
+  /// Chạy lần lượt các thao tác ghi trong cùng isolate.
+  Future<T> _serial<T>(Future<T> Function() operation) {
+    final result = _queue.then((_) => operation());
+    _queue = result.then((_) {}, onError: (_) {});
+    return result;
+  }
+
+  Future<bool> isSignedIn() async => (await storage.read()).signedIn;
+
+  /// Hiện màn hình chọn tài khoản Google, xin quyền và tạo thư mục.
+  Future<GoogleDriveAccount> signIn() async {
+    await api.authorizeInteractively();
+    final email = await api.accountEmail();
+    if (email == null || email.isEmpty) {
+      throw const DriveApiException(0, 'Google không trả về email tài khoản.');
+    }
+    final previous = await storage.read();
+    final account = previous.email == email
+        ? previous
+        : GoogleDriveAccount(email: email);
+    await storage.save(account);
+    return ensureWorkspace();
+  }
+
+  /// Quên tài khoản trên máy. Tệp trên Drive giữ nguyên.
+  Future<void> signOut() async {
+    await api.forgetToken();
+    await storage.clear();
+  }
+
+  /// Tạo (hoặc tìm lại) `PetServe Z` với 4 thư mục con và tệp quy tắc mẫu.
+  Future<GoogleDriveAccount> ensureWorkspace() => _serial(_ensureWorkspace);
+
+  Future<GoogleDriveAccount> _ensureWorkspace() async {
+    var account = await storage.read();
+    if (!account.signedIn) throw StateError('Chưa đăng nhập Google.');
+    if (account.hasWorkspace && await api.exists(account.folderId!)) {
+      return account;
+    }
+    final root = await api.ensureFolder(folderName, 'root');
+    final ids = <String, String>{};
+    for (final name in subfolders) {
+      ids[name] = (await api.ensureFolder(name, root.id)).id;
+    }
+    final existing = await api.children(ids['rules']!, folders: false);
+    for (final name in ruleFiles) {
+      if (existing.any((file) => file.name == name)) continue;
+      await api.createText(
+        name,
+        ids['rules']!,
+        ruleTemplates[name]!,
+        mimeType: 'text/markdown',
+      );
+    }
+    account = (await storage.read()).copyWith(
+      folderId: root.id,
+      rulesId: ids['rules'],
+      chatsId: ids['chats'],
+      memoryId: ids['memory'],
+      summariesId: ids['summaries'],
+    );
+    await storage.save(account);
+    return account;
+  }
+
+  Future<GoogleDriveAccount> _workspace() async {
+    final account = await storage.read();
+    if (!account.signedIn) throw StateError('Chưa đăng nhập Google.');
+    return account.hasWorkspace ? account : _ensureWorkspace();
+  }
+
+  /// Đọc các tệp trong `rules`. Thiếu `core.md` thì báo lỗi để app giữ bản đã lưu.
+  Future<({List<OwnerRuleFile>? rules, String? error})> readRules() async {
+    try {
+      final account = await _workspace();
+      final files = await api.children(account.rulesId!, folders: false);
+      final rules = <OwnerRuleFile>[];
+      for (final name in ruleFiles) {
+        final file = _newest(files.where((item) => item.name == name));
+        if (file == null) continue;
+        rules.add(
+          OwnerRuleFile(
+            name: name,
+            text: await api.downloadText(file.id),
+            updatedAt: file.modifiedTime?.millisecondsSinceEpoch,
+          ),
+        );
+      }
+      if (!rules.any((file) => file.name == 'core.md')) {
+        return (
+          rules: null,
+          error: 'Không thấy rules/core.md do app tạo trên Drive. Z dùng bản quy tắc đã lưu trên máy.',
+        );
+      }
+      return (rules: rules, error: null);
+    } on DriveApiException catch (error) {
+      return (
+        rules: null,
+        error: 'Chưa đọc được quy tắc trên Drive: ${error.message}',
+      );
+    }
+  }
+
+  static DriveFile? _newest(Iterable<DriveFile> files) {
+    DriveFile? best;
+    for (final file in files) {
+      final at = file.modifiedTime;
+      if (best == null ||
+          (at != null &&
+              (best.modifiedTime == null || at.isAfter(best.modifiedTime!)))) {
+        best = file;
+      }
+    }
+    return best;
+  }
+
+  /// Ghi các tin vào tệp của từng phiên `chats/yyyy-MM/<phiên>.jsonl`.
+  ///
+  /// Mỗi lần ghi đọc tệp cũ, bỏ tin trùng mã rồi ghi lại cả tệp. Trả về số tin mới.
+  Future<({int stored, int skipped})> appendChat(
+    List<Map<String, dynamic>> entries,
+  ) {
+    final clean = <Map<String, dynamic>>[];
+    for (final raw in entries) {
+      final entry = cleanChatEntry(raw);
+      if (entry == null) throw const FormatException('Tin chat không hợp lệ.');
+      clean.add(entry);
+    }
+    return _serial(() => _writeSessions(clean));
+  }
+
+  Future<({int stored, int skipped})> _writeSessions(
+    List<Map<String, dynamic>> entries,
+  ) async {
+    final account = await _workspace();
+    final bySession = <String, List<Map<String, dynamic>>>{};
+    for (final entry in entries) {
+      (bySession[entry['session'] as String] ??= <Map<String, dynamic>>[]).add(
+        entry,
+      );
+    }
+    var stored = 0;
+    var skipped = 0;
+    for (final MapEntry(key: session, value: fresh) in bySession.entries) {
+      final files = await _sessionFiles(session);
+      final lines = <Map<String, dynamic>>[];
+      for (final file in files) {
+        lines.addAll(parseChatLines(await api.downloadText(file.id)));
+      }
+      final seen = <String>{for (final line in lines) ?line['id']?.toString()};
+      var added = 0;
+      for (final entry in fresh) {
+        if (seen.add(entry['id'] as String)) {
+          lines.add(entry);
+          added++;
+        } else {
+          skipped++;
+        }
+      }
+      stored += added;
+      if (added == 0 && files.length == 1) continue;
+      lines.sort(
+        (a, b) => ((a['at'] as num?) ?? 0).compareTo((b['at'] as num?) ?? 0),
+      );
+      final content = '${lines.map(jsonEncode).join('\n')}\n';
+      if (files.isEmpty) {
+        final first =
+            lines.first['day']?.toString() ?? _dayOf(lines.first['at']);
+        final month = await api.ensureFolder(
+          first.substring(0, 7),
+          account.chatsId!,
+        );
+        await api.createText(
+          '$session.jsonl',
+          month.id,
+          content,
+          appProperties: <String, String>{_sessionKey: session},
+        );
+      } else {
+        await api.updateText(files.first.id, content);
+        for (final extra in files.skip(1)) {
+          await api.trash(extra.id);
+        }
+      }
+    }
+    return (stored: stored, skipped: skipped);
+  }
+
+  /// Chuyển tệp của [session] vào thùng rác. Trả về số tệp đã chuyển.
+  Future<int> deleteChatSession(String session) {
+    if (!_chatId.hasMatch(session)) {
+      throw const FormatException('Mã phiên không hợp lệ.');
+    }
+    return _serial(() async {
+      await _workspace();
+      final files = await _sessionFiles(session);
+      for (final file in files) {
+        await api.trash(file.id);
+      }
+      return files.length;
+    });
+  }
+
+  Future<List<DriveFile>> _sessionFiles(String session) => api.list(
+    "appProperties has { key='$_sessionKey' and value='${DriveApiClient.quote(session)}' } "
+    'and trashed = false',
+  );
+
+  /// Chép quy tắc và nhật ký chat từ bản xuất `export_all` của Apps Script.
+  ///
+  /// Quy tắc chỉ ghi đè tệp còn là mẫu mặc định, để không mất phần bạn đã sửa
+  /// trên thư mục mới. Tin chat trùng mã được bỏ qua, nên chạy lại an toàn.
+  Future<({int rules, int chats, int sessions})> importAppsScript(
+    Map<String, dynamic> export,
+  ) {
+    return _serial(() async {
+      final account = await _workspace();
+      var rulesCopied = 0;
+      final oldRules =
+          OwnerRules.parse(export['rules']) ?? const <OwnerRuleFile>[];
+      final current = await api.children(account.rulesId!, folders: false);
+      for (final rule in oldRules) {
+        if (!ruleFiles.contains(rule.name) || rule.text.trim().isEmpty) {
+          continue;
+        }
+        final file = _newest(current.where((item) => item.name == rule.name));
+        if (file == null) {
+          await api.createText(
+            rule.name,
+            account.rulesId!,
+            rule.text,
+            mimeType: 'text/markdown',
+          );
+        } else {
+          final text = await api.downloadText(file.id);
+          if (text != ruleTemplates[rule.name] || text == rule.text) continue;
+          await api.updateText(file.id, rule.text, mimeType: 'text/markdown');
+        }
+        rulesCopied++;
+      }
+
+      final entries = <Map<String, dynamic>>[];
+      final chats = export['chats'];
+      if (chats is List) {
+        for (final item in chats.whereType<Map>()) {
+          final name = item['name']?.toString() ?? '';
+          final day = RegExp(r'(\d{4}-\d{2}-\d{2})\.jsonl$')
+              .firstMatch(name)
+              ?.group(1);
+          for (final line in parseChatLines(item['text']?.toString() ?? '')) {
+            final entry = cleanChatEntry(<String, dynamic>{
+              ...line,
+              'day': line['day'] ?? day,
+            });
+            if (entry != null) entries.add(entry);
+          }
+        }
+      }
+      final sessions = <String>{
+        for (final entry in entries) entry['session'] as String,
+      };
+      final written = entries.isEmpty
+          ? (stored: 0, skipped: 0)
+          : await _writeSessions(entries);
+      await storage.save(
+        (await storage.read()).copyWith(
+          migratedAt: DateTime.now().millisecondsSinceEpoch,
+        ),
+      );
+      return (
+        rules: rulesCopied,
+        chats: written.stored,
+        sessions: sessions.length,
+      );
+    });
+  }
+
+  /// Kiểm tra một tin, giống `_cleanChatEntry` trong Code.gs.
+  static Map<String, dynamic>? cleanChatEntry(Map raw) {
+    final id = raw['id']?.toString() ?? '';
+    final session = raw['session']?.toString() ?? '';
+    final role = raw['role']?.toString() ?? '';
+    final text = raw['text'];
+    final at = raw['at'];
+    final day = raw['day']?.toString() ?? (at is num ? _dayOf(at) : '');
+    if (!_chatId.hasMatch(id) || !_chatId.hasMatch(session)) return null;
+    if (role != 'user' && role != 'model') return null;
+    if (!_chatDay.hasMatch(day) || text is! String || text.length > 8000) {
+      return null;
+    }
+    if (at is! num || !at.isFinite) return null;
+    final model = raw['model']?.toString();
+    return <String, dynamic>{
+      'id': id,
+      'session': session,
+      'role': role,
+      'day': day,
+      'text': text,
+      'model': ?(model == null
+          ? null
+          : (model.length > 80 ? model.substring(0, 80) : model)),
+      'at': at.toInt(),
+    };
+  }
+
+  static List<Map<String, dynamic>> parseChatLines(String content) {
+    final lines = <Map<String, dynamic>>[];
+    for (final text in const LineSplitter().convert(content)) {
+      if (text.trim().isEmpty) continue;
+      try {
+        final parsed = jsonDecode(text);
+        if (parsed is Map<String, dynamic>) lines.add(parsed);
+      } catch (_) {}
+    }
+    return lines;
+  }
+
+  static String _dayOf(Object? at) {
+    final ms = at is num ? at.toInt() : 0;
+    final local = DateTime.fromMillisecondsSinceEpoch(ms);
+    String two(int value) => value.toString().padLeft(2, '0');
+    return '${local.year}-${two(local.month)}-${two(local.day)}';
+  }
+}

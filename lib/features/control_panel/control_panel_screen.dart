@@ -27,6 +27,7 @@ import '../pet_overlay/state/pet_state.dart';
 import '../pet_overlay/widgets/mini_chat_panel.dart';
 import 'widgets/ai_settings_card.dart';
 import 'widgets/drive_hub_card.dart';
+import 'widgets/google_drive_card.dart';
 import 'widgets/drive_memory_card.dart';
 import '../chat_log/chat_log_store.dart';
 import '../chat_log/chat_log_sync.dart';
@@ -1044,6 +1045,18 @@ class ControlPanelScreenState extends State<ControlPanelScreen>
               );
             },
           ),
+          if (widget.driveHubService.google != null) ...<Widget>[
+            const SizedBox(height: PetServeSpace.lg),
+            GoogleDriveCard(
+              backend: widget.driveHubService.google!,
+              driveHubService: widget.driveHubService,
+              onChanged: () async {
+                await _syncFromDrive(silent: true);
+                unawaited(widget.chatLogSync?.syncNow());
+              },
+              onLog: _log,
+            ),
+          ],
           const SizedBox(height: PetServeSpace.lg),
           DriveHubCard(
             storage: widget.driveHubStorage,

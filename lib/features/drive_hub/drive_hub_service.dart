@@ -6,6 +6,9 @@ import 'package:http/http.dart' as http;
 
 import '../../core/storage/drive_hub_storage.dart';
 import '../ai_brain/ai_config.dart';
+import '../google_drive/drive_api_client.dart';
+import '../google_drive/google_auth.dart';
+import '../google_drive/google_drive_backend.dart';
 import '../rules/owner_rules.dart';
 
 /// Structured outcome returned by [DriveHubService].
@@ -77,6 +80,7 @@ class DriveHubService {
     this.timeout = const Duration(seconds: 15),
     this.onTaskAdded,
     this.checkCapabilities = false,
+    this.google,
   }) : _httpClient = httpClient ?? http.Client(),
        _ownsClient = httpClient == null;
 
@@ -91,6 +95,7 @@ class DriveHubService {
       String scope,
     )?
     onTaskAdded,
+    GoogleDriveBackend? google,
   }) {
     return DriveHubService(
       configLoader: storage.readConfig,
@@ -98,6 +103,7 @@ class DriveHubService {
       timeout: timeout,
       onTaskAdded: onTaskAdded,
       checkCapabilities: true,
+      google: google,
     );
   }
 
@@ -109,6 +115,10 @@ class DriveHubService {
   static const int _maxRedirects = 5;
 
   final Future<DriveHubConfig> Function() configLoader;
+
+  /// Google Drive gọi thẳng (G1). Khi đã đăng nhập, quy tắc và nhật ký chat
+  /// đi qua đây thay vì Apps Script.
+  final GoogleDriveBackend? google;
   final http.Client _httpClient;
   final bool checkCapabilities;
   DriveHubConfig? _probedConnection;
@@ -136,7 +146,52 @@ class DriveHubService {
 
   Future<bool> isConfigured() async {
     final config = await configLoader();
-    return config.isConfigured;
+    return config.isConfigured || await usesGoogle();
+  }
+
+  /// True khi đã đăng nhập Google Drive trong app (G1).
+  Future<bool> usesGoogle() async {
+    try {
+      return await google?.isSignedIn() ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Chạy [operation] trên Google Drive và đổi lỗi thành [DriveHubResult].
+  static Future<DriveHubResult> _googleResult(
+    Future<String> Function() operation,
+  ) async {
+    try {
+      return DriveHubResult(ok: true, message: await operation());
+    } on GoogleAuthRequired catch (e) {
+      return DriveHubResult(ok: false, error: e.message);
+    } on DriveApiException catch (e) {
+      return DriveHubResult(
+        ok: false,
+        statusCode: e.statusCode,
+        error: 'Google Drive: ${e.message}',
+      );
+    } on TimeoutException {
+      return const DriveHubResult(
+        ok: false,
+        error: 'Quá thời gian chờ khi gọi Google Drive.',
+      );
+    } on SocketException catch (e) {
+      return DriveHubResult(
+        ok: false,
+        error: 'Mất kết nối mạng (${e.message}).',
+      );
+    } on http.ClientException catch (e) {
+      return DriveHubResult(
+        ok: false,
+        error: 'Lỗi kết nối HTTP (${e.message}).',
+      );
+    } on FormatException catch (e) {
+      return DriveHubResult(ok: false, error: e.message);
+    } catch (e) {
+      return DriveHubResult(ok: false, error: 'Lỗi Google Drive: $e');
+    }
   }
 
   /// Authenticated task read for the morning briefing; failures retain local cache.
@@ -243,7 +298,16 @@ class DriveHubService {
     String? requestId,
   }) async {
     if (entries.isEmpty || entries.length > 50) {
-      return const DriveHubResult(ok: false, error: 'Mỗi lần gửi từ 1 đến 50 tin.');
+      return const DriveHubResult(
+        ok: false,
+        error: 'Mỗi lần gửi từ 1 đến 50 tin.',
+      );
+    }
+    if (await usesGoogle()) {
+      return _googleResult(() async {
+        final result = await google!.appendChat(entries);
+        return 'Đã lưu ${result.stored} tin lên Google Drive.';
+      });
     }
     return _sendAction(
       <String, dynamic>{
@@ -264,7 +328,16 @@ class DriveHubService {
     String? requestId,
   }) async {
     if (days.isEmpty) {
-      return const DriveHubResult(ok: true, message: 'Không có ngày nào cần xóa.');
+      return const DriveHubResult(
+        ok: true,
+        message: 'Không có ngày nào cần xóa.',
+      );
+    }
+    if (await usesGoogle()) {
+      return _googleResult(() async {
+        final removed = await google!.deleteChatSession(session);
+        return 'Đã chuyển $removed tệp chat vào thùng rác Drive.';
+      });
     }
     return _sendAction(
       <String, dynamic>{
@@ -287,6 +360,101 @@ class DriveHubService {
 
   /// Fetches dynamic config (`AI_Config`) and `AI_Memory_Core` via `action: get_config`.
   Future<DriveHubConfigFetchResult> fetchConfig() async {
+    if (!await usesGoogle()) return _fetchHubConfig();
+    final rulesFuture = google!.readRules().then(
+      (value) => value,
+      onError: (Object e) => (
+        rules: null,
+        error: e is GoogleAuthRequired
+            ? e.message
+            : 'Chưa đọc được quy tắc trên Google Drive: $e',
+      ),
+    );
+    final hubReady = (await configLoader()).isConfigured;
+    final hub = hubReady ? await _fetchHubConfig() : null;
+    final drive = await rulesFuture;
+    if (hub != null && !hub.ok) {
+      return DriveHubConfigFetchResult(
+        ok: drive.rules != null,
+        rules: drive.rules,
+        rulesError: drive.error,
+        rulesSupported: true,
+        message:
+            'Đã đọc quy tắc từ Google Drive. Apps Script báo lỗi: '
+            '${hub.error ?? hub.message}',
+        error: drive.rules == null ? (hub.error ?? drive.error) : null,
+      );
+    }
+    if (hub == null && drive.rules == null) {
+      return DriveHubConfigFetchResult(ok: false, error: drive.error);
+    }
+    return DriveHubConfigFetchResult(
+      ok: true,
+      supportsRetry: hub?.supportsRetry ?? false,
+      primaryModel: hub?.primaryModel,
+      fallbackModel: hub?.fallbackModel,
+      systemPrompt: hub?.systemPrompt,
+      quickChips: hub?.quickChips,
+      memoryCore: hub?.memoryCore,
+      rules: drive.rules,
+      rulesError: drive.error,
+      rulesSupported: true,
+      statusCode: hub?.statusCode,
+      message: drive.rules == null
+          ? 'Đã đồng bộ cấu hình. ${drive.error}'
+          : 'Đã đồng bộ quy tắc từ Google Drive.',
+    );
+  }
+
+  /// Lấy toàn bộ dữ liệu cũ từ Apps Script (`export_all`) một lần để chép
+  /// sang thư mục Google Drive mới.
+  Future<({Map<String, dynamic>? data, String? error})>
+  exportAppsScript() async {
+    final config = await configLoader();
+    if (!config.isConfigured) {
+      return (data: null, error: 'Chưa có địa chỉ Apps Script cũ trong app.');
+    }
+    final uri = Uri.tryParse(config.webhookUrl!.trim());
+    if (uri == null ||
+        uri.scheme != 'https' ||
+        uri.host.isEmpty ||
+        uri.userInfo.isNotEmpty) {
+      return (data: null, error: 'Webhook URL không hợp lệ.');
+    }
+    try {
+      final response = await _postWithRedirects(
+        uri: uri,
+        encodedBody: jsonEncode(<String, dynamic>{
+          'token': config.secretToken!.trim(),
+          'action': 'export_all',
+        }),
+      ).timeout(const Duration(minutes: 6));
+      final text = utf8.decode(response.bodyBytes, allowMalformed: true).trim();
+      if (text.startsWith('<')) {
+        return (data: null, error: 'Apps Script trả về HTML thay vì dữ liệu.');
+      }
+      final decoded = jsonDecode(text);
+      if (decoded is! Map<String, dynamic>) {
+        return (data: null, error: 'Phản hồi không đúng định dạng.');
+      }
+      if (decoded['ok'] != true) {
+        final error = decoded['error']?.toString() ?? 'Apps Script báo lỗi.';
+        return (
+          data: null,
+          error: error.contains('Action không được hỗ trợ')
+              ? 'Cần dán Code.gs mới (có export_all) và Deploy bản mới trước.'
+              : error,
+        );
+      }
+      return (data: decoded, error: null);
+    } on TimeoutException {
+      return (data: null, error: 'Apps Script chạy quá 6 phút.');
+    } catch (e) {
+      return (data: null, error: 'Không đọc được dữ liệu cũ: $e');
+    }
+  }
+
+  Future<DriveHubConfigFetchResult> _fetchHubConfig() async {
     final config = await configLoader();
     if (!config.isConfigured) {
       return const DriveHubConfigFetchResult(
@@ -702,6 +870,7 @@ class DriveHubService {
   }
 
   void dispose() {
+    google?.api.dispose();
     if (_ownsClient) {
       _httpClient.close();
     }

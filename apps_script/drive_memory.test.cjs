@@ -19,6 +19,7 @@ class FakeFile {
   isTrashed() { return this.trashed; }
   getLastUpdated() { return { getTime: () => this.updated }; }
   getId() { return this.id; }
+  getName() { return this.name; }
 }
 class FakeFolder {
   constructor(name) { this.id = `d${++ids}`; this.name = name; this.folders = []; this.files = []; this.trashed = false; }
@@ -26,6 +27,9 @@ class FakeFolder {
   getFilesByName(name) { return new Iter(this.files.filter(f => f.name === name)); }
   createFolder(name) { const f = new FakeFolder(name); this.folders.push(f); return f; }
   createFile(name, content) { const f = new FakeFile(name, content); this.files.push(f); return f; }
+  getFolders() { return new Iter(this.folders); }
+  getFiles() { return new Iter(this.files); }
+  getName() { return this.name; }
   isTrashed() { return this.trashed; }
   getId() { return this.id; }
   child(...path) { return path.reduce((dir, name) => dir.folders.find(f => f.name === name), this); }
@@ -39,6 +43,7 @@ function fixture({ driveFails = false } = {}) {
   const sheet = (headers) => ({ rows: [headers], getLastRow() { return this.rows.length; }, getDataRange() { return { getValues: () => this.rows.map(r => [...r]) }; } });
   sheets.AI_Memory_Core = sheet(['Timestamp', 'Content', 'Active']);
   sheets.AI_Config = sheet(['Key', 'Value']);
+  sheets.AI_Task_Queue = sheet(['Timestamp', 'Target AI', 'Content', 'Status', 'Result']);
   const context = vm.createContext({
     SpreadsheetApp: { flush() {}, openById: () => ({ getSheetByName: (n) => sheets[n] }) },
     LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock() {} }) },
@@ -133,4 +138,18 @@ test('a trashed PetServe Z folder is replaced rather than written into', () => {
   context._handleAppendChat({ device: 'phone', requestId: 'b1', entries: [entry('a')] });
   assert.equal(root.folders.length, 2);
   assert.ok(root.file('PetServe Z', 'chats', '2026-12', 'phone-2026-12-15.jsonl'));
+});
+
+test('export_all returns rules, chat files and sheet rows without changing them', () => {
+  const { context, root } = fixture();
+  context._handleAppendChat({ device: 'phone', requestId: 'r1', entries: [entry('a'), entry('b', { session: 's2' })] });
+  const out = context._exportAll();
+  assert.equal(out.ok, true);
+  assert.deepEqual(Array.from(out.rules, r => r.name), ['core.md', 'phone.md', 'desk.md', 'memory.md']);
+  assert.equal(out.chats.length, 1);
+  assert.equal(out.chats[0].name, '2026-12/phone-2026-12-15.jsonl');
+  assert.equal(out.chats[0].text.trim().split('\n').length, 2);
+  assert.deepEqual(Array.from(out.sheets.taskQueue[0]), ['Timestamp', 'Target AI', 'Content', 'Status', 'Result']);
+  assert.equal(out.sheets.memoryCore.length, 1);
+  assert.equal(root.file('PetServe Z', 'chats', '2026-12', 'phone-2026-12-15.jsonl').trashed, false);
 });

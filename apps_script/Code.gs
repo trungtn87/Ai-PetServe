@@ -9,6 +9,8 @@
  *      và bộ quy tắc trong thư mục Drive "PetServe Z/rules" (M1)
  *   4. action = "append_chat" -> Ghi tin chat vào "PetServe Z/chats" (M2)
  *   5. action = "delete_chat_session" -> Xóa một phiên chat khỏi "chats" (M2)
+ *   6. action = "export_all" -> Trả về quy tắc, mọi tệp chat và 3 sheet để app
+ *      chép một lần sang thư mục Google Drive mới (G1). Chỉ đọc, không xóa gì.
  *
  * HƯỚNG DẪN CÀI ĐẶT & DEPLOY:
  *   1. Mở Google Sheet làm Drive Hub, copy ID trên URL (giữa /d/ và /edit)
@@ -126,7 +128,7 @@ function doPost(e) {
       case 'add_memory':
         return _handleAddMemory(body);
       case 'get_capabilities':
-        return _jsonResponse({ok: true, requestIdSupported: true, rules: true, chatLog: true});
+        return _jsonResponse({ok: true, requestIdSupported: true, rules: true, chatLog: true, exportAll: true});
       case 'append_chat':
         return _handleAppendChat(body);
       case 'delete_chat_session':
@@ -135,6 +137,8 @@ function doPost(e) {
         return _handleGetConfig();
       case 'get_tasks':
         return _handleGetTasks();
+      case 'export_all':
+        return _jsonResponse(_locked(_exportAll));
       default:
         return _jsonResponse({
           ok: false,
@@ -427,6 +431,44 @@ function _handleDeleteChatSession(body) {
     });
     return {ok: true, requestId: requestId, removed: removed};
   });
+}
+
+// ---------------------------------------------------------------------------
+// G1 · Xuất toàn bộ dữ liệu cũ để app chép sang Google Drive API
+// ---------------------------------------------------------------------------
+
+/** Chỉ đọc. Gọi dưới khóa. */
+function _exportAll() {
+  var root = _ensureTree();
+  var rules = _readRules();
+  var chats = [];
+  var chatFolder = _childFolder(root, 'chats');
+  var months = chatFolder.getFolders();
+  while (months.hasNext()) {
+    var month = months.next();
+    var files = month.getFiles();
+    while (files.hasNext()) {
+      var file = files.next();
+      if (file.isTrashed() || !/\.jsonl$/.test(file.getName())) continue;
+      chats.push({name: month.getName() + '/' + file.getName(), text: file.getBlob().getDataAsString('UTF-8')});
+    }
+  }
+  var ss = _openSpreadsheet();
+  function values(sheet) {
+    return sheet.getDataRange().getValues().map(function (row) {
+      return row.map(function (cell) { return cell instanceof Date ? cell.toISOString() : cell; });
+    });
+  }
+  return {
+    ok: true,
+    rules: rules,
+    chats: chats,
+    sheets: {
+      taskQueue: values(_ensureTaskQueueSheet(ss)),
+      memoryCore: values(_ensureMemoryCoreSheet(ss)),
+      aiConfig: values(_ensureAiConfigSheet(ss)),
+    },
+  };
 }
 
 function _cleanChatEntry(raw) {

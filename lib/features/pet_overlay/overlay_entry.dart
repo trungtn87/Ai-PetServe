@@ -14,6 +14,7 @@ import '../../core/theme/theme_mode_store.dart';
 import '../ai_brain/ai_config.dart';
 import '../ai_brain/gemini_ai_brain_provider.dart';
 import '../drive_hub/drive_hub_service.dart';
+import '../google_drive/google_drive_backend.dart';
 import '../memory/sqlite_memory_repository.dart';
 import 'pet_overlay_view.dart';
 import '../chat_log/app_secrets.dart';
@@ -96,6 +97,7 @@ class _PetOverlayAppState extends State<_PetOverlayApp> {
       SqliteMemoryRepository();
   late final DriveHubService _driveHubService = DriveHubService.withStorage(
     storage: const FlutterDriveHubStorage(),
+    google: GoogleDriveBackend.forDevice(),
     onTaskAdded: (title, ai, id, scope) =>
         _briefing.rememberTask(title, ai, id: id, scope: scope),
   );

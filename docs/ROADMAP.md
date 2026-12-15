@@ -30,6 +30,8 @@ Bấm vào phiên bản để mở câu hỏi trước khi code, thiết kế lu
 
 **M1 + M2 · Bộ quy tắc và nhật ký chat trên Drive (15/12/2026).** Owner duyệt: thư mục "PetServe Z" trên Google Drive giữ bộ quy tắc (rules/) và nhật ký chat (chats/) của cả điện thoại và Z Desk. Điện thoại đi qua Drive Hub (Apps Script thêm hành động mới), Z Desk đọc và ghi qua Google Drive cho máy tính. Có trang Lịch sử chat trên điện thoại. Nhánh M thay cho V1.3; M3 (Z tự chọn điều đáng nhớ) và M4 (tóm tắt) làm sau. Trạng thái: đang làm trên PR nháp, test bằng dữ liệu giả.
 
+**G1 + G2 · Điện thoại gọi thẳng Google Drive API (15/12/2026).** Owner chọn bỏ Apps Script, duyệt G1 + G2 theo phiếu. G1: đăng nhập Google trong app (chỉ quyền `drive.file`), app tự tạo thư mục "PetServe Z" mới, quy tắc đọc thẳng từ `rules/`, nhật ký chat mỗi phiên một tệp `chats/<tháng>/<phiên>.jsonl`, nút chép dữ liệu cũ từ Apps Script một lần. G2: việc, ghi nhớ và cấu hình AI chuyển sang Google Sheet "PetServe Z dữ liệu" trong thư mục, rồi gỡ Drive Hub. Hướng dẫn cài ở [G1-GOOGLE.md](owner/G1-GOOGLE.md). Trạng thái: đang làm trên PR nháp, test bằng Drive giả.
+
 **Ưu tiên sau ổn định là giọng nói.** Không chen tính năng khác chỉ vì dễ làm. Tiến độ được xác định bằng kết quả dùng được và phản hồi, chưa ấn định ngày phát hành khi chưa rõ thiết bị và phần Owner chọn.
 
 **Chuyển tệp và tải nhạc qua Z Desk.** Đã kiểm tra gửi nhận hai chiều và nhập nhạc trên Android giả lập, cùng lượt tải âm thanh YouTube trên PC. Chờ thử trên điện thoại thật qua Tailscale. [Hướng dẫn sử dụng](owner/DESK-TRANSFER.md).

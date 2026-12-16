@@ -281,6 +281,10 @@ export class Transfers {
   private async download(e: Entry, dir: string, signal: AbortSignal) {
     try {
       const tools = await musicToolPaths(this.root);
+      // yt-dlp.exe in tên bài ra stdout theo bảng mã của Windows, nên chữ Việt bị hỏng.
+      // Ghi tên bài ra tệp UTF-8 rồi đọc lại.
+      const titleFile = path.join(dir, 'title.txt');
+      await rm(titleFile, { force: true });
       const res = await this.runner(
         tools?.exe ?? 'yt-dlp',
         [
@@ -291,8 +295,12 @@ export class Transfers {
           ...(tools ? ['--js-runtimes', 'deno:' + tools.js] : []),
           '-f',
           'bestaudio[ext=m4a]/bestaudio',
-          '--print',
+          '--quiet',
+          '--encoding',
+          'utf-8',
+          '--print-to-file',
           'after_move:title',
+          titleFile,
           '-o',
           path.join(dir, 'track.%(ext)s'),
           '--',
@@ -308,8 +316,10 @@ export class Transfers {
         );
       const file = (await readdir(dir)).find((n) => /^track\.(m4a|webm|opus|ogg|mp3|aac|flac|wav)$/i.test(n));
       if (!file) throw new Error('Không tìm thấy tệp âm thanh.');
+      const printed = await readFile(titleFile, 'utf8').catch(() => res.stdout);
+      await rm(titleFile, { force: true });
       const title =
-        res.stdout
+        (printed.split(/\r?\n/).filter((l) => l.trim()).pop() ?? '')
           .trim()
           .replace(/[<>:"/\\|?*\x00-\x1f]/g, ' ')
           .trim()

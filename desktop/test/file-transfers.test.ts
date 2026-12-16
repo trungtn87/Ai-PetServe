@@ -83,7 +83,9 @@ test('music uses the same delivery queue; offline fixture, failure, retry and ca
   const transfers = new Transfers(root, async (_exe, args) => {
     if (++calls === 1) return { code: 127, stdout: '', stderr: '' };
     await writeFile(args[args.indexOf('-o') + 1]!.replace('%(ext)s', 'm4a'), Buffer.from('sample'));
-    return { code: 0, stdout: 'Bài thử', stderr: '' };
+    // Giống yt-dlp.exe trên Windows: stdout hỏng dấu, tệp in ra vẫn là UTF-8.
+    await writeFile(args[args.indexOf('--print-to-file') + 2]!, 'Không phải bài thật ft. Ca sĩ giả\n', 'utf8');
+    return { code: 0, stdout: 'Kh\ufffdng ph\ufffdi b\ufffdi th\ufffdt', stderr: '' };
   });
   const device = 'phone-test',
     id = randomUUID(),
@@ -101,7 +103,9 @@ test('music uses the same delivery queue; offline fixture, failure, retry and ca
   await transfers.run(device, 'file.music', { id, url });
   await wait('failed');
   await transfers.run(device, 'file.music', { id, url });
-  assert.equal((await wait('ready')).sha, shaBytes(Buffer.from('sample')));
+  const ready = (await wait('ready')) as { sha: string; name?: string };
+  assert.equal(ready.sha, shaBytes(Buffer.from('sample')));
+  assert.equal(ready.name, 'YT - Không phải bài thật ft. Ca sĩ giả.m4a');
   assert.deepEqual(await transfers.run(device, 'file.read', { id, offset: 0 }), Buffer.from('sample'));
   await transfers.run(device, 'file.cancel', { id });
   assert.deepEqual(await transfers.run(device, 'file.list', {}), { entries: [] });

@@ -81,3 +81,7 @@ Dùng một dòng cho mỗi thay đổi đã được duyệt. Ghi ngày, mã vi
 - [ ] Hỏi đủ các điểm còn mở và xử lý mâu thuẫn trước khi sửa.
 - [ ] Chốt hành vi đúng, cách thoát khi lỗi, quyền, dữ liệu và nghiệm thu.
 - [ ] Xác định phạm vi Owner đã duyệt. Nếu chưa có, dừng ở phiếu chốt.
+
+### Tích hợp MoneyFlow 1.3.0
+
+Owner duyệt cả bốn giai đoạn trong phiên làm việc. Giữ giao diện và sổ mã hóa, kết nối chat và mic, chỉ ghi sau khi xác nhận, thêm nhắc hạn, cảnh báo và phân tích, kiểm thử và build APK. Giữ repo và backend hiện tại. Chỉ nhập dữ liệu theo thao tác chủ động. Mỗi lần gửi xu hướng ẩn danh cho Gemini cần xác nhận riêng. Chưa duyệt phát hành, merge hoặc thay khóa ký.

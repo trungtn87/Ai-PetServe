@@ -1,6 +1,8 @@
+import 'package:moneyflow/command.dart';
+import '../../money.dart';
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../../../core/theme/app_theme.dart';
@@ -463,6 +465,17 @@ class _MiniChatPanelState extends State<MiniChatPanel>
     final text = raw.trim();
     if (text.isEmpty) return;
 
+    if (MoneyCommand.parse(text) != null) {
+      setState(() => _isSending = true);
+      final opened = await openMoney(text);
+      if (!mounted) return;
+      if (opened && _inputController.text.trim() == text) _inputController.clear();
+      setState(() {
+        _isSending = false;
+        _voiceNotice = opened ? '' : 'Không mở được MoneyFlow. Chưa gửi nội dung.';
+      });
+      return;
+    }
     final desk = _desk;
     if (desk != null && desk.enabled && parseMusicCommand(text) == null) {
       // Việc cho máy tính không vào bộ nhớ chat và không gửi cho AI trên điện thoại.

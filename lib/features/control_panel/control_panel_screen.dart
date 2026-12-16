@@ -1,10 +1,11 @@
+import '../money.dart';
 import 'dart:async';
 
 import '../alarm/data/alarm_platform.dart';
 import '../alarm/presentation/alarm_list_screen.dart';
 import '../remote_desktop/remote_desktop_screen.dart';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_overlay_window/flutter_overlay_window.dart';
 
@@ -796,6 +797,18 @@ class ControlPanelScreenState extends State<ControlPanelScreen>
                     icon: const Icon(Icons.forum_rounded, size: 18),
                     label: const Text('Chat nhanh trong App'),
                   ),
+                  if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
+                    FilledButton.tonalIcon(
+                      onPressed: () async {
+                        if (!await openMoney() && mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(content: Text('Không mở được MoneyFlow.')),
+                          );
+                        }
+                      },
+                      icon: const Icon(Icons.account_balance_wallet_outlined),
+                      label: const Text('MoneyFlow'),
+                    ),
                 ],
               ),
             ),

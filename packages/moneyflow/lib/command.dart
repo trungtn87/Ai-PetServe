@@ -1,0 +1,113 @@
+// Parsed locally before chat persistence, desktop forwarding or AI requests.
+class MoneyCommand {
+  const MoneyCommand(
+    this.action, {
+    this.amount,
+    this.note = '',
+    this.category,
+    this.day,
+  });
+  final String action;
+  final int? amount, day;
+  final String note;
+  final String? category;
+
+  static MoneyCommand? parse(String input) {
+    final text = input.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
+    final explicit = RegExp(r'^/?(?:moneyflow|tài chính)(?:\s|$|:)')
+        .hasMatch(text);
+    final line = text.replaceFirst(
+      RegExp(r'^/?(?:moneyflow|tài chính)[: ]*'),
+      '',
+    );
+    if (line == 'income' || line == 'expense') return MoneyCommand(line);
+    if (line.contains('nhắc') && RegExp('trả thẻ|trả nợ').hasMatch(line)) {
+      final match = RegExp(r'ngày (\d{1,2})(?:$|[ ?.])').firstMatch(line);
+      final day = int.tryParse(match?.group(1) ?? '');
+      return day != null && day >= 1 && day <= 31
+          ? MoneyCommand('reminder', day: day)
+          : const MoneyCommand('debts');
+    }
+    if (line.contains('ngân sách')) return const MoneyCommand('budget');
+    if (line.contains('tiết kiệm')) return const MoneyCommand('saving');
+    if (line.contains('định kỳ') &&
+        (explicit || RegExp('thu |chi |tiền|giao dịch').hasMatch(line))) {
+      return const MoneyCommand('recurring');
+    }
+    if (RegExp('số dư|còn bao nhiêu tiền|trong ví').hasMatch(line)) {
+      return const MoneyCommand('accounts');
+    }
+    if (RegExp('phân tích|bao nhiêu|tổng hợp|báo cáo').hasMatch(line) &&
+        (explicit ||
+            RegExp('tiêu|chi|thu nhập|tài chính|tiền').hasMatch(line))) {
+      return const MoneyCommand('summary');
+    }
+    final action = RegExp(r'cho .+ vay|cho vay').hasMatch(line)
+        ? 'lend'
+        : RegExp(r'nhận lương|thu nhập|^thu |được trả').hasMatch(line)
+        ? 'income'
+        : RegExp(r'(?:^| )(?:chi |mua |ăn |uống |trả tiền|đổ xăng|tiêu )')
+              .hasMatch(line)
+        ? 'expense'
+        : null;
+    final amounts = RegExp(
+      r'(?:^| )(\d+(?:[.,]\d+)*)(?: *(triệu|tr|k|nghìn|ngàn|đồng|vnd|đ|₫))?(?=$|[ ?!])',
+    ).allMatches(line);
+    final currency = RegExp(
+      r'\d *(?:đồng|vnd|₫|đ|nghìn|ngàn|triệu|tr|k)(?:$|[ ?!.,])',
+    ).hasMatch(line);
+    if (action != null &&
+        (explicit ||
+            currency ||
+            line.startsWith('chi ') ||
+            line.startsWith('thu ') ||
+            action != 'expense')) {
+      if (amounts.isEmpty) {
+        return MoneyCommand(action, note: input.trim());
+      }
+      final first = amounts.first;
+      final scale = switch (first[2]) {
+        'triệu' || 'tr' => 1000000,
+        'k' || 'nghìn' || 'ngàn' => 1000,
+        _ => 1,
+      };
+      final raw = first[1]!;
+      final digits = scale == 1 && RegExp(r'^\d{1,3}(\.\d{3})+$').hasMatch(raw)
+          ? raw.replaceAll('.', '')
+          : raw;
+      final parts = digits.split(RegExp('[.,]'));
+      final precision = scale.toString().length - 1;
+      final valid =
+          amounts.length == 1 &&
+          parts.length <= 2 &&
+          (parts.length == 1 || parts.last.length <= precision);
+      final amount = valid
+          ? int.tryParse(
+              parts.first +
+                  (parts.length == 1 ? '' : parts.last).padRight(
+                    precision,
+                    '0',
+                  ),
+            )
+          : null;
+      return MoneyCommand(
+        action,
+        amount: amount,
+        note: input.trim(),
+        category: line.contains('lương')
+            ? 'Lương'
+            : RegExp('ăn |uống ').hasMatch(line)
+            ? 'Ăn uống'
+            : null,
+      );
+    }
+    if (explicit ||
+        currency ||
+        RegExp(
+          'moneyflow|tài chính|thu chi|công nợ|chi tiêu|tiền mặt|trả nợ|tiền lương',
+        ).hasMatch(line)) {
+      return const MoneyCommand('home');
+    }
+    return null;
+  }
+}

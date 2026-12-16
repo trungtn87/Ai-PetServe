@@ -56,6 +56,18 @@ public final class PetserveAndroidPlugin implements FlutterPlugin {
         }
         channel = new MethodChannel(binding.getBinaryMessenger(), "petserve/app");
         channel.setMethodCallHandler((call, result) -> {
+            if (call.method.equals("openMoney")) {
+                try {
+                    Intent intent = new Intent().setClassName(context, "com.trungtn87.petserve.MoneyActivity");
+                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
+                    intent.putExtra("command", (String) call.arguments);
+                    context.startActivity(intent);
+                    result.success(null);
+                } catch (RuntimeException error) {
+                    result.error("money", "Không mở được MoneyFlow.", null);
+                }
+                return;
+            }
             if (call.method.equals("openGemini")) {
                 result.success(GeminiAppLauncher.open(new GeminiAppLauncher.Launcher() {
                     @Override

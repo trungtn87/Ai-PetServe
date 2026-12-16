@@ -1,9 +1,10 @@
+import 'package:flutter/services.dart';
 import 'dart:async';
 
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:petserve/features/pet_overlay/voice_input.dart';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:petserve/core/bridge/overlay_bridge.dart';
 import 'package:petserve/core/bridge/overlay_message.dart';
@@ -70,6 +71,27 @@ MiniChatPanel panel(
 );
 
 void main() {
+  testWidgets('MoneyFlow bypasses chat history and AI', (tester) async {
+    final repo = InMemoryChatRepository();
+    final brain = _Brain();
+    const channel = MethodChannel('petserve/app');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final commands = <String>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'openMoney') commands.add(call.arguments as String);
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await tester.pumpWidget(host(panel(repo, brain: brain)));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'Sáng nay ăn phở 45k');
+    await tester.testTextInput.receiveAction(TextInputAction.send);
+    await tester.pumpAndSettle();
+    expect(commands, ['Sáng nay ăn phở 45k']);
+    expect(brain.pending, isEmpty);
+    expect(await repo.countMessages(), 0);
+  });
+
   testWidgets(
     'voice draft remains editable with large type and limited height',
     (tester) async {

@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:moneyflow/main.dart' as money;
+
 import 'package:flutter/foundation.dart';
 import 'package:audio_session/audio_session.dart';
 import 'package:just_audio_background/just_audio_background.dart';
@@ -7,7 +9,7 @@ import 'package:just_audio_background/just_audio_background.dart';
 import 'features/music/music_commands.dart';
 import 'features/remote_desktop/file_transfers.dart';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'core/bridge/overlay_bridge.dart';
 import 'core/bridge/overlay_message.dart';
@@ -38,6 +40,28 @@ import 'features/remote_desktop/watch_monitor.dart';
 import 'features/chat_log/app_secrets.dart';
 import 'features/chat_log/chat_log_store.dart';
 import 'features/chat_log/chat_log_sync.dart';
+
+@pragma('vm:entry-point')
+Future<void> moneyMain() => money.launch(advice: (trend) async {
+  final provider = GeminiAiBrainProvider(
+    apiKeyLoader: const FlutterSecureKeyStorage().readApiKey,
+    configLoader: () async {
+      final models = await const AiConfigStore(connection: FlutterDriveHubStorage()).load(reload: true);
+      return AiConfig(
+        primaryModel: models.primaryModel,
+        fallbackModel: models.fallbackModel,
+        systemPrompt: 'Trả lời bằng tiếng Việt với hai gợi ý tiết kiệm ngắn. Không yêu cầu dữ liệu cá nhân.',
+      );
+    },
+  );
+  try {
+    final reply = await provider.generateReply(prompt: '${trend.label}. Gợi ý tiết kiệm.');
+    if (reply.isError) throw StateError('Gemini');
+    return reply.text;
+  } finally {
+    provider.dispose();
+  }
+});
 
 @pragma('vm:entry-point')
 void overlayMain() {

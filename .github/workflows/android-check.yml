@@ -33,7 +33,7 @@ jobs:
       - run: flutter pub get --enforce-lockfile
         working-directory: apps/z_mini
       - run: bash scripts/cache-sqlcipher-ci.sh x64.linux arm64.android arm.android x64.android
-      - run: flutter test packages/moneyflow/test test/money_command_test.dart test/money_drive_test.dart test/actions_test.dart
+      - run: flutter test packages/moneyflow/test test/money_command_test.dart test/money_drive_test.dart test/actions_test.dart test/tasks_test.dart
       - run: flutter analyze
       - run: flutter test test/remote_desktop_test.dart test/remote_desktop_screen_test.dart test/app_watch_test.dart test/app_watch_screen_test.dart test/desk_jobs_test.dart test/mini_chat_regressions_test.dart test/drive_memory_test.dart test/google_drive_test.dart test/google_sheets_test.dart test/screen_control_test.dart test/screen_control_screen_test.dart test/overlay_bridge_test.dart test/pet_quick_menu_test.dart test/music_card_test.dart
       - name: Apps Script tests
@@ -46,6 +46,9 @@ jobs:
       - name: Build Z mini debug APK
         run: flutter build apk --debug
         working-directory: apps/z_mini
+      - name: Task reminder Android tests
+        working-directory: android
+        run: ./gradlew testDebugUnitTest
 
   moneyflow-offline:
     runs-on: ubuntu-24.04

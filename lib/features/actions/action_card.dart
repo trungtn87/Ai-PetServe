@@ -5,6 +5,8 @@ import 'package:moneyflow/command.dart';
 import '../money.dart';
 import '../music/music_commands.dart';
 import '../alarm/domain/countdown_tool.dart';
+import '../tasks/task_schedule.dart';
+import '../tasks/task_editor.dart';
 import 'coordinator.dart';
 import 'plan.dart';
 
@@ -13,6 +15,7 @@ String _localDate(String iso) => iso.split('-').reversed.join('/');
 
 /// A text editor also fits the floating window where a calendar often won't.
 Future<bool> editDraft(BuildContext context, StepDraft step) async {
+  if (step.reminderTime) return editTaskDraft(context, step);
   if (step.kind == Kind.music || step.kind == Kind.countdown) {
     final countdown = step.kind == Kind.countdown;
     var text = countdown ? step.data['seconds'].toString() : step.label;
@@ -315,15 +318,26 @@ class ActionCard extends StatelessWidget {
         ? '${s.kind == Kind.expense ? "Chi" : "Thu"} · ${d["amount"] == null ? "Thiếu số tiền" : dong(d["amount"])}'
         : s.kind == Kind.remind
         ? 'Nhắc · ${s.label}'
+        : s.taskChange
+        ? switch (s.kind) {
+            Kind.taskDone => 'Xong · ${s.label}',
+            Kind.taskSnooze => "Hoãn ${d['minutes']} phút · ${s.label}",
+            Kind.taskEdit => "Sửa · ${s.label}",
+            _ => 'Hủy nhắc · ${s.label}',
+          }
         : s.label;
     final subtitle = s.financial
         ? '${s.label} · ${_localDate(d["date"])} · ${d["category"]}'
-        : s.kind == Kind.remind
+        : s.reminderTime
         ? (s.at == null
               ? 'Chọn ngày và giờ'
               : d['ambiguous'] == true
               ? 'Sáng hay tối?'
-              : stamp(s.at!))
+              : [
+                  if (d['newTitle'] != null) d['newTitle'] as String,
+                  stamp(s.at!),
+                  if (s.repeating) repeatLabel(d),
+                ].join(' · '))
         : null;
     final moneyAction = s.kind == Kind.money
         ? MoneyCommand.parse(s.label)?.action
@@ -366,7 +380,10 @@ class ActionCard extends StatelessWidget {
                     ),
                   ),
                 ),
-                if (canEdit && !s.readOnly)
+                if (canEdit &&
+                    !s.readOnly &&
+                    (!s.taskChange ||
+                        s.kind == Kind.taskEdit && d['target'] != null))
                   TextButton(
                     onPressed: () async {
                       if (await editDraft(context, edit) && context.mounted) {
@@ -385,6 +402,27 @@ class ActionCard extends StatelessWidget {
                 onPressed: () => _sources(context, i),
                 child: Text(d['sourceLabel'] ?? 'Chọn nguồn tiền'),
               ),
+            if (canEdit && d['target'] == null && d['matches'] is List)
+              for (final item in d['matches'] as List)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton(
+                    onPressed: () {
+                      runner.selectTask(
+                        edit,
+                        Map<String, dynamic>.from(item as Map),
+                      );
+                      onEdit(next);
+                    },
+                    child: Text(
+                      "${item['title']} · ${stamp(DateTime.fromMillisecondsSinceEpoch(item['at'] as int))}",
+                    ),
+                  ),
+                ),
+            if (s.taskChange && d['target'] is Map)
+              Text(
+                'Lịch đang chọn · ${stamp(DateTime.fromMillisecondsSinceEpoch(d['target']['at'] as int))}',
+              ),
             if (canEdit && d['ambiguous'] == true)
               Wrap(
                 children: [
@@ -392,18 +430,55 @@ class ActionCard extends StatelessWidget {
                     TextButton(
                       onPressed: () {
                         final t = s.at!;
-                        edit.setTime(
-                          DateTime(t.year, t.month, t.day, hour, t.minute),
+                        final local = DateTime(
+                          t.year,
+                          t.month,
+                          t.day,
+                          hour,
+                          t.minute,
                         );
+                        edit.setTime(
+                          s.repeating
+                              ? nextTaskPreview(DateTime.now(), local, d)
+                              : local,
+                        );
+                        edit.data['localTime'] =
+                            '${two(hour)}:${two(t.minute)}';
                         onEdit(next);
                       },
                       child: Text('${two(hour)}:${two(s.at!.minute)}'),
                     ),
                 ],
               ),
+            if (canEdit &&
+                s.repeating &&
+                d['rule'] == 'yearly' &&
+                d['ruleDay'] == 29 &&
+                d['ruleMonth'] == 2 &&
+                !d.containsKey('leapMarch'))
+              Wrap(
+                children: [
+                  const Text('Năm không nhuận'),
+                  for (final march in [false, true])
+                    TextButton(
+                      onPressed: () {
+                        edit.data['leapMarch'] = march;
+                        if (s.at != null) {
+                          final previous = edit.data['ambiguous'];
+                          edit.setTime(
+                            nextTaskPreview(DateTime.now(), s.at!, edit.data),
+                          );
+                          edit.data['ambiguous'] = previous;
+                        }
+                        onEdit(next);
+                      },
+                      child: Text(march ? '1/3' : '28/2'),
+                    ),
+                ],
+              ),
             if (s.kind == Kind.remind && s.stage == Stage.done)
               const Text(
-                'Sửa hoặc hủy trong Cài đặt → AI · Xử lý nhiều việc',
+                'Sửa hoặc hủy trong màn Việc',
                 style: TextStyle(fontSize: 11),
               ),
             if (s.result.isNotEmpty)

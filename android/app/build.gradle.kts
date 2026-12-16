@@ -12,6 +12,8 @@ android {
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
+    testOptions.unitTests.isIncludeAndroidResources = true
+
     compileOptions {
         isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_17
@@ -72,5 +74,7 @@ val verifyOwnerCertificate = tasks.register("verifyOwnerCertificate") {
 tasks.matching { it.name == "preReleaseBuild" }.configureEach { dependsOn(verifyOwnerCertificate) }
 
 dependencies {
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.16.1")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
 }

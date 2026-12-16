@@ -5,6 +5,7 @@ import com.trungtn87.petserve_android.PetserveAndroidPlugin
 import com.trungtn87.petserve.alarm.AlarmForegroundService
 import com.trungtn87.petserve.alarm.Countdown
 import com.trungtn87.petserve.alarm.AlarmMethodHandler
+import com.trungtn87.petserve.tasks.TaskReminders
 import android.view.KeyEvent
 import android.view.WindowManager
 import android.os.Build
@@ -15,8 +16,20 @@ import com.trungtn87.petserve.station.StationBridge
 class MainActivity : AudioServiceActivity() {
     private val musicFolder by lazy { MusicFolder(this) }
     private val transfers by lazy { TransferFiles(this) }
+    private var tasksRoute: String? = null
+    private var tasksRouteChannel: io.flutter.plugin.common.MethodChannel? = null
+
+    fun takeTasksRoute(): String? = tasksRoute.also { tasksRoute = null }
+
+    private fun receiveTasksRoute(intent: android.content.Intent?) {
+        if (intent?.action != TaskReminders.OPEN_TASKS) return
+        tasksRoute = if (intent.getBooleanExtra("missed", false)) "missed" else "tasks"
+    }
+
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
+        receiveTasksRoute(intent)
+        if (tasksRoute != null) tasksRouteChannel?.invokeMethod("open", null)
         transfers.shared(intent)
     }
     @Deprecated("Uses platform document picker")
@@ -28,11 +41,13 @@ class MainActivity : AudioServiceActivity() {
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
         super.onCreate(savedInstanceState)
         Countdown(this).restore()
+        if (savedInstanceState == null) receiveTasksRoute(intent)
         if (savedInstanceState == null) transfers.shared(intent)
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        tasksRouteChannel = io.flutter.plugin.common.MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "petserve/tasks-route")
         io.flutter.plugin.common.MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "petserve/music-folder")
             .setMethodCallHandler(musicFolder::method)
         io.flutter.plugin.common.MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "petserve/public-music")

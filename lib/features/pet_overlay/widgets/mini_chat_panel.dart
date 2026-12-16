@@ -600,7 +600,9 @@ class _MiniChatPanelState extends State<MiniChatPanel>
         setState(() => _voiceNotice = 'Thẻ đã đổi. Xem lại trước khi gửi.');
         return true;
       }
-      if (stored != null) {
+      if (stored != null &&
+          (stored.steps.any((step) => step.editable && !step.separate) ||
+              !Planner.isLocalTask(text))) {
         if (stored.busy) return true;
         final next = stored.copy();
         final issue = next.correct(text);
@@ -634,7 +636,8 @@ class _MiniChatPanelState extends State<MiniChatPanel>
           setState(() => _voiceNotice = 'Hãy gửi từng yêu cầu riêng.');
           return true;
         }
-        if (!await _slot.swap(null, plan)) {
+        await _runner.prepareTasks(plan);
+        if (!await _slot.swap(stored, plan)) {
           await _stale();
           return true;
         }

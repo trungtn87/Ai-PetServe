@@ -5,6 +5,9 @@ import android.app.*
 import android.content.*
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import com.trungtn87.petserve.tasks.TaskReminders
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
@@ -35,10 +38,31 @@ class AlarmMethodHandler {
                         return service
                     }
                     when (call.method) {
-                        "putReminder" -> result.success(PersonalReminder(context).put(args()))
-                        "cancelReminder" -> result.success(PersonalReminder(context).cancel(args()))
-                        "listReminders" -> result.success(PersonalReminder(context).list())
-                        "reminderSettings" -> { PersonalReminder(context).settings(); result.success(null) }
+                        "taskZone" -> result.success(java.time.ZoneId.systemDefault().id)
+                        "putReminder", "cancelReminder", "listReminders", "prepareTasks", "changeTask" -> {
+                            val input = args()
+                            TaskReminders.worker.execute {
+                                val tasks = TaskReminders(context.applicationContext)
+                                val outcome = runCatching {
+                                    try {
+                                        when (call.method) {
+                                            "putReminder" -> tasks.put(input)
+                                            "cancelReminder" -> tasks.change(input, "stop")
+                                            "changeTask" -> tasks.change(input, input.getString("action"))
+                                            "prepareTasks" -> tasks.prepare()
+                                            else -> tasks.list()
+                                        }
+                                    } finally {
+                                        tasks.close()
+                                    }
+                                }
+                                Handler(Looper.getMainLooper()).post {
+                                    outcome.fold(result::success) { result.error("TASK_ERROR", null, null) }
+                                }
+                            }
+                        }
+                        "reminderSettings" -> { TaskReminders(context).settings(); result.success(null) }
+                        "takeTasksRoute" -> result.success((activity?.get() as? com.trungtn87.petserve.MainActivity)?.takeTasksRoute())
                         "moneyChanged" -> {
                             com.trungtn87.petserve.MoneyBackupJob.schedule(context, true)
                             result.success(null)

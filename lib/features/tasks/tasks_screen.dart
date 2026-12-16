@@ -57,7 +57,11 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
         const fields =
             't.*,r.rule,r.zone,r.rule_day,r.rule_month,r.leap_march,r.local_time,r.next_at,r.registration';
         final active = await db.rawQuery('''
-          SELECT $fields FROM tasks t JOIN reminders r ON t.id=r.task_id
+          SELECT $fields, (
+            SELECT scheduled_at FROM occurrences WHERE reminder_id=r.id
+              AND r.rule='once' AND status='missed' LIMIT 1
+          ) AS one_shot_missed_at
+          FROM tasks t JOIN reminders r ON t.id=r.task_id
           WHERE t.status='active' ORDER BY t.due_at
         ''');
         final occurrences = await db.rawQuery('''
@@ -145,11 +149,15 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
           );
           if (confirmed != true || !mounted) return;
         }
+        final occurrence =
+            row['scheduled_at'] ??
+            (row['upcoming'] == true
+                ? row['next_at']
+                : row['one_shot_missed_at']);
         result = await _platform.invoke<bool>('changeTask', {
           ...args,
           'action': action,
-          if (row['scheduled_at'] != null) 'occurrence': row['scheduled_at'],
-          if (row['upcoming'] == true) 'upcoming': true,
+          'occurrence': ?occurrence,
         });
       }
       if (!mounted) return;
@@ -161,6 +169,19 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
         _ => 'Việc đã thay đổi. Kiểm tra lại danh sách.',
       };
       if (message != null) _message(message);
+      await _load();
+    } catch (_) {
+      if (mounted) _message('Chưa kiểm tra được thay đổi.');
+    } finally {
+      if (mounted) setState(() => _changing = false);
+    }
+  }
+
+  Future<void> _skipAllMissed() async {
+    if (_changing || _missed.isEmpty) return;
+    setState(() => _changing = true);
+    try {
+      await _platform.invoke<int>('skipAllMissedTasks');
       await _load();
     } catch (_) {
       if (mounted) _message('Chưa kiểm tra được thay đổi.');
@@ -187,18 +208,41 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
         for (final row in rows)
           ListTile(
             title: Text(row['title'] as String),
-            subtitle: Text(
-              [
-                stamp(
-                  DateTime.fromMillisecondsSinceEpoch(
-                    (row['fire_at'] ?? row['due_at']) as int,
-                  ),
+            subtitle: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  [
+                    stamp(
+                      DateTime.fromMillisecondsSinceEpoch(
+                        (row['fire_at'] ?? row['due_at']) as int,
+                      ),
+                    ),
+                    if (row['rule'] != 'once') repeatLabel(storedRule(row)),
+                    if ((row['note'] as String).isNotEmpty)
+                      row['note'] as String,
+                  ].join(' · '),
                 ),
-                if (row['rule'] != 'once') repeatLabel(storedRule(row)),
-                if ((row['note'] as String).isNotEmpty) row['note'] as String,
-              ].join(' · '),
+                if (row['occurrence_status'] == 'missed')
+                  Wrap(
+                    children: [
+                      TextButton(
+                        onPressed: _changing
+                            ? null
+                            : () => _change(row, 'done'),
+                        child: const Text('Xong'),
+                      ),
+                      TextButton(
+                        onPressed: _changing
+                            ? null
+                            : () => _change(row, 'skip'),
+                        child: const Text('Bỏ qua'),
+                      ),
+                    ],
+                  ),
+              ],
             ),
-            trailing: done
+            trailing: done || row['occurrence_status'] == 'missed'
                 ? null
                 : PopupMenuButton<String>(
                     enabled: !_changing,
@@ -210,8 +254,7 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
                         value: 'snooze',
                         child: Text('Hoãn 15 phút'),
                       ),
-                      if (row['occurrence_status'] == null)
-                        const PopupMenuItem(value: 'edit', child: Text('Sửa')),
+                      const PopupMenuItem(value: 'edit', child: Text('Sửa')),
                       PopupMenuItem(
                         value: 'stop',
                         child: Text(
@@ -284,6 +327,14 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
                 trailing: TextButton(
                   onPressed: () => _platform.invoke<void>('reminderSettings'),
                   child: const Text('Cài đặt'),
+                ),
+              ),
+            if (_showMissed && _missed.isNotEmpty)
+              Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: TextButton(
+                  onPressed: _changing ? null : _skipAllMissed,
+                  child: const Text('Bỏ qua tất cả'),
                 ),
               ),
             Expanded(

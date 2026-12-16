@@ -39,7 +39,7 @@ class AlarmMethodHandler {
                     }
                     when (call.method) {
                         "taskZone" -> result.success(java.time.ZoneId.systemDefault().id)
-                        "putReminder", "cancelReminder", "listReminders", "prepareTasks", "changeTask" -> {
+                        "putReminder", "cancelReminder", "listReminders", "prepareTasks", "changeTask", "skipAllMissedTasks" -> {
                             val input = args()
                             TaskReminders.worker.execute {
                                 val tasks = TaskReminders(context.applicationContext)
@@ -50,6 +50,7 @@ class AlarmMethodHandler {
                                             "cancelReminder" -> tasks.change(input, "stop")
                                             "changeTask" -> tasks.change(input, input.getString("action"))
                                             "prepareTasks" -> tasks.prepare()
+                                            "skipAllMissedTasks" -> tasks.skipAllMissed()
                                             else -> tasks.list()
                                         }
                                     } finally {

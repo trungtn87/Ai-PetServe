@@ -26,6 +26,7 @@ internal class TaskReminders(private val context: Context, private val clock: ()
         val worker = Executors.newSingleThreadExecutor()
         const val OPEN_TASKS = "com.petserve.OPEN_TASKS"
         private const val CHANNEL = "z_tasks"
+        private const val LEGACY_CHANNEL = "personal_reminders"
         private const val MISSED_CHANNEL = "z_tasks_missed"
         private const val NOTICE = 4020
     }
@@ -38,6 +39,9 @@ internal class TaskReminders(private val context: Context, private val clock: ()
     private val summary = context.getSharedPreferences("z_task_notifications", Context.MODE_PRIVATE)
     private val joined = """SELECT t.*, r.rule, r.local_time, r.zone, r.rule_day, r.rule_month,
         r.leap_march, r.next_at, r.registration FROM tasks t JOIN reminders r ON t.id=r.task_id"""
+
+    private val activeSchedule = """SELECT task_id, next_at AS at FROM reminders WHERE next_at IS NOT NULL
+        UNION ALL SELECT reminder_id, fire_at FROM occurrences WHERE status IN ('snoozed','pending','posted')"""
 
     fun close() = helper.close()
 
@@ -58,6 +62,9 @@ internal class TaskReminders(private val context: Context, private val clock: ()
 
     private fun channels() {
         if (Build.VERSION.SDK_INT >= 26) {
+            if (notices.getNotificationChannel(LEGACY_CHANNEL) != null) {
+                notices.deleteNotificationChannel(LEGACY_CHANNEL)
+            }
             notices.createNotificationChannel(NotificationChannel(CHANNEL, "Việc và nhắc lặp", NotificationManager.IMPORTANCE_HIGH))
             notices.createNotificationChannel(NotificationChannel(MISSED_CHANNEL, "Nhắc đã lỡ", NotificationManager.IMPORTANCE_LOW).apply {
                 setSound(null, null)
@@ -122,7 +129,11 @@ internal class TaskReminders(private val context: Context, private val clock: ()
 
     fun list(): List<Map<String, Any?>> {
         prepare()
-        return db.rows("""$joined WHERE t.status='active' ORDER BY t.due_at""").map {
+        return db.rows("""SELECT active.*, (
+            SELECT scheduled_at FROM occurrences WHERE reminder_id=active.id AND status='missed'
+                AND active.rule='once'
+            LIMIT 1
+        ) AS one_shot_missed_at FROM ($joined WHERE t.status='active') active ORDER BY active.due_at""").map {
             it + ("at" to it["due_at"])
         }
     }
@@ -188,20 +199,35 @@ internal class TaskReminders(private val context: Context, private val clock: ()
         val row = db.rows("$joined WHERE t.id=?", id).firstOrNull() ?: return false
         if (!matches(row, args)) return false
         val done = db.atomic {
-            if (action == "stop") stop(row, "cancelled")
-            else if (args.optBoolean("upcoming")) applyUpcoming(row, action, args.optInt("minutes", 15))
-            else {
-                val selected = if (args.has("occurrence"))
-                    occurrence(id, args.getLong("occurrence"))
-                else db.rows("""SELECT * FROM occurrences WHERE reminder_id=?
-                    AND status IN ('posted','pending','missed','snoozed') ORDER BY scheduled_at LIMIT 1""", id).firstOrNull()
-                if (args.has("occurrence") && selected == null) return@atomic false
-                if (selected != null) applyOccurrence(row, selected, action, args.optInt("minutes", 15))
-                else applyUpcoming(row, action, args.optInt("minutes", 15))
+            if (action == "stop") return@atomic stop(row, "cancelled")
+            val requested = if (args.has("occurrence")) args.getLong("occurrence") else null
+            val selected = if (requested != null) occurrence(id, requested)
+            else db.rows("""SELECT * FROM occurrences WHERE reminder_id=?
+                AND status IN ('posted','pending','snoozed') ORDER BY scheduled_at DESC LIMIT 1""", id).firstOrNull()
+            val minutes = args.optInt("minutes", 15)
+            when {
+                selected != null -> applyOccurrence(row, selected, action, minutes)
+                action == "skip" -> false
+                requested == null || requested == row["next_at"] -> applyUpcoming(row, action, minutes)
+                else -> false
             }
         }
         if (done) prepare()
         return done
+    }
+
+    fun skipAllMissed(): Int {
+        prepare()
+        val skipped = db.atomic {
+            val oneShots = db.rows("""$joined WHERE t.status='active' AND r.rule='once'
+                AND EXISTS (SELECT 1 FROM occurrences WHERE reminder_id=r.id AND status='missed')""")
+            val count = db.compileStatement("""UPDATE occurrences SET status='skipped', version=version+1
+                WHERE status='missed'""").use { it.executeUpdateDelete() }
+            for (row in oneShots) check(stop(row, "skipped"))
+            count
+        }
+        if (skipped > 0) prepare()
+        return skipped
     }
 
     private fun stop(row: Map<String, Any?>, status: String): Boolean {
@@ -231,16 +257,24 @@ internal class TaskReminders(private val context: Context, private val clock: ()
 
     private fun applyOccurrence(row: Map<String, Any?>, item: Map<String, Any?>, action: String, minutes: Int): Boolean {
         if (item["status"] !in listOf("posted", "pending", "snoozed", "missed")) return false
-        require(action == "done" || (action == "snooze" && minutes > 0))
+        val missed = item["status"] == "missed"
+        val oneShot = row["rule"] == "once"
+        if (action == "skip" && !missed || action == "snooze" && missed && !oneShot) return false
+        require(action == "done" || action == "skip" || (action == "snooze" && minutes > 0))
         val id = row["id"] as String
         val at = item["scheduled_at"] as Long
         val version = item["version"] as Long
         val previousFire = item["fire_at"] as Long
-        val fire = if (action == "done") previousFire else maxOf(clock(), previousFire) + minutes * 60_000L
-        val status = if (action == "done") "done" else "snoozed"
+        val fire = if (action == "snooze") maxOf(clock(), previousFire) + minutes * 60_000L else previousFire
+        val status = when (action) {
+            "done" -> "done"
+            "skip" -> "skipped"
+            else -> "snoozed"
+        }
         if (db.update("occurrences", values("status" to status, "fire_at" to fire, "version" to version + 1),
                 "reminder_id=? AND scheduled_at=? AND version=?", arrayOf(id, at.toString(), version.toString())) != 1) return false
-        if (action == "done" && row["rule"] == "once") return stop(row, "done")
+        if (oneShot && action != "snooze") return stop(row, status)
+        if (action == "skip") return true
         return updateTask(id, row["version"] as Long, values("due_at" to (activeDue(id) ?: at)))
     }
 
@@ -257,10 +291,8 @@ internal class TaskReminders(private val context: Context, private val clock: ()
         db.execSQL("UPDATE reminders SET next_at=?, version=version+1 WHERE id=? AND next_at=?", arrayOf<Any?>(next, id, from))
     }
 
-    private fun activeDue(id: String): Long? = db.rows("""SELECT MIN(at) AS at FROM (
-        SELECT next_at AS at FROM reminders WHERE id=? UNION ALL
-        SELECT fire_at AS at FROM occurrences WHERE reminder_id=? AND status IN ('snoozed','pending','posted','missed')
-        )""", id, id).single()["at"] as? Long
+    private fun activeDue(id: String): Long? =
+        db.rows("SELECT MIN(at) AS at FROM ($activeSchedule) WHERE task_id=?", id).single()["at"] as? Long
 
     private fun collect() {
         val now = clock()
@@ -275,12 +307,25 @@ internal class TaskReminders(private val context: Context, private val clock: ()
                     at = repeat.next(at)
                 }
                 advance(id, start, at)
-                val due = activeDue(id)
-                if (due != row["due_at"]) updateTask(id, row["version"] as Long, values("due_at" to due))
             }
+            // Also reconcile stale occurrences already saved by earlier builds. A later
+            // snooze fire time keeps that occurrence eligible through the newer reminder.
+            db.execSQL("""UPDATE occurrences SET status='missed', version=version+1
+                WHERE status IN ('posted','pending') AND EXISTS (
+                    SELECT 1 FROM reminders r JOIN occurrences newer ON newer.reminder_id=r.id
+                    WHERE r.id=occurrences.reminder_id AND r.rule!='once'
+                        AND newer.scheduled_at>occurrences.scheduled_at
+                        AND newer.scheduled_at>occurrences.fire_at AND newer.scheduled_at<=?
+                        AND newer.status!='cancelled'
+                )""", arrayOf(now))
             db.execSQL("""UPDATE occurrences SET status=CASE WHEN fire_at<=? THEN 'missed' ELSE 'pending' END
                 WHERE status IN ('snoozed','pending') AND fire_at<=? AND (status='snoozed' OR fire_at<=?)""",
                 arrayOf(now - 30 * 60_000L, now, now - 30 * 60_000L))
+            for (row in db.rows("""SELECT t.id, t.version, MIN(s.at) AS due_at FROM tasks t
+                JOIN ($activeSchedule) s ON s.task_id=t.id WHERE t.status='active'
+                GROUP BY t.id HAVING MIN(s.at)!=t.due_at""")) {
+                updateTask(row["id"] as String, row["version"] as Long, values("due_at" to row["due_at"]))
+            }
         }
     }
 

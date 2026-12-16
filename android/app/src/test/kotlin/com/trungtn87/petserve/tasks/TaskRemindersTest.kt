@@ -109,6 +109,116 @@ class TaskRemindersTest {
         assertEquals(2, notifications.activeNotifications.size)
     }
 
+    @Test fun ignoredDailyRemindersBecomeMissedAndAppDoneClosesLatest() {
+        val first = now + 60_000
+        val day = 86_400_000L
+        tasks.put(schedule("series", first, "daily"))
+        now = first
+        tick()
+        notifications.cancel("task:series:$first", 4020) // Swipe away the first notification.
+        for (offset in 1..3) {
+            now = first + offset * day
+            tick()
+        }
+        assertEquals(listOf("missed", "missed", "missed", "posted"), occurrenceRows().map { it["status"] })
+        assertEquals(setOf("missed", "task:series:$now"), notifications.activeNotifications.map { it.tag }.toSet())
+        val row = tasks.list().single()
+        assertEquals(now, row["due_at"])
+        assertTrue(tasks.change(JSONObject().put("id", "series").put("version", row["version"]), "done"))
+        assertEquals(listOf("missed", "missed", "missed", "done"), occurrenceRows().map { it["status"] })
+        assertEquals(now + day, tasks.list().single()["due_at"])
+        assertEquals(listOf("missed"), notifications.activeNotifications.map { it.tag })
+    }
+
+    @Test fun oldStoredDueDateIsRepairedBeforeTheNextReminder() {
+        val first = now + 60_000
+        val next = first + 86_400_000L
+        tasks.put(schedule("series", first, "daily"))
+        now = next
+        tick()
+        TaskDatabase(context).use {
+            it.writableDatabase.execSQL("""UPDATE occurrences SET status='posted'
+                WHERE reminder_id='series' AND scheduled_at=?""", arrayOf(first))
+            it.writableDatabase.execSQL("UPDATE tasks SET due_at=? WHERE id='series'", arrayOf(first))
+        }
+        tasks.close()
+        tasks = TaskReminders(context) { now }
+        assertEquals(next, tasks.list().single()["due_at"])
+        assertEquals(listOf("missed", "posted"), occurrenceRows().map { it["status"] })
+    }
+
+    @Test fun dismissingMissedOccurrencesUpdatesSummaryAndKeepsSkippedHistory() {
+        val first = now + 60_000
+        tasks.put(schedule("series", first, "daily"))
+        now = first + 3 * 86_400_000L
+        tick()
+        val row = tasks.list().single()
+        val selection = JSONObject().put("id", "series").put("version", row["version"]).put("occurrence", first)
+        assertTrue(tasks.change(selection, "skip"))
+        assertFalse(tasks.change(selection, "skip"))
+        assertEquals("Bạn đã lỡ 2 nhắc", notifications.activeNotifications.single { it.tag == "missed" }
+            .notification.extras.getCharSequence("android.title"))
+        assertEquals(2, tasks.skipAllMissed())
+        val saved = occurrenceRows()
+        assertEquals(listOf("skipped", "skipped", "skipped", "posted"), saved.map { it["status"] })
+        assertEquals(listOf("task:series:$now"), notifications.activeNotifications.map { it.tag })
+        assertEquals(now, tasks.list().single()["due_at"])
+        assertEquals(0, tasks.skipAllMissed())
+        assertEquals(saved, occurrenceRows())
+    }
+
+    @Test fun earlierSnoozeSurvivesNextOccurrenceAndStillFires() {
+        val first = now + 60_000
+        val next = first + 86_400_000L
+        tasks.put(schedule("series", first, "daily"))
+        now = first
+        tick()
+        val row = tasks.list().single()
+        val snooze = JSONObject().put("id", "series").put("version", row["version"]).put("minutes", 1470)
+        assertTrue(tasks.change(snooze, "snooze"))
+        now = next
+        tick()
+        assertEquals(listOf("snoozed", "posted"), occurrenceRows().map { it["status"] })
+        assertEquals(next, tasks.list().single()["due_at"])
+        val latest = tasks.list().single()
+        assertTrue(tasks.change(JSONObject().put("id", "series").put("version", latest["version"]), "done"))
+        assertEquals(listOf("snoozed", "done"), occurrenceRows().map { it["status"] })
+        now = next + 30 * 60_000
+        tick()
+        tick()
+        assertEquals(listOf("posted", "done"), occurrenceRows().map { it["status"] })
+        assertEquals(listOf("task:series:$first"), notifications.activeNotifications.map { it.tag })
+    }
+
+    @Test fun oneShotMissedCanStillBeCompletedOrDismissedIndividually() {
+        val at = now + 60_000
+        tasks.put(schedule("complete", at))
+        tasks.put(schedule("dismiss", at))
+        now = at + 30 * 60_000
+        tick()
+        val rows = tasks.list().associateBy { it["id"] }
+        for ((id, action) in listOf("complete" to "done", "dismiss" to "skip")) {
+            val row = rows.getValue(id)
+            assertEquals(at, row["due_at"])
+            assertEquals(at, row["one_shot_missed_at"])
+            assertTrue(tasks.change(JSONObject().put("id", id).put("version", row["version"])
+                .put("occurrence", at), action))
+        }
+        assertTrue(tasks.list().isEmpty())
+        assertEquals(setOf("done", "skipped"), occurrenceRows().map { it["status"] }.toSet())
+        assertTrue(notifications.activeNotifications.isEmpty())
+    }
+
+    @Test fun legacyNotificationChannelIsRemovedWithoutChangingCurrentChannels() {
+        notifications.createNotificationChannel(android.app.NotificationChannel(
+            "personal_reminders", "Nhắc việc cá nhân", NotificationManager.IMPORTANCE_DEFAULT))
+        tick()
+        tick()
+        assertNull(notifications.getNotificationChannel("personal_reminders"))
+        assertNotNull(notifications.getNotificationChannel("z_tasks"))
+        assertNotNull(notifications.getNotificationChannel("z_tasks_missed"))
+    }
+
     @Test fun snoozeThenDoneRejectsOldAndRepeatedActions() {
         val at = now + 60_000
         tasks.put(schedule("series", at, "daily"))

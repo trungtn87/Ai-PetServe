@@ -149,6 +149,10 @@ class Plan {
   String? correct(String input) {
     final text = Planner.normalize(input);
     final pending = steps.where((s) => s.editable && !s.separate).toList();
+    if (pending.any((s) => s.reminderTime) &&
+        Planner._multipleWeekdays.hasMatch(text)) {
+      return Planner._singleWeekdayNotice;
+    }
     if (RegExp('chỉ nhắc|không (?:cần )?ghi|bỏ (?:ghi|khoản)').hasMatch(text) &&
         pending.any((s) => s.kind == Kind.remind)) {
       for (final s in pending) {
@@ -332,6 +336,19 @@ class Planner {
   static final _repeat = RegExp(
     r'(?:mỗi|hằng|hàng) (?:(?:sáng|chiều|tối) )?(?:(?:tuần (?:vào )?)?(?:thứ (?:hai|ba|tư|năm|sáu|bảy|[2-7])|chủ nhật)|ngày|tuần|tháng(?: (?:vào )?ngày \d{1,2})?|năm(?: (?:vào )?(?:ngày )?\d{1,2}/\d{1,2})?|sáng|chiều|tối)',
   );
+  static const _singleWeekdayNotice =
+      'Bản này chỉ nhắc một thứ trong tuần. Hãy tạo nhắc riêng cho từng thứ.';
+  static const _weekdayNumber = r'(?:hai|ba|tư|năm|sáu|bảy|[2-7])';
+  static final _multipleWeekdays = RegExp(
+    r'(?:^| )(?:ngày thường|(?:các )?ngày làm việc|các ngày trong tuần)(?= |$)|'
+    '(?:thứ $_weekdayNumber|chủ nhật)'
+    r'\s*(?:,|và |đến |tới |qua |[-–—])\s*'
+    '(?:thứ $_weekdayNumber|chủ nhật|$_weekdayNumber)'
+    r'(?=\s|[,.;!?]|$)',
+  );
+  static final _bareWeekdays = RegExp(
+    r'^(?:(?:mỗi|hằng|hàng|từ|vào) )?(?:thứ |chủ nhật|ngày thường|(?:các )?ngày làm việc|các ngày trong tuần)',
+  );
   static final _relative = RegExp(r'sau (\d+) (phút|giờ|giây)');
 
   static bool isLocalTask(String input) {
@@ -344,6 +361,8 @@ class Planner {
       return false;
     }
     return _reminder.hasMatch(positive) ||
+        _bareWeekdays.hasMatch(positive) &&
+            _multipleWeekdays.hasMatch(positive) ||
         positive.startsWith('mỗi ') && clock.hasMatch(positive) ||
         positive != text &&
             (positive.startsWith('đặt báo thức') ||
@@ -400,6 +419,7 @@ class Planner {
   }
 
   static StepDraft _remind(String text, String original, DateTime now) {
+    if (_multipleWeekdays.hasMatch(text)) return _manual(_singleWeekdayNotice);
     final repeat = _repeatFields(text);
     if (repeat != null && repeat.isEmpty) {
       return _manual(
@@ -501,6 +521,9 @@ class Planner {
       final separator = RegExp(r' (?:thành|sang|lúc) ').firstMatch(name);
       if (separator != null) {
         final changes = name.substring(separator.end);
+        if (_multipleWeekdays.hasMatch(changes)) {
+          return _manual(_singleWeekdayNotice);
+        }
         when = time(changes, now);
         data['editDate'] = RegExp(r'(?:^| )(?:mai|hôm nay)(?= |$)')
             .hasMatch(changes);
@@ -621,6 +644,10 @@ class Planner {
       final change = _change.firstMatch(s);
       if (change != null) {
         steps.add(_taskChange(change, input, now));
+        continue;
+      }
+      if (_bareWeekdays.hasMatch(s) && _multipleWeekdays.hasMatch(s)) {
+        steps.add(_manual(_singleWeekdayNotice));
         continue;
       }
       if (s.startsWith('mỗi ') && clock.hasMatch(s)) {

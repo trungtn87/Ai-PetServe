@@ -367,6 +367,8 @@ class ActionRunner {
           'id': target['id'],
           'version': target['version'],
           'action': action,
+          if (target['one_shot_missed_at'] != null)
+            'occurrence': target['one_shot_missed_at'],
           if (d['minutes'] != null) 'minutes': d['minutes'],
         });
         if (changed != true) {

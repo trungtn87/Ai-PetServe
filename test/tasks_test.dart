@@ -97,6 +97,28 @@ void main() {
     expect(step.data['at'], at);
   });
 
+  test('weekday ranges and workdays stay local and never create a reminder', () {
+    const notice =
+        'Bản này chỉ nhắc một thứ trong tuần. Hãy tạo nhắc riêng cho từng thứ.';
+    for (final input in [
+      'mỗi thứ 2 đến thứ 6 8 giờ',
+      'Nhắc Mẫu A mỗi thứ 2 đến thứ 6 8 giờ',
+      'Nhắc Mẫu A mỗi thứ Hai, thứ Sáu lúc 8 giờ sáng',
+      'Nhắc Mẫu A vào ngày thường lúc 8 giờ sáng',
+      'ngày thường 8 giờ',
+      'Sửa việc Mẫu A sang thứ Hai tới thứ Sáu 8 giờ',
+    ]) {
+      final plan = parse(input, desk: true);
+      expect(plan.steps.single.kind, Kind.unknown, reason: input);
+      expect(plan.steps.single.label, notice, reason: input);
+      expect(plan.chosen, isEmpty, reason: input);
+    }
+    final draft = parse('Nhắc Mẫu A mỗi thứ Hai lúc 8 giờ sáng');
+    final before = draft.encode();
+    expect(draft.correct('Đổi sang mỗi thứ 2 đến thứ 6 8 giờ'), notice);
+    expect(draft.encode(), before);
+  });
+
   test('ambiguous hours, negation and the three-step limit', () {
     expect(parse('Nhắc Mẫu mỗi thứ Hai 8 giờ').steps.single.ready, isFalse);
     expect(parse('Đừng nhắc Mẫu lúc 8 giờ sáng').chosen, isEmpty);

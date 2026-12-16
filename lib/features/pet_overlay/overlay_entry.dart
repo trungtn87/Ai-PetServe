@@ -3,7 +3,7 @@ import 'dart:async';
 import '../alarm/data/alarm_storage.dart';
 import '../alarm/data/briefing_repository.dart';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../core/bridge/overlay_bridge.dart';
 import '../../core/bridge/overlay_message.dart';

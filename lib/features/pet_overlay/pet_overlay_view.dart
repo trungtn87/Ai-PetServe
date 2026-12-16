@@ -2,7 +2,7 @@ import 'dart:async';
 
 import '../../core/storage/connection_storage.dart';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_overlay_window/flutter_overlay_window.dart';
 

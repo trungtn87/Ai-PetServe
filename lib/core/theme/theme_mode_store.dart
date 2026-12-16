@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Persists the shared [ThemeMode] (`system`, `light`, `dark`) for Main App and Overlay.

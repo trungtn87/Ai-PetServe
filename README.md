@@ -12,6 +12,8 @@ AI tham gia dự án cần đọc [AGENTS.md](AGENTS.md) và [phiếu chốt](do
 
 ## Chức năng
 
+- [MoneyFlow](docs/MONEYFLOW.md) quản lý tài chính trong cùng APK. Mở từ bảng điều khiển hoặc nhập `/moneyflow chi 45k` trong chat.
+
 - Thú cưng overlay, biểu cảm động và khung chat nhanh.
 - Chat Gemini với model dự phòng; cấu hình khóa API ngay trong ứng dụng.
 - Lưu hội thoại cục bộ; giao task và lưu bộ nhớ chung qua Google Apps Script.
@@ -25,7 +27,7 @@ AI tham gia dự án cần đọc [AGENTS.md](AGENTS.md) và [phiếu chốt](do
 
 ## Chạy dự án
 
-Cài Flutter tương thích Dart `^3.13.5`, Android SDK và JDK 17 trở lên theo yêu cầu của Flutter/Gradle đang dùng.
+Cài Flutter `3.50.1` với Dart `3.14.0`, Android SDK và JDK 17 trở lên theo yêu cầu của Flutter/Gradle đang dùng.
 
 ```sh
 flutter pub get
@@ -40,7 +42,7 @@ Trong phần cài đặt của ứng dụng, nhập khóa Gemini của bạn. Đ
 
 ```sh
 flutter analyze
-flutter test
+flutter test test packages/moneyflow/test
 node --test apps_script/*.test.cjs
 flutter test integration_test/alarm_android_test.dart -d <android-device-id>
 flutter build apk --release

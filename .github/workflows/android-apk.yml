@@ -30,15 +30,17 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Install Flutter 3.47.7
+      - name: Install Flutter 3.50.1
         run: |
-          git clone --quiet --depth 1 --branch 3.47.7 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
-          test "$(git -C "$RUNNER_TEMP/flutter" rev-parse HEAD)" = abaf9c523780a608bd46686fd5e53740a07077f8
+          git clone --quiet --depth 1 --branch 3.50.1 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          test "$(git -C "$RUNNER_TEMP/flutter" rev-parse HEAD)" = ae9b586f34a8443573f82ef57c3bf914a908cbf7
           echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
 
       - run: flutter pub get --enforce-lockfile
       - run: flutter pub get --enforce-lockfile
         working-directory: apps/z_mini
+      - run: bash scripts/cache-sqlcipher-ci.sh x64.linux arm64.android arm.android x64.android
+      - run: flutter test packages/moneyflow/test test/money_command_test.dart test/money_drive_test.dart
 
       - name: Build signed installation APK
         env:

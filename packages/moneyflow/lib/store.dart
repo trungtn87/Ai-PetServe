@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:math';
+import 'dart:isolate';
+
+import 'package:sqlite3/sqlite3.dart' show sqlite3, OpenMode;
 
 import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
@@ -24,70 +26,74 @@ class MoneyStore extends GeneratedDatabase {
 
   static MoneyStore onDevice({String? databasePath}) => MoneyStore(
     LazyDatabase(() async {
-      final database = File(
-        databasePath ??
-            p.join(
-              (await getApplicationSupportDirectory()).path,
-              'moneyflow.db',
-            ),
-      );
-      var key = await secureStorage.read(key: 'database_key');
-      if (key == null) {
-        if (await database.exists()) {
-          throw StateError('Không tìm thấy khóa dữ liệu trên thiết bị.');
+      final path =
+          databasePath ??
+          p.join(
+            (await getApplicationSupportDirectory()).path,
+            'moneyflow.sqlite',
+          );
+      final legacy = p.setExtension(path, '.db');
+      if (!await File(path).exists() && await File(legacy).exists()) {
+        final key = await secureStorage.read(key: 'database_key');
+        if (key == null || !RegExp(r'^[0-9a-f]{64}$').hasMatch(key)) {
+          throw StateError('Thiếu khóa để chuyển sổ MoneyFlow cũ.');
         }
-        final random = Random.secure();
-        key = List.generate(
-          32,
-          (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
-        ).join();
-        await secureStorage.write(key: 'database_key', value: key);
+        await Isolate.run(() => _copyLegacy(legacy, path, key));
       }
-      final encryptionKey = key;
       return NativeDatabase.createInBackground(
-        database,
+        File(path),
         setup: (db) {
-          if (!RegExp(r'^[0-9a-f]{64}$').hasMatch(encryptionKey)) {
-            throw StateError('Khóa cơ sở dữ liệu không hợp lệ.');
-          }
-          final config = db.select('PRAGMA cipher_version');
-          if (config.isEmpty) {
-            throw StateError('Thiết bị thiếu bộ lưu trữ SQLite mã hóa.');
-          }
-          db.execute('PRAGMA key = "x\'$encryptionKey\'"');
-          db.select('SELECT count(*) FROM sqlite_master');
           final version =
               db.select('PRAGMA user_version').single['user_version'] as int;
           if (version > 0 && version < _schemaVersion) {
-            final backup = File('${database.path}.pre-v$_schemaVersion');
+            final backup = File('$path.pre-v$_schemaVersion');
             final staging = File('${backup.path}.tmp');
             if (staging.existsSync()) staging.deleteSync();
-            db.execute(
-              "ATTACH DATABASE ? AS upgrade_backup KEY \"x'$encryptionKey'\"",
-              [staging.path],
-            );
-            try {
-              db.select("SELECT sqlcipher_export('upgrade_backup')");
-              db.execute('PRAGMA upgrade_backup.user_version = $version');
-              if (db
-                      .select('PRAGMA upgrade_backup.quick_check')
-                      .single
-                      .values
-                      .single !=
-                  'ok') {
-                throw StateError(
-                  'Không thể kiểm tra bản sao lưu trước nâng cấp.',
-                );
-              }
-            } finally {
-              db.execute('DETACH DATABASE upgrade_backup');
-            }
+            db.execute('VACUUM INTO ?', [staging.path]);
+            _verifyCopy(staging.path, version);
             staging.renameSync(backup.path);
           }
         },
       );
     }),
   );
+
+  static void _verifyCopy(String path, int version) {
+    final copy = sqlite3.open(path, mode: OpenMode.readOnly);
+    try {
+      if (copy.select('PRAGMA quick_check').single.values.single != 'ok' ||
+          copy.select('PRAGMA user_version').single['user_version'] !=
+              version) {
+        throw StateError('Không thể kiểm tra bản sao MoneyFlow.');
+      }
+    } finally {
+      copy.close();
+    }
+  }
+
+  // SQLCipher is needed only to import the old file. Never modify that file.
+  static void _copyLegacy(String legacy, String path, String key) {
+    final source = sqlite3.open(legacy, mode: OpenMode.readWrite);
+    final temp = File('$path.${ids.v4()}.tmp');
+    try {
+      source.execute('PRAGMA key = "x\'$key\'"');
+      final version =
+          source.select('PRAGMA user_version').single['user_version'] as int;
+      if (version <= 0 || version > _schemaVersion) {
+        throw StateError('Phiên bản sổ cũ không được hỗ trợ.');
+      }
+      temp.createSync(exclusive: true);
+      source.execute("ATTACH DATABASE ? AS plain KEY ''", [temp.path]);
+      source.select("SELECT sqlcipher_export('plain')");
+      source.execute('PRAGMA plain.user_version = $version');
+      source.execute('DETACH DATABASE plain');
+      _verifyCopy(temp.path, version);
+      if (!File(path).existsSync()) temp.renameSync(path);
+    } finally {
+      source.close();
+      if (temp.existsSync()) temp.deleteSync();
+    }
+  }
 
   final changes = StreamController<void>.broadcast();
 

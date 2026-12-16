@@ -41,7 +41,7 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [storeProvider.overrideWithValue(store)],
-          child: const MoneyFlow(deviceSecurity: false),
+          child: const MoneyFlow(deviceServices: false),
         ),
       );
       Future<void> settle() async {

@@ -250,16 +250,9 @@ class _BackupPanelState extends ConsumerState<BackupPanel> {
 
   Future<String?> exportData(String format) async {
     final store = ref.read(storeProvider);
-    final passphrase = format == 'mfbackup'
-        ? await askPassphrase(context, 'Mật khẩu sao lưu', creating: true)
-        : null;
-    if (format == 'mfbackup' && passphrase == null) return null;
     final Uint8List bytes;
-    if (format == 'json' || format == 'mfbackup') {
-      bytes = await codec.encode(
-        await store.backupEvents(),
-        passphrase: passphrase,
-      );
+    if (format == 'json') {
+      bytes = await codec.encode(await store.backupEvents());
     } else {
       final records = exportRecords(await store.transactions());
       if (format == 'csv') {
@@ -396,8 +389,7 @@ class _BackupPanelState extends ConsumerState<BackupPanel> {
             for (final (label, format) in [
               ('CSV', 'csv'),
               ('Excel', 'xlsx'),
-              ('JSON', 'json'),
-              ('Sao lưu mã hóa', 'mfbackup'),
+              ('Sao lưu JSON', 'json'),
             ])
               OutlinedButton(
                 onPressed: busy
@@ -447,38 +439,17 @@ Future<bool> confirm(BuildContext context, String title, String body) async =>
     ) ??
     false;
 
-Future<String?> askPassphrase(
-  BuildContext context,
-  String title, {
-  bool creating = false,
-}) async {
-  var pass = '', repeat = '';
+Future<String?> askPassphrase(BuildContext context, String title) async {
+  var pass = '';
   return showDialog<String>(
     context: context,
     builder: (dialog) => StatefulBuilder(
       builder: (context, set) => AlertDialog(
         title: Text(title),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              obscureText: true,
-              onChanged: (value) => set(() => pass = value),
-              decoration: InputDecoration(
-                labelText: creating
-                    ? 'Mật khẩu (ít nhất 12 ký tự)'
-                    : 'Mật khẩu',
-              ),
-            ),
-            if (creating)
-              TextField(
-                obscureText: true,
-                onChanged: (value) => set(() => repeat = value),
-                decoration: const InputDecoration(
-                  labelText: 'Nhập lại mật khẩu',
-                ),
-              ),
-          ],
+        content: TextField(
+          obscureText: true,
+          onChanged: (value) => set(() => pass = value),
+          decoration: const InputDecoration(labelText: 'Mật khẩu tệp cũ'),
         ),
         actions: [
           TextButton(
@@ -486,11 +457,7 @@ Future<String?> askPassphrase(
             child: const Text('Hủy'),
           ),
           FilledButton(
-            onPressed:
-                pass.isEmpty ||
-                    (creating && (pass.length < 12 || pass != repeat))
-                ? null
-                : () => Navigator.pop(dialog, pass),
+            onPressed: pass.isEmpty ? null : () => Navigator.pop(dialog, pass),
             child: const Text('Tiếp tục'),
           ),
         ],

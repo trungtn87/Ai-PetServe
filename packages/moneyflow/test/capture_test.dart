@@ -113,7 +113,7 @@ void main() {
         key: boundary,
         child: ProviderScope(
           overrides: [storeProvider.overrideWithValue(store)],
-          child: const MoneyFlow(deviceSecurity: false, fontFamily: 'Capture'),
+          child: const MoneyFlow(deviceServices: false, fontFamily: 'Capture'),
         ),
       ),
     );

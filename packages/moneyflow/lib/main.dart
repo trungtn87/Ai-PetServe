@@ -174,8 +174,8 @@ GoRouter newRouter() => GoRouter(
 );
 
 class MoneyFlow extends ConsumerStatefulWidget {
-  const MoneyFlow({super.key, this.deviceSecurity = true, this.fontFamily});
-  final bool deviceSecurity;
+  const MoneyFlow({super.key, this.deviceServices = true, this.fontFamily});
+  final bool deviceServices;
   final String? fontFamily;
   @override
   ConsumerState<MoneyFlow> createState() => _MoneyFlowState();
@@ -381,8 +381,8 @@ class _MoneyFlowState extends ConsumerState<MoneyFlow> {
       theme: theme(Brightness.light),
       darkTheme: theme(Brightness.dark),
       themeMode: ref.watch(themeProvider),
-      builder: widget.deviceSecurity
-          ? (context, child) => DeviceGate(
+      builder: widget.deviceServices
+          ? (context, child) => DeviceHost(
               onCommand: (command) {
                 final action = command.action;
                 if (areaNames.containsKey(action)) {

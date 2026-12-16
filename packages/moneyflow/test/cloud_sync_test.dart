@@ -1,3 +1,5 @@
+import 'package:drift/native.dart';
+
 import 'dart:convert';
 import 'dart:io';
 
@@ -96,7 +98,14 @@ void main() {
       final folder = await Directory.systemTemp.createTemp('moneyflow-sync-');
       addTearDown(() => folder.delete(recursive: true));
       final path = '${folder.path}/moneyflow.db';
-      final store = MoneyStore.onDevice(databasePath: path);
+      final store = MoneyStore(
+        NativeDatabase(
+          File(path),
+          setup: (db) {
+            db.execute('PRAGMA key = "x\'$testKey\'"');
+          },
+        ),
+      );
       await store.addBook('Sổ kiểm thử');
       final book = (await store.books()).single['id'] as String;
       final cash = await store.addAccount(
@@ -112,18 +121,25 @@ void main() {
       await store.write('PRAGMA user_version=1', []);
       await store.close();
 
-      final upgraded = MoneyStore.onDevice(databasePath: path);
+      final current = '${folder.path}/moneyflow.sqlite';
+      final upgraded = MoneyStore.onDevice(databasePath: current);
       addTearDown(upgraded.close);
       expect(await upgraded.backupEvents(), original);
       expect(FinancialSummary(await upgraded.totals()).money, 430);
 
-      final backup = sqlite3.open('$path.pre-v3');
+      final plain = sqlite3.open(current);
+      expect(
+        plain.select('SELECT count(*) AS n FROM outbox').single['n'],
+        original.length,
+      );
+      plain.close();
+      final backup = sqlite3.open(path);
       expect(
         () => backup.select('SELECT count(*) FROM outbox'),
         throwsA(isA<SqliteException>()),
       );
       backup.close();
-      final encryptedBackup = sqlite3.open('$path.pre-v3');
+      final encryptedBackup = sqlite3.open(path);
       addTearDown(encryptedBackup.close);
       encryptedBackup.execute('PRAGMA key = "x\'$testKey\'"');
       expect(

@@ -85,3 +85,7 @@ Dùng một dòng cho mỗi thay đổi đã được duyệt. Ghi ngày, mã vi
 ### Tích hợp MoneyFlow 1.3.0
 
 Owner duyệt cả bốn giai đoạn trong phiên làm việc. Giữ giao diện và sổ mã hóa, kết nối chat và mic, chỉ ghi sau khi xác nhận, thêm nhắc hạn, cảnh báo và phân tích, kiểm thử và build APK. Giữ repo và backend hiện tại. Chỉ nhập dữ liệu theo thao tác chủ động. Mỗi lần gửi xu hướng ẩn danh cho Gemini cần xác nhận riêng. Chưa duyệt phát hành, merge hoặc thay khóa ký.
+
+### Điều chỉnh MoneyFlow 1.3.1
+
+Theo yêu cầu mới của Owner, bỏ khóa ứng dụng, tự khóa, sinh trắc học, chặn chụp màn hình, mã hóa sổ và widget tài chính. Dùng SQLite và sao lưu JSON. Chỉ giữ khả năng đọc dữ liệu mã hóa trước đây. Giữ lệnh chat, xác nhận trước khi ghi và quyền cho phép gửi xu hướng từng lần.

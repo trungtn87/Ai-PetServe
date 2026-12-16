@@ -62,7 +62,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [storeProvider.overrideWithValue(store)],
-        child: const MoneyFlow(deviceSecurity: false),
+        child: const MoneyFlow(deviceServices: false),
       ),
     );
     await tester.runAsync(
@@ -118,7 +118,7 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [storeProvider.overrideWithValue(store)],
-          child: const MoneyFlow(deviceSecurity: false),
+          child: const MoneyFlow(deviceServices: false),
         ),
       );
       await tester.runAsync(
@@ -181,7 +181,7 @@ void main() {
       await tester.pumpWidget(
         UncontrolledProviderScope(
           container: container,
-          child: const MoneyFlow(deviceSecurity: false),
+          child: const MoneyFlow(deviceServices: false),
         ),
       );
       await tester.pumpAndSettle();

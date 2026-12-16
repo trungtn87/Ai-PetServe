@@ -8,7 +8,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:local_auth/local_auth.dart';
 import 'package:timezone/data/latest.dart' as zones;
 import 'package:timezone/timezone.dart' as tz;
 
@@ -34,81 +33,27 @@ Future<SecretKey> deriveKey(String passphrase, List<int> salt) => Pbkdf2(
   bits: 256,
 ).deriveKey(secretKey: SecretKey(utf8.encode(passphrase)), nonce: salt);
 
-bool _constantTime(List<int> a, List<int> b) {
-  if (a.length != b.length) return false;
-  var xor = 0;
-  for (var i = 0; i < a.length; i++) {
-    xor |= a[i] ^ b[i];
-  }
-  return xor == 0;
-}
-
-class PinStore {
-  static const key = 'app_pin_v1';
-  Future<bool> configured() async => await secureStorage.read(key: key) != null;
-
-  Future<void> save(String pin) async {
-    final salt = secureBytes(16);
-    final derived = await deriveKey(pin, salt);
-    await secureStorage.write(
-      key: key,
-      value:
-          '${base64Encode(salt)}.${base64Encode(await derived.extractBytes())}',
-    );
-    await secureStorage.delete(key: 'pin_failures');
-  }
-
-  Future<bool> verify(String candidate) async {
-    final pin = (await secureStorage.read(key: key))?.split('.');
-    if (pin == null) return false;
-    final failure = (await secureStorage.read(key: 'pin_failures'))?.split(':');
-    final attempts = int.tryParse(failure?.firstOrNull ?? '') ?? 0;
-    final until = int.tryParse(failure?.lastOrNull ?? '') ?? 0;
-    final now = DateTime.now().millisecondsSinceEpoch;
-    if (until > now) {
-      throw StateError('Thử lại sau ${((until - now) / 1000).ceil()} giây.');
-    }
-    final derived = await deriveKey(candidate, base64Decode(pin[0]));
-    final valid = _constantTime(
-      await derived.extractBytes(),
-      base64Decode(pin[1]),
-    );
-    if (valid) {
-      await secureStorage.delete(key: 'pin_failures');
-    } else {
-      final seconds = attempts < 4
-          ? 0
-          : min(300, 5 * (1 << min(6, attempts - 4)));
-      await secureStorage.write(
-        key: 'pin_failures',
-        value: '${attempts + 1}:${now + seconds * 1000}',
-      );
-    }
-    return valid;
-  }
-}
-
-class DeviceGate extends ConsumerStatefulWidget {
-  const DeviceGate({super.key, required this.child, required this.onCommand});
+class DeviceHost extends ConsumerStatefulWidget {
+  const DeviceHost({super.key, required this.child, required this.onCommand});
   final Widget child;
   final ValueChanged<MoneyCommand> onCommand;
   @override
-  ConsumerState<DeviceGate> createState() => _DeviceGateState();
+  ConsumerState<DeviceHost> createState() => _DeviceHostState();
 }
 
-class _DeviceGateState extends ConsumerState<DeviceGate>
+class _DeviceHostState extends ConsumerState<DeviceHost>
     with WidgetsBindingObserver {
   static const channel = MethodChannel('petserve/money');
 
   Future<void> takeCommand() async {
-    if (!mounted || !ready || locked || background || error.isNotEmpty) return;
+    if (!mounted || !ready || background || error.isNotEmpty) return;
     try {
       final raw = await channel.invokeMethod<String>('take');
-      if (raw == null || !mounted || locked || background) return;
+      if (raw == null || !mounted || background) return;
       final command = MoneyCommand.parse(raw);
       if (command != null) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted && !locked && !background) widget.onCommand(command);
+          if (mounted && !background) widget.onCommand(command);
         });
         WidgetsBinding.instance.scheduleFrame();
       }
@@ -117,22 +62,11 @@ class _DeviceGateState extends ConsumerState<DeviceGate>
     }
   }
 
-  final controller = TextEditingController();
   late final MoneyStore store = ref.read(storeProvider);
-  final auth = LocalAuthentication();
-  final pin = PinStore();
-  bool ready = false,
-      enabled = false,
-      locked = false,
-      biometric = false,
-      busy = false;
-  bool lifecycleBiometric = false, refreshing = false;
-  bool background = false;
-  DateTime? pausedAt;
-  Timer? idle, refresh, cloudPoll;
+  bool ready = false, background = false, refreshing = false;
+  Timer? refresh, cloudPoll;
   StreamSubscription<void>? databaseSubscription;
   String error = '';
-  Duration timeout = const Duration(minutes: 5);
 
   @override
   void initState() {
@@ -146,44 +80,25 @@ class _DeviceGateState extends ConsumerState<DeviceGate>
 
   Future<void> load() async {
     try {
-      final configured = await pin.configured();
-      final mode = ThemeMode.values
-          .where((mode) => mode.name == ref.read(themeProvider).name)
-          .first;
       final storedMode = await store.setting('theme');
-      final enableBiometric = await store.setting('biometric') == 'yes';
-      final minutes =
-          int.tryParse(await store.setting('lock_minutes') ?? '') ?? 5;
       if (!mounted) return;
-      ref
-          .read(themeProvider.notifier)
-          .select(
-            ThemeMode.values
-                    .where((theme) => theme.name == storedMode)
-                    .firstOrNull ??
-                mode,
-          );
-      setState(() {
-        ready = true;
-        enabled = configured;
-        locked = configured;
-        biometric = enableBiometric;
-        timeout = Duration(minutes: minutes);
-      });
+      final theme = ThemeMode.values
+          .where((v) => v.name == storedMode)
+          .firstOrNull;
+      if (theme != null) ref.read(themeProvider.notifier).select(theme);
+      setState(() => ready = true);
       databaseSubscription = store.changes.stream.listen(
         (_) => scheduleRefresh(),
       );
       if (cloudConfigured) {
         cloudPoll = Timer.periodic(const Duration(seconds: 45), (_) {
-          if (!locked && !background && mounted) {
+          if (!background && mounted) {
             unawaited(ref.read(syncProvider).sync());
           }
         });
       }
-      if (!configured) {
-        scheduleRefresh();
-        unawaited(takeCommand());
-      }
+      scheduleRefresh();
+      unawaited(takeCommand());
     } catch (_) {
       if (mounted) {
         setState(() {
@@ -196,43 +111,16 @@ class _DeviceGateState extends ConsumerState<DeviceGate>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.paused && !lifecycleBiometric) {
-      background = true;
-      pausedAt = DateTime.now();
-    }
+    if (state == AppLifecycleState.paused) background = true;
     if (state == AppLifecycleState.resumed) {
       background = false;
-      final time = pausedAt;
-      if (enabled &&
-          time != null &&
-          DateTime.now().difference(time) >= timeout) {
-        lock();
-      }
-      pausedAt = null;
       unawaited(takeCommand());
-      if (!locked && !lifecycleBiometric) scheduleRefresh();
+      scheduleRefresh();
     }
-  }
-
-  void lock() {
-    if (!mounted || !enabled || locked || lifecycleBiometric) return;
-    idle?.cancel();
-    controller.clear();
-    setState(() {
-      locked = true;
-      busy = false;
-      error = '';
-    });
-  }
-
-  void resetIdle() {
-    if (!enabled || locked) return;
-    idle?.cancel();
-    idle = Timer(timeout, lock);
   }
 
   void scheduleRefresh() {
-    if (locked || background) return;
+    if (background) return;
     refresh?.cancel();
     refresh = Timer(
       const Duration(milliseconds: 550),
@@ -241,7 +129,7 @@ class _DeviceGateState extends ConsumerState<DeviceGate>
   }
 
   Future<void> refreshDevice() async {
-    if (refreshing || locked || !mounted) return;
+    if (refreshing || !mounted) return;
     refreshing = true;
     try {
       await generateDue(store, through: today);
@@ -256,90 +144,8 @@ class _DeviceGateState extends ConsumerState<DeviceGate>
     try {
       if (!mounted) return;
       if (cloudConfigured) unawaited(ref.read(syncProvider).sync());
-      final configured = await pin.configured();
-      final enableBiometric = await store.setting('biometric') == 'yes';
-      final minutes =
-          int.tryParse(await store.setting('lock_minutes') ?? '') ?? 5;
-      if (!mounted) return;
-      enabled = configured;
-      biometric = enableBiometric;
-      timeout = Duration(minutes: minutes);
-      if (idle == null || !idle!.isActive) resetIdle();
     } finally {
       refreshing = false;
-    }
-  }
-
-  void unlock() {
-    if (!mounted) return;
-    controller.clear();
-    setState(() {
-      locked = false;
-      busy = false;
-      error = '';
-    });
-    resetIdle();
-    scheduleRefresh();
-    unawaited(takeCommand());
-  }
-
-  Future<void> unlockPin() async {
-    if (busy) return;
-    setState(() {
-      busy = true;
-      error = '';
-    });
-    try {
-      if (await pin.verify(controller.text)) {
-        unlock();
-        return;
-      }
-      if (mounted) {
-        setState(() {
-          busy = false;
-          error = 'PIN chưa đúng.';
-        });
-      }
-    } on StateError catch (e) {
-      if (mounted) {
-        setState(() {
-          busy = false;
-          error = e.message;
-        });
-      }
-    } catch (_) {
-      if (mounted) {
-        setState(() {
-          busy = false;
-          error = 'Không thể xác minh PIN.';
-        });
-      }
-    }
-  }
-
-  Future<void> unlockBiometric() async {
-    if (busy) return;
-    setState(() {
-      busy = true;
-      lifecycleBiometric = true;
-    });
-    try {
-      if (await auth.authenticate(
-        localizedReason: 'Mở khóa MoneyFlow',
-        biometricOnly: true,
-      )) {
-        unlock();
-        return;
-      }
-    } on LocalAuthException {
-      if (mounted) setState(() => error = 'Hãy mở khóa bằng PIN.');
-    } finally {
-      if (mounted) {
-        setState(() {
-          busy = false;
-          lifecycleBiometric = false;
-        });
-      }
     }
   }
 
@@ -347,11 +153,9 @@ class _DeviceGateState extends ConsumerState<DeviceGate>
   void dispose() {
     channel.setMethodCallHandler(null);
     WidgetsBinding.instance.removeObserver(this);
-    idle?.cancel();
     refresh?.cancel();
     cloudPoll?.cancel();
     unawaited(databaseSubscription?.cancel());
-    controller.dispose();
     super.dispose();
   }
 
@@ -360,79 +164,9 @@ class _DeviceGateState extends ConsumerState<DeviceGate>
     if (!ready) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
-    if (error.isNotEmpty && !locked) {
-      return Scaffold(body: Center(child: Text(error)));
-    }
-    return Stack(
-      children: [
-        ExcludeSemantics(
-          excluding: locked,
-          child: Offstage(
-            offstage: locked,
-            child: TickerMode(
-              enabled: !locked,
-              child: Listener(
-                onPointerDown: (_) => resetIdle(),
-                child: widget.child,
-              ),
-            ),
-          ),
-        ),
-        if (locked)
-          Scaffold(
-            body: SafeArea(
-              child: Center(
-                child: SingleChildScrollView(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 360),
-                    child: Padding(
-                      padding: const EdgeInsets.all(24),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          const Center(child: LedgerIcon(Icons.lock_outline)),
-                          const SizedBox(height: 17),
-                          Text(
-                            'Mở khóa MoneyFlow',
-                            textAlign: TextAlign.center,
-                            style: Theme.of(context).textTheme.headlineSmall,
-                          ),
-                          const SizedBox(height: 17),
-                          TextField(
-                            controller: controller,
-                            obscureText: true,
-                            keyboardType: TextInputType.number,
-                            maxLength: 12,
-                            inputFormatters: [
-                              FilteringTextInputFormatter.digitsOnly,
-                            ],
-                            decoration: InputDecoration(
-                              labelText: 'PIN',
-                              errorText: error.isEmpty ? null : error,
-                            ),
-                            onSubmitted: (_) => unlockPin(),
-                          ),
-                          FilledButton(
-                            onPressed: busy ? null : unlockPin,
-                            child: const Text('Mở khóa'),
-                          ),
-                          if (biometric)
-                            TextButton.icon(
-                              onPressed: busy ? null : unlockBiometric,
-                              icon: const Icon(Icons.fingerprint),
-                              label: const Text('Dùng sinh trắc học'),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-      ],
-    );
+
+    if (error.isNotEmpty) return Scaffold(body: Center(child: Text(error)));
+    return widget.child;
   }
 }
 
@@ -715,51 +449,6 @@ class SettingsPage extends ConsumerWidget {
               padding: const EdgeInsets.symmetric(horizontal: 12),
               child: ExpansionTile(
                 tilePadding: EdgeInsets.zero,
-                leading: const LedgerIcon(Icons.shield_outlined),
-                title: const Text('Bảo mật thiết bị'),
-                children: [
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('Thiết lập hoặc đổi PIN'),
-                    leading: const Icon(Icons.lock_outline),
-                    onTap: () => _configurePin(context, store),
-                  ),
-                  _ToggleSetting(
-                    store: store,
-                    label: 'Mở khóa bằng sinh trắc học',
-                    keyName: 'biometric',
-                    beforeEnable: () async =>
-                        await PinStore().configured() &&
-                        await LocalAuthentication()
-                            .getAvailableBiometrics()
-                            .then((items) => items.isNotEmpty),
-                  ),
-                  FutureBuilder(
-                    future: store.setting('lock_minutes'),
-                    builder: (context, snap) => SelectField<String>(
-                      label: 'Khóa sau khi không sử dụng',
-                      value: snap.data ?? '5',
-                      options: const [
-                        ('1', '1 phút'),
-                        ('5', '5 phút'),
-                        ('15', '15 phút'),
-                        ('30', '30 phút'),
-                      ],
-                      onChanged: (v) {
-                        if (v != null) {
-                          unawaited(store.setSetting('lock_minutes', v));
-                        }
-                      },
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 8),
-            Panel(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: ExpansionTile(
-                tilePadding: EdgeInsets.zero,
                 leading: const LedgerIcon(Icons.notifications_outlined),
                 title: const Text('Nhắc hạn công nợ'),
                 children: [
@@ -842,106 +531,8 @@ class _ToggleSetting extends StatelessWidget {
       onChanged: (value) async {
         if (!value || beforeEnable == null || await beforeEnable!()) {
           await store.setSetting(keyName, value ? 'yes' : 'no');
-        } else if (context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text(
-                'Hãy thiết lập PIN và sinh trắc học trên thiết bị.',
-              ),
-            ),
-          );
         }
       },
-    ),
-  );
-}
-
-Future<void> _configurePin(BuildContext context, MoneyStore store) async {
-  final pin = PinStore();
-  final existing = await pin.configured();
-  if (!context.mounted) return;
-  var current = '', next = '', repeat = '', error = '';
-  var busy = false;
-  await showDialog<void>(
-    context: context,
-    builder: (dialog) => StatefulBuilder(
-      builder: (context, set) => AlertDialog(
-        title: const Text('PIN MoneyFlow'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              for (final (label, callback) in <(String, ValueChanged<String>)>[
-                if (existing) ('PIN hiện tại', (v) => current = v),
-                ('PIN mới (6–12 chữ số)', (v) => next = v),
-                ('Nhập lại PIN mới', (v) => repeat = v),
-              ])
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: TextField(
-                    obscureText: true,
-                    keyboardType: TextInputType.number,
-                    maxLength: 12,
-                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                    decoration: InputDecoration(
-                      labelText: label,
-                      counterText: '',
-                    ),
-                    onChanged: callback,
-                  ),
-                ),
-              if (error.isNotEmpty)
-                Text(
-                  error,
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
-                ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: busy ? null : () => Navigator.pop(dialog),
-            child: const Text('Hủy'),
-          ),
-          FilledButton(
-            onPressed: busy
-                ? null
-                : () async {
-                    if (next.length < 6 || next != repeat) {
-                      set(
-                        () => error = 'PIN mới phải có ít nhất 6 chữ số và khớp xác nhận.',
-                      );
-                      return;
-                    }
-                    set(() => busy = true);
-                    try {
-                      if (existing && !await pin.verify(current)) {
-                        if (dialog.mounted) {
-                          set(() {
-                            error = 'PIN hiện tại chưa đúng.';
-                            busy = false;
-                          });
-                        }
-                        return;
-                      }
-                      await pin.save(next);
-                      await store.setSetting('pin_enabled', 'yes');
-                      if (dialog.mounted) Navigator.pop(dialog);
-                    } catch (e) {
-                      if (dialog.mounted) {
-                        set(() {
-                          error = e is StateError
-                              ? e.message
-                              : 'Không thể lưu PIN.';
-                          busy = false;
-                        });
-                      }
-                    }
-                  },
-            child: const Text('Lưu'),
-          ),
-        ],
-      ),
     ),
   );
 }

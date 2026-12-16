@@ -3,18 +3,17 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:moneyflow/device.dart';
 import 'package:moneyflow/finance.dart';
 import 'package:moneyflow/main.dart';
 import 'package:moneyflow/store.dart';
 
 void main() {
-  for (final locked in [true, false]) {
+  for (final legacyPin in [true, false]) {
     testWidgets(
-      'Native command waits for PIN and never posts without confirmation (locked=$locked)',
+      'Native command opens directly and never posts without confirmation (legacyPin=$legacyPin)',
       (tester) async {
         FlutterSecureStorage.setMockInitialValues({
-          if (locked) PinStore.key: 'configured',
+          if (legacyPin) 'app_pin_v1': 'configured',
         });
         final store = MoneyStore.memory();
         addTearDown(store.close);
@@ -49,15 +48,10 @@ void main() {
           );
           await tester.pump(const Duration(milliseconds: 20));
         }
-        if (locked) {
-          expect(reads, 0);
-          expect(find.text('Mở khóa MoneyFlow'), findsOneWidget);
-          expect(find.byType(EntryPage), findsNothing);
-        } else {
-          expect(reads, 1);
-          expect(find.byType(EntryPage), findsOneWidget);
-          expect(find.text('45.000'), findsOneWidget);
-        }
+        expect(find.text('Mở khóa MoneyFlow'), findsNothing);
+        expect(reads, 1);
+        expect(find.byType(EntryPage), findsOneWidget);
+        expect(find.text('45.000'), findsOneWidget);
         expect(await tester.runAsync(() => store.transactions()), before);
         await tester.pumpWidget(const SizedBox());
       },

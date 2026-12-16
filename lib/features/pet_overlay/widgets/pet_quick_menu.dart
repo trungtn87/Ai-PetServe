@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Menu nhanh hiện khi giữ Z: mở chat, nói, giao việc cho máy tính và nút nhạc.
 class PetQuickMenu extends StatelessWidget {

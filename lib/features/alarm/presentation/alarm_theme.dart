@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 const alarmBackground = Color(0xFF111315);
 const alarmSurface = Color(0xFF1C1F24);

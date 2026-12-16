@@ -7,6 +7,7 @@ environment:
   sdk: ^3.13.5
 
 dependencies:
+  material_ui: ^1.12.0
   flutter:
     sdk: flutter
   cryptography: ^2.9.0

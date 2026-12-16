@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class GeminiLaunchButton extends StatelessWidget {
   const GeminiLaunchButton({super.key, required this.onPressed});

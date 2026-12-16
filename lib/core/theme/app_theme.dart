@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// 4/8dp spacing rhythm tokens for PetServe Z.
 abstract final class PetServeSpace {

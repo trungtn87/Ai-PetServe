@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 /// Tình trạng thẻ nhạc (thông báo của trình phát) ngoài màn hình và màn hình khóa.

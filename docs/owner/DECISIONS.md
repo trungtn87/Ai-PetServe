@@ -84,3 +84,15 @@ Dùng một dòng cho mỗi thay đổi đã được duyệt. Ghi ngày, mã vi
 - [ ] Chốt hành vi đúng, cách thoát khi lỗi, quyền, dữ liệu và nghiệm thu.
 - [ ] Xác định phạm vi Owner đã duyệt. Nếu chưa có, dừng ở phiếu chốt.
 | 16/12/2026 | Z1 + Z2 · Z mini | Owner tách vai trò trạm ở nhà thành app riêng gọn tên Z mini, cùng repo, dùng chung mã trạm với PetServe Z (gói packages/petserve_station). Z mini chỉ có ghép QR, các lệnh trạm đã có (trạng thái, Wake-on-LAN, theo dõi app tự gửi SMS, xem và chạm app R2), chạy nền có thông báo, danh sách lệnh gần đây, kiểm tra quyền; không có AI, chat, Drive, nhạc, báo thức hay Z nổi. Mới: tự chạy lại sau khi máy khởi động lại. Z2 bỏ chế độ trạm khỏi PetServe Z, chỉ merge sau khi Owner thử Z mini. Ghép lại một lần bằng QR của Z mini. | Chỉ các quyền trạm đã duyệt (internet, dịch vụ nền, thông báo, miễn tối ưu pin, quyền truy cập dữ liệu sử dụng, READ_SMS chỉ đếm và giờ, Trợ năng) cộng quyền nhận sự kiện khởi động máy. Không camera, mic, overlay. Cùng khóa ký, bản cài là artifact CI Z-mini-APK. | Cài Z mini trên trạm, bật trạm, ghép lại bằng QR; khởi động lại trạm thấy thông báo Z mini tự hiện; điện thoại chính gọi trạng thái, Wake-on-LAN, xem và chạm app như trước. |
+
+### Tích hợp MoneyFlow 1.3.0
+
+Owner duyệt cả bốn giai đoạn trong phiên làm việc. Giữ giao diện và sổ mã hóa, kết nối chat và mic, chỉ ghi sau khi xác nhận, thêm nhắc hạn, cảnh báo và phân tích, kiểm thử và build APK. Giữ repo và backend hiện tại. Chỉ nhập dữ liệu theo thao tác chủ động. Mỗi lần gửi xu hướng ẩn danh cho Gemini cần xác nhận riêng. Chưa duyệt phát hành, merge hoặc thay khóa ký.
+
+### Điều chỉnh MoneyFlow 1.3.1
+
+Theo yêu cầu mới của Owner, bỏ khóa ứng dụng, tự khóa, sinh trắc học, chặn chụp màn hình, mã hóa sổ và widget tài chính. Dùng SQLite và sao lưu JSON. Chỉ giữ khả năng đọc dữ liệu mã hóa trước đây. Giữ lệnh chat, xác nhận trước khi ghi và quyền cho phép gửi xu hướng từng lần.
+
+### Sao lưu MoneyFlow 1.3.2
+
+Owner duyệt cả ba thay đổi. Bản tích hợp bỏ OTP và kết nối Cloudflare Workers, Neon. Z quản lý sao lưu và khôi phục qua Google Drive của PetServe bằng lệnh chat và giọng nói. Mặc định tự động sao lưu sau ít nhất 30 giây, thử lại khi có mạng, bỏ qua sổ không đổi và giữ tối đa 7 bản ngày cùng 12 bản tháng. Khôi phục cần xác nhận và lưu dự phòng trước khi thay sổ. Không xóa dịch vụ cũ hay sửa repo MoneyFlow độc lập.

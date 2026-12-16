@@ -1,11 +1,13 @@
 import 'dart:io';
 
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:petserve/features/actions/coordinator.dart';
 import 'package:petserve/features/actions/plan.dart';
 import 'package:petserve/features/alarm/data/alarm_platform.dart';
 import 'package:petserve/features/memory/memory_repository.dart';
+import 'package:petserve/features/tasks/task_editor.dart';
 
 class _Offline extends HttpOverrides {
   int attempts = 0;
@@ -57,6 +59,42 @@ void main() {
     expect(leap.ready, isFalse);
     leap.data['leapMarch'] = true;
     expect(leap.ready, isTrue);
+  });
+
+  testWidgets('editing a migrated title retains its scheduled seconds', (
+    tester,
+  ) async {
+    final at = DateTime(2026, 8, 12, 18, 30, 24).millisecondsSinceEpoch;
+    final step = StepDraft(
+      Kind.taskEdit,
+      'Mẫu trước khi chuyển',
+      data: {
+        'at': at,
+        'rule': 'once',
+        'localTime': '18:30:24',
+        'target': {'id': 'legacy:sample'},
+      },
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => editTaskDraft(context, step),
+              child: const Text('Sửa mẫu'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Sửa mẫu'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField).first, 'Mẫu mới');
+    await tester.tap(find.text('Cập nhật'));
+    await tester.pumpAndSettle();
+    expect(step.data['newTitle'], 'Mẫu mới');
+    expect(step.data['keepSchedule'], isTrue);
+    expect(step.data['at'], at);
   });
 
   test('ambiguous hours, negation and the three-step limit', () {

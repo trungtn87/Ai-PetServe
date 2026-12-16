@@ -9,9 +9,10 @@ Future<bool> editTaskDraft(BuildContext context, StepDraft draft) async {
   var title = data['newTitle'] as String? ?? draft.label;
   var note = data['note'] as String? ?? '';
   var date = '${initial.year}-${two(initial.month)}-${two(initial.day)}';
-  var clock =
-      data['localTime'] as String? ??
+  final savedClock =
+      (data['localTime'] as String?)?.split(':').take(2).join(':') ??
       (draft.at == null ? '' : '${two(initial.hour)}:${two(initial.minute)}');
+  var clock = savedClock;
   var rule = data['rule'] as String? ?? 'once';
   var day = (data['ruleDay'] ?? initial.day).toString();
   var month = (data['ruleMonth'] ?? initial.month).toString();
@@ -85,9 +86,7 @@ Future<bool> editTaskDraft(BuildContext context, StepDraft draft) async {
                             initial.month == entered.month &&
                             initial.day == entered.day
                       : true) &&
-                  (data['localTime'] ??
-                          '${two(initial.hour)}:${two(initial.minute)}') ==
-                      '${two(entered.hour)}:${two(entered.minute)}' &&
+                  savedClock == '${two(entered.hour)}:${two(entered.minute)}' &&
                   (recurrence['ruleDay'] == null ||
                       recurrence['ruleDay'] == data['ruleDay']) &&
                   (recurrence['ruleMonth'] == null ||

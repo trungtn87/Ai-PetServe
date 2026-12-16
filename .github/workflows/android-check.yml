@@ -48,7 +48,7 @@ jobs:
         working-directory: apps/z_mini
       - name: Task reminder Android tests
         working-directory: android
-        run: ./gradlew testDebugUnitTest
+        run: ./gradlew :app:testDebugUnitTest
 
   moneyflow-offline:
     runs-on: ubuntu-24.04

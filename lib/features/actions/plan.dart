@@ -289,7 +289,9 @@ class Planner {
         RegExp(r'(?:^| )(sáng|chiều|trưa|tối|đêm)(?= |$)').firstMatch(text)?[1];
     if (h > 23 || min > 59 || (m == null && part == null)) return null;
     if (part != null && h <= 12) {
-      h = h % 12 + ((part == 'sáng' || part == 'đêm' && h == 12) ? 0 : 12);
+      h =
+          h % 12 +
+          ((part == 'sáng' || part == 'đêm' && (h == 12 || h < 6)) ? 0 : 12);
     }
     final date = civil ? DateTime.utc : DateTime.new;
     final day = date(
@@ -328,7 +330,7 @@ class Planner {
     r'^(xong việc|hoãn(?: việc| nhắc)?|sửa (?:việc|nhắc)|hủy (?:việc|nhắc)|dừng (?:việc|nhắc|chuỗi))(?: |$)(.*)$',
   );
   static final _repeat = RegExp(
-    r'(?:mỗi|hằng|hàng) (?:(?:sáng|chiều|tối) )?(?:thứ (?:hai|ba|tư|năm|sáu|bảy|[2-7])|chủ nhật|ngày|tuần|tháng(?: ngày \d{1,2})?|năm(?: ngày \d{1,2}/\d{1,2})?|sáng|chiều|tối)',
+    r'(?:mỗi|hằng|hàng) (?:(?:sáng|chiều|tối) )?(?:(?:tuần (?:vào )?)?(?:thứ (?:hai|ba|tư|năm|sáu|bảy|[2-7])|chủ nhật)|ngày|tuần|tháng(?: (?:vào )?ngày \d{1,2})?|năm(?: (?:vào )?(?:ngày )?\d{1,2}/\d{1,2})?|sáng|chiều|tối)',
   );
   static final _relative = RegExp(r'sau (\d+) (phút|giờ|giây)');
 

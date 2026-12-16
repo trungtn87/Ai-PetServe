@@ -20,7 +20,12 @@ class MainActivity : AudioServiceActivity() {
     private var tasksRoute: String? = null
     private var tasksRouteChannel: io.flutter.plugin.common.MethodChannel? = null
 
-    fun takeTasksRoute(): String? = tasksRoute.also { tasksRoute = null }
+    fun takeTasksRoute(): String? {
+        val route = tasksRoute ?: return null
+        tasksRoute = null
+        // A notification tap must leave the alarm mission on top.
+        return route.takeIf { AlarmForegroundService.snapshot(this) == null }
+    }
 
     private fun receiveTasksRoute(intent: android.content.Intent?) {
         if (intent?.action != TaskReminders.OPEN_TASKS) return

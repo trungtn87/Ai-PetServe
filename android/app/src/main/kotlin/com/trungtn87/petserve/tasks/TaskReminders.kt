@@ -253,7 +253,7 @@ internal class TaskReminders(private val context: Context, private val clock: ()
     }
 
     private fun advance(id: String, from: Long, next: Long?) {
-        db.execSQL("UPDATE reminders SET next_at=?, version=version+1 WHERE id=? AND next_at=?", arrayOf(next, id, from))
+        db.execSQL("UPDATE reminders SET next_at=?, version=version+1 WHERE id=? AND next_at=?", arrayOf<Any?>(next, id, from))
     }
 
     private fun activeDue(id: String): Long? = db.rows("""SELECT MIN(at) AS at FROM (
@@ -330,7 +330,7 @@ internal class TaskReminders(private val context: Context, private val clock: ()
                 .addAction(Notification.Action.Builder(null, "Hoãn", token("snooze", id, at, version)).build())
                 .addAction(Notification.Action.Builder(null, "Xong", token("done", id, at, version)).build()).build())
             db.execSQL("UPDATE occurrences SET status='posted' WHERE reminder_id=? AND scheduled_at=? AND version=?",
-                arrayOf(id, at, version))
+                arrayOf<Any>(id, at, version))
         }
         val count = db.rows("SELECT COUNT(*) AS count FROM occurrences WHERE status='missed'").single()["count"] as Long
         if (count == 0L) {

@@ -5,6 +5,7 @@ import com.trungtn87.petserve_android.PetserveAndroidPlugin
 import com.trungtn87.petserve.alarm.AlarmForegroundService
 import com.trungtn87.petserve.alarm.Countdown
 import com.trungtn87.petserve.alarm.AlarmMethodHandler
+import com.trungtn87.petserve.alarm.PersonalReminderReceiver
 import com.trungtn87.petserve.tasks.TaskReminders
 import android.view.KeyEvent
 import android.view.WindowManager
@@ -67,6 +68,8 @@ class MainActivity : AudioServiceActivity() {
         AlarmMethodHandler.activity = WeakReference(this)
         AlarmForegroundService.activityVisible = true
         updateAlarmWindow()
+        // Reconcile committed writes if Android interrupted registration or permissions changed.
+        sendBroadcast(android.content.Intent(this, PersonalReminderReceiver::class.java))
     }
 
     override fun onPause() {

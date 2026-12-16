@@ -160,9 +160,11 @@ class _PetserveAppState extends State<PetserveApp> {
       );
       final nav = _navigatorKey.currentState;
       if (!mounted || route == null || nav == null) return;
-      await nav.push<void>(
-        MaterialPageRoute(
-          builder: (_) => TasksScreen(missed: route == 'missed'),
+      unawaited(
+        nav.push<void>(
+          MaterialPageRoute(
+            builder: (_) => TasksScreen(missed: route == 'missed'),
+          ),
         ),
       );
     } on MissingPluginException {

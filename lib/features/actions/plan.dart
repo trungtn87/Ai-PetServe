@@ -343,7 +343,9 @@ class Planner {
     }
     return _reminder.hasMatch(positive) ||
         positive.startsWith('mỗi ') && clock.hasMatch(positive) ||
-        positive != text && positive.startsWith('đặt báo thức');
+        positive != text &&
+            (positive.startsWith('đặt báo thức') ||
+                RegExp(r'(?:^| )nhắc(?: |$)').hasMatch(positive));
   }
 
   static Json? _repeatFields(String text) {

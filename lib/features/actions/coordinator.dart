@@ -295,6 +295,11 @@ class ActionRunner {
         if (data['anchor'] != null) 'anchor': data['anchor'],
       },
     });
+    if (mode == 'blocked' && target != null) {
+      step.stage = Stage.done;
+      step.result = 'Đã lưu việc. Thông báo đang tắt.';
+      return;
+    }
     if (mode == 'blocked' || mode == 'past' || mode == 'changed') {
       step.stage = mode == 'changed' ? Stage.skipped : Stage.retry;
       step.result = switch (mode) {

@@ -20,12 +20,6 @@ abstract final class VoiceInput {
     return prefs.getString('voice.language') ?? 'vi-VN';
   }
 
-  static Future<bool> holdEnabled() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.reload();
-    return prefs.getBool('voice.hold') ?? false;
-  }
-
   static Future<void> release(String method) async {
     try {
       await channel.invokeMethod<void>(method);

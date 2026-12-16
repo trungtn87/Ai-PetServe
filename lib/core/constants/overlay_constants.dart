@@ -20,6 +20,13 @@ abstract final class OverlayConstants {
   static const int miniChatWidth = 332;
   static const int miniChatHeight = 430;
 
+  /// Cửa sổ (dp) khi giữ Z hiện menu nhanh: Chat, Nói, Máy tính và nút nhạc.
+  static const int petMenuWidth = 264;
+  static const int petMenuHeight = 240;
+
+  /// Menu nhanh tự đóng sau khoảng thời gian không chạm này.
+  static const Duration petMenuIdle = Duration(seconds: 12);
+
   /// Top margin in logical dp when auto-positioning MiniChatPanel above the keyboard.
   static const double miniChatTopMargin = 80.0;
   static const double miniChatCompactTopMargin = 48.0;

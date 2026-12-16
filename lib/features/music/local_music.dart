@@ -136,7 +136,13 @@ class LocalMusic {
 
   AudioSource _source(MusicTrack track) => AudioSource.uri(
     track.uri,
-    tag: MediaItem(id: track.id, title: track.title),
+    // Tên app và nguồn nhạc giúp thẻ nhạc ngoài màn hình khóa dễ nhận ra.
+    tag: MediaItem(
+      id: track.id,
+      title: track.title,
+      artist: 'PetServe Z',
+      album: folderName ?? 'Nhạc trên máy',
+    ),
   );
 
   Future<void> includeImported(List<File> added) =>

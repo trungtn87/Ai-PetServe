@@ -34,6 +34,7 @@ class MiniChatPanel extends StatefulWidget {
     required this.onClose,
     this.onChatUpdated,
     this.startWithMic = false,
+    this.startWithDesk = false,
     this.onVoiceWindow,
     this.bridge,
     this.onOpenApp,
@@ -54,6 +55,9 @@ class MiniChatPanel extends StatefulWidget {
   final ChatMemoryRepository memoryRepository;
   final VoidCallback onClose;
   final bool startWithMic;
+
+  /// Mở chat với nút "Máy tính" bật sẵn (từ menu giữ Z).
+  final bool startWithDesk;
   final Future<void> Function(bool active)? onVoiceWindow;
   final VoidCallback? onChatUpdated;
   final OverlayBridge? bridge;
@@ -276,17 +280,8 @@ class _MiniChatPanelState extends State<MiniChatPanel>
       );
     }
     if (command == 'bật giữ pet để nói' || command == 'tắt giữ pet để nói') {
-      final enable = command.startsWith('bật');
-      final ok = await (await SharedPreferences.getInstance()).setBool(
-        'voice.hold',
-        enable,
-      );
-      return AiResponse(
-        text: !ok
-            ? 'Chưa lưu được cử chỉ.'
-            : enable
-            ? 'Đã bật giữ pet để nói.'
-            : 'Giữ pet sẽ mở chat.',
+      return const AiResponse(
+        text: 'Giữ Z giờ mở menu nhanh. Bấm Nói trong menu để nói với Z.',
       );
     }
     return null;
@@ -355,7 +350,22 @@ class _MiniChatPanelState extends State<MiniChatPanel>
     final desk = widget.deskJobsBuilder?.call();
     if (desk != null) {
       _desk = desk..addListener(_onDeskChanged);
-      unawaited(desk.attach().catchError((Object _) {}));
+      unawaited(
+        desk
+            .attach()
+            .then((_) async {
+              if (!mounted || !widget.startWithDesk) return;
+              if (desk.available) {
+                await desk.setEnabled(true);
+              } else {
+                setState(
+                  () => _voiceNotice =
+                      'Chưa ghép cặp máy tính. Mở app → Máy tính để ghép cặp.',
+                );
+              }
+            })
+            .catchError((Object _) {}),
+      );
     }
     _watchHistory();
     unawaited(_loadHistory());

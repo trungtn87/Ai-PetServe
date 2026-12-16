@@ -7,6 +7,7 @@ import 'package:just_audio/just_audio.dart';
 import 'package:path/path.dart' as p;
 
 import 'local_music.dart';
+import 'music_card.dart';
 
 class LocalMusicScreen extends StatefulWidget {
   const LocalMusicScreen({super.key});
@@ -276,6 +277,8 @@ class _LocalMusicScreenState extends State<LocalMusicScreen> {
                       ),
                     ),
                   ),
+                if (Platform.isAndroid)
+                  MusicCardBanner(playing: _player.playingStream),
                 if (_tracks.isNotEmpty && _music.folderName != null)
                   Align(
                     alignment: Alignment.centerLeft,

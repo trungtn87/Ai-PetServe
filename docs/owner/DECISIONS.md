@@ -89,3 +89,7 @@ Owner duyệt cả bốn giai đoạn trong phiên làm việc. Giữ giao diệ
 ### Điều chỉnh MoneyFlow 1.3.1
 
 Theo yêu cầu mới của Owner, bỏ khóa ứng dụng, tự khóa, sinh trắc học, chặn chụp màn hình, mã hóa sổ và widget tài chính. Dùng SQLite và sao lưu JSON. Chỉ giữ khả năng đọc dữ liệu mã hóa trước đây. Giữ lệnh chat, xác nhận trước khi ghi và quyền cho phép gửi xu hướng từng lần.
+
+### Sao lưu MoneyFlow 1.3.2
+
+Owner duyệt cả ba thay đổi. Bản tích hợp bỏ OTP và kết nối Cloudflare Workers, Neon. Z quản lý sao lưu và khôi phục qua Google Drive của PetServe bằng lệnh chat và giọng nói. Mặc định tự động sao lưu sau ít nhất 30 giây, thử lại khi có mạng, bỏ qua sổ không đổi và giữ tối đa 7 bản ngày cùng 12 bản tháng. Khôi phục cần xác nhận và lưu dự phòng trước khi thay sổ. Không xóa dịch vụ cũ hay sửa repo MoneyFlow độc lập.

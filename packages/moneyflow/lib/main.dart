@@ -112,17 +112,19 @@ String nextMonth(String month) {
 
 Future<void> main() => launch();
 
-Future<void> launch({Advice? advice}) async {
+typedef ZBuilder = Widget Function(String command, MoneyStore store);
+
+Future<void> launch({Advice? advice, ZBuilder? zBuilder}) async {
   WidgetsFlutterBinding.ensureInitialized();
   runApp(
     ProviderScope(
       overrides: [if (advice != null) adviceProvider.overrideWithValue(advice)],
-      child: const MoneyFlow(),
+      child: MoneyFlow(zBuilder: zBuilder),
     ),
   );
 }
 
-GoRouter newRouter() => GoRouter(
+GoRouter newRouter([ZBuilder? zBuilder]) => GoRouter(
   routes: [
     ShellRoute(
       builder: (context, state, child) =>
@@ -164,6 +166,14 @@ GoRouter newRouter() => GoRouter(
       },
       builder: (_, state) => PlanningPage(area: state.pathParameters['area']!),
     ),
+    if (zBuilder != null)
+      GoRoute(
+        path: '/z-backup',
+        builder: (_, state) => Consumer(
+          builder: (_, ref, _) =>
+              zBuilder(state.extra as String, ref.read(storeProvider)),
+        ),
+      ),
     GoRoute(path: '/summary', builder: (_, _) => const MoneySummary()),
     GoRoute(
       path: '/reminder',
@@ -174,15 +184,21 @@ GoRouter newRouter() => GoRouter(
 );
 
 class MoneyFlow extends ConsumerStatefulWidget {
-  const MoneyFlow({super.key, this.deviceServices = true, this.fontFamily});
+  const MoneyFlow({
+    super.key,
+    this.deviceServices = true,
+    this.zBuilder,
+    this.fontFamily,
+  });
   final bool deviceServices;
+  final ZBuilder? zBuilder;
   final String? fontFamily;
   @override
   ConsumerState<MoneyFlow> createState() => _MoneyFlowState();
 }
 
 class _MoneyFlowState extends ConsumerState<MoneyFlow> {
-  late final GoRouter router = newRouter();
+  late final GoRouter router = newRouter(widget.zBuilder);
 
   @override
   void dispose() {
@@ -383,9 +399,15 @@ class _MoneyFlowState extends ConsumerState<MoneyFlow> {
       themeMode: ref.watch(themeProvider),
       builder: widget.deviceServices
           ? (context, child) => DeviceHost(
-              onCommand: (command) {
+              onCommand: (command) async {
                 final action = command.action;
-                if (areaNames.containsKey(action)) {
+                if (action.startsWith('z-') && widget.zBuilder != null) {
+                  await router.push('/z-backup', extra: action);
+                  if (mounted &&
+                      (action == 'z-restore' || action == 'z-yesterday')) {
+                    ref.read(activeBookProvider.notifier).select(null);
+                  }
+                } else if (areaNames.containsKey(action)) {
                   router.push('/planning/$action');
                 } else if (['expense', 'income', 'lend'].contains(action)) {
                   router.push('/entry?type=$action', extra: command);

@@ -1,3 +1,4 @@
+import 'features/google_drive/money_backup_view.dart';
 import 'dart:async';
 
 import 'package:moneyflow/main.dart' as money;
@@ -42,7 +43,10 @@ import 'features/chat_log/chat_log_store.dart';
 import 'features/chat_log/chat_log_sync.dart';
 
 @pragma('vm:entry-point')
-Future<void> moneyMain() => money.launch(advice: (trend) async {
+Future<void> moneyBackupMain() => runBackupJob();
+
+@pragma('vm:entry-point')
+Future<void> moneyMain() => money.launch(zBuilder: (command, store) => ZBackupView(command, store), advice: (trend) async {
   final provider = GeminiAiBrainProvider(
     apiKeyLoader: const FlutterSecureKeyStorage().readApiKey,
     configLoader: () async {

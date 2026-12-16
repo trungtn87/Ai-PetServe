@@ -15,7 +15,10 @@ class MoneyActivity : FlutterFragmentActivity() {
         super.configureFlutterEngine(flutterEngine)
         channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "petserve/money")
         channel?.setMethodCallHandler { call, result ->
-            if (call.method != "take") {
+            if (call.method == "schedule" || call.method == "cancel") {
+                MoneyBackupJob.schedule(this, call.method == "schedule")
+                result.success(null)
+            } else if (call.method != "take") {
                 result.notImplemented()
             } else {
                 val command = intent.getStringExtra("command")

@@ -11,7 +11,6 @@ import 'package:go_router/go_router.dart';
 import 'package:timezone/data/latest.dart' as zones;
 import 'package:timezone/timezone.dart' as tz;
 
-import 'cloud.dart';
 import 'backup.dart';
 import 'command.dart';
 
@@ -64,7 +63,7 @@ class _DeviceHostState extends ConsumerState<DeviceHost>
 
   late final MoneyStore store = ref.read(storeProvider);
   bool ready = false, background = false, refreshing = false;
-  Timer? refresh, cloudPoll;
+  Timer? refresh;
   StreamSubscription<void>? databaseSubscription;
   String error = '';
 
@@ -87,16 +86,11 @@ class _DeviceHostState extends ConsumerState<DeviceHost>
           .firstOrNull;
       if (theme != null) ref.read(themeProvider.notifier).select(theme);
       setState(() => ready = true);
-      databaseSubscription = store.changes.stream.listen(
-        (_) => scheduleRefresh(),
-      );
-      if (cloudConfigured) {
-        cloudPoll = Timer.periodic(const Duration(seconds: 45), (_) {
-          if (!background && mounted) {
-            unawaited(ref.read(syncProvider).sync());
-          }
-        });
-      }
+      databaseSubscription = store.changes.stream.listen((_) {
+        scheduleRefresh();
+        unawaited(scheduleBackup());
+      });
+      unawaited(scheduleBackup());
       scheduleRefresh();
       unawaited(takeCommand());
     } catch (_) {
@@ -116,6 +110,17 @@ class _DeviceHostState extends ConsumerState<DeviceHost>
       background = false;
       unawaited(takeCommand());
       scheduleRefresh();
+    }
+  }
+
+  Future<void> scheduleBackup() async {
+    try {
+      final enabled = await store.setting('z_auto') != 'off';
+      await channel.invokeMethod<void>(enabled ? 'schedule' : 'cancel');
+    } on MissingPluginException {
+      // No Android scheduler in widget tests.
+    } on PlatformException {
+      // Re-check the ledger on the next launch.
     }
   }
 
@@ -141,12 +146,7 @@ class _DeviceHostState extends ConsumerState<DeviceHost>
     } catch (_) {
       // Notifications are optional on this device.
     }
-    try {
-      if (!mounted) return;
-      if (cloudConfigured) unawaited(ref.read(syncProvider).sync());
-    } finally {
-      refreshing = false;
-    }
+    refreshing = false;
   }
 
   @override
@@ -154,7 +154,6 @@ class _DeviceHostState extends ConsumerState<DeviceHost>
     channel.setMethodCallHandler(null);
     WidgetsBinding.instance.removeObserver(this);
     refresh?.cancel();
-    cloudPoll?.cancel();
     unawaited(databaseSubscription?.cancel());
     super.dispose();
   }
@@ -390,15 +389,6 @@ class SettingsPage extends ConsumerWidget {
                 ),
               ],
             ),
-            const ExpansionTile(
-              title: Text('Sao lưu và khôi phục'),
-              children: [BackupPanel()],
-            ),
-            if (cloudConfigured) ...[
-              const SectionLabel('Đồng bộ dữ liệu'),
-              const CloudPanel(),
-              const SizedBox(height: 10),
-            ],
             Panel(
               padding: const EdgeInsets.symmetric(horizontal: 12),
               child: ListTile(

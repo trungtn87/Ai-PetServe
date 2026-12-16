@@ -28,7 +28,7 @@ jobs:
 
       - run: flutter pub get --enforce-lockfile
       - run: bash scripts/cache-sqlcipher-ci.sh x64.linux arm64.android arm.android x64.android
-      - run: flutter test packages/moneyflow/test test/money_command_test.dart
+      - run: flutter test packages/moneyflow/test test/money_command_test.dart test/money_drive_test.dart
       - run: flutter analyze
       - run: flutter test test/remote_desktop_test.dart test/remote_desktop_screen_test.dart test/app_watch_test.dart test/app_watch_screen_test.dart test/desk_jobs_test.dart test/mini_chat_regressions_test.dart test/drive_memory_test.dart test/google_drive_test.dart test/google_sheets_test.dart
       - name: Apps Script tests

@@ -20,6 +20,29 @@ class MoneyCommand {
       RegExp(r'^/?(?:moneyflow|tài chính)[: ]*'),
       '',
     );
+    final finance =
+        explicit ||
+        RegExp(r'moneyflow|tài chính|thu chi|sổ chi tiêu').hasMatch(line);
+    final backup = RegExp('sao lưu|backup').hasMatch(line);
+    if (finance ||
+        backup && RegExp('lần cuối|gần nhất|tự động').hasMatch(line) ||
+        line == 'lấy lại dữ liệu hôm qua') {
+      if (RegExp('khôi phục|lấy lại|phục hồi').hasMatch(line)) {
+        return MoneyCommand(
+          line.contains('hôm qua') ? 'z-yesterday' : 'z-restore',
+        );
+      }
+      if (backup && line.contains('tự động')) {
+        if (line.contains('tắt')) return const MoneyCommand('z-off');
+        if (line.contains('bật')) return const MoneyCommand('z-on');
+      }
+      if (line.contains('kiểm tra') ||
+          backup &&
+              RegExp('lần cuối|gần nhất|khi nào|trạng thái').hasMatch(line)) {
+        return const MoneyCommand('z-status');
+      }
+      if (backup) return const MoneyCommand('z-save');
+    }
     if (line == 'income' || line == 'expense') return MoneyCommand(line);
     if (line.contains('nhắc') && RegExp('trả thẻ|trả nợ').hasMatch(line)) {
       final match = RegExp(r'ngày (\d{1,2})(?:$|[ ?.])').firstMatch(line);

@@ -1691,19 +1691,6 @@ class MoneyStore extends GeneratedDatabase {
   Future<void> setSetting(String key, String value) =>
       change(() => writeSetting(key, value));
 
-  Future<void> bindCloud(String user, String origin) => change(() async {
-    final boundUser = await setting('cloud_user');
-    final boundOrigin = await setting('cloud_origin');
-    if ((boundUser != null && boundUser != user) ||
-        (boundOrigin != null && boundOrigin != origin)) {
-      throw StateError(
-        'Dữ liệu trên thiết bị đang liên kết với tài khoản khác.',
-      );
-    }
-    await writeSetting('cloud_user', user);
-    await writeSetting('cloud_origin', origin);
-  });
-
   Future<void> writeSetting(String key, String value) => write(
     'INSERT INTO settings VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',
     [key, value],
@@ -1947,7 +1934,42 @@ class MoneyStore extends GeneratedDatabase {
     return [...server, ...queued];
   });
 
-  Future<int> restoreEvents(List<DataRowMap> events) => change(() async {
+  Future<int> restoreEvents(List<DataRowMap> events) =>
+      change(() => _importEvents(events));
+
+  // The safety copy must cover exactly the history we are about to replace.
+  Future<void> replaceFromDrive(
+    List<DataRowMap> events,
+    List<DataRowMap> expected,
+  ) => change(() async {
+    if (events.isEmpty ||
+        !_sameJson(await backupEvents(), expected) ||
+        (await rows('SELECT 1 FROM conflicts WHERE resolution IS NULL LIMIT 1'))
+            .isNotEmpty) {
+      throw StateError('Sổ đã thay đổi hoặc có xung đột. Hãy kiểm tra lại.');
+    }
+    for (final table in [
+      'entries',
+      'transactions',
+      'items',
+      'accounts',
+      'books',
+      'outbox',
+      'remote_events',
+      'conflicts',
+    ]) {
+      await customStatement('DELETE FROM $table');
+    }
+    await customStatement(
+      "DELETE FROM settings WHERE key IN ('sync_cursor','materialized_cursor','cloud_user','cloud_origin') OR key LIKE 'last_entry_%'",
+    );
+    if (await _importEvents(events) != events.length ||
+        !_sameJson(await backupEvents(), events)) {
+      throw const FormatException('Lịch sử không khớp.');
+    }
+  });
+
+  Future<int> _importEvents(List<DataRowMap> events) async {
     var restored = 0;
     for (final event in events) {
       final id = event['id'] as String;
@@ -1985,7 +2007,7 @@ class MoneyStore extends GeneratedDatabase {
       restored++;
     }
     return restored;
-  });
+  }
 
   Future<void> _apply(DataRowMap event, {bool inDebtBatch = false}) async {
     final eventId = event['id'] as String;

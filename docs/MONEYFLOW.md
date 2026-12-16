@@ -1,4 +1,4 @@
-# MoneyFlow trong PetServe Z 1.3.1
+# MoneyFlow trong PetServe Z 1.3.2
 
 ## Mở và chuyển dữ liệu
 
@@ -8,7 +8,24 @@ Sổ mở trực tiếp và có thể chụp màn hình. Dữ liệu nằm trong
 
 Khi cập nhật từ PetServe Z 1.3.0 cùng chữ ký, lần mở đầu tiên chuyển sổ cũ sang tệp mới và kiểm tra tính toàn vẹn trước khi dùng. Tệp cũ được giữ nguyên. Nếu thiếu khóa cũ hoặc chuyển không thành công, ứng dụng báo lỗi và không tạo sổ trống thay thế. Bản cũ sẽ không thấy giao dịch ghi sau khi chuyển.
 
-PetServe có vùng lưu trữ riêng. Ứng dụng không tự lấy sổ, PIN hay khóa từ bản MoneyFlow độc lập. Giữ ứng dụng cũ và bản sao lưu gốc. Nếu đã có tệp sao lưu, chọn **Cài đặt → Sao lưu và khôi phục → Khôi phục từ file**, chọn tệp, nhập mật khẩu nếu có và kiểm tra số thay đổi trước khi xác nhận. Đối chiếu từng số dư, công nợ và tổng thu chi trước khi dùng sổ mới. Nếu bản cũ không có nút xuất và chưa có tệp, giữ nguyên ứng dụng cũ. Không gỡ hoặc xóa dữ liệu.
+PetServe không tự lấy sổ từ MoneyFlow độc lập. Giữ ứng dụng cũ và bản sao lưu gốc. Z chỉ liệt kê các bản do PetServe tạo trên Drive. Phiên bản này không còn giao diện nhập tệp thủ công.
+
+## Sao lưu và khôi phục qua Z
+
+Kết nối Google Drive trong PetServe và mở MoneyFlow. Tự động sao lưu mặc định bật. Sau thay đổi, Android chờ ít nhất 30 giây, có thể trì hoãn khi tiết kiệm pin và thử lại khi có mạng. Z bỏ qua dữ liệu không đổi. Sổ trống trên máy mới không tự ghi đè bản trên Drive. Khi hai máy có lịch sử khác nhau, Z có thể dừng sao lưu để bạn chọn bản cần giữ. Đây là sao lưu theo phiên bản, không đồng bộ hai chiều.
+
+| Nói hoặc nhập với Z | Kết quả |
+|---|---|
+| Sao lưu tài chính đi | Lưu ngay và đọc lại để kiểm tra. |
+| Lần cuối sao lưu khi nào? | Xem lần lưu gần nhất và so sánh sổ với Drive. |
+| Kiểm tra dữ liệu tài chính | Kiểm tra bản hiện tại và trạng thái tự động. |
+| Bật tự động sao lưu / Tắt tự động sao lưu | Đổi chế độ sao lưu. |
+| Khôi phục tài chính | Chọn bản, xem trước số dư rồi xác nhận thay toàn bộ dữ liệu sổ. |
+| Lấy lại dữ liệu hôm qua | Tìm bản ngày hôm qua theo giờ Việt Nam nếu có. |
+
+Trên máy mới, kết nối cùng tài khoản Google rồi yêu cầu Z khôi phục. Z lưu sổ hiện có vào một bản dự phòng trước khi thay dữ liệu. Nếu bạn hủy hoặc không thể lưu bản dự phòng, sổ không thay đổi. Lần khôi phục sau có thể thay thế bản dự phòng trước đó.
+
+Trong `PetServe Z/MoneyFlow/`, Z quản lý `current.json`, `metadata.json` và thư mục `backups/` gồm tối đa 7 bản ngày, 12 bản tháng có thay đổi và một bản `before-restore.json`. Tệp JSON tối đa 15 MB, không có lớp mã hóa riêng. Chỉ lịch sử thay đổi sổ được sao lưu, không gồm khóa hoặc cài đặt ứng dụng. Luồng sao lưu không gửi sổ vào chat hoặc Gemini.
 
 ## Dùng với Z
 
@@ -29,19 +46,15 @@ Chỉ nút **Gợi ý từ Gemini** tại trang phân tích mới gửi xu hư�
 
 ## Kỹ thuật và kiểm tra
 
-Nguồn ứng dụng di động từ trungtn87/moneyflow ở b93e7a2 nằm tại `packages/moneyflow`. Worker, Neon và các migration vẫn do repo gốc quản lý. Mặc định không kết nối máy chủ. Chỉ cấu hình biến GitHub Actions `MONEYFLOW_API_URL` hoặc `--dart-define=MONEYFLOW_API_URL=...` khi có endpoint HTTPS đã duyệt. Không đưa dữ liệu thật vào QA. Kiểm thử Flutter chạy từ thư mục gốc của PetServe.
+Mã di động tích hợp từ trungtn87/moneyflow tại b93e7a2 nằm trong `packages/moneyflow`. Bản tích hợp đã bỏ OTP, kết nối Worker và Neon. Repo gốc và tài nguyên dịch vụ cũ được giữ nguyên. Z dùng quyền Google Drive `drive.file` của PetServe. Cần cùng dự án OAuth và cấu hình SHA-1 của chứng chỉ ký Android phù hợp.
 
 ```sh
 flutter pub get --enforce-lockfile
 flutter analyze
-flutter test test packages/moneyflow/test
+flutter test test/money_drive_test.dart test/money_command_test.dart test/google_drive_test.dart test/mini_chat_regressions_test.dart packages/moneyflow/test
 flutter build apk --debug --target-platform android-arm64
 ```
 
-Trên máy thử, kiểm tra mở lạnh, mở từ overlay, chuyển nền, từ chối quyền, khôi phục sai mật khẩu, tắt mạng, khởi động lại và báo thức Z. APK debug ký khác bản cài chính. Dùng máy thử riêng, không gỡ PetServe đang chứa dữ liệu. Để quay lại trước khi phát hành, dùng nhánh cũ. Nếu đã ghi thêm dữ liệu tài chính, sao lưu JSON và kiểm tra tệp trước khi đổi bản.
+Kiểm thử dùng Drive giả và sổ giả. Chưa thử tài khoản Google thật hoặc điện thoại thật. Trước khi phát hành, thử đăng nhập, chuyển nền, mất mạng, khởi động lại, lệnh giọng nói và khôi phục trên thiết bị khác bằng dữ liệu thử. Đối chiếu số dư và công nợ. Không gỡ bản đang chứa dữ liệu để cài bản debug.
 
-## Trạng thái kiểm tra 1.3.1
-
-- Phân tích Flutter đạt. 64 bài kiểm thử MoneyFlow, lệnh tài chính và chat nhanh đạt với dữ liệu giả, gồm mở trực tiếp khi máy còn cấu hình PIN cũ, khôi phục sổ cũ, thiếu khóa chuyển đổi và đọc sổ mới không cần khóa.
-- Đã xác minh APK debug ARM64 1.3.1+4016 cùng chứng chỉ bản debug 1.3.0+4015. Manifest không còn widget tài chính và quyền sinh trắc học hay vân tay.
-- Chưa cài thử trên điện thoại thật. Cần đối chiếu số dư và kiểm tra chuyển nền, chụp màn hình, thông báo sau cập nhật. Chưa phát hành.
+Bản 1.3.2+4017 đạt phân tích Flutter và 79 bài kiểm thử liên quan qua hai lượt chạy. APK debug ARM64 cùng chứng chỉ bản debug 1.3.1+4016. Manifest có dịch vụ sao lưu nền, không có widget tài chính hoặc quyền sinh trắc học.

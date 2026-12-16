@@ -1,7 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:moneyflow/cloud.dart';
 import 'package:moneyflow/device.dart';
 import 'package:moneyflow/finance.dart';
 import 'package:moneyflow/main.dart';
@@ -9,9 +8,7 @@ import 'package:moneyflow/planning.dart';
 import 'package:moneyflow/store.dart';
 
 void main() {
-  testWidgets('settings keeps sync and removes manual import and export', (
-    tester,
-  ) async {
+  testWidgets('Z owns backups outside MoneyFlow settings', (tester) async {
     final store = MoneyStore.memory();
     addTearDown(store.close);
     await tester.pumpWidget(
@@ -20,9 +17,8 @@ void main() {
         child: const MaterialApp(home: SettingsPage()),
       ),
     );
-    if (cloudConfigured) {
-      expect(find.text('Đồng bộ dữ liệu'), findsOneWidget);
-    }
+    expect(find.text('Đồng bộ dữ liệu'), findsNothing);
+    expect(find.text('Sao lưu và khôi phục'), findsNothing);
     final scrollable = find.byType(Scrollable).first;
     await tester.scrollUntilVisible(
       find.text('Nhắc hạn công nợ'),

@@ -31,6 +31,7 @@ void main() {
         final messenger = tester.binding.defaultBinaryMessenger;
         var reads = 0;
         messenger.setMockMethodCallHandler(channel, (call) async {
+          if (call.method == 'schedule') return null;
           expect(call.method, 'take');
           reads++;
           return 'Sáng nay ăn phở 45k';

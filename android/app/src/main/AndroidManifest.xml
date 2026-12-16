@@ -86,6 +86,19 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="home_station_wake_on_lan" />
         </service>
+        <!-- R2: trạm điều khiển app đang theo dõi (chụp màn hình, đọc nút, chạm) theo lệnh có chữ ký
+             của điện thoại chính. Owner tự bật trong Cài đặt > Trợ năng; chỉ hệ thống gắn được dịch vụ này. -->
+        <service android:name=".station.ScreenControlService"
+            android:exported="true"
+            android:label="@string/screen_control_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/screen_control_service" />
+        </service>
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data

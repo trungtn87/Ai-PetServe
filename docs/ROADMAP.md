@@ -32,6 +32,8 @@ Bấm vào phiên bản để mở câu hỏi trước khi code, thiết kế lu
 
 **G1 + G2 · Điện thoại gọi thẳng Google Drive API (15/12/2026).** Owner chọn bỏ Apps Script, duyệt G1 + G2 theo phiếu. G1: đăng nhập Google trong app (chỉ quyền `drive.file`), app tự tạo thư mục "PetServe Z" mới, quy tắc đọc thẳng từ `rules/`, nhật ký chat mỗi phiên một tệp `chats/<tháng>/<phiên>.jsonl`, nút chép dữ liệu cũ từ Apps Script một lần. G2: việc, ghi nhớ và cấu hình AI chuyển sang Google Sheet "PetServe Z dữ liệu" trong thư mục, rồi gỡ Drive Hub. Hướng dẫn cài ở [G1-GOOGLE.md](owner/G1-GOOGLE.md). Trạng thái: G1 ở PR nháp #19, G2 ở PR nháp xếp sau #19, test bằng Drive và Sheets giả. Khi đã đăng nhập Google, thẻ Drive Hub ẩn đi; mã Apps Script trong app chỉ còn dùng để chép dữ liệu cũ hoặc khi đăng xuất Google.
 
+**R2 · Xem và điều khiển app trên trạm (16/12/2026).** Owner duyệt: điện thoại chính xem ảnh màn hình app đang theo dõi trên trạm, chạm lên ảnh, bấm nút theo tên, Làm mới, Mở app. Trạm dùng Trợ năng (Android 11+), chỉ trên app đang theo dõi, chỉ theo lệnh có chữ ký, không gõ chữ, ảnh không lưu và không gửi cho AI. Hướng dẫn ở [R2-SCREEN.md](owner/R2-SCREEN.md). Trạng thái: PR nháp, test bằng trạm giả, chưa thử máy thật.
+
 **Ưu tiên sau ổn định là giọng nói.** Không chen tính năng khác chỉ vì dễ làm. Tiến độ được xác định bằng kết quả dùng được và phản hồi, chưa ấn định ngày phát hành khi chưa rõ thiết bị và phần Owner chọn.
 
 **Chuyển tệp và tải nhạc qua Z Desk.** Đã kiểm tra gửi nhận hai chiều và nhập nhạc trên Android giả lập, cùng lượt tải âm thanh YouTube trên PC. Chờ thử trên điện thoại thật qua Tailscale. [Hướng dẫn sử dụng](owner/DESK-TRANSFER.md).

@@ -12,7 +12,7 @@ import io.flutter.plugin.common.MethodChannel
 
 /**
  * Kênh `petserve/station`: bật tắt dịch vụ giữ trạm thức, xin bỏ tiết kiệm pin, và theo dõi
- * app tự gửi SMS (xem AppWatch).
+ * app tự gửi SMS (xem AppWatch), và R2: điều khiển app đó qua Trợ năng (xem ScreenControl).
  */
 object StationBridge {
     fun register(messenger: BinaryMessenger, context: Context): MethodChannel {
@@ -40,6 +40,10 @@ object StationBridge {
                         AppWatch.notifyWatch(app, call.argument<String>("title") ?: "", call.argument<String>("body") ?: "")
                         result.success(true)
                     }
+                    "screenEnabled" -> result.success(ScreenControlService.isEnabled(app))
+                    "openScreenSettings" -> { ScreenControlService.openSettings(app); result.success(true) }
+                    "screenOpen", "screenShot", "screenButtons", "screenTap", "screenPress" ->
+                        ScreenControl.handle(call.method, call.argument<String>("package") ?: "", call) { result.success(it) }
                     else -> result.notImplemented()
                 }
             } catch (error: Exception) {

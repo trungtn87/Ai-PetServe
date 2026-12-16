@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import 'app_watch.dart';
 import 'remote_desktop_store.dart';
+import 'screen_control.dart';
 import 'watch_monitor.dart';
 
 String _two(int n) => n.toString().padLeft(2, '0');
@@ -72,11 +73,14 @@ class WatchReportView extends StatelessWidget {
 
 /// Thẻ trên điện thoại chính: app tự gửi SMS ở trạm còn chạy không.
 class WatchStatusCard extends StatelessWidget {
-  const WatchStatusCard({super.key, required this.monitor, required this.onRefresh, this.enabled = true});
+  const WatchStatusCard({super.key, required this.monitor, required this.onRefresh, this.enabled = true, this.onControl});
 
   final WatchMonitor monitor;
   final VoidCallback onRefresh;
   final bool enabled;
+
+  /// R2: mở màn hình xem và chạm vào app trên trạm.
+  final VoidCallback? onControl;
 
   @override
   Widget build(BuildContext context) {
@@ -112,6 +116,14 @@ class WatchStatusCard extends StatelessWidget {
                   Text('Hỏi lúc ${formatWhen(snapshot.at, snapshot.at)}. Z hỏi lại mỗi 15 phút khi app đang chạy.',
                       style: Theme.of(context).textTheme.bodySmall),
                 ],
+                if (onControl != null) ...<Widget>[
+                  const SizedBox(height: 8),
+                  FilledButton.tonalIcon(
+                    onPressed: enabled ? onControl : null,
+                    icon: const Icon(Icons.touch_app_rounded),
+                    label: const Text('Xem và điều khiển app'),
+                  ),
+                ],
               ],
             );
           },
@@ -123,10 +135,13 @@ class WatchStatusCard extends StatelessWidget {
 
 /// Phần trên trạm: chọn app tự gửi SMS, cấp quyền, xem trước tình trạng.
 class WatchSetupCard extends StatefulWidget {
-  const WatchSetupCard({super.key, required this.store, required this.platform, this.now});
+  const WatchSetupCard({super.key, required this.store, required this.platform, this.screen, this.now});
 
   final RemoteDesktopStore store;
   final AppWatchPlatform platform;
+
+  /// R2: Trợ năng để điện thoại chính xem và chạm vào app. Không có thì ẩn phần này.
+  final ScreenControlPlatform? screen;
   final int Function()? now;
 
   @override
@@ -136,6 +151,7 @@ class WatchSetupCard extends StatefulWidget {
 class WatchSetupCardState extends State<WatchSetupCard> {
   RemoteDesktopState? _state;
   WatchReport? _report;
+  bool _screenOn = false;
 
   int _now() => (widget.now ?? () => DateTime.now().millisecondsSinceEpoch)();
 
@@ -148,10 +164,17 @@ class WatchSetupCardState extends State<WatchSetupCard> {
   Future<void> refresh() async {
     final state = await widget.store.load();
     final report = await buildWatchReport(state, widget.platform, _now());
+    var screenOn = false;
+    try {
+      screenOn = await widget.screen?.isEnabled() ?? false;
+    } on Object {
+      screenOn = false;
+    }
     if (!mounted) return;
     setState(() {
       _state = state;
       _report = report;
+      _screenOn = screenOn;
     });
   }
 
@@ -253,6 +276,21 @@ class WatchSetupCardState extends State<WatchSetupCard> {
                     ? null
                     : TextButton(onPressed: () => unawaited(widget.platform.requestSmsAccess()), child: const Text('Cho phép')),
               ),
+              if (widget.screen != null)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(_screenOn ? Icons.check_circle_rounded : Icons.touch_app_rounded,
+                      color: _screenOn ? Colors.green : Colors.orange),
+                  title: const Text('Cho điện thoại chính xem và chạm vào app'),
+                  subtitle: Text(_screenOn
+                      ? 'Đã bật Trợ năng. Chỉ chạy khi điện thoại chính ra lệnh, chỉ trên app này, không gõ chữ.'
+                      : 'Bật Trợ năng cho PetServe Z trong Cài đặt. Android 13 trở lên: nếu mục bị mờ, vào Thông tin ứng dụng của PetServe, '
+                          'bấm dấu ba chấm, chọn Cho phép cài đặt bị hạn chế, rồi bật lại. Màn hình trạm không được khóa bằng mã.'),
+                  isThreeLine: true,
+                  trailing: _screenOn
+                      ? null
+                      : TextButton(onPressed: () => unawaited(widget.screen!.openSettings()), child: const Text('Bật')),
+                ),
               const Divider(),
               WatchReportView(report: report, health: evaluateWatch(report, _now()), now: _now()),
             ],

@@ -8,6 +8,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 import 'home_station.dart';
 import 'qr_scan_screen.dart';
 import 'remote_desktop_store.dart';
+import 'screen_control_screen.dart';
 import 'station_platform.dart';
 import 'station_runtime.dart';
 import 'wake_on_lan.dart';
@@ -387,7 +388,18 @@ class _RemoteDesktopScreenState extends State<RemoteDesktopScreen> {
       ),
       const SizedBox(height: 12),
       if (station != null) ...<Widget>[
-        WatchStatusCard(monitor: _monitor, enabled: idle, onRefresh: () => unawaited(_monitor.check())),
+        WatchStatusCard(
+          monitor: _monitor,
+          enabled: idle,
+          onRefresh: () => unawaited(_monitor.check()),
+          onControl: () => unawaited(Navigator.of(context).push(MaterialPageRoute<void>(
+            builder: (_) => ScreenControlScreen(
+              store: _store,
+              station: station,
+              label: _monitor.latest.value?.report?.label,
+            ),
+          ))),
+        ),
         const SizedBox(height: 12),
       ],
       Card(
@@ -667,17 +679,19 @@ class _StationPanelState extends State<StationPanel> with WidgetsBindingObserver
           ),
         ),
         const SizedBox(height: 12),
-        WatchSetupCard(key: _watchKey, store: widget.store, platform: widget.runtime.watch),
+        WatchSetupCard(key: _watchKey, store: widget.store, platform: widget.runtime.watch, screen: widget.runtime.screen),
         if (recent.isNotEmpty) ...<Widget>[
           const SizedBox(height: 12),
           Card(
             child: Column(
               children: <Widget>[
-                for (final event in recent.take(5))
+                for (final event in recent.take(8))
                   ListTile(
                     dense: true,
-                    leading: Icon(event.ok ? Icons.power_settings_new_rounded : Icons.error_outline_rounded),
-                    title: Text(event.ok ? 'Đã gửi lệnh bật máy' : 'Gửi lệnh bật máy lỗi'),
+                    leading: Icon(!event.ok
+                        ? Icons.error_outline_rounded
+                        : (event.action == 'screen' ? Icons.touch_app_rounded : Icons.power_settings_new_rounded)),
+                    title: Text(event.title),
                     subtitle: Text('${event.from} · ${TimeOfDay.fromDateTime(event.at).format(context)}'),
                   ),
               ],

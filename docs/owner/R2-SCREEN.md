@@ -14,6 +14,8 @@
 
 ## Cài trên trạm (một lần)
 
+Từ Z2, phần trạm chạy trong app **Z mini**: các bước dưới làm trong Z mini, và mục Trợ năng tên là **Z mini: điều khiển app trên trạm**. Xem [Z-MINI.md](Z-MINI.md).
+
 Cần Android 11 trở lên.
 
 1. Mở Máy tính, chọn Trạm ở nhà. Ở phần **Theo dõi app tự gửi SMS**, chọn app nếu chưa chọn.

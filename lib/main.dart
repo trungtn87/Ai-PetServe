@@ -33,7 +33,6 @@ import 'features/google_drive/google_drive_backend.dart';
 import 'features/memory/memory_repository.dart';
 import 'features/memory/sqlite_memory_repository.dart';
 import 'features/pet_overlay/overlay_entry.dart';
-import 'features/remote_desktop/station_runtime.dart';
 import 'features/remote_desktop/watch_monitor.dart';
 import 'features/chat_log/app_secrets.dart';
 import 'features/chat_log/chat_log_store.dart';
@@ -63,7 +62,6 @@ Future<void> main() async {
   const permissionService = FlutterOverlayPermissionService();
 
   runApp(PetserveApp(bridge: bridge, permissionService: permissionService));
-  unawaited(StationRuntime.instance.resumeIfStation());
   unawaited(WatchMonitor.instance.startIfMain());
 }
 

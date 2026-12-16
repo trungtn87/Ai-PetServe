@@ -6,8 +6,9 @@ Phần máy tính (Z Desk) nằm ở PR R1 của thư mục `desktop/`. Phần n
 
 - **Điện thoại chính**: mở biểu tượng máy tính trên thanh trên cùng. Từ đây bật máy, tắt máy,
   khởi động lại, cho ngủ, hủy lệnh và mở UltraViewer để lấy ID.
-- **Trạm ở nhà**: điện thoại phụ luôn cắm sạc, nối Wi-Fi nhà. Nó nhận lệnh có chữ ký qua
-  Tailscale và gửi gói Wake-on-LAN vào mạng nhà để bật máy tính.
+- **Trạm ở nhà**: điện thoại phụ luôn cắm sạc, nối Wi-Fi nhà, chạy app riêng **Z mini**. Nó nhận
+  lệnh có chữ ký qua Tailscale và gửi gói Wake-on-LAN vào mạng nhà để bật máy tính. Từ Z2,
+  PetServe Z không còn chế độ trạm; cách cài trạm ở [Z-MINI.md](Z-MINI.md).
 
 ## Cài một lần
 
@@ -15,18 +16,17 @@ Phần máy tính (Z Desk) nằm ở PR R1 của thư mục `desktop/`. Phần n
 2. Máy tính: bật Wake-on-LAN trong BIOS và trong cài đặt card mạng dây của Windows.
 3. Máy tính: chạy `zdesk serve`, rồi `zdesk pair`. Trên điện thoại chính, màn hình Máy tính,
    bấm "Quét mã máy tính" và quét mã hiện ra.
-4. Điện thoại phụ: mở PetServe Z, màn hình Máy tính, chọn "Trạm ở nhà", bật trạm, bấm "Bỏ"
-   ở dòng tiết kiệm pin, rồi "Hiện mã QR".
+4. Điện thoại phụ: cài và mở Z mini, bật trạm, bấm "Bỏ" ở dòng tiết kiệm pin, rồi
+   "Hiện mã QR" (chi tiết ở [Z-MINI.md](Z-MINI.md)).
 5. Điện thoại chính: ở mục Trạm ở nhà, bấm "Quét mã" và quét mã trên điện thoại phụ.
 
-Để app trên điện thoại phụ luôn mở (có thể tắt màn hình), đừng vuốt tắt app.
-Mở lại app sau khi khởi động lại điện thoại phụ thì trạm tự chạy.
+Z mini chạy nền có thông báo và tự chạy lại sau khi điện thoại phụ khởi động lại.
 
 ## Theo dõi app tự gửi SMS trên trạm
 
 Trạm còn theo dõi được một app trên chính nó, ví dụ app tự gửi SMS của bạn:
 
-1. Trên điện thoại phụ, mở Máy tính, chọn Trạm ở nhà, phần **Theo dõi app tự gửi SMS**, bấm **Chọn app**.
+1. Trên điện thoại phụ, mở Z mini, phần **Theo dõi app tự gửi SMS**, bấm **Chọn app**.
 2. Bấm **Cấp quyền** (mở Cài đặt, bật Usage access cho PetServe Z) và **Cho phép** (đọc SMS).
 3. Chọn mốc **Báo khi im lặng quá** (1 giờ tới 2 ngày, mặc định 1 ngày).
 
@@ -41,12 +41,9 @@ rõ như vậy.
 
 ## Quyền Android thêm cho R1
 
-- `CAMERA`: quét mã QR ghép cặp.
-- `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`: điện thoại phụ xin bỏ tiết kiệm pin để trạm không ngủ.
-- Dịch vụ nền loại `specialUse` cho trạm (quyền `FOREGROUND_SERVICE_SPECIAL_USE` đã có sẵn).
-- `PACKAGE_USAGE_STATS` (Usage access, bật tay một lần trong Cài đặt): trạm xem app tự gửi SMS còn chạy không.
-- `READ_SMS`: trạm đếm tin đã gửi và giờ tin cuối. Chỉ đọc cột giờ và app tạo tin.
-- Trợ năng (R2, bật tay trong Cài đặt): trạm chụp màn hình, đọc nút và chạm vào app đang theo dõi khi điện thoại chính ra lệnh. Xem [R2-SCREEN.md](R2-SCREEN.md).
+- PetServe Z: `CAMERA` để quét mã QR ghép cặp.
+- Các quyền của trạm (bỏ tiết kiệm pin, dịch vụ nền, dữ liệu sử dụng, đọc SMS chỉ đếm và giờ,
+  Trợ năng cho R2) nay chỉ nằm trong Z mini. Danh sách ở [Z-MINI.md](Z-MINI.md).
 
 ## An toàn
 

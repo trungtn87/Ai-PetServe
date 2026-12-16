@@ -1,3 +1,4 @@
+import '../actions/action_settings.dart';
 import '../pet_overlay/edge_settings.dart';
 import '../money.dart';
 import 'dart:async';
@@ -1055,6 +1056,7 @@ class ControlPanelScreenState extends State<ControlPanelScreen>
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           const EdgeSettings(),
+          ActionSettings(widget.memoryRepository),
           AiSettingsCard(
             keyStorage: widget.keyStorage,
             configStore: widget.configStore,

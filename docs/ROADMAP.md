@@ -1,5 +1,7 @@
 # PetServe Z · Lộ trình trợ lý cá nhân
 
+[Z điều phối 1.3.4](owner/Z-DIEU-PHOI.md) · Đã triển khai tối đa ba việc trong một câu và nhắc cá nhân một lần. Chờ thử trên thiết bị thật.
+
 [Hiển thị Z 1.3.3](owner/V1.2.md) · Đã triển khai tự nép cạnh, tạm ẩn và gọi lại. Chờ thử với cử chỉ Android và ứng dụng toàn màn hình trên thiết bị thật.
 
 [MoneyFlow 1.3.2](MONEYFLOW.md) · Đã duyệt tích hợp bốn giai đoạn. Xem kết quả kiểm tra và phần chờ thử máy ở cuối tài liệu MoneyFlow.

@@ -49,6 +49,19 @@ class SqliteMemoryRepository implements ChatMemoryRepository, ChatLogStore {
         await db.rawQuery('PRAGMA journal_mode = WAL;');
         await db.rawQuery('PRAGMA busy_timeout = 3000;');
       },
+      onOpen: (db) async {
+        // Separate, local-only scratch space. Never enqueue a chat-log entry.
+        await db.execute(
+          'CREATE TABLE IF NOT EXISTS action_slot (id INTEGER PRIMARY KEY, enabled INTEGER NOT NULL, body TEXT, expires INTEGER)',
+        );
+        await db.execute(
+          'INSERT OR IGNORE INTO action_slot(id,enabled) VALUES (1,1)',
+        );
+        await db.execute(
+          'CREATE TRIGGER IF NOT EXISTS clear_actions AFTER UPDATE OF session ON conversation_state WHEN NEW.session != OLD.session BEGIN UPDATE action_slot SET body=NULL,expires=NULL; END',
+        );
+        await db.deleteExpiredActions();
+      },
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 2) {
           await _createSession(db);
@@ -81,6 +94,50 @@ class SqliteMemoryRepository implements ChatMemoryRepository, ChatLogStore {
         await _createChatLog(db);
       },
     );
+  }
+
+  Future<(bool, String?)> actionSlot() async {
+    final db = await _getDb();
+    final row = (await db.query('action_slot')).single;
+    if (row['expires'] != null &&
+        (row['expires'] as int) <= DateTime.now().millisecondsSinceEpoch) {
+      await db.deleteExpiredActions();
+      return (row['enabled'] == 1, null);
+    }
+    return (row['enabled'] == 1, row['body'] as String?);
+  }
+
+  Future<void> enableActions(bool value) async {
+    final db = await _getDb();
+    await db.update('action_slot', {
+      'enabled': value ? 1 : 0,
+      if (!value) 'body': null,
+      if (!value) 'expires': null,
+    });
+  }
+
+  Future<bool> exchangeActions(
+    int session,
+    String? before,
+    String? after,
+    int? deadline,
+  ) async {
+    final db = await _getDb();
+    return await db.rawUpdate(
+          '''
+      UPDATE action_slot SET body=?, expires=?
+      WHERE id=1 AND enabled=1 AND body IS ? AND (expires IS NULL OR expires>?)
+      AND (SELECT session FROM conversation_state WHERE id=1)=?
+    ''',
+          [
+            after,
+            deadline,
+            before,
+            DateTime.now().millisecondsSinceEpoch,
+            session,
+          ],
+        ) ==
+        1;
   }
 
   static Future<void> _createChatLog(DatabaseExecutor db) async {
@@ -436,7 +493,8 @@ class SqliteMemoryRepository implements ChatMemoryRepository, ChatLogStore {
   }) async {
     final db = await _getDb();
     final folded = foldVietnamese(query.trim());
-    final like = '%${folded.replaceAll(r'\', r'\\').replaceAll('%', r'\%').replaceAll('_', r'\_')}%';
+    final like =
+        '%${folded.replaceAll(r'\', r'\\').replaceAll('%', r'\%').replaceAll('_', r'\_')}%';
     final filter = folded.isEmpty
         ? ''
         : "WHERE session IN (SELECT session FROM $logTable WHERE plain LIKE ? ESCAPE '\\')";
@@ -532,5 +590,14 @@ class SqliteMemoryRepository implements ChatMemoryRepository, ChatLogStore {
       final db = await dbFuture;
       await db.close();
     }
+  }
+}
+
+extension on Database {
+  Future<void> deleteExpiredActions() async {
+    await rawUpdate(
+      'UPDATE action_slot SET body=NULL,expires=NULL WHERE expires<=?',
+      [DateTime.now().millisecondsSinceEpoch],
+    );
   }
 }

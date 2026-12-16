@@ -1,5 +1,11 @@
+import '../../actions/plan.dart';
+import '../../actions/coordinator.dart';
+import '../../actions/action_card.dart';
+
 import 'package:moneyflow/command.dart';
+
 import '../../money.dart';
+
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
@@ -132,7 +138,7 @@ class _MiniChatPanelState extends State<MiniChatPanel>
       setState(_cancelVoice);
       return;
     }
-    if (_isSending) return;
+    if (_isSending || _working) return;
     if (_reading) {
       _reading = false;
       await VoiceInput.release('stopReading');
@@ -387,6 +393,7 @@ class _MiniChatPanelState extends State<MiniChatPanel>
     _historyPoll?.cancel();
     _historyPoll = Timer.periodic(const Duration(seconds: 5), (_) async {
       try {
+        await _syncPlan();
         final revision = await widget.memoryRepository.revision();
         if (mounted && revision != (_session, _lastInsertedId)) {
           await _loadHistory();
@@ -415,6 +422,7 @@ class _MiniChatPanelState extends State<MiniChatPanel>
   }
 
   Future<void> _loadHistory() async {
+    unawaited(_syncPlan());
     final revision = ++_loadRevision;
     try {
       final snapshot = await widget.memoryRepository.readConversation();
@@ -430,6 +438,7 @@ class _MiniChatPanelState extends State<MiniChatPanel>
       _session = snapshot.session;
       _lastInsertedId = snapshot.lastInsertedId;
       if (changedSession) {
+        _plan = null;
         if (_listening) unawaited(widget.onVoiceWindow?.call(false));
         _cancelVoice();
         _answer(false);
@@ -468,28 +477,228 @@ class _MiniChatPanelState extends State<MiniChatPanel>
     });
   }
 
+  late final _slot = ActionSlot(widget.memoryRepository);
+  late final _runner = ActionRunner(_slot);
+  Plan? _plan;
+  bool _working = false;
+  int _planRead = 0;
+
+  void _display(Plan? next) {
+    if (!mounted) return;
+    _planRead++;
+    setState(() => _plan = next);
+  }
+
+  Future<void> _syncPlan() async {
+    if (_working || !mounted) return;
+    final token = ++_planRead;
+    try {
+      var plan = (await _slot.read()).$2;
+      if (plan != null && plan.busy) plan = await _runner.recover(plan);
+      if (mounted &&
+          !_working &&
+          token == _planRead &&
+          _plan?.encode() != plan?.encode()) {
+        _display(plan);
+      }
+    } catch (_) {
+      /* A failed read must never authorize a write. */
+    }
+  }
+
+  Future<void> _perform(Future<void> Function() action) async {
+    if (!mounted || _working) return;
+    setState(() {
+      _working = true;
+      _voiceNotice = '';
+    });
+    try {
+      await action();
+    } catch (_) {
+      if (mounted) {
+        setState(
+          () => _voiceNotice =
+              'Chưa xác minh được kết quả. Kiểm tra trước khi thử lại.',
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _working = false);
+        await _syncPlan();
+      }
+    }
+  }
+
+  Future<void> _replace(Plan? old, Plan? value) async {
+    if (await _slot.swap(old, value)) {
+      _display(value);
+    } else if (mounted) {
+      setState(
+        () => _voiceNotice = 'Thẻ đã đổi hoặc hết hạn. Hãy kiểm tra lại.',
+      );
+    }
+  }
+
+  Future<void> _deskStep(Plan plan, StepDraft s) async {
+    final desk = _desk;
+    if (desk == null || !desk.available) {
+      setState(() => _voiceNotice = 'Chưa ghép cặp máy tính.');
+      return;
+    }
+    final next = plan.copy();
+    final item = next.steps.singleWhere((e) => e.id == s.id);
+    item.stage = Stage.running;
+    item.data['started'] = DateTime.now().millisecondsSinceEpoch;
+    if (!await _slot.swap(plan, next)) return;
+    _display(next);
+    final done = next.copy();
+    final output = done.steps.singleWhere((e) => e.id == s.id);
+    if (!await _slot.current(next)) return;
+    // Sending one explicit step must not route later messages to Desk.
+    final sent = await desk.submit(s.label);
+    output.stage = sent ? Stage.done : Stage.uncertain;
+    output.result = sent
+        ? 'Đã gửi. Xem tiến độ tại Máy tính.'
+        : 'Cần kiểm tra Z Desk.';
+    await _replace(next, done);
+  }
+
+  Widget _actionCard(Plan plan) => ActionCard(
+    plan: plan,
+    runner: _runner,
+    locked: _working || plan.busy,
+    onEdit: (value) => _perform(() => _replace(plan, value)),
+    onRun: () => _perform(() => _runner.run(plan, _display)),
+    onClose: () => _perform(() => _replace(plan, null)),
+    onDesk: (s) => _perform(() => _deskStep(plan, s)),
+    onMemory: (s) => _perform(() async {
+      if (_inputController.text.trim().isNotEmpty || _deskOn) {
+        setState(
+          () =>
+              _voiceNotice = 'Để trống ô nhập và tắt Máy tính trước khi soạn.',
+        );
+        return;
+      }
+      if (await _slot.swap(plan, null) && mounted) {
+        _display(null);
+        _inputController.text = s.label;
+        _inputFocusNode.requestFocus();
+      }
+    }),
+  );
+
+  Future<bool> _routeActions(String text) async {
+    if (_working) return true;
+    final revision = _session;
+    final visible = _plan;
+    setState(() => _working = true);
+    try {
+      final (enabled, stored) = await _slot.read();
+      if (!mounted) return true;
+      if (visible?.encode() != stored?.encode()) {
+        _display(stored);
+        setState(() => _voiceNotice = 'Thẻ đã đổi. Xem lại trước khi gửi.');
+        return true;
+      }
+      if (stored != null) {
+        if (stored.busy) return true;
+        final next = stored.copy();
+        final issue = next.correct(text);
+        if (issue != null) {
+          setState(() => _voiceNotice = issue);
+          return true;
+        }
+        if (!await _slot.swap(stored, next)) {
+          await _stale();
+          return true;
+        }
+        _display(next);
+      } else {
+        final snapshot = await widget.memoryRepository.readConversation(
+          limit: 1,
+        );
+        if (!mounted || revision != null && revision != snapshot.session) {
+          return true;
+        }
+        final plan = Planner.parse(
+          text,
+          snapshot.session,
+          DateTime.now(),
+          interpreter:
+              snapshot.interpreter != null && !InterpreterMode.stops(text),
+          desk: _deskOn,
+          enabled: enabled,
+        );
+        if (plan == null) return false;
+        if (!enabled) {
+          setState(() => _voiceNotice = 'Hãy gửi từng yêu cầu riêng.');
+          return true;
+        }
+        if (!await _slot.swap(null, plan)) {
+          await _stale();
+          return true;
+        }
+        _display(plan);
+        if (plan.steps.every((s) => s.readOnly)) {
+          await _runner.run(plan, _display);
+        }
+      }
+      if (mounted) {
+        if (_inputController.text.trim() == text) _inputController.clear();
+        _inputFocusNode.unfocus();
+        setState(() => _voiceNotice = '');
+      }
+      return true;
+    } catch (_) {
+      if (mounted) {
+        setState(
+          () =>
+              _voiceNotice = 'Z chưa đọc được thẻ. Nội dung chưa gửi ra ngoài.',
+        );
+      }
+      return true;
+    } finally {
+      if (mounted) setState(() => _working = false);
+    }
+  }
+
+  Future<void> _stale() async {
+    final current = await _slot.read();
+    if (!mounted) return;
+    _display(current.$2);
+    setState(() => _voiceNotice = 'Thẻ đã đổi, hãy kiểm tra lại.');
+  }
+
   Future<void> _sendMessage([String? overrideText]) async {
-    if (_isSending) return;
+    if (_isSending || _working) return;
     if (_listening) _cancelVoice();
     final raw = overrideText ?? _inputController.text;
     final text = raw.trim();
     if (text.isEmpty) return;
 
+    if (await _routeActions(text) || !mounted) return;
+    if (overrideText == null && _inputController.text.trim() != text) return;
     if (MoneyCommand.parse(text) != null) {
       setState(() => _isSending = true);
       final opened = await openMoney(text);
       if (!mounted) return;
-      if (opened && _inputController.text.trim() == text) _inputController.clear();
+      if (opened && _inputController.text.trim() == text) {
+        _inputController.clear();
+      }
       setState(() {
         _isSending = false;
-        _voiceNotice = opened ? '' : 'Không mở được MoneyFlow. Chưa gửi nội dung.';
+        _voiceNotice = opened
+            ? ''
+            : 'Không mở được MoneyFlow. Chưa gửi nội dung.';
       });
       return;
     }
     final desk = _desk;
     if (desk != null && desk.enabled && parseMusicCommand(text) == null) {
       // Việc cho máy tính không vào bộ nhớ chat và không gửi cho AI trên điện thoại.
-      if (await desk.submit(text) && overrideText == null && _inputController.text.trim() == text) {
+      if (await desk.submit(text) &&
+          overrideText == null &&
+          _inputController.text.trim() == text) {
         _inputController.clear();
       }
       return;
@@ -562,11 +771,20 @@ class _MiniChatPanelState extends State<MiniChatPanel>
                 .map((m) => m.toContextMemory())
                 .toList(),
           );
-      if (local == null && translation == null && reply.isError &&
-          (const {'MISSING_API_KEY', 'TIMEOUT', 'NETWORK_ERROR', 'CLAUDE_DAILY_CAP'}.contains(reply.errorCode) ||
+      if (local == null &&
+          translation == null &&
+          reply.isError &&
+          (const {
+                'MISSING_API_KEY',
+                'TIMEOUT',
+                'NETWORK_ERROR',
+                'CLAUDE_DAILY_CAP',
+              }.contains(reply.errorCode) ||
               (reply.errorCode?.startsWith('HTTP_') ?? false)) &&
-          requestId == _requestId && mounted &&
-          (await repository.readConversation(limit: 0)).session == snapshot.session) {
+          requestId == _requestId &&
+          mounted &&
+          (await repository.readConversation(limit: 0)).session ==
+              snapshot.session) {
         local = await replyToMusic(text);
         if (local != null) reply = local;
       }
@@ -717,10 +935,12 @@ class _MiniChatPanelState extends State<MiniChatPanel>
                 _buildHeader(palette, tokens),
                 Divider(height: 1, thickness: 1, color: palette.cardBorder),
                 Expanded(
-                  child: _confirmation == null
+                  child: _plan != null
+                      ? _actionCard(_plan!)
+                      : _confirmation == null
                       ? (_deskOn
-                          ? DeskJobPane(controller: _desk!)
-                          : _buildMessagesList(palette, tokens, reduceMotion))
+                            ? DeskJobPane(controller: _desk!)
+                            : _buildMessagesList(palette, tokens, reduceMotion))
                       : ListView(
                           padding: const EdgeInsets.all(12),
                           children: [
@@ -742,7 +962,7 @@ class _MiniChatPanelState extends State<MiniChatPanel>
                           ],
                         ),
                 ),
-                if (widget.showQuickChips && !_deskOn)
+                if (widget.showQuickChips && !_deskOn && _plan == null)
                   AnimatedSize(
                     duration: reduceMotion
                         ? Duration.zero
@@ -803,7 +1023,9 @@ class _MiniChatPanelState extends State<MiniChatPanel>
   }
 
   Widget _buildHeader(MiniChatPalette palette, PetServeTokens tokens) {
-    final statusLabel = _deskOn
+    final statusLabel = _plan != null
+        ? 'Xử lý trên máy'
+        : _deskOn
         ? 'Giao việc cho ${_desk!.deskName}'
         : _isSending
         ? 'Đang nghĩ...'
@@ -907,7 +1129,9 @@ class _MiniChatPanelState extends State<MiniChatPanel>
             _HeaderIconButton(
               key: const Key('mini_chat_desk_toggle'),
               icon: Icons.computer_rounded,
-              tooltip: _deskOn ? 'Tắt giao việc cho máy tính' : 'Giao việc cho máy tính',
+              tooltip: _deskOn
+                  ? 'Tắt giao việc cho máy tính'
+                  : 'Giao việc cho máy tính',
               selected: _deskOn,
               backgroundColor: _deskOn ? tokens.accent : palette.iconButtonBg,
               iconColor: _deskOn ? Colors.white : palette.textPrimary,
@@ -928,7 +1152,10 @@ class _MiniChatPanelState extends State<MiniChatPanel>
             itemBuilder: (_) => [
               if (widget.onOpenApp != null)
                 const PopupMenuItem(value: 'open', child: Text('Vào app')),
-              const PopupMenuItem(value: 'clear', child: Text('Bắt đầu hội thoại mới')),
+              const PopupMenuItem(
+                value: 'clear',
+                child: Text('Bắt đầu hội thoại mới'),
+              ),
             ],
           ),
           const SizedBox(width: 6),
@@ -1232,7 +1459,11 @@ class _MiniChatPanelState extends State<MiniChatPanel>
                   minWidth: 40,
                   minHeight: 34,
                 ),
-                hintText: _deskOn ? 'Giao việc cho máy tính...' : 'Nhắn gì cho Z...',
+                hintText: _plan != null
+                    ? 'Sửa yêu cầu…'
+                    : _deskOn
+                    ? 'Giao việc cho máy tính...'
+                    : 'Nhắn gì cho Z...',
                 hintStyle: TextStyle(
                   color: palette.textSecondary,
                   fontSize: 13.5,
@@ -1271,7 +1502,9 @@ class _MiniChatPanelState extends State<MiniChatPanel>
               shape: const CircleBorder(),
               child: InkWell(
                 customBorder: const CircleBorder(),
-                onTap: _isSending || (_desk?.busy ?? false) ? null : () => unawaited(_sendMessage()),
+                onTap: _isSending || (_desk?.busy ?? false)
+                    ? null
+                    : () => unawaited(_sendMessage()),
                 child: SizedBox(
                   width: 40,
                   height: 40,

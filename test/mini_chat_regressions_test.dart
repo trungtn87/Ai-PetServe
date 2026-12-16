@@ -1,4 +1,5 @@
 import 'package:flutter/services.dart';
+
 import 'dart:async';
 
 import 'package:shared_preferences/shared_preferences.dart';
@@ -71,6 +72,66 @@ MiniChatPanel panel(
 );
 
 void main() {
+  testWidgets(
+    '332dp multi-action card survives collapse, edits locally and confirms only selected items',
+    (tester) async {
+      final repo = InMemoryChatRepository();
+      final brain = _Brain();
+      const channel = MethodChannel('com.petserve/alarm');
+      final reminders = <Map>[];
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'putReminder') {
+          reminders.add(call.arguments as Map);
+          return 'exact';
+        }
+        if (call.method == 'listReminders') return reminders;
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      Future<void> open() async {
+        await tester.pumpWidget(
+          host(
+            SizedBox(width: 332, height: 430, child: panel(repo, brain: brain)),
+          ),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      Future<void> send(String text) async {
+        await tester.enterText(find.byType(TextField), text);
+        await tester.testTextInput.receiveAction(TextInputAction.send);
+        await tester.pumpAndSettle();
+      }
+
+      await open();
+      await send(
+        'Z, anh đổ xăng 100k và mai 8 giờ sáng nhắc anh bảo dưỡng xe.',
+      );
+      expect(find.text('Chi · 100.000 ₫'), findsOneWidget);
+      expect(find.text('Chọn nguồn tiền'), findsOneWidget);
+      expect(
+        tester
+            .widget<FilledButton>(find.byKey(const Key('confirm-actions')))
+            .onPressed,
+        isNull,
+      );
+      await send('Nhầm, tiền xăng 120k.');
+      await tester.pumpWidget(const SizedBox());
+      await open();
+      expect(find.text('Chi · 120.000 ₫'), findsOneWidget);
+      await send('Chỉ nhắc thôi');
+      expect(reminders, isEmpty);
+      await tester.tap(find.byKey(const Key('confirm-actions')));
+      await tester.pumpAndSettle();
+      expect(reminders.single['title'], 'bảo dưỡng xe');
+      expect(find.textContaining('Đã đặt nhắc'), findsOneWidget);
+      expect(brain.pending, isEmpty);
+      expect(await repo.countMessages(), 0);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
   testWidgets('MoneyFlow bypasses chat history and AI', (tester) async {
     final repo = InMemoryChatRepository();
     final brain = _Brain();

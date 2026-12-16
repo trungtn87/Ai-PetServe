@@ -100,3 +100,7 @@ Owner duyệt cả ba thay đổi. Bản tích hợp bỏ OTP và kết nối Cl
 ### 12-E · Hiển thị Z 1.3.3
 
 Owner yêu cầu triển khai phương án tự nép cạnh và tạm ẩn sau khi xem thiết kế. Mặc định chờ 5 giây, trượt 300 ms, còn 20% chiều rộng hình với độ mờ 60%. Giữ thao tác kéo, chat, nhấn giữ để mở menu nhanh, báo thức và dữ liệu. Cấu hình và vị trí kéo lưu trên máy. Chỉ dùng tín hiệu thanh hệ thống sẵn có từ Android 11 để suy ra toàn màn hình. Không xin thêm quyền, nhận diện ứng dụng hay đọc nội dung màn hình. Chờ thử trên máy thật.
+
+### Z điều phối 1.3.4
+
+Owner duyệt triển khai [điều phối nhiều việc](Z-DIEU-PHOI.md) cho chat trong ứng dụng và cửa sổ nổi. Z tách tối đa ba việc độc lập trên máy, cho sửa, bỏ chọn rồi xác nhận một lần. Thử lại riêng phần lỗi, chống ghi trùng và giữ nháp khi thu gọn. Bổ sung nhắc cá nhân một lần. Giữ nguyên đường sao lưu MoneyFlow. Chuyển việc cho máy tính, Drive và trí nhớ cần thao tác riêng. Chưa nghiệm thu thiết bị hoặc phát hành.

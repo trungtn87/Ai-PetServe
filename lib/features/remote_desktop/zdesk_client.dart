@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 
 import 'app_watch.dart';
 import 'remote_desktop_store.dart';
+import 'screen_control.dart';
 import 'zdesk_protocol.dart';
 
 /// Kết quả một lệnh. `message` là câu tiếng Việt để hiện cho Owner.
@@ -152,6 +153,16 @@ class ZDeskClient {
     final report = result is Map ? WatchReport.fromJson(result['watch']) : null;
     if (report == null) return (null, const RemoteResult.fail('BAD_REPLY', 'Trạm trả lời thiếu phần app gửi SMS.'));
     return (report, reply);
+  }
+
+  /// R2: nhờ trạm xem, mở, chạm hoặc bấm nút trên app đang theo dõi. Trạm trả về ảnh màn hình mới.
+  Future<(ScreenFrame?, RemoteResult)> screen(PairedPeer station, String action, {Map<String, Object?> extra = const <String, Object?>{}}) async {
+    final reply = await command(station, action, extra: extra);
+    if (!reply.ok) return (null, reply);
+    final result = reply.result;
+    final frame = result is Map ? ScreenFrame.fromJson(result['screen']) : null;
+    if (frame == null) return (null, const RemoteResult.fail('BAD_REPLY', 'Trạm trả lời thiếu ảnh màn hình.'));
+    return (frame, reply);
   }
 
   Future<RemoteResult> _post(PairedPeer peer, String path, Envelope envelope, {required String expectRe}) async {

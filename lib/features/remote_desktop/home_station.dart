@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'app_watch.dart';
 import 'remote_desktop_store.dart';
+import 'screen_control.dart';
 import 'wake_on_lan.dart';
 import 'zdesk_protocol.dart';
 
@@ -12,38 +13,59 @@ const int _skewMs = 120 * 1000;
 const Duration pairingWindow = Duration(minutes: 5);
 const int maxStationClients = 5;
 
-/// Một lần bật máy mà trạm đã làm, để hiện trên màn hình trạm.
+/// Một việc trạm đã làm (bật máy, hay R2: mở app, chạm, bấm nút), để hiện trên màn hình trạm.
 class StationEvent {
-  const StationEvent({required this.at, required this.from, required this.ok, this.detail});
+  const StationEvent({required this.at, required this.from, required this.ok, this.detail, this.action = 'wake'});
 
   final DateTime at;
   final String from;
   final bool ok;
   final String? detail;
+
+  /// 'wake' (bật máy) hoặc 'screen' (điều khiển app). Với 'screen', [detail] là việc đã làm.
+  final String action;
+
+  String get title {
+    if (action == 'screen') return ok ? detail ?? 'Điều khiển app' : 'Không làm được: ${detail ?? 'điều khiển app'}';
+    return ok ? 'Đã gửi lệnh bật máy' : 'Gửi lệnh bật máy lỗi';
+  }
 }
 
 class _StationError implements Exception {
-  const _StationError(this.code, this.message, this.status);
+  const _StationError(this.code, this.message, this.status, {this.suspicious = true});
 
   final String code;
   final String message;
   final int status;
+
+  /// Lỗi đáng ngờ (sai chữ ký, gói lạ…) mới tính vào khóa 1 phút. Lỗi màn hình như
+  /// "đang mở app khác" thì không.
+  final bool suspicious;
 }
 
 /// Chế độ "Trạm ở nhà": điện thoại phụ nhận lệnh có chữ ký qua Tailscale và gửi gói
-/// Wake-on-LAN vào mạng nhà. Cùng giao thức với Z Desk, có ba lệnh: status, wake và
-/// watch.status (app tự gửi SMS trên trạm còn chạy không, chỉ có giờ và số đếm).
+/// Wake-on-LAN vào mạng nhà. Cùng giao thức với Z Desk. Lệnh: status, wake,
+/// watch.status (app tự gửi SMS trên trạm còn chạy không, chỉ có giờ và số đếm), và R2:
+/// screen.view, screen.open, screen.tap, screen.press (xem và chạm vào đúng app đang theo dõi).
 class HomeStation {
   HomeStation({
     required this.store,
     this.sender = const UdpWakeSender(),
     this.watch,
+    this.screen,
+    this.openSettle = const Duration(milliseconds: 1800),
+    this.tapSettle = const Duration(milliseconds: 900),
     int Function()? now,
   }) : _now = now ?? (() => DateTime.now().millisecondsSinceEpoch);
 
   final RemoteDesktopStore store;
   final WakeSender sender;
   final AppWatchPlatform? watch;
+  final ScreenControlPlatform? screen;
+
+  /// Chờ app mở xong, hoặc màn hình đổi sau khi chạm, rồi mới chụp.
+  final Duration openSettle;
+  final Duration tapSettle;
   final int Function() _now;
 
   final StreamController<StationEvent> _events = StreamController<StationEvent>.broadcast();
@@ -114,7 +136,7 @@ class HomeStation {
       final reply = request.uri.path == '/v1/pair' ? await _pair(envelope) : await _command(envelope, (id) => re = id);
       await _reply(response, 200, reply);
     } on _StationError catch (e) {
-      if (e.status != 429) _fail();
+      if (e.status != 429 && e.suspicious) _fail();
       await _reply(response, e.status, <String, Object?>{
         're': re,
         'ok': false,
@@ -208,9 +230,75 @@ class HomeStation {
         if (platform == null) throw const _StationError('UNKNOWN_ACTION', 'Trạm này chưa theo dõi được app.', 400);
         final report = await buildWatchReport(state, platform, _now());
         return _result(id, <String, Object?>{'watch': report.toJson()});
+      case 'screen.view':
+      case 'screen.open':
+      case 'screen.tap':
+      case 'screen.press':
+        final frame = await _screen(action, data, state, client.name);
+        return _result(id, <String, Object?>{'screen': frame.toJson()});
       default:
-        throw const _StationError('UNKNOWN_ACTION', 'Trạm chỉ nhận lệnh bật máy và xem app gửi SMS.', 400);
+        throw const _StationError('UNKNOWN_ACTION', 'Trạm chỉ nhận lệnh bật máy, xem app gửi SMS và điều khiển app đó.', 400);
     }
+  }
+
+  /// R2: chỉ làm trên app đang theo dõi; mở app, chạm hay bấm nút đều ghi lại trên trạm.
+  Future<ScreenFrame> _screen(String action, Map<String, Object?> data, RemoteDesktopState state, String from) async {
+    final platform = screen;
+    if (platform == null) throw const _StationError('UNKNOWN_ACTION', 'Trạm này chưa điều khiển được app.', 400);
+    final package = state.watchPackage;
+    if (package == null) {
+      throw const _StationError('NO_APP', 'Trạm chưa chọn app theo dõi. Chọn app trên trạm trước.', 409, suspicious: false);
+    }
+    final label = state.watchLabel ?? package;
+    switch (action) {
+      case 'screen.open':
+        _done(from, 'Mở $label', await platform.openApp(package), label);
+        await Future<void>.delayed(openSettle);
+      case 'screen.tap':
+        final x = data['x'];
+        final y = data['y'];
+        if (x is! num || y is! num || !(x >= 0 && x <= 1) || !(y >= 0 && y <= 1)) {
+          throw const _StationError('BAD_REQUEST', 'Điểm chạm không hợp lệ.', 400);
+        }
+        final where = 'Chạm ${(x * 100).round()}% ngang, ${(y * 100).round()}% dọc trên $label';
+        _done(from, where, await platform.tap(package, x.toDouble(), y.toDouble()), label);
+        await Future<void>.delayed(tapSettle);
+      case 'screen.press':
+        final text = data['text'];
+        if (text is! String || text.trim().isEmpty || text.length > 80) {
+          throw const _StationError('BAD_REQUEST', 'Thiếu tên nút.', 400);
+        }
+        _done(from, 'Bấm nút "$text" trên $label', await platform.press(package, text), label);
+        await Future<void>.delayed(tapSettle);
+    }
+    var (shot, code) = await platform.capture(package);
+    if (code == 'BUSY') {
+      // Android cho chụp tối đa khoảng 1 lần mỗi giây.
+      await Future<void>.delayed(const Duration(milliseconds: 1100));
+      (shot, code) = await platform.capture(package);
+    }
+    _screenCheck(code, label);
+    final (buttons, _) = await platform.buttons(package);
+    return ScreenFrame(jpeg: shot!.jpeg, width: shot.width, height: shot.height, buttons: buttons, at: _now());
+  }
+
+  void _done(String from, String what, String? code, String label) {
+    _events.add(StationEvent(at: DateTime.now(), from: from, ok: code == null, detail: what, action: 'screen'));
+    _screenCheck(code, label);
+  }
+
+  void _screenCheck(String? code, String label) {
+    if (code == null) return;
+    throw switch (code) {
+      'OFF' => const _StationError('SCREEN_OFF', 'Trạm chưa bật Trợ năng cho PetServe Z. Bật trong Cài đặt của trạm.', 409, suspicious: false),
+      'LOCKED' => const _StationError('SCREEN_LOCKED', 'Màn hình trạm đang khóa bằng mã. Bỏ mã khóa hoặc đổi sang vuốt để mở.', 409, suspicious: false),
+      'OTHER_APP' => _StationError('OTHER_APP', 'Trên trạm đang hiện app khác, không phải $label. Bấm Mở app để đưa $label lên.', 409, suspicious: false),
+      'NOT_INSTALLED' => _StationError('NOT_INSTALLED', 'App $label không còn trên trạm.', 404, suspicious: false),
+      'NO_BUTTON' => const _StationError('NO_BUTTON', 'Không thấy nút đó trên màn hình. Làm mới rồi thử lại.', 404, suspicious: false),
+      'OLD_ANDROID' => const _StationError('OLD_ANDROID', 'Trạm cần Android 11 trở lên để chụp màn hình.', 409, suspicious: false),
+      'BUSY' => const _StationError('BUSY', 'Trạm vừa chụp xong, thử lại sau 1 giây.', 409, suspicious: false),
+      _ => const _StationError('COMMAND_FAILED', 'Trạm không làm được việc này.', 500, suspicious: false),
+    };
   }
 
   Map<String, Object?> _result(String id, Map<String, Object?> result) =>

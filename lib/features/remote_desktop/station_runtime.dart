@@ -3,6 +3,7 @@ import 'dart:async';
 import 'app_watch.dart';
 import 'home_station.dart';
 import 'remote_desktop_store.dart';
+import 'screen_control.dart';
 import 'station_platform.dart';
 
 /// Giữ một máy chủ trạm duy nhất cho cả app, để rời màn hình không làm trạm ngừng.
@@ -14,6 +15,7 @@ class StationRuntime {
   RemoteDesktopStore store = const SecureRemoteDesktopStore();
   StationPlatform platform = const StationPlatform();
   AppWatchPlatform watch = const AndroidAppWatchPlatform();
+  ScreenControlPlatform screen = const AndroidScreenControlPlatform();
   HomeStation? _station;
   final List<StationEvent> recent = <StationEvent>[];
   StreamSubscription<StationEvent>? _sub;
@@ -24,11 +26,11 @@ class StationRuntime {
   Future<HomeStation> start() async {
     final existing = _station;
     if (existing != null && existing.running) return existing;
-    final station = HomeStation(store: store, watch: watch);
+    final station = HomeStation(store: store, watch: watch, screen: screen);
     await station.start();
     _sub = station.events.listen((event) {
       recent.insert(0, event);
-      if (recent.length > 10) recent.removeLast();
+      if (recent.length > 20) recent.removeLast();
     });
     _station = station;
     await platform.startKeepAlive();

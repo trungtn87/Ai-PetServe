@@ -46,6 +46,7 @@ rõ như vậy.
 - Dịch vụ nền loại `specialUse` cho trạm (quyền `FOREGROUND_SERVICE_SPECIAL_USE` đã có sẵn).
 - `PACKAGE_USAGE_STATS` (Usage access, bật tay một lần trong Cài đặt): trạm xem app tự gửi SMS còn chạy không.
 - `READ_SMS`: trạm đếm tin đã gửi và giờ tin cuối. Chỉ đọc cột giờ và app tạo tin.
+- Trợ năng (R2, bật tay trong Cài đặt): trạm chụp màn hình, đọc nút và chạm vào app đang theo dõi khi điện thoại chính ra lệnh. Xem [R2-SCREEN.md](R2-SCREEN.md).
 
 ## An toàn
 

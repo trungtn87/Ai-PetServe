@@ -6,6 +6,7 @@ import 'package:uuid/uuid.dart';
 
 import '../memory/interpreter_mode.dart';
 import '../music/music_commands.dart';
+import '../tasks/task_schedule.dart';
 
 typedef Json = Map<String, dynamic>;
 
@@ -13,6 +14,11 @@ enum Kind {
   expense,
   income,
   remind,
+  tasksToday,
+  taskDone,
+  taskSnooze,
+  taskEdit,
+  taskStop,
   music,
   countdown,
   remaining,
@@ -54,7 +60,16 @@ class StepDraft {
   bool get editable => stage == Stage.draft || stage == Stage.retry;
   bool get separate =>
       [Kind.money, Kind.desk, Kind.memory, Kind.unknown].contains(kind);
-  bool get readOnly => kind == Kind.remaining || kind == Kind.alarms;
+  bool get readOnly =>
+      [Kind.remaining, Kind.alarms, Kind.tasksToday].contains(kind);
+  bool get taskChange => [
+    Kind.taskDone,
+    Kind.taskSnooze,
+    Kind.taskEdit,
+    Kind.taskStop,
+  ].contains(kind);
+  bool get reminderTime => kind == Kind.remind || kind == Kind.taskEdit;
+  bool get repeating => data['rule'] != null && data['rule'] != 'once';
   DateTime? get at => data['at'] == null
       ? null
       : DateTime.fromMillisecondsSinceEpoch(data['at']);
@@ -69,8 +84,16 @@ class StepDraft {
           data['amount'] <= maxPosting &&
           validBusinessDate(data['date']);
     }
-    if (kind == Kind.remind) {
-      return at != null && data['ambiguous'] != true && label.length <= 200;
+    if (taskChange && data['target'] == null) return false;
+    if (reminderTime) {
+      return at != null &&
+          data['ambiguous'] != true &&
+          label.length <= 200 &&
+          (!(repeating &&
+                  data['rule'] == 'yearly' &&
+                  data['ruleDay'] == 29 &&
+                  data['ruleMonth'] == 2) ||
+              data.containsKey('leapMarch'));
     }
     return true;
   }
@@ -87,7 +110,11 @@ class StepDraft {
   void setTime(DateTime d) {
     data['at'] = d.millisecondsSinceEpoch;
     data['zone'] = d.timeZoneOffset.inMinutes;
+    data['localTime'] = '${two(d.hour)}:${two(d.minute)}';
     data.remove('ambiguous');
+    data.remove('delayMs');
+    data.remove('wallDate');
+    data.remove('keepSchedule');
   }
 }
 
@@ -122,6 +149,10 @@ class Plan {
   String? correct(String input) {
     final text = Planner.normalize(input);
     final pending = steps.where((s) => s.editable && !s.separate).toList();
+    if (pending.any((s) => s.reminderTime) &&
+        Planner._multipleWeekdays.hasMatch(text)) {
+      return Planner._singleWeekdayNotice;
+    }
     if (RegExp('chỉ nhắc|không (?:cần )?ghi|bỏ (?:ghi|khoản)').hasMatch(text) &&
         pending.any((s) => s.kind == Kind.remind)) {
       for (final s in pending) {
@@ -141,7 +172,7 @@ class Plan {
         Planner.clock.hasMatch(text) ||
         RegExp(r'^(?:buổi )?(sáng|tối|chiều)[.!]?$').hasMatch(text);
     final money = pending.where((s) => s.financial).toList();
-    final times = pending.where((s) => s.kind == Kind.remind).toList();
+    final times = pending.where((s) => s.reminderTime).toList();
     if ((amount != null && money.length != 1) ||
         (hasClock && times.length != 1)) {
       return 'Chọn Sửa trên đúng mục cần đổi.';
@@ -157,7 +188,11 @@ class Plan {
         edit: true,
       );
       if (choice == null) return 'Chọn giờ trên dòng nhắc việc.';
-      item.setTime(choice.$1);
+      item.setTime(
+        item.repeating
+            ? nextTaskPreview(DateTime.now(), choice.$1, item.data)
+            : choice.$1,
+      );
       item.data['ambiguous'] = choice.$2;
     }
     if (amount != null) money.single.data['amount'] = amount;
@@ -170,7 +205,7 @@ class Plan {
 
 class Planner {
   static final clock = RegExp(
-    r'(\d{1,2})\s*(?:giờ|h|:)[ ]*(rưỡi|\d{1,2})?\s*(?:phút)?\s*(sáng|tối|chiều|trưa)?',
+    r'(\d{1,2})\s*(?:giờ|h|:)[ ]*(rưỡi|\d{1,2})?\s*(?:phút)?\s*(sáng|tối|chiều|trưa|đêm)?',
   );
   static final _amount = RegExp(
     r'(\d+(?:[.,]\d+)*)\s*(triệu|tr|k|nghìn|ngàn|đồng|vnd|đ|₫)(?=\s|[,!.?]|$)',
@@ -223,6 +258,7 @@ class Planner {
     String input,
     DateTime now, {
     bool edit = false,
+    bool civil = false,
   }) {
     final text = normalize(input);
     final after = RegExp(r'sau (\d+) (phút|giờ|giây)').firstMatch(text);
@@ -254,10 +290,15 @@ class Planner {
         : int.tryParse(m[2] ?? '') ?? 0;
     final part =
         m?[3] ??
-        RegExp(r'(?:^| )(sáng|chiều|trưa|tối)(?= |$)').firstMatch(text)?[1];
+        RegExp(r'(?:^| )(sáng|chiều|trưa|tối|đêm)(?= |$)').firstMatch(text)?[1];
     if (h > 23 || min > 59 || (m == null && part == null)) return null;
-    if (part != null && h <= 12) h = h % 12 + (part == 'sáng' ? 0 : 12);
-    final day = DateTime(
+    if (part != null && h <= 12) {
+      h =
+          h % 12 +
+          ((part == 'sáng' || part == 'đêm' && (h == 12 || h < 6)) ? 0 : 12);
+    }
+    final date = civil ? DateTime.utc : DateTime.new;
+    final day = date(
       now.year,
       now.month,
       now.day + (RegExp(r'(^| )mai( |$)').hasMatch(text) ? 1 : 0),
@@ -271,7 +312,7 @@ class Planner {
   }
 
   static final _delimiter = RegExp(
-    r'\s*(?:[;\n]|,(?!\d)|\s+(?:và|rồi|với|sau đó)\s+)\s*(?=(?:(?:còn|chỉ|hãy|giúp anh|đừng|không cần|anh|tôi|mình|ngày mai|mai|hôm nay|sáng|chiều|tối|lúc|\d{1,2}(?:\s*giờ|h|:)\s*(?:\d{1,2}|rưỡi)?)\s+)*(?:nhắc|đặt|mua |chi |thu |đổ xăng|ăn |uống |ghi |ghi nhớ|lưu |nhận |mở |phát |bật |tắt |dừng |tạm dừng|bài |chuyển |đếm |hẹn |xem |liệt kê |bộ đếm|máy tính|giao |sao lưu|khôi phục|kiểm tra|cho |trả |gửi |gọi |dịch |báo thức|z desk))',
+    r'\s*(?:[;\n]|,(?!\d)|\s+(?:và|rồi|với|sau đó)\s+)\s*(?=(?:(?:còn|chỉ|hãy|giúp anh|đừng|không cần|anh|tôi|mình|ngày mai|mai|hôm nay|sáng|chiều|tối|lúc|\d{1,2}(?:\s*giờ|h|:)\s*(?:\d{1,2}|rưỡi)?)\s+)*(?:nhắc|xong việc|hoãn |sửa (?:việc |nhắc )|hủy (?:việc |nhắc )|hôm nay còn việc|đặt|mua |chi |thu |đổ xăng|ăn |uống |ghi |ghi nhớ|lưu |nhận |mở |phát |bật |tắt |dừng |tạm dừng|bài |chuyển |đếm |hẹn |xem |liệt kê |bộ đếm|máy tính|giao |sao lưu|khôi phục|kiểm tra|cho |trả |gửi |gọi |dịch |báo thức|z desk))',
   );
   static final _private = RegExp(
     r'\d\s*(?:k|nghìn|ngàn|triệu|đồng|₫|vnd|đ)(?=\s|[,.!?]|$)|tiền|moneyflow|tài chính|thu chi|sổ chi|số dư|lương|công nợ|trả nợ|chi tiêu|xăng|trả thẻ',
@@ -283,6 +324,231 @@ class Planner {
       _private.hasMatch(line) || MoneyCommand.parse(line) != null;
   static StepDraft _manual(String text) =>
       StepDraft(Kind.unknown, text)..checked = false;
+  static final _reminder = RegExp(
+    r'^(?:(?:hãy|chỉ|z ơi) )?(?:nhắc |đặt (?:lời )?nhắc |.{0,55} nhắc (?:anh|tôi|mình)|(?:mai|sáng|chiều|tối|ngày mai|hôm nay|lúc|mỗi) .{0,45}nhắc )',
+  );
+  static final _today = RegExp(
+    r'^(?:hôm nay (?:còn |có )?việc gì|(?:xem|liệt kê) việc hôm nay)$',
+  );
+  static final _change = RegExp(
+    r'^(xong việc|hoãn(?: việc| nhắc)?|sửa (?:việc|nhắc)|hủy (?:việc|nhắc)|dừng (?:việc|nhắc|chuỗi))(?: |$)(.*)$',
+  );
+  static final _repeat = RegExp(
+    r'(?:mỗi|hằng|hàng) (?:(?:sáng|chiều|tối) )?(?:(?:tuần (?:vào )?)?(?:thứ (?:hai|ba|tư|năm|sáu|bảy|[2-7])|chủ nhật)|ngày|tuần|tháng(?: (?:vào )?ngày \d{1,2})?|năm(?: (?:vào )?(?:ngày )?\d{1,2}/\d{1,2})?|sáng|chiều|tối)',
+  );
+  static const _singleWeekdayNotice =
+      'Bản này chỉ nhắc một thứ trong tuần. Hãy tạo nhắc riêng cho từng thứ.';
+  static const _weekdayNumber = r'(?:hai|ba|tư|năm|sáu|bảy|[2-7])';
+  static final _multipleWeekdays = RegExp(
+    r'(?:^| )(?:ngày thường|(?:các )?ngày làm việc|các ngày trong tuần)(?= |$)|'
+    '(?:thứ $_weekdayNumber|chủ nhật)'
+    r'\s*(?:,|và |đến |tới |qua |[-–—])\s*'
+    '(?:thứ $_weekdayNumber|chủ nhật|$_weekdayNumber)'
+    r'(?=\s|[,.;!?]|$)',
+  );
+  static final _bareWeekdays = RegExp(
+    r'^(?:(?:mỗi|hằng|hàng|từ|vào) )?(?:thứ |chủ nhật|ngày thường|(?:các )?ngày làm việc|các ngày trong tuần)',
+  );
+  static final _relative = RegExp(r'sau (\d+) (phút|giờ|giây)');
+
+  static bool isLocalTask(String input) {
+    final text = normalize(input);
+    final positive = text
+        .replaceFirst(_negative, '')
+        .replaceFirst(RegExp(r'^cần '), '');
+    if (_today.hasMatch(positive) || _change.hasMatch(positive)) return true;
+    if (RegExp('trả thẻ|trả nợ|moneyflow|tài chính').hasMatch(positive)) {
+      return false;
+    }
+    return _reminder.hasMatch(positive) ||
+        _bareWeekdays.hasMatch(positive) &&
+            _multipleWeekdays.hasMatch(positive) ||
+        positive.startsWith('mỗi ') && clock.hasMatch(positive) ||
+        positive != text &&
+            (positive.startsWith('đặt báo thức') ||
+                RegExp(r'(?:^| )nhắc(?: |$)').hasMatch(positive));
+  }
+
+  static Json? _repeatFields(String text) {
+    final rule = _repeat.firstMatch(text)?[0];
+    if (rule == null) return null;
+    final weekday = RegExp(r'thứ (hai|ba|tư|năm|sáu|bảy|[2-7])')
+        .firstMatch(rule)?[1];
+    if (weekday != null || rule.contains('chủ nhật')) {
+      const names = ['hai', 'ba', 'tư', 'năm', 'sáu', 'bảy'];
+      return {
+        'rule': 'weekly',
+        'ruleDay': weekday == null
+            ? 7
+            : int.tryParse(weekday) != null
+            ? int.parse(weekday) - 1
+            : names.indexOf(weekday) + 1,
+      };
+    }
+    if (rule.contains('tháng')) {
+      final day = int.tryParse(RegExp(r'\d+').firstMatch(rule)?[0] ?? '');
+      return day != null && day >= 1 && day <= 31
+          ? {'rule': 'monthly', 'ruleDay': day}
+          : {};
+    }
+    if (rule.contains('năm')) {
+      final date = RegExp(r'(\d{1,2})/(\d{1,2})').firstMatch(rule);
+      if (date == null) return {};
+      final day = int.parse(date[1]!), month = int.parse(date[2]!);
+      final value = DateTime(2000, month, day);
+      return value.month == month && value.day == day
+          ? {'rule': 'yearly', 'ruleDay': day, 'ruleMonth': month}
+          : {};
+    }
+    return rule.contains('tuần') ? {} : {'rule': 'daily'};
+  }
+
+  static String _originalCase(String label, String original) {
+    if (label.isEmpty) return label;
+    final words = original.split(RegExp(r'\s+'));
+    var offset = 0;
+    return label
+        .split(' ')
+        .map((word) {
+          final next = words.indexWhere((w) => w.toLowerCase() == word, offset);
+          if (next < 0) return word;
+          offset = next + 1;
+          return words[next];
+        })
+        .join(' ');
+  }
+
+  static StepDraft _remind(String text, String original, DateTime now) {
+    if (_multipleWeekdays.hasMatch(text)) return _manual(_singleWeekdayNotice);
+    final repeat = _repeatFields(text);
+    if (repeat != null && repeat.isEmpty) {
+      return _manual(
+        'Ghi rõ thứ trong tuần, ngày trong tháng hoặc ngày/tháng lặp.',
+      );
+    }
+    final relative = _relative.firstMatch(text);
+    if (repeat != null && relative != null) {
+      return _manual('Chọn giờ địa phương cho nhắc lặp.');
+    }
+    final explicit = RegExp(r'(?:ngày )?(\d{1,2})/(\d{1,2})(?:/(\d{4}))?')
+        .firstMatch(text);
+    final dayOfMonth = RegExp(r'(?:^| )ngày (\d{1,2})(?= |$)').firstMatch(text);
+    final tomorrow = RegExp(r'(^| )mai( |$)').hasMatch(text);
+    var date = DateTime(now.year, now.month, now.day + (tomorrow ? 1 : 0));
+    if (repeat == null && (explicit != null || dayOfMonth != null)) {
+      final day = int.parse(explicit?[1] ?? dayOfMonth![1]!);
+      final month = explicit == null ? now.month : int.parse(explicit[2]!);
+      date = DateTime(int.tryParse(explicit?[3] ?? '') ?? now.year, month, day);
+      if (date.day != day || date.month != month) {
+        return _manual('Ngày nhắc không hợp lệ.');
+      }
+    }
+    final timeText = text.replaceAll(
+      RegExp(r'(?:^| )(?:ngày )?\d{1,2}/\d{1,2}(?:/\d{4})?(?= |$)'),
+      ' ',
+    );
+    final when = time(timeText, now, civil: repeat != null);
+    var title = text
+        .replaceFirst(
+          RegExp(r'^.*?nhắc\s*(?:cho |giúp )?(?:(?:anh|tôi|mình|em) )?'),
+          '',
+        )
+        .replaceAll(_repeat, '')
+        .replaceAll(_relative, '')
+        .replaceAll(clock, '')
+        .replaceAll(
+          RegExp(
+            r'(?:^| )(?:vào|lúc|ngày mai|mai|hôm nay|sáng mai|chiều mai|tối mai|ngày \d{1,2}|(?:ngày )?\d{1,2}/\d{1,2}(?:/\d{4})?)(?= |$)',
+          ),
+          ' ',
+        )
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+    if (repeat != null) {
+      title = title
+          .replaceAll(
+            RegExp(r'^(?:sáng|chiều|tối|trưa) | (?:sáng|chiều|tối|trưa)$'),
+            '',
+          )
+          .trim();
+    }
+    final step = StepDraft(
+      Kind.remind,
+      _originalCase(title, original),
+      data: {'day': date.millisecondsSinceEpoch, ...?repeat},
+    );
+    if (when != null) {
+      final (at, ambiguous) = when;
+      final dated = relative != null
+          ? at
+          : DateTime(date.year, date.month, date.day, at.hour, at.minute);
+      step.setTime(repeat == null ? dated : nextTaskPreview(now, at, repeat));
+      step.data['localTime'] = '${two(at.hour)}:${two(at.minute)}';
+      step.data['ambiguous'] = ambiguous;
+      if (relative != null) {
+        step.data['delayMs'] = at.difference(now).inMilliseconds;
+      }
+    }
+    return step;
+  }
+
+  static StepDraft _taskChange(
+    RegExpMatch match,
+    String original,
+    DateTime now,
+  ) {
+    var name = match[2]!.trim();
+    final verb = match[1]!;
+    final kind = verb.startsWith('xong')
+        ? Kind.taskDone
+        : verb.startsWith('hoãn')
+        ? Kind.taskSnooze
+        : verb.startsWith('sửa')
+        ? Kind.taskEdit
+        : Kind.taskStop;
+    final data = <String, dynamic>{'day': now.millisecondsSinceEpoch};
+    (DateTime, bool)? when;
+    if (kind == Kind.taskSnooze) {
+      final duration = RegExp(r' (\d+) phút$').firstMatch(name);
+      if (duration != null) name = name.substring(0, duration.start).trim();
+      final minutes = int.tryParse(duration?[1] ?? '15') ?? 0;
+      if (minutes < 1 || minutes > 2147483647) {
+        return _manual('Nhập số phút hoãn hợp lệ.');
+      }
+      data['minutes'] = minutes;
+    }
+    if (kind == Kind.taskEdit) {
+      final separator = RegExp(r' (?:thành|sang|lúc) ').firstMatch(name);
+      if (separator != null) {
+        final changes = name.substring(separator.end);
+        if (_multipleWeekdays.hasMatch(changes)) {
+          return _manual(_singleWeekdayNotice);
+        }
+        when = time(changes, now);
+        data['editDate'] = RegExp(r'(?:^| )(?:mai|hôm nay)(?= |$)')
+            .hasMatch(changes);
+        final rule = _repeatFields(changes);
+        if (rule != null && rule.isEmpty) return _manual('Ghi rõ ngày lặp.');
+        if (rule != null) data.addAll(rule);
+        if (when == null && rule == null) {
+          data['newTitle'] = _originalCase(changes, original);
+        }
+        if (_relative.hasMatch(changes) && when != null) {
+          data['editDelay'] = when.$1.difference(now).inMilliseconds;
+        }
+        name = name.substring(0, separator.start).trim();
+      }
+    }
+    if (name.isEmpty) return _manual('Ghi tên việc cần thay đổi.');
+    final step = StepDraft(kind, _originalCase(name, original), data: data);
+    if (when != null) {
+      step.setTime(when.$1);
+      step.data['ambiguous'] = when.$2;
+      if (data['editDelay'] != null) step.data['delayMs'] = data['editDelay'];
+    }
+    return step;
+  }
+
   static Plan? parse(
     String input,
     int session,
@@ -303,6 +569,9 @@ class Planner {
     final quoted = RegExp('[“”"‘’]|^(?:dịch|translate|giải thích|ví dụ) ')
         .hasMatch(line);
     if (quoted || interpreter) {
+      if (isLocalTask(line)) {
+        return stop('Gửi lệnh việc trực tiếp, ngoài chế độ phiên dịch.');
+      }
       if (private) {
         return stop(
           'Có nội dung tài chính. Hãy tách phần cần dịch hoặc dừng phiên dịch trước khi ghi.',
@@ -314,23 +583,22 @@ class Planner {
     if (segments.length > 1 && RegExp(r'(?:^| )nếu ').hasMatch(line)) {
       return stop('Z chưa hỗ trợ việc có điều kiện. Hãy gửi từng yêu cầu.');
     }
-    final reminder = RegExp(
-      r'^(?:(?:hãy|chỉ|z ơi) )?(?:nhắc |đặt (?:lời )?nhắc |.{0,42} nhắc (?:anh|tôi|mình)|(?:mai|sáng|chiều|tối|ngày mai|hôm nay|lúc) .{0,24}nhắc )',
-    );
     final multiple = segments.length > 1;
+    final localTask = isLocalTask(line);
     final singleRemind =
-        reminder.hasMatch(line) &&
+        _reminder.hasMatch(line) &&
         !RegExp('trả thẻ|trả nợ|moneyflow|tài chính').hasMatch(line) &&
         (!private || line.startsWith('nhắc '));
     if (private &&
         !multiple &&
         !singleRemind &&
+        !localTask &&
         MoneyCommand.parse(input) == null) {
       return stop(
         'Có thể là dữ liệu tài chính. Dùng /moneyflow để mở sổ hoặc nhập rõ khoản thu, chi.',
       );
     }
-    if (!multiple && !singleRemind) {
+    if (!multiple && !singleRemind && !localTask) {
       if (private &&
           (_negative.hasMatch(line) ||
               line.contains(' nhắc ') &&
@@ -341,11 +609,11 @@ class Planner {
       return null;
     }
     if (!enabled) {
-      return private || multiple
+      return private || multiple || localTask
           ? stop('Xử lý nhiều việc đang tắt. Hãy gửi riêng từng yêu cầu.')
           : null;
     }
-    if (!multiple && desk && !private) return null;
+    if (!multiple && desk && !private && !localTask) return null;
     if (segments.length > 3 ||
         RegExp(r'(^| )(nếu|khi nào .* thì|với điều kiện) ').hasMatch(line)) {
       return stop('Z nhận tối đa 3 việc độc lập. Hãy tách yêu cầu này.');
@@ -361,51 +629,31 @@ class Planner {
         );
         continue;
       }
-      if (reminder.hasMatch(s)) {
+      if (_reminder.hasMatch(s)) {
         if (RegExp('trả thẻ|trả nợ|moneyflow|tài chính').hasMatch(s)) {
           steps.add(StepDraft(Kind.money, s)..checked = false);
           continue;
         }
-        if (RegExp(
-          'hàng ngày|mỗi |hằng |thứ |tuần|ngày kia|ngày [0-9]|[0-9]/[0-9]',
-        ).hasMatch(s)) {
-          steps.add(_manual(s));
-          continue;
-        }
-        final when = time(s, now);
-        final title = s
-            .replaceFirst(
-              RegExp(r'^.*?nhắc\s*(?:cho |giúp )?(?:(?:anh|tôi|mình|em) )?'),
-              '',
-            )
-            .replaceAll(RegExp(r'sau \d+ (?:phút|giờ|giây)'), '')
-            .replaceAll(clock, '')
-            .replaceAll(
-              RegExp(
-                r'(^| )(?:vào|lúc|ngày mai|mai|hôm nay|sáng mai|chiều mai|tối mai)(?= |$)',
-              ),
-              ' ',
-            )
-            .trim()
-            .replaceFirst(RegExp(r'\s+(lúc|vào)$'), '')
-            .trim();
-        final tomorrow = RegExp(r'(^| )mai( |$)').hasMatch(s);
-        final step = StepDraft(
-          Kind.remind,
-          title,
-          data: {
-            'day': DateTime(
-              now.year,
-              now.month,
-              now.day + (tomorrow ? 1 : 0),
-            ).millisecondsSinceEpoch,
-          },
+        steps.add(_remind(s, input, now));
+        continue;
+      }
+      if (_today.hasMatch(s)) {
+        steps.add(StepDraft(Kind.tasksToday, 'Hôm nay còn việc gì?'));
+        continue;
+      }
+      final change = _change.firstMatch(s);
+      if (change != null) {
+        steps.add(_taskChange(change, input, now));
+        continue;
+      }
+      if (_bareWeekdays.hasMatch(s) && _multipleWeekdays.hasMatch(s)) {
+        steps.add(_manual(_singleWeekdayNotice));
+        continue;
+      }
+      if (s.startsWith('mỗi ') && clock.hasMatch(s)) {
+        steps.add(
+          _manual('Thêm tên việc, ví dụ “Nhắc Mẫu A mỗi sáng thứ Hai 8 giờ”.'),
         );
-        if (when != null) {
-          step.setTime(when.$1);
-          step.data['ambiguous'] = when.$2;
-        }
-        steps.add(step);
         continue;
       }
       final cmd = MoneyCommand.parse(s);
@@ -496,6 +744,7 @@ class Planner {
     if (steps.isEmpty) return stop('Z chưa thực hiện việc nào.');
     if (!private &&
         !singleRemind &&
+        !localTask &&
         steps.every((s) => s.kind == Kind.unknown)) {
       return null;
     }

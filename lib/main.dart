@@ -1,9 +1,12 @@
 import 'features/google_drive/money_backup_view.dart';
+
 import 'dart:async';
 
 import 'package:moneyflow/main.dart' as money;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+
 import 'package:audio_session/audio_session.dart';
 import 'package:just_audio_background/just_audio_background.dart';
 
@@ -40,6 +43,7 @@ import 'features/remote_desktop/watch_monitor.dart';
 import 'features/chat_log/app_secrets.dart';
 import 'features/chat_log/chat_log_store.dart';
 import 'features/chat_log/chat_log_sync.dart';
+import 'features/tasks/tasks_screen.dart';
 
 @pragma('vm:entry-point')
 Future<void> moneyBackupMain() => runBackupJob();
@@ -147,6 +151,26 @@ class _PetserveAppState extends State<PetserveApp> {
   ChatLogSync? _chatLogSync;
 
   ThemeMode _themeMode = ThemeMode.system;
+  static const _tasksRoute = MethodChannel('petserve/tasks-route');
+
+  Future<void> _openTasksFromNotification() async {
+    try {
+      final route = await AlarmPlatform.instance.invoke<String>(
+        'takeTasksRoute',
+      );
+      final nav = _navigatorKey.currentState;
+      if (!mounted || route == null || nav == null) return;
+      unawaited(
+        nav.push<void>(
+          MaterialPageRoute(
+            builder: (_) => TasksScreen(missed: route == 'missed'),
+          ),
+        ),
+      );
+    } on MissingPluginException {
+      // The notification intent is only supplied by Android.
+    }
+  }
 
   @override
   void initState() {
@@ -188,6 +212,14 @@ class _PetserveAppState extends State<PetserveApp> {
       )..start();
     }
     unawaited(_loadThemeMode());
+    if (AlarmPlatform.instance.supported) {
+      _tasksRoute.setMethodCallHandler(
+        (_) async => _openTasksFromNotification(),
+      );
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_openTasksFromNotification());
+      });
+    }
   }
 
   Future<void> _loadThemeMode() async {
@@ -212,6 +244,9 @@ class _PetserveAppState extends State<PetserveApp> {
 
   @override
   void dispose() {
+    if (AlarmPlatform.instance.supported) {
+      _tasksRoute.setMethodCallHandler(null);
+    }
     _alarmController.dispose();
     _chatLogSync?.dispose();
     unawaited(_alarmStorage.close());

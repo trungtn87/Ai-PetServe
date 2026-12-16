@@ -6,6 +6,7 @@ import '../alarm/domain/countdown_tool.dart';
 import '../memory/memory_repository.dart';
 import '../memory/sqlite_memory_repository.dart';
 import '../music/music_commands.dart';
+import '../tasks/task_schedule.dart';
 import 'plan.dart';
 
 class _Local {
@@ -180,6 +181,149 @@ class ActionRunner {
       Map<String, dynamic>.from(row),
   ];
 
+  void selectTask(StepDraft step, Json target) {
+    step.data['target'] = target;
+    if (step.kind != Kind.taskEdit) return;
+    final changes = Map<String, dynamic>.of(step.data);
+    final scheduled = DateTime.fromMillisecondsSinceEpoch(target['at'] as int);
+    step.data.addAll(storedRule(target));
+    step.data['note'] = target['note'] ?? '';
+    step.data.addAll(changes);
+    if (step.at == null && changes['rule'] == null) {
+      step.data['keepSchedule'] = changes['newTitle'] != null;
+      step.data['at'] = target['next_at'] ?? target['at'];
+      step.data['zone'] = scheduled.timeZoneOffset.inMinutes;
+      return;
+    }
+    final time = step.at;
+    if (step.repeating) {
+      final local = (step.data['localTime'] as String)
+          .split(':')
+          .map(int.parse)
+          .toList();
+      final at = DateTime.utc(2000, 1, 1, local[0], local[1]);
+      step.setTime(nextTaskPreview(DateTime.now(), at, step.data));
+      step.data['localTime'] = '${two(at.hour)}:${two(at.minute)}';
+      if (changes['rule'] != null) step.data.remove('leapMarch');
+    } else if (time != null &&
+        changes['editDate'] != true &&
+        changes['delayMs'] == null) {
+      step.setTime(
+        DateTime(
+          scheduled.year,
+          scheduled.month,
+          scheduled.day,
+          time.hour,
+          time.minute,
+        ),
+      );
+    }
+    step.data['ambiguous'] = changes['ambiguous'];
+  }
+
+  Future<void> prepareTasks(Plan plan) async {
+    final changes = plan.steps.where((step) => step.taskChange).toList();
+    if (changes.isNotEmpty) {
+      final rows = await reminders();
+      for (final step in changes) {
+        final title = Planner.normalize(step.label);
+        final matches = rows
+            .where((row) => Planner.normalize(row['title'] as String) == title)
+            .toList();
+        if (matches.length == 1) {
+          selectTask(step, matches.single);
+        } else if (matches.isEmpty) {
+          step.checked = false;
+          step.stage = Stage.skipped;
+          step.result = 'Không tìm thấy việc đang chờ.';
+        } else {
+          step.data['matches'] = matches;
+        }
+      }
+    }
+    final newReminders = plan.steps.where((step) => step.kind == Kind.remind);
+    if (newReminders.isNotEmpty && platform.supported) {
+      final zone = await platform.invoke<String>('taskZone');
+      for (final step in newReminders) {
+        if (zone != null) step.data['zoneId'] = zone;
+      }
+    }
+  }
+
+  Future<void> _saveTask(StepDraft step) async {
+    final data = step.data;
+    final target = data['target'] as Map?;
+    final now = DateTime.now();
+    final delay = data['delayMs'] as int?;
+    final at = delay == null
+        ? step.at!
+        : now.add(Duration(milliseconds: delay));
+    if (target == null &&
+        (at.timeZoneOffset.inMinutes != data['zone'] ||
+            data['zoneId'] != null &&
+                platform.supported &&
+                await platform.invoke<String>('taskZone') != data['zoneId'])) {
+      step.stage = Stage.retry;
+      step.result =
+          'Múi giờ đã đổi. Gửi lại lời nhắc để chọn múi giờ hiện tại.';
+      return;
+    }
+    if (!step.repeating &&
+        !at.isAfter(now) &&
+        (target == null || data['newTitle'] == null)) {
+      step.stage = Stage.retry;
+      step.result = 'Chọn lại giờ nhắc.';
+      return;
+    }
+    final title = data['newTitle'] ?? step.label;
+    final mode = await platform.invoke<String>('putReminder', {
+      'id': target?['id'] ?? step.id,
+      'at': at.millisecondsSinceEpoch,
+      'title': title,
+      if (target != null) 'version': target['version'],
+      if (data['note'] != null) 'note': data['note'],
+      if (data['wallDate'] != null) 'wallDate': data['wallDate'],
+      if (data['localTime'] != null && delay == null)
+        'localTime': data['localTime'],
+      if (target != null && data['keepSchedule'] == true) 'keepSchedule': true,
+      if (data['zoneId'] != null) 'zone': data['zoneId'],
+      if (step.repeating) ...{
+        'rule': data['rule'],
+        if (data['ruleDay'] != null) 'ruleDay': data['ruleDay'],
+        if (data['ruleMonth'] != null) 'ruleMonth': data['ruleMonth'],
+        if (data['leapMarch'] != null) 'leapMarch': data['leapMarch'],
+        if (data['anchor'] != null) 'anchor': data['anchor'],
+      },
+    });
+    if (mode == 'blocked' && target != null) {
+      step.stage = Stage.done;
+      step.result = 'Đã lưu việc. Thông báo đang tắt.';
+      return;
+    }
+    if (mode == 'blocked' || mode == 'past' || mode == 'changed') {
+      step.stage = mode == 'changed' ? Stage.skipped : Stage.retry;
+      step.result = switch (mode) {
+        'blocked' => 'Thông báo đang tắt.',
+        'changed' => 'Việc đã thay đổi. Gửi lại lệnh để xem bản mới.',
+        _ => 'Chọn lại giờ nhắc.',
+      };
+      return;
+    }
+    final receipt = (await reminders())
+        .where(
+          (row) =>
+              row['id'] == (target?['id'] ?? step.id) && row['title'] == title,
+        )
+        .firstOrNull;
+    if (!['exact', 'approx'].contains(mode) || receipt == null) {
+      throw StateError('reminder');
+    }
+    data['savedAt'] = receipt['next_at'] ?? receipt['at'];
+    step.result =
+        'Đã đặt nhắc ${mode == 'approx' ? 'gần ' : ''}'
+        '${stamp(DateTime.fromMillisecondsSinceEpoch(data['savedAt'] as int))}';
+  }
+
   Future<void> _execute(StepDraft s, Plan p) async {
     final d = s.data;
     if (!await slot.current(p)) return;
@@ -189,35 +333,54 @@ class ActionRunner {
         await _write(s, p);
         return;
       case Kind.remind:
-        if (s.at!.timeZoneOffset.inMinutes != d['zone'] ||
-            !s.at!.isAfter(DateTime.now())) {
-          s.stage = Stage.retry;
-          s.result = 'Giờ đã qua hoặc múi giờ đổi. Chọn lại giờ.';
-          return;
-        }
-        final mode = await platform.invoke<String>('putReminder', {
-          'id': s.id,
-          'at': d['at'],
-          'title': s.label,
+      case Kind.taskEdit:
+        await _saveTask(s);
+        if (s.stage != Stage.running) return;
+      case Kind.tasksToday:
+        final now = DateTime.now();
+        final tomorrow = DateTime(
+          now.year,
+          now.month,
+          now.day + 1,
+        ).millisecondsSinceEpoch;
+        final today = (await reminders()).where(
+          (row) => (row['at'] as int) < tomorrow,
+        );
+        s.result = today.isEmpty
+            ? 'Hôm nay bạn không còn việc nào.'
+            : today
+                  .map(
+                    (row) =>
+                        "${row['title']} · ${stamp(DateTime.fromMillisecondsSinceEpoch(row['at'] as int))}",
+                  )
+                  .join('\n');
+      case Kind.taskDone:
+      case Kind.taskSnooze:
+      case Kind.taskStop:
+        final target = Map<String, dynamic>.from(d['target'] as Map);
+        final action = switch (s.kind) {
+          Kind.taskDone => 'done',
+          Kind.taskSnooze => 'snooze',
+          _ => 'stop',
+        };
+        final changed = await platform.invoke<bool>('changeTask', {
+          'id': target['id'],
+          'version': target['version'],
+          'action': action,
+          if (target['one_shot_missed_at'] != null)
+            'occurrence': target['one_shot_missed_at'],
+          if (d['minutes'] != null) 'minutes': d['minutes'],
         });
-        if (mode == 'blocked' || mode == 'past') {
-          s.stage = Stage.retry;
-          s.result = mode == 'blocked'
-              ? 'Thông báo đang tắt.'
-              : 'Chọn lại giờ nhắc.';
+        if (changed != true) {
+          s.stage = Stage.skipped;
+          s.result = 'Việc đã thay đổi. Gửi lại lệnh để xem bản mới.';
           return;
         }
-        if (!['exact', 'approx'].contains(mode) ||
-            !(await reminders()).any(
-              (r) =>
-                  r['id'] == s.id &&
-                  r['at'] == d['at'] &&
-                  r['title'] == s.label,
-            )) {
-          throw StateError('reminder');
-        }
-        s.result =
-            'Đã đặt nhắc ${mode == 'approx' ? 'gần ' : ''}${stamp(s.at!)}';
+        s.result = switch (action) {
+          'done' => 'Đã hoàn tất lần này.',
+          'snooze' => "Đã hoãn ${d['minutes']} phút.",
+          _ => 'Đã hủy lịch nhắc.',
+        };
       case Kind.music:
         final response = await dispatchMusicCommand(d['action'], d['value']);
         s.result = response.text;
@@ -312,7 +475,10 @@ class ActionRunner {
       if (s.financial) ok = await _money((db) => _receipt(db, s));
       if (s.kind == Kind.remind) {
         ok = (await reminders()).any(
-          (r) => r['id'] == s.id && r['at'] == s.data['at'],
+          (r) =>
+              r['id'] == s.id &&
+              r['title'] == s.label &&
+              ['exact', 'approx'].contains(r['registration']),
         );
       }
     } catch (_) {}

@@ -10,6 +10,8 @@ class MusicCardStatus {
     required this.channelAllowed,
     required this.lockHidden,
     required this.shown,
+    this.serviceRunning = true,
+    this.serviceForeground = true,
   });
 
   factory MusicCardStatus.fromMap(Map<Object?, Object?> map) => MusicCardStatus(
@@ -17,12 +19,23 @@ class MusicCardStatus {
     channelAllowed: map['channelAllowed'] != false,
     lockHidden: map['lockHidden'] == true,
     shown: map['shown'] != false,
+    serviceRunning: map['serviceRunning'] != false,
+    serviceForeground: map['serviceForeground'] != false,
   );
 
   final bool appAllowed;
   final bool channelAllowed;
   final bool lockHidden;
   final bool shown;
+
+  /// Trình phát nền (audio_service) đang chạy.
+  final bool serviceRunning;
+
+  /// Trình phát nền đã báo Android là đang phát (chạy ở tiền cảnh).
+  final bool serviceForeground;
+
+  /// Lỗi nằm ở cài đặt thông báo, nên nút mở cài đặt giúp được.
+  bool get fixInSettings => !appAllowed || !channelAllowed || (shown && lockHidden);
 
   /// Câu giải thích cho Owner, hoặc null khi thẻ nhạc đang hiện bình thường.
   String? get problem {
@@ -35,8 +48,19 @@ class MusicCardStatus {
           'nhạc không hiện.';
     }
     if (!shown) {
-      return 'Nhạc đang phát nhưng Android chưa hiện thẻ nhạc. Bạn mở cài đặt '
-          'thông báo của PetServe và bật mục "Nhạc trên máy".';
+      // Thông báo đã bật mà thẻ vẫn không hiện: lỗi nằm trong app, không phải ở
+      // cài đặt. Mã ngắn giúp Owner báo lại đúng bước bị hỏng.
+      if (!serviceRunning) {
+        return 'Nhạc đang phát nhưng trình phát nền của PetServe chưa chạy, nên '
+            'Android chưa có thẻ nhạc. Bạn đóng hẳn PetServe, mở lại rồi phát thử. '
+            'Nếu vẫn thấy dòng này, bạn chụp màn hình gửi Z (mã AS1).';
+      }
+      if (!serviceForeground) {
+        return 'Nhạc đang phát nhưng trình phát nền chưa nhận lệnh phát, nên '
+            'Android chưa có thẻ nhạc. Bạn chụp màn hình gửi Z (mã AS2).';
+      }
+      return 'Trình phát nền đang chạy nhưng Android chưa hiện thẻ nhạc. Bạn '
+          'chụp màn hình gửi Z (mã AS3).';
     }
     if (lockHidden) {
       return 'Mục "Nhạc trên máy" đang ẩn trên màn hình khóa. Bạn chọn hiện '
@@ -104,7 +128,8 @@ class _MusicCardBannerState extends State<MusicCardBanner>
   StreamSubscription<bool>? _sub;
   Timer? _timer;
   bool _playing = false;
-  String? _problem;
+  MusicCardStatus? _status;
+  String? get _problem => _status?.problem;
 
   @override
   void initState() {
@@ -114,7 +139,7 @@ class _MusicCardBannerState extends State<MusicCardBanner>
       _playing = playing;
       _timer?.cancel();
       if (!playing) {
-        if (_problem != null && mounted) setState(() => _problem = null);
+        if (_status != null && mounted) setState(() => _status = null);
         return;
       }
       _timer = Timer(widget.settle, _check);
@@ -130,7 +155,7 @@ class _MusicCardBannerState extends State<MusicCardBanner>
   Future<void> _check() async {
     final status = await widget.platform.status();
     if (!mounted || !_playing) return;
-    setState(() => _problem = status?.problem);
+    setState(() => _status = status);
   }
 
   @override
@@ -156,13 +181,16 @@ class _MusicCardBannerState extends State<MusicCardBanner>
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(problem, style: TextStyle(color: scheme.onTertiaryContainer)),
-            Align(
-              alignment: Alignment.centerRight,
-              child: TextButton(
-                onPressed: () => unawaited(widget.platform.openSettings()),
-                child: const Text('Mở cài đặt thông báo'),
-              ),
-            ),
+            if (_status!.fixInSettings)
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton(
+                  onPressed: () => unawaited(widget.platform.openSettings()),
+                  child: const Text('Mở cài đặt thông báo'),
+                ),
+              )
+            else
+              const SizedBox(height: 6),
           ],
         ),
       ),

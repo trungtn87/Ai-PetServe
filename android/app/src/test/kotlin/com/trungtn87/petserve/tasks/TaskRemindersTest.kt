@@ -128,6 +128,17 @@ class TaskRemindersTest {
         assertEquals(0, notifications.activeNotifications.size)
     }
 
+    @Test fun snoozingAnUpcomingTaskMovesItLater() {
+        val at = now + 86_400_000L
+        tasks.put(schedule("tomorrow", at))
+        val row = tasks.list().single()
+        val args = JSONObject().put("id", "tomorrow").put("version", row["version"]).put("minutes", 30)
+        assertTrue(tasks.change(args, "snooze"))
+        assertEquals(at + 30 * 60_000L, occurrenceRows().single()["fire_at"])
+        assertEquals(at + 30 * 60_000L, tasks.list().single()["at"])
+        assertEquals(0, notifications.activeNotifications.size)
+    }
+
     @Test fun oneShotDoneAndSeriesStopUseConditionalVersions() {
         val at = now + 60_000
         tasks.put(schedule("first", at))

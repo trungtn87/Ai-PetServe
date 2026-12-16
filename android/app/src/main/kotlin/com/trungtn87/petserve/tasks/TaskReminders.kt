@@ -235,7 +235,8 @@ internal class TaskReminders(private val context: Context, private val clock: ()
         val id = row["id"] as String
         val at = item["scheduled_at"] as Long
         val version = item["version"] as Long
-        val fire = if (action == "done") item["fire_at"] as Long else clock() + minutes * 60_000L
+        val previousFire = item["fire_at"] as Long
+        val fire = if (action == "done") previousFire else maxOf(clock(), previousFire) + minutes * 60_000L
         val status = if (action == "done") "done" else "snoozed"
         if (db.update("occurrences", values("status" to status, "fire_at" to fire, "version" to version + 1),
                 "reminder_id=? AND scheduled_at=? AND version=?", arrayOf(id, at.toString(), version.toString())) != 1) return false

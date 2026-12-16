@@ -4,7 +4,6 @@ import 'package:petserve/features/remote_desktop/app_watch.dart';
 import 'package:petserve/features/remote_desktop/remote_desktop_screen.dart';
 import 'package:petserve/features/remote_desktop/remote_desktop_store.dart';
 import 'package:petserve/features/remote_desktop/watch_monitor.dart';
-import 'package:petserve/features/remote_desktop/watch_widgets.dart';
 
 const int _hour = 60 * 60 * 1000;
 const int _now = 1765700000000;

@@ -13,6 +13,7 @@ import '../ai_brain/ai_brain_provider.dart';
 import '../ai_brain/ai_config.dart';
 import '../ai_brain/mock_ai_brain_provider.dart';
 import '../memory/memory_repository.dart';
+import 'edge_settings.dart';
 import 'renderer/animated_pet_renderer.dart';
 import 'renderer/pet_avatar_renderer.dart';
 import 'renderer/pet_speech_bubble.dart';
@@ -655,6 +656,18 @@ class _PetOverlayViewState extends State<PetOverlayView> {
           child: SizedBox(
             width: OverlayConstants.petMenuWidth - 8,
             child: PetQuickMenu(
+              onPauseMenu: (opened) {
+                if (opened) {
+                  _menuIdle?.cancel();
+                } else if (mounted && _isMenuOpen) {
+                  _touchMenu();
+                }
+              },
+              onPause: (minutes) async {
+                if (!_isMenuOpen) return;
+                await _closeMenu();
+                await PetEdge.send('pause', minutes);
+              },
               playing: _musicPlaying,
               musicBusy: _musicBusy,
               note: _menuNote,
@@ -670,47 +683,89 @@ class _PetOverlayViewState extends State<PetOverlayView> {
     }
 
     final bubble = _controller.bubbleText;
-    final petWidget = GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: _controller.onTap,
-      onDoubleTap: () => unawaited(_openMiniChat()),
-      // Giữ Z: hiện menu nhanh (Chat, Nói, Máy tính, nút nhạc).
-      onLongPress: () => unawaited(_openMenu()),
-      child: _renderer.build(context, state),
-    );
-
-    return Container(
-      width: double.infinity,
-      height: double.infinity,
-      decoration: OverlayConstants.debugFrame
-          ? BoxDecoration(
-              color: Colors.transparent,
-              border: Border.all(
-                color: Colors.amber.withValues(alpha: 0.85),
-                width: 1,
-              ),
-            )
-          : const BoxDecoration(color: Colors.transparent),
-      child: bubble == null
-          ? Center(child: petWidget)
-          : Align(
-              alignment: Alignment.bottomCenter,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(8, 6, 8, 8),
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.bottomCenter,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      PetSpeechBubble(text: bubble, maxWidth: 170),
-                      const SizedBox(height: 4),
-                      petWidget,
-                    ],
+    // Android shrinks the actual touch window. Crop the avatar instead of
+    // scaling it down to a tiny square along with the window.
+    return LayoutBuilder(
+      builder: (context, bounds) {
+        if (bubble == null && bounds.maxWidth > 0 && bounds.maxWidth < 48) {
+          return GestureDetector(
+            key: const Key('z-edge'),
+            behavior: HitTestBehavior.opaque,
+            onTap: PetEdge.reveal,
+            onDoubleTap: () async {
+              await PetEdge.reveal();
+              if (mounted) await _openMiniChat();
+            },
+            onLongPress: () async {
+              await PetEdge.reveal();
+              if (mounted) await _openMenu();
+            },
+            child: Semantics(
+              label: 'Hiện Z',
+              button: true,
+              child: Center(
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(9),
+                  child: SizedBox(
+                    height: OverlayConstants.petSize,
+                    width: double.infinity,
+                    child: ColoredBox(
+                      color: const Color(0x66F59E0B),
+                      child: OverflowBox(
+                        minWidth: OverlayConstants.petSize,
+                        maxWidth: OverlayConstants.petSize,
+                        child: _renderer.build(context, state),
+                      ),
+                    ),
                   ),
                 ),
               ),
             ),
+          );
+        }
+        final petWidget = GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: _controller.onTap,
+          onDoubleTap: () => unawaited(_openMiniChat()),
+          // Giữ Z: hiện menu nhanh (Chat, Nói, Máy tính, nút nhạc).
+          onLongPress: () => unawaited(_openMenu()),
+          child: _renderer.build(context, state),
+        );
+
+        return Container(
+          width: double.infinity,
+          height: double.infinity,
+          decoration: OverlayConstants.debugFrame
+              ? BoxDecoration(
+                  color: Colors.transparent,
+                  border: Border.all(
+                    color: Colors.amber.withValues(alpha: 0.85),
+                    width: 1,
+                  ),
+                )
+              : const BoxDecoration(color: Colors.transparent),
+          child: bubble == null
+              ? Center(child: petWidget)
+              : Align(
+                  alignment: Alignment.bottomCenter,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(8, 6, 8, 8),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.bottomCenter,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          PetSpeechBubble(text: bubble, maxWidth: 170),
+                          const SizedBox(height: 4),
+                          petWidget,
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+        );
+      },
     );
   }
 }

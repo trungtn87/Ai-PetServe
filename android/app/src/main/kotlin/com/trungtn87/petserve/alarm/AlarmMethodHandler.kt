@@ -35,6 +35,14 @@ class AlarmMethodHandler {
                         return service
                     }
                     when (call.method) {
+                        "putReminder" -> result.success(PersonalReminder(context).put(args()))
+                        "cancelReminder" -> result.success(PersonalReminder(context).cancel(args()))
+                        "listReminders" -> result.success(PersonalReminder(context).list())
+                        "reminderSettings" -> { PersonalReminder(context).settings(); result.success(null) }
+                        "moneyChanged" -> {
+                            com.trungtn87.petserve.MoneyBackupJob.schedule(context, true)
+                            result.success(null)
+                        }
                         "startCountdown" -> {
                             Countdown(context).start(call.argument<Number>("seconds")!!.toLong())
                             result.success(null)

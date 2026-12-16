@@ -1963,6 +1963,7 @@ class MoneyStore extends GeneratedDatabase {
     await customStatement(
       "DELETE FROM settings WHERE key IN ('sync_cursor','materialized_cursor','cloud_user','cloud_origin') OR key LIKE 'last_entry_%'",
     );
+    await writeSetting('z_restore_id', ids.v4());
     if (await _importEvents(events) != events.length ||
         !_sameJson(await backupEvents(), events)) {
       throw const FormatException('Lịch sử không khớp.');

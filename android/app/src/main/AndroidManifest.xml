@@ -83,6 +83,14 @@
         </receiver>
         <service android:name=".alarm.AlarmForegroundService" android:directBootAware="true" android:exported="false" android:stopWithTask="false" android:foregroundServiceType="mediaPlayback" />
         <receiver android:name=".alarm.AlarmReceiver" android:directBootAware="true" android:exported="false" />
+        <receiver android:name=".alarm.PersonalReminderReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+            </intent-filter>
+        </receiver>
         <receiver android:name=".alarm.CountdownReceiver" android:directBootAware="true" android:exported="false" />
         <receiver android:name=".alarm.BootReceiver" android:directBootAware="true" android:exported="false">
             <intent-filter>

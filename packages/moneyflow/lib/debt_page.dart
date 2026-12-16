@@ -865,21 +865,25 @@ String _error(Object failure) => switch (failure) {
 Future<bool> _confirm(
   BuildContext context,
   String title,
-  String message,
-) async =>
+  String message, {
+  String cancel = 'Quay lại',
+  String accept = 'Xác nhận',
+  bool scrollable = false,
+}) async =>
     await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: Text(title),
+        scrollable: scrollable,
         content: Text(message),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Quay lại'),
+            child: Text(cancel),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Xác nhận'),
+            child: Text(accept),
           ),
         ],
       ),
@@ -953,6 +957,7 @@ class DebtForm extends ConsumerStatefulWidget {
     this.original = 0,
     this.details = const {},
     this.extend = false,
+    this.asOf,
   });
   final List<DataRowMap> books;
   final String? selectedBook;
@@ -960,6 +965,7 @@ class DebtForm extends ConsumerStatefulWidget {
   final int original;
   final DataRowMap details;
   final bool extend;
+  final String? asOf;
   @override
   ConsumerState<DebtForm> createState() => _DebtFormState();
 }
@@ -1104,45 +1110,72 @@ class _DebtFormState extends ConsumerState<DebtForm> {
       final dateError = scheduleDateError;
       if (dateError != null) throw ArgumentError(dateError);
       final terms = scheduled ? buildTerms() : null;
-      final currentDates = terms?.dueDates();
+      final currentDates = terms?.dueDates().toSet() ?? <String>{};
       final locked = <String, dynamic>{
         ...?widget.details['locked_periods'] as DataRowMap?,
       };
       if (!widget.extend && prior != null) {
-        final oldDates = prior!.dueDates();
-        if (currentDates == null ||
-            oldDates.any(
-              (day) => day.compareTo(today) <= 0 && !currentDates.contains(day),
-            )) {
-          throw StateError(
-            'Giữ các kỳ đã đến hạn. Dùng Gia hạn để mở điều khoản mới.',
-          );
+        final asOf = widget.asOf ?? today;
+        final oldDates = prior!.dueDates().toSet();
+        final removed = oldDates.difference(currentDates);
+        final overdue = removed.where((day) => day.compareTo(asOf) <= 0).toList()
+          ..sort();
+        final id = rowId(widget.account!);
+        final history = await store.debtHistory(id);
+        final transactionDates = <String>{
+          for (final entry in history)
+            if ((jsonDecode(entry['input'] as String) as DataRowMap)['debtDue']
+                case final String day)
+              day,
+        };
+        for (final period in await store.debtPeriods(id, asOf)) {
+          if (oldDates.contains(period.due) &&
+              (period.paid.principal > 0 || period.paid.interest > 0)) {
+            locked.putIfAbsent(
+              period.due,
+              () => {
+                'principal': period.principal,
+                'interest': period.interest,
+              },
+            );
+          }
         }
-        final history = await store.debtHistory(rowId(widget.account!));
-        if (history.any((entry) {
-          final due =
-              (jsonDecode(entry['input'] as String) as DataRowMap)['debtDue'];
-          return due != null &&
-              oldDates.contains(due) &&
-              !currentDates.contains(due);
-        })) {
+        final overrides = widget.details['actual_interest'] as DataRowMap?;
+        for (final day in overdue) {
+          final reason = transactionDates.contains(day)
+              ? 'đã có giao dịch'
+              : locked.containsKey(day)
+              ? 'đã được khóa hoặc thanh toán'
+              : overrides?.containsKey(day) == true
+              ? 'đã có lãi ghi đè'
+              : null;
+          if (reason != null) {
+            throw StateError(
+              'Kỳ ${debtDateLabel(day)} $reason. Giữ ngày này trong lịch, '
+              'hoặc dùng Gia hạn để mở điều khoản mới.',
+            );
+          }
+        }
+        if (removed.any(transactionDates.contains)) {
           throw StateError('Giữ ngày của những kỳ đã có giao dịch.');
         }
-        if (widget.account != null) {
-          for (final period in await store.debtPeriods(
-            rowId(widget.account!),
-            today,
-          )) {
-            if (oldDates.contains(period.due) &&
-                (period.paid.principal > 0 || period.paid.interest > 0)) {
-              locked.putIfAbsent(
-                period.due,
-                () => {
-                  'principal': period.principal,
-                  'interest': period.interest,
-                },
-              );
-            }
+        if (overdue.isNotEmpty) {
+          if (!mounted) return;
+          final dates = overdue.map(debtDateLabel).join(', ');
+          final confirmed = await _confirm(
+            context,
+            'Thay đổi lịch thanh toán?',
+            overdue.length == 1
+                ? 'Lịch cũ có kỳ $dates đã đến hạn nhưng chưa có giao dịch. Bỏ kỳ này khỏi lịch?'
+                : 'Các kỳ $dates đã đến hạn nhưng chưa có giao dịch. Bỏ các kỳ này khỏi lịch?',
+            cancel: 'Giữ lại',
+            accept: 'Bỏ kỳ',
+            scrollable: true,
+          );
+          if (!mounted) return;
+          if (!confirmed) {
+            setState(() => saving = false);
+            return;
           }
         }
       }
@@ -1190,6 +1223,7 @@ class _DebtFormState extends ConsumerState<DebtForm> {
           if (terms != null) 'loan': terms.toJson(),
           if (locked.isNotEmpty) 'locked_periods': locked,
         });
+        if (terms == null) data.remove('loan');
         final amount = _dong(opening.text)!;
         if (widget.account == null) {
           final id = await store.addAccount(

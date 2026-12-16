@@ -30,6 +30,8 @@ environment:
 dependencies:
   petserve_android:
     path: packages/petserve_android
+  petserve_station:
+    path: packages/petserve_station
   flutter:
     sdk: flutter
 

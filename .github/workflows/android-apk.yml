@@ -37,6 +37,8 @@ jobs:
           echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
 
       - run: flutter pub get --enforce-lockfile
+      - run: flutter pub get --enforce-lockfile
+        working-directory: apps/z_mini
 
       - name: Build signed installation APK
         env:
@@ -51,6 +53,22 @@ jobs:
           version=$(awk '$1 == "version:" {print $2; exit}' pubspec.yaml)
           mkdir -p dist
           cp build/app/outputs/flutter-apk/app-release.apk "dist/PetServe-Z-${version}.apk"
+
+      - name: Build signed Z mini APK
+        env:
+          KEYSTORE_BASE64: ${{ secrets.PETSERVE_KEYSTORE_BASE64 }}
+        working-directory: apps/z_mini
+        run: |
+          # Z mini dùng cùng khóa ký với PetServe Z.
+          umask 077
+          export PETSERVE_KEYSTORE_PATH="$RUNNER_TEMP/zmini.keystore"
+          trap 'rm -f "$PETSERVE_KEYSTORE_PATH"' EXIT
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$PETSERVE_KEYSTORE_PATH"
+          unset KEYSTORE_BASE64
+          flutter build apk --release
+          version=$(awk '$1 == "version:" {print $2; exit}' pubspec.yaml)
+          mkdir -p ../../dist-zmini
+          cp build/app/outputs/flutter-apk/app-release.apk "../../dist-zmini/Z-mini-${version}.apk"
 
       - name: Print signing certificate SHA-1 for Google Cloud
         run: |
@@ -69,5 +87,12 @@ jobs:
         with:
           name: PetServe-Z-APK-${{ github.run_number }}
           path: dist/*.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Z-mini-APK-${{ github.run_number }}
+          path: dist-zmini/*.apk
           if-no-files-found: error
           retention-days: 30

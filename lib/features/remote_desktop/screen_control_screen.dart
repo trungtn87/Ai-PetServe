@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 
 import 'remote_desktop_store.dart';
 import 'screen_control.dart';
-import 'watch_widgets.dart';
 import 'zdesk_client.dart';
 
 /// R2, trên điện thoại chính: xem ảnh màn hình app ở trạm, chạm lên ảnh để trạm chạm đúng chỗ đó.

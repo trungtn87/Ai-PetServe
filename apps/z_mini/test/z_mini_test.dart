@@ -1,0 +1,119 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:petserve_station/petserve_station.dart';
+import 'package:z_mini/z_mini_app.dart';
+
+class _FakePlatform extends StationPlatform {
+  _FakePlatform({this.autostart = false});
+
+  final bool autostart;
+  int started = 0;
+  int stopped = 0;
+
+  @override
+  bool get supported => false;
+
+  @override
+  Future<bool> wantsAutostart() async => autostart;
+
+  @override
+  Future<void> startKeepAlive() async => started++;
+
+  @override
+  Future<void> stopKeepAlive() async => stopped++;
+
+  @override
+  Future<bool> isIgnoringBatteryOptimizations() async => true;
+}
+
+class _FakeWatch implements AppWatchPlatform {
+  @override
+  Future<List<InstalledApp>> installedApps() async => const <InstalledApp>[
+    InstalledApp(package: 'com.example.autosms', label: 'Auto SMS'),
+  ];
+
+  @override
+  Future<bool> hasUsageAccess() async => true;
+
+  @override
+  Future<void> openUsageAccessSettings() async {}
+
+  @override
+  Future<bool> hasSmsAccess() async => true;
+
+  @override
+  Future<void> requestSmsAccess() async {}
+
+  @override
+  Future<AppActivity> appActivity(String package) async =>
+      const AppActivity(installed: true, stopped: false);
+
+  @override
+  Future<SentSmsSummary> sentSms(String package, int sinceMs) async =>
+      const SentSmsSummary(count: 0, fromAppOnly: true);
+}
+
+StationRuntime _runtime(
+  _FakePlatform platform,
+  InMemoryRemoteDesktopStore store,
+) {
+  return StationRuntime.instance
+    ..store = store
+    ..platform = platform
+    ..watch = _FakeWatch();
+}
+
+void main() {
+  test(
+    'mở lần đầu: đặt vai trò trạm, chưa bật trạm khi Owner chưa bật',
+    () async {
+      final store = InMemoryRemoteDesktopStore();
+      final platform = _FakePlatform();
+      final runtime = _runtime(platform, store);
+      await startStation(runtime);
+      expect((await store.load()).role, RemoteRole.station);
+      expect(runtime.running, isFalse);
+      expect(platform.started, 0);
+    },
+  );
+
+  test(
+    'Owner đã bật trạm: mở lại hay máy khởi động lại thì trạm tự chạy',
+    () async {
+      final store = InMemoryRemoteDesktopStore();
+      final platform = _FakePlatform(autostart: true);
+      final runtime = _runtime(platform, store);
+      await startStation(runtime);
+      expect(runtime.running, isTrue);
+      expect(platform.started, 1);
+      await runtime.stop();
+      expect(platform.stopped, 1);
+    },
+  );
+
+  testWidgets('màn hình Z mini chỉ có phần trạm', (tester) async {
+    final store = InMemoryRemoteDesktopStore();
+    final runtime = _runtime(_FakePlatform(), store);
+    tester.view.physicalSize = const Size(1080, 4000);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      ZMiniApp(runtime: runtime, ready: Future<void>.value()),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Z mini'), findsOneWidget);
+    expect(find.text('Bật trạm'), findsOneWidget);
+    expect(find.text('Ghép điện thoại chính'), findsOneWidget);
+    // Thẻ theo dõi đọc kho và quyền bằng Future thật.
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 100)),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Theo dõi app tự gửi SMS'), findsOneWidget);
+    expect(
+      find.textContaining('Bật Trợ năng cho Z mini'),
+      findsNothing,
+    ); // chỉ hiện khi đã chọn app
+    expect(find.textContaining('Chat', findRichText: true), findsNothing);
+  });
+}

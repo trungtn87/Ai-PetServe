@@ -1,6 +1,6 @@
 name: Android check
 
-# Kiểm tra PR: phân tích mã, chạy test R1, R2, D4, M1 + M2, G1 (cả Apps Script) và build thử APK debug (không ký, không phát hành).
+# Kiểm tra PR: phân tích mã, chạy test R1, R2, D4, M1 + M2, G1 (cả Apps Script), Z mini và build thử APK debug của PetServe Z và Z mini (không ký, không phát hành).
 on:
   pull_request:
   workflow_dispatch:
@@ -27,9 +27,20 @@ jobs:
           echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
 
       - run: flutter pub get --enforce-lockfile
+      # Gói dùng chung và app Z mini có pubspec riêng: lấy thư viện trước để phân tích được cả repo.
+      - run: flutter pub get --enforce-lockfile
+        working-directory: packages/petserve_station
+      - run: flutter pub get --enforce-lockfile
+        working-directory: apps/z_mini
       - run: flutter analyze
       - run: flutter test test/remote_desktop_test.dart test/remote_desktop_screen_test.dart test/app_watch_test.dart test/app_watch_screen_test.dart test/desk_jobs_test.dart test/mini_chat_regressions_test.dart test/drive_memory_test.dart test/google_drive_test.dart test/google_sheets_test.dart test/screen_control_test.dart test/screen_control_screen_test.dart test/overlay_bridge_test.dart test/pet_quick_menu_test.dart test/music_card_test.dart
       - name: Apps Script tests
         run: node --test apps_script/drive_memory.test.cjs apps_script/text_content.test.cjs
+      - name: Z mini tests
+        run: flutter test
+        working-directory: apps/z_mini
       - name: Build debug APK
         run: flutter build apk --debug
+      - name: Build Z mini debug APK
+        run: flutter build apk --debug
+        working-directory: apps/z_mini

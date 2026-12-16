@@ -34,6 +34,8 @@ Bấm vào phiên bản để mở câu hỏi trước khi code, thiết kế lu
 
 **R2 · Xem và điều khiển app trên trạm (16/12/2026).** Owner duyệt: điện thoại chính xem ảnh màn hình app đang theo dõi trên trạm, chạm lên ảnh, bấm nút theo tên, Làm mới, Mở app. Trạm dùng Trợ năng (Android 11+), chỉ trên app đang theo dõi, chỉ theo lệnh có chữ ký, không gõ chữ, ảnh không lưu và không gửi cho AI. Hướng dẫn ở [R2-SCREEN.md](owner/R2-SCREEN.md). Trạng thái: PR nháp, test bằng trạm giả, chưa thử máy thật.
 
+**Z1 + Z2 · Z mini (16/12/2026).** Owner duyệt tách trạm ở nhà thành app riêng Z mini (thư mục apps/z_mini), dùng chung mã trạm ở packages/petserve_station. Z mini chỉ có phần trạm, tự chạy lại sau khi máy khởi động lại, cùng khóa ký với PetServe Z. Z2 bỏ chế độ trạm khỏi PetServe Z sau khi Owner thử Z mini. Hướng dẫn ở [Z-MINI.md](owner/Z-MINI.md). Trạng thái: PR nháp, chưa thử máy thật.
+
 **Ưu tiên sau ổn định là giọng nói.** Không chen tính năng khác chỉ vì dễ làm. Tiến độ được xác định bằng kết quả dùng được và phản hồi, chưa ấn định ngày phát hành khi chưa rõ thiết bị và phần Owner chọn.
 
 **Chuyển tệp và tải nhạc qua Z Desk.** Đã kiểm tra gửi nhận hai chiều và nhập nhạc trên Android giả lập, cùng lượt tải âm thanh YouTube trên PC. Chờ thử trên điện thoại thật qua Tailscale. [Hướng dẫn sử dụng](owner/DESK-TRANSFER.md).

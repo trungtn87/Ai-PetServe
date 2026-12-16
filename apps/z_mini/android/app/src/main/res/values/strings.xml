@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="screen_control_label">Z mini: điều khiển app trên trạm</string>
+    <string name="screen_control_description">Khi điện thoại chính đã ghép cặp ra lệnh có chữ ký, Z mini chụp màn hình, đọc nút và chạm vào đúng app đang theo dõi. Z mini không gõ chữ, không lưu ảnh và không gửi ảnh cho AI.</string>
+</resources>

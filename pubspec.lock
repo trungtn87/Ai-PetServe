@@ -678,6 +678,13 @@ packages:
       relative: true
     source: path
     version: "1.0.0"
+  petserve_station:
+    dependency: "direct main"
+    description:
+      path: "packages/petserve_station"
+      relative: true
+    source: path
+    version: "1.0.0"
   platform:
     dependency: transitive
     description:

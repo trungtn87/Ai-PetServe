@@ -1,7 +1,5 @@
 import 'dart:async';
 
-import 'voice_input.dart';
-
 import '../../core/storage/connection_storage.dart';
 
 import 'package:flutter/material.dart';
@@ -21,6 +19,9 @@ import 'renderer/pet_speech_bubble.dart';
 import 'state/pet_behavior_controller.dart';
 import 'state/pet_state.dart';
 import 'widgets/mini_chat_panel.dart';
+import 'widgets/pet_quick_menu.dart';
+import '../ai_brain/models/ai_response.dart';
+import '../music/music_commands.dart';
 import '../remote_desktop/desk_jobs.dart';
 import '../remote_desktop/remote_desktop_store.dart';
 
@@ -33,6 +34,15 @@ typedef OverlayFlagUpdater = Future<void> Function(OverlayFlag flag);
 typedef OverlayPositionReader = Future<OverlayPosition> Function();
 typedef OverlayPositionMover = Future<void> Function(OverlayPosition position);
 typedef OverlayScreenSizeReader = Future<OverlayPosition> Function();
+
+/// Gửi lệnh nhạc ('previous', 'play', 'pause', 'next') sang trình phát của app.
+typedef OverlayMusicCommand = Future<AiResponse> Function(
+  String action,
+  String value,
+);
+
+/// Trạng thái trình phát: 'đang phát', 'đang tạm dừng'... hoặc null khi app chưa chạy.
+typedef OverlayMusicStatus = Future<String?> Function();
 
 Future<void> _defaultResizer(int width, int height, bool enableDrag) async {
   await FlutterOverlayWindow.resizeOverlay(width, height, enableDrag);
@@ -71,6 +81,8 @@ class PetOverlayView extends StatefulWidget {
     this.memoryRepository,
     this.configStore,
     this.appOpener,
+    this.musicCommand = dispatchMusicCommand,
+    this.musicStatus = musicPlaybackContext,
   });
 
   final OverlayBridge bridge;
@@ -90,6 +102,8 @@ class PetOverlayView extends StatefulWidget {
   final ChatMemoryRepository? memoryRepository;
   final AiConfigStore? configStore;
   final Future<bool> Function()? appOpener;
+  final OverlayMusicCommand musicCommand;
+  final OverlayMusicStatus musicStatus;
 
   @override
   State<PetOverlayView> createState() => _PetOverlayViewState();
@@ -228,7 +242,6 @@ class _PetOverlayViewState extends State<PetOverlayView> {
   }
 
   Future<void> _reloadQuickChips() async {
-    unawaited(_loadHoldPreference());
     try {
       final config = await _configStore.load(reload: true);
       if (mounted && config.quickChips.isNotEmpty) {
@@ -248,14 +261,122 @@ class _PetOverlayViewState extends State<PetOverlayView> {
     return OverlayPosition(0, targetY);
   }
 
-  bool _startWithMic = false;
-  bool _holdToTalk = false, _holdDragged = false, _voiceWindow = false;
+  bool _startWithMic = false, _startWithDesk = false;
+  bool _voiceWindow = false;
 
-  Future<void> _loadHoldPreference() async {
-    final enabled = await VoiceInput.holdEnabled().catchError((_) => false);
-    if (mounted && enabled != _holdToTalk) {
-      setState(() => _holdToTalk = enabled);
+  // Menu nhanh khi giữ Z.
+  bool _isMenuOpen = false;
+  bool _musicPlaying = false;
+  bool _musicBusy = false;
+  String? _menuNote;
+  Timer? _menuIdle;
+  int _menuRevision = 0;
+
+  void _touchMenu() {
+    _menuIdle?.cancel();
+    _menuIdle = Timer(OverlayConstants.petMenuIdle, () {
+      if (mounted && _isMenuOpen) unawaited(_closeMenu());
+    });
+  }
+
+  Future<void> _openMenu() async {
+    if (_isMenuOpen || _isMiniChatOpen) return;
+    unawaited(HapticFeedback.lightImpact().catchError((Object _) {}));
+    _savedPetPosition = await widget.positionReader().catchError(
+      (Object _) => const OverlayPosition(0, 0),
+    );
+    final screen = await widget.screenSizeReader().catchError(
+      (Object _) => const OverlayPosition(390, 840),
+    );
+    if (!mounted || _isMenuOpen || _isMiniChatOpen) return;
+    setState(() {
+      _isMenuOpen = true;
+      _menuNote = null;
+      _bubbleShown = false;
+      _menuRevision++;
+    });
+    _touchMenu();
+    await widget
+        .resizer(
+          OverlayConstants.petMenuWidth,
+          OverlayConstants.petMenuHeight,
+          false,
+        )
+        .catchError((Object _) {});
+    await widget
+        .positionMover(_menuPosition(_savedPetPosition!, screen))
+        .catchError((Object _) {});
+    unawaited(_refreshMusic(_menuRevision));
+  }
+
+  /// Giữ menu nằm trọn trong màn hình (vị trí tính từ giữa màn hình).
+  OverlayPosition _menuPosition(OverlayPosition pet, OverlayPosition screen) {
+    double clamp(double value, double screenSide, int windowSide) {
+      if (screenSide <= 0) return value;
+      final limit = (screenSide - windowSide) / 2;
+      if (limit <= 0) return 0;
+      return value.clamp(-limit, limit).toDouble();
     }
+
+    return OverlayPosition(
+      clamp(pet.x, screen.x, OverlayConstants.petMenuWidth),
+      clamp(pet.y, screen.y, OverlayConstants.petMenuHeight),
+    );
+  }
+
+  Future<void> _refreshMusic(int revision) async {
+    final status = await widget.musicStatus().catchError((Object _) => null);
+    if (!mounted || !_isMenuOpen || revision != _menuRevision) return;
+    setState(() => _musicPlaying = status == 'đang phát');
+  }
+
+  Future<void> _music(String action) async {
+    if (_musicBusy || !_isMenuOpen) return;
+    final revision = _menuRevision;
+    _touchMenu();
+    setState(() => _musicBusy = true);
+    String note;
+    try {
+      note = (await widget.musicCommand(action, '')).text;
+    } catch (_) {
+      note = 'Z chưa điều khiển được nhạc.';
+    }
+    if (!mounted) return;
+    setState(() {
+      _musicBusy = false;
+      if (_isMenuOpen && revision == _menuRevision) _menuNote = note;
+    });
+    await _refreshMusic(revision);
+  }
+
+  Future<void> _closeMenu({bool restore = true}) async {
+    if (!_isMenuOpen) return;
+    _menuIdle?.cancel();
+    _menuIdle = null;
+    setState(() {
+      _isMenuOpen = false;
+      _menuRevision++;
+    });
+    if (!restore) return;
+    final restorePos = _savedPetPosition;
+    _savedPetPosition = null;
+    await widget
+        .resizer(
+          OverlayConstants.defaultWidth,
+          OverlayConstants.defaultHeight,
+          true,
+        )
+        .catchError((Object _) {});
+    if (restorePos != null) {
+      await widget.positionMover(restorePos).catchError((Object _) {});
+    }
+  }
+
+  /// Từ menu sang Mini Chat: giữ vị trí cũ của Z để đóng chat thì Z về chỗ cũ.
+  Future<void> _menuToChat({bool mic = false, bool desk = false}) async {
+    final petPosition = _savedPetPosition;
+    await _closeMenu(restore: false);
+    await _openMiniChat(mic: mic, desk: desk, petPosition: petPosition);
   }
 
   Future<void> _voiceWindowChanged(bool active) async {
@@ -266,12 +387,18 @@ class _PetOverlayViewState extends State<PetOverlayView> {
     );
   }
 
-  Future<void> _openMiniChat({bool mic = false}) async {
+  Future<void> _openMiniChat({
+    bool mic = false,
+    bool desk = false,
+    OverlayPosition? petPosition,
+  }) async {
     if (_isMiniChatOpen) return;
     unawaited(_reloadQuickChips());
-    _savedPetPosition = await widget.positionReader().catchError(
-      (Object _) => const OverlayPosition(0, 0),
-    );
+    _savedPetPosition =
+        petPosition ??
+        await widget.positionReader().catchError(
+          (Object _) => const OverlayPosition(0, 0),
+        );
     final screen = await widget.screenSizeReader().catchError(
       (Object _) => const OverlayPosition(390, 840),
     );
@@ -281,6 +408,7 @@ class _PetOverlayViewState extends State<PetOverlayView> {
     setState(() {
       _isMiniChatOpen = true;
       _startWithMic = false;
+      _startWithDesk = desk;
       _voiceWindow = false;
       _chatWindowRevision++;
       _bubbleShown = false;
@@ -449,7 +577,6 @@ class _PetOverlayViewState extends State<PetOverlayView> {
       case OverlayMessageType.themeChanged:
         break;
       case OverlayMessageType.chatUpdated:
-        unawaited(_loadHoldPreference());
         break;
       case OverlayMessageType.custom:
         break;
@@ -460,6 +587,7 @@ class _PetOverlayViewState extends State<PetOverlayView> {
   void dispose() {
     _chatDraft.dispose();
     _heartbeat?.cancel();
+    _menuIdle?.cancel();
     unawaited(_subscription?.cancel());
     _controller.removeListener(_onControllerChanged);
     if (_ownsController) _controller.dispose();
@@ -487,6 +615,7 @@ class _PetOverlayViewState extends State<PetOverlayView> {
           padding: const EdgeInsets.all(4),
           child: MiniChatPanel(
             startWithMic: _startWithMic,
+            startWithDesk: _startWithDesk,
             onVoiceWindow: _voiceWindowChanged,
             showQuickChips: false,
             onAvatarTap: () => unawaited(_maximizeMiniChat()),
@@ -511,9 +640,30 @@ class _PetOverlayViewState extends State<PetOverlayView> {
                 DeskJobController(store: const SecureRemoteDesktopStore()),
             onClose: () => unawaited(_closeMiniChat()),
             onChatUpdated: () {
-              unawaited(_loadHoldPreference());
               _send(OverlayMessageType.chatUpdated, {'source': 'overlay'});
             },
+          ),
+        ),
+      );
+    }
+
+    if (_isMenuOpen) {
+      return Padding(
+        padding: const EdgeInsets.all(4),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: SizedBox(
+            width: OverlayConstants.petMenuWidth - 8,
+            child: PetQuickMenu(
+              playing: _musicPlaying,
+              musicBusy: _musicBusy,
+              note: _menuNote,
+              onChat: () => unawaited(_menuToChat()),
+              onVoice: () => unawaited(_menuToChat(mic: true)),
+              onDesk: () => unawaited(_menuToChat(desk: true)),
+              onMusic: (action) => unawaited(_music(action)),
+              onClose: () => unawaited(_closeMenu()),
+            ),
           ),
         ),
       );
@@ -524,16 +674,8 @@ class _PetOverlayViewState extends State<PetOverlayView> {
       behavior: HitTestBehavior.opaque,
       onTap: _controller.onTap,
       onDoubleTap: () => unawaited(_openMiniChat()),
-      onLongPress: () {
-        if (!_holdToTalk) unawaited(_openMiniChat());
-      },
-      onLongPressStart: (_) => _holdDragged = false,
-      onLongPressMoveUpdate: (details) {
-        if (details.offsetFromOrigin.distance > 12) _holdDragged = true;
-      },
-      onLongPressEnd: (_) {
-        if (_holdToTalk && !_holdDragged) unawaited(_openMiniChat(mic: true));
-      },
+      // Giữ Z: hiện menu nhanh (Chat, Nói, Máy tính, nút nhạc).
+      onLongPress: () => unawaited(_openMenu()),
       child: _renderer.build(context, state),
     );
 

@@ -30,6 +30,14 @@ class _LoopbackBridge implements OverlayBridge {
   Future<void> dispose() async => incoming.close();
 }
 
+/// Chạm đúp vào Z để mở Mini Chat (giữ Z giờ mở menu nhanh).
+Future<void> openChat(WidgetTester tester) async {
+  final pet = find.byType(GestureDetector).first;
+  await tester.tap(pet);
+  await tester.pump(const Duration(milliseconds: 60));
+  await tester.tap(pet);
+}
+
 void main() {
   test('OverlayMessage JSON round-trip keeps type, payload and timestamp', () {
     final original = OverlayMessage.now(
@@ -132,7 +140,7 @@ void main() {
         final flags = <OverlayFlag>[];
         final moves = <OverlayPosition>[];
         await pumpOverlay(tester, resizes, flags: flags, moves: moves);
-        await tester.longPress(find.byType(GestureDetector));
+        await openChat(tester);
         await tester.pumpAndSettle();
         expect(find.byType(ActionChip), findsNothing);
         expect(find.text('PetServe • Z'), findsOneWidget);
@@ -171,7 +179,7 @@ void main() {
           OverlayConstants.defaultHeight,
           true,
         ]);
-        await tester.longPress(find.byType(GestureDetector));
+        await openChat(tester);
         await tester.pumpAndSettle();
         expect(find.text('draft Gemini'), findsOneWidget);
         final beforeDrag = calls.length;
@@ -284,7 +292,7 @@ void main() {
           memoryRepository: repo,
           initialPosition: const OverlayPosition(90, 240),
         );
-        await tester.longPress(find.byType(GestureDetector));
+        await openChat(tester);
         await tester.pumpAndSettle();
         await tester.enterText(
           find.byType(TextField),
@@ -345,7 +353,7 @@ void main() {
         expect(appCalls, useGeminiToClose ? ['openGemini'] : isEmpty);
         expect(moves.last.x, 90);
         expect(moves.last.y, 240);
-        await tester.longPress(find.byType(GestureDetector));
+        await openChat(tester);
         await tester.pumpAndSettle();
         expect(resizes.last, [
           OverlayConstants.miniChatWidth,
@@ -472,7 +480,7 @@ void main() {
           return launchSuccess;
         },
       );
-      await tester.longPress(find.byType(GestureDetector));
+      await openChat(tester);
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), 'draft retained');
       Future<void> enterApp() async {
@@ -500,7 +508,7 @@ void main() {
       ]);
       bridge.incoming.add(OverlayMessage.now(type: OverlayMessageType.ping));
       await tester.pump();
-      await tester.longPress(find.byType(GestureDetector));
+      await openChat(tester);
       await tester.pumpAndSettle();
       expect(find.text('draft retained'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());

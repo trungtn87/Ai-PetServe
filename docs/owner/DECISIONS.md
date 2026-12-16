@@ -96,3 +96,7 @@ Theo yêu cầu mới của Owner, bỏ khóa ứng dụng, tự khóa, sinh tr�
 ### Sao lưu MoneyFlow 1.3.2
 
 Owner duyệt cả ba thay đổi. Bản tích hợp bỏ OTP và kết nối Cloudflare Workers, Neon. Z quản lý sao lưu và khôi phục qua Google Drive của PetServe bằng lệnh chat và giọng nói. Mặc định tự động sao lưu sau ít nhất 30 giây, thử lại khi có mạng, bỏ qua sổ không đổi và giữ tối đa 7 bản ngày cùng 12 bản tháng. Khôi phục cần xác nhận và lưu dự phòng trước khi thay sổ. Không xóa dịch vụ cũ hay sửa repo MoneyFlow độc lập.
+
+### 12-E · Hiển thị Z 1.3.3
+
+Owner yêu cầu triển khai phương án tự nép cạnh và tạm ẩn sau khi xem thiết kế. Mặc định chờ 5 giây, trượt 300 ms, còn 20% chiều rộng hình với độ mờ 60%. Giữ thao tác kéo, chat, nhấn giữ để mở menu nhanh, báo thức và dữ liệu. Cấu hình và vị trí kéo lưu trên máy. Chỉ dùng tín hiệu thanh hệ thống sẵn có từ Android 11 để suy ra toàn màn hình. Không xin thêm quyền, nhận diện ứng dụng hay đọc nội dung màn hình. Chờ thử trên máy thật.

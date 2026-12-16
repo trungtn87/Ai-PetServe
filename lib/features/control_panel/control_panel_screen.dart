@@ -1,3 +1,4 @@
+import '../pet_overlay/edge_settings.dart';
 import '../money.dart';
 import 'dart:async';
 
@@ -792,6 +793,12 @@ class ControlPanelScreenState extends State<ControlPanelScreen>
                     ),
                   ),
                   const SizedBox(height: PetServeSpace.sm),
+                  if (_isOverlayActive)
+                    TextButton.icon(
+                      onPressed: PetEdge.reveal,
+                      icon: const Icon(Icons.visibility_outlined),
+                      label: const Text('Gọi Z trở lại'),
+                    ),
                   FilledButton.tonalIcon(
                     onPressed: _openQuickChatSheet,
                     icon: const Icon(Icons.forum_rounded, size: 18),
@@ -1047,6 +1054,7 @@ class ControlPanelScreenState extends State<ControlPanelScreen>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
+          const EdgeSettings(),
           AiSettingsCard(
             keyStorage: widget.keyStorage,
             configStore: widget.configStore,

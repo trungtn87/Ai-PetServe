@@ -9,6 +9,8 @@ class PetQuickMenu extends StatelessWidget {
     required this.onDesk,
     required this.onMusic,
     required this.onClose,
+    this.onPause,
+    this.onPauseMenu,
     this.playing = false,
     this.musicBusy = false,
     this.note,
@@ -21,6 +23,8 @@ class PetQuickMenu extends StatelessWidget {
   /// Nhận 'previous', 'play', 'pause' hoặc 'next'.
   final void Function(String action) onMusic;
   final VoidCallback onClose;
+  final ValueChanged<int>? onPause;
+  final ValueChanged<bool>? onPauseMenu;
   final bool playing;
   final bool musicBusy;
 
@@ -51,6 +55,37 @@ class PetQuickMenu extends StatelessWidget {
                     style: Theme.of(context).textTheme.titleSmall,
                   ),
                 ),
+                if (onPause != null)
+                  PopupMenuButton<int>(
+                    key: const Key('pet-menu-hide'),
+                    tooltip: 'Tạm ẩn Z',
+                    icon: const Icon(Icons.visibility_off_outlined, size: 20),
+                    onOpened: () => onPauseMenu?.call(true),
+                    onCanceled: () => onPauseMenu?.call(false),
+                    onSelected: onPause,
+                    itemBuilder: (_) => const [
+                      PopupMenuItem(
+                        value: 15,
+                        height: 38,
+                        child: Text('Ẩn 15 phút'),
+                      ),
+                      PopupMenuItem(
+                        value: 30,
+                        height: 38,
+                        child: Text('Ẩn 30 phút'),
+                      ),
+                      PopupMenuItem(
+                        value: 60,
+                        height: 38,
+                        child: Text('Ẩn 1 giờ'),
+                      ),
+                      PopupMenuItem(
+                        value: 0,
+                        height: 38,
+                        child: Text('Ẩn đến khi gọi lại'),
+                      ),
+                    ],
+                  ),
                 IconButton(
                   key: const Key('pet-menu-close'),
                   tooltip: 'Đóng',

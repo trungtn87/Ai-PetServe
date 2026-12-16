@@ -1,5 +1,8 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
+import 'package:petserve/features/pet_overlay/edge_settings.dart';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_overlay_window/flutter_overlay_window.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -82,7 +85,85 @@ Future<void> _hold(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
+List<MethodCall> mockEdge(WidgetTester tester) {
+  final calls = <MethodCall>[];
+  final messenger = tester.binding.defaultBinaryMessenger;
+  messenger.setMockMethodCallHandler(PetEdge.channel, (call) async {
+    calls.add(call);
+    if (call.method == 'read') return {'supported': true, 'delay': 10};
+    return true;
+  });
+  addTearDown(() => messenger.setMockMethodCallHandler(PetEdge.channel, null));
+  return calls;
+}
+
 void main() {
+  testWidgets('Z nép cạnh nhận một chạm để hiện, hai chạm để mở chat', (
+    tester,
+  ) async {
+    final calls = mockEdge(tester);
+    await _pump(tester);
+    await tester.binding.setSurfaceSize(const Size(17, 96));
+    await tester.pumpAndSettle();
+    final edge = find.byKey(const Key('z-edge'));
+    expect(tester.getSize(edge).width, 17);
+    await tester.tap(edge);
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(calls.single.method, 'resume');
+    expect(find.byType(MiniChatPanel), findsNothing);
+    await tester.tap(edge);
+    await tester.pump(const Duration(milliseconds: 90));
+    await tester.binding.setSurfaceSize(const Size(332, 430));
+    await tester.tap(edge);
+    await tester.pumpAndSettle();
+    expect(calls.length, 2);
+    expect(find.byType(MiniChatPanel), findsOneWidget);
+  });
+
+  testWidgets('Tạm ẩn từ menu sau khi trả cửa sổ về cỡ Z', (tester) async {
+    final calls = mockEdge(tester);
+    final h = await _pump(tester);
+    await tester.binding.setSurfaceSize(const Size(264, 240));
+    await tester.pump();
+    await _hold(tester);
+    await tester.tap(find.byTooltip('Tạm ẩn Z'));
+    await tester.pumpAndSettle();
+    await tester.pump(OverlayConstants.petMenuIdle);
+    expect(find.byKey(const Key('pet-quick-menu')), findsOneWidget);
+    for (final label in [
+      'Ẩn 15 phút',
+      'Ẩn 30 phút',
+      'Ẩn 1 giờ',
+      'Ẩn đến khi gọi lại',
+    ]) {
+      expect(find.text(label), findsOneWidget);
+    }
+    await tester.tap(find.text('Ẩn 30 phút'));
+    await tester.pumpAndSettle();
+    expect(calls.single.method, 'pause');
+    expect(calls.single.arguments, 30);
+    expect(h.resizes.last, [96, 96, true]);
+    expect(find.byKey(const Key('pet-quick-menu')), findsNothing);
+  });
+
+  testWidgets('Hiển thị Z đọc cấu hình đã lưu và tắt tự nép', (tester) async {
+    final calls = mockEdge(tester);
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(body: SingleChildScrollView(child: EdgeSettings())),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Hiển thị Z'));
+    await tester.pumpAndSettle();
+    expect(find.text('10 giây'), findsOneWidget);
+    await tester.tap(find.text('Tự động nép cạnh'));
+    await tester.pumpAndSettle();
+    expect(calls.last.method, 'set');
+    expect(calls.last.arguments, {'key': 'auto', 'value': 0});
+    expect(find.text('10 giây'), findsNothing);
+  });
+
   testWidgets('giữ Z hiện menu nằm trọn trong màn hình', (tester) async {
     final h = await _pump(tester);
     await _hold(tester);

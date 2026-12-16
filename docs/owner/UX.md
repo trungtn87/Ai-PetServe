@@ -6,7 +6,7 @@ Mỗi thay đổi bắt đầu từ một việc Owner thường làm. Xem Owner
 
 ## Mốc hiện tại cần giữ
 
-- [PetOverlayView](../../lib/features/pet_overlay/pet_overlay_view.dart) đang phản ứng cục bộ khi chạm. Chạm đúp và nhấn giữ đều mở chat. Kéo để di chuyển. Xung đột giữa nhấn giữ và nói phải được Owner quyết định ở [V1.2](V1.2.md).
+- [PetOverlayView](../../lib/features/pet_overlay/pet_overlay_view.dart) đang phản ứng cục bộ khi chạm. Chạm đúp mở chat, nhấn giữ mở menu nhanh. Kéo để di chuyển. Xung đột giữa nhấn giữ và nói phải được Owner quyết định ở [V1.2](V1.2.md).
 - [OverlayConstants](../../lib/core/constants/overlay_constants.dart) có ba kích thước danh nghĩa. Pet 96 × 96 dp với hình 84 dp, bong bóng 190 × 170 dp và chat 332 × 430 dp. Khi mở cửa sổ và đổi cỡ, chú ý khác biệt đơn vị của hai hàm plugin đã ghi trong tệp. Không nhân mật độ hai lần.
 - [AppTheme](../../lib/core/theme/app_theme.dart) dùng BeVietnamPro, màu nhấn hổ phách `#F59E0B` và chủ đề hệ thống, sáng, tối. [Báo thức](../../lib/features/alarm/presentation/alarm_theme.dart) dùng nền tối, điểm nhấn `#E6B800`. [Bản thiết kế cũ](../../design-system/petserve-z/MASTER.md) ghi Fira và xanh lá. Khi chưa duyệt đổi nhận diện, giữ giao diện đang chạy và chỉ ra chỗ lệch nếu liên quan.
 - App có Tổng quan, Cài đặt, Nhật ký. Chat trong app dùng chung thành phần với overlay. Giữ “Vào app”, “Xóa hội thoại”, bản nháp và khả năng dùng app khi tắt quyền nổi.
@@ -31,8 +31,8 @@ Mỗi thay đổi bắt đầu từ một việc Owner thường làm. Xem Owner
 |---|---|---|
 | Nói với Z | Nút mic trong chat | Giữ pet để nói, nhả để xem bản chép. Chạm đúp vẫn mở chat. |
 | Xem nhanh công việc | Chạm “Hôm nay” trong chat | Vuốt lên nếu không gây nhầm với kéo pet. |
-| Bớt che màn hình | Kéo sát mép, chọn ẩn hoặc thu gọn | Vuốt xuống để thu nhỏ, kéo vào vùng đóng để ẩn. Có đường hiện lại. |
-| Xem video hoặc chơi game | Nút tạm ẩn có thời hạn | Tự ẩn khi toàn màn hình nếu máy hỗ trợ và Owner chấp nhận quyền. |
+| Bớt che màn hình | Tự nép cạnh sau 5 giây, kéo sát mép để nép ngay. | Chạm để hiện, chạm đúp mở chat, kéo ra để di chuyển. |
+| Xem video hoặc chơi game | Menu nhanh → Tạm ẩn Z. | Tự ẩn nếu Android 11 trở lên báo cả hai thanh hệ thống đang ẩn. |
 | Xác nhận việc quan trọng | Thẻ hiển thị đúng đối tượng và tác động | Cho phép rút gọn riêng thao tác ít rủi ro đã chốt. Không thêm xác nhận cho việc chỉ xem. |
 
 ## Trạng thái và lời thoại mẫu

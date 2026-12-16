@@ -3,24 +3,21 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import 'home_station.dart';
 import 'qr_scan_screen.dart';
 import 'remote_desktop_store.dart';
 import 'screen_control_screen.dart';
-import 'station_platform.dart';
-import 'station_runtime.dart';
 import 'wake_on_lan.dart';
 import 'watch_monitor.dart';
 import 'watch_widgets.dart';
 import 'zdesk_client.dart';
 import 'zdesk_protocol.dart';
 
-/// Màn hình "Máy tính": điều khiển máy tính ở nhà, hoặc đặt điện thoại phụ làm Trạm ở nhà.
+/// Màn hình "Máy tính": điều khiển máy tính ở nhà qua Z Desk hoặc trạm ở nhà.
+/// Trạm ở nhà nay là app riêng Z mini (apps/z_mini), không còn là chế độ của PetServe Z.
 class RemoteDesktopScreen extends StatefulWidget {
-  const RemoteDesktopScreen({super.key, this.store, this.runtime, this.monitor});
+  const RemoteDesktopScreen({super.key, this.store, this.monitor});
 
   final RemoteDesktopStore? store;
-  final StationRuntime? runtime;
   final WatchMonitor? monitor;
 
   @override
@@ -28,12 +25,12 @@ class RemoteDesktopScreen extends StatefulWidget {
 }
 
 class _RemoteDesktopScreenState extends State<RemoteDesktopScreen> {
-  late final RemoteDesktopStore _store = widget.store ?? StationRuntime.instance.store;
-  late final StationRuntime _runtime = widget.runtime ?? StationRuntime.instance;
+  late final RemoteDesktopStore _store = widget.store ?? const SecureRemoteDesktopStore();
   late final ZDeskClient _client = ZDeskClient(store: _store);
   late final WatchMonitor _monitor = widget.monitor ?? WatchMonitor.instance;
   RemoteDesktopState? _state;
   bool? _deskOnline;
+  bool _wasStation = false;
   String? _busy;
   String? _error;
 
@@ -52,6 +49,12 @@ class _RemoteDesktopScreenState extends State<RemoteDesktopScreen> {
   Future<void> _load() async {
     try {
       final state = await _store.load();
+      if (state.role == RemoteRole.station) {
+        // Máy này từng là trạm trong PetServe Z. Trạm nay là app Z mini, nên chuyển về điện thoại chính.
+        state.role = RemoteRole.main;
+        await _store.save(state);
+        _wasStation = true;
+      }
       if (!mounted) return;
       setState(() {
         _state = state;
@@ -260,15 +263,6 @@ class _RemoteDesktopScreenState extends State<RemoteDesktopScreen> {
     return result ?? false;
   }
 
-  Future<void> _setRole(RemoteRole role) async {
-    final state = await _store.load();
-    if (state.role == role) return;
-    state.role = role;
-    await _store.save(state);
-    if (role == RemoteRole.main) await _runtime.stop();
-    await _load();
-  }
-
   // ---------- Giao diện ----------
 
   @override
@@ -282,22 +276,23 @@ class _RemoteDesktopScreenState extends State<RemoteDesktopScreen> {
             : ListView(
                 padding: const EdgeInsets.all(16),
                 children: <Widget>[
-                  SegmentedButton<RemoteRole>(
-                    segments: const <ButtonSegment<RemoteRole>>[
-                      ButtonSegment<RemoteRole>(value: RemoteRole.main, label: Text('Điện thoại chính'), icon: Icon(Icons.smartphone_rounded)),
-                      ButtonSegment<RemoteRole>(value: RemoteRole.station, label: Text('Trạm ở nhà'), icon: Icon(Icons.router_rounded)),
-                    ],
-                    selected: <RemoteRole>{state.role},
-                    onSelectionChanged: _busy == null ? (s) => unawaited(_setRole(s.first)) : null,
-                  ),
-                  const SizedBox(height: 16),
+                  if (_wasStation) ...<Widget>[
+                    const Card(
+                      child: ListTile(
+                        leading: Icon(Icons.info_outline_rounded),
+                        title: Text('Trạm ở nhà đã chuyển sang app Z mini'),
+                        subtitle: Text('Điện thoại này từng làm trạm trong PetServe Z. Muốn dùng làm trạm, cài app Z mini rồi ghép lại bằng mã QR của Z mini.'),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                  ],
                   if (_busy != null) ...<Widget>[
                     LinearProgressIndicator(semanticsLabel: _busy),
                     const SizedBox(height: 8),
                     Text(_busy!, style: Theme.of(context).textTheme.bodySmall),
                     const SizedBox(height: 8),
                   ],
-                  if (state.role == RemoteRole.main) ..._mainPanel(state) else StationPanel(store: _store, runtime: _runtime),
+                  ..._mainPanel(state),
                 ],
               ),
       ),

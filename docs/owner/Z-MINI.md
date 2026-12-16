@@ -42,4 +42,4 @@ Z mini có khóa trạm riêng, nên điện thoại chính phải ghép lại:
 
 ## PetServe Z trên máy trạm
 
-Thử Z mini xong, có thể gỡ PetServe Z khỏi máy trạm. Bản PetServe Z sau Z2 sẽ không còn chế độ trạm.
+Từ Z2, PetServe Z không còn chế độ trạm và bỏ các quyền đọc SMS, dữ liệu sử dụng, Trợ năng và bỏ tiết kiệm pin. Máy từng làm trạm trong PetServe Z sẽ tự chuyển về điện thoại chính và hiện lời nhắc cài Z mini. Thử Z mini xong, có thể gỡ PetServe Z khỏi máy trạm.

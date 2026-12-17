@@ -116,14 +116,23 @@ object VoiceBridge {
             @Suppress("DEPRECATION")
             val granted = manager.requestAudioFocus(focusListener, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
             if (granted != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) { stopReading("Không có quyền phát âm thanh lúc này."); return }
-            reader = TextToSpeech(application) { status -> main.post {
+            @Suppress("DEPRECATION")
+            val engines = try {
+                application.packageManager.queryIntentServices(Intent(TextToSpeech.Engine.INTENT_ACTION_TTS_SERVICE), 0)
+                    .mapNotNull { it.serviceInfo?.packageName }
+            } catch (e: Exception) { emptyList() }
+            // Bộ đọc mặc định của một số hãng chỉ có giọng Trung; dùng Google khi máy có.
+            val preferred = VoiceEngines.ttsEngine(engines)
+            val onReady = TextToSpeech.OnInitListener { status -> main.post {
                 if (reading !== active) return@post
                 val engine = reader
                 val locale = Locale.forLanguageTag(language)
                 val localVoice = engine?.voices?.firstOrNull { it.locale == locale && !it.isNetworkConnectionRequired }
                     ?: engine?.voices?.firstOrNull { it.locale.language == locale.language && !it.isNetworkConnectionRequired }
                 if (status != TextToSpeech.SUCCESS || engine == null || localVoice == null || engine.setVoice(localVoice) != TextToSpeech.SUCCESS) {
-                    stopReading("Máy chưa có giọng đọc ngoại tuyến cho ngôn ngữ này."); return@post
+                    stopReading(if (locale.language == "vi")
+                        "Máy chưa có giọng đọc tiếng Việt ngoại tuyến. Hãy cài Google Speech Services và tải giọng Tiếng Việt."
+                        else "Máy chưa có giọng đọc ngoại tuyến cho ngôn ngữ này."); return@post
                 }
                 engine.setSpeechRate(rate.coerceIn(0.6f, 1.5f))
                 engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
@@ -137,6 +146,7 @@ object VoiceBridge {
                     engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, active.id) == TextToSpeech.ERROR)
                     stopReading("Không đọc được đoạn này. Hãy yêu cầu Z rút ngắn câu trả lời.")
             } }
+            reader = if (preferred != null) TextToSpeech(application, onReady, preferred) else TextToSpeech(application, onReady)
         } catch (e: Exception) { stopReading("Không khởi động được bộ đọc trên máy.") }
         main.postDelayed({ if (reading === active) stopReading() }, 120000)
     }

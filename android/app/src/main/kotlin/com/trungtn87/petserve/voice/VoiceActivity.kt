@@ -2,6 +2,7 @@ package com.trungtn87.petserve.voice
 
 import android.Manifest
 import android.app.Activity
+import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.AudioManager
@@ -22,8 +23,18 @@ class VoiceActivity : Activity(), RecognitionListener {
     private lateinit var status: TextView
     private lateinit var done: Button
     private var lastPartial = ""
-    private var usingSystem = false
     private var stopped = false
+    private val language get() = intent.getStringExtra("language") ?: "vi-VN"
+    private val languageName get() = Locale.forLanguageTag(language).getDisplayLanguage(Locale.forLanguageTag("vi"))
+
+    /** Bộ nhận giọng sẽ thử, theo thứ tự: dịch vụ Google, rồi bộ trên máy, rồi dịch vụ mặc định. */
+    private sealed class Engine {
+        class Service(val component: ComponentName) : Engine()
+        object OnDevice : Engine()
+        object System : Engine()
+    }
+    private val engines = ArrayDeque<Engine>()
+    private var wrongLanguageSeen = false
     private var removeCallListener: (() -> Unit)? = null
 
     override fun onCreate(state: Bundle?) {
@@ -48,7 +59,9 @@ class VoiceActivity : Activity(), RecognitionListener {
                 isEnabled = false
                 speech?.stopListening()
                 main.removeCallbacks(timeout)
-                main.postDelayed({ if (!closing) end(lastPartial.ifBlank { null }) }, 2500)
+                main.postDelayed({
+                    if (!closing) lastPartial.ifBlank { null }?.let { accept(it) } ?: end()
+                }, 2500)
             }
         }
         box.addView(status); box.addView(done)
@@ -87,27 +100,34 @@ class VoiceActivity : Activity(), RecognitionListener {
 
     private fun listen() {
         if (speech != null || closing) return
-        if (Build.VERSION.SDK_INT >= 31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(this)) {
-            startEngine(onDevice = true)
-        } else useSystemRecognition()
+        engines.clear()
+        @Suppress("DEPRECATION")
+        val services = try {
+            packageManager.queryIntentServices(Intent(RecognitionService.SERVICE_INTERFACE), 0)
+                .mapNotNull { it.serviceInfo }.map { it.packageName to it.name }
+        } catch (e: Exception) { emptyList() }
+        VoiceEngines.googleRecognizers(services).forEach { (pkg, cls) ->
+            engines.addLast(Engine.Service(ComponentName(pkg, cls)))
+        }
+        if (Build.VERSION.SDK_INT >= 31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(this)) engines.addLast(Engine.OnDevice)
+        if (SpeechRecognizer.isRecognitionAvailable(this)) engines.addLast(Engine.System)
+        if (!nextEngine()) end(error = "Android chưa cung cấp dịch vụ nhận giọng cho Z.")
     }
 
-    private fun useSystemRecognition() {
-        if (closing || usingSystem || stopped) return
-        usingSystem = true
+    /** Chuyển sang bộ nhận giọng kế tiếp; false khi không còn bộ nào để thử. */
+    private fun nextEngine(): Boolean {
+        if (closing || stopped) return false
+        val engine = engines.removeFirstOrNull() ?: return false
         main.removeCallbacks(timeout)
         val previous = speech
         speech = null
         previous?.destroy()
         lastPartial = ""
-        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-            end(error = "Android chưa cung cấp dịch vụ nhận giọng cho Z.")
-            return
-        }
-        startEngine(onDevice = false)
+        startEngine(engine)
+        return true
     }
 
-    private fun startEngine(onDevice: Boolean) {
+    private fun startEngine(choice: Engine) {
         if (closing || !VoiceBridge.attach(id, this)) { end(); return }
         try {
             val audio = getSystemService(AudioManager::class.java)
@@ -129,10 +149,12 @@ class VoiceActivity : Activity(), RecognitionListener {
                 main.post(checkMode)
                 removeCallListener = { main.removeCallbacks(checkMode) }
             }
-            val language = intent.getStringExtra("language") ?: "vi-VN"
-            val engine = if (onDevice && Build.VERSION.SDK_INT >= 31)
-                SpeechRecognizer.createOnDeviceSpeechRecognizer(this)
-            else SpeechRecognizer.createSpeechRecognizer(this)
+            val engine = when (choice) {
+                is Engine.Service -> SpeechRecognizer.createSpeechRecognizer(this, choice.component)
+                Engine.OnDevice -> if (Build.VERSION.SDK_INT >= 31)
+                    SpeechRecognizer.createOnDeviceSpeechRecognizer(this) else SpeechRecognizer.createSpeechRecognizer(this)
+                Engine.System -> SpeechRecognizer.createSpeechRecognizer(this)
+            }
             speech = engine
             engine.setRecognitionListener(object : RecognitionListener by this@VoiceActivity {
                 override fun onError(error: Int) {
@@ -148,19 +170,24 @@ class VoiceActivity : Activity(), RecognitionListener {
             engine.startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE, language)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, language)
+                putExtra(RecognizerIntent.EXTRA_ONLY_RETURN_LANGUAGE_PREFERENCE, true)
                 putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
             })
-            val languageName = Locale.forLanguageTag(language).getDisplayLanguage(Locale.forLanguageTag("vi"))
-            status.text = if (onDevice) "Đang nghe · $languageName"
-                else "Đang nghe · $languageName · Dịch vụ Android"
+            val source = when (choice) {
+                is Engine.Service -> "Google"
+                Engine.OnDevice -> "Trên máy"
+                Engine.System -> "Dịch vụ Android"
+            }
+            val again = if (wrongLanguageSeen) "Bộ trước không ra $languageName, hãy nói lại. " else ""
+            status.text = "${again}Đang nghe · $languageName · $source"
             done.isEnabled = true
             main.postDelayed(timeout, 40000)
         } catch (e: SecurityException) {
             end(error = "Android chưa cho phép Z dùng mic.")
         } catch (e: Exception) {
-            if (onDevice) useSystemRecognition()
-            else end(error = "Android chưa mở được dịch vụ nhận giọng. Bạn có thể thử lại.")
+            if (!nextEngine()) end(error = "Android chưa mở được dịch vụ nhận giọng. Bạn có thể thử lại.")
         }
     }
 
@@ -173,23 +200,32 @@ class VoiceActivity : Activity(), RecognitionListener {
     }
     override fun onResults(data: Bundle?) {
         val text = data?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
-        if (text.isNullOrBlank()) onError(SpeechRecognizer.ERROR_NO_MATCH) else end(text)
+        if (text.isNullOrBlank()) onError(SpeechRecognizer.ERROR_NO_MATCH) else accept(text)
     }
+    /** Không chèn bản chép sai hệ chữ (ví dụ chữ Trung khi đang nghe tiếng Việt); thử bộ khác nếu còn. */
+    private fun accept(text: String) {
+        if (!VoiceEngines.wrongScript(text, language)) { end(text); return }
+        wrongLanguageSeen = true
+        if (!nextEngine()) end(error = wrongLanguageMessage())
+    }
+    private fun wrongLanguageMessage() =
+        "Bộ nhận giọng trên máy không trả về $languageName. Hãy cập nhật app Google và tải gói giọng $languageName, rồi thử lại."
     override fun onError(code: Int) {
-        if (stopped && lastPartial.isNotBlank()) { end(lastPartial); return }
-        if (!usingSystem && !stopped && (code == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED ||
-                code == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE || code == SpeechRecognizer.ERROR_SERVER_DISCONNECTED)) {
-            useSystemRecognition()
-            return
-        }
+        if (stopped && lastPartial.isNotBlank()) { accept(lastPartial); return }
+        if (!stopped && lastPartial.isBlank() && code in switchCodes && nextEngine()) return
+        if (wrongLanguageSeen) { end(error = wrongLanguageMessage()); return }
         end(error = when (code) {
             SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED, SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE ->
-                "Dịch vụ nhận giọng chưa hỗ trợ ngôn ngữ đã chọn."
+                "Dịch vụ nhận giọng chưa có $languageName. Hãy tải gói giọng $languageName cho Google."
             SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Quyền mic đã tắt. Bạn vẫn có thể gõ."
             SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "Z chưa nghe rõ. Hãy thử lại hoặc gõ."
             else -> "Nhận giọng bị gián đoạn. Bạn có thể thử lại."
         })
     }
+    private val switchCodes = setOf(
+        SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED, SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE,
+        SpeechRecognizer.ERROR_SERVER_DISCONNECTED, SpeechRecognizer.ERROR_CLIENT, SpeechRecognizer.ERROR_SERVER,
+    )
     private fun end(text: String? = null, error: String? = null) {
         if (closing) return
         VoiceBridge.finish(id, text, error)

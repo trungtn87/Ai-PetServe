@@ -20,9 +20,17 @@ abstract final class OverlayConstants {
   static const int miniChatWidth = 332;
   static const int miniChatHeight = 430;
 
-  /// Cửa sổ (dp) khi giữ Z hiện menu nhanh: Chat, Nói, Máy tính và nút nhạc.
+  /// Khung menu nhanh (dp) khi giữ Z: hai hàng nút (4 đến 6 nút).
   static const int petMenuWidth = 264;
   static const int petMenuHeight = 240;
+
+  /// Khung menu khi chỉ có một hàng nút (1 đến 3 nút).
+  static const int petMenuOneRowHeight = 168;
+
+  /// Cửa sổ khi mở menu gồm cả khung menu lẫn chỗ của Z (cao bằng cửa sổ Z),
+  /// để menu bật ra sát cạnh Z thay vì đè lên chỗ Z.
+  static int petMenuWindowHeight(int buttons) =>
+      (buttons <= 3 ? petMenuOneRowHeight : petMenuHeight) + defaultHeight;
 
   /// Menu nhanh tự đóng sau khoảng thời gian không chạm này.
   static const Duration petMenuIdle = Duration(seconds: 12);

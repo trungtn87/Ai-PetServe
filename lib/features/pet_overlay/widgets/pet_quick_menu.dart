@@ -1,6 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
-/// Menu nhanh hiện khi giữ Z: mở chat, nói, giao việc cho máy tính và nút nhạc.
+import '../pet_menu_items.dart';
+
+/// Menu nhanh hiện khi giữ Z. Nút nào hiện và theo thứ tự nào do người dùng
+/// chọn trong Cài đặt > Menu giữ Z.
 class PetQuickMenu extends StatelessWidget {
   const PetQuickMenu({
     super.key,
@@ -9,6 +12,8 @@ class PetQuickMenu extends StatelessWidget {
     required this.onDesk,
     required this.onMusic,
     required this.onClose,
+    this.onOpenApp,
+    this.items = PetMenuSetup.defaultShown,
     this.onPause,
     this.onPauseMenu,
     this.playing = false,
@@ -20,8 +25,12 @@ class PetQuickMenu extends StatelessWidget {
   final VoidCallback onVoice;
   final VoidCallback onDesk;
 
-  /// Nhận 'previous', 'play', 'pause' hoặc 'next'.
+  /// Nhận 'previous', 'play', 'pause', 'next' hoặc 'random'.
   final void Function(String action) onMusic;
+  final VoidCallback? onOpenApp;
+
+  /// Các nút cần hiện, theo thứ tự (tối đa 6, 3 nút mỗi hàng).
+  final List<PetMenuItem> items;
   final VoidCallback onClose;
   final ValueChanged<int>? onPause;
   final ValueChanged<bool>? onPauseMenu;
@@ -30,6 +39,66 @@ class PetQuickMenu extends StatelessWidget {
 
   /// Câu trả lời ngắn của trình phát nhạc, ví dụ "Đang phát Bài A."
   final String? note;
+
+  Widget _button(PetMenuItem item, void Function(String)? music) {
+    VoidCallback? run(String action) =>
+        music == null ? null : () => music(action);
+    return switch (item) {
+      PetMenuItem.chat => _MenuButton(
+        key: const Key('pet-menu-chat'),
+        icon: item.icon,
+        label: item.label,
+        onTap: onChat,
+      ),
+      PetMenuItem.voice => _MenuButton(
+        key: const Key('pet-menu-voice'),
+        icon: item.icon,
+        label: item.label,
+        onTap: onVoice,
+      ),
+      PetMenuItem.desk => _MenuButton(
+        key: const Key('pet-menu-desk'),
+        icon: item.icon,
+        label: item.label,
+        onTap: onDesk,
+      ),
+      PetMenuItem.previous => _MenuButton(
+        key: const Key('pet-menu-previous'),
+        icon: item.icon,
+        label: item.label,
+        tooltip: 'Bài trước',
+        onTap: run('previous'),
+      ),
+      PetMenuItem.play => _MenuButton(
+        key: const Key('pet-menu-play'),
+        icon: playing ? Icons.pause : Icons.play_arrow,
+        label: playing ? 'Dừng' : 'Phát',
+        tooltip: playing ? 'Tạm dừng' : 'Phát nhạc',
+        onTap: run(playing ? 'pause' : 'play'),
+      ),
+      PetMenuItem.next => _MenuButton(
+        key: const Key('pet-menu-next'),
+        icon: item.icon,
+        label: item.label,
+        tooltip: 'Bài sau',
+        onTap: run('next'),
+      ),
+      PetMenuItem.random => _MenuButton(
+        key: const Key('pet-menu-random'),
+        icon: item.icon,
+        label: item.label,
+        tooltip: 'Phát ngẫu nhiên',
+        onTap: run('random'),
+      ),
+      PetMenuItem.openApp => _MenuButton(
+        key: const Key('pet-menu-app'),
+        icon: item.icon,
+        label: item.label,
+        tooltip: 'Mở app PetServe Z',
+        onTap: onOpenApp,
+      ),
+    };
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -95,54 +164,15 @@ class PetQuickMenu extends StatelessWidget {
                 ),
               ],
             ),
-            Row(
-              children: <Widget>[
-                _MenuButton(
-                  key: const Key('pet-menu-chat'),
-                  icon: Icons.chat_bubble_outline,
-                  label: 'Chat',
-                  onTap: onChat,
-                ),
-                _MenuButton(
-                  key: const Key('pet-menu-voice'),
-                  icon: Icons.mic_none,
-                  label: 'Nói',
-                  onTap: onVoice,
-                ),
-                _MenuButton(
-                  key: const Key('pet-menu-desk'),
-                  icon: Icons.computer,
-                  label: 'Máy tính',
-                  onTap: onDesk,
-                ),
-              ],
-            ),
-            const Divider(height: 12),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: <Widget>[
-                IconButton(
-                  key: const Key('pet-menu-previous'),
-                  tooltip: 'Bài trước',
-                  icon: const Icon(Icons.skip_previous),
-                  onPressed: music == null ? null : () => music('previous'),
-                ),
-                IconButton.filledTonal(
-                  key: const Key('pet-menu-play'),
-                  tooltip: playing ? 'Tạm dừng' : 'Phát nhạc',
-                  icon: Icon(playing ? Icons.pause : Icons.play_arrow),
-                  onPressed: music == null
-                      ? null
-                      : () => music(playing ? 'pause' : 'play'),
-                ),
-                IconButton(
-                  key: const Key('pet-menu-next'),
-                  tooltip: 'Bài sau',
-                  icon: const Icon(Icons.skip_next),
-                  onPressed: music == null ? null : () => music('next'),
-                ),
-              ],
-            ),
+            for (var row = 0; row < items.length; row += 3)
+              Row(
+                children: <Widget>[
+                  for (final item in items.skip(row).take(3))
+                    _button(item, music),
+                  for (var i = items.skip(row).take(3).length; i < 3; i++)
+                    const Expanded(child: SizedBox.shrink()),
+                ],
+              ),
             if (note != null && note!.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 6),
@@ -168,35 +198,45 @@ class _MenuButton extends StatelessWidget {
     required this.icon,
     required this.label,
     required this.onTap,
+    this.tooltip,
   });
 
   final IconData icon;
   final String label;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
+  final String? tooltip;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return Expanded(
-      child: InkWell(
-        borderRadius: BorderRadius.circular(14),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 8),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              CircleAvatar(
-                radius: 20,
-                backgroundColor: scheme.primaryContainer,
-                child: Icon(icon, color: scheme.onPrimaryContainer),
-              ),
-              const SizedBox(height: 4),
-              Text(label, style: Theme.of(context).textTheme.labelMedium),
-            ],
-          ),
+    final button = InkWell(
+      borderRadius: BorderRadius.circular(14),
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            CircleAvatar(
+              radius: 20,
+              backgroundColor: scheme.primaryContainer,
+              child: Icon(icon, color: scheme.onPrimaryContainer),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.labelMedium,
+            ),
+          ],
         ),
       ),
+    );
+    return Expanded(
+      child: tooltip == null
+          ? button
+          : Tooltip(message: tooltip!, child: button),
     );
   }
 }

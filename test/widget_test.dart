@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -8,6 +9,9 @@ import 'package:petserve/core/bridge/overlay_message.dart';
 import 'package:petserve/core/permissions/overlay_permission_service.dart';
 import 'package:petserve/core/storage/drive_hub_storage.dart';
 import 'package:petserve/core/storage/secure_key_storage.dart';
+import 'package:petserve/core/theme/app_theme.dart';
+import 'package:petserve/features/control_panel/app_log.dart';
+import 'package:petserve/features/control_panel/widgets/log_section.dart';
 import 'package:petserve/features/ai_brain/mock_ai_brain_provider.dart';
 import 'package:petserve/features/drive_hub/drive_hub_service.dart';
 import 'package:petserve/features/memory/memory_repository.dart';
@@ -154,7 +158,7 @@ void main() {
         elapsed += 50;
       }
       expect(active, isTrue);
-      expect(find.text('Ẩn Pet'), findsOneWidget);
+      expect(find.text('Ẩn Z'), findsOneWidget);
       samples.add(elapsed);
       await tester.tap(toggle);
       await tester.pumpAndSettle();
@@ -178,11 +182,13 @@ void main() {
       expect(find.text('51'), findsOneWidget);
       await tester.tap(find.text('Cài đặt'));
       await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('settings-ai')));
+      await tester.pumpAndSettle();
       expect(find.text('51 tin nhắn đã lưu cục bộ'), findsOneWidget);
       await ConversationEvents.clear(repo);
       await tester.pumpAndSettle();
       expect(find.text('0 tin nhắn đã lưu cục bộ'), findsOneWidget);
-      await tester.tap(find.text('Tổng quan'));
+      await tester.tap(find.text('Trang chủ'));
       await tester.pumpAndSettle();
       expect(find.text('0'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
@@ -219,7 +225,7 @@ void main() {
       expect(permission.requests, 1);
       permission.result.complete(false);
       await tester.pumpAndSettle();
-      expect(find.text('Hiện Pet'), findsOneWidget);
+      expect(find.text('Hiện Z'), findsOneWidget);
       expect(tester.widget<FilledButton>(toggle).onPressed, isNotNull);
       expect(shows, 0);
       await tester.pumpWidget(const SizedBox());
@@ -252,7 +258,7 @@ void main() {
       );
       await _pumpApp(tester);
       final toggle = find.byKey(const Key('toggle_pet'));
-      expect(find.text('Ẩn Pet'), findsOneWidget);
+      expect(find.text('Ẩn Z'), findsOneWidget);
       await tester.tap(toggle);
       await tester.pump();
       expect(find.text('Đang ẩn…'), findsOneWidget);
@@ -265,7 +271,7 @@ void main() {
       active = false;
       await tester.pump(const Duration(milliseconds: 250));
       await tester.pumpAndSettle();
-      expect(find.text('Hiện Pet'), findsOneWidget);
+      expect(find.text('Hiện Z'), findsOneWidget);
       active = true;
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
@@ -274,44 +280,144 @@ void main() {
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await tester.pumpAndSettle();
-      expect(find.text('Ẩn Pet'), findsOneWidget);
+      expect(find.text('Ẩn Z'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
     },
   );
 
-  testWidgets('ControlPanelScreen renders redesigned 3-tab UI cleanly', (
+  testWidgets('Trang chủ gom thẻ Z, lưới chức năng và tổng quan', (
     WidgetTester tester,
   ) async {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     await _pumpApp(tester);
 
-    // Tab 0: Tổng quan
-    expect(find.text('PetServe • Z'), findsOneWidget);
-    expect(find.text('Hiện Pet'), findsOneWidget);
-    expect(find.text('Ẩn Pet'), findsNothing);
+    expect(find.text('PetServe Z'), findsOneWidget);
+    expect(find.text('Mốc 5'), findsNothing);
+    expect(find.text('Hiện Z'), findsOneWidget);
+    expect(find.text('Ẩn Z'), findsNothing);
     expect(find.byKey(const Key('toggle_pet')), findsOneWidget);
-    expect(find.text('Tự động'), findsOneWidget);
-    expect(find.text('Sáng'), findsOneWidget);
-    expect(find.text('Tối'), findsOneWidget);
-    expect(find.text('Tổng quan'), findsOneWidget);
+    // Chưa cấp quyền nổi nên có cảnh báo.
+    expect(find.byKey(const Key('permission-warning')), findsOneWidget);
+    for (final id in <String>[
+      'chat',
+      'voice',
+      'desk',
+      'money',
+      'music',
+      'alarm',
+      'tasks',
+      'files',
+    ]) {
+      expect(find.byKey(Key('feature-$id')), findsOneWidget, reason: id);
+    }
+    // Bộ nhớ thử không phải ChatLogStore nên không có ô Lịch sử chat.
+    expect(find.byKey(const Key('feature-history')), findsNothing);
+    expect(find.text('Tin nhắn đã lưu'), findsOneWidget);
+    expect(find.text('Trang chủ'), findsOneWidget);
     expect(find.text('Cài đặt'), findsOneWidget);
-    expect(find.text('Nhật ký'), findsOneWidget);
+    expect(find.text('Nhật ký'), findsNothing);
+    expect(find.text('Tổng quan'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
 
-    // Tab 1: Cài đặt
+  testWidgets('cảnh báo quyền nổi ẩn khi đã cấp quyền', (tester) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    const channel = MethodChannel('x-slayer/overlay_channel');
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      channel,
+      (call) async => call.method == 'isOverlayActive' ? false : true,
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        channel,
+        null,
+      ),
+    );
+    await _pumpApp(tester, permission: _ControlledPermission()..granted = true);
+    expect(find.byKey(const Key('permission-warning')), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('Cài đặt là danh sách, mỗi dòng mở một trang con', (
+    WidgetTester tester,
+  ) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    await _pumpApp(tester);
     await tester.tap(find.text('Cài đặt'));
     await tester.pumpAndSettle();
+    for (final id in <String>[
+      'pet',
+      'ai',
+      'drive',
+      'actions',
+      'look',
+      'advanced',
+    ]) {
+      expect(find.byKey(Key('settings-$id')), findsOneWidget, reason: id);
+    }
+    expect(find.text('Cấu hình AI'), findsNothing);
+
+    await tester.tap(find.byKey(const Key('settings-ai')));
+    await tester.pumpAndSettle();
+    expect(find.text('Trí tuệ AI'), findsOneWidget);
     expect(find.text('Cấu hình AI'), findsOneWidget);
     expect(find.text('Test kết nối AI'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('settings-back')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('settings-drive')));
+    await tester.pumpAndSettle();
     expect(find.text('Kết nối Google Drive Hub'), findsOneWidget);
     expect(find.text('Đồng bộ từ Drive'), findsOneWidget);
     expect(find.text('Đồng bộ gần nhất: Chưa đồng bộ'), findsOneWidget);
     expect(find.text('Test đẩy 1 task mẫu'), findsOneWidget);
 
-    // Tab 2: Nhật ký
-    await tester.tap(find.text('Nhật ký'));
+    // Bấm lại Cài đặt ở thanh dưới thì về danh sách.
+    await tester.tap(find.text('Cài đặt'));
     await tester.pumpAndSettle();
-    expect(find.text('Overlay Bridge Log'), findsOneWidget);
+    expect(find.byKey(const Key('settings-look')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('settings-look')));
+    await tester.pumpAndSettle();
+    expect(find.text('Tự động'), findsOneWidget);
+    expect(find.text('Sáng'), findsOneWidget);
+    expect(find.text('Tối'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('settings-back')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('settings-pet')));
+    await tester.pumpAndSettle();
+    expect(find.text('Biểu cảm của Z'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('settings-back')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('settings-advanced')));
+    await tester.pumpAndSettle();
+    expect(find.text('Nhật ký'), findsOneWidget);
+    expect(find.byKey(const Key('log-export')), findsOneWidget);
     expect(find.text('Ping Overlay'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('nút Quay lại của Android: trang con, danh sách rồi Trang chủ', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    await _pumpApp(tester);
+    await tester.tap(find.text('Cài đặt'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('settings-ai')));
+    await tester.pumpAndSettle();
+    expect(find.text('Cấu hình AI'), findsOneWidget);
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('settings-ai')), findsOneWidget);
+    expect(find.text('Cấu hình AI'), findsNothing);
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('feature-chat')), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
   });
 
   testWidgets(
@@ -324,11 +430,100 @@ void main() {
       addTearDown(() => tester.binding.setSurfaceSize(null));
 
       await _pumpApp(tester);
-      expect(find.text('PetServe • Z'), findsOneWidget);
+      expect(find.text('PetServe Z'), findsOneWidget);
+      expect(find.byKey(const Key('feature-files')), findsOneWidget);
 
       await tester.tap(find.text('Cài đặt'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('settings-drive')));
       await tester.pumpAndSettle();
       expect(find.text('Đồng bộ từ Drive'), findsOneWidget);
     },
   );
+
+  group('Nhật ký trên máy', () {
+    testWidgets('Xem mới nhất trước, Xuất qua bảng chia sẻ, Xóa có hỏi', (
+      tester,
+    ) async {
+      final log = AppLog(directory: () async => null);
+      final shared = <String>[];
+      log.add('[10:00:00] dòng cũ');
+      log.add('[10:00:01] khóa sk-ant-abcdefghijklmnopqrstuvwxyz lọt vào');
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(),
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: LogSection(
+                log: log,
+                share: (text) async {
+                  shared.add(text);
+                  return true;
+                },
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.byKey(const Key('log-view')));
+      await tester.pumpAndSettle();
+      final texts = tester
+          .widgetList<Text>(
+            find.descendant(
+              of: find.byKey(const Key('log-lines')),
+              matching: find.byType(Text),
+            ),
+          )
+          .map((t) => t.data!)
+          .toList();
+      expect(texts.first, contains('lọt vào'));
+      expect(texts.first, isNot(contains('sk-ant-')));
+      expect(texts.last, contains('dòng cũ'));
+
+      await tester.tap(find.byKey(const Key('log-export')));
+      await tester.pumpAndSettle();
+      expect(shared, hasLength(1));
+      expect(shared.single, contains('dòng cũ'));
+      expect(shared.single, isNot(contains('sk-ant-')));
+
+      await tester.tap(find.byKey(const Key('log-clear')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Xóa'));
+      await tester.pumpAndSettle();
+      expect(find.text('Chưa có dòng nào.'), findsOneWidget);
+    });
+
+    test('bỏ dòng quá 7 ngày và giữ dưới giới hạn dung lượng', () async {
+      final dir = await Directory.systemTemp.createTemp('applog');
+      addTearDown(() => dir.delete(recursive: true));
+      final now = DateTime(2026, 12, 17, 9);
+      final log = AppLog(
+        directory: () async => dir,
+        now: () => now,
+        maxBytes: 2000,
+      );
+      log.add('cũ quá', at: DateTime(2026, 12, 1));
+      log.add('vừa trong hạn', at: DateTime(2026, 12, 11));
+      var lines = await log.lines();
+      expect(lines, <String>['2026-12-11 vừa trong hạn']);
+
+      for (var i = 0; i < 200; i++) {
+        log.add('dòng số $i ${'x' * 30}');
+      }
+      lines = await log.lines();
+      final file = File('${dir.path}/${AppLog.fileName}');
+      expect(await file.length(), lessThanOrEqualTo(2000));
+      expect(lines.last, contains('dòng số 199'));
+      expect(lines.first, isNot(contains('dòng số 0 ')));
+    });
+
+    test('nội dung nhiều dòng gộp thành một dòng có ngày', () async {
+      final log = AppLog(
+        directory: () async => null,
+        now: () => DateTime(2026, 12, 17),
+      );
+      log.add('lỗi\n  ở dòng 2');
+      expect(await log.lines(), <String>['2026-12-17 lỗi | ở dòng 2']);
+    });
+  });
 }

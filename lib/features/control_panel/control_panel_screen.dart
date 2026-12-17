@@ -2,6 +2,12 @@ import '../actions/action_settings.dart';
 import '../pet_overlay/edge_settings.dart';
 import '../pet_overlay/pet_menu_settings.dart';
 import '../money.dart';
+import '../tasks/tasks_screen.dart';
+import '../chat_log/chat_history_screen.dart';
+import 'app_log.dart';
+import 'widgets/feature_grid.dart';
+import 'widgets/log_section.dart';
+
 import 'dart:async';
 
 import '../alarm/data/alarm_platform.dart';
@@ -53,6 +59,7 @@ class ControlPanelScreen extends StatefulWidget {
     this.chatLogSync,
     required this.themeMode,
     required this.onThemeModeChanged,
+    this.appLog,
   });
 
   final OverlayPermissionService permissionService;
@@ -66,6 +73,9 @@ class ControlPanelScreen extends StatefulWidget {
   final ChatLogSync? chatLogSync;
   final ThemeMode themeMode;
   final Future<void> Function(ThemeMode mode) onThemeModeChanged;
+
+  /// Nhật ký lưu trên máy. Mặc định [AppLog.instance].
+  final AppLog? appLog;
 
   @override
   State<ControlPanelScreen> createState() => ControlPanelScreenState();
@@ -86,6 +96,7 @@ class ControlPanelScreenState extends State<ControlPanelScreen>
   ];
 
   int _selectedTab = 0;
+  _SettingsSection? _section;
   bool _hasPermission = false;
   bool _isOverlayActive = false;
   bool _isTogglingOverlay = false;
@@ -96,7 +107,6 @@ class ControlPanelScreenState extends State<ControlPanelScreen>
   AiConfig _aiConfig = const AiConfig();
   int _configRevision = 0;
   bool _isSyncingDrive = false;
-  final List<String> _bridgeLog = <String>['Chưa có tín hiệu từ Overlay'];
   StreamSubscription<OverlayMessage>? _bridgeSubscription;
 
   @override
@@ -227,13 +237,9 @@ class ControlPanelScreenState extends State<ControlPanelScreen>
     return '${two(l.hour)}:${two(l.minute)}:${two(l.second)}';
   }
 
-  void _addLog(String line) {
-    if (_bridgeLog.length == 1 && _bridgeLog.first.startsWith('Chưa')) {
-      _bridgeLog.clear();
-    }
-    _bridgeLog.insert(0, line);
-    if (_bridgeLog.length > 20) _bridgeLog.removeLast();
-  }
+  AppLog get _appLog => widget.appLog ?? AppLog.instance;
+
+  void _addLog(String line) => _appLog.add(line);
 
   void _applyIncoming(OverlayMessage message) {
     final mood = _moodFrom(message.payload);
@@ -275,8 +281,7 @@ class ControlPanelScreenState extends State<ControlPanelScreen>
   }
 
   void _log(String line) {
-    if (!mounted) return;
-    setState(() => _addLog('[${_clock(DateTime.now())}] $line'));
+    _addLog('[${_clock(DateTime.now())}] $line');
   }
 
   Future<void> _refreshChatCount() async {
@@ -444,7 +449,7 @@ class ControlPanelScreenState extends State<ControlPanelScreen>
   }
 
   Future<void> _sendPing() async {
-    setState(() => _addLog('[${_clock(DateTime.now())}] Đã gửi ping'));
+    _addLog('[${_clock(DateTime.now())}] Đã gửi ping');
     await widget.bridge.send(OverlayMessage.now(type: OverlayMessageType.ping));
   }
 
@@ -473,7 +478,7 @@ class ControlPanelScreenState extends State<ControlPanelScreen>
 
   final _chatDraft = TextEditingController();
 
-  void _openQuickChatSheet() {
+  void _openQuickChatSheet({bool mic = false}) {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -490,6 +495,7 @@ class ControlPanelScreenState extends State<ControlPanelScreen>
               aiBrain: widget.aiBrain,
               memoryRepository: widget.memoryRepository,
               quickChips: _aiConfig.quickChips,
+              startWithMic: mic,
               onClose: () => Navigator.of(sheetContext).pop(),
               deskJobsBuilder: () =>
                   DeskJobController(store: const SecureRemoteDesktopStore()),
@@ -525,129 +531,225 @@ class ControlPanelScreenState extends State<ControlPanelScreen>
     super.dispose();
   }
 
+  Future<void> _openMoneyFlow() async {
+    if (!await openMoney() && mounted) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Không mở được MoneyFlow.')));
+    }
+  }
+
+  void _push(Widget Function() page) {
+    unawaited(
+      Navigator.of(context)
+          .push(MaterialPageRoute<void>(builder: (_) => page())),
+    );
+  }
+
+  ChatLogStore? get _chatLog => widget.memoryRepository is ChatLogStore
+      ? widget.memoryRepository as ChatLogStore
+      : null;
+
+  List<HomeFeature> _features() {
+    final android = !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+    final mobile =
+        android || (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS);
+    final chatLog = _chatLog;
+    return <HomeFeature>[
+      HomeFeature(
+        id: 'chat',
+        label: 'Chat',
+        icon: Icons.forum_rounded,
+        onTap: _openQuickChatSheet,
+      ),
+      HomeFeature(
+        id: 'voice',
+        label: 'Nói',
+        icon: Icons.mic_none_rounded,
+        onTap: () => _openQuickChatSheet(mic: true),
+      ),
+      HomeFeature(
+        id: 'desk',
+        label: 'Máy tính',
+        icon: Icons.computer_rounded,
+        onTap: () => _push(() => const RemoteDesktopScreen()),
+      ),
+      if (android)
+        HomeFeature(
+          id: 'money',
+          label: 'MoneyFlow',
+          icon: Icons.account_balance_wallet_outlined,
+          onTap: () => unawaited(_openMoneyFlow()),
+        ),
+      if (mobile)
+        HomeFeature(
+          id: 'music',
+          label: 'Nhạc',
+          icon: Icons.library_music_outlined,
+          onTap: () => _push(() => const LocalMusicScreen()),
+        ),
+      HomeFeature(
+        id: 'alarm',
+        label: 'Báo thức',
+        icon: Icons.alarm_rounded,
+        onTap: () =>
+            _push(() => AlarmListScreen(platform: AlarmPlatform.instance)),
+      ),
+      HomeFeature(
+        id: 'tasks',
+        label: 'Việc',
+        icon: Icons.checklist_rounded,
+        onTap: () => _push(() => const TasksScreen()),
+      ),
+      if (android)
+        HomeFeature(
+          id: 'files',
+          label: 'Chuyển tệp',
+          icon: Icons.swap_horiz_rounded,
+          onTap: () => _push(() => const TransferScreen()),
+        ),
+      if (chatLog != null)
+        HomeFeature(
+          id: 'history',
+          label: 'Lịch sử chat',
+          icon: Icons.history_rounded,
+          onTap: () => _push(
+            () => ChatHistoryScreen(
+              store: chatLog,
+              sync: widget.chatLogSync,
+              onChanged: _onChatLogChanged,
+            ),
+          ),
+        ),
+    ];
+  }
+
+  void _openSection(_SettingsSection? section) {
+    setState(() {
+      _selectedTab = 1;
+      _section = section;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final tokens = PetServeTokens.of(context);
+    final section = _section;
+    final inSection = _selectedTab == 1 && section != null;
 
-    return Scaffold(
-      appBar: AppBar(
-        titleSpacing: PetServeSpace.lg,
-        title: Row(
-          children: <Widget>[
-            Container(
-              width: 34,
-              height: 34,
-              decoration: BoxDecoration(
-                color: tokens.accentSoft,
-                borderRadius: BorderRadius.circular(PetServeRadius.sm),
-                border: Border.all(
-                  color: tokens.accent.withValues(alpha: 0.45),
+    return PopScope(
+      canPop: _selectedTab == 0,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        setState(() {
+          if (inSection) {
+            _section = null;
+          } else {
+            _selectedTab = 0;
+          }
+        });
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          titleSpacing: inSection ? 0 : PetServeSpace.lg,
+          automaticallyImplyLeading: false,
+          leading: inSection
+              ? IconButton(
+                  key: const Key('settings-back'),
+                  tooltip: 'Quay lại Cài đặt',
+                  onPressed: () => setState(() => _section = null),
+                  icon: const Icon(Icons.arrow_back_rounded),
+                )
+              : null,
+          title: inSection
+              ? Text(section.label)
+              : Row(
+                  children: <Widget>[
+                    Container(
+                      width: 34,
+                      height: 34,
+                      decoration: BoxDecoration(
+                        color: tokens.accentSoft,
+                        borderRadius: BorderRadius.circular(PetServeRadius.sm),
+                        border: Border.all(
+                          color: tokens.accent.withValues(alpha: 0.45),
+                        ),
+                      ),
+                      child: Icon(
+                        Icons.pets_rounded,
+                        size: 18,
+                        color: tokens.accentText,
+                      ),
+                    ),
+                    const SizedBox(width: PetServeSpace.md),
+                    Flexible(
+                      child: Text(
+                        'PetServe Z',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
                 ),
-              ),
-              child: Icon(
-                Icons.pets_rounded,
-                size: 18,
-                color: tokens.accentText,
-              ),
-            ),
-            const SizedBox(width: PetServeSpace.md),
-            const Flexible(
-              child: Text(
-                'PetServe • Z',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-            const SizedBox(width: PetServeSpace.sm),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-              decoration: BoxDecoration(
-                color: tokens.surfaceMuted,
-                borderRadius: BorderRadius.circular(PetServeRadius.pill),
-                border: Border.all(color: tokens.border),
-              ),
-              child: Text(
-                'Mốc 5',
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w700,
-                  color: tokens.textSecondary,
-                ),
-              ),
-            ),
-          ],
         ),
-        actions: <Widget>[
-          IconButton(
-            tooltip: 'Báo thức với Z',
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) =>
-                    AlarmListScreen(platform: AlarmPlatform.instance),
-              ),
-            ),
-            icon: const Icon(Icons.alarm_rounded),
+        body: SafeArea(
+          child: IndexedStack(
+            index: _selectedTab,
+            children: <Widget>[
+              _buildHomeTab(tokens),
+              _buildSettingsTab(tokens),
+            ],
           ),
-          IconButton(
-            tooltip: 'Máy tính',
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => const RemoteDesktopScreen(),
-              ),
-            ),
-            icon: const Icon(Icons.computer_rounded),
-          ),
-          IconButton(
-            tooltip: 'Chat nhanh trong App',
-            onPressed: _openQuickChatSheet,
-            icon: const Icon(Icons.forum_rounded),
-          ),
-          const SizedBox(width: PetServeSpace.xs),
-        ],
-      ),
-      body: SafeArea(
-        child: IndexedStack(
-          index: _selectedTab,
-          children: <Widget>[
-            _buildOverviewTab(tokens),
-            _buildSettingsTab(),
-            _buildLogsTab(tokens),
-          ],
         ),
-      ),
-      bottomNavigationBar: Container(
-        decoration: BoxDecoration(
-          border: Border(top: BorderSide(color: tokens.border, width: 1)),
-        ),
-        child: NavigationBar(
-          selectedIndex: _selectedTab,
-          onDestinationSelected: (index) {
-            setState(() => _selectedTab = index);
-          },
-          destinations: const <NavigationDestination>[
-            NavigationDestination(
-              icon: Icon(Icons.dashboard_outlined),
-              selectedIcon: Icon(Icons.dashboard_rounded),
-              label: 'Tổng quan',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.tune_outlined),
-              selectedIcon: Icon(Icons.tune_rounded),
-              label: 'Cài đặt',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.terminal_outlined),
-              selectedIcon: Icon(Icons.terminal_rounded),
-              label: 'Nhật ký',
-            ),
-          ],
+        bottomNavigationBar: Container(
+          decoration: BoxDecoration(
+            border: Border(top: BorderSide(color: tokens.border, width: 1)),
+          ),
+          child: NavigationBar(
+            selectedIndex: _selectedTab,
+            onDestinationSelected: (index) {
+              setState(() {
+                // Bấm lại Cài đặt khi đang ở trang con thì về danh sách.
+                if (index == 1) _section = null;
+                _selectedTab = index;
+              });
+            },
+            destinations: const <NavigationDestination>[
+              NavigationDestination(
+                icon: Icon(Icons.home_outlined),
+                selectedIcon: Icon(Icons.home_rounded),
+                label: 'Trang chủ',
+              ),
+              NavigationDestination(
+                icon: Icon(Icons.tune_outlined),
+                selectedIcon: Icon(Icons.tune_rounded),
+                label: 'Cài đặt',
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
 
-  Widget _buildOverviewTab(PetServeTokens tokens) {
-    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+  Widget _sectionTitle(PetServeTokens tokens, String text) => Padding(
+    padding: const EdgeInsets.fromLTRB(
+      4,
+      PetServeSpace.lg,
+      4,
+      PetServeSpace.sm,
+    ),
+    child: Text(
+      text,
+      style: TextStyle(
+        fontSize: 14,
+        fontWeight: FontWeight.w700,
+        color: tokens.textSecondary,
+      ),
+    ),
+  );
+
+  Widget _buildHomeTab(PetServeTokens tokens) {
     final syncLabel = _isSyncingDrive
         ? 'Đang đồng bộ Drive...'
         : (_aiConfig.lastSyncedAt != null
@@ -659,6 +761,42 @@ class ControlPanelScreenState extends State<ControlPanelScreen>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
+          if (!_hasPermission) ...<Widget>[
+            Card(
+              key: const Key('permission-warning'),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(PetServeRadius.lg),
+                side: BorderSide(color: tokens.accent.withValues(alpha: 0.7)),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: PetServeSpace.lg,
+                  vertical: PetServeSpace.sm,
+                ),
+                child: Row(
+                  children: <Widget>[
+                    Icon(Icons.gpp_maybe_rounded, color: tokens.accentText),
+                    const SizedBox(width: PetServeSpace.md),
+                    Expanded(
+                      child: Text(
+                        'Z cần quyền hiển thị trên ứng dụng khác để nổi.',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: tokens.textPrimary,
+                        ),
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: _requestPermission,
+                      child: const Text('Cấp quyền'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: PetServeSpace.md),
+          ],
           Card(
             child: Padding(
               padding: const EdgeInsets.all(PetServeSpace.lg),
@@ -668,8 +806,8 @@ class ControlPanelScreenState extends State<ControlPanelScreen>
                   Row(
                     children: <Widget>[
                       Container(
-                        width: 84,
-                        height: 84,
+                        width: 72,
+                        height: 72,
                         padding: const EdgeInsets.all(4),
                         decoration: BoxDecoration(
                           color: tokens.accentSoft,
@@ -681,7 +819,7 @@ class ControlPanelScreenState extends State<ControlPanelScreen>
                         ),
                         child: RepaintBoundary(
                           child: AnimatedPetRenderer(
-                            size: 74,
+                            size: 62,
                             enableBreathing: false,
                           ).build(context, PetState(mood: _currentMood)),
                         ),
@@ -719,39 +857,22 @@ class ControlPanelScreenState extends State<ControlPanelScreen>
                                       PetServeRadius.pill,
                                     ),
                                   ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: <Widget>[
-                                      Icon(
-                                        _isOverlayActive
-                                            ? Icons.circle
-                                            : Icons.visibility_off_outlined,
-                                        size: 9,
-                                        color: _isOverlayActive
-                                            ? tokens.success
-                                            : tokens.textSecondary,
-                                      ),
-                                      const SizedBox(width: 5),
-                                      Text(
-                                        _isOverlayActive
-                                            ? 'Đang nổi'
-                                            : 'Đang ẩn',
-                                        style: TextStyle(
-                                          fontSize: 11.5,
-                                          fontWeight: FontWeight.w700,
-                                          color: _isOverlayActive
-                                              ? tokens.success
-                                              : tokens.textSecondary,
-                                        ),
-                                      ),
-                                    ],
+                                  child: Text(
+                                    _isOverlayActive ? 'Đang nổi' : 'Đang ẩn',
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: _isOverlayActive
+                                          ? tokens.success
+                                          : tokens.textSecondary,
+                                    ),
                                   ),
                                 ),
                               ],
                             ),
                             const SizedBox(height: PetServeSpace.xs),
                             Text(
-                              'Model: ${_aiConfig.primaryModel}',
+                              _aiConfig.primaryModel,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
@@ -775,158 +896,44 @@ class ControlPanelScreenState extends State<ControlPanelScreen>
                       ),
                     ],
                   ),
-                  const SizedBox(height: PetServeSpace.lg),
-                  SizedBox(
-                    width: double.infinity,
-                    child: FilledButton.icon(
-                      key: const Key('toggle_pet'),
-                      onPressed: _isTogglingOverlay ? null : _toggleOverlay,
-                      icon: Icon(
-                        _isOverlayActive
-                            ? Icons.visibility_off_outlined
-                            : Icons.pets_rounded,
-                        size: 18,
-                      ),
-                      label: Text(
-                        _isTogglingOverlay
-                            ? (_isHidingOverlay ? 'Đang ẩn…' : 'Đang hiện…')
-                            : (_isOverlayActive ? 'Ẩn Pet' : 'Hiện Pet'),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: PetServeSpace.sm),
-                  if (_isOverlayActive)
-                    TextButton.icon(
-                      onPressed: PetEdge.reveal,
-                      icon: const Icon(Icons.visibility_outlined),
-                      label: const Text('Gọi Z trở lại'),
-                    ),
-                  FilledButton.tonalIcon(
-                    onPressed: _openQuickChatSheet,
-                    icon: const Icon(Icons.forum_rounded, size: 18),
-                    label: const Text('Chat nhanh trong App'),
-                  ),
-                  if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
-                    FilledButton.tonalIcon(
-                      onPressed: () async {
-                        if (!await openMoney() && mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(content: Text('Không mở được MoneyFlow.')),
-                          );
-                        }
-                      },
-                      icon: const Icon(Icons.account_balance_wallet_outlined),
-                      label: const Text('MoneyFlow'),
-                    ),
-                ],
-              ),
-            ),
-          ),
-          if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
-            Card(
-              child: ListTile(
-                leading: const Icon(Icons.swap_horiz),
-                title: const Text('Chuyển tệp'),
-                subtitle: const Text('Gửi và nhận với Z Desk'),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => const TransferScreen(),
-                  ),
-                ),
-              ),
-            ),
-          if (!kIsWeb &&
-              (defaultTargetPlatform == TargetPlatform.android ||
-                  defaultTargetPlatform == TargetPlatform.iOS)) ...[
-            const SizedBox(height: PetServeSpace.md),
-            Card(
-              child: ListTile(
-                leading: const Icon(Icons.library_music_outlined),
-                title: const Text('Nhạc trên máy'),
-                subtitle: const Text('Nghe tệp âm thanh trên điện thoại'),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => const LocalMusicScreen(),
-                  ),
-                ),
-              ),
-            ),
-          ],
-          const SizedBox(height: PetServeSpace.md),
-          Card(
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(PetServeRadius.lg),
-              side: BorderSide(
-                color: _hasPermission
-                    ? tokens.border
-                    : tokens.accent.withValues(alpha: 0.7),
-                width: 1,
-              ),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: PetServeSpace.lg,
-                vertical: PetServeSpace.md,
-              ),
-              child: Row(
-                children: <Widget>[
-                  Container(
-                    width: 38,
-                    height: 38,
-                    decoration: BoxDecoration(
-                      color: _hasPermission
-                          ? tokens.successSoft
-                          : tokens.accentSoft,
-                      borderRadius: BorderRadius.circular(PetServeRadius.sm),
-                    ),
-                    child: Icon(
-                      _hasPermission
-                          ? Icons.verified_user_rounded
-                          : Icons.gpp_maybe_rounded,
-                      size: 20,
-                      color: _hasPermission
-                          ? tokens.success
-                          : tokens.accentText,
-                    ),
-                  ),
-                  const SizedBox(width: PetServeSpace.md),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        Text(
-                          'Quyền hiển thị trên ứng dụng khác',
-                          style: TextStyle(
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w600,
-                            color: tokens.textPrimary,
+                  const SizedBox(height: PetServeSpace.md),
+                  Row(
+                    children: <Widget>[
+                      Expanded(
+                        child: FilledButton.icon(
+                          key: const Key('toggle_pet'),
+                          onPressed: _isTogglingOverlay ? null : _toggleOverlay,
+                          icon: Icon(
+                            _isOverlayActive
+                                ? Icons.visibility_off_outlined
+                                : Icons.pets_rounded,
+                            size: 18,
+                          ),
+                          label: Text(
+                            _isTogglingOverlay
+                                ? (_isHidingOverlay ? 'Đang ẩn…' : 'Đang hiện…')
+                                : (_isOverlayActive ? 'Ẩn Z' : 'Hiện Z'),
                           ),
                         ),
-                        const SizedBox(height: 2),
-                        Text(
-                          _hasPermission ? 'Đã cấp quyền' : 'Chưa cấp quyền',
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w600,
-                            color: _hasPermission
-                                ? tokens.success
-                                : tokens.accentText,
-                          ),
+                      ),
+                      if (_isOverlayActive) ...<Widget>[
+                        const SizedBox(width: PetServeSpace.sm),
+                        OutlinedButton.icon(
+                          key: const Key('reveal_pet'),
+                          onPressed: PetEdge.reveal,
+                          icon: const Icon(Icons.my_location_rounded, size: 18),
+                          label: const Text('Gọi Z về'),
                         ),
                       ],
-                    ),
-                  ),
-                  TextButton(
-                    onPressed: _requestPermission,
-                    child: const Text('Cấp quyền'),
+                    ],
                   ),
                 ],
               ),
             ),
           ),
-          const SizedBox(height: PetServeSpace.md),
+          _sectionTitle(tokens, 'Chức năng'),
+          FeatureGrid(features: _features()),
+          _sectionTitle(tokens, 'Tổng quan'),
           Row(
             children: <Widget>[
               Expanded(
@@ -945,319 +952,281 @@ class ControlPanelScreenState extends State<ControlPanelScreen>
                       : Icons.cloud_queue_rounded,
                   label: 'Bộ nhớ Drive',
                   value: '${_aiConfig.memoryCore.length} ký tự',
-                  onTap: () => setState(() => _selectedTab = 1),
+                  onTap: () => _openSection(_SettingsSection.drive),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: PetServeSpace.md),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(PetServeSpace.lg),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Row(
-                    children: <Widget>[
-                      Text(
-                        'Biểu cảm của Z',
-                        style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w700,
-                          color: tokens.textPrimary,
-                        ),
-                      ),
-                      const Spacer(),
-                      Text(
-                        _currentMood.name,
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w700,
-                          color: tokens.accentText,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: PetServeSpace.md),
-                  Wrap(
-                    spacing: PetServeSpace.sm,
-                    runSpacing: PetServeSpace.sm,
-                    children: <Widget>[
-                      for (final item in _moodItems)
-                        _MoodChipButton(
-                          label: item.label,
-                          icon: item.icon,
-                          selected: _currentMood == item.mood,
-                          reduceMotion: reduceMotion,
-                          onTap: () => unawaited(_setMood(item.mood)),
-                        ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: PetServeSpace.md),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(PetServeSpace.lg),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Text(
-                    'Giao diện (App & Overlay)',
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w700,
-                      color: tokens.textPrimary,
-                    ),
-                  ),
-                  const SizedBox(height: PetServeSpace.md),
-                  SizedBox(
-                    width: double.infinity,
-                    child: SegmentedButton<ThemeMode>(
-                      segments: const <ButtonSegment<ThemeMode>>[
-                        ButtonSegment<ThemeMode>(
-                          value: ThemeMode.system,
-                          label: Text('Tự động'),
-                          icon: Icon(Icons.brightness_auto_rounded, size: 17),
-                        ),
-                        ButtonSegment<ThemeMode>(
-                          value: ThemeMode.light,
-                          label: Text('Sáng'),
-                          icon: Icon(Icons.light_mode_outlined, size: 17),
-                        ),
-                        ButtonSegment<ThemeMode>(
-                          value: ThemeMode.dark,
-                          label: Text('Tối'),
-                          icon: Icon(Icons.dark_mode_outlined, size: 17),
-                        ),
-                      ],
-                      selected: <ThemeMode>{widget.themeMode},
-                      onSelectionChanged: (selection) {
-                        if (selection.isNotEmpty) {
-                          unawaited(_handleThemeChanged(selection.first));
-                        }
-                      },
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
         ],
       ),
     );
   }
 
-  Widget _buildSettingsTab() {
+  Widget _buildSettingsTab(PetServeTokens tokens) {
+    final section = _section;
+    if (section == null) {
+      return ListView(
+        padding: const EdgeInsets.all(PetServeSpace.lg),
+        children: <Widget>[
+          Card(
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              children: <Widget>[
+                for (final item in _SettingsSection.values) ...<Widget>[
+                  if (item.index > 0) Divider(height: 1, color: tokens.border),
+                  ListTile(
+                    key: Key('settings-${item.name}'),
+                    leading: Icon(item.icon, color: tokens.accentText),
+                    title: Text(item.label),
+                    subtitle: Text(item.subtitle),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () => setState(() => _section = item),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      );
+    }
     return SingleChildScrollView(
+      key: Key('settings-page-${section.name}'),
       padding: const EdgeInsets.all(PetServeSpace.lg),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          const EdgeSettings(),
-          const PetMenuSettings(),
-          ActionSettings(widget.memoryRepository),
-          AiSettingsCard(
-            keyStorage: widget.keyStorage,
-            configStore: widget.configStore,
-            aiBrain: widget.aiBrain,
-            onOpenQuickChat: _openQuickChatSheet,
-            onClearChatHistory: _clearChatHistory,
-            onLog: _log,
-            chatMessageCount: _chatMessageCount,
-            configRevision: _configRevision,
-            onConfigSaved: (updated) {
-              setState(() => _aiConfig = updated);
-              unawaited(
-                widget.bridge.send(
-                  OverlayMessage.now(
-                    type: OverlayMessageType.configUpdated,
-                    payload: <String, dynamic>{
-                      'source': 'aiSettings',
-                      'quickChips': updated.quickChips,
-                    },
-                  ),
-                ),
-              );
-            },
-          ),
-          if (widget.driveHubService.google != null) ...<Widget>[
-            const SizedBox(height: PetServeSpace.lg),
-            GoogleDriveCard(
-              backend: widget.driveHubService.google!,
-              driveHubService: widget.driveHubService,
-              onChanged: () async {
-                // Đổi tài khoản thì đổi luôn bộ đệm cấu hình và việc.
-                final config = await widget.configStore.load(reload: true);
-                if (mounted) {
-                  setState(() {
-                    _aiConfig = config;
-                    _configRevision++;
-                  });
-                }
-                await widget.bridge.send(
-                  OverlayMessage.now(type: OverlayMessageType.configUpdated),
-                );
-                await _syncFromDrive(silent: true);
-                unawaited(widget.chatLogSync?.syncNow());
-              },
-              onSyncNow: () => _syncFromDrive(silent: false),
-              lastSyncedAt: _aiConfig.lastSyncedAt,
-              isAutoSyncing: _isSyncingDrive,
-              onLog: _log,
-            ),
-          ] else ...<Widget>[
-            const SizedBox(height: PetServeSpace.lg),
-            DriveHubCard(
-              storage: widget.driveHubStorage,
-              driveHubService: widget.driveHubService,
-              onConnectionChanged: (oldScope) async {
-                await widget.configStore.forgetScope(oldScope);
-                final config = await widget.configStore.load(reload: true);
-                if (mounted) {
-                  setState(() {
-                    _aiConfig = config;
-                    _configRevision++;
-                  });
-                }
-                await widget.bridge.send(
-                  OverlayMessage.now(type: OverlayMessageType.configUpdated),
-                );
-              },
-              onSyncFromDrive: () => _syncFromDrive(silent: false),
-              lastSyncedAt: _aiConfig.lastSyncedAt,
-              isAutoSyncing: _isSyncingDrive,
-              onLog: _log,
+        children: switch (section) {
+          _SettingsSection.pet => <Widget>[
+            const EdgeSettings(),
+            const PetMenuSettings(),
+            _moodCard(tokens),
+          ],
+          _SettingsSection.ai => <Widget>[_aiCard()],
+          _SettingsSection.drive => _driveCards(),
+          _SettingsSection.actions => <Widget>[
+            ActionSettings(widget.memoryRepository),
+          ],
+          _SettingsSection.look => <Widget>[_themeCard(tokens)],
+          _SettingsSection.advanced => <Widget>[
+            LogSection(
+              log: _appLog,
+              onPing: _sendPing,
+              statusLine:
+                  'Quyền: ${_hasPermission ? 'đã cấp' : 'chưa cấp'} • Z: ${_isOverlayActive ? 'đang nổi' : 'đang ẩn'}',
             ),
           ],
-          const SizedBox(height: PetServeSpace.lg),
-          DriveMemoryCard(
-            config: _aiConfig,
-            chatLog: widget.memoryRepository is ChatLogStore
-                ? widget.memoryRepository as ChatLogStore
-                : null,
-            sync: widget.chatLogSync,
-            onChatChanged: _onChatLogChanged,
-          ),
-        ],
+        },
       ),
     );
   }
 
-  Widget _buildLogsTab(PetServeTokens tokens) {
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(PetServeSpace.lg),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(PetServeSpace.lg),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: <Widget>[
-                  Text(
-                    'Kiểm tra kết nối 2 Isolate',
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w700,
-                      color: tokens.textPrimary,
-                    ),
+  Widget _moodCard(PetServeTokens tokens) {
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(PetServeSpace.lg),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Row(
+              children: <Widget>[
+                Text(
+                  'Biểu cảm của Z',
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    color: tokens.textPrimary,
                   ),
-                  const SizedBox(height: PetServeSpace.xs),
-                  Text(
-                    'Quyền: ${_hasPermission ? 'OK' : 'Chưa cấp'} • Overlay: ${_isOverlayActive ? 'Hoạt động' : 'Tắt'} • Mood: ${_currentMood.name}',
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      color: tokens.textSecondary,
-                    ),
+                ),
+                const Spacer(),
+                Text(
+                  _currentMood.name,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: tokens.accentText,
                   ),
-                  const SizedBox(height: PetServeSpace.md),
-                  FilledButton.tonalIcon(
-                    onPressed: _sendPing,
-                    icon: const Icon(Icons.network_ping_rounded, size: 18),
-                    label: const Text('Ping Overlay'),
-                  ),
-                ],
-              ),
+                ),
+              ],
             ),
-          ),
-          const SizedBox(height: PetServeSpace.md),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(PetServeSpace.lg),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: <Widget>[
-                  Row(
-                    children: <Widget>[
-                      Icon(
-                        Icons.terminal_rounded,
-                        size: 18,
-                        color: tokens.accentText,
-                      ),
-                      const SizedBox(width: PetServeSpace.sm),
-                      Expanded(
-                        child: Text(
-                          'Overlay Bridge Log',
-                          style: TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w700,
-                            color: tokens.textPrimary,
-                          ),
-                        ),
-                      ),
-                      TextButton(
-                        onPressed: () {
-                          setState(() {
-                            _bridgeLog
-                              ..clear()
-                              ..add('Chưa có tín hiệu từ Overlay');
-                          });
-                        },
-                        child: const Text('Xóa log'),
-                      ),
-                    ],
+            const SizedBox(height: PetServeSpace.md),
+            Wrap(
+              spacing: PetServeSpace.sm,
+              runSpacing: PetServeSpace.sm,
+              children: <Widget>[
+                for (final item in _moodItems)
+                  _MoodChipButton(
+                    label: item.label,
+                    icon: item.icon,
+                    selected: _currentMood == item.mood,
+                    reduceMotion: reduceMotion,
+                    onTap: () => unawaited(_setMood(item.mood)),
                   ),
-                  const SizedBox(height: PetServeSpace.sm),
-                  Container(
-                    padding: const EdgeInsets.all(PetServeSpace.md),
-                    decoration: BoxDecoration(
-                      color: tokens.surfaceMuted,
-                      borderRadius: BorderRadius.circular(PetServeRadius.sm),
-                      border: Border.all(color: tokens.border),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        for (var i = 0; i < _bridgeLog.length; i++) ...<Widget>[
-                          if (i > 0)
-                            Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 6),
-                              child: Divider(color: tokens.border),
-                            ),
-                          Text(
-                            _bridgeLog[i],
-                            style: TextStyle(
-                              fontSize: 12.5,
-                              height: 1.4,
-                              color: tokens.textPrimary,
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                ],
-              ),
+              ],
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
+
+  Widget _themeCard(PetServeTokens tokens) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(PetServeSpace.lg),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Text(
+              'Màu giao diện (app và Z nổi)',
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+                color: tokens.textPrimary,
+              ),
+            ),
+            const SizedBox(height: PetServeSpace.md),
+            SizedBox(
+              width: double.infinity,
+              child: SegmentedButton<ThemeMode>(
+                segments: const <ButtonSegment<ThemeMode>>[
+                  ButtonSegment<ThemeMode>(
+                    value: ThemeMode.system,
+                    label: Text('Tự động'),
+                    icon: Icon(Icons.brightness_auto_rounded, size: 17),
+                  ),
+                  ButtonSegment<ThemeMode>(
+                    value: ThemeMode.light,
+                    label: Text('Sáng'),
+                    icon: Icon(Icons.light_mode_outlined, size: 17),
+                  ),
+                  ButtonSegment<ThemeMode>(
+                    value: ThemeMode.dark,
+                    label: Text('Tối'),
+                    icon: Icon(Icons.dark_mode_outlined, size: 17),
+                  ),
+                ],
+                selected: <ThemeMode>{widget.themeMode},
+                onSelectionChanged: (selection) {
+                  if (selection.isNotEmpty) {
+                    unawaited(_handleThemeChanged(selection.first));
+                  }
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _aiCard() {
+    return AiSettingsCard(
+      keyStorage: widget.keyStorage,
+      configStore: widget.configStore,
+      aiBrain: widget.aiBrain,
+      onOpenQuickChat: _openQuickChatSheet,
+      onClearChatHistory: _clearChatHistory,
+      onLog: _log,
+      chatMessageCount: _chatMessageCount,
+      configRevision: _configRevision,
+      onConfigSaved: (updated) {
+        setState(() => _aiConfig = updated);
+        unawaited(
+          widget.bridge.send(
+            OverlayMessage.now(
+              type: OverlayMessageType.configUpdated,
+              payload: <String, dynamic>{
+                'source': 'aiSettings',
+                'quickChips': updated.quickChips,
+              },
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  List<Widget> _driveCards() {
+    return <Widget>[
+      if (widget.driveHubService.google != null)
+        GoogleDriveCard(
+          backend: widget.driveHubService.google!,
+          driveHubService: widget.driveHubService,
+          onChanged: () async {
+            // Đổi tài khoản thì đổi luôn bộ đệm cấu hình và việc.
+            final config = await widget.configStore.load(reload: true);
+            if (mounted) {
+              setState(() {
+                _aiConfig = config;
+                _configRevision++;
+              });
+            }
+            await widget.bridge.send(
+              OverlayMessage.now(type: OverlayMessageType.configUpdated),
+            );
+            await _syncFromDrive(silent: true);
+            unawaited(widget.chatLogSync?.syncNow());
+          },
+          onSyncNow: () => _syncFromDrive(silent: false),
+          lastSyncedAt: _aiConfig.lastSyncedAt,
+          isAutoSyncing: _isSyncingDrive,
+          onLog: _log,
+        )
+      else
+        DriveHubCard(
+          storage: widget.driveHubStorage,
+          driveHubService: widget.driveHubService,
+          onConnectionChanged: (oldScope) async {
+            await widget.configStore.forgetScope(oldScope);
+            final config = await widget.configStore.load(reload: true);
+            if (mounted) {
+              setState(() {
+                _aiConfig = config;
+                _configRevision++;
+              });
+            }
+            await widget.bridge.send(
+              OverlayMessage.now(type: OverlayMessageType.configUpdated),
+            );
+          },
+          onSyncFromDrive: () => _syncFromDrive(silent: false),
+          lastSyncedAt: _aiConfig.lastSyncedAt,
+          isAutoSyncing: _isSyncingDrive,
+          onLog: _log,
+        ),
+      const SizedBox(height: PetServeSpace.lg),
+      DriveMemoryCard(
+        config: _aiConfig,
+        chatLog: _chatLog,
+        sync: widget.chatLogSync,
+        onChatChanged: _onChatLogChanged,
+      ),
+    ];
+  }
+}
+
+/// Các trang con trong Cài đặt.
+enum _SettingsSection {
+  pet('Z nổi', 'Mép màn hình, menu giữ Z, biểu cảm', Icons.pets_rounded),
+  ai(
+    'Trí tuệ AI',
+    'Model, khóa API, Gemini và Claude',
+    Icons.psychology_rounded,
+  ),
+  drive(
+    'Google Drive và bộ nhớ',
+    'Đăng nhập, đồng bộ, bộ nhớ chung',
+    Icons.cloud_outlined,
+  ),
+  actions('Hành động', 'Những việc Z được làm', Icons.bolt_rounded),
+  look('Giao diện', 'Sáng, tối hoặc theo máy', Icons.palette_outlined),
+  advanced('Nâng cao', 'Nhật ký, kiểm tra kết nối Z', Icons.build_outlined);
+
+  const _SettingsSection(this.label, this.subtitle, this.icon);
+
+  final String label;
+  final String subtitle;
+  final IconData icon;
 }
 
 class _MetricTile extends StatelessWidget {

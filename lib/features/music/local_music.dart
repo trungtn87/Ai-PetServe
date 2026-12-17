@@ -227,7 +227,7 @@ class LocalMusic {
       final files = await visibleTracks();
       if (files.isEmpty) {
         if (folderName != null) return 'Thư mục đã chọn chưa có bài để phát.';
-        return 'Bạn vào Tổng quan → Nhạc trên máy → Chọn tệp nhạc để thêm bài nhé.';
+        return 'Bạn vào Trang chủ → Nhạc → Chọn tệp nhạc để thêm bài nhé.';
       }
       if (action == 'all') {
         await player.setShuffleModeEnabled(false);

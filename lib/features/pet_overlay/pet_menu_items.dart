@@ -1,15 +1,15 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Các nút có thể đặt trong menu khi giữ Z.
+/// Các mục có thể đặt trong menu khi giữ Z.
 enum PetMenuItem {
   chat('chat', 'Chat', Icons.chat_bubble_outline),
   voice('voice', 'Nói', Icons.mic_none),
   desk('desk', 'Máy tính', Icons.computer),
-  previous('previous', 'Bài trước', Icons.skip_previous),
-  play('play', 'Phát/Dừng', Icons.play_arrow),
-  next('next', 'Bài sau', Icons.skip_next),
-  random('random', 'Ngẫu nhiên', Icons.shuffle),
+
+  /// Một hàng điều khiển nhạc: bài trước, phát hoặc dừng, bài sau, ngẫu nhiên.
+  /// Chỉ hiện khi đang mở nhạc (đang phát hoặc tạm dừng).
+  music('music', 'Nhạc', Icons.music_note_outlined),
   openApp('app', 'Mở app', Icons.open_in_new);
 
   const PetMenuItem(this.id, this.label, this.icon);
@@ -20,12 +20,21 @@ enum PetMenuItem {
 
   /// Tên đầy đủ hiện trong trang cài đặt.
   String get settingsLabel => switch (this) {
-    PetMenuItem.random => 'Phát ngẫu nhiên',
+    PetMenuItem.music => 'Nhạc (hiện khi đang mở nhạc)',
     PetMenuItem.openApp => 'Mở app PetServe Z',
     _ => label,
   };
 
+  /// Bản 1.4.0+4023 lưu bốn nút nhạc riêng; nay gộp vào mục Nhạc.
+  static const Set<String> _oldMusicIds = {
+    'previous',
+    'play',
+    'next',
+    'random',
+  };
+
   static PetMenuItem? byId(String id) {
+    if (_oldMusicIds.contains(id)) return PetMenuItem.music;
     for (final item in values) {
       if (item.id == id) return item;
     }
@@ -33,33 +42,29 @@ enum PetMenuItem {
   }
 }
 
-/// Thứ tự các nút và nút nào đang bật. Chỉ lưu trên điện thoại.
+/// Thứ tự các mục và mục nào đang bật. Chỉ lưu trên điện thoại.
 class PetMenuSetup {
   const PetMenuSetup(this.order, this.shown);
 
-  /// Đủ tám nút theo thứ tự người dùng xếp.
+  /// Đủ các mục theo thứ tự người dùng xếp.
   final List<PetMenuItem> order;
   final Set<PetMenuItem> shown;
 
-  static const int maxShown = 6;
   static const int minShown = 1;
 
   static const List<PetMenuItem> defaultShown = [
     PetMenuItem.chat,
     PetMenuItem.voice,
     PetMenuItem.desk,
-    PetMenuItem.previous,
-    PetMenuItem.play,
-    PetMenuItem.next,
+    PetMenuItem.music,
   ];
 
   static final PetMenuSetup standard = PetMenuSetup(const [
     ...defaultShown,
-    PetMenuItem.random,
     PetMenuItem.openApp,
   ], defaultShown.toSet());
 
-  /// Các nút hiện trong menu, theo thứ tự đã xếp.
+  /// Các mục hiện trong menu, theo thứ tự đã xếp.
   List<PetMenuItem> get items => [
     for (final item in order)
       if (shown.contains(item)) item,
@@ -70,7 +75,7 @@ class PetMenuSetup {
       shown.length == standard.shown.length &&
       shown.containsAll(standard.shown);
 
-  /// Bật hoặc tắt một nút. Trả về null nếu vượt giới hạn 1 đến 6 nút.
+  /// Bật hoặc tắt một mục. Trả về null nếu tắt mục cuối cùng.
   PetMenuSetup? toggle(PetMenuItem item, bool on) {
     final next = {...shown};
     if (on) {
@@ -78,7 +83,7 @@ class PetMenuSetup {
     } else {
       next.remove(item);
     }
-    if (next.length > maxShown || next.length < minShown) return null;
+    if (next.length < minShown) return null;
     return PetMenuSetup(order, next);
   }
 
@@ -89,7 +94,7 @@ class PetMenuSetup {
     return PetMenuSetup(next, shown);
   }
 
-  /// Dạng lưu: "chat,voice,-random" (dấu trừ là nút đang tắt).
+  /// Dạng lưu: "chat,voice,-app" (dấu trừ là mục đang tắt).
   String encode() => order
       .map((item) => shown.contains(item) ? item.id : '-${item.id}')
       .join(',');
@@ -101,22 +106,16 @@ class PetMenuSetup {
     for (final part in raw.split(',')) {
       final off = part.startsWith('-');
       final item = PetMenuItem.byId(off ? part.substring(1) : part);
-      if (item == null || order.contains(item)) continue;
-      order.add(item);
+      if (item == null) continue;
+      if (!order.contains(item)) order.add(item);
+      // Mục Nhạc bật khi bản cũ bật ít nhất một nút nhạc.
       if (!off) shown.add(item);
     }
-    // Nút mới ở bản sau thêm vào cuối, tắt sẵn.
+    // Mục mới ở bản sau thêm vào cuối, tắt sẵn.
     for (final item in PetMenuItem.values) {
       if (!order.contains(item)) order.add(item);
     }
     if (shown.isEmpty) return standard;
-    if (shown.length > maxShown) {
-      final kept = [
-        for (final item in order)
-          if (shown.contains(item)) item,
-      ].take(maxShown).toSet();
-      return PetMenuSetup(order, kept);
-    }
     return PetMenuSetup(order, shown);
   }
 
@@ -128,6 +127,21 @@ class PetMenuSetup {
     return true;
   }
 }
+
+/// Mục nào thật sự hiện khi giữ Z: Nhạc chỉ hiện khi đang mở nhạc, trừ khi
+/// đó là mục duy nhất được chọn (để menu không trống).
+List<PetMenuItem> visibleMenuItems(List<PetMenuItem> chosen, bool musicOpen) {
+  if (musicOpen) return chosen;
+  final rest = [
+    for (final item in chosen)
+      if (item != PetMenuItem.music) item,
+  ];
+  return rest.isEmpty ? chosen : rest;
+}
+
+/// Nhạc được coi là đang mở khi có bài đang phát hoặc đang tạm dừng.
+bool isMusicOpen(String? status) =>
+    status == 'đang phát' || status == 'đang tạm dừng';
 
 /// Lưu cấu hình menu giữ Z trong SharedPreferences của máy.
 class PetMenuStore {

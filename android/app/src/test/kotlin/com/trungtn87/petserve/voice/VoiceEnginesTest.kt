@@ -37,6 +37,16 @@ class VoiceEnginesTest {
         assertTrue(VoiceEngines.googleRecognizers(services.take(1)).isEmpty())
     }
 
+    @Test fun chuyenBoKhacTruLucChuaNoi() {
+        assertTrue(VoiceEngines.shouldSwitch(13))
+        assertTrue(VoiceEngines.shouldSwitch(5))
+        assertTrue(VoiceEngines.shouldSwitch(2))
+        assertFalse(VoiceEngines.shouldSwitch(7))
+        assertFalse(VoiceEngines.shouldSwitch(6))
+        assertEquals("lỗi 13 (chưa có ngôn ngữ)", VoiceEngines.errorLabel(13))
+        assertEquals("lỗi 99", VoiceEngines.errorLabel(99))
+    }
+
     @Test fun chonBoDocGoogleKhiCo() {
         assertEquals("com.google.android.tts", VoiceEngines.ttsEngine(listOf("com.example.tts", "com.google.android.tts")))
         assertNull(VoiceEngines.ttsEngine(listOf("com.example.tts")))

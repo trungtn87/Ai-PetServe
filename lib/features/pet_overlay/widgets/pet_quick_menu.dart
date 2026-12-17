@@ -2,8 +2,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../pet_menu_items.dart';
 
-/// Menu nhanh hiện khi giữ Z. Nút nào hiện và theo thứ tự nào do người dùng
-/// chọn trong Cài đặt > Menu giữ Z.
+/// Menu nhanh hiện khi giữ Z. Mục nào hiện và theo thứ tự nào do người dùng
+/// chọn trong Cài đặt > Menu giữ Z. Các nút chính nằm một hàng; mục Nhạc là
+/// một hàng nút nhạc riêng, ở trên nếu xếp đầu, còn lại ở dưới.
 class PetQuickMenu extends StatelessWidget {
   const PetQuickMenu({
     super.key,
@@ -29,7 +30,7 @@ class PetQuickMenu extends StatelessWidget {
   final void Function(String action) onMusic;
   final VoidCallback? onOpenApp;
 
-  /// Các nút cần hiện, theo thứ tự (tối đa 6, 3 nút mỗi hàng).
+  /// Các mục cần hiện, theo thứ tự (tối đa 4 nút chính và hàng nhạc).
   final List<PetMenuItem> items;
   final VoidCallback onClose;
   final ValueChanged<int>? onPause;
@@ -40,70 +41,97 @@ class PetQuickMenu extends StatelessWidget {
   /// Câu trả lời ngắn của trình phát nhạc, ví dụ "Đang phát Bài A."
   final String? note;
 
-  Widget _button(PetMenuItem item, void Function(String)? music) {
+  Widget _button(PetMenuItem item) => switch (item) {
+    PetMenuItem.chat => _MenuButton(
+      key: const Key('pet-menu-chat'),
+      icon: item.icon,
+      label: item.label,
+      onTap: onChat,
+    ),
+    PetMenuItem.voice => _MenuButton(
+      key: const Key('pet-menu-voice'),
+      icon: item.icon,
+      label: item.label,
+      onTap: onVoice,
+    ),
+    PetMenuItem.desk => _MenuButton(
+      key: const Key('pet-menu-desk'),
+      icon: item.icon,
+      label: item.label,
+      onTap: onDesk,
+    ),
+    PetMenuItem.openApp => _MenuButton(
+      key: const Key('pet-menu-app'),
+      icon: item.icon,
+      label: item.label,
+      tooltip: 'Mở app PetServe Z',
+      onTap: onOpenApp,
+    ),
+    PetMenuItem.music => const SizedBox.shrink(),
+  };
+
+  Widget _musicRow(BuildContext context, void Function(String)? music) {
+    final scheme = Theme.of(context).colorScheme;
     VoidCallback? run(String action) =>
         music == null ? null : () => music(action);
-    return switch (item) {
-      PetMenuItem.chat => _MenuButton(
-        key: const Key('pet-menu-chat'),
-        icon: item.icon,
-        label: item.label,
-        onTap: onChat,
+    Widget control(String key, IconData icon, String tip, String action) =>
+        IconButton(
+          key: Key(key),
+          tooltip: tip,
+          icon: Icon(icon),
+          onPressed: run(action),
+        );
+    return Container(
+      key: const Key('pet-menu-music'),
+      margin: const EdgeInsets.symmetric(vertical: 2),
+      decoration: BoxDecoration(
+        color: scheme.primaryContainer.withValues(alpha: 0.55),
+        borderRadius: BorderRadius.circular(16),
       ),
-      PetMenuItem.voice => _MenuButton(
-        key: const Key('pet-menu-voice'),
-        icon: item.icon,
-        label: item.label,
-        onTap: onVoice,
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+        children: <Widget>[
+          control(
+            'pet-menu-previous',
+            Icons.skip_previous,
+            'Bài trước',
+            'previous',
+          ),
+          control(
+            'pet-menu-play',
+            playing ? Icons.pause : Icons.play_arrow,
+            playing ? 'Tạm dừng' : 'Phát nhạc',
+            playing ? 'pause' : 'play',
+          ),
+          control('pet-menu-next', Icons.skip_next, 'Bài sau', 'next'),
+          control(
+            'pet-menu-random',
+            Icons.shuffle,
+            'Phát ngẫu nhiên',
+            'random',
+          ),
+        ],
       ),
-      PetMenuItem.desk => _MenuButton(
-        key: const Key('pet-menu-desk'),
-        icon: item.icon,
-        label: item.label,
-        onTap: onDesk,
-      ),
-      PetMenuItem.previous => _MenuButton(
-        key: const Key('pet-menu-previous'),
-        icon: item.icon,
-        label: item.label,
-        tooltip: 'Bài trước',
-        onTap: run('previous'),
-      ),
-      PetMenuItem.play => _MenuButton(
-        key: const Key('pet-menu-play'),
-        icon: playing ? Icons.pause : Icons.play_arrow,
-        label: playing ? 'Dừng' : 'Phát',
-        tooltip: playing ? 'Tạm dừng' : 'Phát nhạc',
-        onTap: run(playing ? 'pause' : 'play'),
-      ),
-      PetMenuItem.next => _MenuButton(
-        key: const Key('pet-menu-next'),
-        icon: item.icon,
-        label: item.label,
-        tooltip: 'Bài sau',
-        onTap: run('next'),
-      ),
-      PetMenuItem.random => _MenuButton(
-        key: const Key('pet-menu-random'),
-        icon: item.icon,
-        label: item.label,
-        tooltip: 'Phát ngẫu nhiên',
-        onTap: run('random'),
-      ),
-      PetMenuItem.openApp => _MenuButton(
-        key: const Key('pet-menu-app'),
-        icon: item.icon,
-        label: item.label,
-        tooltip: 'Mở app PetServe Z',
-        onTap: onOpenApp,
-      ),
-    };
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final music = musicBusy ? null : onMusic;
+    final buttons = [
+      for (final item in items)
+        if (item != PetMenuItem.music) item,
+    ];
+    final hasMusic = items.contains(PetMenuItem.music);
+    final musicFirst = hasMusic && items.first == PetMenuItem.music;
+    final mainRow = buttons.isEmpty
+        ? null
+        : Row(
+            children: <Widget>[
+              for (final item in buttons.take(4)) _button(item),
+            ],
+          );
     return Material(
       key: const Key('pet-quick-menu'),
       color: scheme.surface.withValues(alpha: 0.97),
@@ -164,15 +192,9 @@ class PetQuickMenu extends StatelessWidget {
                 ),
               ],
             ),
-            for (var row = 0; row < items.length; row += 3)
-              Row(
-                children: <Widget>[
-                  for (final item in items.skip(row).take(3))
-                    _button(item, music),
-                  for (var i = items.skip(row).take(3).length; i < 3; i++)
-                    const Expanded(child: SizedBox.shrink()),
-                ],
-              ),
+            if (musicFirst) _musicRow(context, music),
+            ?mainRow,
+            if (hasMusic && !musicFirst) _musicRow(context, music),
             if (note != null && note!.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 6),

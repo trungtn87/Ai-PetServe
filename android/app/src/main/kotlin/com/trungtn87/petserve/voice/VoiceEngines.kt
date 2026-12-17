@@ -9,8 +9,9 @@ import java.util.Locale
  */
 object VoiceEngines {
     const val GOOGLE_TTS = "com.google.android.tts"
+    const val GOOGLE_APP = "com.google.android.googlequicksearchbox"
     private val recognizerOrder = listOf(
-        "com.google.android.googlequicksearchbox",
+        GOOGLE_APP,
         GOOGLE_TTS,
         "com.google.android.as",
     )
@@ -35,6 +36,26 @@ object VoiceEngines {
     fun googleRecognizers(services: List<Pair<String, String>>): List<Pair<String, String>> =
         services.mapNotNull { service -> recognizerRank(service.first)?.let { it to service } }
             .sortedBy { it.first }.map { it.second }.distinct()
+
+    /**
+     * Có nên chuyển sang bộ nhận giọng kế tiếp khi gặp lỗi này không. Chỉ giữ lại khi người dùng
+     * chưa nói gì (7: không khớp, 6: hết giờ chờ nói), vì bộ khác cũng sẽ như vậy.
+     */
+    fun shouldSwitch(code: Int): Boolean = code != 6 && code != 7
+
+    /** Tên ngắn của mã lỗi SpeechRecognizer, để báo lỗi dễ hiểu. */
+    fun errorLabel(code: Int): String = "lỗi $code" + when (code) {
+        1, 2 -> " (mạng)"
+        3 -> " (thu âm)"
+        4 -> " (máy chủ)"
+        5 -> " (app nhận giọng)"
+        8 -> " (đang bận)"
+        9 -> " (thiếu quyền mic)"
+        10 -> " (quá nhiều yêu cầu)"
+        11 -> " (mất kết nối dịch vụ)"
+        12, 13 -> " (chưa có ngôn ngữ)"
+        else -> ""
+    }
 
     /** Bộ đọc nên dùng: Google nếu máy có, không thì để Android chọn mặc định. */
     fun ttsEngine(packages: Collection<String>): String? = GOOGLE_TTS.takeIf { it in packages }

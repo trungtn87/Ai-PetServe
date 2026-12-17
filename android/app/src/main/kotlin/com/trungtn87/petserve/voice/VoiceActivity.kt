@@ -27,14 +27,24 @@ class VoiceActivity : Activity(), RecognitionListener {
     private val language get() = intent.getStringExtra("language") ?: "vi-VN"
     private val languageName get() = Locale.forLanguageTag(language).getDisplayLanguage(Locale.forLanguageTag("vi"))
 
-    /** Bộ nhận giọng sẽ thử, theo thứ tự: dịch vụ Google, rồi bộ trên máy, rồi dịch vụ mặc định. */
+    /**
+     * Bộ nhận giọng sẽ thử, theo thứ tự: dịch vụ Google, màn nghe của app Google,
+     * rồi bộ trên máy, rồi dịch vụ mặc định.
+     */
     private sealed class Engine {
         class Service(val component: ComponentName) : Engine()
+        object GoogleUi : Engine()
         object OnDevice : Engine()
         object System : Engine()
     }
     private val engines = ArrayDeque<Engine>()
     private var wrongLanguageSeen = false
+    private var awaitingUi = false
+    private var uiStartedAt = 0L
+    private var current = ""
+    private var googleFound = false
+    /** Các bộ đã thử và kết quả, để báo lỗi rõ hơn. */
+    private val trail = mutableListOf<String>()
     private var removeCallListener: (() -> Unit)? = null
 
     override fun onCreate(state: Bundle?) {
@@ -72,7 +82,7 @@ class VoiceActivity : Activity(), RecognitionListener {
 
     override fun onResume() {
         super.onResume()
-        if (closing || speech != null || awaitingGrant) return
+        if (closing || speech != null || awaitingGrant || awaitingUi) return
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             if (!asked) {
                 asked = true; awaitingGrant = true
@@ -94,13 +104,14 @@ class VoiceActivity : Activity(), RecognitionListener {
 
     override fun onWindowFocusChanged(focused: Boolean) {
         super.onWindowFocusChanged(focused)
-        if (focused && !closing && !awaitingGrant && speech == null && asked &&
+        if (focused && !closing && !awaitingGrant && !awaitingUi && speech == null && asked &&
             checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) listen()
     }
 
     private fun listen() {
-        if (speech != null || closing) return
+        if (speech != null || closing || awaitingUi) return
         engines.clear()
+        trail.clear()
         @Suppress("DEPRECATION")
         val services = try {
             packageManager.queryIntentServices(Intent(RecognitionService.SERVICE_INTERFACE), 0)
@@ -109,6 +120,11 @@ class VoiceActivity : Activity(), RecognitionListener {
         VoiceEngines.googleRecognizers(services).forEach { (pkg, cls) ->
             engines.addLast(Engine.Service(ComponentName(pkg, cls)))
         }
+        val googleUi = try {
+            packageManager.queryIntentActivities(recognizeIntent().setPackage(VoiceEngines.GOOGLE_APP), 0).isNotEmpty()
+        } catch (e: Exception) { false }
+        if (googleUi) engines.addLast(Engine.GoogleUi)
+        googleFound = engines.isNotEmpty()
         if (Build.VERSION.SDK_INT >= 31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(this)) engines.addLast(Engine.OnDevice)
         if (SpeechRecognizer.isRecognitionAvailable(this)) engines.addLast(Engine.System)
         if (!nextEngine()) end(error = "Android chưa cung cấp dịch vụ nhận giọng cho Z.")
@@ -127,8 +143,60 @@ class VoiceActivity : Activity(), RecognitionListener {
         return true
     }
 
+    private fun recognizeIntent() = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+        putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+        putExtra(RecognizerIntent.EXTRA_LANGUAGE, language)
+        putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, language)
+        putExtra(RecognizerIntent.EXTRA_ONLY_RETURN_LANGUAGE_PREFERENCE, true)
+        putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+    }
+
+    /** Mở màn nghe của chính app Google; dùng khi dịch vụ nền của Google không chạy. */
+    private fun launchGoogleUi() {
+        current = "Google (màn nghe)"
+        status.text = "Đang mở Google để nghe · $languageName"
+        done.isEnabled = false
+        try {
+            awaitingUi = true
+            uiStartedAt = SystemClock.elapsedRealtime()
+            @Suppress("DEPRECATION")
+            startActivityForResult(recognizeIntent().setPackage(VoiceEngines.GOOGLE_APP), GOOGLE_UI)
+        } catch (e: Exception) {
+            awaitingUi = false
+            trail += "$current: không mở được"
+            if (!nextEngine()) end(error = failMessage())
+        }
+    }
+
+    @Deprecated("Activity result API")
+    override fun onActivityResult(code: Int, result: Int, data: Intent?) {
+        @Suppress("DEPRECATION")
+        super.onActivityResult(code, result, data)
+        if (code != GOOGLE_UI) return
+        awaitingUi = false
+        if (closing) return
+        val text = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+        // Màn của Google đóng ngay (dưới 1,5 giây) là lỗi mở, không phải người dùng bấm hủy.
+        val quick = SystemClock.elapsedRealtime() - uiStartedAt < 1500
+        when {
+            result == RESULT_OK && !text.isNullOrBlank() -> accept(text)
+            result == RESULT_CANCELED && data == null && !quick -> end()
+            else -> {
+                trail += "$current: không có kết quả"
+                if (!nextEngine()) end(error = failMessage())
+            }
+        }
+    }
+
     private fun startEngine(choice: Engine) {
         if (closing || !VoiceBridge.attach(id, this)) { end(); return }
+        val source = when (choice) {
+            is Engine.Service -> "Google"
+            Engine.GoogleUi -> { launchGoogleUi(); return }
+            Engine.OnDevice -> "Trên máy"
+            Engine.System -> "Dịch vụ Android"
+        }
+        current = source
         try {
             val audio = getSystemService(AudioManager::class.java)
             if (Build.VERSION.SDK_INT >= 31 && removeCallListener == null) {
@@ -153,7 +221,7 @@ class VoiceActivity : Activity(), RecognitionListener {
                 is Engine.Service -> SpeechRecognizer.createSpeechRecognizer(this, choice.component)
                 Engine.OnDevice -> if (Build.VERSION.SDK_INT >= 31)
                     SpeechRecognizer.createOnDeviceSpeechRecognizer(this) else SpeechRecognizer.createSpeechRecognizer(this)
-                Engine.System -> SpeechRecognizer.createSpeechRecognizer(this)
+                Engine.System, Engine.GoogleUi -> SpeechRecognizer.createSpeechRecognizer(this)
             }
             speech = engine
             engine.setRecognitionListener(object : RecognitionListener by this@VoiceActivity {
@@ -167,19 +235,9 @@ class VoiceActivity : Activity(), RecognitionListener {
                     if (speech === engine && !closing) this@VoiceActivity.onPartialResults(partialResults)
                 }
             })
-            engine.startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE, language)
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, language)
-                putExtra(RecognizerIntent.EXTRA_ONLY_RETURN_LANGUAGE_PREFERENCE, true)
+            engine.startListening(recognizeIntent().apply {
                 putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
             })
-            val source = when (choice) {
-                is Engine.Service -> "Google"
-                Engine.OnDevice -> "Trên máy"
-                Engine.System -> "Dịch vụ Android"
-            }
             val again = if (wrongLanguageSeen) "Bộ trước không ra $languageName, hãy nói lại. " else ""
             status.text = "${again}Đang nghe · $languageName · $source"
             done.isEnabled = true
@@ -187,7 +245,8 @@ class VoiceActivity : Activity(), RecognitionListener {
         } catch (e: SecurityException) {
             end(error = "Android chưa cho phép Z dùng mic.")
         } catch (e: Exception) {
-            if (!nextEngine()) end(error = "Android chưa mở được dịch vụ nhận giọng. Bạn có thể thử lại.")
+            trail += "$current: không mở được"
+            if (!nextEngine()) end(error = failMessage())
         }
     }
 
@@ -206,14 +265,26 @@ class VoiceActivity : Activity(), RecognitionListener {
     private fun accept(text: String) {
         if (!VoiceEngines.wrongScript(text, language)) { end(text); return }
         wrongLanguageSeen = true
-        if (!nextEngine()) end(error = wrongLanguageMessage())
+        trail += "$current: ra chữ khác $languageName"
+        if (!nextEngine()) end(error = failMessage())
     }
-    private fun wrongLanguageMessage() =
-        "Bộ nhận giọng trên máy không trả về $languageName. Hãy cập nhật app Google và tải gói giọng $languageName, rồi thử lại."
+
+    /** Báo lỗi kèm các bộ đã thử, ví dụ "Đã thử: Google: lỗi 13; Trên máy: ra chữ khác Tiếng Việt". */
+    private fun failMessage(): String {
+        val head = when {
+            !googleFound -> "Máy này chưa có dịch vụ nhận giọng của Google, còn bộ nhận giọng của máy không trả về $languageName."
+            wrongLanguageSeen -> "Bộ nhận giọng không trả về $languageName."
+            else -> "Chưa nhận được giọng $languageName."
+        }
+        return if (trail.isEmpty()) head else "$head Đã thử: ${trail.joinToString("; ")}."
+    }
     override fun onError(code: Int) {
         if (stopped && lastPartial.isNotBlank()) { accept(lastPartial); return }
-        if (!stopped && lastPartial.isBlank() && code in switchCodes && nextEngine()) return
-        if (wrongLanguageSeen) { end(error = wrongLanguageMessage()); return }
+        if (!stopped && lastPartial.isBlank() && VoiceEngines.shouldSwitch(code)) {
+            trail += "$current: ${VoiceEngines.errorLabel(code)}"
+            if (nextEngine()) return
+        }
+        if (wrongLanguageSeen || trail.isNotEmpty()) { end(error = failMessage()); return }
         end(error = when (code) {
             SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED, SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE ->
                 "Dịch vụ nhận giọng chưa có $languageName. Hãy tải gói giọng $languageName cho Google."
@@ -222,10 +293,7 @@ class VoiceActivity : Activity(), RecognitionListener {
             else -> "Nhận giọng bị gián đoạn. Bạn có thể thử lại."
         })
     }
-    private val switchCodes = setOf(
-        SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED, SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE,
-        SpeechRecognizer.ERROR_SERVER_DISCONNECTED, SpeechRecognizer.ERROR_CLIENT, SpeechRecognizer.ERROR_SERVER,
-    )
+    private companion object { const val GOOGLE_UI = 93 }
     private fun end(text: String? = null, error: String? = null) {
         if (closing) return
         VoiceBridge.finish(id, text, error)

@@ -97,10 +97,11 @@ class PetMenuPlacement {
   static PetMenuPlacement around(
     OverlayPosition pet,
     OverlayPosition screen,
-    int buttons,
-  ) {
+    int buttons, {
+    bool music = false,
+  }) {
     const width = OverlayConstants.petMenuWidth;
-    final height = OverlayConstants.petMenuWindowHeight(buttons);
+    final height = OverlayConstants.petMenuWindowHeight(buttons, music: music);
     const band = OverlayConstants.defaultHeight;
     final above = pet.y >= 0;
     final y = above
@@ -367,15 +368,29 @@ class _PetOverlayViewState extends State<PetOverlayView> {
     final screen = await widget.screenSizeReader().catchError(
       (Object _) => const OverlayPosition(390, 840),
     );
-    final items = await widget.menuItemsReader().catchError(
+    final chosen = await widget.menuItemsReader().catchError(
       (Object _) => PetMenuSetup.defaultShown,
     );
+    final status = chosen.contains(PetMenuItem.music)
+        ? await widget.musicStatus().catchError((Object _) => null)
+        : null;
     if (!mounted || _isMenuOpen || _isMiniChatOpen) return;
     final pet = _savedPetPosition!;
-    final placement = PetMenuPlacement.around(pet, screen, items.length);
+    final items = visibleMenuItems(
+      chosen.isEmpty ? PetMenuSetup.defaultShown : chosen,
+      isMusicOpen(status),
+    );
+    final music = items.contains(PetMenuItem.music);
+    final placement = PetMenuPlacement.around(
+      pet,
+      screen,
+      items.where((item) => item != PetMenuItem.music).length,
+      music: music,
+    );
     setState(() {
       _isMenuOpen = true;
-      _menuItems = items.isEmpty ? PetMenuSetup.defaultShown : items;
+      _musicPlaying = status == 'đang phát';
+      _menuItems = items;
       _menuPlacement = placement;
       _menuPetCenter = placement.petCenter(pet, placement.window);
       _menuNote = null;
@@ -396,7 +411,7 @@ class _PetOverlayViewState extends State<PetOverlayView> {
     if (mounted && _isMenuOpen && revision == _menuRevision) {
       setState(() => _menuPetCenter = placement.petCenter(pet, actual));
     }
-    unawaited(_refreshMusic(revision));
+    if (music) unawaited(_refreshMusic(revision));
   }
 
   Future<void> _refreshMusic(int revision) async {

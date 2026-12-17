@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../pet_menu_items.dart';
 
 /// Menu nhanh hiện khi giữ Z. Mục nào hiện và theo thứ tự nào do người dùng
-/// chọn trong Cài đặt > Menu giữ Z. Các nút chính nằm một hàng; mục Nhạc là
+/// chọn trong Cài đặt > Menu giữ Z. Các nút chính xếp 4 nút một hàng; mục Nhạc là
 /// một hàng nút nhạc riêng, ở trên nếu xếp đầu, còn lại ở dưới.
 class PetQuickMenu extends StatelessWidget {
   const PetQuickMenu({
@@ -14,6 +14,7 @@ class PetQuickMenu extends StatelessWidget {
     required this.onMusic,
     required this.onClose,
     this.onOpenApp,
+    this.onMoney,
     this.items = PetMenuSetup.defaultShown,
     this.onPause,
     this.onPauseMenu,
@@ -29,8 +30,9 @@ class PetQuickMenu extends StatelessWidget {
   /// Nhận 'previous', 'play', 'pause', 'next' hoặc 'random'.
   final void Function(String action) onMusic;
   final VoidCallback? onOpenApp;
+  final VoidCallback? onMoney;
 
-  /// Các mục cần hiện, theo thứ tự (tối đa 4 nút chính và hàng nhạc).
+  /// Các mục cần hiện, theo thứ tự (nút chính 4 nút một hàng, cộng hàng nhạc).
   final List<PetMenuItem> items;
   final VoidCallback onClose;
   final ValueChanged<int>? onPause;
@@ -59,6 +61,13 @@ class PetQuickMenu extends StatelessWidget {
       icon: item.icon,
       label: item.label,
       onTap: onDesk,
+    ),
+    PetMenuItem.money => _MenuButton(
+      key: const Key('pet-menu-money'),
+      icon: item.icon,
+      label: item.label,
+      tooltip: 'Mở MoneyFlow',
+      onTap: onMoney,
     ),
     PetMenuItem.openApp => _MenuButton(
       key: const Key('pet-menu-app'),
@@ -125,13 +134,16 @@ class PetQuickMenu extends StatelessWidget {
     ];
     final hasMusic = items.contains(PetMenuItem.music);
     final musicFirst = hasMusic && items.first == PetMenuItem.music;
-    final mainRow = buttons.isEmpty
-        ? null
-        : Row(
-            children: <Widget>[
-              for (final item in buttons.take(4)) _button(item),
-            ],
-          );
+    final mainRows = <Widget>[
+      for (var row = 0; row < buttons.length; row += 4)
+        Row(
+          children: <Widget>[
+            for (final item in buttons.skip(row).take(4)) _button(item),
+            for (var i = buttons.skip(row).take(4).length; i < 4; i++)
+              const Expanded(child: SizedBox.shrink()),
+          ],
+        ),
+    ];
     return Material(
       key: const Key('pet-quick-menu'),
       color: scheme.surface.withValues(alpha: 0.97),
@@ -193,7 +205,7 @@ class PetQuickMenu extends StatelessWidget {
               ],
             ),
             if (musicFirst) _musicRow(context, music),
-            ?mainRow,
+            ...mainRows,
             if (hasMusic && !musicFirst) _musicRow(context, music),
             if (note != null && note!.isNotEmpty)
               Padding(

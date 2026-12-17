@@ -6,6 +6,7 @@ enum PetMenuItem {
   chat('chat', 'Chat', Icons.chat_bubble_outline),
   voice('voice', 'Nói', Icons.mic_none),
   desk('desk', 'Máy tính', Icons.computer),
+  money('money', 'MoneyFlow', Icons.account_balance_wallet_outlined),
 
   /// Một hàng điều khiển nhạc: bài trước, phát hoặc dừng, bài sau, ngẫu nhiên.
   /// Chỉ hiện khi đang mở nhạc (đang phát hoặc tạm dừng).
@@ -56,6 +57,7 @@ class PetMenuSetup {
     PetMenuItem.chat,
     PetMenuItem.voice,
     PetMenuItem.desk,
+    PetMenuItem.money,
     PetMenuItem.music,
   ];
 
@@ -111,9 +113,12 @@ class PetMenuSetup {
       // Mục Nhạc bật khi bản cũ bật ít nhất một nút nhạc.
       if (!off) shown.add(item);
     }
-    // Mục mới ở bản sau thêm vào cuối, tắt sẵn.
+    // Mục mới ở bản sau thêm vào cuối. MoneyFlow (từ 1.4.0+4024) bật sẵn,
+    // các mục mới khác tắt sẵn.
     for (final item in PetMenuItem.values) {
-      if (!order.contains(item)) order.add(item);
+      if (order.contains(item)) continue;
+      order.add(item);
+      if (item == PetMenuItem.money) shown.add(item);
     }
     if (shown.isEmpty) return standard;
     return PetMenuSetup(order, shown);

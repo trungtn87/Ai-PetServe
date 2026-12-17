@@ -23,6 +23,7 @@ import 'state/pet_state.dart';
 import 'widgets/mini_chat_panel.dart';
 import 'widgets/pet_quick_menu.dart';
 import '../ai_brain/models/ai_response.dart';
+import '../money.dart';
 import '../music/music_commands.dart';
 import '../remote_desktop/desk_jobs.dart';
 import '../remote_desktop/remote_desktop_store.dart';
@@ -154,6 +155,7 @@ class PetOverlayView extends StatefulWidget {
     this.memoryRepository,
     this.configStore,
     this.appOpener,
+    this.moneyOpener = openMoney,
     this.musicCommand = dispatchMusicCommand,
     this.musicStatus = musicPlaybackContext,
     this.menuItemsReader = _defaultMenuItemsReader,
@@ -176,6 +178,9 @@ class PetOverlayView extends StatefulWidget {
   final ChatMemoryRepository? memoryRepository;
   final AiConfigStore? configStore;
   final Future<bool> Function()? appOpener;
+
+  /// Mở MoneyFlow trong app chính (thay được trong test).
+  final Future<bool> Function() moneyOpener;
   final OverlayMusicCommand musicCommand;
   final OverlayMusicStatus musicStatus;
 
@@ -478,6 +483,12 @@ class _PetOverlayViewState extends State<PetOverlayView> {
     if (!_isMenuOpen) return;
     await _closeMenu();
     await _openApp();
+  }
+
+  Future<void> _menuMoney() async {
+    if (!_isMenuOpen) return;
+    await _closeMenu();
+    await widget.moneyOpener().catchError((Object _) => false);
   }
 
   /// Từ menu sang Mini Chat: giữ vị trí cũ của Z để đóng chat thì Z về chỗ cũ.
@@ -805,6 +816,7 @@ class _PetOverlayViewState extends State<PetOverlayView> {
                       onDesk: () => unawaited(_menuToChat(desk: true)),
                       onMusic: (action) => unawaited(_music(action)),
                       onOpenApp: () => unawaited(_menuOpenApp()),
+                      onMoney: () => unawaited(_menuMoney()),
                       onClose: () => unawaited(_closeMenu()),
                     ),
                   ),

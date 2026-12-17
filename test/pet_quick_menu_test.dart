@@ -37,6 +37,7 @@ class _Harness {
   final moves = <OverlayPosition>[];
   final music = <String>[];
   var appOpened = 0;
+  var moneyOpened = 0;
   String status = 'đang tạm dừng';
   OverlayPosition position;
   _Harness(this.position);
@@ -73,6 +74,10 @@ Future<_Harness> _pump(
           memoryRepository: InMemoryChatRepository(),
           musicStatus: () async => h.status,
           menuItemsReader: () async => items,
+          moneyOpener: () async {
+            h.moneyOpened++;
+            return true;
+          },
           appOpener: () async {
             h.appOpened++;
             return true;
@@ -179,7 +184,7 @@ void main() {
     await _hold(tester);
 
     expect(find.byKey(const Key('pet-quick-menu')), findsOneWidget);
-    for (final label in ['Chat', 'Nói', 'Máy tính']) {
+    for (final label in ['Chat', 'Nói', 'Máy tính', 'MoneyFlow']) {
       expect(find.text(label), findsOneWidget);
     }
     // Đang tạm dừng nhạc: một hàng nút chính và hàng nhạc.
@@ -284,6 +289,33 @@ void main() {
     final row = tester.getRect(find.byKey(const Key('pet-menu-music')));
     final chat = tester.getCenter(find.byKey(const Key('pet-menu-chat')));
     expect(row.bottom, lessThan(chat.dy));
+  });
+
+  testWidgets('MoneyFlow mở MoneyFlow; năm nút chính thì xuống hàng thứ hai', (
+    tester,
+  ) async {
+    final h = await _pump(
+      tester,
+      items: const [
+        PetMenuItem.chat,
+        PetMenuItem.voice,
+        PetMenuItem.desk,
+        PetMenuItem.money,
+        PetMenuItem.openApp,
+        PetMenuItem.music,
+      ],
+    );
+    await _hold(tester);
+    // Hai hàng nút chính và hàng nhạc: 96 + 144 + 84 cộng chỗ của Z 96.
+    expect(h.resizes.last, [OverlayConstants.petMenuWidth, 420, false]);
+    final chat = tester.getCenter(find.byKey(const Key('pet-menu-chat')));
+    final app = tester.getCenter(find.byKey(const Key('pet-menu-app')));
+    expect(app.dy, greaterThan(chat.dy));
+
+    await tester.tap(find.byKey(const Key('pet-menu-money')));
+    await tester.pumpAndSettle();
+    expect(h.moneyOpened, 1);
+    expect(find.byKey(const Key('pet-quick-menu')), findsNothing);
   });
 
   testWidgets('chạm khoảng trống cạnh Z thì đóng menu', (tester) async {
@@ -399,14 +431,20 @@ void main() {
     });
 
     test('bốn nút nhạc của bản trước gộp thành mục Nhạc', () {
-      expect(
-        PetMenuSetup.decode('chat,voice,desk,previous,play,next,-random,-app')
-            .isStandard,
-        isTrue,
+      // Cấu hình bản trước chưa có MoneyFlow: thêm vào cuối, bật sẵn.
+      final old = PetMenuSetup.decode(
+        'chat,voice,desk,previous,play,next,-random,-app',
       );
+      expect(old.items, [
+        PetMenuItem.chat,
+        PetMenuItem.voice,
+        PetMenuItem.desk,
+        PetMenuItem.music,
+        PetMenuItem.money,
+      ]);
       final off = PetMenuSetup.decode('chat,-previous,-play,-next,-random');
-      expect(off.items, [PetMenuItem.chat]);
-      final first = PetMenuSetup.decode('random,chat,-play');
+      expect(off.items, [PetMenuItem.chat, PetMenuItem.money]);
+      final first = PetMenuSetup.decode('random,chat,-play,-money');
       expect(first.items, [PetMenuItem.music, PetMenuItem.chat]);
       expect(first.order.length, PetMenuItem.values.length);
     });
@@ -420,6 +458,7 @@ void main() {
         PetMenuItem.chat,
         PetMenuItem.voice,
         PetMenuItem.desk,
+        PetMenuItem.money,
       ]);
       expect(visibleMenuItems(const [PetMenuItem.music], false), [
         PetMenuItem.music,
@@ -429,22 +468,26 @@ void main() {
     test('phải giữ ít nhất một mục, lưu và đọc lại thứ tự', () {
       var one = PetMenuSetup(PetMenuSetup.standard.order, {PetMenuItem.chat});
       expect(one.toggle(PetMenuItem.chat, false), isNull);
-      one = one.move(0, 4);
+      one = one.move(0, 5);
       expect(one.order.last, PetMenuItem.chat);
 
       final setup = PetMenuSetup.standard
           .toggle(PetMenuItem.desk, false)!
           .toggle(PetMenuItem.openApp, true)!
-          .move(4, 0);
+          .move(5, 0);
       final restored = PetMenuSetup.decode('${setup.encode()},lạ');
       expect(restored.order, setup.order);
       expect(restored.items, [
         PetMenuItem.openApp,
         PetMenuItem.chat,
         PetMenuItem.voice,
+        PetMenuItem.money,
         PetMenuItem.music,
       ]);
-      expect(PetMenuSetup.decode('-chat,-voice').isStandard, isTrue);
+      expect(
+        PetMenuSetup.decode('-chat,-voice,-desk,-money,-music').isStandard,
+        isTrue,
+      );
     });
 
     testWidgets('trang cài đặt bật tắt mục và về mặc định', (tester) async {
@@ -455,7 +498,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Đang bật 4/5 mục'), findsOneWidget);
+      expect(find.text('Đang bật 5/6 mục'), findsOneWidget);
       await tester.tap(find.text('Menu giữ Z'));
       await tester.pumpAndSettle();
       expect(find.text('Nhạc (hiện khi đang mở nhạc)'), findsOneWidget);

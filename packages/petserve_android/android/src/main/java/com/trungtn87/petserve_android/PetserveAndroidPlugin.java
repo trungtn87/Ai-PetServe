@@ -68,6 +68,24 @@ public final class PetserveAndroidPlugin implements FlutterPlugin {
                 }
                 return;
             }
+            if (call.method.equals("shareText")) {
+                // Nhật ký: chỉ mở bảng chia sẻ, Owner tự chọn nơi gửi.
+                try {
+                    String text = call.argument("text");
+                    String subject = call.argument("subject");
+                    Intent send = new Intent(Intent.ACTION_SEND)
+                        .setType("text/plain")
+                        .putExtra(Intent.EXTRA_TEXT, text == null ? "" : text)
+                        .putExtra(Intent.EXTRA_SUBJECT, subject == null ? "" : subject);
+                    Intent chooser = Intent.createChooser(send, subject);
+                    chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    context.startActivity(chooser);
+                    result.success(null);
+                } catch (RuntimeException error) {
+                    result.error("share", "Không mở được bảng chia sẻ.", null);
+                }
+                return;
+            }
             if (call.method.equals("openGemini")) {
                 result.success(GeminiAppLauncher.open(new GeminiAppLauncher.Launcher() {
                     @Override

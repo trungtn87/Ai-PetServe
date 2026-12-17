@@ -2,7 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'pet_menu_items.dart';
 
-/// Cài đặt > Menu giữ Z: bật hoặc tắt từng nút và kéo để đổi thứ tự.
+/// Cài đặt > Menu giữ Z: bật hoặc tắt từng mục và kéo để đổi thứ tự.
 class PetMenuSettings extends StatefulWidget {
   const PetMenuSettings({super.key, this.store = const PetMenuStore()});
 
@@ -49,14 +49,7 @@ class _PetMenuSettingsState extends State<PetMenuSettings> {
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(
-          SnackBar(
-            content: Text(
-              on
-                  ? 'Menu hiện tối đa ${PetMenuSetup.maxShown} nút. '
-                        'Bạn tắt bớt một nút trước nhé.'
-                  : 'Menu cần giữ ít nhất ${PetMenuSetup.minShown} nút.',
-            ),
-          ),
+          const SnackBar(content: Text('Menu cần giữ ít nhất một mục.')),
         );
       return;
     }
@@ -73,13 +66,14 @@ class _PetMenuSettingsState extends State<PetMenuSettings> {
         leading: const Icon(Icons.touch_app_outlined),
         title: const Text('Menu giữ Z'),
         subtitle: Text(
-          'Đang hiện ${current.shown.length}/${PetMenuSetup.maxShown} nút',
+          'Đang bật ${current.shown.length}/${PetMenuItem.values.length} mục',
         ),
         children: <Widget>[
           const Padding(
             padding: EdgeInsets.symmetric(horizontal: 16),
             child: Text(
-              'Chọn nút hiện khi giữ Z, kéo biểu tượng bên phải để đổi thứ tự. '
+              'Chọn mục hiện khi giữ Z, kéo biểu tượng bên phải để đổi thứ tự. '
+              'Mục Nhạc là một hàng nút nhạc, tự hiện khi đang mở nhạc. '
               'Chạm đúp Z vẫn mở chat như cũ.',
             ),
           ),

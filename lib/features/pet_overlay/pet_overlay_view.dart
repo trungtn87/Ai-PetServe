@@ -14,6 +14,7 @@ import '../ai_brain/ai_config.dart';
 import '../ai_brain/mock_ai_brain_provider.dart';
 import '../memory/memory_repository.dart';
 import 'edge_settings.dart';
+import 'pet_menu_items.dart';
 import 'renderer/animated_pet_renderer.dart';
 import 'renderer/pet_avatar_renderer.dart';
 import 'renderer/pet_speech_bubble.dart';
@@ -65,6 +66,76 @@ Future<OverlayPosition> _defaultScreenSizeReader() {
   return FlutterOverlayWindow.getScreenSize();
 }
 
+/// Đọc các nút menu giữ Z người dùng đã chọn (lưu trên máy).
+Future<List<PetMenuItem>> _defaultMenuItemsReader() async {
+  try {
+    return (await const PetMenuStore().load(reload: true)).items;
+  } catch (_) {
+    return PetMenuSetup.defaultShown;
+  }
+}
+
+/// Chỗ đặt cửa sổ menu giữ Z: khung menu nằm ngay trên hoặc dưới Z.
+class PetMenuPlacement {
+  const PetMenuPlacement({
+    required this.window,
+    required this.width,
+    required this.height,
+    required this.above,
+  });
+
+  /// Tâm cửa sổ, tính từ giữa màn hình (dp).
+  final OverlayPosition window;
+  final int width;
+  final int height;
+
+  /// true: menu ở trên Z (Z nằm nửa dưới màn hình).
+  final bool above;
+
+  /// Z ở nửa dưới thì menu bật lên trên, ở nửa trên thì bật xuống dưới.
+  /// Cửa sổ luôn nằm trọn trong màn hình.
+  static PetMenuPlacement around(
+    OverlayPosition pet,
+    OverlayPosition screen,
+    int buttons,
+  ) {
+    const width = OverlayConstants.petMenuWidth;
+    final height = OverlayConstants.petMenuWindowHeight(buttons);
+    const band = OverlayConstants.defaultHeight;
+    final above = pet.y >= 0;
+    final y = above
+        ? pet.y + band / 2 - height / 2
+        : pet.y - band / 2 + height / 2;
+    double clamp(double value, double screenSide, int windowSide) {
+      if (screenSide <= 0) return value;
+      final limit = (screenSide - windowSide) / 2;
+      if (limit <= 0) return 0;
+      return value.clamp(-limit, limit).toDouble();
+    }
+
+    return PetMenuPlacement(
+      window: OverlayPosition(
+        clamp(pet.x, screen.x, width),
+        clamp(y, screen.y, height),
+      ),
+      width: width,
+      height: height,
+      above: above,
+    );
+  }
+
+  /// Tâm của Z bên trong cửa sổ menu (gốc ở góc trên trái cửa sổ).
+  Offset petCenter(OverlayPosition pet, OverlayPosition actualWindow) {
+    const half = OverlayConstants.defaultWidth / 2;
+    final x = width / 2 + pet.x - actualWindow.x;
+    final y = height / 2 + pet.y - actualWindow.y;
+    return Offset(
+      x.clamp(half, width - half).toDouble(),
+      y.clamp(half, height - half).toDouble(),
+    );
+  }
+}
+
 /// Root widget displayed inside the Android system overlay window.
 class PetOverlayView extends StatefulWidget {
   const PetOverlayView({
@@ -84,6 +155,7 @@ class PetOverlayView extends StatefulWidget {
     this.appOpener,
     this.musicCommand = dispatchMusicCommand,
     this.musicStatus = musicPlaybackContext,
+    this.menuItemsReader = _defaultMenuItemsReader,
   });
 
   final OverlayBridge bridge;
@@ -105,6 +177,9 @@ class PetOverlayView extends StatefulWidget {
   final Future<bool> Function()? appOpener;
   final OverlayMusicCommand musicCommand;
   final OverlayMusicStatus musicStatus;
+
+  /// Các nút của menu giữ Z, đọc lại mỗi lần mở menu.
+  final Future<List<PetMenuItem>> Function() menuItemsReader;
 
   @override
   State<PetOverlayView> createState() => _PetOverlayViewState();
@@ -270,6 +345,9 @@ class _PetOverlayViewState extends State<PetOverlayView> {
   bool _musicPlaying = false;
   bool _musicBusy = false;
   String? _menuNote;
+  List<PetMenuItem> _menuItems = PetMenuSetup.defaultShown;
+  PetMenuPlacement? _menuPlacement;
+  Offset _menuPetCenter = Offset.zero;
   Timer? _menuIdle;
   int _menuRevision = 0;
 
@@ -289,40 +367,36 @@ class _PetOverlayViewState extends State<PetOverlayView> {
     final screen = await widget.screenSizeReader().catchError(
       (Object _) => const OverlayPosition(390, 840),
     );
+    final items = await widget.menuItemsReader().catchError(
+      (Object _) => PetMenuSetup.defaultShown,
+    );
     if (!mounted || _isMenuOpen || _isMiniChatOpen) return;
+    final pet = _savedPetPosition!;
+    final placement = PetMenuPlacement.around(pet, screen, items.length);
     setState(() {
       _isMenuOpen = true;
+      _menuItems = items.isEmpty ? PetMenuSetup.defaultShown : items;
+      _menuPlacement = placement;
+      _menuPetCenter = placement.petCenter(pet, placement.window);
       _menuNote = null;
       _bubbleShown = false;
       _menuRevision++;
     });
+    final revision = _menuRevision;
     _touchMenu();
     await widget
-        .resizer(
-          OverlayConstants.petMenuWidth,
-          OverlayConstants.petMenuHeight,
-          false,
-        )
+        .resizer(placement.width, placement.height, false)
         .catchError((Object _) {});
-    await widget
-        .positionMover(_menuPosition(_savedPetPosition!, screen))
-        .catchError((Object _) {});
-    unawaited(_refreshMusic(_menuRevision));
-  }
-
-  /// Giữ menu nằm trọn trong màn hình (vị trí tính từ giữa màn hình).
-  OverlayPosition _menuPosition(OverlayPosition pet, OverlayPosition screen) {
-    double clamp(double value, double screenSide, int windowSide) {
-      if (screenSide <= 0) return value;
-      final limit = (screenSide - windowSide) / 2;
-      if (limit <= 0) return 0;
-      return value.clamp(-limit, limit).toDouble();
-    }
-
-    return OverlayPosition(
-      clamp(pet.x, screen.x, OverlayConstants.petMenuWidth),
-      clamp(pet.y, screen.y, OverlayConstants.petMenuHeight),
+    await widget.positionMover(placement.window).catchError((Object _) {});
+    // Android có thể đẩy cửa sổ tránh thanh trạng thái; đọc lại để vẽ Z
+    // đúng chỗ cũ.
+    final actual = await widget.positionReader().catchError(
+      (Object _) => placement.window,
     );
+    if (mounted && _isMenuOpen && revision == _menuRevision) {
+      setState(() => _menuPetCenter = placement.petCenter(pet, actual));
+    }
+    unawaited(_refreshMusic(revision));
   }
 
   Future<void> _refreshMusic(int revision) async {
@@ -371,6 +445,24 @@ class _PetOverlayViewState extends State<PetOverlayView> {
     if (restorePos != null) {
       await widget.positionMover(restorePos).catchError((Object _) {});
     }
+  }
+
+  Future<bool> _openApp() async {
+    try {
+      final opener = widget.appOpener;
+      if (opener != null) return await opener();
+      return await const MethodChannel('petserve/app')
+              .invokeMethod<bool>('openApp') ??
+          false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> _menuOpenApp() async {
+    if (!_isMenuOpen) return;
+    await _closeMenu();
+    await _openApp();
   }
 
   /// Từ menu sang Mini Chat: giữ vị trí cũ của Z để đóng chat thì Z về chỗ cũ.
@@ -623,12 +715,7 @@ class _PetOverlayViewState extends State<PetOverlayView> {
             onGeminiTap: () => unawaited(_openGemini()),
             bridge: widget.bridge,
             draftController: _chatDraft,
-            onOpenApp:
-                widget.appOpener ??
-                () async =>
-                    await const MethodChannel('petserve/app')
-                        .invokeMethod<bool>('openApp') ??
-                    false,
+            onOpenApp: _openApp,
             aiBrain: _aiBrain,
             memoryRepository: _memoryRepository,
             quickChips: _quickChips,
@@ -649,35 +736,80 @@ class _PetOverlayViewState extends State<PetOverlayView> {
     }
 
     if (_isMenuOpen) {
-      return Padding(
-        padding: const EdgeInsets.all(4),
-        child: FittedBox(
-          fit: BoxFit.scaleDown,
-          child: SizedBox(
-            width: OverlayConstants.petMenuWidth - 8,
-            child: PetQuickMenu(
-              onPauseMenu: (opened) {
-                if (opened) {
-                  _menuIdle?.cancel();
-                } else if (mounted && _isMenuOpen) {
-                  _touchMenu();
-                }
-              },
-              onPause: (minutes) async {
-                if (!_isMenuOpen) return;
-                await _closeMenu();
-                await PetEdge.send('pause', minutes);
-              },
-              playing: _musicPlaying,
-              musicBusy: _musicBusy,
-              note: _menuNote,
-              onChat: () => unawaited(_menuToChat()),
-              onVoice: () => unawaited(_menuToChat(mic: true)),
-              onDesk: () => unawaited(_menuToChat(desk: true)),
-              onMusic: (action) => unawaited(_music(action)),
-              onClose: () => unawaited(_closeMenu()),
+      final placement = _menuPlacement!;
+      const band = OverlayConstants.defaultHeight;
+      final panelHeight = (placement.height - band).toDouble();
+      return SizedBox(
+        width: placement.width.toDouble(),
+        height: placement.height.toDouble(),
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: <Widget>[
+            // Chạm vào khoảng trống quanh Z thì đóng menu.
+            Positioned.fill(
+              child: GestureDetector(
+                key: const Key('pet-menu-outside'),
+                behavior: HitTestBehavior.opaque,
+                onTap: () => unawaited(_closeMenu()),
+              ),
             ),
-          ),
+            Positioned(
+              left: 0,
+              right: 0,
+              top: placement.above ? 0 : null,
+              bottom: placement.above ? null : 0,
+              height: panelHeight,
+              child: Padding(
+                padding: const EdgeInsets.all(4),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: placement.above
+                      ? Alignment.bottomCenter
+                      : Alignment.topCenter,
+                  child: SizedBox(
+                    width: OverlayConstants.petMenuWidth - 8,
+                    child: PetQuickMenu(
+                      items: _menuItems,
+                      onPauseMenu: (opened) {
+                        if (opened) {
+                          _menuIdle?.cancel();
+                        } else if (mounted && _isMenuOpen) {
+                          _touchMenu();
+                        }
+                      },
+                      onPause: (minutes) async {
+                        if (!_isMenuOpen) return;
+                        await _closeMenu();
+                        await PetEdge.send('pause', minutes);
+                      },
+                      playing: _musicPlaying,
+                      musicBusy: _musicBusy,
+                      note: _menuNote,
+                      onChat: () => unawaited(_menuToChat()),
+                      onVoice: () => unawaited(_menuToChat(mic: true)),
+                      onDesk: () => unawaited(_menuToChat(desk: true)),
+                      onMusic: (action) => unawaited(_music(action)),
+                      onOpenApp: () => unawaited(_menuOpenApp()),
+                      onClose: () => unawaited(_closeMenu()),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            // Z vẫn đứng đúng chỗ cũ, menu bật ra sát cạnh.
+            Positioned(
+              key: const Key('pet-menu-z'),
+              left: _menuPetCenter.dx - band / 2,
+              top: _menuPetCenter.dy - band / 2,
+              width: band.toDouble(),
+              height: band.toDouble(),
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => unawaited(_closeMenu()),
+                child: Center(child: _renderer.build(context, state)),
+              ),
+            ),
+          ],
         ),
       );
     }

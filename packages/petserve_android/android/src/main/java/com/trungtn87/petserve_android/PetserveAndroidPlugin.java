@@ -118,19 +118,25 @@ public final class PetserveAndroidPlugin implements FlutterPlugin {
                 return;
             }
             try {
-                ActivityManager manager = (ActivityManager) context.getSystemService(Context.ACTIVITY_SERVICE);
-                for (ActivityManager.AppTask task : manager.getAppTasks()) {
-                    Intent base = task.getTaskInfo().baseIntent;
-                    if (base.getComponent() != null && base.getComponent().getPackageName().equals(context.getPackageName())) {
-                        task.moveToFront();
-                        awaitForeground(result);
-                        return;
-                    }
-                }
                 Intent intent = context.getPackageManager().getLaunchIntentForPackage(context.getPackageName());
                 if (intent == null) {
                     result.success(false);
                     return;
+                }
+                // Chỉ đưa lên trước khi màn trên cùng là màn chính của app.
+                // MoneyFlow (MoneyActivity) cũng thuộc gói này, nên không được
+                // chọn task theo tên gói, kẻo "Mở app" lại mở MoneyFlow.
+                android.content.ComponentName main = intent.getComponent();
+                if (main != null && android.os.Build.VERSION.SDK_INT >= 23) {
+                    ActivityManager manager = (ActivityManager) context.getSystemService(Context.ACTIVITY_SERVICE);
+                    for (ActivityManager.AppTask task : manager.getAppTasks()) {
+                        ActivityManager.RecentTaskInfo info = task.getTaskInfo();
+                        if (main.equals(info.topActivity)) {
+                            task.moveToFront();
+                            awaitForeground(result);
+                            return;
+                        }
+                    }
                 }
                 intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
                 context.startActivity(intent);

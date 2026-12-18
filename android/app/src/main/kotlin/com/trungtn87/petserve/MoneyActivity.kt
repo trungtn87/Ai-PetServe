@@ -1,12 +1,26 @@
 package com.trungtn87.petserve
 
 import android.content.Intent
+import androidx.activity.OnBackPressedCallback
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 class MoneyActivity : FlutterFragmentActivity() {
     private var channel: MethodChannel? = null
+
+    init {
+        // Đăng ký trước FlutterFragment để các màn con và hộp thoại xử lý Quay lại trước.
+        onBackPressedDispatcher.addCallback(object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (isTaskRoot) {
+                    startActivity(Intent(this@MoneyActivity, MainActivity::class.java)
+                        .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+                }
+                finish()
+            }
+        })
+    }
 
     override fun getDartEntrypointFunctionName() = "moneyMain"
     override fun getInitialRoute() = "/"

@@ -27,6 +27,7 @@ import io.flutter.embedding.engine.plugins.FlutterPlugin;
 import io.flutter.embedding.engine.plugins.activity.ActivityAware;
 import io.flutter.embedding.engine.plugins.activity.ActivityPluginBinding;
 import io.flutter.plugin.common.BasicMessageChannel;
+import io.flutter.plugin.common.BinaryMessenger;
 import io.flutter.plugin.common.JSONMessageCodec;
 import io.flutter.plugin.common.MethodCall;
 import io.flutter.plugin.common.MethodChannel;
@@ -35,12 +36,13 @@ import io.flutter.plugin.common.MethodChannel.Result;
 import io.flutter.plugin.common.PluginRegistry;
 
 public class FlutterOverlayWindowPlugin implements
-        FlutterPlugin, ActivityAware, BasicMessageChannel.MessageHandler, MethodCallHandler,
+        FlutterPlugin, ActivityAware, BasicMessageChannel.MessageHandler<Object>, MethodCallHandler,
         PluginRegistry.ActivityResultListener {
 
     private MethodChannel channel, edgeChannel;
     private Context context;
     private Activity mActivity;
+    private BinaryMessenger binaryMessenger;
     private BasicMessageChannel<Object> messenger;
     private final WindowSetup windowSetup = WindowSetup.getInstance();
     private ActivityPluginBinding activityBinding;
@@ -50,17 +52,11 @@ public class FlutterOverlayWindowPlugin implements
     @Override
     public void onAttachedToEngine(@NonNull FlutterPluginBinding flutterPluginBinding) {
         this.context = flutterPluginBinding.getApplicationContext();
-        channel = new MethodChannel(flutterPluginBinding.getBinaryMessenger(), OverlayConstants.CHANNEL_TAG);
+        binaryMessenger = flutterPluginBinding.getBinaryMessenger();
+        channel = new MethodChannel(binaryMessenger, OverlayConstants.CHANNEL_TAG);
         channel.setMethodCallHandler(this);
-        edgeChannel = new MethodChannel(flutterPluginBinding.getBinaryMessenger(), "petserve/edge");
+        edgeChannel = new MethodChannel(binaryMessenger, "petserve/edge");
         edgeChannel.setMethodCallHandler((call, result) -> PetEdge.handle(context, call, result));
-
-        messenger = new BasicMessageChannel(flutterPluginBinding.getBinaryMessenger(), OverlayConstants.MESSENGER_TAG,
-                JSONMessageCodec.INSTANCE);
-        messenger.setMessageHandler(this);
-
-        windowSetup.setMessenger(messenger);
-        windowSetup.getMessenger().setMessageHandler(this);
     }
 
     @RequiresApi(api = Build.VERSION_CODES.N)
@@ -180,20 +176,23 @@ public class FlutterOverlayWindowPlugin implements
     public void onDetachedFromEngine(@NonNull FlutterPluginBinding binding) {
         channel.setMethodCallHandler(null);
         edgeChannel.setMethodCallHandler(null);
-        windowSetup.getMessenger().setMessageHandler(null);
+        detachFromActivity();
+        binaryMessenger = null;
     }
 
     @Override
     public void onAttachedToActivity(@NonNull ActivityPluginBinding binding) {
         attachToActivity(binding);
         if (FlutterEngineCache.getInstance().get(OverlayConstants.CACHED_TAG) == null) {
-            FlutterEngineGroup enn = new FlutterEngineGroup(context);
-            DartExecutor.DartEntrypoint dEntry = new DartExecutor.DartEntrypoint(
-                    FlutterInjector.instance().flutterLoader().findAppBundlePath(),
-                    "overlayMain");
-            FlutterEngine engine = enn.createAndRunEngine(context, dEntry);
-            FlutterEngineCache.getInstance().put(OverlayConstants.CACHED_TAG, engine);
+            FlutterEngineCache.getInstance().put(OverlayConstants.CACHED_TAG, createOverlayEngine());
         }
+    }
+
+    FlutterEngine createOverlayEngine() {
+        FlutterEngineGroup group = new FlutterEngineGroup(context);
+        DartExecutor.DartEntrypoint entrypoint = new DartExecutor.DartEntrypoint(
+                FlutterInjector.instance().flutterLoader().findAppBundlePath(), "overlayMain");
+        return group.createAndRunEngine(context, entrypoint);
     }
 
     @Override
@@ -215,9 +214,26 @@ public class FlutterOverlayWindowPlugin implements
         activityBinding = binding;
         mActivity = binding.getActivity();
         binding.addActivityResultListener(this);
+
+        // overlayMain registers before CACHED_TAG is populated. Only the launcher
+        // Activity owns the app endpoint, never MoneyActivity or a headless engine.
+        Intent launcher = context.getPackageManager().getLaunchIntentForPackage(context.getPackageName());
+        if (launcher != null && mActivity.getComponentName().equals(launcher.getComponent())) {
+            messenger = new BasicMessageChannel<>(binaryMessenger, OverlayConstants.MESSENGER_TAG,
+                    JSONMessageCodec.INSTANCE);
+            messenger.setMessageHandler(this);
+            windowSetup.setMessenger(messenger);
+        }
     }
 
     private void detachFromActivity() {
+        if (messenger != null) {
+            if (windowSetup.getMessenger() == messenger) {
+                windowSetup.setMessenger(null);
+            }
+            messenger.setMessageHandler(null);
+            messenger = null;
+        }
         if (activityBinding != null) {
             activityBinding.removeActivityResultListener(this);
             activityBinding = null;
@@ -226,10 +242,13 @@ public class FlutterOverlayWindowPlugin implements
     }
 
     @Override
-    public void onMessage(@Nullable Object message, @NonNull BasicMessageChannel.Reply reply) {
-        BasicMessageChannel overlayMessageChannel = new BasicMessageChannel(
-                FlutterEngineCache.getInstance().get(OverlayConstants.CACHED_TAG)
-                        .getDartExecutor(),
+    public void onMessage(@Nullable Object message, @NonNull BasicMessageChannel.Reply<Object> reply) {
+        FlutterEngine overlay = FlutterEngineCache.getInstance().get(OverlayConstants.CACHED_TAG);
+        if (overlay == null) {
+            reply.reply(null);
+            return;
+        }
+        BasicMessageChannel<Object> overlayMessageChannel = new BasicMessageChannel<>(overlay.getDartExecutor(),
                 OverlayConstants.MESSENGER_TAG, JSONMessageCodec.INSTANCE);
         overlayMessageChannel.send(message, reply);
     }

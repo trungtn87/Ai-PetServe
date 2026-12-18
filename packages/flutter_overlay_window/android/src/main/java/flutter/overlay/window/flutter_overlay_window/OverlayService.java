@@ -205,9 +205,7 @@ public class OverlayService extends Service implements View.OnTouchListener {
                     break;
             }
         });
-        overlayMessageChannel.setMessageHandler((message, reply) -> {
-            windowSetup.getMessenger().send(message);
-        });
+        overlayMessageChannel.setMessageHandler(OverlayService::forwardToApp);
         windowManager = (WindowManager) getSystemService(WINDOW_SERVICE);
 
         // Get real screen dimensions (including system bars)
@@ -718,6 +716,17 @@ public class OverlayService extends Service implements View.OnTouchListener {
         }
     }
 
+
+    static void forwardToApp(Object message, BasicMessageChannel.Reply<Object> reply) {
+        BasicMessageChannel<Object> app = WindowSetup.getInstance().getMessenger();
+        try {
+            if (app != null) {
+                app.send(message);
+            }
+        } finally {
+            reply.reply(null);
+        }
+    }
 
     @Override
     public void onCreate() {

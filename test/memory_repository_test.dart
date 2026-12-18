@@ -120,6 +120,53 @@ void main() {
     }
   });
 
+  test(
+    'chat sync lease excludes another isolate and fences stale owners',
+    () async {
+      final dir = await Directory.systemTemp.createTemp('chat-lease-');
+      final path = '${dir.path}/petserve.db';
+      final repo = SqliteMemoryRepository(customPath: path);
+      try {
+        await repo.insertMessage(message('A'));
+        final entry = (await repo.pendingEntries()).single;
+        final first = (await repo.tryAcquireSyncLease())!;
+        expect(
+          await Isolate.run(() async {
+            sqfliteFfiInit();
+            databaseFactory = databaseFactoryFfi;
+            final other = SqliteMemoryRepository(customPath: path);
+            try {
+              return await other.tryAcquireSyncLease() == null;
+            } finally {
+              await other.close();
+            }
+          }),
+          isTrue,
+        );
+        // Simulate a crash and expiry without a 90-second sleep.
+        final db = await openDatabase(path);
+        await db.rawUpdate('UPDATE chat_log_lease SET expires = 0');
+        await expectLater(first.renew(), throwsStateError);
+        final next = (await repo.tryAcquireSyncLease())!;
+        await expectLater(first.canWrite(entry.session), throwsStateError);
+        await expectLater(first.markSynced([entry.uid]), throwsStateError);
+        await first.release();
+        expect(await repo.tryAcquireSyncLease(), isNull);
+        expect(await next.canWrite(entry.session), isTrue);
+        expect((await repo.counts()).pending, 1);
+        await repo.deleteSession(entry.session);
+        expect(await next.canWrite(entry.session), isFalse);
+        final op = (await repo.pendingDeletes()).single;
+        await expectLater(first.completeDelete(op.id), throwsStateError);
+        expect((await repo.counts()).deletes, 1);
+        await next.release();
+      } finally {
+        await repo.close();
+        await dir.delete(recursive: true);
+      }
+    },
+  );
+
   test('SQLite cross-isolate clear rejects late A after B', () async {
     final dir = await Directory.systemTemp.createTemp('petserve-isolates-');
     final path = '${dir.path}/test.db';

@@ -244,21 +244,25 @@ class GoogleDriveBackend {
   ///
   /// Mỗi lần ghi đọc tệp cũ, bỏ tin trùng mã rồi ghi lại cả tệp. Trả về số tin mới.
   Future<({int stored, int skipped})> appendChat(
-    List<Map<String, dynamic>> entries,
-  ) {
+    List<Map<String, dynamic>> entries, {
+    Future<bool> Function(String session)? canWrite,
+  }) {
     final clean = <Map<String, dynamic>>[];
     for (final raw in entries) {
       final entry = cleanChatEntry(raw);
       if (entry == null) throw const FormatException('Tin chat không hợp lệ.');
       clean.add(entry);
     }
-    return _serialWithWorkspace((account) => _writeSessions(account, clean));
+    return _serialWithWorkspace(
+      (account) => _writeSessions(account, clean, canWrite: canWrite),
+    );
   }
 
   Future<({int stored, int skipped})> _writeSessions(
     GoogleDriveAccount account,
-    List<Map<String, dynamic>> entries,
-  ) async {
+    List<Map<String, dynamic>> entries, {
+    Future<bool> Function(String session)? canWrite,
+  }) async {
     final bySession = <String, List<Map<String, dynamic>>>{};
     for (final entry in entries) {
       (bySession[entry['session'] as String] ??= <Map<String, dynamic>>[]).add(
@@ -267,13 +271,20 @@ class GoogleDriveBackend {
     }
     var stored = 0;
     var skipped = 0;
+    final folders = <String, List<DriveFile>>{};
     for (final MapEntry(key: session, value: fresh) in bySession.entries) {
-      final files = await _sessionFiles(session);
+      fresh.sort((a, b) => (a['at'] as int).compareTo(b['at'] as int));
+      final month = (fresh.first['day'] as String).substring(0, 7);
+      final months = folders[month] ??= await _months(account.chatsId!, month);
+      final files = await _sessionFiles(session, months);
       final lines = <Map<String, dynamic>>[];
+      final seen = <String>{};
       for (final file in files) {
-        lines.addAll(parseChatLines(await api.downloadText(file.id)));
+        for (final line in await _readSession(file, session)) {
+          final id = line['id']?.toString();
+          if (id == null || seen.add(id)) lines.add(line);
+        }
       }
-      final seen = <String>{for (final line in lines) ?line['id']?.toString()};
       var added = 0;
       for (final entry in fresh) {
         if (seen.add(entry['id'] as String)) {
@@ -283,53 +294,133 @@ class GoogleDriveBackend {
           skipped++;
         }
       }
-      stored += added;
       if (added == 0 && files.length == 1) continue;
       lines.sort(
         (a, b) => ((a['at'] as num?) ?? 0).compareTo((b['at'] as num?) ?? 0),
       );
       final content = '${lines.map(jsonEncode).join('\n')}\n';
+      if (files.isEmpty && months.isEmpty) {
+        if (canWrite != null && !await canWrite(session)) continue;
+        months.add(await api.createFolder(month, account.chatsId!));
+      }
+      // The user can delete a session during any of the Drive reads above.
+      if (canWrite != null && !await canWrite(session)) continue;
       if (files.isEmpty) {
-        final first =
-            lines.first['day']?.toString() ?? _dayOf(lines.first['at']);
-        final month = await api.ensureFolder(
-          first.substring(0, 7),
-          account.chatsId!,
-        );
-        await api.createText(
+        final created = await api.createText(
           '$session.jsonl',
-          month.id,
+          months.first.id,
           content,
           appProperties: <String, String>{_sessionKey: session},
         );
+        // A delete can land during POST, before Drive lists the new file.
+        // Use its returned ID now. The queued delete still checks for copies.
+        if (canWrite != null && !await canWrite(session)) {
+          await api.trash(created.id);
+          continue;
+        }
       } else {
         await api.updateText(files.first.id, content);
         for (final extra in files.skip(1)) {
+          if (canWrite != null && !await canWrite(session)) break;
           await api.trash(extra.id);
         }
       }
+      stored += added;
     }
     return (stored: stored, skipped: skipped);
   }
 
   /// Chuyển tệp của [session] vào thùng rác. Trả về số tệp đã chuyển.
-  Future<int> deleteChatSession(String session) {
+  Future<int> deleteChatSession(
+    String session, {
+    Iterable<String> days = const [],
+    Future<void> Function()? beforeTrash,
+  }) {
     if (!_chatId.hasMatch(session)) {
       throw const FormatException('Mã phiên không hợp lệ.');
     }
-    return _serialWithWorkspace((_) async {
-      final files = await _sessionFiles(session);
+    return _serialWithWorkspace((account) async {
+      final months = <DriveFile>[];
+      for (final month
+          in days
+              .where(_chatDay.hasMatch)
+              .map((d) => d.substring(0, 7))
+              .toSet()) {
+        months.addAll(await _months(account.chatsId!, month));
+      }
+      final files = await _sessionFiles(session, months);
       for (final file in files) {
+        if (file.appProperties[_sessionKey] == null) {
+          await _readSession(file, session);
+        }
+        await beforeTrash?.call();
         await api.trash(file.id);
       }
       return files.length;
     });
   }
 
-  Future<List<DriveFile>> _sessionFiles(String session) => api.list(
-    "appProperties has { key='$_sessionKey' and value='${DriveApiClient.quote(session)}' } "
-    'and trashed = false',
-  );
+  // Drive does not require unique names or guarantee result order.
+  Future<List<DriveFile>> _months(String chats, String month) async {
+    final matches = await api.list(
+      "name = '$month' and '${DriveApiClient.quote(chats)}' in parents "
+      "and mimeType = '${DriveApiClient.folderMime}' and trashed = false",
+    );
+    return matches..sort((a, b) => a.id.compareTo(b.id));
+  }
+
+  Future<List<Map<String, dynamic>>> _readSession(
+    DriveFile file,
+    String session,
+  ) async {
+    final text = await api.downloadText(file.id);
+    if (file.appProperties[_sessionKey] == session) return parseChatLines(text);
+    // A matching name alone must not cause unrelated data to be overwritten
+    // or trashed. Only adopt untagged copies containing this session.
+    final lines = <Map<String, dynamic>>[];
+    for (final line in const LineSplitter().convert(text)) {
+      if (line.trim().isEmpty) continue;
+      final entry = jsonDecode(line);
+      if (entry is! Map<String, dynamic> || entry['session'] != session) {
+        throw const FormatException('Tệp trùng tên không khớp với phiên chat.');
+      }
+      lines.add(entry);
+    }
+    return lines;
+  }
+
+  Future<List<DriveFile>> _sessionFiles(
+    String session,
+    List<DriveFile> months,
+  ) async {
+    // Keep finding sessions that span months by tag. Also look by name in
+    // every matching folder, including copies without the private Drive tag.
+    final tagged = await api.list(
+      "appProperties has { key='$_sessionKey' and value='$session' } "
+      'and trashed = false',
+    );
+    final files = {for (final file in tagged) file.id: file};
+    for (final month in months) {
+      final named = await api.list(
+        "name = '$session.jsonl' and '${DriveApiClient.quote(month.id)}' in parents "
+        "and mimeType != '${DriveApiClient.folderMime}' and trashed = false",
+      );
+      for (final file in named) {
+        final tag = file.appProperties[_sessionKey];
+        if (tag != null && tag != session) {
+          throw const FormatException('Tệp trùng tên thuộc phiên chat khác.');
+        }
+        files[file.id] = file;
+      }
+    }
+    // Prefer a tagged file, then a stable ID, even if Drive reorders pages.
+    return files.values.toList()..sort((a, b) {
+      final aTagged = a.appProperties[_sessionKey] == session;
+      final bTagged = b.appProperties[_sessionKey] == session;
+      if (aTagged != bTagged) return aTagged ? -1 : 1;
+      return a.id.compareTo(b.id);
+    });
+  }
 
   /// Chép quy tắc, nhật ký chat và các dòng trong bảng từ bản xuất
   /// `export_all` của Apps Script.

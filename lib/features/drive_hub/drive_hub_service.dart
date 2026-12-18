@@ -332,6 +332,7 @@ class DriveHubService {
   /// Apps Script bỏ qua những tin có `id` đã ghi, nên gửi lại an toàn.
   Future<DriveHubResult> appendChat({
     required List<Map<String, dynamic>> entries,
+    Future<bool> Function(String session)? canWrite,
     String? requestId,
   }) async {
     if (entries.isEmpty || entries.length > 50) {
@@ -342,7 +343,7 @@ class DriveHubService {
     }
     if (await usesGoogle()) {
       return _googleResult(() async {
-        final result = await google!.appendChat(entries);
+        final result = await google!.appendChat(entries, canWrite: canWrite);
         return 'Đã lưu ${result.stored} tin lên Google Drive.';
       });
     }
@@ -362,6 +363,7 @@ class DriveHubService {
   Future<DriveHubResult> deleteChatSession({
     required String session,
     required List<String> days,
+    Future<void> Function()? beforeTrash,
     String? requestId,
   }) async {
     if (days.isEmpty) {
@@ -372,7 +374,11 @@ class DriveHubService {
     }
     if (await usesGoogle()) {
       return _googleResult(() async {
-        final removed = await google!.deleteChatSession(session);
+        final removed = await google!.deleteChatSession(
+          session,
+          days: days,
+          beforeTrash: beforeTrash,
+        );
         return 'Đã chuyển $removed tệp chat vào thùng rác Drive.';
       });
     }

@@ -83,16 +83,26 @@ class ChatLogCounts {
   final int deletes;
 }
 
+/// Một lượt đồng bộ. Mất quyền khi hết hạn, kể cả khi chưa có lượt mới.
+abstract interface class ChatLogLease {
+  static const lifetime = Duration(seconds: 90);
+
+  Future<void> renew();
+  Future<bool> canWrite(String session);
+  Future<void> markSynced(Iterable<String> uids);
+  Future<void> completeDelete(int id);
+  Future<void> release();
+}
+
 abstract interface class ChatLogStore {
+  /// Trả về null khi app chính hoặc overlay đang giữ quyền đồng bộ.
+  Future<ChatLogLease?> tryAcquireSyncLease();
+
   /// Các tin chưa lên Drive, cũ trước.
   Future<List<ChatLogEntry>> pendingEntries({int limit = 50});
 
-  Future<void> markSynced(Iterable<String> uids);
-
   /// Các phiên đã xóa trên máy nhưng chưa xóa trên Drive.
   Future<List<ChatLogDelete>> pendingDeletes();
-
-  Future<void> completeDelete(int id);
 
   Future<ChatLogCounts> counts();
 

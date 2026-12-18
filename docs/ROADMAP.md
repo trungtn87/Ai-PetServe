@@ -1,5 +1,7 @@
 # PetServe Z · Lộ trình trợ lý cá nhân
 
+[Kết nối app và Z nổi khi mở MoneyFlow](owner/V1.4.md#kết-nối-app-và-z-nổi-khi-mở-moneyflow) · Đã kiểm tra hai chiều bằng Robolectric và Flutter. Chờ thử trên điện thoại.
+
 [Mic Google · V1.4, mốc 4022 và 4024](owner/V1.4.md) · Đã kiểm tra kỹ thuật việc khóa mic tiếng Việt ngoài phiên dịch, hủy, hết giờ và xoay máy. Chờ thử trên điện thoại thật.
 
 [Điều hướng MoneyFlow 1.4.0+4026](owner/V1.4.md) · Đã kiểm tra tự động mở lạnh, Mở app, Quay lại và cách báo thức mở toàn màn hình. Chờ thử trên điện thoại với phiếu đang nhập.

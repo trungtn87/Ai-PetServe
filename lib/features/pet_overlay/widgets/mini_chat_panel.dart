@@ -151,8 +151,10 @@ class _MiniChatPanelState extends State<MiniChatPanel>
       _voiceNotice = '';
     });
     try {
-      final session = (await widget.memoryRepository.revision()).$1;
-      final locale = await VoiceInput.language();
+      final snapshot = await widget.memoryRepository.readConversation(limit: 0);
+      final locale = await VoiceInput.microphoneLanguage(
+        interpreting: snapshot.interpreter != null,
+      );
       if (!mounted || token != _voiceRequest) return;
       await widget.onVoiceWindow?.call(true);
       if (!mounted || token != _voiceRequest) return;
@@ -168,7 +170,7 @@ class _MiniChatPanelState extends State<MiniChatPanel>
       final current = await widget.memoryRepository.revision();
       if (!mounted ||
           token != _voiceRequest ||
-          session != current.$1 ||
+          snapshot.session != current.$1 ||
           draft.text != _inputController.text) {
         return;
       }
@@ -223,8 +225,9 @@ class _MiniChatPanelState extends State<MiniChatPanel>
 
   Future<AiResponse?> _voiceCommand(
     String text,
-    List<ChatMessage> history,
-  ) async {
+    List<ChatMessage> history, {
+    required bool interpreting,
+  }) async {
     final command = InterpreterMode.command(text)
         .toLowerCase()
         .replaceFirst(RegExp(r'[.!?]+$'), '');
@@ -272,6 +275,11 @@ class _MiniChatPanelState extends State<MiniChatPanel>
     if (match != null) {
       final name = match.group(1)!;
       final code = VoiceInput.languages[name];
+      if (!interpreting) {
+        return const AiResponse(
+          text: 'Mic luôn nghe tiếng Việt. Bật phiên dịch để đổi ngôn ngữ mic.',
+        );
+      }
       if (code == null) {
         return const AiResponse(
           text: 'Z chưa có lựa chọn mic cho ngôn ngữ đó.',
@@ -283,7 +291,7 @@ class _MiniChatPanelState extends State<MiniChatPanel>
       );
       return AiResponse(
         text: ok
-            ? 'Mic sẽ nghe tiếng $name nếu máy có gói nhận giọng.'
+            ? 'Khi phiên dịch, mic sẽ nghe tiếng $name nếu Google có gói nhận giọng.'
             : 'Chưa lưu được ngôn ngữ.',
       );
     }
@@ -752,7 +760,11 @@ class _MiniChatPanelState extends State<MiniChatPanel>
                       r'^z[\s,!:]+',
                       caseSensitive: false,
                     ).hasMatch(text.toLowerCase()))
-          ? await _voiceCommand(text, snapshot.messages)
+          ? await _voiceCommand(
+              text,
+              snapshot.messages,
+              interpreting: mode != null,
+            )
           : null;
       var reply =
           local ??

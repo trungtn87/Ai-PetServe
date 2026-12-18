@@ -186,7 +186,7 @@ void main() {
     testWidgets(
       'Vietnamese dictation edits the draft once before sending (overlay=$overlay)',
       (tester) async {
-        SharedPreferences.setMockInitialValues({});
+        SharedPreferences.setMockInitialValues({'voice.language': 'zh-CN'});
         final repo = InMemoryChatRepository();
         final draft = TextEditingController.fromValue(
           const TextEditingValue(
@@ -240,6 +240,74 @@ void main() {
       },
     );
   }
+  testWidgets('only interpreter mode can change the microphone language', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final repo = InMemoryChatRepository();
+    final languages = <String>[];
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(VoiceInput.channel, (call) async {
+      if (call.method == 'listen') {
+        languages.add(call.arguments['language'] as String);
+      }
+      return null;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(VoiceInput.channel, null),
+    );
+    await tester.pumpWidget(host(panel(repo)));
+    await tester.pumpAndSettle();
+    Future<void> send(String command) async {
+      await tester.enterText(find.byType(TextField), command);
+      await tester.tap(find.byIcon(Icons.arrow_upward_rounded));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> listen() async {
+      await tester.tap(find.byTooltip('Nói với Z'));
+      await tester.pumpAndSettle();
+    }
+
+    await send('Nghe tiếng Trung');
+    expect(await VoiceInput.language(), 'vi-VN');
+    await listen();
+    await send('Bật phiên dịch');
+    await send('Z, nghe tiếng Nhật');
+    await listen();
+    await send('Dừng phiên dịch');
+    await listen();
+    expect(languages, ['vi-VN', 'ja-JP', 'vi-VN']);
+  });
+
+  testWidgets('denying microphone access keeps the draft editable', (
+    tester,
+  ) async {
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(VoiceInput.channel, (call) async {
+      if (call.method == 'listen') {
+        throw PlatformException(code: 'VOICE', message: 'Chưa có quyền mic.');
+      }
+      return null;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(VoiceInput.channel, null),
+    );
+    final draft = TextEditingController(text: 'bản nháp');
+    await tester.pumpWidget(
+      host(panel(InMemoryChatRepository(), draft: draft)),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Nói với Z'));
+    await tester.pumpAndSettle();
+    expect(find.text('Chưa có quyền mic.'), findsOneWidget);
+    expect(draft.text, 'bản nháp');
+    await tester.enterText(find.byType(TextField), 'bản nháp mới');
+    expect(draft.text, 'bản nháp mới');
+    await tester.pumpWidget(const SizedBox());
+    draft.dispose();
+  });
+
   testWidgets(
     'a late transcript after cancelling leaves the original draft untouched',
     (tester) async {

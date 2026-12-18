@@ -1,20 +1,16 @@
 package com.trungtn87.petserve.voice
 
+import android.speech.SpeechRecognizer
 import java.util.Locale
 
 /**
  * Chọn bộ nhận giọng và bộ đọc. Một số máy (ví dụ MIUI) đặt bộ nhận giọng mặc định
- * của hãng, bộ này bỏ qua ngôn ngữ yêu cầu và trả chữ Trung. Z ưu tiên dịch vụ của Google
- * khi máy có, và không chèn chữ khác hệ chữ của ngôn ngữ đã chọn.
+ * của hãng, bộ này bỏ qua ngôn ngữ yêu cầu và trả chữ Trung. Mic chỉ dùng hai gói Google.
  */
 object VoiceEngines {
     const val GOOGLE_TTS = "com.google.android.tts"
     const val GOOGLE_APP = "com.google.android.googlequicksearchbox"
-    private val recognizerOrder = listOf(
-        GOOGLE_APP,
-        GOOGLE_TTS,
-        "com.google.android.as",
-    )
+    val googlePackages = listOf(GOOGLE_TTS, GOOGLE_APP)
     private val cjkLanguages = setOf("zh", "ja", "ko", "yue", "cmn")
     private val cjkScripts = setOf(
         Character.UnicodeScript.HAN, Character.UnicodeScript.HIRAGANA,
@@ -22,26 +18,16 @@ object VoiceEngines {
         Character.UnicodeScript.BOPOMOFO,
     )
 
-    /** Thứ tự ưu tiên của một gói có RecognitionService; null nghĩa là không phải dịch vụ Google. */
-    fun recognizerRank(packageName: String): Int? {
-        val known = recognizerOrder.indexOf(packageName)
-        return when {
-            known >= 0 -> known
-            packageName.startsWith("com.google.android.") -> recognizerOrder.size
-            else -> null
-        }
-    }
-
     /** Các dịch vụ Google theo thứ tự nên thử, giữ nguyên cặp (gói, lớp). */
     fun googleRecognizers(services: List<Pair<String, String>>): List<Pair<String, String>> =
-        services.mapNotNull { service -> recognizerRank(service.first)?.let { it to service } }
-            .sortedBy { it.first }.map { it.second }.distinct()
+        googlePackages.flatMap { pkg -> services.filter { it.first == pkg } }.distinct()
 
-    /**
-     * Có nên chuyển sang bộ nhận giọng kế tiếp khi gặp lỗi này không. Chỉ giữ lại khi người dùng
-     * chưa nói gì (7: không khớp, 6: hết giờ chờ nói), vì bộ khác cũng sẽ như vậy.
-     */
-    fun shouldSwitch(code: Int): Boolean = code != 6 && code != 7
+    /** Không yêu cầu nói lại ở bộ tiếp theo khi chưa nghe rõ hoặc thiếu quyền mic. */
+    fun shouldSwitch(code: Int): Boolean = when (code) {
+        SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT,
+        SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> false
+        else -> true
+    }
 
     /** Tên ngắn của mã lỗi SpeechRecognizer, để báo lỗi dễ hiểu. */
     fun errorLabel(code: Int): String = "lỗi $code" + when (code) {

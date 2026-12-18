@@ -20,6 +20,12 @@ abstract final class VoiceInput {
     return prefs.getString('voice.language') ?? 'vi-VN';
   }
 
+  static Future<String> microphoneLanguage({required bool interpreting}) async {
+    if (!interpreting) return 'vi-VN';
+    final selected = await language();
+    return languages.containsValue(selected) ? selected : 'vi-VN';
+  }
+
   static Future<void> release(String method) async {
     try {
       await channel.invokeMethod<void>(method);

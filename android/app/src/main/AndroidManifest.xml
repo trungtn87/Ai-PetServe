@@ -73,6 +73,7 @@
             </intent-filter>
         </receiver>
         <activity android:name=".voice.VoiceActivity" android:exported="false"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|keyboard|uiMode"
             android:taskAffinity="com.trungtn87.petserve.voice" android:excludeFromRecents="true"
             android:theme="@android:style/Theme.Material.Dialog.Alert" />
         <activity android:name=".alarm.LockedAlarmActivity" android:exported="false"
@@ -127,9 +128,11 @@
          In particular, this is used by the Flutter engine in io.flutter.plugin.text.ProcessTextPlugin. -->
     <queries>
         <intent><action android:name="android.speech.RecognitionService" /></intent>
+        <intent><action android:name="android.speech.action.RECOGNIZE_SPEECH" /></intent>
         <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
         <package android:name="com.google.android.apps.bard" />
         <package android:name="com.google.android.googlequicksearchbox" />
+        <package android:name="com.google.android.tts" />
         <intent>
             <action android:name="android.intent.action.ASSIST" />
         </intent>

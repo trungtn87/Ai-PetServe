@@ -38,6 +38,11 @@ Bấm vào phiên bản để mở câu hỏi trước khi code, thiết kế lu
 
 **G1 + G2 · Điện thoại gọi thẳng Google Drive API (15/12/2026).** Owner chọn bỏ Apps Script, duyệt G1 + G2 theo phiếu. G1: đăng nhập Google trong app (chỉ quyền `drive.file`), app tự tạo thư mục "PetServe Z" mới, quy tắc đọc thẳng từ `rules/`, nhật ký chat mỗi phiên một tệp `chats/<tháng>/<phiên>.jsonl`, nút chép dữ liệu cũ từ Apps Script một lần. G2: việc, ghi nhớ và cấu hình AI chuyển sang Google Sheet "PetServe Z dữ liệu" trong thư mục, rồi gỡ Drive Hub. Hướng dẫn cài ở [G1-GOOGLE.md](owner/G1-GOOGLE.md). Trạng thái: G1 ở PR nháp #19, G2 ở PR nháp xếp sau #19, test bằng Drive và Sheets giả. Khi đã đăng nhập Google, thẻ Drive Hub ẩn đi; mã Apps Script trong app chỉ còn dùng để chép dữ liệu cũ hoặc khi đăng xuất Google.
 
+**M2 + G1 · Đồng bộ nhật ký giữa app và overlay (18/12/2026).**
+
+- [x] Đạt kiểm tra kỹ thuật với [Drive giả](../test/google_drive_test.dart) và [hai isolate dùng chung SQLite](../test/memory_repository_test.dart). Đẩy song song giữ đủ 55 tin trong một tệp, không tạo thêm thư mục tháng. Xóa khi đang tải hoặc ghi không làm phiên xuất hiện lại.
+- [ ] Chờ thử trên điện thoại khi mở cả app và overlay, gửi tin rồi xóa phiên trong lúc đồng bộ.
+
 **R2 · Xem và điều khiển app trên trạm (16/12/2026).** Owner duyệt: điện thoại chính xem ảnh màn hình app đang theo dõi trên trạm, chạm lên ảnh, bấm nút theo tên, Làm mới, Mở app. Trạm dùng Trợ năng (Android 11+), chỉ trên app đang theo dõi, chỉ theo lệnh có chữ ký, không gõ chữ, ảnh không lưu và không gửi cho AI. Hướng dẫn ở [R2-SCREEN.md](owner/R2-SCREEN.md). Trạng thái: PR nháp, test bằng trạm giả, chưa thử máy thật.
 
 **Z1 + Z2 · Z mini (16/12/2026).** Owner duyệt tách trạm ở nhà thành app riêng Z mini (thư mục apps/z_mini), dùng chung mã trạm ở packages/petserve_station. Z mini chỉ có phần trạm, tự chạy lại sau khi máy khởi động lại, cùng khóa ký với PetServe Z. Z2 bỏ chế độ trạm khỏi PetServe Z sau khi Owner thử Z mini. Hướng dẫn ở [Z-MINI.md](owner/Z-MINI.md). Trạng thái: PR nháp, chưa thử máy thật.

@@ -36,8 +36,7 @@ class ChatLogSyncStatus {
 }
 
 /// Đẩy nhật ký chat lên `PetServe Z/chats` theo lô 50 tin, xóa trên Drive các
-/// phiên đã xóa trên máy. Mỗi isolate (app chính, bong bóng chat) chạy một bản;
-/// hai bản có lỡ gửi trùng thì Apps Script cũng bỏ qua tin đã có.
+/// phiên đã xóa trên máy. App chính và overlay dùng chung lease trong SQLite.
 class ChatLogSync {
   ChatLogSync({
     required this.store,
@@ -99,7 +98,14 @@ class ChatLogSync {
     if (!await hub.isConfigured()) return;
     status.value = status.value.copyWith(running: true);
     try {
-      final error = await _deletes() ?? await _pushAll();
+      final lease = await store.tryAcquireSyncLease();
+      if (lease == null) {
+        // The other isolate may already have read its final empty batch.
+        status.value = status.value.copyWith(running: false);
+        schedule(const Duration(seconds: 2));
+        return;
+      }
+      final error = await _syncWithLease(lease);
       if (error == null) {
         status.value = status.value.copyWith(
           running: false,
@@ -117,30 +123,50 @@ class ChatLogSync {
     }
   }
 
-  Future<String?> _deletes() async {
+  Future<String?> _syncWithLease(ChatLogLease lease) async {
+    final heartbeat = Timer.periodic(ChatLogLease.lifetime ~/ 3, (timer) async {
+      try {
+        await lease.renew();
+      } catch (_) {
+        // The next guarded write/ack will check ownership again.
+        timer.cancel();
+      }
+    });
+    try {
+      List<String>? known;
+      while (true) {
+        // Also drain deletions queued while the previous upload was in flight.
+        final error = await _deletes(lease);
+        if (error != null) return error;
+        final batch = await store.pendingEntries(limit: batchSize);
+        if (batch.isEmpty) return null;
+        known ??= await secrets?.call() ?? const <String>[];
+        await lease.renew();
+        final result = await hub.appendChat(
+          entries: [for (final entry in batch) toWire(entry, known: known)],
+          canWrite: lease.canWrite,
+        );
+        if (!result.ok) return _failure(result);
+        await lease.markSynced(batch.map((e) => e.uid));
+      }
+    } finally {
+      heartbeat.cancel();
+      await lease.release();
+    }
+  }
+
+  Future<String?> _deletes(ChatLogLease lease) async {
     for (final op in await store.pendingDeletes()) {
+      await lease.renew();
       final result = await hub.deleteChatSession(
         session: op.session,
         days: op.days,
+        beforeTrash: lease.renew,
       );
       if (!result.ok) return _failure(result);
-      await store.completeDelete(op.id);
+      await lease.completeDelete(op.id);
     }
     return null;
-  }
-
-  Future<String?> _pushAll() async {
-    final known = await secrets?.call() ?? const <String>[];
-    while (true) {
-      final batch = await store.pendingEntries(limit: batchSize);
-      if (batch.isEmpty) return null;
-      final result = await hub.appendChat(
-        entries: [for (final entry in batch) toWire(entry, known: known)],
-      );
-      if (!result.ok) return _failure(result);
-      await store.markSynced(batch.map((e) => e.uid));
-      if (batch.length < batchSize) return null;
-    }
   }
 
   String _failure(DriveHubResult result) {

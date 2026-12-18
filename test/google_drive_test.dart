@@ -1,14 +1,20 @@
 // G1: điện thoại gọi thẳng Google Drive API. Chỉ dùng Drive giả và dữ liệu giả.
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:petserve/core/storage/drive_hub_storage.dart';
 import 'package:petserve/core/storage/google_drive_storage.dart';
+import 'package:petserve/features/chat_log/chat_log_sync.dart';
 import 'package:petserve/features/drive_hub/drive_hub_service.dart';
 import 'package:petserve/features/google_drive/drive_api_client.dart';
 import 'package:petserve/features/google_drive/google_drive_backend.dart';
+import 'package:petserve/features/memory/models/chat_message.dart';
+import 'package:petserve/features/memory/sqlite_memory_repository.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'fakes/fake_google.dart';
 
@@ -47,6 +53,244 @@ List<Map<String, dynamic>> _lines(String content) => const LineSplitter()
     .toList();
 
 void main() {
+  sqfliteFfiInit();
+  databaseFactory = databaseFactoryFfi;
+
+  group('ChatLogSync app + overlay', () {
+    late _Setup s;
+    late SqliteMemoryRepository repo;
+    late ChatLogSync app;
+    late ChatLogSync overlay;
+
+    setUp(() async {
+      s = _Setup();
+      await s.backend.signIn();
+      final dir = await Directory.systemTemp.createTemp('chat-sync-');
+      repo = SqliteMemoryRepository(customPath: '${dir.path}/petserve.db');
+      ChatLogSync sync(GoogleDriveBackend backend) => ChatLogSync(
+        store: repo,
+        hub: DriveHubService(
+          configLoader: () async => const DriveHubConfig(),
+          google: backend,
+        ),
+      );
+      app = sync(s.backend);
+      overlay = sync(
+        GoogleDriveBackend(
+          storage: s.storage,
+          api: DriveApiClient(
+            tokens: FakeTokens(),
+            email: () async => (await s.storage.read()).email,
+            httpClient: s.drive.client,
+          ),
+        ),
+      );
+      addTearDown(() async {
+        app.dispose();
+        overlay.dispose();
+        await repo.close();
+        await dir.delete(recursive: true);
+      });
+    });
+
+    Future<void> insert(int i) async {
+      await repo.insertMessage(
+        ChatMessage(
+          role: ChatRole.user,
+          content: 'tin $i',
+          createdAt: DateTime(2026, 12, 15, 8).millisecondsSinceEpoch + i,
+        ),
+      );
+    }
+
+    // Hold a specific HTTP request until the other engine has run. A fixed
+    // sleep alone would not guarantee that we hit the intended race.
+    Future<void> overlap(
+      bool Function(http.Request) matches,
+      Future<void> Function() change,
+    ) async {
+      final started = Completer<void>();
+      final resume = Completer<void>();
+      s.drive.extra = (request) async {
+        if (!started.isCompleted && matches(request)) {
+          started.complete();
+          await resume.future;
+        }
+        return null;
+      };
+      final pushing = app.syncNow();
+      try {
+        await started.future.timeout(const Duration(seconds: 5));
+        await change();
+        final requests = s.drive.requests.length;
+        await overlay.syncNow();
+        expect(s.drive.requests, hasLength(requests));
+        expect(overlay.status.value.error, isNull);
+      } finally {
+        resume.complete();
+        await pushing;
+      }
+      expect(app.status.value.error, isNull);
+      expect((await repo.counts()).pending, 0);
+      expect((await repo.counts()).deletes, 0);
+    }
+
+    test('parallel pushes preserve every id with one month and file', () async {
+      await insert(0);
+      await overlap(
+        (r) => r.method == 'POST' && r.url.path == '/drive/v3/files',
+        () async {
+          for (var i = 1; i <= 52; i++) {
+            await insert(i);
+          }
+        },
+      );
+      await insert(53);
+      await overlap(
+        (r) => r.url.queryParameters['alt'] == 'media',
+        () => insert(54),
+      );
+      final session = (await repo.sessions()).single.id;
+      final nodes = s.drive.nodes.values;
+      final month = nodes.singleWhere((n) => n.isFolder && n.name == '2026-12');
+      final file = nodes.singleWhere((n) => n.name == '$session.jsonl');
+      expect(s.drive.filesIn(month.id), [file]);
+      expect(
+        _lines(file.content).map((line) => line['id']),
+        (await repo.entries(session)).map((e) => e.uid),
+      );
+      expect(_lines(file.content), hasLength(55));
+    });
+
+    test('deletion during folder creation prevents the upload', () async {
+      await insert(0);
+      final session = (await repo.sessions()).single.id;
+      await overlap(
+        (r) => r.method == 'POST' && r.url.path == '/drive/v3/files',
+        () async {
+          await repo.deleteSession(session);
+        },
+      );
+      expect(
+        s.drive.nodes.values.where((n) => n.name == '$session.jsonl'),
+        isEmpty,
+      );
+      expect(await repo.sessions(), isEmpty);
+    });
+
+    test(
+      'deletion during download skips PATCH and trashes the old file',
+      () async {
+        await insert(0);
+        await overlay.syncNow();
+        final session = (await repo.sessions()).single.id;
+        await insert(1);
+        await overlap((r) => r.url.queryParameters['alt'] == 'media', () async {
+          await repo.deleteSession(session);
+        });
+        final file = s.drive.nodes.values.singleWhere(
+          (n) => n.name == '$session.jsonl',
+        );
+        expect(file.trashed, isTrue);
+        expect(_lines(file.content), hasLength(1));
+        expect(await repo.entries(session), isEmpty);
+      },
+    );
+
+    test(
+      'deletion during POST works even before Drive lists the new file',
+      () async {
+        await insert(0);
+        final session = (await repo.sessions()).single.id;
+        await overlap(
+          (r) => r.method == 'POST' && r.url.path == '/upload/drive/v3/files',
+          () async {
+            await repo.deleteSession(session);
+            s.drive.extra = (request) async {
+              final q = request.url.queryParameters['q'] ?? '';
+              if (q.contains(session)) {
+                return http.Response('{"files":[]}', 200);
+              }
+              return null;
+            };
+            await insert(1);
+          },
+        );
+        final files = s.drive.nodes.values.where(
+          (n) => n.name.endsWith('.jsonl'),
+        );
+        expect(
+          files.singleWhere((n) => n.name == '$session.jsonl').trashed,
+          isTrue,
+        );
+        final kept = files.singleWhere((n) => !n.trashed);
+        expect(_lines(kept.content).single['text'], 'tin 1');
+        expect(await repo.entries(session), isEmpty);
+      },
+    );
+  });
+
+  test(
+    'duplicate months and files are reused, merging overlapping IDs once',
+    () async {
+      final s = _Setup();
+      final chats = (await s.backend.signIn()).chatsId!;
+      final a = s.drive.add('2026-12', chats, folder: true);
+      final b = s.drive.add('2026-12', chats, folder: true);
+      final copy = s.drive.add(
+        's1.jsonl',
+        a.id,
+        content: jsonEncode(_entry('a')),
+      );
+      final tagged = s.drive.add(
+        's1.jsonl',
+        b.id,
+        content: [
+          jsonEncode(_entry('a')),
+          jsonEncode(_entry('b', at: 2)),
+        ].join('\n'),
+      )..appProperties['petserveSession'] = 's1';
+      final orphan = s.drive.add(
+        's2.jsonl',
+        b.id,
+        content: jsonEncode(_entry('x', session: 's2')),
+      );
+      final before = s.drive.nodes.length;
+      await s.backend.appendChat([
+        _entry('c', at: 3),
+        _entry('y', session: 's2', at: 2),
+      ]);
+      expect(s.drive.nodes, hasLength(before));
+      expect(copy.trashed, isTrue);
+      expect(tagged.trashed, isFalse);
+      expect(_lines(tagged.content).map((line) => line['id']), ['a', 'b', 'c']);
+      expect(_lines(orphan.content).map((line) => line['id']), ['x', 'y']);
+      await s.backend.deleteChatSession('s2', days: ['2026-12-15']);
+      expect(orphan.trashed, isTrue);
+    },
+  );
+
+  test(
+    'a name collision with unrelated data does not overwrite or trash it',
+    () async {
+      final s = _Setup();
+      final chats = (await s.backend.signIn()).chatsId!;
+      final month = s.drive.add('2026-12', chats, folder: true);
+      final original = jsonEncode(_entry('x', session: 'other'));
+      final file = s.drive.add('s1.jsonl', month.id, content: original);
+      await expectLater(
+        s.backend.appendChat([_entry('a')]),
+        throwsFormatException,
+      );
+      await expectLater(
+        s.backend.deleteChatSession('s1', days: ['2026-12-15']),
+        throwsFormatException,
+      );
+      expect(s.drive.filesIn(month.id), [file]);
+      expect(file.content, original);
+    },
+  );
+
   test('sign in creates the PetServe Z tree and rule templates once', () async {
     final s = _Setup();
     final account = await s.backend.signIn();

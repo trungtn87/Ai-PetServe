@@ -50,6 +50,14 @@ class SqliteMemoryRepository implements ChatMemoryRepository, ChatLogStore {
         await db.rawQuery('PRAGMA busy_timeout = 3000;');
       },
       onOpen: (db) async {
+        // Also covers existing v4 installations without rewriting chat data.
+        await db.execute('''
+          CREATE TABLE IF NOT EXISTS chat_log_lease (
+            id INTEGER PRIMARY KEY CHECK (id = 1),
+            owner TEXT NOT NULL,
+            expires INTEGER NOT NULL
+          )
+        ''');
         // Separate, local-only scratch space. Never enqueue a chat-log entry.
         await db.execute(
           'CREATE TABLE IF NOT EXISTS action_slot (id INTEGER PRIMARY KEY, enabled INTEGER NOT NULL, body TEXT, expires INTEGER)',
@@ -433,21 +441,22 @@ class SqliteMemoryRepository implements ChatMemoryRepository, ChatLogStore {
   }
 
   @override
-  Future<void> markSynced(Iterable<String> uids) async {
-    final list = uids.toList();
-    if (list.isEmpty) return;
+  Future<ChatLogLease?> tryAcquireSyncLease() async {
     final db = await _getDb();
-    await db.transaction((txn) async {
-      for (var i = 0; i < list.length; i += 100) {
-        final chunk = list.sublist(i, min(i + 100, list.length));
-        await txn.update(
-          logTable,
-          {'synced': 1},
-          where: 'uid IN (${List.filled(chunk.length, '?').join(',')})',
-          whereArgs: chunk,
-        );
-      }
-    });
+    // sqflite uses BEGIN IMMEDIATE for exclusive: false. Never hold the
+    // transaction across a network call or block local chat/deletion.
+    return db.transaction((txn) async {
+      final now = DateTime.now().millisecondsSinceEpoch;
+      final rows = await txn.query('chat_log_lease');
+      if (rows.isNotEmpty && (rows.single['expires'] as int) > now) return null;
+      final owner = _hex(16);
+      await txn.insert('chat_log_lease', {
+        'id': 1,
+        'owner': owner,
+        'expires': now + ChatLogLease.lifetime.inMilliseconds,
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
+      return _SqliteChatLogLease(db, owner);
+    }, exclusive: false);
   }
 
   @override
@@ -465,12 +474,6 @@ class SqliteMemoryRepository implements ChatMemoryRepository, ChatLogStore {
           ),
         )
         .toList(growable: false);
-  }
-
-  @override
-  Future<void> completeDelete(int id) async {
-    final db = await _getDb();
-    await db.delete(logOpsTable, where: 'id = ?', whereArgs: [id]);
   }
 
   @override
@@ -590,6 +593,60 @@ class SqliteMemoryRepository implements ChatMemoryRepository, ChatLogStore {
       final db = await dbFuture;
       await db.close();
     }
+  }
+}
+
+class _SqliteChatLogLease implements ChatLogLease {
+  _SqliteChatLogLease(this.db, this.owner);
+
+  final Database db;
+  final String owner;
+
+  Future<T> _guarded<T>(Future<T> Function(Transaction) action) {
+    return db.transaction((txn) async {
+      final now = DateTime.now().millisecondsSinceEpoch;
+      final changed = await txn.rawUpdate(
+        'UPDATE chat_log_lease SET expires = ? WHERE owner = ? AND expires > ?',
+        [now + ChatLogLease.lifetime.inMilliseconds, owner, now],
+      );
+      if (changed != 1) throw StateError('Lượt đồng bộ chat đã hết hạn.');
+      return action(txn);
+    }, exclusive: false);
+  }
+
+  @override
+  Future<void> renew() => _guarded((_) async {});
+
+  @override
+  Future<bool> canWrite(String session) => _guarded((txn) async {
+    final rows = await txn.rawQuery(
+      'SELECT 1 FROM chat_log WHERE session = ? '
+      'AND NOT EXISTS (SELECT 1 FROM chat_log_ops WHERE session = ?) LIMIT 1',
+      [session, session],
+    );
+    return rows.isNotEmpty;
+  });
+
+  @override
+  Future<void> markSynced(Iterable<String> uids) => _guarded((txn) async {
+    // Recheck the surviving rows and deletion queue atomically with the ACK.
+    final ids = uids.toList();
+    await txn.rawUpdate(
+      'UPDATE chat_log SET synced = 1 '
+      'WHERE uid IN (${List.filled(ids.length, '?').join(',')}) '
+      'AND NOT EXISTS (SELECT 1 FROM chat_log_ops WHERE session = chat_log.session)',
+      ids,
+    );
+  });
+
+  @override
+  Future<void> completeDelete(int id) => _guarded((txn) async {
+    await txn.delete('chat_log_ops', where: 'id = ?', whereArgs: [id]);
+  });
+
+  @override
+  Future<void> release() async {
+    await db.delete('chat_log_lease', where: 'owner = ?', whereArgs: [owner]);
   }
 }
 

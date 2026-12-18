@@ -141,21 +141,29 @@ class GoogleDriveBackend {
     return account;
   }
 
-  Future<GoogleDriveAccount> _workspace() async {
+  Future<GoogleDriveAccount?> _readyWorkspace() async {
     final account = await storage.read();
     if (!account.signedIn) throw StateError('Chưa đăng nhập Google.');
-    return account.hasWorkspace && account.sheetId != null
-        ? account
-        : _ensureWorkspace();
+    return account.hasWorkspace && account.sheetId != null ? account : null;
   }
+
+  Future<GoogleDriveAccount> _workspace() async =>
+      await _readyWorkspace() ?? await ensureWorkspace();
+
+  // Đã ở trong _serial nên không xếp việc khởi tạo sau chính thao tác này.
+  Future<T> _serialWithWorkspace<T>(
+    Future<T> Function(GoogleDriveAccount account) operation,
+  ) => _serial(() async {
+    final account = await _readyWorkspace() ?? await _ensureWorkspace();
+    return operation(account);
+  });
 
   /// Thêm việc vào trang `TaskQueue`. Trả về mã yêu cầu.
   Future<String> addTask({
     required String content,
     required String ai,
     required String requestId,
-  }) => _serial(() async {
-    final account = await _workspace();
+  }) => _serialWithWorkspace((account) {
     return sheets.addTask(
       account.sheetId!,
       content: content,
@@ -168,8 +176,7 @@ class GoogleDriveBackend {
   Future<String> addMemory({
     required String content,
     required String requestId,
-  }) => _serial(() async {
-    final account = await _workspace();
+  }) => _serialWithWorkspace((account) {
     return sheets.addMemory(
       account.sheetId!,
       content: content,
@@ -178,10 +185,8 @@ class GoogleDriveBackend {
   });
 
   /// Tối đa 5 việc hôm nay cho bản tin buổi sáng.
-  Future<List<Map<String, dynamic>>> priorityTasks() => _serial(() async {
-    final account = await _workspace();
-    return sheets.priorityTasks(account.sheetId!);
-  });
+  Future<List<Map<String, dynamic>>> priorityTasks() =>
+      _serialWithWorkspace((account) => sheets.priorityTasks(account.sheetId!));
 
   /// Cấu hình AI và các ghi nhớ đang bật trong Google Sheet.
   Future<({Map<String, String> config, List<String> memories})>
@@ -247,13 +252,13 @@ class GoogleDriveBackend {
       if (entry == null) throw const FormatException('Tin chat không hợp lệ.');
       clean.add(entry);
     }
-    return _serial(() => _writeSessions(clean));
+    return _serialWithWorkspace((account) => _writeSessions(account, clean));
   }
 
   Future<({int stored, int skipped})> _writeSessions(
+    GoogleDriveAccount account,
     List<Map<String, dynamic>> entries,
   ) async {
-    final account = await _workspace();
     final bySession = <String, List<Map<String, dynamic>>>{};
     for (final entry in entries) {
       (bySession[entry['session'] as String] ??= <Map<String, dynamic>>[]).add(
@@ -312,8 +317,7 @@ class GoogleDriveBackend {
     if (!_chatId.hasMatch(session)) {
       throw const FormatException('Mã phiên không hợp lệ.');
     }
-    return _serial(() async {
-      await _workspace();
+    return _serialWithWorkspace((_) async {
       final files = await _sessionFiles(session);
       for (final file in files) {
         await api.trash(file.id);
@@ -334,8 +338,7 @@ class GoogleDriveBackend {
   /// trên thư mục mới. Tin chat trùng mã được bỏ qua, nên chạy lại an toàn.
   Future<({int rules, int chats, int sessions, int tasks, int memories})>
   importAppsScript(Map<String, dynamic> export) {
-    return _serial(() async {
-      final account = await _workspace();
+    return _serialWithWorkspace((account) async {
       var rulesCopied = 0;
       final oldRules =
           OwnerRules.parse(export['rules']) ?? const <OwnerRuleFile>[];
@@ -382,7 +385,7 @@ class GoogleDriveBackend {
       };
       final written = entries.isEmpty
           ? (stored: 0, skipped: 0)
-          : await _writeSessions(entries);
+          : await _writeSessions(account, entries);
       final oldSheets = export['sheets'];
       final copied = oldSheets is Map
           ? await sheets.importRows(account.sheetId!, oldSheets)

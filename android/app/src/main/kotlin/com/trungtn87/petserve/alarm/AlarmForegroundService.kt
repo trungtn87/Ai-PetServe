@@ -72,11 +72,17 @@ class AlarmForegroundService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // Even an empty recovery start must enter the foreground before stopping.
+        startForeground(NOTIFICATION, notification())
         active = scheduler.prefs.getString("active", null)?.let { scheduler.hydrate(JSONObject(it)) }
         if (active == null) advanceQueue()
-        if (active == null) { stopSelf(); return START_NOT_STICKY }
+        if (active == null) {
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+            return START_NOT_STICKY
+        }
         com.trungtn87.petserve.voice.VoiceBridge.interrupt()
-        startForeground(NOTIFICATION, notification())
+        getSystemService(NotificationManager::class.java).notify(NOTIFICATION, notification())
         handler.removeCallbacks(tick); handler.post(tick)
         AlarmMethodHandler.emit("onAlarmTriggered", snapshot(this))
         return START_STICKY
@@ -101,11 +107,16 @@ class AlarmForegroundService : Service() {
 
     private fun notification(): Notification {
         val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CHANNEL) else Notification.Builder(this)
-        return builder.setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+        builder.setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
             .setContentTitle(active?.optString("label")?.ifBlank { "Báo thức với Z" } ?: "Báo thức với Z")
-            .setContentText("Làm nhiệm vụ để bắt đầu ngày mới")
             .setCategory(Notification.CATEGORY_ALARM).setPriority(Notification.PRIORITY_MAX)
             .setVisibility(Notification.VISIBILITY_PUBLIC).setOngoing(true)
+        // Keep the first full-screen alert for queued alarms, never for an empty start.
+        val prefs = scheduler.prefs
+        if (!prefs.contains("active") && JSONArray(prefs.getString("queue", "[]")).optJSONObject(0) == null) {
+            return builder.build()
+        }
+        return builder.setContentText("Làm nhiệm vụ để bắt đầu ngày mới")
             .setContentIntent(screenIntent(this)).setFullScreenIntent(screenIntent(this), true).build()
     }
 

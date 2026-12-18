@@ -6,8 +6,10 @@ import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 
+internal const val ACTIVE_OCCURRENCE_STATUSES = "('pending','posted','snoozed','missed')"
+
 // Native writes also work during boot, before either Flutter engine starts.
-internal class TaskDatabase(context: Context) : SQLiteOpenHelper(context, "z_tasks.db", null, 1) {
+internal class TaskDatabase(context: Context) : SQLiteOpenHelper(context, "z_tasks.db", null, 2) {
     override fun onConfigure(db: SQLiteDatabase) {
         db.setForeignKeyConstraintsEnabled(true)
     }
@@ -24,15 +26,31 @@ internal class TaskDatabase(context: Context) : SQLiteOpenHelper(context, "z_tas
             rule_day INTEGER NOT NULL, rule_month INTEGER NOT NULL, leap_march INTEGER NOT NULL,
             next_at INTEGER, registration TEXT NOT NULL DEFAULT 'pending', version INTEGER NOT NULL DEFAULT 1
         )""")
+        createOccurrences(db)
+    }
+
+    private fun createOccurrences(db: SQLiteDatabase) {
         db.execSQL("""CREATE TABLE occurrences (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
             reminder_id TEXT NOT NULL REFERENCES reminders(id), scheduled_at INTEGER NOT NULL,
-            fire_at INTEGER NOT NULL, status TEXT NOT NULL, version INTEGER NOT NULL DEFAULT 1,
-            PRIMARY KEY(reminder_id, scheduled_at)
+            fire_at INTEGER NOT NULL, status TEXT NOT NULL, version INTEGER NOT NULL DEFAULT 1
         )""")
+        db.execSQL("""CREATE UNIQUE INDEX occurrences_active ON occurrences(reminder_id, scheduled_at)
+            WHERE status IN $ACTIVE_OCCURRENCE_STATUSES""")
         db.execSQL("CREATE INDEX occurrences_fire ON occurrences(status, fire_at)")
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        if (oldVersion < 2) {
+            // SQLiteOpenHelper wraps the entire upgrade in a transaction.
+            db.execSQL("ALTER TABLE occurrences RENAME TO occurrences_v1")
+            db.execSQL("DROP INDEX IF EXISTS occurrences_fire")
+            createOccurrences(db)
+            db.execSQL("""INSERT INTO occurrences(reminder_id, scheduled_at, fire_at, status, version)
+                SELECT reminder_id, scheduled_at, fire_at, status, version FROM occurrences_v1""")
+            db.execSQL("DROP TABLE occurrences_v1")
+        }
+    }
 }
 
 internal fun values(vararg properties: Pair<String, Any?>) = ContentValues().apply {
@@ -59,10 +77,10 @@ internal fun SQLiteDatabase.rows(sql: String, vararg args: Any): List<Map<String
         }
     }
 
-internal inline fun <T> SQLiteDatabase.atomic(block: () -> T): T {
+internal inline fun <T> SQLiteDatabase.atomic(commitIf: (T) -> Boolean = { true }, block: () -> T): T {
     beginTransaction()
     return try {
-        block().also { setTransactionSuccessful() }
+        block().also { if (commitIf(it)) setTransactionSuccessful() }
     } finally {
         endTransaction()
     }

@@ -17,6 +17,56 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   sqfliteFfiInit();
   databaseFactory = databaseFactoryFfi;
+  for (final (input, kind, amount) in [
+    ('mua trà sữa mười hai nghìn và bật nhạc', Kind.expense, 12000),
+    ('thu lương mười một triệu và mở nhạc', Kind.income, 11000000),
+    ('chi hai mươi lăm nghìn và bật nhạc', Kind.expense, 25000),
+    ('chi một trăm hai mươi tư ngàn và bật nhạc', Kind.expense, 124000),
+  ]) {
+    test('spoken amount in "$input"', () {
+      final steps = parse(input).steps;
+      expect(steps.map((step) => step.kind), [kind, Kind.music]);
+      expect(steps.first.data['amount'], amount);
+    });
+  }
+
+  test('spoken numbers from 11 to 99 keep both digits', () {
+    const tens = [
+      '',
+      'mười',
+      'hai mươi',
+      'ba mươi',
+      'bốn mươi',
+      'năm mươi',
+      'sáu mươi',
+      'bảy mươi',
+      'tám mươi',
+      'chín mươi',
+    ];
+    const ones = [
+      '',
+      'mốt',
+      'hai',
+      'ba',
+      'bốn',
+      'lăm',
+      'sáu',
+      'bảy',
+      'tám',
+      'chín',
+    ];
+    for (var n = 11; n <= 99; n++) {
+      final unit = n == 11 ? 'một' : ones[n % 10];
+      final words = '${tens[n ~/ 10]} $unit'.trim();
+      expect(Planner.normalize('$words giây'), '$n giây', reason: words);
+    }
+  });
+
+  test('spoken numbers are converted only with a supported unit', () {
+    expect(Planner.normalize('mười chín giờ ba mươi phút'), '19 giờ 30 phút');
+    expect(Planner.normalize('mười hai hộp'), 'mười hai hộp');
+  });
+
   test('money, date and follow-up edits stay separate', () {
     final p = Planner.parse(example, 0, DateTime(2026, 8, 12, 14))!;
     expect(p.steps.map((s) => s.kind), [Kind.expense, Kind.remind]);

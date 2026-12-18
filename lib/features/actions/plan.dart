@@ -205,42 +205,67 @@ class Plan {
 
 class Planner {
   static final clock = RegExp(
-    r'(\d{1,2})\s*(?:giờ|h|:)[ ]*(rưỡi|\d{1,2})?\s*(?:phút)?\s*(sáng|tối|chiều|trưa|đêm)?',
+    r'(?<![\p{L}\p{N}_])(\d{1,2})\s*(?:giờ|h(?![\p{L}])|:)[ ]*'
+    r'(rưỡi|\d{1,2})?\s*(?:phút)?\s*(sáng|tối|chiều|trưa|đêm)?',
+    unicode: true,
   );
   static final _amount = RegExp(
     r'(\d+(?:[.,]\d+)*)\s*(triệu|tr|k|nghìn|ngàn|đồng|vnd|đ|₫)(?=\s|[,!.?]|$)',
   );
   static final _duration = RegExp(r'(\d+)\s*(giờ|phút|giây)');
+  static const _digits = {
+    'một': 1,
+    'hai': 2,
+    'ba': 3,
+    'bốn': 4,
+    'năm': 5,
+    'sáu': 6,
+    'bảy': 7,
+    'tám': 8,
+    'chín': 9,
+  };
+  static final _digit = '(?:${_digits.keys.join('|')})';
+  static final _tens = '(?:mười|(?:${_digits.keys.skip(1).join('|')}) mươi)';
+  static final _twoDigits = '$_tens(?: (?:$_digit|mốt|tư|lăm))?';
+  static final _spokenNumber = RegExp(
+    r'(?<!\S)'
+    '(?:$_digit trăm(?: $_twoDigits)?|$_twoDigits|$_digit)'
+    r'(?= (?:giờ|rưỡi|phút|giây|triệu|nghìn|ngàn)(?![\p{L}\p{N}_]))',
+    unicode: true,
+  );
+
+  static String _numberValue(Match match) {
+    var total = 0;
+    var digit = 0;
+    for (final word in match[0]!.split(' ')) {
+      switch (word) {
+        case 'trăm':
+          total += digit * 100;
+          digit = 0;
+        case 'mười':
+          total += 10;
+        case 'mươi':
+          total += digit * 10;
+          digit = 0;
+        default:
+          digit = switch (word) {
+            'mốt' => 1,
+            'tư' => 4,
+            'lăm' => 5,
+            _ => _digits[word]!,
+          };
+      }
+    }
+    return (total + digit).toString();
+  }
+
   static String normalize(String text) {
-    var line = InterpreterMode.command(text)
+    final line = InterpreterMode.command(text)
         .toLowerCase()
         .replaceAll(RegExp(r'\s+'), ' ')
         .trim()
-        .replaceFirst(RegExp(r'[.?!]+$'), '');
-    const digits = [
-      'không',
-      'một',
-      'hai',
-      'ba',
-      'bốn',
-      'năm',
-      'sáu',
-      'bảy',
-      'tám',
-      'chín',
-      'mười',
-    ];
-    for (var i = 1; i < digits.length; i++) {
-      line = line
-          .replaceAllMapped(
-            RegExp('(^| )${digits[i]} trăm (?:nghìn|ngàn)'),
-            (m) => '${m[1]}${i}00k',
-          )
-          .replaceAllMapped(
-            RegExp('(^| )${digits[i]}(?= (?:giờ|rưỡi|phút|triệu|nghìn|ngàn))'),
-            (m) => '${m[1]}$i',
-          );
-    }
+        .replaceFirst(RegExp(r'[.?!]+$'), '')
+        .replaceAllMapped(_spokenNumber, _numberValue);
     return line.replaceAllMapped(
       RegExp(r'(\d+) rưỡi'),
       (m) => '${m[1]} giờ rưỡi',

@@ -18,10 +18,10 @@ Bấm vào phiên bản để mở câu hỏi trước khi code, thiết kế lu
 
 | Giai đoạn | Việc đem lại giá trị cho Owner | Mốc bàn giao | Trạng thái |
 |---|---|---|---|
-| [V1.1 · Ổn định](owner/V1.1.md) | Sửa lịch đúng ý, giữ dữ liệu, giảm chờ, cập nhật được | Kiểm tra chuông, phiên chat, Hub và bản cài trên máy mục tiêu | Đã kiểm thử tự động trường hợp dịch vụ báo thức khởi động khi không có lịch cần reo. Chờ thử trên máy Owner |
+| [V1.1 · Ổn định](owner/V1.1.md) | Sửa lịch đúng ý, giữ dữ liệu, giảm chờ, cập nhật được | Kiểm tra chuông, phiên chat, Hub và bản cài trên máy mục tiêu | Đã kiểm thử dịch vụ báo thức khi không có lịch cần reo và so ảnh sáu màn hình trên Windows, Linux. Chờ thử trên máy Owner |
 | [V1.2 · Giọng nói](owner/V1.2.md) | Gọi Z, sửa câu nghe sai và gửi ngay từ chat | Nói được khi được cấp quyền, gõ được khi từ chối, không mất nháp | Chờ thử giọng thật trên máy Owner |
 | [V1.3 · Trí nhớ](owner/V1.3.md) | Xem, sửa và quên thông tin đã lưu | Đúng dữ kiện, đúng phạm vi, không gửi toàn bộ kho nhớ | Thay bằng nhánh M (M1 + M2 đang làm, M3, M4 sau) |
-| [V1.4 · Việc và lịch](owner/V1.4.md) | Ghi nhanh, đặt nhắc, xem lịch và đánh dấu xong | Lệnh gõ phổ biến chạy trên máy, mỗi việc chỉ được nhắc đúng lần | 1.4.0+4020 · Việc và nhắc lặp trên máy · đã kiểm tra kỹ thuật cả trường hợp đặt lại giờ cũ, chờ thử trên máy |
+| [V1.4 · Việc và lịch](owner/V1.4.md) | Ghi nhanh, đặt nhắc, xem lịch và đánh dấu xong | Lệnh gõ phổ biến chạy trên máy, mỗi việc chỉ được nhắc đúng lần | 1.4.0+4020 · Việc và nhắc lặp trên máy · đã kiểm tra kỹ thuật việc đặt lại giờ cũ, nhận diện giờ và số viết bằng chữ, chờ thử trên máy |
 | [V1.5 · Chủ động](owner/V1.5.md) | Biết việc kế tiếp, nhận tổng kết đúng lúc | Chủ động theo lựa chọn, không làm phiền hay tác động lịch đã đặt | Chờ V1.4 |
 | [V1.6 · Đọc nội dung](owner/V1.6.md) | Dịch hoặc giải thích đúng phần chữ, ảnh đã chọn | Xem trước, hủy được, không gửi phần thừa | Chờ V1.5 |
 | [V2.0 · Kết nối](owner/V2.0.md) | Tra cứu từ ứng dụng cá nhân thường dùng | Một luồng hoàn chỉnh từ câu hỏi đến nguồn đã kiểm chứng, tắt được riêng | Chờ V1.6 |

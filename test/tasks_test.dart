@@ -25,6 +25,65 @@ void main() {
   Plan parse(String text, {bool desk = false}) =>
       Planner.parse(text, 0, fake, desk: desk)!;
 
+  for (final (title, clock, hour, minute) in [
+    ('uống thuốc 1 hộp', '8 giờ sáng', 8, 0),
+    ('kiểm tra 3 hóa đơn', '10 giờ sáng', 10, 0),
+    ('gửi 5 hình ảnh', '8h30 tối', 20, 30),
+  ]) {
+    test('keeps "$title" intact and schedules $clock', () {
+      final step = parse('Nhắc mình $title lúc $clock').steps.single;
+      expect(step.label, title);
+      expect(step.at, DateTime(2026, 8, 12, hour, minute));
+      expect(step.ready, isTrue);
+    });
+  }
+
+  test('clock only starts at a boundary and accepts common time formats', () {
+    for (final text in ['Mã8h', '108h', '1 hộp', '3 hóa đơn', '5 hình ảnh']) {
+      expect(Planner.clock.hasMatch(text), isFalse, reason: text);
+    }
+    for (final text in [
+      '8h',
+      '8h sáng',
+      '8h30',
+      '8 giờ 30',
+      '08:30',
+      '8 rưỡi',
+    ]) {
+      final minute = text.contains('30') || text.contains('rưỡi') ? 30 : 0;
+      expect(
+        Planner.time(text, fake)?.$1,
+        DateTime(2026, 8, 12, 8, minute),
+        reason: text,
+      );
+    }
+  });
+
+  test(
+    'spoken hours retain the full number and require a period when unclear',
+    () {
+      final meeting = parse('Nhắc anh họp lúc mười một giờ').steps.single;
+      expect(meeting.label, 'họp');
+      expect(meeting.at, DateTime(2026, 8, 12, 11));
+      expect(meeting.ready, isFalse);
+      final noon = parse('Nhắc anh họp lúc mười hai giờ trưa').steps.single;
+      expect(noon.label, 'họp');
+      expect(noon.at, DateTime(2026, 8, 12, 12));
+      expect(noon.ready, isTrue);
+    },
+  );
+
+  test('spoken minutes apply to relative reminders and snoozes', () {
+    final step = parse('Nhắc anh họp sau mười lăm phút').steps.single;
+    expect(step.label, 'họp');
+    expect(step.at, fake.add(const Duration(minutes: 15)));
+    expect(step.data['delayMs'], 15 * 60 * 1000);
+    final snooze = parse('hoãn Mẫu A hai mươi phút').steps.single;
+    expect(snooze.kind, Kind.taskSnooze);
+    expect(snooze.label, 'Mẫu A');
+    expect(snooze.data['minutes'], 20);
+  });
+
   test('relative reminder crosses midnight and retains the original title', () {
     final step = parse('Nhắc mình kiểm tra Mẫu A sau 30 phút').steps.single;
     expect(step.label, 'kiểm tra Mẫu A');

@@ -3,6 +3,7 @@ package com.trungtn87.petserve.tasks
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
+import android.database.sqlite.SQLiteDatabase
 import com.trungtn87.petserve.alarm.PersonalReminderReceiver
 import org.json.JSONObject
 import org.junit.After
@@ -32,7 +33,7 @@ class TaskRemindersTest {
         .put("id", id).put("title", "Việc mẫu").put("at", at)
         .put("rule", rule).put("zone", "Asia/Ho_Chi_Minh")
     private fun occurrenceRows() = TaskDatabase(context).use {
-        it.readableDatabase.rows("SELECT * FROM occurrences ORDER BY scheduled_at")
+        it.readableDatabase.rows("SELECT * FROM occurrences ORDER BY scheduled_at, rowid")
     }
     private fun tick() = tasks.prepare()
 
@@ -247,6 +248,139 @@ class TaskRemindersTest {
         assertEquals(at + 30 * 60_000L, occurrenceRows().single()["fire_at"])
         assertEquals(at + 30 * 60_000L, tasks.list().single()["at"])
         assertEquals(0, notifications.activeNotifications.size)
+    }
+
+    @Test fun oneShotSnoozedTo0815CanBeRescheduledAndCompletedAt0800() {
+        val at = millis("2026-08-13T01:00:00Z") // 08:00 in Asia/Ho_Chi_Minh
+        val args = schedule("once", at)
+        tasks.put(args)
+        assertTrue(tasks.change(args.put("version", tasks.list().single()["version"]), "snooze"))
+        assertEquals(at + 15 * 60_000, tasks.list().single()["at"])
+        tasks.put(args.put("version", tasks.list().single()["version"]))
+        val cancelled = occurrenceRows().single()
+        assertEquals("cancelled", cancelled["status"])
+        assertTrue(notifications.activeNotifications.isEmpty())
+
+        now = at
+        tick()
+        assertEquals("task:once:$at", notifications.activeNotifications.single().tag)
+        tasks.notification("done", "once", at, 1)
+        assertEquals(listOf("cancelled", "done"), occurrenceRows().map { it["status"] })
+        assertEquals(cancelled, occurrenceRows().first())
+        assertTrue(tasks.list().isEmpty())
+        now += 15 * 60_000
+        tick()
+        assertTrue(notifications.activeNotifications.isEmpty())
+    }
+
+    @Test fun dailyReminderCompletedEarlyCanFireAgainAtTheSame0800() {
+        val at = millis("2026-08-13T01:00:00Z")
+        val args = schedule("daily", at, "daily")
+        tasks.put(args)
+        assertTrue(tasks.change(args.put("version", tasks.list().single()["version"]), "done"))
+        val completed = occurrenceRows().single()
+        assertEquals("done", completed["status"])
+        tasks.put(args.put("version", tasks.list().single()["version"]))
+        assertEquals(at, tasks.list().single()["next_at"])
+        assertTrue(notifications.activeNotifications.isEmpty())
+
+        now = at
+        tick()
+        tick()
+        assertEquals("task:daily:$at", notifications.activeNotifications.single().tag)
+        assertEquals(listOf("done", "posted"), occurrenceRows().map { it["status"] })
+        tasks.notification("done", "daily", at, 1)
+        assertEquals(listOf("done", "done"), occurrenceRows().map { it["status"] })
+        assertEquals(completed, occurrenceRows().first())
+        assertEquals(at + 86_400_000L, tasks.list().single()["next_at"])
+    }
+
+    @Test fun reschedulingAfterClockRollbackKeepsSkippedHistoryThroughSnooze() {
+        val at = now + 60_000
+        val args = schedule("daily", at, "daily")
+        tasks.put(args)
+        now = at + 30 * 60_000
+        assertEquals(1, tasks.skipAllMissed())
+        val skipped = occurrenceRows().single()
+        assertEquals("skipped", skipped["status"])
+
+        now = at - 60_000
+        tasks.put(args.put("version", tasks.list().single()["version"]))
+        now = at
+        tick()
+        tasks.notification("snooze", "daily", at, 1)
+        now += 15 * 60_000
+        tick()
+        // Both rows now have the same reminder, scheduled time and version.
+        assertEquals(listOf("skipped", "posted"), occurrenceRows().map { it["status"] })
+        tasks.notification("done", "daily", at, 2)
+        assertEquals(listOf("skipped", "done"), occurrenceRows().map { it["status"] })
+        assertEquals(skipped, occurrenceRows().first())
+    }
+
+    @Test fun failedUpcomingChangeRollsBackAdvanceAndOccurrence() {
+        val at = now + 60_000
+        val args = schedule("daily", at, "daily")
+        tasks.put(args)
+        val before = tasks.list().single()
+        TaskDatabase(context).use {
+            val db = it.writableDatabase
+            // Simulate a conditional task update matching no row after advance().
+            db.execSQL("""CREATE TRIGGER reject_change BEFORE UPDATE OF due_at ON tasks
+                BEGIN SELECT RAISE(IGNORE); END""")
+            assertFalse(tasks.change(args.put("version", before["version"]), "done"))
+            assertEquals(at, db.rows("SELECT next_at FROM reminders").single()["next_at"])
+            assertTrue(occurrenceRows().isEmpty())
+        }
+    }
+
+    @Test fun upgradeFromV1KeepsAllTasksRemindersAndOccurrenceStates() {
+        fun snapshot(db: SQLiteDatabase) = listOf(
+            db.rows("SELECT * FROM tasks ORDER BY id"),
+            db.rows("SELECT * FROM reminders ORDER BY id"),
+            db.rows("""SELECT reminder_id, scheduled_at, fire_at, status, version
+                FROM occurrences ORDER BY scheduled_at"""),
+        )
+        val original = context.openOrCreateDatabase("z_tasks.db", Context.MODE_PRIVATE, null).use { db ->
+            db.execSQL("""CREATE TABLE tasks (
+                id TEXT PRIMARY KEY NOT NULL, title TEXT NOT NULL, note TEXT NOT NULL DEFAULT '',
+                status TEXT NOT NULL DEFAULT 'active', due_at INTEGER NOT NULL, source TEXT NOT NULL,
+                version INTEGER NOT NULL DEFAULT 1, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)""")
+            db.execSQL("""CREATE TABLE reminders (
+                id TEXT PRIMARY KEY NOT NULL, task_id TEXT NOT NULL UNIQUE REFERENCES tasks(id),
+                rule TEXT NOT NULL, local_time TEXT NOT NULL, zone TEXT NOT NULL,
+                rule_day INTEGER NOT NULL, rule_month INTEGER NOT NULL, leap_march INTEGER NOT NULL,
+                next_at INTEGER, registration TEXT NOT NULL DEFAULT 'pending', version INTEGER NOT NULL DEFAULT 1)""")
+            db.execSQL("""CREATE TABLE occurrences (
+                reminder_id TEXT NOT NULL REFERENCES reminders(id), scheduled_at INTEGER NOT NULL,
+                fire_at INTEGER NOT NULL, status TEXT NOT NULL, version INTEGER NOT NULL DEFAULT 1,
+                PRIMARY KEY(reminder_id, scheduled_at))""")
+            db.execSQL("CREATE INDEX occurrences_fire ON occurrences(status, fire_at)")
+            db.execSQL("INSERT INTO tasks VALUES ('a','Mẫu','Ghi chú','active',900,'local',4,10,20)")
+            db.execSQL("INSERT INTO reminders VALUES ('a','a','daily','08:00','UTC',1,1,0,900,'exact',5)")
+            val states = listOf("done", "skipped", "cancelled", "pending", "posted", "snoozed", "missed")
+            for ((i, status) in states.withIndex()) {
+                db.execSQL("INSERT INTO occurrences VALUES ('a',?,?,?,?)", arrayOf<Any>(i, i + 20, status, i + 2))
+            }
+            db.version = 1
+            snapshot(db)
+        }
+        TaskDatabase(context).use {
+            val db = it.writableDatabase
+            assertEquals(2, db.version)
+            assertEquals(original, snapshot(db))
+            assertTrue(db.rows("PRAGMA foreign_key_check").isEmpty())
+        }
+        TaskDatabase(context).use {
+            val db = it.writableDatabase
+            assertEquals(original, snapshot(db))
+            // Only the three terminal states should allow another delivery at the same time.
+            db.execSQL("""INSERT OR IGNORE INTO occurrences(reminder_id, scheduled_at, fire_at, status)
+                SELECT reminder_id, scheduled_at, scheduled_at, 'pending' FROM occurrences""")
+            val reused = db.rows("""SELECT scheduled_at FROM occurrences
+                GROUP BY reminder_id, scheduled_at HAVING COUNT(*) > 1 ORDER BY scheduled_at""")
+            assertEquals(listOf(0L, 1L, 2L), reused.map { it["scheduled_at"] })
+        }
     }
 
     @Test fun oneShotDoneAndSeriesStopUseConditionalVersions() {

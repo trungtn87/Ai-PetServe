@@ -177,7 +177,7 @@ internal class TaskReminders(private val context: Context, private val clock: ()
                     "leap_march" to if (repeat.march) 1 else 0, "next_at" to at, "registration" to "pending",
                     "version" to version + 1), "id=? AND version=?", arrayOf(id, version.toString())) == 1)
                 db.execSQL("""UPDATE occurrences SET status='cancelled', version=version+1
-                    WHERE reminder_id=? AND status IN ('snoozed','pending','posted','missed')""", arrayOf(id))
+                    WHERE reminder_id=? AND status IN $ACTIVE_OCCURRENCE_STATUSES""", arrayOf(id))
             }
         }
         return prepare()
@@ -198,7 +198,7 @@ internal class TaskReminders(private val context: Context, private val clock: ()
         val id = args.getString("id")
         val row = db.rows("$joined WHERE t.id=?", id).firstOrNull() ?: return false
         if (!matches(row, args)) return false
-        val done = db.atomic {
+        val done = db.atomic(commitIf = { it }) {
             if (action == "stop") return@atomic stop(row, "cancelled")
             val requested = if (args.has("occurrence")) args.getLong("occurrence") else null
             val selected = if (requested != null) occurrence(id, requested)
@@ -235,12 +235,13 @@ internal class TaskReminders(private val context: Context, private val clock: ()
         if (!updateTask(id, row["version"] as Long, values("status" to status))) return false
         db.execSQL("UPDATE reminders SET next_at=NULL, registration='inactive', version=version+1 WHERE id=?", arrayOf(id))
         db.execSQL("""UPDATE occurrences SET status='cancelled', version=version+1
-            WHERE reminder_id=? AND status IN ('snoozed','pending','posted','missed')""", arrayOf(id))
+            WHERE reminder_id=? AND status IN $ACTIVE_OCCURRENCE_STATUSES""", arrayOf(id))
         return true
     }
 
     private fun occurrence(id: String, at: Long) = db.rows(
-        "SELECT * FROM occurrences WHERE reminder_id=? AND scheduled_at=?", id, at).firstOrNull()
+        """SELECT * FROM occurrences WHERE reminder_id=? AND scheduled_at=?
+            AND status IN $ACTIVE_OCCURRENCE_STATUSES""", id, at).singleOrNull()
 
     private fun insertOccurrence(id: String, at: Long, fire: Long, status: String) {
         db.insertWithOnConflict("occurrences", null, values("reminder_id" to id, "scheduled_at" to at,
@@ -272,7 +273,8 @@ internal class TaskReminders(private val context: Context, private val clock: ()
             else -> "snoozed"
         }
         if (db.update("occurrences", values("status" to status, "fire_at" to fire, "version" to version + 1),
-                "reminder_id=? AND scheduled_at=? AND version=?", arrayOf(id, at.toString(), version.toString())) != 1) return false
+                "id=? AND version=? AND status IN $ACTIVE_OCCURRENCE_STATUSES",
+                arrayOf(item["id"].toString(), version.toString())) != 1) return false
         if (oneShot && action != "snooze") return stop(row, status)
         if (action == "skip") return true
         return updateTask(id, row["version"] as Long, values("due_at" to (activeDue(id) ?: at)))
@@ -283,7 +285,7 @@ internal class TaskReminders(private val context: Context, private val clock: ()
         val row = db.rows("$joined WHERE t.id=? AND t.status='active'", id).firstOrNull() ?: return
         val item = occurrence(id, at) ?: return
         if (item["status"] != "posted" || item["version"] != version) return
-        db.atomic { applyOccurrence(row, item, action, 15) }
+        db.atomic(commitIf = { it }) { applyOccurrence(row, item, action, 15) }
         prepare()
     }
 
@@ -316,7 +318,7 @@ internal class TaskReminders(private val context: Context, private val clock: ()
                     WHERE r.id=occurrences.reminder_id AND r.rule!='once'
                         AND newer.scheduled_at>occurrences.scheduled_at
                         AND newer.scheduled_at>occurrences.fire_at AND newer.scheduled_at<=?
-                        AND newer.status!='cancelled'
+                        AND newer.status IN $ACTIVE_OCCURRENCE_STATUSES
                 )""", arrayOf(now))
             db.execSQL("""UPDATE occurrences SET status=CASE WHEN fire_at<=? THEN 'missed' ELSE 'pending' END
                 WHERE status IN ('snoozed','pending') AND fire_at<=? AND (status='snoozed' OR fire_at<=?)""",
@@ -375,8 +377,8 @@ internal class TaskReminders(private val context: Context, private val clock: ()
                 .setContentText(title).setStyle(Notification.BigTextStyle().bigText(title)).setContentIntent(open(false))
                 .addAction(Notification.Action.Builder(null, "Hoãn", token("snooze", id, at, version)).build())
                 .addAction(Notification.Action.Builder(null, "Xong", token("done", id, at, version)).build()).build())
-            db.execSQL("UPDATE occurrences SET status='posted' WHERE reminder_id=? AND scheduled_at=? AND version=?",
-                arrayOf<Any>(id, at, version))
+            db.execSQL("UPDATE occurrences SET status='posted' WHERE id=? AND version=? AND status='pending'",
+                arrayOf(row["id"], version))
         }
         val count = db.rows("SELECT COUNT(*) AS count FROM occurrences WHERE status='missed'").single()["count"] as Long
         if (count == 0L) {

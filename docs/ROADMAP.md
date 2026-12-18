@@ -53,7 +53,7 @@ Bấm vào phiên bản để mở câu hỏi trước khi code, thiết kế lu
 - [x] Đạt kiểm tra kỹ thuật với [Drive giả](../test/google_drive_test.dart) và [hai isolate dùng chung SQLite](../test/memory_repository_test.dart). Đẩy song song giữ đủ 55 tin trong một tệp, không tạo thêm thư mục tháng. Xóa khi đang tải hoặc ghi không làm phiên xuất hiện lại.
 - [ ] Chờ thử trên điện thoại khi mở cả app và overlay, gửi tin rồi xóa phiên trong lúc đồng bộ.
 
-**R2 · Xem và điều khiển app trên trạm (16/12/2026).** Owner duyệt: điện thoại chính xem ảnh màn hình app đang theo dõi trên trạm, chạm lên ảnh, bấm nút theo tên, Làm mới, Mở app. Trạm dùng Trợ năng (Android 11+), chỉ trên app đang theo dõi, chỉ theo lệnh có chữ ký, không gõ chữ, ảnh không lưu và không gửi cho AI. Hướng dẫn ở [R2-SCREEN.md](owner/R2-SCREEN.md). Trạng thái: PR nháp, test bằng trạm giả, chưa thử máy thật.
+**R2 · Xem và điều khiển app trên trạm (16/12/2026).** Owner duyệt: điện thoại chính xem ảnh màn hình app đang theo dõi trên trạm, chạm lên ảnh, bấm nút theo tên, Làm mới, Mở app. Trạm dùng Trợ năng (Android 11+), chỉ trên app đang theo dõi, chỉ theo lệnh có chữ ký, không gõ chữ, ảnh không lưu và không gửi cho AI. Hướng dẫn ở [R2-SCREEN.md](owner/R2-SCREEN.md). Giới hạn cửa sổ và ô nhập trên Z mini đã qua kiểm thử JVM, Flutter và build debug. Chờ thử trên máy trạm.
 
 **Z1 + Z2 · Z mini (16/12/2026).** Owner duyệt tách trạm ở nhà thành app riêng Z mini (thư mục apps/z_mini), dùng chung mã trạm ở packages/petserve_station. Z mini chỉ có phần trạm, tự chạy lại sau khi máy khởi động lại, cùng khóa ký với PetServe Z. Z2 bỏ chế độ trạm khỏi PetServe Z sau khi Owner thử Z mini. Hướng dẫn ở [Z-MINI.md](owner/Z-MINI.md). Trạng thái: PR nháp, chưa thử máy thật.
 

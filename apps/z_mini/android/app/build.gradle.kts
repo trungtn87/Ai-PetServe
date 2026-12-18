@@ -54,6 +54,10 @@ flutter {
     source = "../.."
 }
 
+dependencies {
+    testImplementation("junit:junit:4.13.2")
+}
+
 val ownerSigning = android.signingConfigs.getByName("debug")
 val verifyOwnerCertificate = tasks.register("verifyOwnerCertificate") {
     doLast {

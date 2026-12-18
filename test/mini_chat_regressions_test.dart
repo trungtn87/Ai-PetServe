@@ -54,6 +54,7 @@ MiniChatPanel panel(
   AiBrainProvider? brain,
   VoidCallback? close,
   Future<bool> Function()? open,
+  Future<void> Function(bool active)? onVoiceWindow,
   TextEditingController? draft,
   GestureDragUpdateCallback? drag,
   OverlayBridge? bridge,
@@ -64,6 +65,7 @@ MiniChatPanel panel(
   aiBrain: brain ?? const MockAiBrainProvider(),
   onClose: close ?? () {},
   onOpenApp: open,
+  onVoiceWindow: onVoiceWindow,
   onGeminiTap: gemini,
   draftController: draft,
   onHeaderPanUpdate: drag,
@@ -240,6 +242,58 @@ void main() {
       },
     );
   }
+
+  for (final dispose in [false, true]) {
+    testWidgets(
+      '${dispose ? 'disposing chat' : 'cancelling the mic'} restores the voice window exactly once before listen returns',
+      (tester) async {
+        SharedPreferences.setMockInitialValues({});
+        final pending = Completer<String?>();
+        final calls = <String>[];
+        final windows = <bool>[];
+        final messenger = tester.binding.defaultBinaryMessenger;
+        messenger.setMockMethodCallHandler(VoiceInput.channel, (call) async {
+          calls.add(call.method);
+          return call.method == 'listen' ? await pending.future : null;
+        });
+        addTearDown(
+          () => messenger.setMockMethodCallHandler(VoiceInput.channel, null),
+        );
+        final draft = TextEditingController(text: 'bản nháp');
+        addTearDown(draft.dispose);
+        await tester.pumpWidget(
+          host(
+            panel(
+              InMemoryChatRepository(),
+              draft: draft,
+              onVoiceWindow: (active) async => windows.add(active),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('Nói với Z'));
+        await tester.pump();
+        expect(calls, ['listen']);
+        expect(windows, [true]);
+
+        if (dispose) {
+          await tester.pumpWidget(const SizedBox());
+        } else {
+          await tester.tap(find.byTooltip('Hủy nhận giọng'));
+          await tester.pump();
+        }
+        expect(calls, ['listen', 'cancel']);
+        expect(windows, [true, false]);
+
+        pending.complete('câu cũ');
+        await tester.pumpAndSettle();
+        await tester.pumpWidget(const SizedBox());
+        expect(windows, [true, false]);
+        expect(draft.text, 'bản nháp');
+      },
+    );
+  }
+
   testWidgets('only interpreter mode can change the microphone language', (
     tester,
   ) async {
@@ -309,29 +363,50 @@ void main() {
   });
 
   testWidgets(
-    'a late transcript after cancelling leaves the original draft untouched',
+    'a cancelled transcript leaves the draft and the next voice window untouched',
     (tester) async {
       SharedPreferences.setMockInitialValues({});
       final pending = Completer<String?>();
+      final next = Completer<String?>();
+      final windows = <bool>[];
       final messenger = tester.binding.defaultBinaryMessenger;
-      messenger.setMockMethodCallHandler(
-        VoiceInput.channel,
-        (call) async => call.method == 'listen' ? await pending.future : null,
+      var listens = 0;
+      messenger.setMockMethodCallHandler(VoiceInput.channel, (call) async {
+        if (call.method != 'listen') return null;
+        return ++listens == 1 ? pending.future : next.future;
+      });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(VoiceInput.channel, null),
       );
       final draft = TextEditingController(text: 'bản nháp');
       final repo = InMemoryChatRepository();
-      await tester.pumpWidget(host(panel(repo, draft: draft)));
+      await tester.pumpWidget(
+        host(
+          panel(
+            repo,
+            draft: draft,
+            onVoiceWindow: (active) async => windows.add(active),
+          ),
+        ),
+      );
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Nói với Z'));
       await tester.pump();
       await tester.tap(find.byTooltip('Hủy nhận giọng'));
       await tester.pump();
+      await tester.tap(find.byTooltip('Nói với Z'));
+      await tester.pump();
+      expect(listens, 2);
       pending.complete('câu cũ');
+      await tester.pump();
+      expect(windows, [true, false, true]);
+      expect(draft.text, 'bản nháp');
+      next.complete(null);
       await tester.pumpAndSettle();
+      expect(windows, [true, false, true, false]);
       expect(draft.text, 'bản nháp');
       expect(await repo.countMessages(), 0);
       await tester.pumpWidget(const SizedBox());
-      messenger.setMockMethodCallHandler(VoiceInput.channel, null);
       draft.dispose();
     },
   );

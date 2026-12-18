@@ -651,6 +651,7 @@ class _PetOverlayViewState extends State<PetOverlayView> {
     _savedPetPosition = null;
     _dragGrabPoint = null;
     setState(() {
+      _voiceWindow = false;
       _isMiniChatOpen = false;
       _chatWindowRevision++;
       _isChatFullscreen = false;

@@ -112,6 +112,7 @@ class _MiniChatPanelState extends State<MiniChatPanel>
   int _loadRevision = 0;
   bool _openingApp = false;
   bool _listening = false, _reading = false;
+  bool _voiceWindowHidden = false;
   int _voiceRequest = 0, _readingRequest = 0;
   String _voiceNotice = '';
   DeskJobController? _desk;
@@ -120,6 +121,13 @@ class _MiniChatPanelState extends State<MiniChatPanel>
 
   void _onDeskChanged() {
     if (mounted) setState(() {});
+  }
+
+  Future<void> _restoreVoiceWindow() async {
+    // A cancelled listen can finish while a new one owns the window.
+    if (!_voiceWindowHidden || _listening) return;
+    _voiceWindowHidden = false;
+    await widget.onVoiceWindow?.call(false);
   }
 
   void _cancelVoice() {
@@ -131,6 +139,7 @@ class _MiniChatPanelState extends State<MiniChatPanel>
     if (_reading) unawaited(VoiceInput.release('stopReading'));
     _listening = false;
     _reading = false;
+    unawaited(_restoreVoiceWindow());
   }
 
   Future<void> _listen() async {
@@ -156,7 +165,11 @@ class _MiniChatPanelState extends State<MiniChatPanel>
         interpreting: snapshot.interpreter != null,
       );
       if (!mounted || token != _voiceRequest) return;
-      await widget.onVoiceWindow?.call(true);
+      final onVoiceWindow = widget.onVoiceWindow;
+      if (onVoiceWindow != null) {
+        _voiceWindowHidden = true;
+        await onVoiceWindow(true);
+      }
       if (!mounted || token != _voiceRequest) return;
       final words = await VoiceInput.channel.invokeMethod<String>('listen', {
         'language': locale,
@@ -190,8 +203,8 @@ class _MiniChatPanelState extends State<MiniChatPanel>
     } finally {
       if (mounted && token == _voiceRequest) {
         setState(() => _listening = false);
-        await widget.onVoiceWindow?.call(false);
       }
+      await _restoreVoiceWindow();
     }
   }
 
@@ -447,7 +460,6 @@ class _MiniChatPanelState extends State<MiniChatPanel>
       _lastInsertedId = snapshot.lastInsertedId;
       if (changedSession) {
         _plan = null;
-        if (_listening) unawaited(widget.onVoiceWindow?.call(false));
         _cancelVoice();
         _answer(false);
         _requestId++;
@@ -899,6 +911,7 @@ class _MiniChatPanelState extends State<MiniChatPanel>
 
   @override
   void dispose() {
+    // Also restore the window before the pending listen returns.
     _cancelVoice();
     _answer(false);
     WidgetsBinding.instance.removeObserver(this);

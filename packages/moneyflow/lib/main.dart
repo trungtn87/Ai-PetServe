@@ -2713,14 +2713,14 @@ Future<void> showTransaction(
       operation != Operation.opening;
   var note = tx['note'] as String;
   var date = tx['business_date'] as String;
-  var amount = tx['amount'] as int;
+  final input = jsonDecode(tx['input'] as String) as DataRowMap;
+  var amount = (input['amount'] as int?) ?? (tx['amount'] as int);
   var source = tx['source_id'] as String;
   var error = '';
   var busy = false;
   final accounts = await store.accounts(tx['book_id'] as String);
   if (!context.mounted) return;
   final originalSource = accounts.where((a) => rowId(a) == source).firstOrNull;
-  final input = jsonDecode(tx['input'] as String) as DataRowMap;
   final canChangeSource =
       active && operation == Operation.expense && input['cardPlan'] == null;
   final sources = [
@@ -2890,7 +2890,7 @@ Future<void> showTransaction(
                   onChanged: (v) => note = v,
                 ),
               ] else ...[
-                AmountText(amount),
+                AmountText(tx['amount'] as int),
                 Text(date),
                 if (originalSource != null)
                   Text('Nguồn tiền: ${rowName(originalSource)}'),

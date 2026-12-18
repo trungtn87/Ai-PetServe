@@ -122,6 +122,53 @@ void main() {
     );
   });
 
+  for (final hasWorkspace in [true, false]) {
+    final state = hasWorkspace ? 'G1 without a sheet' : 'no workspace';
+    test('fetchConfig uses one folder and one sheet from $state', () async {
+      final s = _Setup();
+      var account = GoogleDriveAccount(email: s.drive.email);
+      if (hasWorkspace) {
+        final root = s.drive.add('PetServe Z', 'root', folder: true);
+        final rules = s.drive.add('rules', root.id, folder: true);
+        s.drive.add('core.md', rules.id, content: 'Quy tắc G1');
+        account = account.copyWith(
+          folderId: root.id,
+          rulesId: rules.id,
+          chatsId: s.drive.add('chats', root.id, folder: true).id,
+          memoryId: s.drive.add('memory', root.id, folder: true).id,
+          summariesId: s.drive.add('summaries', root.id, folder: true).id,
+        );
+      }
+      await s.storage.save(account);
+      expect(account.hasWorkspace, hasWorkspace);
+      expect(account.sheetId, isNull);
+
+      final result = await s.service.fetchConfig();
+
+      final nodes = s.drive.nodes.values;
+      final roots = nodes.where((n) => n.isFolder && n.name == 'PetServe Z');
+      final sheets = nodes.where((n) => n.name == 'PetServe Z dữ liệu');
+      expect(roots, hasLength(1));
+      expect(sheets, hasLength(1));
+      expect(sheets.single.parents, [roots.single.id]);
+      expect(s.storage.account.sheetId, sheets.single.id);
+      expect(result.ok, isTrue, reason: result.error);
+      expect(result.rules!.map((r) => r.name), contains('core.md'));
+      expect(
+        result.primaryModel,
+        GoogleSheetsStore.configDefaults['primaryModel'],
+      );
+      expect(s.hubCalls, 0);
+    });
+  }
+
+  test('a queued write can initialize a missing workspace', () async {
+    final s = _Setup();
+    await s.storage.save(GoogleDriveAccount(email: s.drive.email));
+    await s.backend.addMemory(content: 'Ghi nhớ', requestId: 'first');
+    expect(s.tab('MemoryCore')[1][1], 'Ghi nhớ');
+  });
+
   test(
     'connection follows the Google account, else the old Apps Script',
     () async {

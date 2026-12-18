@@ -4,7 +4,7 @@
 
 [Hiển thị Z 1.3.3](owner/V1.2.md) · Đã triển khai tự nép cạnh, tạm ẩn và gọi lại. Chờ thử với cử chỉ Android và ứng dụng toàn màn hình trên thiết bị thật.
 
-[MoneyFlow 1.3.2](MONEYFLOW.md) · Đã duyệt tích hợp bốn giai đoạn. Xem kết quả kiểm tra và phần chờ thử máy ở cuối tài liệu MoneyFlow.
+[MoneyFlow 1.3.2](MONEYFLOW.md) · Đã duyệt tích hợp bốn giai đoạn. Bản sửa lỗi mất dấu âm khi chỉnh giao dịch đã đạt kiểm thử tự động, chờ thử trên điện thoại.
 
 **V1.1 đã được Owner duyệt triển khai.** Theo dõi bằng chứng kỹ thuật, giới hạn thiết bị và phần chờ Owner tại checklist V1.1. Các giai đoạn sau tiếp tục chờ duyệt. Mốc hiện trạng là [1.0.0+4011, commit 61c44f3](https://github.com/trungtn87/Ai-PetServe/tree/61c44f309e98d7ac225bbdbea28047769d805668). Số phiên bản bên dưới dùng để tổ chức công việc.
 

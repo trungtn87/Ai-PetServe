@@ -8,6 +8,81 @@ import 'package:moneyflow/planning.dart';
 import 'package:moneyflow/store.dart';
 
 void main() {
+  for (final operation in [Operation.adjustment, Operation.revalue]) {
+    testWidgets(
+      'editing only the note preserves a negative ${operation.name}',
+      (tester) async {
+        final store = await _openTransaction(tester, operation, -500000);
+        expect(find.text('-500000'), findsOneWidget);
+        await tester.enterText(
+          find.widgetWithText(TextField, 'Ghi chú'),
+          'Đã sửa',
+        );
+        await tester.tap(find.text('Lưu'));
+        await tester.pumpAndSettle();
+
+        expect(find.byType(AlertDialog), findsNothing);
+        await _expectTransaction(tester, store, 'Đã sửa', -500000);
+      },
+    );
+
+    testWidgets(
+      'editing only the date preserves a negative ${operation.name}',
+      (tester) async {
+        final store = await _openTransaction(tester, operation, -500000);
+        await tester.tap(find.text('Ngày: 10/02/2026'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('11'));
+        final picker = tester.element(find.byType(DatePickerDialog));
+        await tester.tap(
+          find.text(MaterialLocalizations.of(picker).okButtonLabel),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Lưu'));
+        await tester.pumpAndSettle();
+        expect(find.byType(AlertDialog), findsNothing);
+        await _expectTransaction(
+          tester,
+          store,
+          'Ban đầu',
+          -500000,
+          date: '2026-02-11',
+        );
+      },
+    );
+
+    testWidgets(
+      'editing ${operation.name} rejects zero and accepts a decrease',
+      (tester) async {
+        final store = await _openTransaction(tester, operation, -500000);
+        final amount = find.widgetWithText(TextField, 'Số tiền (₫)');
+        await tester.enterText(amount, '0');
+        await tester.tap(find.text('Lưu'));
+        await tester.pumpAndSettle();
+        expect(find.textContaining('Không thể sửa'), findsOneWidget);
+        await _expectTransaction(tester, store, 'Ban đầu', -500000);
+
+        await tester.enterText(amount, '-750000');
+        await tester.tap(find.text('Lưu'));
+        await tester.pumpAndSettle();
+        expect(find.byType(AlertDialog), findsNothing);
+        await _expectTransaction(tester, store, 'Ban đầu', -750000);
+      },
+    );
+  }
+
+  testWidgets('editing income rejects a negative amount', (tester) async {
+    final store = await _openTransaction(tester, Operation.income, 500000);
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Số tiền (₫)'),
+      '-200000',
+    );
+    await tester.tap(find.text('Lưu'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Không thể sửa'), findsOneWidget);
+    await _expectTransaction(tester, store, 'Ban đầu', 500000);
+  });
+
   testWidgets('Z owns backups outside MoneyFlow settings', (tester) async {
     final store = MoneyStore.memory();
     addTearDown(store.close);
@@ -316,6 +391,59 @@ void main() {
     expect(find.text('-70 ₫'), findsOneWidget);
     expect(find.text('Ăn uống'), findsOneWidget);
     expect(find.text('Chưa có chi tiêu trong kỳ.'), findsNothing);
+  });
+}
+
+Future<MoneyStore> _openTransaction(
+  WidgetTester tester,
+  Operation operation,
+  int amount,
+) async {
+  await tester.view.resetForMoneyFlow();
+  final store = MoneyStore.memory();
+  addTearDown(store.close);
+  final tx = await tester.runAsync(() async {
+    await store.addBook('Sổ thử');
+    final book = rowId((await store.books()).single);
+    final kind = operation == Operation.revalue
+        ? AccountKind.asset
+        : AccountKind.cash;
+    final source = await store.addAccount(book, kind.label, kind);
+    await store.record(
+      operation,
+      amount,
+      source,
+      note: 'Ban đầu',
+      date: '2026-02-10',
+    );
+    return (await store.transactions()).single;
+  });
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: [storeProvider.overrideWithValue(store)],
+      child: MaterialApp(home: Scaffold(body: TransactionTile(tx!))),
+    ),
+  );
+  await tester.tap(find.text('Ban đầu'));
+  await tester.pumpAndSettle();
+  return store;
+}
+
+Future<void> _expectTransaction(
+  WidgetTester tester,
+  MoneyStore store,
+  String note,
+  int balance, {
+  String date = '2026-02-10',
+}) async {
+  await tester.runAsync(() async {
+    final tx = (await store.transactions()).single;
+    expect(tx['note'], note);
+    expect(tx['business_date'], date);
+    final account = (await store.accounts()).singleWhere(
+      (a) => a['id'] == tx['source_id'],
+    );
+    expect(account['balance'], balance);
   });
 }
 

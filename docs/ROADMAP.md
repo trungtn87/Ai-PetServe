@@ -1,5 +1,7 @@
 # PetServe Z · Lộ trình trợ lý cá nhân
 
+[Mở lại Z nổi](owner/V1.4.md#mở-lại-z-nổi) · Đã kiểm tra tự động khi thiếu dữ liệu khởi động và khi gọi hiện Z hai lần. Chờ thử trên điện thoại.
+
 [Mini Chat nổi khi hủy mic](owner/V1.4.md#mini-chat-nổi-khi-hủy-mic) · Đã kiểm tra tự động việc hiện lại chat và giữ nháp khi hủy mic. Chờ thử thao tác chạm trên điện thoại.
 
 [Kết nối app và Z nổi khi mở MoneyFlow](owner/V1.4.md#kết-nối-app-và-z-nổi-khi-mở-moneyflow) · Đã kiểm tra hai chiều bằng Robolectric và Flutter. Chờ thử trên điện thoại.

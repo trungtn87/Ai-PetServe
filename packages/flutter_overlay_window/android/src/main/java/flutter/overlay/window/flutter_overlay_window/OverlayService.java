@@ -129,8 +129,16 @@ public class OverlayService extends Service implements View.OnTouchListener {
     @RequiresApi(api = Build.VERSION_CODES.M)
     @Override
     public void onDestroy() {
-        releaseEdge();
         Log.d("OverLay", "Destroying the overlay window service");
+        cleanupViewOnly();
+        isRunning = false;
+        instance = null;
+        NotificationManager notificationManager = (NotificationManager) getApplicationContext().getSystemService(Context.NOTIFICATION_SERVICE);
+        notificationManager.cancel(OverlayConstants.NOTIFICATION_ID);
+    }
+
+    private void cleanupViewOnly() {
+        releaseEdge();
         if (mTrayAnimationTimer != null) {
             mTrayAnimationTimer.cancel();
             mTrayAnimationTimer = null;
@@ -141,47 +149,49 @@ public class OverlayService extends Service implements View.OnTouchListener {
         }
         removeDismissView();
         if (windowManager != null) {
-            windowManager.removeView(flutterView);
+            try {
+                windowManager.removeView(flutterView);
+            } catch (Exception e) {
+                Log.w("OverlayService", "Could not remove overlay view", e);
+            }
             windowManager = null;
             flutterView.detachFromFlutterEngine();
             flutterView = null;
         }
-        isRunning = false;
-        NotificationManager notificationManager = (NotificationManager) getApplicationContext().getSystemService(Context.NOTIFICATION_SERVICE);
-        notificationManager.cancel(OverlayConstants.NOTIFICATION_ID);
-        instance = null;
     }
 
     @RequiresApi(api = Build.VERSION_CODES.JELLY_BEAN_MR1)
     @Override
-    public int onStartCommand(Intent intent, int flags, int startId) {
-        mResources = getApplicationContext().getResources();
-
-        if (intent != null && REVEAL.equals(intent.getAction()) && edge != null) {
-            edge.resume();
-            return START_STICKY;
+    public int onStartCommand(@Nullable Intent intent, int flags, int startId) {
+        FlutterEngine engine = FlutterEngineCache.getInstance().get(OverlayConstants.CACHED_TAG);
+        if (intent == null || engine == null) {
+            cleanupAndStopSelf();
+            return START_NOT_STICKY;
         }
-        if (intent == null) intent = new Intent();
+
+        if (REVEAL.equals(intent.getAction()) && edge != null) {
+            edge.resume();
+            return START_NOT_STICKY;
+        }
         boolean isCloseWindow = intent.getBooleanExtra(INTENT_EXTRA_IS_CLOSE_WINDOW, false);
         if (isCloseWindow) {
             cleanupAndStopSelf();
-            return START_STICKY;
+            return START_NOT_STICKY;
         }
 
         if (windowManager != null) {
-            cleanupAndStopSelf();
+            cleanupViewOnly();
         }
 
+        mResources = getApplicationContext().getResources();
         int startX = intent.getIntExtra("startX", OverlayConstants.DEFAULT_XY);
         int startY = intent.getIntExtra("startY", OverlayConstants.DEFAULT_XY);
 
         isRunning = true;
         Log.d("onStartCommand", "Service started");
-        FlutterEngine engine = FlutterEngineCache.getInstance().get(OverlayConstants.CACHED_TAG);
-        assert engine != null;
         engine.getLifecycleChannel().appIsResumed();
         flutterView = new FlutterView(getApplicationContext(), new FlutterTextureView(getApplicationContext()));
-        flutterView.attachToFlutterEngine(FlutterEngineCache.getInstance().get(OverlayConstants.CACHED_TAG));
+        flutterView.attachToFlutterEngine(engine);
         flutterView.setFitsSystemWindows(true);
         flutterView.setFocusable(true);
         flutterView.setFocusableInTouchMode(true);
@@ -252,19 +262,14 @@ public class OverlayService extends Service implements View.OnTouchListener {
         edge = new PetEdge(flutterView, windowManager, szWindow);
         clampParamsToScreen(params);
         windowManager.updateViewLayout(flutterView, params);
-        return START_STICKY;
+        return START_NOT_STICKY;
     }
 
 
     private void cleanupAndStopSelf() {
-        releaseEdge();
-        if (windowManager != null) {
-            windowManager.removeView(flutterView);
-            flutterView.detachFromFlutterEngine();
-            windowManager = null;
-            flutterView = null;
-        }
+        cleanupViewOnly();
         isRunning = false;
+        instance = null;
         stopSelf();
     }
 

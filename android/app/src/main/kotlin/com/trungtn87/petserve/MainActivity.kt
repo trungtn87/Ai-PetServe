@@ -1,5 +1,7 @@
 package com.trungtn87.petserve
 
+import android.app.ActivityManager
+import android.content.ComponentName
 import com.ryanheise.audioservice.AudioServiceActivity
 import com.trungtn87.petserve_android.PetserveAndroidPlugin
 import com.trungtn87.petserve.alarm.AlarmForegroundService
@@ -17,6 +19,7 @@ import com.trungtn87.petserve.station.StationBridge
 class MainActivity : AudioServiceActivity() {
     private val musicFolder by lazy { MusicFolder(this) }
     private val transfers by lazy { TransferFiles(this) }
+    private var flutterHandlesBack = false
     private var tasksRoute: String? = null
     private var tasksRouteChannel: io.flutter.plugin.common.MethodChannel? = null
 
@@ -69,6 +72,8 @@ class MainActivity : AudioServiceActivity() {
 
     override fun onResume() {
         super.onResume()
+        // Khi được đưa lên trên MoneyFlow, Trang chủ cũng cần nhận cử chỉ Quay lại.
+        setFrameworkHandlesBack(flutterHandlesBack)
         PetserveAndroidPlugin.setAppResumed(true)
         AlarmMethodHandler.activity = WeakReference(this)
         AlarmForegroundService.activityVisible = true
@@ -100,6 +105,35 @@ class MainActivity : AudioServiceActivity() {
             AlarmForegroundService.instance?.enforceVolume(); return true
         }
         return super.onKeyDown(keyCode, event)
+    }
+
+    private fun aboveMoneyFlow(): Boolean {
+        // Khi nhận chia sẻ, MainActivity cũng có thể nằm trong task của app khác.
+        if (isTaskRoot) return false
+        val money = ComponentName(this, MoneyActivity::class.java)
+        val currentTask = taskId
+        return getSystemService(ActivityManager::class.java).appTasks.any { task ->
+            val info = try {
+                task.taskInfo ?: return@any false
+            } catch (_: IllegalArgumentException) {
+                return@any false // Task vừa bị xóa.
+            }
+            @Suppress("DEPRECATION")
+            val id = if (Build.VERSION.SDK_INT >= 29) info.taskId else info.id
+            id == currentTask && info.baseActivity == money
+        }
+    }
+
+    override fun setFrameworkHandlesBack(frameworkHandlesBack: Boolean) {
+        flutterHandlesBack = frameworkHandlesBack
+        super.setFrameworkHandlesBack(frameworkHandlesBack || aboveMoneyFlow())
+    }
+
+    // Flutter chỉ trả Quay lại cho Android sau khi đã xử lý các màn con và Cài đặt.
+    override fun popSystemNavigator(): Boolean {
+        if (AlarmForegroundService.snapshot(this) != null) return true
+        if (aboveMoneyFlow()) return moveTaskToBack(true)
+        return super.popSystemNavigator()
     }
 
     @Suppress("DEPRECATION")

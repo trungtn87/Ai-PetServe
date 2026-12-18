@@ -4,8 +4,10 @@ import android.app.Application
 import android.app.Notification
 import android.app.NotificationManager
 import android.app.Service
+import android.content.Intent
 import android.os.Looper
 import android.os.VibratorManager
+import com.trungtn87.petserve.MainActivity
 import com.trungtn87.petserve.voice.VoiceBridge
 import org.junit.After
 import org.junit.Assert.*
@@ -106,7 +108,11 @@ class AlarmForegroundServiceTest {
         assertNotNull(Shadow.extract<RecordingService>(service).initialNotification.fullScreenIntent)
         val notification = notifications.activeNotifications.single().notification
         assertEquals("Báo thức mẫu", notification.extras.getCharSequence(Notification.EXTRA_TITLE))
-        assertNotNull(notification.fullScreenIntent)
+        val screen = shadowOf(notification.fullScreenIntent).savedIntent
+        assertEquals(MainActivity::class.java.name, screen.component?.className)
+        assertTrue(screen.getBooleanExtra("z_alarm", false))
+        assertEquals(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or
+            Intent.FLAG_ACTIVITY_REORDER_TO_FRONT, screen.flags)
         assertTrue(voice.interrupted)
     }
 }

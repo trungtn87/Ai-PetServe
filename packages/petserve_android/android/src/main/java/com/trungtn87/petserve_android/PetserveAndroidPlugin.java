@@ -1,8 +1,10 @@
 package com.trungtn87.petserve_android;
 
 import android.app.ActivityManager;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.widget.Toast;
@@ -10,30 +12,75 @@ import io.flutter.embedding.engine.plugins.FlutterPlugin;
 import io.flutter.plugin.common.MethodChannel;
 
 public final class PetserveAndroidPlugin implements FlutterPlugin {
+    private static final String MAIN_ACTIVITY = "com.trungtn87.petserve.MainActivity";
+    private static final String MONEY_ACTIVITY = "com.trungtn87.petserve.MoneyActivity";
     private MethodChannel channel;
     private MethodChannel alarmChannel;
     private MethodChannel voiceChannel;
     private static boolean appResumed;
-    private static MethodChannel.Result pendingOpen;
+    private static PetserveAndroidPlugin pendingOpen;
+    private MethodChannel.Result openResult;
+    private final Runnable openTimeout = () -> finishOpen(false);
     private static final Handler handler = new Handler(Looper.getMainLooper());
 
     public static void setAppResumed(boolean resumed) {
         appResumed = resumed;
-        if (resumed) finishOpen(true);
+        if (resumed && pendingOpen != null) pendingOpen.finishOpen(true);
     }
 
-    private static void finishOpen(boolean success) {
-        MethodChannel.Result pending = pendingOpen;
+    private void finishOpen(boolean success) {
+        if (pendingOpen != this) return;
+        handler.removeCallbacks(openTimeout);
         pendingOpen = null;
-        if (pending != null) pending.success(success);
+        MethodChannel.Result result = openResult;
+        openResult = null;
+        result.success(success);
     }
 
-    private static void awaitForeground(MethodChannel.Result result) {
-        pendingOpen = result;
-        if (appResumed) finishOpen(true);
-        handler.postDelayed(() -> {
-            if (pendingOpen == result) finishOpen(false);
-        }, 4000);
+    private void awaitForeground(MethodChannel.Result result) {
+        if (appResumed) {
+            result.success(true);
+            return;
+        }
+        pendingOpen = this;
+        openResult = result;
+        handler.postDelayed(openTimeout, 4000);
+    }
+
+    private static ActivityManager.AppTask findMainTask(Context context, ComponentName main, boolean topOnly) {
+        ActivityManager manager = (ActivityManager) context.getSystemService(Context.ACTIVITY_SERVICE);
+        for (ActivityManager.AppTask task : manager.getAppTasks()) {
+            ActivityManager.RecentTaskInfo info;
+            try {
+                info = task.getTaskInfo();
+            } catch (IllegalArgumentException removed) {
+                // Task đã bị vuốt khỏi danh sách gần đây.
+                continue;
+            }
+            if (info == null) continue;
+            if (Build.VERSION.SDK_INT >= 23) {
+                if (main.equals(info.topActivity) || (!topOnly && main.equals(info.baseActivity))) {
+                    return task;
+                }
+            } else if (!topOnly && info.baseIntent != null && main.equals(info.baseIntent.getComponent())) {
+                return task;
+            }
+        }
+        return null;
+    }
+
+    private static void openMoney(Context context, String command) {
+        ComponentName main = new ComponentName(context, MAIN_ACTIVITY);
+        Intent money = new Intent().setClassName(context, MONEY_ACTIVITY)
+            .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+            .putExtra("command", command);
+        if (findMainTask(context, main, false) == null) {
+            // Chỉ màn đầu mở task. Quay lại từ MoneyFlow sẽ thấy Trang chủ.
+            Intent root = Intent.makeMainActivity(main).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            context.startActivities(new Intent[] {root, money});
+        } else {
+            context.startActivity(money.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        }
     }
 
     @Override
@@ -58,10 +105,7 @@ public final class PetserveAndroidPlugin implements FlutterPlugin {
         channel.setMethodCallHandler((call, result) -> {
             if (call.method.equals("openMoney")) {
                 try {
-                    Intent intent = new Intent().setClassName(context, "com.trungtn87.petserve.MoneyActivity");
-                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
-                    intent.putExtra("command", (String) call.arguments);
-                    context.startActivity(intent);
+                    openMoney(context, (String) call.arguments);
                     result.success(null);
                 } catch (RuntimeException error) {
                     result.error("money", "Không mở được MoneyFlow.", null);
@@ -118,28 +162,16 @@ public final class PetserveAndroidPlugin implements FlutterPlugin {
                 return;
             }
             try {
-                Intent intent = context.getPackageManager().getLaunchIntentForPackage(context.getPackageName());
-                if (intent == null) {
-                    result.success(false);
-                    return;
+                ComponentName main = new ComponentName(context, MAIN_ACTIVITY);
+                ActivityManager.AppTask task = findMainTask(context, main, true);
+                if (task != null) {
+                    task.moveToFront();
+                } else {
+                    // Intent launcher có thể chỉ đưa cả task lên với MoneyFlow vẫn ở trên.
+                    context.startActivity(new Intent().setComponent(main).addFlags(
+                        Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
+                        | Intent.FLAG_ACTIVITY_SINGLE_TOP));
                 }
-                // Chỉ đưa lên trước khi màn trên cùng là màn chính của app.
-                // MoneyFlow (MoneyActivity) cũng thuộc gói này, nên không được
-                // chọn task theo tên gói, kẻo "Mở app" lại mở MoneyFlow.
-                android.content.ComponentName main = intent.getComponent();
-                if (main != null && android.os.Build.VERSION.SDK_INT >= 23) {
-                    ActivityManager manager = (ActivityManager) context.getSystemService(Context.ACTIVITY_SERVICE);
-                    for (ActivityManager.AppTask task : manager.getAppTasks()) {
-                        ActivityManager.RecentTaskInfo info = task.getTaskInfo();
-                        if (main.equals(info.topActivity)) {
-                            task.moveToFront();
-                            awaitForeground(result);
-                            return;
-                        }
-                    }
-                }
-                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
-                context.startActivity(intent);
                 awaitForeground(result);
             } catch (Exception error) {
                 result.success(false);
@@ -149,6 +181,7 @@ public final class PetserveAndroidPlugin implements FlutterPlugin {
 
     @Override
     public void onDetachedFromEngine(FlutterPluginBinding binding) {
+        finishOpen(false);
         if (voiceChannel != null) {
             try {
                 Class.forName("com.trungtn87.petserve.voice.VoiceBridge").getMethod("unregister", MethodChannel.class).invoke(null, voiceChannel);

@@ -93,7 +93,8 @@ test('server dừng ngay khi khởi động và lệnh không tồn tại đều
 test('server treo khi khởi động hoặc công cụ treo thì dừng theo timeoutMs', async () => {
   const config = await writeConfig({
     silent: fakeServer({ env: { FAKE_MODE: 'silent' }, timeoutMs: 500 }),
-    notes: fakeServer({ timeoutMs: 500 }),
+    // Cho server khởi động xong để kiểm tra timeout của công cụ hang.
+    notes: fakeServer(),
   });
   const silent = await run(['tools', 'silent', '--config', config]);
   assert.equal(silent.code, EXIT_FAILED);

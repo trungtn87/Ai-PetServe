@@ -6,6 +6,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { EXIT_OK, main } from '../src/app.js';
 import { FEATURES } from '../src/features/index.js';
+import { DEFAULT_ULTRAVIEWER_PATHS } from '../src/remote/remoteAccess.js';
 import { qrMatrix } from '../src/ui/qr.js';
 import { renderAppJs } from '../src/ui/page.js';
 import { appWindowArgs, openAppWindow } from '../src/ui/window.js';
@@ -55,7 +56,7 @@ async function waitUntil(check: () => boolean | Promise<boolean>, what: string):
   throw new Error(`Chờ quá lâu: ${what}`);
 }
 
-test('giao diện: mở cửa sổ, chặn trang lạ, gọi các chức năng, mở lại cửa sổ cũ, thoát', async () => {
+test('giao diện: mở cửa sổ, chặn trang lạ, gọi các chức năng, mở lại cửa sổ cũ, thoát', async (t) => {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'zdesk-ui-'));
   const appData = await mkdtemp(path.join(os.tmpdir(), 'zdesk-appdata-'));
   const config = path.join(dir, 'zdesk.config.json');
@@ -66,6 +67,10 @@ test('giao diện: mở cửa sổ, chặn trang lạ, gọi các chức năng, 
   const out: string[] = [];
   // Thư mục cài UltraViewer giả, và hộp chọn thư mục giả trả về thư mục đó.
   const uvDir = path.join(dir, 'Apps', 'UltraViewer');
+  // Chỉ tìm trong thư mục mẫu, kể cả khi máy chạy test đã cài UltraViewer.
+  const paths = DEFAULT_ULTRAVIEWER_PATHS;
+  const defaults = paths.splice(0, paths.length, path.join(dir, 'UltraViewer_Desktop.exe'));
+  t.after(() => { paths.splice(0, paths.length, ...defaults); });
   await mkdir(uvDir, { recursive: true });
   await writeFile(path.join(uvDir, 'UltraViewer_Desktop.exe'), '');
   const { runner, calls } = fakeRunner((call) => (call.args.includes('-STA') ? { stdout: `${uvDir}\r\n` } : {}));

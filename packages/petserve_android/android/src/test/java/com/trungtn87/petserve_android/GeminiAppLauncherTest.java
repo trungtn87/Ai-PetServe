@@ -3,6 +3,7 @@ package com.trungtn87.petserve_android;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import org.junit.Test;
 
 public final class GeminiAppLauncherTest {
     private static final String GEMINI = "com.google.android.apps.bard";
@@ -43,13 +44,27 @@ public final class GeminiAppLauncherTest {
         }
     }
 
-    public static void main(String[] args) {
+    @Test public void opensGeminiFirst() {
         check(GEMINI, false, GEMINI);
+    }
+
+    @Test public void fallsBackToGoogle() {
         check(GOOGLE, false, GEMINI, GOOGLE);
+    }
+
+    @Test public void fallsBackToAssistant() {
         check("ASSIST", false, GEMINI, GOOGLE, "ASSIST");
+    }
+
+    @Test public void reportsUnavailableAfterAllAttempts() {
         check(null, false, GEMINI, GOOGLE, "ASSIST", "toast");
+    }
+
+    @Test public void triesGoogleWhenGeminiIsBlocked() {
         check(GOOGLE, true, GEMINI, GOOGLE);
+    }
+
+    @Test public void reportsUnavailableWhenAllAttemptsAreBlocked() {
         check(null, true, GEMINI, GOOGLE, "ASSIST", "toast");
-        System.out.println("6 Gemini launcher tests passed");
     }
 }

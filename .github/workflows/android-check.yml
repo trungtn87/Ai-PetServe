@@ -1,8 +1,9 @@
 name: Android check
 
-# Kiểm tra PR: phân tích mã, chạy test R1, R2, D4, M1 + M2, G1 (cả Apps Script), Z mini và build thử APK debug của PetServe Z và Z mini (không ký, không phát hành).
+# Dùng chung cho PR và bước kiểm tra trước khi ký cả hai APK trên main.
 on:
   pull_request:
+  workflow_call:
   workflow_dispatch:
 
 permissions:
@@ -30,14 +31,31 @@ jobs:
       # Gói dùng chung và app Z mini có pubspec riêng: lấy thư viện trước để phân tích được cả repo.
       - run: flutter pub get --enforce-lockfile
         working-directory: packages/petserve_station
+      - run: flutter pub get
+        working-directory: packages/moneyflow
       - run: flutter pub get --enforce-lockfile
         working-directory: apps/z_mini
       - run: bash scripts/cache-sqlcipher-ci.sh x64.linux arm64.android arm.android x64.android
-      - run: flutter test packages/moneyflow/test test/money_command_test.dart test/money_drive_test.dart test/actions_test.dart test/tasks_test.dart
       - run: flutter analyze
-      - run: flutter test test/remote_desktop_test.dart test/remote_desktop_screen_test.dart test/app_watch_test.dart test/app_watch_screen_test.dart test/desk_jobs_test.dart test/mini_chat_regressions_test.dart test/drive_memory_test.dart test/google_drive_test.dart test/google_sheets_test.dart test/screen_control_test.dart test/screen_control_screen_test.dart test/overlay_bridge_test.dart test/pet_quick_menu_test.dart test/music_card_test.dart test/widget_test.dart
+      - run: flutter analyze
+        working-directory: packages/petserve_station
+      - run: flutter analyze
+        working-directory: packages/moneyflow
+      - run: flutter analyze
+        working-directory: apps/z_mini
+      # Hai test chụp giao diện tự bỏ qua nếu thiếu đường dẫn đầu ra.
+      - run: flutter test
+        env:
+          Z_ACTION_PREVIEW: ${{ runner.temp }}/action-preview.png
+      - run: flutter test packages/moneyflow/test
+        env:
+          MONEYFLOW_CAPTURE_DIR: ${{ runner.temp }}/moneyflow
+          MONEYFLOW_CAPTURE_FONT: packages/moneyflow/assets/fonts/NotoSans-Regular.ttf
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
       - name: Apps Script tests
-        run: node --test apps_script/drive_memory.test.cjs apps_script/text_content.test.cjs
+        run: node --test apps_script/*.test.cjs
       - name: Z mini tests
         run: flutter test
         working-directory: apps/z_mini
@@ -46,10 +64,11 @@ jobs:
       - name: Build Z mini debug APK
         run: flutter build apk --debug
         working-directory: apps/z_mini
-      - name: Task reminder Android tests
+      - name: Android JVM tests
         working-directory: android
-        run: ./gradlew :app:testDebugUnitTest
+        run: ./gradlew :app:testDebugUnitTest :flutter_overlay_window:testDebugUnitTest :petserve_android:testDebugUnitTest
 
+  # Giữ tên job hiện có khi bổ sung test báo thức và chuyển tệp trên cùng giả lập.
   moneyflow-offline:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -64,6 +83,27 @@ jobs:
           flutter-version: '3.50.1'
       - run: flutter pub get --enforce-lockfile
       - run: bash scripts/cache-sqlcipher-ci.sh x64.linux x64.android arm.android arm64.android
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci && npm run build
+        working-directory: desktop
+      - name: Prepare local Z Desk transfer test
+        run: |
+          cat > "$RUNNER_TEMP/test-transfer.sh" <<'EOF'
+          set -euo pipefail
+          pairing="$RUNNER_TEMP/pairing.json"
+          node desktop/dist/test/fixtures/transfer-station.js "$pairing" &
+          station=$!
+          trap 'kill "$station"' EXIT
+          for i in {1..50}; do
+            if [[ -s "$pairing" ]]; then break; fi
+            sleep 0.2
+          done
+          port=$(jq -er '.deskTest | fromjson | .port' "$pairing")
+          adb reverse "tcp:$port" "tcp:$port"
+          flutter test --no-pub --dart-define-from-file="$pairing" integration_test/desk_transfer_test.dart
+          EOF
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-moneyflow-kvm.rules
@@ -80,4 +120,7 @@ jobs:
           script: |
             adb shell cmd connectivity airplane-mode enable && adb shell svc wifi disable
             adb shell settings get global airplane_mode_on | tr -d '\r' | grep -qx 1
-            flutter test --no-pub integration_test/moneyflow_offline_test.dart
+            flutter test --no-pub --no-uninstall integration_test/moneyflow_offline_test.dart
+            adb shell pm grant com.trungtn87.petserve android.permission.POST_NOTIFICATIONS
+            flutter test --no-pub integration_test/alarm_android_test.dart
+            bash "$RUNNER_TEMP/test-transfer.sh"

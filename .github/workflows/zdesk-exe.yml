@@ -28,6 +28,7 @@ jobs:
           cache: npm
           cache-dependency-path: desktop/package-lock.json
       - run: npm ci
+      - run: npm test
       - run: npm run build:exe
       - name: Thử zdesk.exe
         shell: pwsh

@@ -465,8 +465,11 @@ void main() {
       await tester.tap(find.byKey(const Key('chat_session_delete')));
       await settle();
       await tester.tap(find.text('Xóa'));
-      await settle();
-      await settle();
+      // SQLite và đồng bộ giả chạy theo thời gian thực trước khi màn hình đóng.
+      for (var i = 0; i < 15; i++) {
+        await settle();
+        if (find.text('Đặt lịch hẹn nha sĩ').evaluate().isEmpty) break;
+      }
       expect(changed, [true]);
       expect(find.text('Đặt lịch hẹn nha sĩ'), findsNothing);
       final left = await tester.runAsync(() => repo.sessions());

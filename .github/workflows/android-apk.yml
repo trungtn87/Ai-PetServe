@@ -9,7 +9,12 @@ permissions:
   contents: read
 
 jobs:
+  checks:
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/android-check.yml
+
   apk:
+    needs: checks
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -40,7 +45,6 @@ jobs:
       - run: flutter pub get --enforce-lockfile
         working-directory: apps/z_mini
       - run: bash scripts/cache-sqlcipher-ci.sh x64.linux arm64.android arm.android x64.android
-      - run: flutter test packages/moneyflow/test test/money_command_test.dart test/money_drive_test.dart test/actions_test.dart
 
       - name: Build signed installation APK
         env:

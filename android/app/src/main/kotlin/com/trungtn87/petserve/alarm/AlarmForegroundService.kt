@@ -24,7 +24,7 @@ class AlarmForegroundService : Service() {
         fun screenIntent(context: Context): PendingIntent {
             val locked = Build.VERSION.SDK_INT >= 24 && !context.getSystemService(UserManager::class.java).isUserUnlocked
             val intent = Intent(context, if (locked) LockedAlarmActivity::class.java else MainActivity::class.java)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
                 .putExtra("z_alarm", true)
             val options = if (Build.VERSION.SDK_INT >= 35) ActivityOptions.makeBasic().apply {
                 setPendingIntentCreatorBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED)

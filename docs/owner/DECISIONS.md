@@ -107,4 +107,8 @@ Owner duyệt triển khai [điều phối nhiều việc](Z-DIEU-PHOI.md) cho c
 
 ### Mic Google · 18/12/2026
 
-Owner duyệt riêng phần nhận giọng [V1.4, mốc 4022 và 4024](V1.4.md). Thay cách thử bộ mặc định của máy bằng việc chỉ dùng Google. Mic nghe tiếng Việt, chỉ đổi tiếng khi bật phiên dịch. Xoay màn hình giữ phiên, bấm Hủy dừng ngay, màn nghe Google chờ tối đa 60 giây. Giữ quyền mic, bản nháp, cách gõ và bộ đọc. Phạm vi gồm sửa, kiểm thử và commit trên nhánh riêng, chưa merge.
+Owner duyệt riêng phần nhận giọng [V1.4, mốc 4022 và 4024](V1.4.md). Thay cách thử bộ mặc định của máy bằng việc chỉ dùng Google. Mic nghe tiếng Việt, chỉ đổi tiếng khi bật phiên dịch. Xoay màn hình giữ phiên, bấm Hủy dừng ngay, màn nghe Google chờ tối đa 60 giây. Giữ quyền mic, bản nháp, cách gõ và bộ đọc. Sau khi kiểm thử và commit trên nhánh riêng, Owner duyệt tạo PR và merge vào `main`.
+
+### Điều hướng MoneyFlow 1.4.0+4026 · 18/12/2026
+
+Owner chỉ duyệt sửa bốn lỗi điều hướng sau PR #33, kiểm thử và commit trên nhánh riêng. Mở lạnh MoneyFlow từ Z phải có Trang chủ bên dưới. “Mở app” và báo thức đưa PetServe Z lên trước, giữ phiếu đang nhập. Chọn phương án Quay lại ở Trang chủ đưa cả task về nền khi MoneyFlow ở dưới. Giữ một thẻ gần đây. [Checklist thử máy](V1.4.md) còn chờ nghiệm thu.

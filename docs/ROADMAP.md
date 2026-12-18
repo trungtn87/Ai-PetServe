@@ -2,6 +2,8 @@
 
 [Mic Google · V1.4, mốc 4022 và 4024](owner/V1.4.md) · Đã kiểm tra kỹ thuật việc khóa mic tiếng Việt ngoài phiên dịch, hủy, hết giờ và xoay máy. Chờ thử trên điện thoại thật.
 
+[Điều hướng MoneyFlow 1.4.0+4026](owner/V1.4.md) · Đã kiểm tra tự động mở lạnh, Mở app, Quay lại và cách báo thức mở toàn màn hình. Chờ thử trên điện thoại với phiếu đang nhập.
+
 [Z điều phối 1.3.4](owner/Z-DIEU-PHOI.md) · Đã triển khai tối đa ba việc trong một câu và nhắc cá nhân một lần. Chờ thử trên thiết bị thật.
 
 [Hiển thị Z 1.3.3](owner/V1.2.md) · Đã triển khai tự nép cạnh, tạm ẩn và gọi lại. Chờ thử với cử chỉ Android và ứng dụng toàn màn hình trên thiết bị thật.

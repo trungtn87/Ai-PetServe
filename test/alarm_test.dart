@@ -1,6 +1,7 @@
 import 'package:petserve/features/ai_brain/ai_brain_provider.dart';
 
 import 'dart:convert';
+import 'dart:io' show Platform;
 import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
@@ -148,6 +149,13 @@ http.Response gradeResponse({bool passed = true, String reason = 'OK'}) =>
       200,
       headers: {'content-type': 'application/json; charset=utf-8'},
     );
+
+// Linux and Windows rasterize the bundled fonts and icons differently.
+// Keep exact pixel comparisons against the host's reference images.
+String _alarmGolden(String screen) {
+  final directory = Platform.isLinux ? 'goldens/linux' : 'goldens';
+  return '$directory/alarm_$screen.png';
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -605,7 +613,7 @@ void main() {
     expect(tester.takeException(), isNull);
     await expectLater(
       find.byType(MaterialApp),
-      matchesGoldenFile('goldens/alarm_list.png'),
+      matchesGoldenFile(_alarmGolden('list')),
     );
     // These are standalone screen fixtures. In the app the briefing inherits
     // the alarm route theme, never an animated swap of the root MaterialApp.
@@ -655,7 +663,7 @@ void main() {
     expect(find.text('Gửi bản báo cáo cho nhóm'), findsOneWidget);
     await expectLater(
       find.byType(MaterialApp),
-      matchesGoldenFile('goldens/alarm_briefing.png'),
+      matchesGoldenFile(_alarmGolden('briefing')),
     );
     await tester.pumpWidget(const SizedBox.shrink());
     c.dispose();
@@ -739,7 +747,7 @@ void main() {
         expect(tester.takeException(), isNull);
         await expectLater(
           find.byType(MaterialApp),
-          matchesGoldenFile('goldens/alarm_${stage.name}.png'),
+          matchesGoldenFile(_alarmGolden(stage.name)),
         );
       }
       await tester.pumpWidget(const SizedBox.shrink());

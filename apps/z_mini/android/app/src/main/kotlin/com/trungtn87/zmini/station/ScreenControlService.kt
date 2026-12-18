@@ -11,15 +11,18 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Path
 import android.graphics.Rect
+import android.graphics.Region
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
 import android.provider.Settings
 import android.view.Display
+import android.view.WindowInsets
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityWindowInfo
 import androidx.annotation.RequiresApi
 import java.io.ByteArrayOutputStream
 
@@ -32,6 +35,7 @@ class ScreenControlService : AccessibilityService() {
 
     override fun onServiceConnected() {
         super.onServiceConnected()
+        if (Build.VERSION.SDK_INT >= 33) setCacheEnabled(false)
         instance = this
         // Khi chưa có lệnh nào, chỉ nhìn chính PetServe Z.
         scopeTo(packageName)
@@ -59,7 +63,58 @@ class ScreenControlService : AccessibilityService() {
         serviceInfo = info
     }
 
-    fun foregroundPackage(): String? = rootInActiveWindow?.packageName?.toString()
+    internal data class Area(
+        val pkg: String,
+        val id: Int,
+        val display: ScreenBounds,
+        val window: ScreenBounds,
+        val bounds: ScreenBounds,
+    )
+
+    internal class Target(val area: Area, val root: AccessibilityNodeInfo)
+
+    private fun Rect.toBounds() = ScreenBounds(left, top, right, bottom)
+
+    /** Chỉ đọc cây của cửa sổ đích. Danh sách thiếu hoặc vùng không chắc chắn thì từ chối. */
+    internal fun target(pkg: String): Target? {
+        if (Build.VERSION.SDK_INT < 30 || instance !== this || serviceInfo?.packageNames?.singleOrNull() != pkg) return null
+        if (getSystemService(KeyguardManager::class.java).isKeyguardLocked) return null
+        val metrics = getSystemService(WindowManager::class.java).maximumWindowMetrics
+        val display = metrics.bounds.toBounds()
+        val insets = metrics.windowInsets.getInsetsIgnoringVisibility(
+            WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout(),
+        )
+        val content = ScreenBounds(
+            display.left + insets.left, display.top + insets.top,
+            display.right - insets.right, display.bottom - insets.bottom,
+        )
+        val current = windows
+        val app = current.singleOrNull { it.type == AccessibilityWindowInfo.TYPE_APPLICATION } ?: return null
+        if (!app.isActive || !app.isFocused || app.displayId != Display.DEFAULT_DISPLAY) return null
+        val root = app.root ?: return null
+        if (root.windowId != app.id || !root.refresh() || root.packageName?.toString() != pkg) return null
+        val views = current.map { window ->
+            val kind = when (window.type) {
+                AccessibilityWindowInfo.TYPE_APPLICATION -> WindowKind.APPLICATION
+                AccessibilityWindowInfo.TYPE_INPUT_METHOD -> WindowKind.INPUT_METHOD
+                AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY -> WindowKind.ACCESSIBILITY_OVERLAY
+                else -> WindowKind.OTHER
+            }
+            ScreenWindow(
+                kind, window.layer, Rect().also { window.getBoundsInScreen(it) }.toBounds(),
+                if (window === app) root.packageName?.toString() else null, window.isInPictureInPictureMode,
+            )
+        }
+        val bounds = targetBounds(pkg, views, content) ?: return null
+        // Khung chữ nhật bao quanh có thể chứa lỗ mà app không nhận được chạm.
+        val region = Region().also { app.getRegionInScreen(it) }
+        val outside = Region(bounds.left, bounds.top, bounds.right, bounds.bottom)
+        if (outside.op(region, Region.Op.DIFFERENCE)) return null
+        val window = Rect().also { app.getBoundsInScreen(it) }.toBounds()
+        return Target(Area(pkg, app.id, display, window, bounds), root)
+    }
+
+    internal fun stillCurrent(area: Area) = target(area.pkg)?.area == area
 
     @SuppressLint("WakelockTimeout")
     private fun wakeScreen(): Boolean {
@@ -123,69 +178,94 @@ class ScreenControlService : AccessibilityService() {
         if (!ok) done(false)
     }
 
-    /** Chạm tại điểm (x, y) tính theo tỉ lệ 0..1 của cả màn hình. */
-    fun tap(x: Double, y: Double, done: (Boolean) -> Unit) {
-        val size = screenSize()
-        val px = (x * size.width()).toFloat().coerceIn(0f, size.width() - 1f)
-        val py = (y * size.height()).toFloat().coerceIn(0f, size.height() - 1f)
-        gesture(Path().apply { moveTo(px, py) }, 60, done)
+    /** Không bỏ qua nhánh thiếu, quá sâu hay thuộc cửa sổ khác khi kiểm tra ô nhập. */
+    private fun tree(target: Target): ScreenNode<AccessibilityNodeInfo>? {
+        var remaining = MAX_NODES
+        fun read(node: AccessibilityNodeInfo, depth: Int): ScreenNode<AccessibilityNodeInfo>? {
+            if (depth > MAX_DEPTH || --remaining < 0 || node.windowId != target.area.id ||
+                node.packageName?.toString() != target.area.pkg) return null
+            val children = ArrayList<ScreenNode<AccessibilityNodeInfo>>()
+            for (i in 0 until node.childCount) {
+                children.add(read(node.getChild(i) ?: return null, depth + 1) ?: return null)
+            }
+            return ScreenNode(
+                node, Rect().also { node.getBoundsInScreen(it) }.toBounds(),
+                isInput(node.isEditable, node.isPassword, node.className?.toString()),
+                node.isVisibleToUser, children,
+            )
+        }
+        return read(target.root, 0)
     }
 
-    /** Các nút bấm được trên màn hình app, kèm tâm nút theo tỉ lệ 0..1. Bỏ ô nhập chữ. */
-    fun buttons(): List<Map<String, Any>> {
-        val root = rootInActiveWindow ?: return emptyList()
-        val size = screenSize()
-        val out = ArrayList<Map<String, Any>>()
+    internal fun tap(target: Target, x: Double, y: Double, done: (Boolean) -> Unit) {
+        val bounds = target.area.bounds
+        val (px, py) = bounds.point(x, y) ?: return done(false)
+        if (tree(target)?.allowsTap(bounds, px, py) != true || !stillCurrent(target.area)) return done(false)
+        gesture(Path().apply { moveTo(px.toFloat(), py.toFloat()) }, 60, done)
+    }
+
+    private data class Button(val node: AccessibilityNodeInfo, val label: String, val x: Double, val y: Double)
+
+    /** Cùng một bộ lọc cho danh sách nút và lệnh bấm theo tên. */
+    private fun safeButtons(target: Target): List<Button> {
+        val root = tree(target) ?: return emptyList()
+        val bounds = target.area.bounds
+        val out = ArrayList<Button>()
         val seen = HashSet<String>()
-        walk(root) { node ->
-            if (out.size >= MAX_BUTTONS) return@walk
-            if (!node.isClickable || !node.isEnabled || !node.isVisibleToUser || node.isEditable || node.isPassword) return@walk
-            val label = labelOf(node) ?: return@walk
-            val bounds = Rect().also { node.getBoundsInScreen(it) }
-            if (bounds.isEmpty) return@walk
-            val key = "$label@${bounds.centerX()}:${bounds.centerY()}"
-            if (!seen.add(key)) return@walk
-            out.add(mapOf(
-                "text" to label,
-                "x" to bounds.exactCenterX().toDouble() / size.width(),
-                "y" to bounds.exactCenterY().toDouble() / size.height(),
-            ))
+        root.visitNonInput { item ->
+            val node = item.source
+            if (!node.isClickable || !node.isEnabled) return@visitNonInput
+            val button = item.bounds.intersect(bounds) ?: return@visitNonInput
+            val cx = button.left + button.width / 2.0
+            val cy = button.top + button.height / 2.0
+            if (!root.allowsTap(bounds, cx.toInt(), cy.toInt())) return@visitNonInput
+            val label = item.labelOf {
+                (it.text ?: it.contentDescription)?.toString()?.trim()?.takeIf(String::isNotEmpty)?.take(MAX_LABEL)
+            } ?: return@visitNonInput
+            if (!seen.add("$label@$cx:$cy")) return@visitNonInput
+            out.add(Button(node, label, (cx - bounds.left) / bounds.width, (cy - bounds.top) / bounds.height))
         }
         return out
     }
 
-    /** Bấm nút có đúng chữ này. Trả về false nếu không thấy nút. */
-    fun press(text: String, done: (Boolean) -> Unit) {
-        val root = rootInActiveWindow ?: return done(false)
-        var target: AccessibilityNodeInfo? = null
-        walk(root) { node ->
-            if (target == null && node.isClickable && node.isEnabled && node.isVisibleToUser &&
-                !node.isEditable && !node.isPassword && labelOf(node) == text) target = node
-        }
-        val node = target ?: return done(false)
-        if (node.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return done(true)
-        val bounds = Rect().also { node.getBoundsInScreen(it) }
-        gesture(Path().apply { moveTo(bounds.exactCenterX(), bounds.exactCenterY()) }, 60, done)
+    internal fun buttons(target: Target): List<Map<String, Any>> =
+        safeButtons(target).take(MAX_BUTTONS).map { mapOf("text" to it.label, "x" to it.x, "y" to it.y) }
+
+    internal fun press(target: Target, text: String, done: (Boolean) -> Unit) {
+        val button = safeButtons(target).firstOrNull { it.label == text } ?: return done(false)
+        if (!stillCurrent(target.area)) return done(false)
+        if (button.node.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return done(true)
+        val fresh = this.target(target.area.pkg) ?: return done(false)
+        if (fresh.area != target.area) return done(false)
+        tap(fresh, button.x, button.y, done)
     }
 
     @RequiresApi(30)
-    fun screenshot(maxWidth: Int, quality: Int, done: (ByteArray?, Int, Int, String?) -> Unit) {
-        takeScreenshot(Display.DEFAULT_DISPLAY, { it.run() }, object : AccessibilityService.TakeScreenshotCallback {
-            override fun onSuccess(screenshot: AccessibilityService.ScreenshotResult) {
+    internal fun screenshot(area: Area, maxWidth: Int, quality: Int, done: (ByteArray?, Int, Int, String?) -> Unit) {
+        val byWindow = Build.VERSION.SDK_INT >= 34
+        val callback = object : TakeScreenshotCallback {
+            override fun onSuccess(screenshot: ScreenshotResult) {
                 val buffer = screenshot.hardwareBuffer
                 try {
+                    val frame = if (byWindow) area.window else area.display
+                    if (buffer.width != frame.width || buffer.height != frame.height || !stillCurrent(area)) {
+                        return done(null, 0, 0, "OTHER_APP")
+                    }
+                    val b = area.bounds.relativeTo(frame) ?: return done(null, 0, 0, "OTHER_APP")
                     val hw = Bitmap.wrapHardwareBuffer(buffer, screenshot.colorSpace)
                         ?: return done(null, 0, 0, "FAILED")
-                    val soft = hw.copy(Bitmap.Config.ARGB_8888, false)
-                    hw.recycle()
-                    val scale = minOf(1.0, maxWidth.toDouble() / soft.width)
-                    val w = (soft.width * scale).toInt().coerceAtLeast(1)
-                    val h = (soft.height * scale).toInt().coerceAtLeast(1)
-                    val small = if (scale < 1.0) Bitmap.createScaledBitmap(soft, w, h, true) else soft
+                    val soft = try { hw.copy(Bitmap.Config.ARGB_8888, false) } finally { hw.recycle() }
+                        ?: return done(null, 0, 0, "FAILED")
+                    // Cắt trước khi thu nhỏ để bộ lọc không trộn pixel ngoài vùng vào mép ảnh.
+                    val crop = Bitmap.createBitmap(soft, b.left, b.top, b.width, b.height)
+                    if (crop !== soft) soft.recycle()
+                    val w = minOf(maxWidth, b.width)
+                    val h = (b.height * w.toDouble() / b.width).toInt().coerceAtLeast(1)
+                    val small = Bitmap.createScaledBitmap(crop, w, h, true)
+                    if (small !== crop) crop.recycle()
                     val out = ByteArrayOutputStream()
-                    small.compress(Bitmap.CompressFormat.JPEG, quality, out)
-                    if (small !== soft) small.recycle()
-                    soft.recycle()
+                    val ok = try { small.compress(Bitmap.CompressFormat.JPEG, quality, out) } finally { small.recycle() }
+                    if (!ok) return done(null, 0, 0, "FAILED")
                     done(out.toByteArray(), w, h, null)
                 } finally {
                     buffer.close()
@@ -193,29 +273,13 @@ class ScreenControlService : AccessibilityService() {
             }
 
             override fun onFailure(errorCode: Int) {
-                done(null, 0, 0, if (errorCode == AccessibilityService.ERROR_TAKE_SCREENSHOT_INTERVAL_TIME_SHORT) "BUSY" else "FAILED")
+                done(null, 0, 0, if (errorCode == ERROR_TAKE_SCREENSHOT_INTERVAL_TIME_SHORT) "BUSY" else "FAILED")
             }
-        })
-    }
-
-    private fun labelOf(node: AccessibilityNodeInfo): String? {
-        val own = (node.text ?: node.contentDescription)?.toString()?.trim()
-        if (!own.isNullOrEmpty()) return own.take(MAX_LABEL)
-        for (i in 0 until node.childCount) {
-            val child = node.getChild(i) ?: continue
-            if (child.isEditable || child.isPassword) continue
-            val text = (child.text ?: child.contentDescription)?.toString()?.trim()
-            if (!text.isNullOrEmpty()) return text.take(MAX_LABEL)
         }
-        return null
-    }
-
-    private fun walk(node: AccessibilityNodeInfo, depth: Int = 0, visit: (AccessibilityNodeInfo) -> Unit) {
-        if (depth > MAX_DEPTH) return
-        visit(node)
-        for (i in 0 until node.childCount) {
-            val child = node.getChild(i) ?: continue
-            walk(child, depth + 1, visit)
+        if (Build.VERSION.SDK_INT >= 34) {
+            takeScreenshotOfWindow(area.id, { it.run() }, callback)
+        } else {
+            takeScreenshot(Display.DEFAULT_DISPLAY, { it.run() }, callback)
         }
     }
 
@@ -224,6 +288,7 @@ class ScreenControlService : AccessibilityService() {
         private const val MAX_BUTTONS = 40
         private const val MAX_LABEL = 80
         private const val MAX_DEPTH = 40
+        private const val MAX_NODES = 4096
         private val main = Handler(Looper.getMainLooper())
 
         @Volatile

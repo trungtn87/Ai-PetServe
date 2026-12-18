@@ -23,26 +23,27 @@ class VoiceEnginesTest {
     }
 
     @Test fun uuTienDichVuGoogleVaBoQuaDichVuHang() {
-        val services = listOf(
+        val others = listOf(
             "com.example.vendor.speech" to "com.example.vendor.speech.Recognizer",
             "com.google.android.as" to "com.google.android.as.Speech",
-            "com.google.android.googlequicksearchbox" to "com.google.android.voicesearch.serviceapi.GoogleRecognitionService",
-            "com.google.android.tts" to "com.google.android.tts.Recognizer",
+            "com.google.android.tts.fake" to "FakeRecognizer",
         )
+        val app = "com.google.android.googlequicksearchbox" to "com.google.android.voicesearch.serviceapi.GoogleRecognitionService"
+        val tts = "com.google.android.tts" to "com.google.android.tts.Recognizer"
         assertEquals(
-            listOf("com.google.android.googlequicksearchbox", "com.google.android.tts", "com.google.android.as"),
-            VoiceEngines.googleRecognizers(services).map { it.first },
+            listOf(tts, app),
+            VoiceEngines.googleRecognizers(others + listOf(app, tts, tts)),
         )
-        assertNull(VoiceEngines.recognizerRank("com.example.vendor.speech"))
-        assertTrue(VoiceEngines.googleRecognizers(services.take(1)).isEmpty())
+        assertTrue(VoiceEngines.googleRecognizers(others).isEmpty())
     }
 
-    @Test fun chuyenBoKhacTruLucChuaNoi() {
+    @Test fun khongChuyenKhiChuaNgheRoHoacThieuQuyen() {
         assertTrue(VoiceEngines.shouldSwitch(13))
         assertTrue(VoiceEngines.shouldSwitch(5))
         assertTrue(VoiceEngines.shouldSwitch(2))
         assertFalse(VoiceEngines.shouldSwitch(7))
         assertFalse(VoiceEngines.shouldSwitch(6))
+        assertFalse(VoiceEngines.shouldSwitch(9))
         assertEquals("lỗi 13 (chưa có ngôn ngữ)", VoiceEngines.errorLabel(13))
         assertEquals("lỗi 99", VoiceEngines.errorLabel(99))
     }

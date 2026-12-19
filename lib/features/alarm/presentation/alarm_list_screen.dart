@@ -193,6 +193,37 @@ class _AlarmListScreenState extends State<AlarmListScreen>
     });
   }
 
+  Widget _permissionTile(String key, String label) {
+    final priority =
+        key == 'dndAlarmAllowed' && _permissions['dndPriority'] == true;
+    final allowed = _permissions[key] == true;
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      leading: priority
+          ? const Icon(Icons.info_outline, color: Color(0xFF9CA3AF))
+          : Icon(
+              allowed ? Icons.check_circle_outline : Icons.error_outline,
+              color: allowed ? alarmAccent : alarmWarning,
+            ),
+      title: Text(priority ? 'Không làm phiền đang ở chế độ Ưu tiên' : label),
+      subtitle: priority
+          ? const Text(
+              'Bạn có thể kiểm tra xem báo thức có được phép reo không.',
+            )
+          : null,
+      trailing: allowed && !priority
+          ? null
+          : TextButton(
+              onPressed: () => _act(() async {
+                await widget.platform.invoke<void>('requestPermission', {
+                  'permission': key,
+                });
+              }),
+              child: Text(priority ? 'Kiểm tra' : 'Cài đặt'),
+            ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) => Theme(
     data: alarmTheme(),
@@ -241,29 +272,7 @@ class _AlarmListScreenState extends State<AlarmListScreen>
                       'fullScreenIntent': 'Hiện toàn màn hình',
                       'dndAlarmAllowed': 'Cho phép báo thức trong DND',
                     }.entries)
-                      ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        leading: Icon(
-                          _permissions[entry.key] == true
-                              ? Icons.check_circle_outline
-                              : Icons.error_outline,
-                          color: _permissions[entry.key] == true
-                              ? alarmAccent
-                              : alarmWarning,
-                        ),
-                        title: Text(entry.value),
-                        trailing: _permissions[entry.key] == true
-                            ? null
-                            : TextButton(
-                                onPressed: () => _act(() async {
-                                  await widget.platform.invoke<void>(
-                                    'requestPermission',
-                                    {'permission': entry.key},
-                                  );
-                                }),
-                                child: const Text('Cài đặt'),
-                              ),
-                      ),
+                      _permissionTile(entry.key, entry.value),
                     TextButton.icon(
                       onPressed: () => _act(() async {
                         await widget.platform.invoke<void>(

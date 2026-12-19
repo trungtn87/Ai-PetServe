@@ -21,7 +21,10 @@ import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
 import org.robolectric.shadow.api.Shadow
 import org.robolectric.shadows.ShadowMediaPlayer
+import org.robolectric.shadows.ShadowPowerManager
 import org.robolectric.shadows.ShadowService
+import org.robolectric.shadows.ShadowSystemClock
+import java.time.Duration
 
 @RunWith(RobolectricTestRunner::class)
 @Config(
@@ -71,7 +74,9 @@ class AlarmForegroundServiceTest {
 
     @After fun tearDown() {
         ShadowMediaPlayer.setCreateListener(null)
-        controller.destroy()
+        if (AlarmForegroundService.instance === service) controller.destroy()
+        AlarmForegroundService.activityVisible = false
+        AlarmReceiver.finishHandoff()
         voice.interrupted = false
     }
 
@@ -98,6 +103,49 @@ class AlarmForegroundServiceTest {
         assertFalse(playerCreated)
         assertFalse(shadowOf(service.getSystemService(VibratorManager::class.java).defaultVibrator).isVibrating)
         assertFalse(voice.interrupted)
+    }
+
+    @Test fun wakeLockTimesOutIfTicksStop() {
+        prefs.edit().putString("queue", """[{"id":"sample"}]""").commit()
+        service.onStartCommand(null, 0, 1)
+        val wake = ShadowPowerManager.getLatestWakeLock()
+        ShadowSystemClock.advanceBy(Duration.ofMinutes(9))
+        assertTrue(wake.isHeld)
+        ShadowSystemClock.advanceBy(Duration.ofMinutes(1).plusMillis(1))
+        assertFalse(wake.isHeld)
+    }
+
+    @Test fun activeSessionRenewsWakeLockButRepeatedStartsCannotExtendTheLimit() {
+        AlarmForegroundService.activityVisible = true
+        prefs.edit().putString("active", """{"id":"sample","sessionId":"s1"}""")
+            .putString("stage", "GRACE_MUTE").putLong("deadline", Long.MAX_VALUE).commit()
+        service.onStartCommand(null, 0, 1)
+        val wake = ShadowPowerManager.getLatestWakeLock()
+        assertTrue(wake.isHeld)
+        assertFalse(shadowOf(wake).isReferenceCounted)
+        ShadowSystemClock.advanceBy(Duration.ofMinutes(9))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(2, shadowOf(wake).timesHeld)
+        ShadowSystemClock.advanceBy(Duration.ofMinutes(2))
+        assertTrue(wake.isHeld)
+        service.onStartCommand(null, 0, 2)
+        ShadowSystemClock.advanceBy(Duration.ofMinutes(20))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertFalse(wake.isHeld)
+        assertTrue(service.isSession("s1"))
+    }
+
+    @Test fun serviceTakesOverReceiverLockAndReleasesOnDestroy() {
+        val wake = ShadowPowerManager.getLatestWakeLock()
+        prefs.edit().putString("queue", """[{"id":"sample"}]""").commit()
+        AlarmReceiver().onReceive(service, Intent("com.petserve.RECOVER_ALARM"))
+        val handoff = ShadowPowerManager.getLatestWakeLock()
+        assertTrue(handoff.isHeld)
+        service.onStartCommand(null, 0, 1)
+        assertFalse(handoff.isHeld)
+        assertTrue(wake.isHeld)
+        controller.destroy()
+        assertFalse(wake.isHeld)
     }
 
     @Test fun queuedAlarmKeepsItsLabelAndFullScreenIntent() {

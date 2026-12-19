@@ -3,12 +3,24 @@ package com.trungtn87.petserve.alarm
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.os.PowerManager
 import com.trungtn87.petserve.tasks.TaskReminders
 
 class PersonalReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        val wake = context.getSystemService(PowerManager::class.java)
+            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "PetServe:PersonalReminder")
+        wake.setReferenceCounted(false)
+        wake.acquire(10_000L)
         val pending = goAsync()
-        TaskReminders.worker.execute {
+        fun finish() {
+            try {
+                if (wake.isHeld) wake.release()
+            } finally {
+                pending.finish()
+            }
+        }
+        val work = Runnable {
             try {
                 val tasks = TaskReminders(context.applicationContext)
                 val data = intent.data
@@ -21,8 +33,14 @@ class PersonalReminderReceiver : BroadcastReceiver() {
             } catch (failure: Exception) {
                 android.util.Log.w("TaskReminders", "Unable to restore reminders (${failure.javaClass.simpleName})")
             } finally {
-                pending.finish()
+                finish()
             }
+        }
+        try {
+            TaskReminders.worker.execute(work)
+        } catch (error: java.util.concurrent.RejectedExecutionException) {
+            finish()
+            android.util.Log.w("TaskReminders", "Reminder worker unavailable", error)
         }
     }
 }

@@ -7,6 +7,7 @@ import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.MediaPlayer
 import android.media.RingtoneManager
+import android.net.Uri
 import android.os.*
 import com.trungtn87.petserve.MainActivity
 import org.json.JSONArray
@@ -18,9 +19,53 @@ class AlarmForegroundService : Service() {
     companion object {
         const val CHANNEL = "z_alarm_ringing"
         const val NOTIFICATION = 7201
+        private const val FALLBACK_CHANNEL = "z_alarm_fallback"
+        private const val WAKE_SLICE = 10 * 60_000L
+        private const val WAKE_LIMIT = 30 * 60_000L
         const val ESCAPE = "TOI XAC NHAN TAT BAO THUC VA TU CHIU TRACH NHIEM"
         var instance: AlarmForegroundService? = null
         var activityVisible = false
+
+        internal fun start(context: Context) {
+            val intent = Intent(context, AlarmForegroundService::class.java)
+            val component = if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(intent)
+                else context.startService(intent)
+            checkNotNull(component) { "Alarm service unavailable" }
+        }
+
+        internal fun notifyFallback(context: Context, scheduler: AlarmScheduler) {
+            if (!hasAlarm(scheduler)) return
+            // The service channel is silent because MediaPlayer normally provides the sound.
+            val manager = context.getSystemService(NotificationManager::class.java)
+            val sound = Uri.parse("android.resource://${context.packageName}/raw/z_alarm")
+            val attributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build()
+            if (Build.VERSION.SDK_INT >= 26) {
+                manager.createNotificationChannel(NotificationChannel(
+                    FALLBACK_CHANNEL, "Báo thức dự phòng", NotificationManager.IMPORTANCE_HIGH
+                ).apply { setSound(sound, attributes) })
+            }
+            val builder = alarmBuilder(context, FALLBACK_CHANNEL, null)
+            if (Build.VERSION.SDK_INT < 26) builder.setSound(sound, attributes)
+            manager.notify(NOTIFICATION, fullScreen(context, builder))
+        }
+
+        private fun hasAlarm(scheduler: AlarmScheduler) = scheduler.prefs.contains("active") ||
+            JSONArray(scheduler.prefs.getString("queue", "[]")).optJSONObject(0) != null
+
+        private fun alarmBuilder(context: Context, channel: String, label: String?): Notification.Builder {
+            val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(context, channel) else Notification.Builder(context)
+            return builder.setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+                .setContentTitle(label?.ifBlank { "Báo thức với Z" } ?: "Báo thức với Z")
+                .setCategory(Notification.CATEGORY_ALARM).setPriority(Notification.PRIORITY_MAX)
+                .setVisibility(Notification.VISIBILITY_PUBLIC).setOngoing(true)
+        }
+
+        private fun fullScreen(context: Context, builder: Notification.Builder): Notification {
+            val screen = screenIntent(context)
+            return builder.setContentText("Làm nhiệm vụ để bắt đầu ngày mới")
+                .setContentIntent(screen).setFullScreenIntent(screen, true).build()
+        }
+
         fun screenIntent(context: Context): PendingIntent {
             val locked = Build.VERSION.SDK_INT >= 24 && !context.getSystemService(UserManager::class.java).isUserUnlocked
             val intent = Intent(context, if (locked) LockedAlarmActivity::class.java else MainActivity::class.java)
@@ -50,7 +95,10 @@ class AlarmForegroundService : Service() {
     private lateinit var audio: AudioManager
     private var player: MediaPlayer? = null
     private var vibrator: Vibrator? = null
-    private var wake: PowerManager.WakeLock? = null
+    private lateinit var wake: PowerManager.WakeLock
+    private var wakeSession: String? = null
+    private var wakeLimit = 0L
+    private var wakeUntil = 0L
     private var active: JSONObject? = null
     private var answerRemaining: Long? = null
     private var backgroundSince = 0L
@@ -68,7 +116,24 @@ class AlarmForegroundService : Service() {
                     lockscreenVisibility = Notification.VISIBILITY_PUBLIC
                 })
         }
-        wake = (getSystemService(POWER_SERVICE) as PowerManager).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "PetServe:ZAlarm").apply { acquire() }
+        wake = getSystemService(PowerManager::class.java)
+            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "PetServe:ZAlarm")
+            .apply { setReferenceCounted(false) }
+    }
+
+    private fun maintainWakeLock(now: Long) {
+        val session = active?.getString("sessionId") ?: return
+        if (wakeSession != session) {
+            wakeSession = session
+            wakeLimit = now + WAKE_LIMIT
+        }
+        // Repeated starts for the same session must not reset the safety limit.
+        if (now >= wakeLimit) {
+            if (wake.isHeld) wake.release()
+        } else if (!wake.isHeld || (wakeUntil < wakeLimit && now >= wakeUntil - 60_000L)) {
+            wakeUntil = minOf(now + WAKE_SLICE, wakeLimit)
+            wake.acquire(wakeUntil - now)
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -76,6 +141,8 @@ class AlarmForegroundService : Service() {
         startForeground(NOTIFICATION, notification())
         active = scheduler.prefs.getString("active", null)?.let { scheduler.hydrate(JSONObject(it)) }
         if (active == null) advanceQueue()
+        maintainWakeLock(SystemClock.elapsedRealtime())
+        AlarmReceiver.finishHandoff()
         if (active == null) {
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
@@ -106,24 +173,16 @@ class AlarmForegroundService : Service() {
     }
 
     private fun notification(): Notification {
-        val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CHANNEL) else Notification.Builder(this)
-        builder.setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
-            .setContentTitle(active?.optString("label")?.ifBlank { "Báo thức với Z" } ?: "Báo thức với Z")
-            .setCategory(Notification.CATEGORY_ALARM).setPriority(Notification.PRIORITY_MAX)
-            .setVisibility(Notification.VISIBILITY_PUBLIC).setOngoing(true)
+        val builder = alarmBuilder(this, CHANNEL, active?.optString("label"))
         // Keep the first full-screen alert for queued alarms, never for an empty start.
-        val prefs = scheduler.prefs
-        if (!prefs.contains("active") && JSONArray(prefs.getString("queue", "[]")).optJSONObject(0) == null) {
-            return builder.build()
-        }
-        return builder.setContentText("Làm nhiệm vụ để bắt đầu ngày mới")
-            .setContentIntent(screenIntent(this)).setFullScreenIntent(screenIntent(this), true).build()
+        return if (hasAlarm(scheduler)) fullScreen(this, builder) else builder.build()
     }
 
     private val tick = object : Runnable {
         override fun run() {
             if (active == null) return
             val now = SystemClock.elapsedRealtime()
+            maintainWakeLock(now)
             val stage = scheduler.prefs.getString("stage", "RINGING")
             if (!activityVisible && answerRemaining != null) setAnswerPaused(false)
             if (stage == "EVALUATING" && now >= scheduler.prefs.getLong("deadline", 0)) {
@@ -261,7 +320,9 @@ class AlarmForegroundService : Service() {
     }
 
     override fun onDestroy() {
-        handler.removeCallbacksAndMessages(null); silence(); wake?.let { if (it.isHeld) it.release() }
+        handler.removeCallbacksAndMessages(null)
+        if (wake.isHeld) wake.release()
+        silence()
         if (instance === this) instance = null
         super.onDestroy()
     }

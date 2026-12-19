@@ -75,3 +75,9 @@ Bản 1.3.2+4017 đạt phân tích Flutter và 79 bài kiểm thử liên quan 
 - [x] Tạo khoản vay mẫu 500 triệu đồng ngày 01/12/2026, lãi 6%/năm theo kỳ tháng. Giữ nguyên gốc, đổi **Bắt đầu tính lãi** sang 01/11/2026 và kỳ đầu sang 01/12/2026. Lãi kỳ đầu là 2.500.000 ₫ cả sau khi khôi phục sổ. Công thức tính lãi giữ nguyên.
 - [x] Kiểm tra thông báo và giữ nguyên sổ khi ngày mới nằm sau lần trả nợ hoặc khi phải dời một giao dịch giải ngân thực tế. Khoản gia hạn giữ ngày bắt đầu là ngày đáo hạn cũ. Khi lập lại dư nợ đầu kỳ, ưu tiên ngày vừa chọn. `flutter analyze` không báo lỗi, `edit_loan_test.dart` và `debt_test.dart` đạt 28/28 ca.
 - [ ] Trên điện thoại, thử lại với sổ mẫu, mở lại khoản vay và đối chiếu ngày đầu kỳ, dư nợ và lãi kỳ đầu.
+
+### Sửa hoặc hủy giao dịch công nợ
+
+- [x] Vay 10 triệu đồng rồi trả đủ. Hủy giao dịch vay hoặc sửa số tiền đã trả lên 15 triệu đồng đều gây `StateError`. Dư nợ vẫn bằng 0, tiền mặt, lịch sử và dữ liệu sao lưu không đổi. Đã kiểm tra cả chiều cho vay và thu hồi.
+- [x] Với số dư cũ đã âm, chỉ cho phép giữ nguyên hoặc tăng số dư. `flutter analyze` không báo lỗi, `debt_test.dart` và `finance_test.dart` đạt 25/25 ca.
+- [ ] Thử hai thao tác trên điện thoại với sổ mẫu, kiểm tra thông báo và mở lại sổ để đối chiếu dư nợ.

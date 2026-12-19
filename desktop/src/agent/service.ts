@@ -259,6 +259,7 @@ export class AgentService {
         text: job.text,
         system: systemPrompt(this.options.deskName, this.now(), box.notes, rules),
         tools: box.tools,
+        hasPrivateServer: box.hasPrivateServer,
         gemini,
         claude,
         claudeLimit: agent.claudeDailyLimit,
@@ -280,7 +281,7 @@ export class AgentService {
             await store.update(id, (j) => {
               j.private = true;
             });
-            await this.step(id, { kind: 'note', text: 'Đã dùng công cụ riêng tư: các bước sau chỉ gửi cho Claude.' });
+            await this.step(id, { kind: 'note', text: 'Có MCP riêng tư nên việc này chỉ được gửi cho Claude.' });
           },
           approve: (approval) => this.waitApproval(id, approval, agent.approvalMinutes * 60_000),
           takeClaude: () => store.takeClaude(agent.claudeDailyLimit),

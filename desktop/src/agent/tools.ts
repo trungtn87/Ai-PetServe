@@ -17,7 +17,7 @@ export interface ToolRun {
 export interface AgentTool {
   spec: ToolSpec;
   kind: ToolKind;
-  /** Kết quả từ server riêng tư chỉ được gửi cho Claude. */
+  /** Chỉ Claude được nhận mô tả, tham số và kết quả của công cụ riêng tư. */
   private: boolean;
   /** Tên hiển thị cho Owner, ví dụ "notes › add_note" hoặc "Tắt máy". */
   title: string;
@@ -138,6 +138,8 @@ export function builtinTools(deps: BuiltinDeps): AgentTool[] {
 
 export interface ToolBox {
   tools: AgentTool[];
+  /** Kể cả khi server riêng tư chỉ để lại thông báo lỗi trong notes. */
+  hasPrivateServer: boolean;
   /** Server không mở được, báo cho AI và Owner. */
   notes: string[];
   close: () => Promise<void>;
@@ -157,7 +159,9 @@ export async function openToolBox(servers: Iterable<ServerConfig>, builtins: Age
   const tools: AgentTool[] = [...builtins];
   const notes: string[] = [];
   const connections: McpConnection[] = [];
+  let hasPrivateServer = false;
   for (const server of servers) {
+    if (server.private) hasPrivateServer = true;
     let connection: McpConnection;
     try {
       connection = await open(server);
@@ -195,6 +199,7 @@ export async function openToolBox(servers: Iterable<ServerConfig>, builtins: Age
   }
   return {
     tools,
+    hasPrivateServer,
     notes,
     close: async () => {
       await Promise.all(connections.map((c) => c.close()));

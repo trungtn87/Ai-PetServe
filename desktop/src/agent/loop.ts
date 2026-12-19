@@ -30,6 +30,7 @@ export interface LoopOptions {
   text: string;
   system: string;
   tools: AgentTool[];
+  hasPrivateServer: boolean;
   /** Gemini chính rồi Gemini dự phòng; có thể rỗng khi chưa có khóa. */
   gemini: ModelClient[];
   claude?: ModelClient;
@@ -87,7 +88,7 @@ function argsDetail(args: Record<string, unknown>): string {
 /**
  * Vòng làm việc của một việc: hỏi model, chạy công cụ, lặp đến khi model trả lời xong.
  * - Gemini trước, Claude dự phòng. Đã sang Claude thì ở lại Claude đến hết việc.
- * - Đã dùng công cụ của server riêng tư thì từ đó chỉ gửi cho Claude.
+ * - Có server riêng tư thì chỉ gửi Claude từ bước đầu, kể cả khi server mở lỗi.
  * - Công cụ ghi và lệnh nguồn luôn chờ Owner duyệt, dù nội dung nào yêu cầu.
  */
 export async function runLoop(options: LoopOptions): Promise<LoopEnd> {
@@ -95,7 +96,7 @@ export async function runLoop(options: LoopOptions): Promise<LoopEnd> {
   const started = now();
   let waited = 0;
   let onClaude = false;
-  let isPrivate = false;
+  let isPrivate = options.hasPrivateServer || options.tools.some((tool) => tool.private);
   const turns: Turn[] = [{ role: 'user', text: options.text }];
   const byName = new Map(options.tools.map((t) => [t.spec.name, t]));
   const specs = options.tools.map((t) => t.spec);
@@ -110,7 +111,12 @@ export async function runLoop(options: LoopOptions): Promise<LoopEnd> {
     if (!onClaude && !isPrivate) candidates.push(...options.gemini.filter((c) => !resting(c)));
     if (options.claude) candidates.push(options.claude);
     if (candidates.length === 0) {
-      if (isPrivate) throw new Stop({ state: 'failed', error: 'Việc đã dùng công cụ của server riêng tư nên chỉ được gửi tiếp cho Claude, nhưng chưa có khóa Claude.' });
+      if (isPrivate) {
+        const error = options.claudeLimit === 0
+          ? 'MCP riêng tư cần khóa Claude và hạn mức Claude lớn hơn 0. Hãy kiểm tra trang Việc trong Z Desk.'
+          : 'MCP riêng tư chỉ được gửi cho Claude. Hãy nhập khóa Claude ở trang Việc trong Z Desk.';
+        throw new Stop({ state: 'failed', error });
+      }
       if (options.gemini.length > 0) throw new Stop({ state: 'failed', error: 'Gemini đang tạm nghỉ vì hết hạn mức và chưa có khóa Claude để dự phòng. Thử lại sau 10 phút.' });
       throw new Stop({ state: 'failed', error: 'Chưa có khóa Gemini hay Claude. Nhập khóa ở trang Việc trong cửa sổ Z Desk.' });
     }
@@ -142,9 +148,6 @@ export async function runLoop(options: LoopOptions): Promise<LoopEnd> {
         clearTimeout(timer);
       }
     }
-    if (isPrivate && !options.claude) {
-      throw new Stop({ state: 'failed', error: 'Việc đã dùng công cụ của server riêng tư nên chỉ được gửi tiếp cho Claude, nhưng chưa có khóa Claude.' });
-    }
     throw new Stop({ state: 'failed', error: `Không model nào trả lời được. ${lastError}`.trim() });
   }
 
@@ -159,6 +162,7 @@ export async function runLoop(options: LoopOptions): Promise<LoopEnd> {
   }
 
   try {
+    if (isPrivate) await options.io.markPrivate();
     for (let step = 1; ; step++) {
       if (options.signal.aborted) return { state: 'cancelled' };
       if (step > options.limits.maxSteps) {
@@ -180,6 +184,10 @@ export async function runLoop(options: LoopOptions): Promise<LoopEnd> {
           results.push({ callId: call.id, name: call.name, output: `Không có công cụ "${call.name}".`, isError: true });
           await options.io.step({ kind: 'tool', text: `AI gọi công cụ không có: ${short(call.name, 64)}`, tone: 'warn' });
           continue;
+        }
+        if (tool.private && !isPrivate) {
+          isPrivate = true;
+          await options.io.markPrivate();
         }
         if (tool.kind !== 'read') {
           await options.io.step({ kind: 'approval', text: `Chờ bạn duyệt: ${tool.title}` });
@@ -203,10 +211,6 @@ export async function runLoop(options: LoopOptions): Promise<LoopEnd> {
           await options.io.step({ kind: 'approval', text: `Bạn đã duyệt: ${tool.title}`, tone: 'ok' });
         }
         const out = await runTool(tool, call.args);
-        if (tool.private && !isPrivate) {
-          isPrivate = true;
-          await options.io.markPrivate();
-        }
         results.push({ callId: call.id, name: call.name, ...out });
         await options.io.step({ kind: 'tool', text: `${tool.title}: ${short(out.output, 200)}`, tone: out.isError ? 'error' : 'ok' });
       }

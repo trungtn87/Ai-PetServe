@@ -44,7 +44,7 @@ Bấm vào phiên bản để mở câu hỏi trước khi code, thiết kế lu
 
 **D2 + D4 · Giao việc cho máy tính (14/12/2026).** Owner duyệt: trong Mini Chat bật nút Máy tính rồi nhắn việc, AI trên máy tính (Gemini, dự phòng Claude) dùng công cụ MCP và nút nguồn để làm, bước ghi hoặc tắt máy chờ Owner bấm Cho chạy. Phần máy tính nằm trong `desktop/src/agent/`, phần điện thoại trong `lib/features/remote_desktop/desk_jobs.dart`. Trạng thái: đã merge vào main (14/12/2026) theo lời Owner, test bằng model, Z Desk và MCP server giả; chờ Owner thử bằng khóa thật và máy thật.
 
-**D2 + D4 · Đổi cấu hình khi `zdesk serve` đang chạy.** [Test hồi quy](../desktop/test/agent.test.ts) với model và MCP giả đã xác nhận việc kế tiếp dùng model mới và chỉ gửi kết quả từ server vừa đánh dấu riêng tư cho Claude. Chờ Owner thử trên máy.
+**D2 + D4 · Đổi cấu hình khi `zdesk serve` đang chạy.** [Test hồi quy](../desktop/test/agent.test.ts) với model và MCP giả đã xác nhận việc kế tiếp dùng model mới. Khi có server riêng tư, chỉ Claude nhận việc từ bước đầu, kể cả khi server mở lỗi hoặc Owner từ chối ghi. Thiếu khóa Claude thì việc dừng trước khi gửi cho AI. Chờ Owner thử trên máy.
 
 **M1 + M2 · Bộ quy tắc và nhật ký chat trên Drive (15/12/2026).** Owner duyệt: thư mục "PetServe Z" trên Google Drive giữ bộ quy tắc (rules/) và nhật ký chat (chats/) của cả điện thoại và Z Desk. Điện thoại đi qua Drive Hub (Apps Script thêm hành động mới), Z Desk đọc và ghi qua Google Drive cho máy tính. Có trang Lịch sử chat trên điện thoại. Nhánh M thay cho V1.3; M3 (Z tự chọn điều đáng nhớ) và M4 (tóm tắt) làm sau. Trạng thái: đang làm trên PR nháp, test bằng dữ liệu giả.
 

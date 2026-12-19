@@ -8,10 +8,10 @@ import { setAgentSettings, setServerPrivate } from '../src/config.js';
 import { ClaudeClient } from '../src/agent/claude.js';
 import { GeminiClient } from '../src/agent/gemini.js';
 import { INTERRUPTED_MESSAGE, JobStore, MAX_JOBS, type Job } from '../src/agent/jobs.js';
-import { GEMINI_PAUSE_MS } from '../src/agent/loop.js';
+import { GEMINI_PAUSE_MS, runLoop } from '../src/agent/loop.js';
 import { SecretStore, type Protector } from '../src/agent/secrets.js';
 import type { JobView } from '../src/agent/service.js';
-import { toolName, truncate } from '../src/agent/tools.js';
+import { toolName, truncate, type AgentTool } from '../src/agent/tools.js';
 import { callJobs, readControl } from '../src/remote/control.js';
 import { agentRig, answer, call, CLAUDE_KEY, fail, fakeServerConfig, finished, GEMINI_KEY, readText, ScriptedModel, waiting, waitJob } from './agent-fakes.js';
 import { tempStateFile } from './fakes.js';
@@ -28,8 +28,8 @@ test('zdesk serve áp dụng model mới và cờ riêng tư cho việc tiếp t
   const remote = { listen: '127.0.0.1', port: 20_000 + Math.floor(Math.random() * 30_000), stateFile };
   await writeFile(file, JSON.stringify({ remote, servers: { notes: fakeServer() }, agent: { primaryModel: 'gemini-old' } }));
 
-  const gemini = new ScriptedModel('gemini', 'gemini-new', [call('notes__list_notes'), answer('Không được nhận ghi chú riêng tư')]);
-  const claude = new ScriptedModel('claude', 'claude-test', [answer('Có 2 ghi chú.')]);
+  const gemini = new ScriptedModel('gemini', 'gemini-new', [answer('Chào bạn.')]);
+  const claude = new ScriptedModel('claude', 'claude-test', [call('notes__list_notes'), answer('Có 2 ghi chú.')]);
   t.mock.method(SecretStore.prototype, 'get', async (name: string) => name === 'gemini' ? GEMINI_KEY : CLAUDE_KEY);
   const send = t.mock.method(GeminiClient.prototype, 'send', gemini.send.bind(gemini));
   t.mock.method(ClaudeClient.prototype, 'send', claude.send.bind(claude));
@@ -39,24 +39,32 @@ test('zdesk serve áp dụng model mới và cờ riêng tư cho việc tiếp t
   const serving = main(['serve', '--config', file], {
     out: () => {}, err: (line) => errors.push(line), env: { ZDESK_NO_TRAY: '1' }, signal: controller.signal,
   });
-  try {
-    for (let i = 0; i < 200 && !(await readControl(stateFile)); i++) await delay(20);
-    assert.ok(await readControl(stateFile), errors.join('\n'));
-    await setAgentSettings(file, { primaryModel: 'gemini-new' });
-    await setServerPrivate(file, 'notes', true);
-    let { job } = await callJobs(stateFile, 'submit', { text: 'Xem ghi chú' }) as { job: JobView };
+  async function submitAndWait(text: string): Promise<JobView> {
+    let { job } = await callJobs(stateFile, 'submit', { text }) as { job: JobView };
     const deadline = Date.now() + 8000;
     while (['queued', 'running'].includes(job.state) && Date.now() < deadline) {
       await delay(20);
       ({ job } = await callJobs(stateFile, 'get', { jobId: job.id }) as { job: JobView });
     }
     assert.equal(job.state, 'done', job.error ?? undefined);
+    return job;
+  }
+  try {
+    for (let i = 0; i < 200 && !(await readControl(stateFile)); i++) await delay(20);
+    assert.ok(await readControl(stateFile), errors.join('\n'));
+    await setAgentSettings(file, { primaryModel: 'gemini-new' });
+    const first = await submitAndWait('Chào');
+    assert.equal(first.private, false);
     const client = send.mock.calls[0]?.this;
     assert.ok(client instanceof GeminiClient);
     assert.equal(client.model, 'gemini-new');
-    assert.equal(job.private, true);
     assert.equal(gemini.requests.length, 1);
-    assert.equal(toolResults(claude.requests[0]!)[0]!.output, 'ghi chú mẫu 1\nghi chú mẫu 2');
+
+    await setServerPrivate(file, 'notes', true);
+    const job = await submitAndWait('Xem ghi chú');
+    assert.equal(job.private, true);
+    assert.equal(gemini.requests.length, 1, 'không hỏi lại Gemini sau khi bật riêng tư');
+    assert.equal(toolResults(claude.requests[1]!)[0]!.output, 'ghi chú mẫu 1\nghi chú mẫu 2');
   } finally {
     controller.abort();
     const code = await serving;
@@ -186,25 +194,105 @@ test('khóa Gemini sai thì dừng ngay, không chuyển model', async () => {
   assert.equal(rig.claude.requests.length, 0);
 });
 
-test('đã dùng server riêng tư thì các bước sau chỉ gửi Claude; không có khóa Claude thì dừng', async () => {
+test('tên, mô tả, schema và kết quả MCP riêng tư chỉ gửi Claude từ bước đầu', async () => {
   const rig = await agentRig({
     servers: [fakeServerConfig({ private: true })],
-    gemini: [call('notes__list_notes'), answer('không được gọi')],
-    claude: [answer('Có 2 ghi chú.')],
+    claude: [call('notes__list_notes'), answer('Có 2 ghi chú.')],
   });
   const job = await rig.service.submit({ text: 'Xem ghi chú', source: 'desk' });
   const done = await waitJob(rig, job.id, finished);
+  assert.equal(rig.gemini.requests.length, 0);
+  assert.equal(rig.lite.requests.length, 0);
   assert.equal(done.state, 'done', done.error);
   assert.equal(done.private, true);
-  assert.equal(rig.gemini.requests.length, 1, 'kết quả server riêng tư không gửi cho Gemini');
-  assert.equal(rig.claude.requests.length, 1);
+  const spec = rig.claude.requests[0]!.tools.find((tool) => tool.name === 'notes__add_note');
+  assert.equal(spec?.description, 'Thêm ghi chú (công cụ ghi)');
+  assert.deepEqual(spec.schema.properties, { text: { type: 'string' } });
+  assert.equal(toolResults(rig.claude.requests[1]!)[0]!.output, 'ghi chú mẫu 1\nghi chú mẫu 2');
+  assert.equal(await rig.store.claudeUsedToday(), 2);
+});
 
-  const rig2 = await agentRig({ servers: [fakeServerConfig({ private: true })], gemini: [call('notes__list_notes')], keys: { claude: false } });
-  const job2 = await rig2.service.submit({ text: 'Xem ghi chú', source: 'desk' });
-  const done2 = await waitJob(rig2, job2.id, finished);
-  assert.equal(done2.state, 'failed');
-  assert.match(done2.error!, /chỉ được gửi tiếp cho Claude, nhưng chưa có khóa Claude/);
-  assert.equal(rig2.gemini.requests.length, 1);
+test('lỗi mở MCP riêng tư chỉ gửi Claude dù chỉ còn công cụ công khai', async () => {
+  const rig = await agentRig({
+    servers: [fakeServerConfig({ name: 'vault', private: true, env: { FAKE_MODE: 'exit-on-start' } }), fakeServerConfig()],
+    claude: [answer('Không mở được kho.')],
+  });
+  const job = await rig.service.submit({ text: 'Xem kho', source: 'desk' });
+  const done = await waitJob(rig, job.id, finished);
+  assert.equal(rig.gemini.requests.length, 0);
+  assert.equal(rig.lite.requests.length, 0);
+  assert.equal(done.state, 'done', done.error);
+  assert.match(rig.claude.requests[0]!.system, /Không mở được MCP server "vault"/);
+  assert.ok(rig.claude.requests[0]!.tools.some((tool) => tool.name === 'notes__list_notes'));
+});
+
+test('từ chối ghi MCP riêng tư thì chỉ Claude nhận lại tham số và quyết định', async () => {
+  const rig = await agentRig({
+    servers: [fakeServerConfig({ private: true })],
+    claude: [call('notes__add_note', { text: 'nội dung riêng mẫu' }), answer('Đã dừng.')],
+  });
+  const job = await rig.service.submit({ text: 'Thêm ghi chú', source: 'desk' });
+  const asked = await waitJob(rig, job.id, (j) => waiting(j) || finished(j));
+  assert.equal(asked.private, true);
+  assert.equal(asked.approval?.kind, 'write');
+  assert.equal(rig.gemini.requests.length, 0);
+  assert.equal(rig.claude.requests.length, 1);
+  await rig.service.decide(job.id, asked.approval.id, false);
+  const done = await waitJob(rig, job.id, finished);
+  assert.equal(done.state, 'done', done.error);
+  assert.equal(rig.gemini.requests.length, 0);
+  assert.equal(rig.lite.requests.length, 0);
+  assert.equal(rig.claude.requests.length, 2);
+  const next = rig.claude.requests[1]!;
+  assert.match(JSON.stringify(next.turns), /nội dung riêng mẫu/);
+  assert.match(toolResults(next)[0]!.output, /Owner từ chối/);
+  assert.ok(!done.steps.some((s) => s.kind === 'tool'));
+});
+
+test('phát hiện công cụ riêng tư giữa vòng lặp thì đánh dấu trước khi hỏi duyệt', async () => {
+  const tool: AgentTool = {
+    spec: { name: 'save', description: 'Lưu', schema: { type: 'object' } },
+    title: 'Lưu', kind: 'write', private: false,
+    run: async () => assert.fail('không được ghi khi bị từ chối'),
+  };
+  const gemini = new ScriptedModel('gemini', 'flash', [(request) => {
+    // Giả lập cờ thay đổi sau khi gửi danh sách công cụ công khai.
+    tool.private = true;
+    return call('save', { text: 'tham số mẫu' })(request);
+  }]);
+  const claude = new ScriptedModel('claude', 'claude-test', [answer('Đã dừng.')]);
+  let marked = false;
+  const end = await runLoop({
+    text: 'Lưu', system: '', tools: [tool], hasPrivateServer: false,
+    gemini: [gemini], claude, claudeLimit: 50, pause: new Map(),
+    limits: { maxSteps: 12, maxMs: 300_000, approvalMs: 600_000 },
+    signal: new AbortController().signal,
+    io: {
+      step: async () => {}, ownerNote: async () => {}, usedModel: async () => {},
+      takeClaude: async () => true,
+      markPrivate: async () => { marked = true; },
+      approve: async () => {
+        assert.equal(marked, true);
+        return 'denied';
+      },
+    },
+  });
+  assert.equal(end.state, 'done');
+  assert.equal(gemini.requests.length, 1);
+  assert.doesNotMatch(JSON.stringify(gemini.requests), /tham số mẫu/);
+  assert.equal(claude.requests.length, 1);
+  assert.match(toolResults(claude.requests[0]!)[0]!.output, /Owner từ chối/);
+});
+
+test('có MCP riêng tư mà thiếu khóa Claude thì dừng trước khi gửi việc cho AI', async () => {
+  const rig = await agentRig({ servers: [fakeServerConfig({ private: true })], keys: { claude: false } });
+  const job = await rig.service.submit({ text: 'Xem ghi chú', source: 'desk' });
+  const done = await waitJob(rig, job.id, finished);
+  assert.equal(done.state, 'failed');
+  assert.match(done.error!, /khóa Claude/);
+  assert.equal(rig.gemini.requests.length, 0);
+  assert.equal(rig.lite.requests.length, 0);
+  assert.equal(rig.claude.requests.length, 0);
 });
 
 test('giới hạn bước, giới hạn thời gian và hạn mức Claude mỗi ngày', async () => {

@@ -176,7 +176,7 @@ Bạn nhắn việc từ Mini Chat trên điện thoại (bật nút Máy tính)
 
 1. Mở cửa sổ Z Desk, vào trang Việc, nhập khóa Gemini (lấy miễn phí ở Google AI Studio) và khóa Claude nếu có. Khóa được mã hóa bằng DPAPI của Windows theo tài khoản đang đăng nhập, cất trong `zdesk.secrets.json` cạnh tệp cấu hình (đã nằm trong `.gitignore`). Khóa không gửi sang điện thoại, không ghi ra log hay tệp việc.
 2. Bấm "Lấy danh sách" để chọn model từ danh sách khóa của bạn được dùng. Mặc định: `gemini-3.6-flash`, dự phòng `gemini-3.5-flash-lite`, rồi `claude-haiku-5-5`.
-3. Đánh dấu riêng tư cho server nào chứa dữ liệu không muốn gửi Google. Điều khoản Gemini miễn phí cho Google dùng nội dung gửi lên để cải thiện sản phẩm và có người đọc. Khi AI đã gọi công cụ của server riêng tư, các bước sau của việc đó chỉ gửi cho Claude; không có khóa Claude thì việc dừng.
+3. Đánh dấu riêng tư cho server nào chứa dữ liệu không muốn gửi Google. Điều khoản Gemini miễn phí cho Google dùng nội dung gửi lên để cải thiện sản phẩm và có người đọc. Chỉ cần một server có `private: true` trong cấu hình, mọi việc mới đều dùng Claude từ bước đầu, kể cả khi server mở lỗi hoặc bạn từ chối bước ghi. Mỗi lần hỏi Claude đều tính vào hạn mức ngày. Nếu thiếu khóa Claude hoặc hết lượt, việc dừng và Z Desk báo lý do.
 
 Có thể chỉnh trong `zdesk.config.json`:
 

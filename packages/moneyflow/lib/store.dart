@@ -214,18 +214,63 @@ class MoneyStore extends GeneratedDatabase {
     return (await _account(account)).kind.isCredit ? -delta : delta;
   }
 
+  // The loan terms precede the opening revision in the same debt batch.
+  // Check the new date both when writing the revision and when replaying it.
+  Future<void> _checkOpeningDate(String id, String date) async {
+    final loan = (await debtDetails(id))['loan'] as DataRowMap?;
+    if (loan?['start'] != date) {
+      throw const FormatException('Ngày đầu kỳ không khớp khoản vay.');
+    }
+  }
+
+  Future<void> _checkLoanStart(String id, String start, int initial) async {
+    final transactions = (await debtHistory(id)).reversed
+        .where((entry) => entry['operation'] != Operation.opening.name);
+    final earliest = transactions.firstOrNull?['business_date'] as String?;
+    if (earliest != null && earliest.compareTo(start) < 0) {
+      final label = earliest.split('-').reversed.join('/');
+      throw StateError(
+        'Đã có giao dịch ngày $label. Chọn ngày bắt đầu tính lãi không muộn hơn ngày này.',
+      );
+    }
+    if (initial > 0) return;
+    // A real disbursement, unlike an opening balance, cannot be moved here.
+    final disbursement = transactions
+        .where(
+          (entry) =>
+              entry['operation'] == Operation.borrow.name ||
+              entry['operation'] == Operation.lend.name,
+        )
+        .firstOrNull;
+    if (disbursement != null && disbursement['business_date'] != start) {
+      final date = disbursement['business_date'] as String;
+      final label = date.split('-').reversed.join('/');
+      throw StateError(
+        'Khoản vay đã giải ngân ngày $label. Chọn ngày này để bắt đầu tính lãi.',
+      );
+    }
+  }
+
   Future<void> _setDebtOpening(
     String id,
-    int initial,
+    int? initial,
     String? initialDate,
   ) async {
     final account = await _account(id);
+    final old = await debtOpening(id);
+    final previous = await debtOpeningAmount(id);
+    initial ??= previous;
     if (!account.kind.isDebt || initial < 0 || initial > maxPosting) {
       throw ArgumentError('Số tiền đầu kỳ công nợ không hợp lệ.');
     }
-    final old = await debtOpening(id);
-    final previous = await debtOpeningAmount(id);
-    if (initial == previous) return;
+    if (initialDate != null && initialDate != old?['business_date']) {
+      await _checkLoanStart(id, initialDate, initial);
+      if (old != null && initial > 0) {
+        await _checkOpeningDate(id, initialDate);
+      }
+    } else if (initial == previous) {
+      return;
+    }
     if ((await debtBalance(id)) - previous + initial < 0) {
       throw StateError(
         'Số tiền đầu kỳ này khiến dư nợ âm sau các giao dịch đã ghi. Kiểm tra lại số tiền hoặc sửa giao dịch nhập nhầm.',
@@ -235,6 +280,7 @@ class MoneyStore extends GeneratedDatabase {
       await _revise(
         old['id'] as String,
         amount: initial == 0 ? null : initial,
+        date: initialDate,
         debtOpening: true,
       );
     } else if (initial > 0) {
@@ -252,8 +298,8 @@ class MoneyStore extends GeneratedDatabase {
         initial,
         account.kind.isCredit ? equity : id,
         account.kind.isCredit ? id : equity,
-        previousDates.firstOrNull?['business_date'] as String? ??
-            initialDate ??
+        initialDate ??
+            previousDates.firstOrNull?['business_date'] as String? ??
             businessDate(DateTime.now()),
         'Số dư đầu kỳ',
         source: id,
@@ -398,7 +444,6 @@ class MoneyStore extends GeneratedDatabase {
       if (expectedRevision != null && revision != expectedRevision) {
         throw StateError('Khoản nợ đã thay đổi. Mở lại màn hình chỉnh sửa.');
       }
-      if (initial != null) await _setDebtOpening(id, initial, initialDate);
       final flag = archived ? 1 : 0;
       await write(
         'UPDATE accounts SET name=?,archived=?,position=?,color=?,icon=?,revision=? WHERE id=?',
@@ -412,6 +457,9 @@ class MoneyStore extends GeneratedDatabase {
           id: id,
         );
       }
+      if (initial != null || initialDate != null) {
+        await _setDebtOpening(id, initial, initialDate);
+      }
       await enqueue('account', id, revision, {
         ...current,
         'name': name,
@@ -423,7 +471,7 @@ class MoneyStore extends GeneratedDatabase {
       });
     }
 
-    return debtEdit || initial != null
+    return debtEdit || initial != null || initialDate != null
         ? _debtChange(id, update)
         : change(update);
   }
@@ -1106,7 +1154,7 @@ class MoneyStore extends GeneratedDatabase {
           amount!,
           source.kind.isCredit ? equity : source.id,
           source.kind.isCredit ? source.id : equity,
-          old['business_date'] as String,
+          date ?? old['business_date'] as String,
           old['note'] as String,
           source: source.id,
           id: replacement,
@@ -2230,10 +2278,15 @@ class MoneyStore extends GeneratedDatabase {
         if (replacement != null) {
           if (replacement['book_id'] != original['book_id'] ||
               replacement['operation'] != original['operation'] ||
-              (original['operation'] == 'opening' &&
-                  replacement['business_date'] != original['business_date']) ||
               replacement['reversal_of'] != null) {
             throw const FormatException('Giao dịch thay thế không hợp lệ.');
+          }
+          if (original['operation'] == 'opening' &&
+              replacement['business_date'] != original['business_date']) {
+            await _checkOpeningDate(
+              original['source_id'] as String,
+              replacement['business_date'] as String,
+            );
           }
           await _validateExpenseSourceChange(
             original,

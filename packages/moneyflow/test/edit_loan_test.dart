@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:moneyflow/debt.dart';
 import 'package:moneyflow/debt_page.dart';
+import 'package:moneyflow/finance.dart';
 import 'package:moneyflow/main.dart' show storeProvider;
 import 'package:moneyflow/store.dart';
 
@@ -131,7 +132,155 @@ Future<void> _moveFirst(WidgetTester tester) async {
   await _tap(tester, 'Lưu');
 }
 
+const _loan = LoanTerms(
+  mode: LoanMode.interestOnly,
+  start: '2026-12-01',
+  firstDue: '2027-01-01',
+  maturity: '2027-04-01',
+  months: 1,
+  anchor: 1,
+  basis: LoanBasis.periodic,
+  flat: false,
+  bp: 600,
+);
+
+Future<String> _createLoan(MoneyStore store, {int initial = 500000000}) async {
+  await store.addBook('Sổ thử');
+  return store.addAccount(
+    (await store.books()).single['id'] as String,
+    'Vay thử',
+    AccountKind.payable,
+    initial: initial,
+    initialDate: _loan.start,
+    details: {'loan': _loan.toJson()},
+  );
+}
+
+Future<void> _editLoan(WidgetTester tester, MoneyStore store, String id) async {
+  tester.view.devicePixelRatio = 1;
+  tester.view.physicalSize = const Size(600, 1500);
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+  final form = await tester.runAsync(
+    () async => DebtForm(
+      books: const [],
+      account: (await store.accounts()).singleWhere((a) => a['id'] == id),
+      original: await store.debtOpeningAmount(id),
+      details: await store.debtDetails(id),
+      asOf: _today,
+    ),
+  );
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: [storeProvider.overrideWithValue(store)],
+      child: MaterialApp(home: form!),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
 void main() {
+  testWidgets('backdating a loan preserves first-month interest on restore', (
+    tester,
+  ) async {
+    var store = MoneyStore.memory();
+    addTearDown(() => store.close());
+    final id = (await tester.runAsync(() => _createLoan(store)))!;
+    await _editLoan(tester, store, id);
+    await _date(tester, 'Bắt đầu tính lãi', '11/01/2026');
+    await _date(tester, 'Ngày thanh toán đầu tiên', '12/01/2026');
+    await _tap(tester, 'Lưu');
+
+    Future<void> checkLoan(MoneyStore db) async {
+      final first = (await db.debtPeriods(id, _today)).first;
+      expect(first.due, '2026-12-01');
+      expect(first.interest, 2500000);
+      expect((await db.debtOpening(id))!['business_date'], '2026-11-01');
+      expect(await db.debtBalance(id), 500000000);
+    }
+
+    await tester.runAsync(() async {
+      await checkLoan(store);
+      final events = await store.backupEvents();
+      await store.close();
+      store = MoneyStore.memory();
+      await store.restoreEvents(events);
+      await checkLoan(store);
+    });
+  });
+
+  for (final (operation, initial, date, start, error) in [
+    (
+      Operation.repay,
+      500000000,
+      '2026-12-05',
+      '12/10/2026',
+      'Đã có giao dịch ngày 05/12/2026',
+    ),
+    (
+      Operation.borrow,
+      0,
+      _loan.start,
+      '11/01/2026',
+      'Khoản vay đã giải ngân ngày 01/12/2026',
+    ),
+  ]) {
+    testWidgets('start date respects a recorded ${operation.name}', (
+      tester,
+    ) async {
+      final store = MoneyStore.memory();
+      addTearDown(store.close);
+      final id = (await tester.runAsync(() async {
+        final id = await _createLoan(store, initial: initial);
+        final cash = await store.addAccount(
+          (await store.books()).single['id'] as String,
+          'Tiền mặt',
+          AccountKind.cash,
+        );
+        await store.record(
+          operation,
+          1000000,
+          cash,
+          counterpart: id,
+          date: date,
+        );
+        return id;
+      }))!;
+      final before = await tester.runAsync(store.backupEvents);
+      await _editLoan(tester, store, id);
+      await _date(tester, 'Bắt đầu tính lãi', start);
+      await _tap(tester, 'Lưu');
+      expect(find.textContaining(error), findsOneWidget);
+      await tester.runAsync(() async {
+        expect(await store.backupEvents(), before);
+        expect((await store.debtDetails(id))['loan'], _loan.toJson());
+      });
+    });
+  }
+
+  test('recreating a cleared opening uses the requested date', () async {
+    final store = MoneyStore.memory();
+    addTearDown(store.close);
+    final id = await _createLoan(store);
+    Future<void> setOpening(int amount, String date) => store.editAccount(
+      id,
+      'Vay thử',
+      archived: false,
+      position: 0,
+      color: '#16805D',
+      icon: 'wallet',
+      initial: amount,
+      initialDate: date,
+      details: {
+        'loan': {..._loan.toJson(), 'start': date},
+      },
+    );
+    await setOpening(0, _loan.start);
+    expect(await store.debtOpening(id), isNull);
+    await setOpening(500000000, '2026-11-01');
+    expect((await store.debtOpening(id))!['business_date'], '2026-11-01');
+  });
+
   testWidgets('confirm removing an unused first payment due today', (tester) async {
     final store = await _open(tester);
     await _moveFirst(tester);
@@ -216,6 +365,23 @@ void main() {
     final loan = LoanTerms.fromJson(data['loan'] as DataRowMap);
     expect(loan.bp, 700);
     expect(loan.dueDates(), _terms.dueDates());
+  });
+
+  testWidgets('editing an extension keeps the original opening in place', (
+    tester,
+  ) async {
+    final store = await _open(
+      tester,
+      extra: {
+        'past_periods': [
+          {'due': _terms.start, 'principal': 0, 'interest': 5000},
+        ],
+      },
+    );
+    await _date(tester, 'Bắt đầu tính lãi', '11/01/2026');
+    await _tap(tester, 'Lưu');
+    expect(find.textContaining('Khoản vay đã gia hạn.'), findsOneWidget);
+    expect(store.writes, isEmpty);
   });
 
   testWidgets('extension still starts at the old maturity', (tester) async {

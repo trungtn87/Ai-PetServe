@@ -40,9 +40,15 @@ internal class TaskReminders(private val context: Context, private val clock: ()
     private val fields = """t.*, r.rule, r.local_time, r.zone, r.rule_day, r.rule_month,
         r.leap_march, r.next_at, r.registration"""
     private val joined = "SELECT $fields FROM tasks t JOIN reminders r ON t.id=r.task_id"
+    private val activeFields = """$fields, (
+        SELECT scheduled_at FROM occurrences WHERE reminder_id=r.id
+            AND r.rule='once' AND status='missed' LIMIT 1
+        ) AS one_shot_missed_at"""
 
-    private val activeSchedule = """SELECT task_id, next_at AS at FROM reminders WHERE next_at IS NOT NULL
-        UNION ALL SELECT reminder_id, fire_at FROM occurrences WHERE status IN ('snoozed','pending','posted')"""
+    private val activeSchedule = """SELECT task_id, next_at AS at, next_at AS scheduled_at, NULL AS occurrence_status
+        FROM reminders WHERE next_at IS NOT NULL
+        UNION ALL SELECT reminder_id, fire_at, scheduled_at, status FROM occurrences
+        WHERE status IN ('snoozed','pending','posted')"""
 
     private fun token(authority: String, id: String? = null, occurrence: Long? = null, version: Long? = null): PendingIntent {
         val uri = Uri.Builder().scheme("z-reminder").authority(authority)
@@ -129,18 +135,25 @@ internal class TaskReminders(private val context: Context, private val clock: ()
 
     fun list(): List<Map<String, Any?>> {
         prepare()
-        return activeTasks().map { it + ("at" to it["due_at"]) }
+        return db.rows("""SELECT $activeFields FROM tasks t JOIN reminders r ON t.id=r.task_id
+            WHERE t.status='active' ORDER BY t.due_at""")
+            .map { it.withWallTime() + ("at" to it["due_at"]) }
     }
 
-    private fun activeTasks() = db.rows("""SELECT $fields, (
-        SELECT scheduled_at FROM occurrences WHERE reminder_id=r.id
-            AND r.rule='once' AND status='missed' LIMIT 1
-        ) AS one_shot_missed_at FROM tasks t JOIN reminders r ON t.id=r.task_id
-        WHERE t.status='active' ORDER BY t.due_at""")
+    private fun Map<String, Any?>.withWallTime(): Map<String, Any?> {
+        val at = (this["next_at"] ?: this["due_at"]) as Long
+        val wall = Instant.ofEpochMilli(at).atZone(ZoneId.of(this["zone"] as String))
+        return this + mapOf("wallDate" to wall.toLocalDate().toString(),
+            "wallTime" to wall.toLocalTime().withSecond(0).withNano(0).toString())
+    }
 
     fun loadTasksSnapshot(): Map<String, Any> {
         val mode = prepare()
-        val active = activeTasks()
+        // The screen acts on individual occurrences. Keep the original key even after snoozing.
+        val active = db.rows("""SELECT $activeFields, s.scheduled_at, s.at AS fire_at, s.occurrence_status
+            FROM tasks t JOIN reminders r ON t.id=r.task_id
+            LEFT JOIN ($activeSchedule) s ON s.task_id=t.id
+            WHERE t.status='active' ORDER BY COALESCE(s.at, t.due_at)""").map { it.withWallTime() }
         val (done, missed) = db.rows("""SELECT $fields, o.scheduled_at, o.fire_at, o.status AS occurrence_status
             FROM occurrences o JOIN reminders r ON o.reminder_id=r.id
             JOIN tasks t ON r.task_id=t.id
@@ -168,7 +181,7 @@ internal class TaskReminders(private val context: Context, private val clock: ()
             if (!updateTask(id, old["version"] as Long, values("title" to title, "note" to note))) return "changed"
             return prepare()
         }
-        val zone = ZoneId.of(args.optString("zone", old?.get("zone") as? String ?: ZoneId.systemDefault().id))
+        val zone = ZoneId.of(old?.get("zone") as? String ?: args.optString("zone", ZoneId.systemDefault().id))
         val repeat = recurrence(args, requested, zone)
         val now = clock()
         val at = if (repeat.rule == "once") {

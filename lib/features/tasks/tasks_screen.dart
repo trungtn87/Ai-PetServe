@@ -125,11 +125,7 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
           );
           if (confirmed != true || !mounted) return;
         }
-        final occurrence =
-            row['scheduled_at'] ??
-            (row['upcoming'] == true
-                ? row['next_at']
-                : row['one_shot_missed_at']);
+        final occurrence = row['scheduled_at'] ?? row['one_shot_missed_at'];
         result = await _platform.invoke<bool>('changeTask', {
           ...args,
           'action': action,
@@ -170,6 +166,8 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
   }
 
+  int _fireAt(Json row) => (row['fire_at'] ?? row['due_at']) as int;
+
   Widget _list(
     List<Json> rows,
     String empty, {
@@ -189,11 +187,7 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
               children: [
                 Text(
                   [
-                    stamp(
-                      DateTime.fromMillisecondsSinceEpoch(
-                        (row['fire_at'] ?? row['due_at']) as int,
-                      ),
-                    ),
+                    stamp(DateTime.fromMillisecondsSinceEpoch(_fireAt(row))),
                     if (row['rule'] != 'once') repeatLabel(storedRule(row)),
                     if ((row['note'] as String).isNotEmpty)
                       row['note'] as String,
@@ -253,13 +247,10 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
       now.month,
       now.day + 1,
     ).millisecondsSinceEpoch;
-    final upcoming = [
-      for (final row in rows)
-        if ((row['due_at'] as int) >= tomorrow)
-          row
-        else if ((row['next_at'] as int? ?? 0) >= tomorrow)
-          {...row, 'due_at': row['next_at'], 'upcoming': true},
-    ]..sort((a, b) => (a['due_at'] as int).compareTo(b['due_at'] as int));
+    final today = <Json>[], upcoming = <Json>[];
+    for (final row in rows) {
+      (_fireAt(row) < tomorrow ? today : upcoming).add(row);
+    }
     return DefaultTabController(
       length: 3,
       child: Scaffold(
@@ -322,12 +313,7 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
                   ? _list(_missed, 'Không có nhắc đã lỡ.')
                   : TabBarView(
                       children: [
-                        _list(
-                          rows
-                              .where((row) => (row['due_at'] as int) < tomorrow)
-                              .toList(),
-                          'Hôm nay bạn không còn việc nào.',
-                        ),
+                        _list(today, 'Hôm nay bạn không còn việc nào.'),
                         _list(upcoming, 'Chưa có việc sắp tới.'),
                         _list(_done, 'Chưa có việc đã xong.', done: true),
                       ],

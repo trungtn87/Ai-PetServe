@@ -70,6 +70,52 @@ class TaskRemindersTest {
         assertEquals("missed", rows("missed").last()["occurrence_status"])
     }
 
+    @Test fun snapshotKeepsPostedAndSnoozedOccurrencesSeparateFromTheNextRepeat() {
+        val today = now + 60_000
+        val tomorrow = today + 86_400_000
+        tasks.put(schedule("series", today, "daily"))
+        now = today
+        val args = JSONObject().put("id", "series").put("version", tasks.list().single()["version"])
+        assertTrue(tasks.change(args.put("occurrence", tomorrow), "snooze"))
+
+        val active = (tasks.loadTasksSnapshot()["active"] as List<*>).map { it as Map<*, *> }
+        val next = tomorrow + 86_400_000
+        assertEquals(listOf("posted", "snoozed", null), active.map { it["occurrence_status"] })
+        assertEquals(listOf(today, tomorrow, next), active.map { it["scheduled_at"] })
+        assertEquals(listOf(today, tomorrow + 900_000, next), active.map { it["fire_at"] })
+        assertEquals(today, tasks.list().single()["due_at"])
+        assertTrue(tasks.change(args.put("version", active.first()["version"])
+            .put("occurrence", active.first()["scheduled_at"]), "done"))
+        assertEquals(listOf("done", "snoozed"), occurrenceRows().map { it["status"] })
+    }
+
+    @Test fun snoozedDeadlineAndFutureCheckUseTheCreationZoneAcrossMidnight() {
+        val original = TimeZone.getDefault()
+        try {
+            TimeZone.setDefault(TimeZone.getTimeZone("America/Los_Angeles"))
+            val at = millis("2026-08-12T16:55:00Z") // 23:55 in the stored zone
+            tasks.put(schedule("once", at))
+            assertTrue(tasks.change(JSONObject().put("id", "once").put("version", 1), "snooze"))
+            val row = (tasks.loadTasksSnapshot()["active"] as List<*>).single() as Map<*, *>
+            assertEquals("23:55", row["local_time"])
+            assertEquals("2026-08-13", row["wallDate"])
+            assertEquals("00:10", row["wallTime"])
+            val edit = schedule("once", at).put("version", row["version"])
+                .put("zone", ZoneId.systemDefault().id).put("wallDate", "2026-08-12")
+            assertEquals("past", tasks.put(edit.put("localTime", "23:45")))
+            assertEquals(at + 900_000, tasks.list().single()["due_at"])
+            // A device preview in Tokyo is already past, but 00:20 in Vietnam is still ahead.
+            TimeZone.setDefault(TimeZone.getTimeZone("Asia/Tokyo"))
+            edit.put("at", millis("2026-08-12T15:20:00Z")).put("zone", ZoneId.systemDefault().id)
+            tasks.put(edit.put("wallDate", "2026-08-13").put("localTime", "00:20"))
+            val saved = tasks.list().single()
+            assertEquals("Asia/Ho_Chi_Minh", saved["zone"])
+            assertEquals(millis("2026-08-12T17:20:00Z"), saved["due_at"])
+        } finally {
+            TimeZone.setDefault(original)
+        }
+    }
+
     @Test fun sharedDatabaseReadsCommittedDataDuringWrite() {
         tasks.put(schedule("sample", now + 60_000))
         val db = helper.writableDatabase

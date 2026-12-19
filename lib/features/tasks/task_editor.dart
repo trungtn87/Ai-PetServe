@@ -6,17 +6,33 @@ import 'task_schedule.dart';
 Future<bool> editTaskDraft(BuildContext context, StepDraft draft) async {
   final data = draft.data;
   final initial = draft.at ?? draft.day;
+  final target = data['target'] as Map?;
+  final zonedEdit = target != null && data['zoneId'] != null;
+  final storedAt = target?['next_at'] ?? target?['due_at'] ?? target?['at'];
+  final useStoredTime =
+      target != null &&
+      data['wallDate'] == null &&
+      (storedAt == null || storedAt == data['at']);
   var title = data['newTitle'] as String? ?? draft.label;
   var note = data['note'] as String? ?? '';
-  var date = '${initial.year}-${two(initial.month)}-${two(initial.day)}';
+  var rule = data['rule'] as String? ?? 'once';
+  final savedDate =
+      data['wallDate'] as String? ??
+      (useStoredTime ? target['wallDate'] as String? : null) ??
+      '${initial.year}-${two(initial.month)}-${two(initial.day)}';
+  var date = savedDate;
+  // A snooze moves a single deadline, never the clock of a recurring rule.
+  final savedTime = useStoredTime && rule == 'once'
+      ? target['wallTime'] as String?
+      : data['localTime'] as String?;
   final savedClock =
-      (data['localTime'] as String?)?.split(':').take(2).join(':') ??
+      savedTime?.split(':').take(2).join(':') ??
       (draft.at == null ? '' : '${two(initial.hour)}:${two(initial.minute)}');
   var clock = savedClock;
-  var rule = data['rule'] as String? ?? 'once';
-  var day = (data['ruleDay'] ?? initial.day).toString();
-  var month = (data['ruleMonth'] ?? initial.month).toString();
-  var weekday = rule == 'weekly' ? data['ruleDay'] as int : initial.weekday;
+  final wallDay = DateTime.parse('${savedDate}T00:00Z');
+  var day = (data['ruleDay'] ?? wallDay.day).toString();
+  var month = (data['ruleMonth'] ?? wallDay.month).toString();
+  var weekday = rule == 'weekly' ? data['ruleDay'] as int : wallDay.weekday;
   bool? march = data['leapMarch'] as bool?;
   String? error;
   return await showDialog<bool>(
@@ -38,7 +54,7 @@ Future<bool> editTaskDraft(BuildContext context, StepDraft draft) async {
               final time = RegExp(r'^([01]?\d|2[0-3]):([0-5]\d)$')
                   .firstMatch(clock);
               final parsed = RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(date)
-                  ? DateTime.tryParse(date)
+                  ? DateTime.tryParse('${date}T00:00Z')
                   : null;
               final validDate =
                   parsed != null &&
@@ -63,12 +79,16 @@ Future<bool> editTaskDraft(BuildContext context, StepDraft draft) async {
                 return;
               }
               final base = rule == 'once' ? parsed! : now;
+              final hour = int.parse(time[1]!);
+              final minute = int.parse(time[2]!);
+              // Keep the input independent of any DST gap in the device preview.
+              final enteredClock = '${two(hour)}:${two(minute)}';
               final entered = (rule == 'once' ? DateTime.new : DateTime.utc)(
                 base.year,
                 base.month,
                 base.day,
-                int.parse(time[1]!),
-                int.parse(time[2]!),
+                hour,
+                minute,
               );
               final recurrence = <String, dynamic>{
                 'rule': rule,
@@ -79,21 +99,18 @@ Future<bool> editTaskDraft(BuildContext context, StepDraft draft) async {
               };
               // Only edit the schedule if a scheduling field changed.
               final retained =
-                  data['target'] != null &&
+                  useStoredTime &&
                   (data['rule'] ?? 'once') == rule &&
-                  (rule == 'once'
-                      ? initial.year == entered.year &&
-                            initial.month == entered.month &&
-                            initial.day == entered.day
-                      : true) &&
-                  savedClock == '${two(entered.hour)}:${two(entered.minute)}' &&
+                  (rule != 'once' || savedDate == date) &&
+                  savedClock == enteredClock &&
                   (recurrence['ruleDay'] == null ||
                       recurrence['ruleDay'] == data['ruleDay']) &&
                   (recurrence['ruleMonth'] == null ||
                       recurrence['ruleMonth'] == data['ruleMonth']) &&
                   (!leap || march == data['leapMarch']);
               final next = nextTaskPreview(now, entered, recurrence);
-              if (!retained && !next.isAfter(now)) {
+              // Android resolves the wall date and clock in the task's original zone.
+              if (!retained && !zonedEdit && !next.isAfter(now)) {
                 refresh(() => error = 'Chọn giờ trong tương lai.');
                 return;
               }
@@ -102,7 +119,7 @@ Future<bool> editTaskDraft(BuildContext context, StepDraft draft) async {
               data.remove('leapMarch');
               data.addAll(recurrence);
               draft.setTime(retained ? initial : next);
-              data['localTime'] = '${two(entered.hour)}:${two(entered.minute)}';
+              data['localTime'] = enteredClock;
               data['note'] = note;
               if (retained) {
                 data['keepSchedule'] = true;

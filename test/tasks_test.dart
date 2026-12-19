@@ -224,6 +224,149 @@ void main() {
     },
   );
 
+  Future<List<MethodCall>> openTasks(
+    WidgetTester tester,
+    List<Json> active,
+  ) async {
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final channel = AlarmPlatform.instance.channel;
+    final changes = <MethodCall>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'loadTasksSnapshot') {
+        return {'active': active, 'done': [], 'missed': [], 'mode': 'exact'};
+      }
+      changes.add(call);
+      return call.method == 'putReminder' ? 'exact' : true;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await tester.pumpWidget(const MaterialApp(home: TasksScreen()));
+    await tester.pumpAndSettle();
+    return changes;
+  }
+
+  Future<void> chooseAction(WidgetTester tester, String action) async {
+    await tester.tap(find.byTooltip('Thao tác với việc').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(action));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('TasksScreen targets posted and snoozed repeats separately', (
+    tester,
+  ) async {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day, 8);
+    final tomorrow = DateTime(now.year, now.month, now.day + 1, 8);
+    final snoozed = tomorrow.add(const Duration(minutes: 15));
+    final next = DateTime(now.year, now.month, now.day + 2, 8);
+    Json occurrence(DateTime scheduled, DateTime fire, String? status) => {
+      'id': 'daily',
+      'version': 2,
+      'title': 'Mẫu A',
+      'note': '',
+      'rule': 'daily',
+      'due_at': today.millisecondsSinceEpoch,
+      'next_at': next.millisecondsSinceEpoch,
+      'scheduled_at': scheduled.millisecondsSinceEpoch,
+      'fire_at': fire.millisecondsSinceEpoch,
+      'occurrence_status': status,
+    };
+    final changes = await openTasks(tester, [
+      occurrence(today, today, 'posted'),
+      occurrence(tomorrow, snoozed, 'snoozed'),
+      occurrence(next, next, null),
+    ]);
+    expect(find.text('Mẫu A'), findsOneWidget);
+    expect(find.textContaining(stamp(today)), findsOneWidget);
+    await chooseAction(tester, 'Xong');
+    expect(
+      changes.single.arguments['occurrence'],
+      today.millisecondsSinceEpoch,
+    );
+    await tester.tap(find.text('Sắp tới'));
+    await tester.pumpAndSettle();
+    expect(find.text('Mẫu A'), findsNWidgets(2));
+    expect(find.textContaining(stamp(snoozed)), findsOneWidget);
+    expect(find.textContaining(stamp(next)), findsOneWidget);
+    await chooseAction(tester, 'Hoãn 15 phút');
+    expect(changes.last.arguments, {
+      'id': 'daily',
+      'version': 2,
+      'action': 'snooze',
+      'occurrence': tomorrow.millisecondsSinceEpoch,
+    });
+  });
+
+  testWidgets('TasksScreen edits a snoozed one-shot at its actual deadline', (
+    tester,
+  ) async {
+    final now = DateTime.now();
+    final due = DateTime(now.year, now.month, now.day, 8, 15, 24, 517);
+    final changes = await openTasks(tester, [
+      {
+        'id': 'once',
+        'version': 2,
+        'title': 'Mẫu B',
+        'note': '',
+        'rule': 'once',
+        'local_time': '08:00:24',
+        'due_at': due.millisecondsSinceEpoch,
+        'next_at': null,
+        'occurrence_status': 'snoozed',
+      },
+    ]);
+    await chooseAction(tester, 'Sửa');
+    expect(find.text('08:15'), findsOneWidget);
+    await tester.enterText(find.byType(TextFormField).first, 'Mẫu mới');
+    await tester.tap(find.text('Cập nhật'));
+    await tester.pumpAndSettle();
+    final args = changes.single.arguments;
+    expect(args['title'], 'Mẫu mới');
+    expect(args['keepSchedule'], isTrue);
+    expect(args['at'], due.millisecondsSinceEpoch);
+  });
+
+  testWidgets('TasksScreen leaves wall time validation to the saved zone', (
+    tester,
+  ) async {
+    // Use a date already past on the test host so local validation would block the call.
+    final due = DateTime.utc(2026, 8, 13, 1, 10);
+    final changes = await openTasks(tester, [
+      {
+        'id': 'zoned',
+        'version': 3,
+        'title': 'Mẫu C',
+        'note': '',
+        'rule': 'once',
+        'zone': 'America/Los_Angeles',
+        'local_time': '17:55',
+        'due_at': due.millisecondsSinceEpoch,
+        'wallDate': '2026-08-12',
+        'wallTime': '18:10',
+      },
+    ]);
+    await chooseAction(tester, 'Sửa');
+    expect(find.text('2026-08-12'), findsOneWidget);
+    expect(find.text('18:10'), findsOneWidget);
+    await tester.enterText(find.byType(TextFormField).first, 'Mẫu đổi tên');
+    await tester.tap(find.text('Cập nhật'));
+    await tester.pumpAndSettle();
+    expect(changes.single.arguments['keepSchedule'], isTrue);
+    expect(changes.single.arguments['at'], due.millisecondsSinceEpoch);
+
+    await chooseAction(tester, 'Sửa');
+    await tester.enterText(find.byType(TextFormField).last, '18:25');
+    await tester.tap(find.text('Cập nhật'));
+    await tester.pumpAndSettle();
+    expect(changes, hasLength(2));
+    expect(changes.last.method, 'putReminder');
+    final args = changes.last.arguments;
+    expect(args['wallDate'], '2026-08-12');
+    expect(args['localTime'], '18:25');
+    expect(args['zone'], 'America/Los_Angeles');
+    expect(args['keepSchedule'], isNull);
+  });
+
   test('chat converts a reminder with fractional seconds to daily', () async {
     const channel = MethodChannel('tasks-edit-test');
     final messenger =

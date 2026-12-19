@@ -111,7 +111,7 @@ Owner duyệt riêng phần nhận giọng [V1.4, mốc 4022 và 4024](V1.4.md).
 
 ### Sửa khoản vay MoneyFlow 1.4.0+4021 · 19/12/2026
 
-Owner chỉ duyệt vá 5 lỗi sau PR #28, kiểm thử và commit trên nhánh riêng. Bảo vệ dữ liệu mới khi lưu phiếu cũ, kiểm tra cả kỳ tương lai, chặn trùng kỳ trước gia hạn, dọn dữ liệu lịch cố định khi chuyển sang trả linh hoạt và đồng bộ lãi suất. Giữ nguyên hộp thoại **Giữ lại / Bỏ kỳ** và lịch sử giao dịch. [Checklist thử máy](V1.4.md#moneyflow--1404021) còn chờ nghiệm thu.
+Owner chỉ duyệt vá 5 lỗi sau PR #28, kiểm thử và commit trên nhánh riêng. Bảo vệ dữ liệu mới khi lưu phiếu cũ, kiểm tra cả kỳ tương lai, chặn trùng kỳ trước gia hạn, dọn dữ liệu lịch cố định khi chuyển sang trả linh hoạt và đồng bộ lãi suất. Giữ nguyên hộp thoại **Giữ lại / Bỏ kỳ** và lịch sử giao dịch. Sau khi kiểm thử, Owner duyệt mở và merge [PR #50](https://github.com/trungtn87/Ai-PetServe/pull/50) vào `main`. [Checklist thử máy](V1.4.md#moneyflow--1404021) còn chờ nghiệm thu.
 
 ### Điều hướng MoneyFlow 1.4.0+4026 · 18/12/2026
 

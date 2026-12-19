@@ -69,3 +69,9 @@ Bản 1.3.2+4017 đạt phân tích Flutter và 79 bài kiểm thử liên quan 
 
 - [x] Với sổ thử có số dư ban đầu bằng 0, điều chỉnh số dư hoặc định giá tài sản giảm 500.000 ₫. Chỉ sửa ghi chú hoặc ngày rồi lưu, số dư vẫn là −500.000 ₫. Đổi số tiền thành −750.000 ₫ cũng lưu đúng. Hộp thoại từ chối số 0 và khoản thu âm. `flutter analyze` không báo lỗi và `flutter test packages/moneyflow/test` đạt 67/67 bài với chế độ chụp màn hình đã bật.
 - [ ] Thử trên điện thoại với sổ mẫu. Mở từng giao dịch giảm, kiểm tra dấu âm, sửa ghi chú rồi lưu và đối chiếu số dư.
+
+### Sửa ngày bắt đầu tính lãi
+
+- [x] Tạo khoản vay mẫu 500 triệu đồng ngày 01/12/2026, lãi 6%/năm theo kỳ tháng. Giữ nguyên gốc, đổi **Bắt đầu tính lãi** sang 01/11/2026 và kỳ đầu sang 01/12/2026. Lãi kỳ đầu là 2.500.000 ₫ cả sau khi khôi phục sổ. Công thức tính lãi giữ nguyên.
+- [x] Kiểm tra thông báo và giữ nguyên sổ khi ngày mới nằm sau lần trả nợ hoặc khi phải dời một giao dịch giải ngân thực tế. Khoản gia hạn giữ ngày bắt đầu là ngày đáo hạn cũ. Khi lập lại dư nợ đầu kỳ, ưu tiên ngày vừa chọn. `flutter analyze` không báo lỗi, `edit_loan_test.dart` và `debt_test.dart` đạt 28/28 ca.
+- [ ] Trên điện thoại, thử lại với sổ mẫu, mở lại khoản vay và đối chiếu ngày đầu kỳ, dư nợ và lãi kỳ đầu.

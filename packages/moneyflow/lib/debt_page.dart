@@ -1110,21 +1110,29 @@ class _DebtFormState extends ConsumerState<DebtForm> {
       final dateError = scheduleDateError;
       if (dateError != null) throw ArgumentError(dateError);
       final terms = scheduled ? buildTerms() : null;
+      final startChanged = terms != null && terms.start != prior?.start;
       final currentDates = terms?.dueDates().toSet() ?? <String>{};
-      final locked = <String, dynamic>{
-        ...?widget.details['locked_periods'] as DataRowMap?,
-      };
-      if (!widget.extend && prior != null) {
+      if (!widget.extend && terms != null) {
         final past = widget.details['past_periods'] as List? ?? [];
         for (final period in past.cast<DataRowMap>()) {
           final day = period['due'] as String;
           if (currentDates.contains(day)) {
             throw StateError(
               'Kỳ ${debtDateLabel(day)} trùng với kỳ trước khi gia hạn. '
-              'Chọn lại ngày bắt đầu hoặc ngày thanh toán đầu tiên.',
+              'Giữ ngày bắt đầu là ngày đáo hạn cũ và chọn lại ngày thanh toán đầu tiên.',
             );
           }
         }
+        if (startChanged && past.isNotEmpty) {
+          throw StateError(
+            'Khoản vay đã gia hạn. Giữ ngày bắt đầu tính lãi là ngày đáo hạn cũ.',
+          );
+        }
+      }
+      final locked = <String, dynamic>{
+        ...?widget.details['locked_periods'] as DataRowMap?,
+      };
+      if (!widget.extend && prior != null) {
         final asOf = widget.asOf ?? today;
         final oldDates = prior!.dueDates().toSet();
         final removed = oldDates.difference(currentDates);
@@ -1244,11 +1252,12 @@ class _DebtFormState extends ConsumerState<DebtForm> {
           return;
         }
         final row = widget.account!;
+        final restoreOpening = widget.original == 0 && amount > 0;
         await store.editAccount(
           rowId(row),
           name.text.trim(),
           initial: amount == widget.original ? null : amount,
-          initialDate: start,
+          initialDate: startChanged || restoreOpening ? terms?.start : null,
           archived: archived,
           position: row['position'] as int,
           color: row['color'] as String,

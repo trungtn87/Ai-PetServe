@@ -57,8 +57,14 @@ function fixture({ driveFails = false } = {}) {
     },
     MimeType: { PLAIN_TEXT: 'text/plain' },
   });
-  vm.runInContext(fs.readFileSync(`${__dirname}/Code.gs`, 'utf8'), context);
-  return { context, root, props };
+  const source = fs.readFileSync(`${__dirname}/Code.gs`, 'utf8')
+    .replace('DIEN_SECRET_TOKEN_CUA_BAN_VAO_DAY', 'fake-token')
+    .replace('DIEN_SPREADSHEET_ID_CUA_BAN_VAO_DAY', 'fake-sheet');
+  vm.runInContext(source, context);
+  const exportAll = () => context.doPost({
+    postData: { contents: JSON.stringify({ token: 'fake-token', action: 'export_all' }) },
+  });
+  return { context, root, props, sheets, exportAll };
 }
 
 const entry = (id, extra = {}) => ({ id, session: 's1', role: 'user', day: '2026-12-15', text: `tin ${id}`, at: 1, ...extra });
@@ -138,6 +144,64 @@ test('a trashed PetServe Z folder is replaced rather than written into', () => {
   context._handleAppendChat({ device: 'phone', requestId: 'b1', entries: [entry('a')] });
   assert.equal(root.folders.length, 2);
   assert.ok(root.file('PetServe Z', 'chats', '2026-12', 'phone-2026-12-15.jsonl'));
+});
+
+test('export_all leaves an empty Drive and spreadsheet untouched', () => {
+  const { context, root, props, exportAll } = fixture();
+  const writes = [];
+  const reject = name => () => { writes.push(name); throw Error(name); };
+  root.createFolder = reject('createFolder');
+  root.createFile = reject('createFile');
+  context.SpreadsheetApp.openById = () => ({
+    getSheetByName: () => null,
+    insertSheet: reject('insertSheet'),
+  });
+  const result = exportAll();
+  assert.deepEqual(writes, []);
+  assert.equal(props.size, 0);
+  assert.deepEqual(result, {
+    ok: true, rules: [], chats: [],
+    sheets: { taskQueue: [], memoryCore: [], aiConfig: [] },
+  });
+});
+
+test('export_all finds the folder by name without saving its ID or creating missing folders', () => {
+  const { root, props, exportAll } = fixture();
+  const folder = root.createFolder('PetServe Z');
+  folder.createFolder('chats').createFolder('2026-12').createFile('day.jsonl', '{}');
+  const result = exportAll();
+  assert.equal(result.ok, true, result.error);
+  assert.deepEqual(result.chats, [{ name: '2026-12/day.jsonl', text: '{}' }]);
+  assert.deepEqual(result.rules, []);
+  assert.equal(props.size, 0);
+  assert.deepEqual(folder.folders.map(f => f.name), ['chats']);
+});
+
+test('export_all keeps Vietnam midnight and skips missing files and blank sheets', () => {
+  const { context, root, sheets, props, exportAll } = fixture();
+  const folder = root.createFolder('PetServe Z (cũ)');
+  props.set('PETSERVE_FOLDER_ID', folder.id);
+  const rules = folder.createFolder('rules');
+  rules.createFile('core.md', 'Quy tắc cũ');
+  sheets.AI_Config.rows = [];
+  delete sheets.AI_Memory_Core;
+  const midnight = vm.runInContext("new Date('2026-12-14T17:00:00.000Z')", context);
+  sheets.AI_Task_Queue.rows = [['Due Date'], [midnight]];
+  context.Utilities.formatDate = (cell, tz, pattern) => {
+    assert.equal(cell, midnight);
+    assert.equal(tz, 'Asia/Ho_Chi_Minh');
+    assert.equal(pattern, "yyyy-MM-dd'T'HH:mm:ssXXX");
+    return '2026-12-15T00:00:00+07:00';
+  };
+  const result = exportAll();
+  assert.equal(result.ok, true, result.error);
+  assert.deepEqual(result.sheets.taskQueue, [['Due Date'], ['2026-12-15T00:00:00+07:00']]);
+  assert.deepEqual(result.sheets.memoryCore, []);
+  assert.deepEqual(result.sheets.aiConfig, []);
+  assert.deepEqual(result.rules.map(r => r.name), ['core.md']);
+  assert.deepEqual(result.chats, []);
+  assert.equal(folder.folders.length, 1);
+  assert.equal(rules.files.length, 1);
 });
 
 test('export_all returns rules, chat files and sheet rows without changing them', () => {

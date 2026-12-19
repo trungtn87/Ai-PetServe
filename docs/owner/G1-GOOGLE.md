@@ -18,7 +18,8 @@ Từ G1, điện thoại đọc quy tắc và lưu nhật ký chat thẳng vào 
 2. Nếu muốn chép dữ liệu cũ: dán [apps_script/Code.gs](../../apps_script/Code.gs) mới vào Apps Script và Deploy → Manage deployments → Edit → New version. Bản mới có thêm hành động `export_all`, chỉ đọc.
 3. Cài APK mới, mở Cài đặt → thẻ **Google Drive** → **Đăng nhập Google**, chọn tài khoản, cho phép.
 4. Bấm **Chuyển dữ liệu từ Apps Script**. Nếu app không còn lưu địa chỉ cũ, app hỏi Web App URL và Secret Token cho lần chép này (không lưu lại). App báo số tệp quy tắc, tin chat, việc và ghi nhớ đã chép. Bấm lại lần nữa không tạo bản trùng.
-   - Trang TaskQueue và MemoryCore chỉ được chép khi trang mới còn trống.
+   - Với TaskQueue và MemoryCore, app giữ nguyên các dòng hiện có và chỉ thêm dòng còn thiếu. App đối chiếu theo `requestId`. Nếu dòng cũ chưa có mã, app đối chiếu thời điểm và nội dung.
+   - App đọc hạn việc theo giờ Việt Nam, kể cả với dữ liệu cũ đã xuất theo giờ UTC.
    - Trang AiConfig chỉ ghi đè ô còn giá trị mặc định, nên phần bạn đã sửa trên bảng mới được giữ.
 5. Mở Google Sheet "PetServe Z dữ liệu" trong thư mục để xem hoặc sửa việc, ghi nhớ (cột Active = FALSE để tắt một dòng) và cấu hình AI. Bấm **Đồng bộ ngay** trong thẻ Google Drive để app đọc lại.
 6. Sau khi chép xong, Apps Script cũ không còn cần. Bạn có thể giữ nó làm bản lưu hoặc tự gỡ bản triển khai.

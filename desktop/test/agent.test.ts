@@ -1,16 +1,69 @@
 import assert from 'node:assert/strict';
-import { writeFile } from 'node:fs/promises';
+import { rm, writeFile } from 'node:fs/promises';
+import path from 'node:path';
 import { test } from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
+import { EXIT_OK, main } from '../src/app.js';
+import { setAgentSettings, setServerPrivate } from '../src/config.js';
+import { ClaudeClient } from '../src/agent/claude.js';
+import { GeminiClient } from '../src/agent/gemini.js';
 import { INTERRUPTED_MESSAGE, JobStore, MAX_JOBS, type Job } from '../src/agent/jobs.js';
 import { GEMINI_PAUSE_MS } from '../src/agent/loop.js';
 import { SecretStore, type Protector } from '../src/agent/secrets.js';
+import type { JobView } from '../src/agent/service.js';
 import { toolName, truncate } from '../src/agent/tools.js';
-import { agentRig, answer, call, CLAUDE_KEY, fail, fakeServerConfig, finished, GEMINI_KEY, readText, waiting, waitJob } from './agent-fakes.js';
+import { callJobs, readControl } from '../src/remote/control.js';
+import { agentRig, answer, call, CLAUDE_KEY, fail, fakeServerConfig, finished, GEMINI_KEY, readText, ScriptedModel, waiting, waitJob } from './agent-fakes.js';
+import { tempStateFile } from './fakes.js';
+import { fakeServer } from './helpers.js';
 
 function toolResults(request: { turns: { role: string }[] }): { name: string; output: string; isError: boolean }[] {
   const last = request.turns[request.turns.length - 1] as { role: string; results?: { name: string; output: string; isError: boolean }[] };
   return last.role === 'tool' ? last.results ?? [] : [];
 }
+
+test('zdesk serve áp dụng model mới và cờ riêng tư cho việc tiếp theo mà không cần khởi động lại', async (t) => {
+  const stateFile = await tempStateFile();
+  const file = path.join(path.dirname(stateFile), 'zdesk.config.json');
+  const remote = { listen: '127.0.0.1', port: 20_000 + Math.floor(Math.random() * 30_000), stateFile };
+  await writeFile(file, JSON.stringify({ remote, servers: { notes: fakeServer() }, agent: { primaryModel: 'gemini-old' } }));
+
+  const gemini = new ScriptedModel('gemini', 'gemini-new', [call('notes__list_notes'), answer('Không được nhận ghi chú riêng tư')]);
+  const claude = new ScriptedModel('claude', 'claude-test', [answer('Có 2 ghi chú.')]);
+  t.mock.method(SecretStore.prototype, 'get', async (name: string) => name === 'gemini' ? GEMINI_KEY : CLAUDE_KEY);
+  const send = t.mock.method(GeminiClient.prototype, 'send', gemini.send.bind(gemini));
+  t.mock.method(ClaudeClient.prototype, 'send', claude.send.bind(claude));
+
+  const controller = new AbortController();
+  const errors: string[] = [];
+  const serving = main(['serve', '--config', file], {
+    out: () => {}, err: (line) => errors.push(line), env: { ZDESK_NO_TRAY: '1' }, signal: controller.signal,
+  });
+  try {
+    for (let i = 0; i < 200 && !(await readControl(stateFile)); i++) await delay(20);
+    assert.ok(await readControl(stateFile), errors.join('\n'));
+    await setAgentSettings(file, { primaryModel: 'gemini-new' });
+    await setServerPrivate(file, 'notes', true);
+    let { job } = await callJobs(stateFile, 'submit', { text: 'Xem ghi chú' }) as { job: JobView };
+    const deadline = Date.now() + 8000;
+    while (['queued', 'running'].includes(job.state) && Date.now() < deadline) {
+      await delay(20);
+      ({ job } = await callJobs(stateFile, 'get', { jobId: job.id }) as { job: JobView });
+    }
+    assert.equal(job.state, 'done', job.error ?? undefined);
+    const client = send.mock.calls[0]?.this;
+    assert.ok(client instanceof GeminiClient);
+    assert.equal(client.model, 'gemini-new');
+    assert.equal(job.private, true);
+    assert.equal(gemini.requests.length, 1);
+    assert.equal(toolResults(claude.requests[0]!)[0]!.output, 'ghi chú mẫu 1\nghi chú mẫu 2');
+  } finally {
+    controller.abort();
+    const code = await serving;
+    await rm(path.dirname(stateFile), { recursive: true, force: true });
+    assert.equal(code, EXIT_OK, errors.join('\n'));
+  }
+});
 
 test('việc mẫu 1: AI đọc ghi chú qua MCP rồi trả lời', async () => {
   const rig = await agentRig({

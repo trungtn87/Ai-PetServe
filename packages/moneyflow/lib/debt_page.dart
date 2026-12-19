@@ -1110,6 +1110,14 @@ class _DebtFormState extends ConsumerState<DebtForm> {
       final dateError = scheduleDateError;
       if (dateError != null) throw ArgumentError(dateError);
       final terms = scheduled ? buildTerms() : null;
+      final startChanged = terms != null && terms.start != prior?.start;
+      if (!widget.extend &&
+          startChanged &&
+          (widget.details['past_periods'] as List?)?.isNotEmpty == true) {
+        throw StateError(
+          'Khoản vay đã gia hạn. Giữ ngày bắt đầu tính lãi là ngày đáo hạn cũ.',
+        );
+      }
       final currentDates = terms?.dueDates().toSet() ?? <String>{};
       final locked = <String, dynamic>{
         ...?widget.details['locked_periods'] as DataRowMap?,
@@ -1242,11 +1250,12 @@ class _DebtFormState extends ConsumerState<DebtForm> {
           return;
         }
         final row = widget.account!;
+        final restoreOpening = widget.original == 0 && amount > 0;
         await store.editAccount(
           rowId(row),
           name.text.trim(),
           initial: amount == widget.original ? null : amount,
-          initialDate: start,
+          initialDate: startChanged || restoreOpening ? terms?.start : null,
           archived: archived,
           position: row['position'] as int,
           color: row['color'] as String,

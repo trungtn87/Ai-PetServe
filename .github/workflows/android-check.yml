@@ -67,6 +67,10 @@ jobs:
       - name: Android JVM tests
         working-directory: android
         run: ./gradlew :app:testDebugUnitTest :flutter_overlay_window:testDebugUnitTest :petserve_android:testDebugUnitTest
+      - name: Z mini JVM tests
+        # Kiểm thử giới hạn vùng chạm và ảnh của Trợ năng (R2) trên máy trạm.
+        working-directory: apps/z_mini/android
+        run: ./gradlew :app:testDebugUnitTest
 
   # Giữ tên job hiện có khi bổ sung test báo thức và chuyển tệp trên cùng giả lập.
   moneyflow-offline:

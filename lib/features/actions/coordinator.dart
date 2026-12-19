@@ -252,6 +252,12 @@ class ActionRunner {
     }
   }
 
+  void _savedBlocked(StepDraft step) {
+    step.stage = Stage.done;
+    step.data['registration'] = 'blocked';
+    step.result = 'Đã lưu việc, nhưng thông báo đang tắt.';
+  }
+
   Future<void> _saveTask(StepDraft step) async {
     final data = step.data;
     final target = data['target'] as Map?;
@@ -297,18 +303,20 @@ class ActionRunner {
         if (data['anchor'] != null) 'anchor': data['anchor'],
       },
     });
-    if (mode == 'blocked' && target != null) {
-      step.stage = Stage.done;
-      step.result = 'Đã lưu việc. Thông báo đang tắt.';
+    if (mode == 'blocked') {
+      if (target == null) {
+        _savedBlocked(step);
+      } else {
+        step.stage = Stage.done;
+        step.result = 'Đã lưu việc. Thông báo đang tắt.';
+      }
       return;
     }
-    if (mode == 'blocked' || mode == 'past' || mode == 'changed') {
+    if (mode == 'past' || mode == 'changed') {
       step.stage = mode == 'changed' ? Stage.skipped : Stage.retry;
-      step.result = switch (mode) {
-        'blocked' => 'Thông báo đang tắt.',
-        'changed' => 'Việc đã thay đổi. Gửi lại lệnh để xem bản mới.',
-        _ => 'Chọn lại giờ nhắc.',
-      };
+      step.result = mode == 'changed'
+          ? 'Việc đã thay đổi. Gửi lại lệnh để xem bản mới.'
+          : 'Chọn lại giờ nhắc.';
       return;
     }
     final receipt = (await reminders())
@@ -476,18 +484,22 @@ class ActionRunner {
     try {
       if (s.financial) ok = await _money((db) => _receipt(db, s));
       if (s.kind == Kind.remind) {
-        ok = (await reminders()).any(
-          (r) =>
-              r['id'] == s.id &&
-              r['title'] == s.label &&
-              ['exact', 'approx'].contains(r['registration']),
-        );
+        final receipt = (await reminders())
+            .where((r) => r['id'] == s.id && r['title'] == s.label)
+            .firstOrNull;
+        final mode = receipt?['registration'];
+        if (mode == 'blocked') {
+          _savedBlocked(s);
+        }
+        ok = mode == 'exact' || mode == 'approx';
       }
     } catch (_) {}
-    s.stage = ok ? Stage.done : Stage.uncertain;
-    s.result = ok
-        ? 'Đã đối chiếu thành công.'
-        : 'Cần kiểm tra. Không tự chạy lại.';
+    if (s.stage == Stage.running) {
+      s.stage = ok ? Stage.done : Stage.uncertain;
+      s.result = ok
+          ? 'Đã đối chiếu thành công.'
+          : 'Cần kiểm tra. Không tự chạy lại.';
+    }
     return await slot.swap(p, next) ? next : p;
   }
 }

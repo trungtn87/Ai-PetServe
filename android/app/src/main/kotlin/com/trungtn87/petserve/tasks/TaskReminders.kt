@@ -158,7 +158,8 @@ internal class TaskReminders(private val context: Context, private val clock: ()
         val requested = args.getLong("at")
         val old = db.rows("$joined WHERE t.id=?", id).firstOrNull()
         if (old != null && !args.has("version") && !args.has("expected")) {
-            if (old["title"] != title || old["status"] != "active") return "changed"
+            if (old["title"] != title || old["status"] != "active" ||
+                old["due_at"] != requested || old["rule"] != args.optString("rule", "once")) return "changed"
             return old["registration"] as String
         }
         if (old != null && !matches(old, args)) return "changed"
@@ -334,11 +335,15 @@ internal class TaskReminders(private val context: Context, private val clock: ()
             db.execSQL("""UPDATE occurrences SET status=CASE WHEN fire_at<=? THEN 'missed' ELSE 'pending' END
                 WHERE status IN ('snoozed','pending') AND fire_at<=? AND (status='snoozed' OR fire_at<=?)""",
                 arrayOf(now - 30 * 60_000L, now, now - 30 * 60_000L))
-            for (row in db.rows("""SELECT t.id, t.version, MIN(s.at) AS due_at FROM tasks t
-                JOIN ($activeSchedule) s ON s.task_id=t.id WHERE t.status='active'
-                GROUP BY t.id HAVING MIN(s.at)!=t.due_at""")) {
-                updateTask(row["id"] as String, row["version"] as Long, values("due_at" to row["due_at"]))
-            }
+            syncDueDates()
+        }
+    }
+
+    private fun syncDueDates() {
+        for (row in db.rows("""SELECT t.id, t.version, MIN(s.at) AS due_at FROM tasks t
+            JOIN ($activeSchedule) s ON s.task_id=t.id WHERE t.status='active'
+            GROUP BY t.id HAVING MIN(s.at)!=t.due_at""")) {
+            updateTask(row["id"] as String, row["version"] as Long, values("due_at" to row["due_at"]))
         }
     }
 
@@ -370,21 +375,42 @@ internal class TaskReminders(private val context: Context, private val clock: ()
             .setSmallIcon(android.R.drawable.ic_lock_idle_alarm).setVisibility(Notification.VISIBILITY_PRIVATE)
             .setAutoCancel(true).setOnlyAlertOnce(true).setCategory(Notification.CATEGORY_REMINDER)
 
+    private fun noticeTag(id: String, at: Long) = "task:$id:$at"
+
+    private fun restorePosted(visible: Set<String>) {
+        val now = clock()
+        db.atomic {
+            var missed = false
+            for (row in db.rows("""SELECT o.id, o.reminder_id, o.scheduled_at, o.fire_at FROM occurrences o
+                JOIN tasks t ON o.reminder_id=t.id WHERE o.status='posted' AND t.status='active'""")) {
+                if (noticeTag(row["reminder_id"] as String, row["scheduled_at"] as Long) in visible) continue
+                // Reuse normal pending delivery, including when notifications are still blocked.
+                val state = deliveryState(row["fire_at"] as Long, now)
+                db.execSQL("UPDATE occurrences SET status=? WHERE id=? AND status='posted'", arrayOf(state, row["id"]))
+                if (state == "missed") missed = true
+            }
+            if (missed) syncDueDates()
+        }
+    }
+
     private fun publish(restore: Boolean) {
+        val visible = if (restore) mutableSetOf<String>() else null
         for (notice in notices.activeNotifications) {
             val tag = notice.tag ?: continue
             if (notice.id != NOTICE || !tag.startsWith("task:")) continue
+            visible?.add(tag)
             val id = tag.substringAfter("task:").substringBeforeLast(':')
             val at = tag.substringAfterLast(':').toLong()
             if (occurrence(id, at)?.get("status") !in listOf("posted", "pending")) notices.cancel(tag, NOTICE)
         }
+        if (visible != null) restorePosted(visible)
         if (allowed(CHANNEL)) for (row in db.rows("""SELECT o.*,t.title FROM occurrences o
             JOIN tasks t ON o.reminder_id=t.id WHERE o.status='pending' AND t.status='active'""")) {
             val id = row["reminder_id"] as String
             val at = row["scheduled_at"] as Long
             val version = row["version"] as Long
             val title = row["title"] as String
-            notices.notify("task:$id:$at", NOTICE, builder(CHANNEL).setContentTitle("Z nhắc bạn")
+            notices.notify(noticeTag(id, at), NOTICE, builder(CHANNEL).setContentTitle("Z nhắc bạn")
                 .setContentText(title).setStyle(Notification.BigTextStyle().bigText(title)).setContentIntent(open(false))
                 .addAction(Notification.Action.Builder(null, "Hoãn", token("snooze", id, at, version)).build())
                 .addAction(Notification.Action.Builder(null, "Xong", token("done", id, at, version)).build()).build())

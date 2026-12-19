@@ -73,6 +73,8 @@ class FakeNative extends AlarmPlatform {
   final calls = <String>[];
   final alarms = <Map<String, dynamic>>[];
   bool acceptGrade = true;
+  bool dndPriority = false;
+  bool dndAlarmAllowed = true;
   @override
   bool get supported => true;
   @override
@@ -85,7 +87,8 @@ class FakeNative extends AlarmPlatform {
     'notification': true,
     'batteryOptimization': true,
     'fullScreenIntent': true,
-    'dndAlarmAllowed': true,
+    'dndAlarmAllowed': dndAlarmAllowed,
+    'dndPriority': dndPriority,
   };
   @override
   Future<T?> invoke<T>(String method, [Map<String, dynamic>? args]) async {
@@ -177,6 +180,32 @@ void main() {
   });
   tearDown(() async {
     await storage.close();
+  });
+
+  testWidgets('priority DND offers a check, total silence shows a warning', (
+    tester,
+  ) async {
+    final native = FakeNative()..dndPriority = true;
+    await tester.pumpWidget(
+      MaterialApp(home: AlarmListScreen(platform: native)),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Ưu tiên'), findsOneWidget);
+    expect(find.byIcon(Icons.info_outline), findsOneWidget);
+    expect(find.byIcon(Icons.error_outline), findsNothing);
+    await tester.ensureVisible(find.text('Kiểm tra'));
+    await tester.tap(find.text('Kiểm tra'));
+    await tester.pumpAndSettle();
+    expect(native.calls, contains('requestPermission'));
+
+    native
+      ..dndPriority = false
+      ..dndAlarmAllowed = false;
+    await tester.tap(find.byTooltip('Tải lại'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Ưu tiên'), findsNothing);
+    expect(find.byIcon(Icons.error_outline), findsOneWidget);
+    expect(find.text('Cài đặt'), findsOneWidget);
   });
 
   testWidgets(

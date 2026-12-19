@@ -184,7 +184,7 @@ class AlarmScheduler(private val context: Context) {
         val alarm = root.optJSONObject(id) ?: return false
         if (!alarm.optBoolean("enabled") || (occurrence != 0L && occurrence != alarm.getLong("triggerAtMillis"))) return false
         if (System.currentTimeMillis() < alarm.getLong("triggerAtMillis")) {
-            register(alarm)
+            try { register(alarm) } catch (_: SecurityException) { /* Restore on grant, never ring early. */ }
             return false
         }
         val next = if ((alarm.optJSONArray("repeat_days")?.length() ?: 0) > 0) nextTrigger(alarm) else -1

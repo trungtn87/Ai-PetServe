@@ -9,9 +9,34 @@ import android.database.sqlite.SQLiteOpenHelper
 internal const val ACTIVE_OCCURRENCE_STATUSES = "('pending','posted','snoozed','missed')"
 
 // Native writes also work during boot, before either Flutter engine starts.
-internal class TaskDatabase(context: Context) : SQLiteOpenHelper(context, "z_tasks.db", null, 2) {
+internal class TaskDatabase private constructor(context: Context) : SQLiteOpenHelper(context, "z_tasks.db", null, 2) {
+    companion object {
+        private var instance: TaskDatabase? = null
+
+        @Synchronized
+        fun getInstance(context: Context): TaskDatabase =
+            instance ?: TaskDatabase(context.applicationContext).also { instance = it }
+
+        @Synchronized
+        fun resetForTests() {
+            instance?.close()
+            instance = null
+        }
+    }
+
     override fun onConfigure(db: SQLiteDatabase) {
+        db.enableWriteAheadLogging()
+        setBusyTimeout(db)
         db.setForeignKeyConstraintsEnabled(true)
+    }
+
+    override fun onOpen(db: SQLiteDatabase) {
+        // Creating or upgrading tables discards the WAL reader configured above.
+        setBusyTimeout(db)
+    }
+
+    private fun setBusyTimeout(db: SQLiteDatabase) {
+        db.rawQuery("PRAGMA busy_timeout = 5000", null).use { it.moveToFirst() }
     }
 
     override fun onCreate(db: SQLiteDatabase) {

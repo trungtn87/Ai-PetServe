@@ -1,8 +1,6 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:path/path.dart' as path;
-import 'package:sqflite/sqflite.dart';
 
 import '../actions/plan.dart';
 import '../alarm/data/alarm_platform.dart';
@@ -47,44 +45,22 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
   Future<void> _load() async {
     final version = ++_loadVersion;
     try {
-      // Android is the sole writer, including during boot and notification actions.
-      final mode = await _platform.invoke<String>('prepareTasks');
-      final db = await openReadOnlyDatabase(
-        path.join(await getDatabasesPath(), 'z_tasks.db'),
-        singleInstance: false,
-      );
-      try {
-        const fields =
-            't.*,r.rule,r.zone,r.rule_day,r.rule_month,r.leap_march,r.local_time,r.next_at,r.registration';
-        final active = await db.rawQuery('''
-          SELECT $fields, (
-            SELECT scheduled_at FROM occurrences WHERE reminder_id=r.id
-              AND r.rule='once' AND status='missed' LIMIT 1
-          ) AS one_shot_missed_at
-          FROM tasks t JOIN reminders r ON t.id=r.task_id
-          WHERE t.status='active' ORDER BY t.due_at
-        ''');
-        final occurrences = await db.rawQuery('''
-          SELECT $fields,o.scheduled_at,o.fire_at,o.status AS occurrence_status
-          FROM occurrences o JOIN reminders r ON o.reminder_id=r.id
-          JOIN tasks t ON r.task_id=t.id
-          WHERE o.status IN ('done','missed') ORDER BY o.scheduled_at DESC
-        ''');
-        if (!mounted || version != _loadVersion) return;
-        setState(() {
-          _mode = mode;
-          _active = active;
-          _done = occurrences
-              .where((row) => row['occurrence_status'] == 'done')
-              .toList();
-          _missed = occurrences
-              .where((row) => row['occurrence_status'] == 'missed')
-              .toList();
-          _failed = false;
-        });
-      } finally {
-        await db.close();
-      }
+      final snapshot = (await _platform.invoke<Map>('loadTasksSnapshot'))!;
+      if (!mounted || version != _loadVersion) return;
+      List<Json> rows(String key) => (snapshot[key] as List)
+          .map((row) => Map<String, dynamic>.from(row as Map))
+          .toList();
+      final mode = snapshot['mode'] as String;
+      final active = rows('active');
+      final done = rows('done');
+      final missed = rows('missed');
+      setState(() {
+        _mode = mode;
+        _active = active;
+        _done = done;
+        _missed = missed;
+        _failed = false;
+      });
     } catch (_) {
       if (mounted && version == _loadVersion) setState(() => _failed = true);
     }

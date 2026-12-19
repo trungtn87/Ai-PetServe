@@ -11,16 +11,12 @@ class PersonalReminderReceiver : BroadcastReceiver() {
         TaskReminders.worker.execute {
             try {
                 val tasks = TaskReminders(context.applicationContext)
-                try {
-                    val data = intent.data
-                    if (data?.authority in listOf("snooze", "done")) {
-                        val (id, at, version) = requireNotNull(data).pathSegments
-                        tasks.notification(requireNotNull(data.authority), id, at.toLong(), version.toLong())
-                    } else {
-                        tasks.prepare(restore = intent.action in listOf(Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED))
-                    }
-                } finally {
-                    tasks.close()
+                val data = intent.data
+                if (data?.authority in listOf("snooze", "done")) {
+                    val (id, at, version) = requireNotNull(data).pathSegments
+                    tasks.notification(requireNotNull(data.authority), id, at.toLong(), version.toLong())
+                } else {
+                    tasks.prepare(restore = intent.action in listOf(Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED))
                 }
             } catch (failure: Exception) {
                 android.util.Log.w("TaskReminders", "Unable to restore reminders (${failure.javaClass.simpleName})")

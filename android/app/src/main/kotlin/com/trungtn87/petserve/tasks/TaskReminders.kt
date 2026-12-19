@@ -22,7 +22,7 @@ import java.util.concurrent.Executors
 
 internal class TaskReminders(private val context: Context, private val clock: () -> Long = System::currentTimeMillis) {
     companion object {
-        // All native mutations and Android deliveries use this process-wide queue.
+        // Snapshots, mutations and Android deliveries share this process-wide queue.
         val worker = Executors.newSingleThreadExecutor()
         const val OPEN_TASKS = "com.petserve.OPEN_TASKS"
         private const val CHANNEL = "z_tasks"
@@ -33,17 +33,16 @@ internal class TaskReminders(private val context: Context, private val clock: ()
 
     private val alarms get() = context.getSystemService(AlarmManager::class.java)
     private val notices get() = context.getSystemService(NotificationManager::class.java)
-    private val helper = TaskDatabase(context)
+    private val helper = TaskDatabase.getInstance(context)
     private val db get() = helper.writableDatabase
     private val legacy = context.getSharedPreferences("personal_reminders", Context.MODE_PRIVATE)
     private val summary = context.getSharedPreferences("z_task_notifications", Context.MODE_PRIVATE)
-    private val joined = """SELECT t.*, r.rule, r.local_time, r.zone, r.rule_day, r.rule_month,
-        r.leap_march, r.next_at, r.registration FROM tasks t JOIN reminders r ON t.id=r.task_id"""
+    private val fields = """t.*, r.rule, r.local_time, r.zone, r.rule_day, r.rule_month,
+        r.leap_march, r.next_at, r.registration"""
+    private val joined = "SELECT $fields FROM tasks t JOIN reminders r ON t.id=r.task_id"
 
     private val activeSchedule = """SELECT task_id, next_at AS at FROM reminders WHERE next_at IS NOT NULL
         UNION ALL SELECT reminder_id, fire_at FROM occurrences WHERE status IN ('snoozed','pending','posted')"""
-
-    fun close() = helper.close()
 
     private fun token(authority: String, id: String? = null, occurrence: Long? = null, version: Long? = null): PendingIntent {
         val uri = Uri.Builder().scheme("z-reminder").authority(authority)
@@ -129,13 +128,24 @@ internal class TaskReminders(private val context: Context, private val clock: ()
 
     fun list(): List<Map<String, Any?>> {
         prepare()
-        return db.rows("""SELECT active.*, (
-            SELECT scheduled_at FROM occurrences WHERE reminder_id=active.id AND status='missed'
-                AND active.rule='once'
-            LIMIT 1
-        ) AS one_shot_missed_at FROM ($joined WHERE t.status='active') active ORDER BY active.due_at""").map {
-            it + ("at" to it["due_at"])
-        }
+        return activeTasks().map { it + ("at" to it["due_at"]) }
+    }
+
+    private fun activeTasks() = db.rows("""SELECT $fields, (
+        SELECT scheduled_at FROM occurrences WHERE reminder_id=r.id
+            AND r.rule='once' AND status='missed' LIMIT 1
+        ) AS one_shot_missed_at FROM tasks t JOIN reminders r ON t.id=r.task_id
+        WHERE t.status='active' ORDER BY t.due_at""")
+
+    fun loadTasksSnapshot(): Map<String, Any> {
+        val mode = prepare()
+        val active = activeTasks()
+        val (done, missed) = db.rows("""SELECT $fields, o.scheduled_at, o.fire_at, o.status AS occurrence_status
+            FROM occurrences o JOIN reminders r ON o.reminder_id=r.id
+            JOIN tasks t ON r.task_id=t.id
+            WHERE o.status IN ('done','missed') ORDER BY o.scheduled_at DESC""")
+            .partition { it["occurrence_status"] == "done" }
+        return mapOf("active" to active, "done" to done, "missed" to missed, "mode" to mode)
     }
 
     fun put(args: JSONObject): String {

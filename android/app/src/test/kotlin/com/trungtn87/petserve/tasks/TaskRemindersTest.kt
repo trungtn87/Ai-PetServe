@@ -32,9 +32,9 @@ class TaskRemindersTest {
     private fun schedule(id: String, at: Long, rule: String = "once") = JSONObject()
         .put("id", id).put("title", "Việc mẫu").put("at", at)
         .put("rule", rule).put("zone", "Asia/Ho_Chi_Minh")
-    private fun occurrenceRows() = TaskDatabase(context).use {
-        it.readableDatabase.rows("SELECT * FROM occurrences ORDER BY scheduled_at, rowid")
-    }
+    private val helper get() = TaskDatabase.getInstance(context)
+    private fun occurrenceRows() =
+        helper.readableDatabase.rows("SELECT * FROM occurrences ORDER BY scheduled_at, rowid")
     private fun tick() = tasks.prepare()
 
     @Before fun setup() {
@@ -42,7 +42,62 @@ class TaskRemindersTest {
     }
 
     @After fun close() {
-        tasks.close()
+        TaskDatabase.resetForTests()
+    }
+
+    @Test fun loadTasksSnapshotReconcilesAndGroupsOccurrencesInDisplayOrder() {
+        val at = now + 60_000
+        tasks.put(schedule("future", at + 86_400_000))
+        tasks.put(schedule("older", at))
+        tasks.put(schedule("later", at + 60_000))
+        tasks.put(schedule("finished", at))
+        assertTrue(tasks.change(JSONObject().put("id", "finished").put("version", 1), "done"))
+        now = at + 31 * 60_000
+
+        val snapshot = tasks.loadTasksSnapshot()
+        fun rows(key: String) = (snapshot.getValue(key) as List<*>).map { it as Map<*, *> }
+        val active = rows("active")
+        assertEquals(listOf("older", "later", "future"), active.map { it["id"] })
+        assertEquals(listOf(at, at + 60_000, null), active.map { it["one_shot_missed_at"] })
+        assertEquals(active.first()["registration"], snapshot["mode"])
+        assertEquals("finished", rows("done").single()["id"])
+        assertEquals("done", rows("done").single()["occurrence_status"])
+        assertEquals(listOf("later", "older"), rows("missed").map { it["id"] })
+        assertEquals(at, rows("missed").last()["scheduled_at"])
+        assertEquals(at, rows("missed").last()["fire_at"])
+        assertEquals("missed", rows("missed").last()["occurrence_status"])
+    }
+
+    @Test fun sharedDatabaseReadsCommittedDataDuringWrite() {
+        tasks.put(schedule("sample", now + 60_000))
+        val db = helper.writableDatabase
+        assertTrue(db.isWriteAheadLoggingEnabled)
+        assertEquals(5000L, db.rows("PRAGMA busy_timeout").single().values.single())
+        assertEquals(1L, db.rows("PRAGMA foreign_keys").single().values.single())
+        fun readTitle() = TaskReminders.worker.submit<String> {
+            val reader = TaskDatabase.getInstance(android.content.ContextWrapper(context)).readableDatabase
+            assertSame(db, reader)
+            reader.rows("SELECT title FROM tasks WHERE id='sample'").single()["title"] as String
+        }.get(5, TimeUnit.SECONDS)
+
+        db.atomic {
+            assertEquals(5000L, db.rows("PRAGMA busy_timeout").single().values.single())
+            db.execSQL("UPDATE tasks SET title='Đã sửa' WHERE id='sample'")
+            assertEquals("Việc mẫu", readTitle())
+        }
+        assertEquals("Đã sửa", readTitle())
+    }
+
+    @Test fun resumeBroadcastAndQueuedSnapshotKeepTheSameDatabaseOpen() {
+        val db = helper.writableDatabase
+        context.sendBroadcast(Intent(context, PersonalReminderReceiver::class.java))
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        val snapshot = TaskReminders.worker.submit<Map<String, Any>> {
+            assertNotNull(notifications.getNotificationChannel("z_tasks"))
+            TaskReminders(context).loadTasksSnapshot()
+        }.get(5, TimeUnit.SECONDS)
+        assertSame(db, helper.writableDatabase)
+        assertTrue((snapshot["active"] as List<*>).isEmpty())
     }
 
     @Test fun recurrenceUsesSavedZoneAcrossMidnightAndCalendarEdges() {
@@ -84,7 +139,7 @@ class TaskRemindersTest {
         val at = now + 60_000
         tasks.put(schedule("series", at, "daily"))
         tasks.put(schedule("future", now + 8 * 86_400_000L))
-        tasks.close()
+        TaskDatabase.resetForTests()
         now = at + 3 * 86_400_000L + 29 * 60_000
         tasks = TaskReminders(context) { now }
         tick()
@@ -137,12 +192,12 @@ class TaskRemindersTest {
         tasks.put(schedule("series", first, "daily"))
         now = next
         tick()
-        TaskDatabase(context).use {
-            it.writableDatabase.execSQL("""UPDATE occurrences SET status='posted'
+        helper.writableDatabase.apply {
+            execSQL("""UPDATE occurrences SET status='posted'
                 WHERE reminder_id='series' AND scheduled_at=?""", arrayOf(first))
-            it.writableDatabase.execSQL("UPDATE tasks SET due_at=? WHERE id='series'", arrayOf(first))
+            execSQL("UPDATE tasks SET due_at=? WHERE id='series'", arrayOf(first))
         }
-        tasks.close()
+        TaskDatabase.resetForTests()
         tasks = TaskReminders(context) { now }
         assertEquals(next, tasks.list().single()["due_at"])
         assertEquals(listOf("missed", "posted"), occurrenceRows().map { it["status"] })
@@ -323,15 +378,13 @@ class TaskRemindersTest {
         val args = schedule("daily", at, "daily")
         tasks.put(args)
         val before = tasks.list().single()
-        TaskDatabase(context).use {
-            val db = it.writableDatabase
-            // Simulate a conditional task update matching no row after advance().
-            db.execSQL("""CREATE TRIGGER reject_change BEFORE UPDATE OF due_at ON tasks
-                BEGIN SELECT RAISE(IGNORE); END""")
-            assertFalse(tasks.change(args.put("version", before["version"]), "done"))
-            assertEquals(at, db.rows("SELECT next_at FROM reminders").single()["next_at"])
-            assertTrue(occurrenceRows().isEmpty())
-        }
+        val db = helper.writableDatabase
+        // Simulate a conditional task update matching no row after advance().
+        db.execSQL("""CREATE TRIGGER reject_change BEFORE UPDATE OF due_at ON tasks
+            BEGIN SELECT RAISE(IGNORE); END""")
+        assertFalse(tasks.change(args.put("version", before["version"]), "done"))
+        assertEquals(at, db.rows("SELECT next_at FROM reminders").single()["next_at"])
+        assertTrue(occurrenceRows().isEmpty())
     }
 
     @Test fun upgradeFromV1KeepsAllTasksRemindersAndOccurrenceStates() {
@@ -365,13 +418,13 @@ class TaskRemindersTest {
             db.version = 1
             snapshot(db)
         }
-        TaskDatabase(context).use {
+        helper.use {
             val db = it.writableDatabase
             assertEquals(2, db.version)
             assertEquals(original, snapshot(db))
             assertTrue(db.rows("PRAGMA foreign_key_check").isEmpty())
         }
-        TaskDatabase(context).use {
+        helper.use {
             val db = it.writableDatabase
             assertEquals(original, snapshot(db))
             // Only the three terminal states should allow another delivery at the same time.
@@ -411,7 +464,7 @@ class TaskRemindersTest {
         assertEquals("Mẫu A", migrated["title"])
         assertEquals(now + 600_000, migrated["at"])
         assertTrue(legacy.edit().putString("original", fake).commit())
-        tasks.close()
+        TaskDatabase.resetForTests()
         tasks = TaskReminders(context) { now }
         tick()
         assertFalse(legacy.contains("original"))

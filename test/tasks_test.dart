@@ -8,6 +8,7 @@ import 'package:petserve/features/actions/plan.dart';
 import 'package:petserve/features/alarm/data/alarm_platform.dart';
 import 'package:petserve/features/memory/memory_repository.dart';
 import 'package:petserve/features/tasks/task_editor.dart';
+import 'package:petserve/features/tasks/tasks_screen.dart';
 
 class _Offline extends HttpOverrides {
   int attempts = 0;
@@ -119,6 +120,60 @@ void main() {
     leap.data['leapMarch'] = true;
     expect(leap.ready, isTrue);
   });
+
+  testWidgets(
+    'TasksScreen loads all sections in one call and refreshes on resume',
+    (tester) async {
+      final messenger = tester.binding.defaultBinaryMessenger;
+      final channel = AlarmPlatform.instance.channel;
+      final calls = <String>[];
+      final now = DateTime.now();
+      final tomorrow = DateTime(now.year, now.month, now.day + 1, 12);
+      Json row(String title, DateTime due) => {
+        'title': title,
+        'due_at': due.millisecondsSinceEpoch,
+        'rule': 'once',
+        'note': '',
+      };
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        calls.add(call.method);
+        return {
+          'active': [row('Việc hôm nay', now), row('Việc ngày mai', tomorrow)],
+          'done': [row('Việc hoàn tất', now)],
+          'missed': [
+            {...row('Việc lỡ', now), 'occurrence_status': 'missed'},
+          ],
+          'mode': calls.length == 1 ? 'blocked' : 'exact',
+        };
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+      await tester.pumpWidget(const MaterialApp(home: TasksScreen()));
+      await tester.pumpAndSettle();
+      expect(calls, ['loadTasksSnapshot']);
+      expect(find.text('Hôm nay'), findsOneWidget);
+      expect(find.text('Việc hôm nay'), findsOneWidget);
+      expect(find.text('Thông báo việc đang tắt'), findsOneWidget);
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(calls, ['loadTasksSnapshot', 'loadTasksSnapshot']);
+      expect(find.text('Thông báo việc đang tắt'), findsNothing);
+      await tester.tap(find.text('Sắp tới'));
+      await tester.pumpAndSettle();
+      expect(find.text('Việc ngày mai'), findsOneWidget);
+      await tester.tap(find.text('Đã xong'));
+      await tester.pumpAndSettle();
+      expect(find.text('Việc hoàn tất'), findsOneWidget);
+      await tester.tap(find.byTooltip('Nhắc đã lỡ (1)'));
+      await tester.pumpAndSettle();
+      expect(find.text('Nhắc đã lỡ'), findsOneWidget);
+      expect(find.text('Việc lỡ'), findsOneWidget);
+      expect(find.text('Bỏ qua tất cả'), findsOneWidget);
+      expect(calls, hasLength(2));
+    },
+  );
 
   testWidgets('editing a migrated title retains its scheduled seconds', (
     tester,

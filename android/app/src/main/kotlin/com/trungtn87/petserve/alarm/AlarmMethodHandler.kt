@@ -39,22 +39,20 @@ class AlarmMethodHandler {
                     }
                     when (call.method) {
                         "taskZone" -> result.success(java.time.ZoneId.systemDefault().id)
-                        "putReminder", "cancelReminder", "listReminders", "prepareTasks", "changeTask", "skipAllMissedTasks" -> {
+                        "putReminder", "cancelReminder", "listReminders", "prepareTasks",
+                        "loadTasksSnapshot", "changeTask", "skipAllMissedTasks" -> {
                             val input = args()
                             TaskReminders.worker.execute {
-                                val tasks = TaskReminders(context.applicationContext)
                                 val outcome = runCatching {
-                                    try {
-                                        when (call.method) {
-                                            "putReminder" -> tasks.put(input)
-                                            "cancelReminder" -> tasks.change(input, "stop")
-                                            "changeTask" -> tasks.change(input, input.getString("action"))
-                                            "prepareTasks" -> tasks.prepare()
-                                            "skipAllMissedTasks" -> tasks.skipAllMissed()
-                                            else -> tasks.list()
-                                        }
-                                    } finally {
-                                        tasks.close()
+                                    val tasks = TaskReminders(context.applicationContext)
+                                    when (call.method) {
+                                        "putReminder" -> tasks.put(input)
+                                        "cancelReminder" -> tasks.change(input, "stop")
+                                        "changeTask" -> tasks.change(input, input.getString("action"))
+                                        "prepareTasks" -> tasks.prepare()
+                                        "loadTasksSnapshot" -> tasks.loadTasksSnapshot()
+                                        "skipAllMissedTasks" -> tasks.skipAllMissed()
+                                        else -> tasks.list()
                                     }
                                 }
                                 Handler(Looper.getMainLooper()).post {

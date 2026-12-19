@@ -113,6 +113,7 @@ class ActionRunner {
   Future<void> _write(StepDraft s, Plan p) async {
     final d = s.data;
     await _money((db) async {
+      if (!await slot.current(p)) throw StateError('session');
       final ok = await db.transaction(() async {
         final a = (await db.rows(
           'SELECT * FROM accounts WHERE id=? AND archived=0 AND icon<>?',
@@ -126,7 +127,6 @@ class ActionRunner {
           d.remove('sourceLabel');
           return false;
         }
-        if (!await slot.current(p)) throw StateError('session');
         if ((await db.rows('SELECT id FROM transactions WHERE id=?', [
           s.id,
         ])).isEmpty) {

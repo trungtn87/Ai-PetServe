@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
@@ -19,6 +21,7 @@ void main() {
 
   ZMoneyBackup service(MoneyStore db) => ZMoneyBackup(
     db,
+    clock: () => now,
     connect: (_) async => MoneyArchive(
       DriveApiClient(
         tokens: FakeTokens(),
@@ -46,6 +49,79 @@ void main() {
     z = service(store);
   });
   tearDown(() => store.close());
+
+  test('a second engine can record during a Drive upload', () async {
+    final folder = await Directory.systemTemp.createTemp('money-drive-');
+    addTearDown(() => folder.delete(recursive: true));
+    final path = '${folder.path}/moneyflow.sqlite';
+    final app = MoneyStore.onDevice(databasePath: path);
+    final job = MoneyStore.onDevice(databasePath: path);
+    addTearDown(app.close);
+    addTearDown(job.close);
+    await app.replaceFromDrive(await store.backupEvents(), []);
+    final backup = service(job);
+    final started = now;
+    drive.extra = (request) async {
+      now = now.add(const Duration(seconds: 16));
+      if (request.method == 'POST') {
+        drive.extra = null;
+        // The upload has outlived the initial lease, but is still progressing.
+        expect(now.difference(started).inSeconds, greaterThan(60));
+        await expectLater(service(app).save(), throwsA(isA<BackupProblem>()));
+        await app.record(Operation.expense, 70, cash);
+      }
+      return null;
+    };
+    await backup.save(automatic: true);
+    expect(FinancialSummary(await job.totals()).money, 430);
+    expect(await backup.status(), contains('khác'));
+    await backup.save(automatic: true);
+    expect(await backup.status(), contains('khớp'));
+    expect((await backup.preview((await backup.choices()).first)).balance, 430);
+  });
+
+  test(
+    'reads bypass an active writer and a stopped job expires in 60s',
+    () async {
+      await z.save();
+      final lease = '${now.millisecondsSinceEpoch}:${ids.v4()}';
+      await store.writeSetting('z_lease', lease);
+      expect(await z.status(), contains('khớp'));
+      final files = await z.choices();
+      final preview = await z.preview(files.first);
+      expect(preview.balance, 500);
+      await expectLater(z.restore(preview), throwsA(isA<BackupProblem>()));
+      expect(await store.setting('z_lease'), lease);
+      now = now.add(const Duration(seconds: 59));
+      await expectLater(z.save(), throwsA(isA<BackupProblem>()));
+      expect(await store.setting('z_lease'), lease);
+      now = now.add(const Duration(seconds: 1));
+      await z.save();
+      expect(await store.setting('z_lease'), isNull);
+      await store.writeSetting('z_lease', lease.split(':').first);
+      await z.save();
+      expect(await store.setting('z_lease'), isNull);
+    },
+  );
+
+  test('a resumed job cannot publish or release a newer lease', () async {
+    final next = '${now.millisecondsSinceEpoch}:${ids.v4()}';
+    final job = ZMoneyBackup(
+      store,
+      clock: () => now,
+      connect: (db) async {
+        final lease = await db.setting('z_lease');
+        expect(lease, startsWith('${now.millisecondsSinceEpoch}:'));
+        expect(lease, isNot(next));
+        await expectLater(z.save(), throwsA(isA<BackupProblem>()));
+        await db.writeSetting('z_lease', next);
+        return z.connect(db);
+      },
+    );
+    await expectLater(job.save(), throwsA(isA<BackupProblem>()));
+    expect(await store.setting('z_lease'), next);
+    expect(drive.requests, isEmpty);
+  });
 
   test('Z handles backup requests locally', () {
     for (final e in {

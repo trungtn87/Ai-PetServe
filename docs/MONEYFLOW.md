@@ -59,6 +59,12 @@ Kiểm thử dùng Drive giả và sổ giả. Chưa thử tài khoản Google t
 
 Bản 1.3.2+4017 đạt phân tích Flutter và 79 bài kiểm thử liên quan qua hai lượt chạy. APK debug ARM64 cùng chứng chỉ bản debug 1.3.1+4016. Manifest có dịch vụ sao lưu nền, không có widget tài chính hoặc quyền sinh trắc học.
 
+### Ghi sổ trong lúc sao lưu
+
+- [x] Mở hai kết nối cùng tệp để ghi và sao lưu. Mở bốn kết nối cùng nâng cấp sổ mẫu, kiểm tra bản dự phòng vẫn đọc được ở phiên bản cũ. Nhóm `plain_store_test.dart` đạt 80/80 lượt qua 20 vòng trên Windows.
+- [x] Với Drive giả, kiểm tra trạng thái, liệt kê và xem trước khi có khóa ghi. Chỉ tác vụ giữ đúng khóa mới được gia hạn hoặc nhả khóa. Sau 60 giây kể từ lần gia hạn cuối, tác vụ khác có thể sao lưu.
+- [ ] Trên Android với sổ mẫu, ghi từ Z khi MoneyFlow đang mở và sao lưu nền đang chạy. Dừng tác vụ nền, hỏi trạng thái ngay rồi yêu cầu sao lưu sau một phút. Đối chiếu số dư và kiểm tra mỗi giao dịch chỉ xuất hiện một lần.
+
 ### Giữ dấu âm khi sửa giao dịch
 
 - [x] Với sổ thử có số dư ban đầu bằng 0, điều chỉnh số dư hoặc định giá tài sản giảm 500.000 ₫. Chỉ sửa ghi chú hoặc ngày rồi lưu, số dư vẫn là −500.000 ₫. Đổi số tiền thành −750.000 ₫ cũng lưu đúng. Hộp thoại từ chối số 0 và khoản thu âm. `flutter analyze` không báo lỗi và `flutter test packages/moneyflow/test` đạt 67/67 bài với chế độ chụp màn hình đã bật.

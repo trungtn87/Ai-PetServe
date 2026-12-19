@@ -3,7 +3,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
 
-import 'package:sqlite3/sqlite3.dart' show sqlite3, OpenMode;
+import 'package:sqlite3/sqlite3.dart'
+    show sqlite3, OpenMode, SqliteException, SqlError;
 
 import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
@@ -43,15 +44,42 @@ class MoneyStore extends GeneratedDatabase {
       return NativeDatabase.createInBackground(
         File(path),
         setup: (db) {
-          final version =
-              db.select('PRAGMA user_version').single['user_version'] as int;
+          db.execute('PRAGMA busy_timeout = 5000;');
+          // Simultaneous WAL conversions can return BUSY without waiting.
+          // This callback runs on the database isolate.
+          final timer = Stopwatch()..start();
+          while (true) {
+            try {
+              db.execute('PRAGMA journal_mode = WAL;');
+              break;
+            } on SqliteException catch (e) {
+              if (e.resultCode != SqlError.SQLITE_BUSY ||
+                  timer.elapsedMilliseconds >= 5000) {
+                rethrow;
+              }
+              sleep(const Duration(milliseconds: 20));
+            }
+          }
+          final version = db.userVersion;
           if (version > 0 && version < _schemaVersion) {
             final backup = File('$path.pre-v$_schemaVersion');
-            final staging = File('${backup.path}.tmp');
-            if (staging.existsSync()) staging.deleteSync();
-            db.execute('VACUUM INTO ?', [staging.path]);
-            _verifyCopy(staging.path, version);
-            staging.renameSync(backup.path);
+            final staging = File('${backup.path}.${ids.v4()}.tmp');
+            try {
+              db.execute('VACUUM INTO ?', [staging.path]);
+              // VACUUM needs autocommit. Serialize publication afterwards
+              // and discard this copy if another engine already upgraded.
+              db.execute('BEGIN IMMEDIATE');
+              try {
+                if (db.userVersion == version) {
+                  _verifyCopy(staging.path, version);
+                  staging.renameSync(backup.path);
+                }
+              } finally {
+                db.execute('COMMIT');
+              }
+            } finally {
+              if (staging.existsSync()) staging.deleteSync();
+            }
           }
         },
       );
@@ -104,22 +132,25 @@ class MoneyStore extends GeneratedDatabase {
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
-    onCreate: (_) async {
-      for (final statement in [..._schema, ..._debtIndexes]) {
-        await customStatement(statement);
-      }
-    },
-    onUpgrade: (_, from, _) async {
-      if (from < 2) {
-        await transaction(() async {
-          for (final statement in _debtIndexes) {
-            await customStatement(statement);
-          }
-        });
-      }
-    },
+    onCreate: (_) => _migrate(),
+    onUpgrade: (_, _, _) => _migrate(),
     beforeOpen: (_) => customStatement('PRAGMA foreign_keys = ON'),
   );
+
+  // Drift reads user_version before taking the write lock. Recheck it under
+  // BEGIN IMMEDIATE and commit it with the DDL so only one engine migrates.
+  Future<void> _migrate() => transaction(() async {
+    final from =
+        (await rows('PRAGMA user_version')).single['user_version'] as int;
+    if (from == _schemaVersion) return;
+    for (final statement in [
+      if (from == 0) ..._schema,
+      if (from < 2) ..._debtIndexes,
+    ]) {
+      await customStatement(statement);
+    }
+    await customStatement('PRAGMA user_version = $_schemaVersion');
+  });
 
   Future<List<DataRowMap>> rows(
     String sql, [
@@ -1917,22 +1948,32 @@ class MoneyStore extends GeneratedDatabase {
     return count;
   });
 
-  Future<List<DataRowMap>> backupEvents() => transaction(() async {
-    final cursor = await setting('materialized_cursor') ?? '0';
-    final server = [
-      for (final row in await rows(
-        'SELECT payload FROM remote_events WHERE CAST(cursor AS INTEGER)<=CAST(? AS INTEGER) ORDER BY CAST(cursor AS INTEGER)',
-        [cursor],
-      ))
-        jsonDecode(row['payload'] as String) as DataRowMap,
-    ];
-    final sent = server.map((row) => row['id']).toSet();
-    final queued = [
-      for (final row in await rows('SELECT * FROM outbox ORDER BY sequence'))
-        if (!sent.contains(row['mutation_id'])) envelope(row),
-    ];
-    return [...server, ...queued];
-  });
+  Future<List<DataRowMap>> backupEvents() async {
+    // One SELECT gets a consistent WAL snapshot without Drift's BEGIN IMMEDIATE.
+    final snapshot = await rows('''
+      SELECT 0 AS queued, CAST(cursor AS INTEGER) AS position, payload,
+             mutation_id, NULL AS entity, NULL AS entity_id, NULL AS base
+      FROM remote_events
+      WHERE CAST(cursor AS INTEGER) <= COALESCE(
+        (SELECT CAST(value AS INTEGER) FROM settings WHERE key='materialized_cursor'), 0
+      )
+      UNION ALL
+      SELECT 1, sequence, payload, mutation_id, entity, entity_id, base FROM outbox
+      ORDER BY queued, position
+    ''');
+    final events = <DataRowMap>[];
+    final sent = <Object?>{};
+    for (final row in snapshot) {
+      if (row['queued'] == 0) {
+        final event = jsonDecode(row['payload'] as String) as DataRowMap;
+        sent.add(event['id']);
+        events.add(event);
+      } else if (!sent.contains(row['mutation_id'])) {
+        events.add(envelope(row));
+      }
+    }
+    return events;
+  }
 
   Future<int> restoreEvents(List<DataRowMap> events) =>
       change(() => _importEvents(events));

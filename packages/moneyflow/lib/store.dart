@@ -1948,22 +1948,32 @@ class MoneyStore extends GeneratedDatabase {
     return count;
   });
 
-  Future<List<DataRowMap>> backupEvents() => transaction(() async {
-    final cursor = await setting('materialized_cursor') ?? '0';
-    final server = [
-      for (final row in await rows(
-        'SELECT payload FROM remote_events WHERE CAST(cursor AS INTEGER)<=CAST(? AS INTEGER) ORDER BY CAST(cursor AS INTEGER)',
-        [cursor],
-      ))
-        jsonDecode(row['payload'] as String) as DataRowMap,
-    ];
-    final sent = server.map((row) => row['id']).toSet();
-    final queued = [
-      for (final row in await rows('SELECT * FROM outbox ORDER BY sequence'))
-        if (!sent.contains(row['mutation_id'])) envelope(row),
-    ];
-    return [...server, ...queued];
-  });
+  Future<List<DataRowMap>> backupEvents() async {
+    // One SELECT gets a consistent WAL snapshot without Drift's BEGIN IMMEDIATE.
+    final snapshot = await rows('''
+      SELECT 0 AS queued, CAST(cursor AS INTEGER) AS position, payload,
+             mutation_id, NULL AS entity, NULL AS entity_id, NULL AS base
+      FROM remote_events
+      WHERE CAST(cursor AS INTEGER) <= COALESCE(
+        (SELECT CAST(value AS INTEGER) FROM settings WHERE key='materialized_cursor'), 0
+      )
+      UNION ALL
+      SELECT 1, sequence, payload, mutation_id, entity, entity_id, base FROM outbox
+      ORDER BY queued, position
+    ''');
+    final events = <DataRowMap>[];
+    final sent = <Object?>{};
+    for (final row in snapshot) {
+      if (row['queued'] == 0) {
+        final event = jsonDecode(row['payload'] as String) as DataRowMap;
+        sent.add(event['id']);
+        events.add(event);
+      } else if (!sent.contains(row['mutation_id'])) {
+        events.add(envelope(row));
+      }
+    }
+    return events;
+  }
 
   Future<int> restoreEvents(List<DataRowMap> events) =>
       change(() => _importEvents(events));

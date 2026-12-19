@@ -30,13 +30,12 @@ void main() {
       );
     }
 
-    late Future<List<DataRowMap>> snapshot;
     await first.transaction(() async {
       await first.addBook('A');
-      snapshot = second.backupEvents();
-      await Future<void>.delayed(const Duration(milliseconds: 100));
+      // The reader must finish before the writer commits and never see dirty data.
+      expect(await second.backupEvents(), isEmpty);
     });
-    expect(await snapshot, hasLength(1));
+    expect(await second.backupEvents(), hasLength(1));
     await Future.wait([first.addBook('B'), second.addBook('C')]);
     expect(await second.books(), hasLength(3));
     expect(await second.backupEvents(), await first.backupEvents());

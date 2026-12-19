@@ -20,6 +20,75 @@ typedef DataRowMap = Map<String, dynamic>;
 const ids = Uuid();
 const secureStorage = FlutterSecureStorage();
 
+// The form can change terms and lock newly paid periods. Payment and
+// extension metadata always comes from the current ledger.
+DataRowMap editedDebtDetails(DataRowMap current, DataRowMap edits) {
+  final result = <String, dynamic>{
+    ...current,
+    for (final key in const [
+      'name',
+      'due',
+      'note',
+      'limit',
+      'statement_day',
+      'minimum',
+      'statement_balance',
+      'interest_bp',
+      'interest_notices',
+      'maturity_notices',
+    ])
+      if (edits.containsKey(key)) key: edits[key],
+  };
+  final loan = edits['loan'] as DataRowMap?;
+  final dates = loan == null
+      ? <String>{}
+      : LoanTerms.fromJson(loan).dueDates().toSet();
+  final locked = current['locked_periods'] as DataRowMap? ?? {};
+  final actual = current['actual_interest'] as DataRowMap? ?? {};
+  if (current['loan'] case final DataRowMap previous) {
+    for (final day in LoanTerms.fromJson(previous).dueDates()) {
+      if (!dates.contains(day) &&
+          (locked.containsKey(day) || actual.containsKey(day))) {
+        throw StateError('Khoản nợ đã thay đổi. Mở lại màn hình chỉnh sửa.');
+      }
+    }
+  }
+  if (loan == null) {
+    return result
+      ..remove('loan')
+      ..remove('past_periods')
+      ..remove('locked_periods')
+      ..remove('actual_interest')
+      ..remove('closed_date');
+  }
+  result['loan'] = loan;
+  result['interest_bp'] = loan['bp'];
+  for (final period
+      in (current['past_periods'] as List? ?? []).cast<DataRowMap>()) {
+    if (!dates.add(period['due'] as String)) {
+      throw StateError('Lịch mới trùng kỳ trước khi gia hạn.');
+    }
+  }
+  void retainPeriods(String key, DataRowMap values) {
+    final kept = {
+      for (final day in dates)
+        if (values.containsKey(day)) day: values[day],
+    };
+    if (kept.isEmpty) {
+      result.remove(key);
+    } else {
+      result[key] = kept;
+    }
+  }
+
+  retainPeriods('actual_interest', actual);
+  retainPeriods('locked_periods', {
+    ...?edits['locked_periods'] as DataRowMap?,
+    ...locked,
+  });
+  return result;
+}
+
 class MoneyStore extends GeneratedDatabase {
   MoneyStore(super.executor);
 
@@ -444,16 +513,19 @@ class MoneyStore extends GeneratedDatabase {
       if (expectedRevision != null && revision != expectedRevision) {
         throw StateError('Khoản nợ đã thay đổi. Mở lại màn hình chỉnh sửa.');
       }
+      final updatedDetails = debtEdit && details.isNotEmpty
+          ? editedDebtDetails(await debtDetails(id), details)
+          : details;
       final flag = archived ? 1 : 0;
       await write(
         'UPDATE accounts SET name=?,archived=?,position=?,color=?,icon=?,revision=? WHERE id=?',
         [name, flag, position, color, icon, revision + 1, id],
       );
-      if (details.isNotEmpty) {
+      if (updatedDetails.isNotEmpty) {
         await _saveItem(
           'account_details',
           current['book_id'] as String,
-          details,
+          updatedDetails,
           id: id,
         );
       }
@@ -1526,6 +1598,24 @@ class MoneyStore extends GeneratedDatabase {
     );
   });
 
+  // Keep the form's revision and the detail change in the same debt batch,
+  // including when the batch is replayed from a backup.
+  Future<void> _saveDebtDetails(String id, DataRowMap details) async {
+    final row = (await rows('SELECT * FROM accounts WHERE id=?', [id])).single;
+    final revision = row['revision'] as int;
+    await _saveItem(
+      'account_details',
+      row['book_id'] as String,
+      details,
+      id: id,
+    );
+    await write('UPDATE accounts SET revision=? WHERE id=?', [
+      revision + 1,
+      id,
+    ]);
+    await enqueue('account', id, revision, {...row, 'revision': revision + 1});
+  }
+
   Future<void> _payDebt(
     String debt,
     String funding,
@@ -1590,11 +1680,11 @@ class MoneyStore extends GeneratedDatabase {
             periods.singleWhere((period) => period.due == due).paid.interest +
             unallocated;
       }
-      await _saveItem('account_details', account.bookId, {
+      await _saveDebtDetails(debt, {
         ...detail,
         'actual_interest': overrides,
         if (settle) 'closed_date': date,
-      }, id: debt);
+      });
     }
     if (principal > 0) {
       final operation = switch (account.kind) {
@@ -1630,7 +1720,6 @@ class MoneyStore extends GeneratedDatabase {
   Future<void> extendDebt(String debt, LoanTerms next) => _debtChange(
     debt,
     () async {
-      final account = await _account(debt);
       final detail = await debtDetails(debt);
       final old = LoanTerms.fromJson(detail['loan'] as DataRowMap);
       next.dueDates();
@@ -1642,9 +1731,10 @@ class MoneyStore extends GeneratedDatabase {
         businessDate(DateTime.now()),
         details: detail,
       );
-      await _saveItem('account_details', account.bookId, {
+      await _saveDebtDetails(debt, {
         ...detail,
         'due': next.maturity,
+        'interest_bp': next.bp,
         'loan': next.toJson(),
         'past_periods': [
           for (final period in periods)
@@ -1656,7 +1746,7 @@ class MoneyStore extends GeneratedDatabase {
               'interest': period.interest,
             },
         ],
-      }, id: debt);
+      });
     },
   );
 

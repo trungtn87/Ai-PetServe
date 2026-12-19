@@ -51,6 +51,7 @@ class GoogleSheetsStore {
   };
   static final RegExp _requestId = RegExp(r'^[a-zA-Z0-9_-]{1,120}$');
   static final RegExp _isoDay = RegExp(r'^\d{4}-\d{2}-\d{2}');
+  static final RegExp _zoneSuffix = RegExp(r'(?:Z|[+-]\d{2}:\d{2})$');
 
   final DriveApiClient api;
   final DateTime Function() _clock;
@@ -292,7 +293,7 @@ class GoogleSheetsStore {
 
   /// Chép dòng từ bản xuất `export_all` của Apps Script.
   ///
-  /// `TaskQueue` và `MemoryCore` chỉ chép khi trang mới còn trống. `AiConfig`
+  /// `TaskQueue` và `MemoryCore` chỉ chép các dòng còn thiếu. `AiConfig`
   /// chỉ ghi đè ô còn giá trị mặc định, để không mất phần bạn đã sửa.
   Future<({int tasks, int memories, int config})> importRows(
     String sheetId,
@@ -325,8 +326,9 @@ class GoogleSheetsStore {
     List<List<Object?>> current,
     Object? old,
   ) async {
-    if (old is! List || old.length < 2 || current.length > 1) return 0;
+    if (old is! List) return 0;
     final oldRows = old.whereType<List>().toList();
+    if (oldRows.length < 2) return 0;
     final oldHead = oldRows.first
         .map((cell) => '$cell'.trim().toLowerCase())
         .toList();
@@ -346,6 +348,22 @@ class GoogleSheetsStore {
       });
       head.addAll(extra);
     }
+    final idCol = head.indexOf('requestid');
+    final timeCol = head.indexOf('timestamp');
+    final contentCol = head.indexOf('content');
+    final ids = <String>{};
+    final pairs = <(String, String)>{};
+    (String, String) pair(List<Object?> row) {
+      final timestamp = _cell(row, timeCol).trim();
+      final utc = _zonedTime(timestamp)?.toUtc().toIso8601String();
+      return (utc ?? timestamp, _cell(row, contentCol));
+    }
+
+    // Việc cũ có thể đã được cấp mã khi đọc danh sách ưu tiên.
+    for (final row in current.skip(1)) {
+      ids.add(_cell(row, idCol).trim());
+      pairs.add(pair(row));
+    }
     final rows = <List<Object?>>[];
     for (final row in oldRows.skip(1)) {
       final values = <Object?>[
@@ -353,6 +371,10 @@ class GoogleSheetsStore {
           oldHead.contains(name) ? _raw(row, oldHead.indexOf(name)) ?? '' : '',
       ];
       if (values.every((v) => '$v'.trim().isEmpty)) continue;
+      final id = _cell(values, idCol).trim();
+      if (id.isNotEmpty && !ids.add(id)) continue;
+      final newPair = pairs.add(pair(values));
+      if (id.isEmpty && !newPair) continue;
       rows.add(values);
     }
     await api.appendValues(sheetId, tab, rows);
@@ -422,6 +444,11 @@ class GoogleSheetsStore {
     return name;
   }
 
+  static DateTime? _zonedTime(String text) =>
+      text.contains('T') && _zoneSuffix.hasMatch(text)
+      ? DateTime.tryParse(text)
+      : null;
+
   /// Ngày `yyyy-MM-dd` của một ô: chuỗi ISO hoặc số ngày kiểu Sheets.
   static String _dateOf(Object? raw) {
     if (raw is num) {
@@ -429,6 +456,10 @@ class GoogleSheetsStore {
       return _day(base.add(Duration(milliseconds: (raw * 86400000).round())));
     }
     final text = '${raw ?? ''}'.trim();
+    final zoned = _zonedTime(text);
+    if (zoned != null) {
+      return _day(zoned.toUtc().add(const Duration(hours: 7)));
+    }
     final match = _isoDay.firstMatch(text);
     return match?.group(0) ?? text;
   }

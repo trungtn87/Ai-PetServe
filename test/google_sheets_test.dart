@@ -323,6 +323,69 @@ void main() {
     },
   );
 
+  test('zoned Due Date is read as a Vietnam calendar day', () async {
+    final s = _Setup();
+    await s.backend.signIn();
+    s.tab('TaskQueue').addAll([
+      ['', '', 'UTC', '', '', '2026-12-14T17:00:00.000Z'],
+      ['', '', 'Offset', '', '', '2026-12-14T18:00:00+01:00'],
+      ['', '', 'Hôm sau', '', '', '2026-12-15T16:00:00-02:00'],
+    ]);
+    final tasks = await s.service.fetchPriorityTasks();
+    expect(tasks.map((t) => t['title']), ['UTC', 'Offset']);
+    expect(tasks.map((t) => t['date']), everyElement('2026-12-15'));
+  });
+
+  test(
+    'migration merges populated tabs and skips duplicates on retry',
+    () async {
+      final s = _Setup();
+      await s.backend.signIn();
+      const at = '2026-12-15T00:00:00+07:00';
+      final tasks = s.tab('TaskQueue')
+        ..add([at, '', 'Việc đã sửa', 'DONE', '', '', '', 't1']);
+      final memories = s.tab('MemoryCore')
+        ..add(['2026-12-14T17:00:00.000Z', 'Đã có', false, 'm1']);
+      final export = {
+        'sheets': {
+          'taskQueue': [
+            ['Content', 'Timestamp', 'requestId'],
+            ['Việc ban đầu', at, 't1'],
+            ['Việc cũ', at, 't2'],
+            ['Việc cũ', at, 't2'],
+            ['Chưa có mã', at, ''],
+          ],
+          'memoryCore': [
+            ['Timestamp', 'Content', 'Active'],
+            [at, 'Đã có', true],
+            [at, 'Ghi nhớ cũ', false],
+            [at, 'Ghi nhớ cũ', false],
+            ['2026-12-16', 'Ghi nhớ cũ', true],
+          ],
+        },
+      };
+      final first = await s.backend.importAppsScript(export);
+      expect((first.tasks, first.memories), (2, 2));
+      // Reading today's tasks assigns an ID to the row imported without one.
+      await s.service.fetchPriorityTasks();
+      expect(tasks.last[7], isNotEmpty);
+      final second = await s.backend.importAppsScript(export);
+      expect((second.tasks, second.memories), (0, 0));
+      expect(tasks.skip(1).map((r) => r[2]), [
+        'Việc đã sửa',
+        'Việc cũ',
+        'Chưa có mã',
+      ]);
+      expect(tasks[1][3], 'DONE');
+      expect(memories.skip(1).map((r) => r[1]), [
+        'Đã có',
+        'Ghi nhớ cũ',
+        'Ghi nhớ cũ',
+      ]);
+      expect(memories.skip(1).map((r) => r[2]), [false, false, true]);
+    },
+  );
+
   test(
     'Apps Script sheet rows are copied once; edited config is kept',
     () async {

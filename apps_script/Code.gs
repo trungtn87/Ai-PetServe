@@ -297,19 +297,24 @@ function _locked(operation) {
   finally { lock.releaseLock(); }
 }
 
-function _rootFolder() {
-  var props = PropertiesService.getScriptProperties();
-  var id = props.getProperty(DRIVE_FOLDER_PROPERTY);
+function _savedRootFolder() {
+  var id = PropertiesService.getScriptProperties().getProperty(DRIVE_FOLDER_PROPERTY);
   if (id) {
     try {
       var saved = DriveApp.getFolderById(id);
       if (!saved.isTrashed()) return saved;
     } catch (missing) {}
   }
+  return null;
+}
+
+function _rootFolder() {
+  var saved = _savedRootFolder();
+  if (saved) return saved;
   var root = DriveApp.getRootFolder();
   var found = root.getFoldersByName(DRIVE_FOLDER_NAME);
   var folder = found.hasNext() ? found.next() : root.createFolder(DRIVE_FOLDER_NAME);
-  props.setProperty(DRIVE_FOLDER_PROPERTY, folder.getId());
+  PropertiesService.getScriptProperties().setProperty(DRIVE_FOLDER_PROPERTY, folder.getId());
   return folder;
 }
 
@@ -340,15 +345,20 @@ function _ensureTree() {
 
 /** Reads every rule file. The app decides which files it uses and how much. */
 function _readRules() {
-  var rules = _childFolder(_ensureTree(), 'rules');
-  return RULE_FILES.map(function (name) {
+  return _readRuleFiles(_childFolder(_ensureTree(), 'rules'));
+}
+
+function _readRuleFiles(rules) {
+  var result = [];
+  RULE_FILES.forEach(function (name) {
     var file = _childFile(rules, name);
-    return {
+    if (file) result.push({
       name: name,
-      text: file ? file.getBlob().getDataAsString('UTF-8') : '',
-      updatedAt: file ? file.getLastUpdated().getTime() : 0,
-    };
+      text: file.getBlob().getDataAsString('UTF-8'),
+      updatedAt: file.getLastUpdated().getTime(),
+    });
   });
+  return result;
 }
 
 // ---------------------------------------------------------------------------
@@ -439,13 +449,23 @@ function _handleDeleteChatSession(body) {
 
 /** Chỉ đọc. Gọi dưới khóa. */
 function _exportAll() {
-  var root = _ensureTree();
-  var rules = _readRules();
+  function findFolder(parent, name) {
+    if (!parent) return null;
+    var found = parent.getFoldersByName(name);
+    while (found.hasNext()) {
+      var folder = found.next();
+      if (!folder.isTrashed()) return folder;
+    }
+    return null;
+  }
+  var root = _savedRootFolder() || findFolder(DriveApp.getRootFolder(), DRIVE_FOLDER_NAME);
+  var rules = findFolder(root, 'rules');
   var chats = [];
-  var chatFolder = _childFolder(root, 'chats');
-  var months = chatFolder.getFolders();
-  while (months.hasNext()) {
+  var chatFolder = findFolder(root, 'chats');
+  var months = chatFolder && chatFolder.getFolders();
+  while (months && months.hasNext()) {
     var month = months.next();
+    if (month.isTrashed()) continue;
     var files = month.getFiles();
     while (files.hasNext()) {
       var file = files.next();
@@ -454,19 +474,24 @@ function _exportAll() {
     }
   }
   var ss = _openSpreadsheet();
-  function values(sheet) {
+  var tz = Session.getScriptTimeZone();
+  function values(name) {
+    var sheet = ss.getSheetByName(name);
+    if (!sheet || sheet.getLastRow() === 0) return [];
     return sheet.getDataRange().getValues().map(function (row) {
-      return row.map(function (cell) { return cell instanceof Date ? cell.toISOString() : cell; });
+      return row.map(function (cell) {
+        return cell instanceof Date ? Utilities.formatDate(cell, tz, "yyyy-MM-dd'T'HH:mm:ssXXX") : cell;
+      });
     });
   }
   return {
     ok: true,
-    rules: rules,
+    rules: rules ? _readRuleFiles(rules) : [],
     chats: chats,
     sheets: {
-      taskQueue: values(_ensureTaskQueueSheet(ss)),
-      memoryCore: values(_ensureMemoryCoreSheet(ss)),
-      aiConfig: values(_ensureAiConfigSheet(ss)),
+      taskQueue: values(SHEET_TASK_QUEUE),
+      memoryCore: values(SHEET_MEMORY_CORE),
+      aiConfig: values(SHEET_AI_CONFIG),
     },
   };
 }

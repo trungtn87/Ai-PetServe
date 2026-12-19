@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:moneyflow/debt.dart';
 import 'package:moneyflow/debt_page.dart';
+import 'package:moneyflow/finance.dart';
 import 'package:moneyflow/main.dart' show storeProvider;
 import 'package:moneyflow/store.dart';
 
@@ -132,6 +133,203 @@ Future<void> _moveFirst(WidgetTester tester) async {
 }
 
 void main() {
+  test(
+    'payment and extension invalidate a stale edit without losing history',
+    () async {
+      var store = MoneyStore.memory();
+      addTearDown(() => store.close());
+      await store.addBook('Sổ thử');
+      final book = (await store.books()).single['id'] as String;
+      final cash = await store.addAccount(
+        book,
+        'Tiền',
+        AccountKind.cash,
+        initial: 100000,
+      );
+      final id = await store.addAccount(
+        book,
+        'Vay thử',
+        AccountKind.payable,
+        initial: 1000000,
+        initialDate: _terms.start,
+        details: {'loan': _terms.toJson(), 'due': _terms.maturity},
+      );
+      Future<void> edit(int revision, DataRowMap details) => store.editAccount(
+        id,
+        'Vay thử',
+        archived: false,
+        position: 0,
+        color: 'green',
+        icon: 'bank',
+        debtEdit: true,
+        expectedRevision: revision,
+        details: {...details, 'note': 'Sửa'},
+      );
+      final original = await store.debtDetails(id);
+      await store.recordDebtPayment(
+        debt: id,
+        funding: cash,
+        principal: 0,
+        interest: 4000,
+        actualInterest: 4000,
+        date: _today,
+        due: _today,
+      );
+      final history = await store.debtHistory(id, audit: true);
+      await expectLater(edit(1, original), throwsStateError);
+      final paid = await store.debtDetails(id);
+      expect(paid['actual_interest'], {_today: 4000});
+      final next = LoanTerms.fromJson({
+        ..._terms.toJson(),
+        'start': _terms.maturity,
+        'first_due': '2027-05-16',
+        'maturity': '2027-06-16',
+      });
+      await store.extendDebt(id, next);
+      await expectLater(edit(2, paid), throwsStateError);
+      final extended = await store.debtDetails(id);
+      expect(extended['loan'], next.toJson());
+      expect(extended['past_periods'], isNotEmpty);
+      await edit(3, {
+        ...extended,
+        'actual_interest': {_today: 0},
+        'past_periods': [],
+      });
+      expect(await store.debtDetails(id), {...extended, 'note': 'Sửa'});
+      expect(await store.debtHistory(id, audit: true), history);
+      final backup = await store.backupEvents();
+      await store.close();
+      store = MoneyStore.memory();
+      await store.restoreEvents(backup);
+      expect(await store.debtDetails(id), {...extended, 'note': 'Sửa'});
+      await edit(4, {'due': next.maturity});
+      expect(await store.debtDetails(id), {
+        'due': next.maturity,
+        'note': 'Sửa',
+        'interest_bp': next.bp,
+      });
+      expect(await store.debtHistory(id, audit: true), history);
+    },
+  );
+
+  for (final source in ['locked_periods', 'actual_interest']) {
+    testWidgets('protect a future period with $source and no cash movement', (
+      tester,
+    ) async {
+      final store = await _open(
+        tester,
+        extra: {
+          source: {
+            '2027-01-16': source == 'actual_interest'
+                ? 0
+                : {'principal': 0, 'interest': 5000},
+          },
+        },
+      );
+      await _moveFirst(tester);
+      expect(find.textContaining('Kỳ 16/01/2027 đã'), findsOneWidget);
+      expect(find.text('Bỏ kỳ'), findsNothing);
+      expect(store.writes, isEmpty);
+    });
+  }
+
+  testWidgets(
+    'confirmed change prunes orphan dates but keeps past and active data',
+    (tester) async {
+      const past = '2026-11-16';
+      const orphan = '2026-11-20';
+      const lock = {'principal': 0, 'interest': 5000};
+      final store = await _open(
+        tester,
+        extra: {
+          'past_periods': [
+            {'due': past, ...lock},
+          ],
+          'actual_interest': {past: 2000, orphan: 100, _terms.maturity: 0},
+          'locked_periods': {past: lock, orphan: lock, _terms.maturity: lock},
+        },
+      );
+      await _moveFirst(tester);
+      await _tap(tester, 'Bỏ kỳ');
+      expect(store.writes.single['actual_interest'], {
+        past: 2000,
+        _terms.maturity: 0,
+      });
+      expect(store.writes.single['locked_periods'], {
+        past: lock,
+        _terms.maturity: lock,
+      });
+    },
+  );
+
+  testWidgets('a generated due date cannot overlap a pre-extension period', (
+    tester,
+  ) async {
+    final store = await _open(
+      tester,
+      extra: {
+        'past_periods': [
+          {'due': _terms.start, 'principal': 0, 'interest': 5000},
+        ],
+      },
+    );
+    await _date(tester, 'Bắt đầu tính lãi', '09/16/2026');
+    await _date(tester, 'Ngày thanh toán đầu tiên', '10/16/2026');
+    await _tap(tester, 'Lưu');
+    expect(find.textContaining('16/11/2026'), findsOneWidget);
+    expect(store.writes, isEmpty);
+    expect(find.byType(DebtForm), findsOneWidget);
+  });
+
+  testWidgets(
+    'flexible repayment clears fixed schedule metadata after confirmation',
+    (tester) async {
+      const past = '2026-11-16';
+      const lock = {'principal': 0, 'interest': 5000};
+      final store = await _open(
+        tester,
+        extra: {
+          'past_periods': [
+            {'due': past, ...lock},
+          ],
+          'locked_periods': {past: lock},
+          'actual_interest': {past: 0},
+          'closed_date': past,
+        },
+      );
+      store.history.add({'input': '{"debtDue":"2026-11-16"}'});
+      await _tap(tester, LoanMode.interestOnly.label);
+      await tester.tap(find.text(LoanMode.flexible.label).last);
+      await tester.pumpAndSettle();
+      await _tap(tester, 'Lưu');
+      expect(store.writes, isEmpty);
+      await _tap(tester, 'Bỏ kỳ');
+      for (final key in [
+        'loan',
+        'past_periods',
+        'locked_periods',
+        'actual_interest',
+        'closed_date',
+      ]) {
+        expect(store.writes.single, isNot(contains(key)));
+      }
+    },
+  );
+
+  testWidgets('editing an existing rate updates both stored rates', (
+    tester,
+  ) async {
+    final store = await _open(tester, extra: {'interest_bp': _terms.bp});
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Lãi suất theo hợp đồng'),
+      '7,25',
+    );
+    await _tap(tester, 'Lưu');
+    final data = store.writes.single;
+    expect((data['loan'] as DataRowMap)['bp'], 725);
+    expect(data['interest_bp'], 725);
+  });
+
   testWidgets('confirm removing an unused first payment due today', (tester) async {
     final store = await _open(tester);
     await _moveFirst(tester);

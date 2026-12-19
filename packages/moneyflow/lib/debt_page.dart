@@ -1115,6 +1115,16 @@ class _DebtFormState extends ConsumerState<DebtForm> {
         ...?widget.details['locked_periods'] as DataRowMap?,
       };
       if (!widget.extend && prior != null) {
+        final past = widget.details['past_periods'] as List? ?? [];
+        for (final period in past.cast<DataRowMap>()) {
+          final day = period['due'] as String;
+          if (currentDates.contains(day)) {
+            throw StateError(
+              'Kỳ ${debtDateLabel(day)} trùng với kỳ trước khi gia hạn. '
+              'Chọn lại ngày bắt đầu hoặc ngày thanh toán đầu tiên.',
+            );
+          }
+        }
         final asOf = widget.asOf ?? today;
         final oldDates = prior!.dueDates().toSet();
         final removed = oldDates.difference(currentDates);
@@ -1141,8 +1151,12 @@ class _DebtFormState extends ConsumerState<DebtForm> {
           }
         }
         final overrides = widget.details['actual_interest'] as DataRowMap?;
-        for (final day in overdue) {
-          final reason = transactionDates.contains(day)
+        for (final day in removed) {
+          final hasTransaction = transactionDates.contains(day);
+          if (hasTransaction && day.compareTo(asOf) > 0) {
+            throw StateError('Giữ ngày của những kỳ đã có giao dịch.');
+          }
+          final reason = hasTransaction
               ? 'đã có giao dịch'
               : locked.containsKey(day)
               ? 'đã được khóa hoặc thanh toán'
@@ -1155,9 +1169,6 @@ class _DebtFormState extends ConsumerState<DebtForm> {
               'hoặc dùng Gia hạn để mở điều khoản mới.',
             );
           }
-        }
-        if (removed.any(transactionDates.contains)) {
-          throw StateError('Giữ ngày của những kỳ đã có giao dịch.');
         }
         if (overdue.isNotEmpty) {
           if (!mounted) return;
@@ -1194,21 +1205,11 @@ class _DebtFormState extends ConsumerState<DebtForm> {
         }
         await store.extendDebt(rowId(widget.account!), terms);
       } else {
-        final data = {
-          'name': name.text.trim(),
-          'due': due,
-          'note': note.text.trim(),
-          'limit': _dong(limit.text)!,
-          'statement_day': statementDay,
-          'minimum': _dong(minimum.text)!,
-          'statement_balance': _dong(statement.text)!,
-          'interest_bp':
-              terms?.bp ?? widget.details['interest_bp'] as int? ?? 0,
+        final data = <String, dynamic>{
           'installments': widget.details['installments'] as int? ?? 0,
           'method': widget.details['method'] as String? ?? '',
           'asset_type': widget.details['asset_type'] as String? ?? '',
           'quantity': widget.details['quantity'] as String? ?? '',
-          ...widget.details,
           'interest_notices': interestNotices,
           'maturity_notices': maturityNotices,
         };
@@ -1220,10 +1221,11 @@ class _DebtFormState extends ConsumerState<DebtForm> {
           'statement_day': statementDay,
           'minimum': _dong(minimum.text)!,
           'statement_balance': _dong(statement.text)!,
+          'interest_bp':
+              terms?.bp ?? widget.details['interest_bp'] as int? ?? 0,
           if (terms != null) 'loan': terms.toJson(),
           if (locked.isNotEmpty) 'locked_periods': locked,
         });
-        if (terms == null) data.remove('loan');
         final amount = _dong(opening.text)!;
         if (widget.account == null) {
           final id = await store.addAccount(
@@ -1251,7 +1253,7 @@ class _DebtFormState extends ConsumerState<DebtForm> {
           position: row['position'] as int,
           color: row['color'] as String,
           icon: row['icon'] as String,
-          details: data,
+          details: editedDebtDetails(widget.details, data),
           debtEdit: true,
           expectedRevision: row['revision'] as int,
         );

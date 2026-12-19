@@ -79,9 +79,8 @@ class AlarmMethodHandler {
                         "getActiveAlarm" -> {
                             val snapshot = AlarmForegroundService.snapshot(context)
                             val queued = scheduler.prefs.getString("queue", "[]") != "[]"
-                            if ((snapshot != null || queued) && AlarmForegroundService.instance == null && activity?.get() != null) {
-                                val intent = Intent(context, AlarmForegroundService::class.java)
-                                if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(intent) else context.startService(intent)
+                            if ((snapshot != null || queued) && AlarmForegroundService.instance == null && AlarmForegroundService.activityVisible) {
+                                runCatching { AlarmForegroundService.start(context) }
                             }
                             result.success(snapshot)
                         }
@@ -122,19 +121,15 @@ class AlarmMethodHandler {
         }
         private fun permissions(context: Context): Map<String, Boolean> {
             val notification = context.getSystemService(NotificationManager::class.java)
-            val allowsAlarm = when (notification.currentInterruptionFilter) {
-                NotificationManager.INTERRUPTION_FILTER_NONE -> false
-                NotificationManager.INTERRUPTION_FILTER_PRIORITY -> try {
-                    notification.notificationPolicy.priorityCategories and NotificationManager.Policy.PRIORITY_CATEGORY_ALARMS != 0
-                } catch (_: SecurityException) { false }
-                else -> true
-            }
+            // Priority mode alone cannot tell us whether the user's rules allow alarms.
+            val filter = notification.currentInterruptionFilter
             return mapOf(
                 "exactAlarm" to (Build.VERSION.SDK_INT < 31 || context.getSystemService(AlarmManager::class.java).canScheduleExactAlarms()),
                 "notification" to notification.areNotificationsEnabled(),
                 "fullScreenIntent" to (Build.VERSION.SDK_INT < 34 || notification.canUseFullScreenIntent()),
                 "batteryOptimization" to context.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(context.packageName),
-                "dndAlarmAllowed" to allowsAlarm
+                "dndAlarmAllowed" to (filter != NotificationManager.INTERRUPTION_FILTER_NONE),
+                "dndPriority" to (filter == NotificationManager.INTERRUPTION_FILTER_PRIORITY)
             )
         }
         private fun openSettings(context: Context, key: String) {

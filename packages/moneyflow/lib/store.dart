@@ -3,7 +3,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
 
-import 'package:sqlite3/sqlite3.dart' show sqlite3, OpenMode;
+import 'package:sqlite3/sqlite3.dart'
+    show sqlite3, OpenMode, SqliteException, SqlError;
 
 import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
@@ -43,15 +44,42 @@ class MoneyStore extends GeneratedDatabase {
       return NativeDatabase.createInBackground(
         File(path),
         setup: (db) {
-          final version =
-              db.select('PRAGMA user_version').single['user_version'] as int;
+          db.execute('PRAGMA busy_timeout = 5000;');
+          // Simultaneous WAL conversions can return BUSY without waiting.
+          // This callback runs on the database isolate.
+          final timer = Stopwatch()..start();
+          while (true) {
+            try {
+              db.execute('PRAGMA journal_mode = WAL;');
+              break;
+            } on SqliteException catch (e) {
+              if (e.resultCode != SqlError.SQLITE_BUSY ||
+                  timer.elapsedMilliseconds >= 5000) {
+                rethrow;
+              }
+              sleep(const Duration(milliseconds: 20));
+            }
+          }
+          final version = db.userVersion;
           if (version > 0 && version < _schemaVersion) {
             final backup = File('$path.pre-v$_schemaVersion');
-            final staging = File('${backup.path}.tmp');
-            if (staging.existsSync()) staging.deleteSync();
-            db.execute('VACUUM INTO ?', [staging.path]);
-            _verifyCopy(staging.path, version);
-            staging.renameSync(backup.path);
+            final staging = File('${backup.path}.${ids.v4()}.tmp');
+            try {
+              db.execute('VACUUM INTO ?', [staging.path]);
+              // VACUUM needs autocommit. Serialize publication afterwards
+              // and discard this copy if another engine already upgraded.
+              db.execute('BEGIN IMMEDIATE');
+              try {
+                if (db.userVersion == version) {
+                  _verifyCopy(staging.path, version);
+                  staging.renameSync(backup.path);
+                }
+              } finally {
+                db.execute('COMMIT');
+              }
+            } finally {
+              if (staging.existsSync()) staging.deleteSync();
+            }
           }
         },
       );
@@ -104,22 +132,25 @@ class MoneyStore extends GeneratedDatabase {
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
-    onCreate: (_) async {
-      for (final statement in [..._schema, ..._debtIndexes]) {
-        await customStatement(statement);
-      }
-    },
-    onUpgrade: (_, from, _) async {
-      if (from < 2) {
-        await transaction(() async {
-          for (final statement in _debtIndexes) {
-            await customStatement(statement);
-          }
-        });
-      }
-    },
+    onCreate: (_) => _migrate(),
+    onUpgrade: (_, _, _) => _migrate(),
     beforeOpen: (_) => customStatement('PRAGMA foreign_keys = ON'),
   );
+
+  // Drift reads user_version before taking the write lock. Recheck it under
+  // BEGIN IMMEDIATE and commit it with the DDL so only one engine migrates.
+  Future<void> _migrate() => transaction(() async {
+    final from =
+        (await rows('PRAGMA user_version')).single['user_version'] as int;
+    if (from == _schemaVersion) return;
+    for (final statement in [
+      if (from == 0) ..._schema,
+      if (from < 2) ..._debtIndexes,
+    ]) {
+      await customStatement(statement);
+    }
+    await customStatement('PRAGMA user_version = $_schemaVersion');
+  });
 
   Future<List<DataRowMap>> rows(
     String sql, [

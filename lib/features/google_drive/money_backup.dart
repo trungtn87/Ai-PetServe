@@ -199,33 +199,75 @@ class RestorePreview {
 }
 
 class ZMoneyBackup {
-  ZMoneyBackup(this.store, {this.connect = MoneyArchive.connect});
+  ZMoneyBackup(
+    this.store, {
+    this.connect = MoneyArchive.connect,
+    this.clock = DateTime.now,
+  });
   final MoneyStore store;
   final Future<MoneyArchive> Function(MoneyStore) connect;
+  final DateTime Function() clock;
+  static const _leaseDuration = Duration(minutes: 1);
+  static const _busy = BackupProblem(
+    'Z đang xử lý một bản sao lưu. Hãy thử lại sau.',
+  );
 
   Future<T> _run<T>(Future<T> Function(MoneyArchive) action) async {
-    // The Android job and the foreground screen use different Flutter engines.
-    final now = DateTime.now().millisecondsSinceEpoch;
-    final token = '$now';
-    await store.transaction(() async {
-      final since = int.tryParse(await store.setting('z_lease') ?? '') ?? 0;
-      if (since > now - 600000 && since <= now) {
-        throw const BackupProblem(
-          'Z đang xử lý một bản sao lưu. Hãy thử lại sau.',
-        );
-      }
-      await store.writeSetting('z_lease', token);
-    });
-    MoneyArchive? drive;
+    final drive = await connect(store);
     try {
-      drive = await connect(store);
       return await action(drive);
     } finally {
-      drive?.api.dispose();
-      await store.write('DELETE FROM settings WHERE key=? AND value=?', [
-        'z_lease',
-        token,
-      ]);
+      drive.api.dispose();
+    }
+  }
+
+  Future<T> _withLease<T>(Future<T> Function(MoneyArchive) action) async {
+    final token = ids.v4();
+    final now = clock().millisecondsSinceEpoch;
+    var lease = '$now:$token';
+    // CAST reads the timestamp prefix and also accepts old timestamp-only leases.
+    final acquired = await store.rows(
+      '''
+      INSERT INTO settings(key, value) VALUES ('z_lease', ?)
+      ON CONFLICT(key) DO UPDATE SET value=excluded.value
+      WHERE CAST(settings.value AS INTEGER) <= ?
+         OR CAST(settings.value AS INTEGER) > ?
+      RETURNING value
+    ''',
+      [
+        lease,
+        now - _leaseDuration.inMilliseconds,
+        now + _leaseDuration.inMilliseconds,
+      ],
+    );
+    if (acquired.isEmpty) throw _busy;
+
+    // Renew between Drive operations. A resumed job must stop if another
+    // engine has already taken over, and must never delete its lease.
+    Future<void> renew() async {
+      final next = '${clock().millisecondsSinceEpoch}:$token';
+      final updated = await store.rows(
+        "UPDATE settings SET value=? WHERE key='z_lease' AND value=? RETURNING value",
+        [next, lease],
+      );
+      if (updated.isEmpty) throw _busy;
+      lease = next;
+    }
+
+    try {
+      return await _run(
+        (drive) => action(
+          MoneyArchive(drive.api, drive.root, drive.history, () async {
+            await drive.checkAccount();
+            await renew();
+          }, clock: drive.clock),
+        ),
+      );
+    } finally {
+      await store.write(
+        "DELETE FROM settings WHERE key='z_lease' AND value=?",
+        [lease],
+      );
     }
   }
 
@@ -245,7 +287,7 @@ class ZMoneyBackup {
     }
     final last = await store.setting('z_last_hash');
     if (automatic && last == local.hash) return 'Sổ chưa thay đổi.';
-    return _run((drive) async {
+    return _withLease((drive) async {
       final main = await drive.files(drive.root);
       final current = main['current.json'];
       final remote = current == null ? null : await drive.read(current);
@@ -274,6 +316,7 @@ class ZMoneyBackup {
       }
       await _bind(drive);
       await drive.publish(local);
+      await drive.checkAccount();
       await store.writeSetting('z_last_hash', local.hash);
       return 'Z đã sao lưu và kiểm tra ${local.events.length} thay đổi trên Google Drive.';
     });
@@ -337,7 +380,7 @@ class ZMoneyBackup {
     }
   });
 
-  Future<String> restore(RestorePreview selected) => _run((drive) async {
+  Future<String> restore(RestorePreview selected) => _withLease((drive) async {
     final parent = selected.file.name == 'current.json'
         ? drive.root
         : drive.history;

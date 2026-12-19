@@ -144,6 +144,67 @@ void main() {
       expect(mixed.steps.last.label, isNot(contains('20k')));
     },
   );
+  test('negation after a time or polite prefix skips only that command', () {
+    for (final input in [
+      'Mai đừng nhắc anh 8 giờ sáng',
+      'Hôm nay không cần nhắc Mẫu A lúc 8 giờ sáng',
+      'Làm ơn đừng nhắc anh gọi lại lúc 8 giờ sáng',
+    ]) {
+      expect(parse(input).chosen, isEmpty, reason: input);
+    }
+    final plan = parse('Sáng nay không ghi mua phở 50k và bật nhạc');
+    expect(plan.steps.single.kind, Kind.music);
+    expect(plan.chosen.single.kind, Kind.music);
+    final reversed = parse('Bật nhạc và sáng nay không ghi mua phở 50k');
+    expect(reversed.steps.single.kind, Kind.music);
+  });
+
+  test('negation in the reminder body stays in the title', () {
+    final step = parse('Nhắc anh không quên mang chìa khóa lúc 8 giờ sáng')
+        .chosen
+        .single;
+    expect(step.kind, Kind.remind);
+    expect(step.label, 'không quên mang chìa khóa');
+    expect(step.data['localTime'], '08:00');
+    expect(step.ready, isTrue);
+    final reminder = parse('Nhắc anh không ghi nhầm tên lúc 8 giờ sáng');
+    expect(reminder.chosen.single.label, 'không ghi nhầm tên');
+  });
+
+  test('period corrections keep the draft date and minutes', () {
+    final now = DateTime(2026, 8, 12, 14);
+    final noon = Planner.parse('Nhắc anh họp mai lúc 11 giờ 30', 0, now)!;
+    expect(noon.correct('trưa'), isNull);
+    expect(noon.steps.single.at, DateTime(2026, 8, 13, 11, 30));
+    expect(noon.steps.single.ready, isTrue);
+
+    final evening = Planner.parse('Nhắc anh họp mai lúc 20:00', 0, now)!;
+    expect(evening.correct('sáng'), isNull);
+    expect(evening.steps.single.at, DateTime(2026, 8, 13, 8));
+    expect(evening.correct('đêm'), isNull);
+    expect(evening.steps.single.at, DateTime(2026, 8, 13, 20));
+  });
+
+  test('midnight corrections only advance an undated reminder once', () {
+    final now = DateTime(2026, 12, 31, 14);
+    final plan = Planner.parse('Nhắc anh họp lúc 12 giờ', 0, now)!;
+    expect(plan.correct('đêm'), isNull);
+    expect(plan.steps.single.at, DateTime(2027, 1, 1));
+    expect(plan.correct('12 giờ tối'), isNull);
+    expect(plan.steps.single.at, DateTime(2027, 1, 1));
+
+    final dated = Planner.parse('Nhắc anh họp ngày 31/12 lúc 12 giờ', 0, now)!;
+    expect(dated.correct('đêm'), isNull);
+    expect(dated.steps.single.at, DateTime(2026, 12, 31));
+  });
+
+  test('recurring corrections preview from plan creation', () {
+    final now = DateTime(2026, 8, 12, 14);
+    final plan = Planner.parse('Nhắc anh họp mỗi ngày lúc 8 giờ tối', 0, now)!;
+    expect(plan.correct('sáng'), isNull);
+    expect(plan.steps.single.at, DateTime(2026, 8, 13, 8));
+  });
+
   test('asks for missing period, relative reminder and count down', () {
     final at = DateTime(2026, 8, 12, 14);
     final p = Planner.parse('Mai 8 giờ nhắc anh đi làm', 0, at)!;

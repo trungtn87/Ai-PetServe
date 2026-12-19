@@ -170,7 +170,7 @@ class Plan {
     final amount = Planner.amount(text);
     final hasClock =
         Planner.clock.hasMatch(text) ||
-        RegExp(r'^(?:buổi )?(sáng|tối|chiều)[.!]?$').hasMatch(text);
+        RegExp(r'^(?:buổi )?(sáng|trưa|chiều|tối|đêm)$').hasMatch(text);
     final money = pending.where((s) => s.financial).toList();
     final times = pending.where((s) => s.reminderTime).toList();
     if ((amount != null && money.length != 1) ||
@@ -179,18 +179,17 @@ class Plan {
     }
     if (hasClock) {
       final item = times.single;
-      final base = item.day;
+      final createdAt = DateTime.fromMillisecondsSinceEpoch(created);
       final choice = Planner.time(
         text,
-        text.contains('mai')
-            ? DateTime.fromMillisecondsSinceEpoch(created)
-            : base,
+        text.contains('mai') ? createdAt : item.day,
         edit: true,
+        midnightReference: item.data['implicitDate'] == true ? createdAt : null,
       );
       if (choice == null) return 'Chọn giờ trên dòng nhắc việc.';
       item.setTime(
         item.repeating
-            ? nextTaskPreview(DateTime.now(), choice.$1, item.data)
+            ? nextTaskPreview(createdAt, choice.$1, item.data)
             : choice.$1,
       );
       item.data['ambiguous'] = choice.$2;
@@ -284,6 +283,7 @@ class Planner {
     DateTime now, {
     bool edit = false,
     bool civil = false,
+    DateTime? midnightReference,
   }) {
     final text = normalize(input);
     final after = RegExp(r'sau (\d+) (phút|giờ|giây)').firstMatch(text);
@@ -317,16 +317,30 @@ class Planner {
         m?[3] ??
         RegExp(r'(?:^| )(sáng|chiều|trưa|tối|đêm)(?= |$)').firstMatch(text)?[1];
     if (h > 23 || min > 59 || (m == null && part == null)) return null;
-    if (part != null && h <= 12) {
-      h =
-          h % 12 +
-          ((part == 'sáng' || part == 'đêm' && (h == 12 || h < 6)) ? 0 : 12);
+    // A period-only correction reuses the draft's 12-hour clock face.
+    if (m == null) h = (h - 1) % 12 + 1;
+    final midnight = h == 12 && min == 0 && (part == 'tối' || part == 'đêm');
+    if (part != null && h >= 1 && h <= 12) {
+      h = switch (part) {
+        'sáng' => h % 12,
+        'trưa' when h >= 10 => h,
+        'đêm' when h <= 5 => h,
+        'đêm' || 'tối' when h == 12 => 0,
+        _ => h % 12 + 12,
+      };
     }
     final date = civil ? DateTime.utc : DateTime.new;
+    final tomorrow = RegExp(r'(^| )mai( |$)').hasMatch(text);
+    final reference = edit ? midnightReference : now;
+    final nextMidnight =
+        midnight &&
+        reference != null &&
+        !text.contains('hôm nay') &&
+        DateTime(now.year, now.month, now.day).isBefore(reference);
     final day = date(
       now.year,
       now.month,
-      now.day + (RegExp(r'(^| )mai( |$)').hasMatch(text) ? 1 : 0),
+      now.day + (tomorrow || nextMidnight ? 1 : 0),
       h,
       min,
     );
@@ -336,14 +350,33 @@ class Planner {
     );
   }
 
+  static const _command =
+      r'(?:nhắc|xong việc|hoãn |sửa (?:việc |nhắc )|hủy (?:việc |nhắc )|'
+      r'hôm nay còn việc|đặt|mua |chi |thu |đổ xăng|ăn |uống |ghi |ghi nhớ|'
+      r'lưu |nhận |mở |phát |bật |tắt |dừng |tạm dừng|bài |chuyển |đếm |hẹn |'
+      r'xem |liệt kê |bộ đếm|máy tính|giao |sao lưu|khôi phục|kiểm tra|cho |'
+      r'trả |gửi |gọi |dịch |báo thức|z desk)';
+  static const _negation = r'(?:đừng|không|chớ|thôi|khỏi) (?:cần )?';
+  static const _prefixedNegation =
+      r'(?:(?:anh|tôi|mình|em|hãy|làm ơn|vui lòng|xin|giúp|'
+      r'hôm nay|ngày mai|mai|nay|buổi|sáng|trưa|chiều|tối|đêm|lúc|vào|'
+      r'ngày \d{1,2}(?:/\d{1,2}(?:/\d{4})?)?|'
+      r'\d{1,2}\s*(?:giờ|h|:)\s*(?:\d{1,2}|rưỡi)?) )*'
+      '$_negation(?=$_command)';
   static final _delimiter = RegExp(
-    r'\s*(?:[;\n]|,(?!\d)|\s+(?:và|rồi|với|sau đó)\s+)\s*(?=(?:(?:còn|chỉ|hãy|giúp anh|đừng|không cần|anh|tôi|mình|ngày mai|mai|hôm nay|sáng|chiều|tối|lúc|\d{1,2}(?:\s*giờ|h|:)\s*(?:\d{1,2}|rưỡi)?)\s+)*(?:nhắc|xong việc|hoãn |sửa (?:việc |nhắc )|hủy (?:việc |nhắc )|hôm nay còn việc|đặt|mua |chi |thu |đổ xăng|ăn |uống |ghi |ghi nhớ|lưu |nhận |mở |phát |bật |tắt |dừng |tạm dừng|bài |chuyển |đếm |hẹn |xem |liệt kê |bộ đếm|máy tính|giao |sao lưu|khôi phục|kiểm tra|cho |trả |gửi |gọi |dịch |báo thức|z desk))',
+    r'\s*(?:[;\n]|,(?!\d)|\s+(?:và|rồi|với|sau đó)\s+)\s*'
+    '(?=$_prefixedNegation|'
+    r'(?:(?:còn|chỉ|hãy|giúp anh|đừng|không cần|anh|tôi|mình|ngày mai|mai|'
+    r'hôm nay|sáng|chiều|tối|lúc|\d{1,2}(?:\s*giờ|h|:)\s*(?:\d{1,2}|rưỡi)?)\s+)*'
+    '$_command)',
   );
   static final _private = RegExp(
     r'\d\s*(?:k|nghìn|ngàn|triệu|đồng|₫|vnd|đ)(?=\s|[,.!?]|$)|tiền|moneyflow|tài chính|thu chi|sổ chi|số dư|lương|công nợ|trả nợ|chi tiêu|xăng|trả thẻ',
   );
+  // Only skip introductory words. Once a command starts, negation can be
+  // part of its content, e.g. "nhắc anh không quên mang chìa khóa".
   static final _negative = RegExp(
-    r'^(?:anh |tôi |mình )?(?:đừng|không|chớ|thôi|khỏi) ',
+    '^(?:$_prefixedNegation|(?:anh |tôi |mình )?$_negation)',
   );
   static bool sensitive(String line) =>
       _private.hasMatch(line) || MoneyCommand.parse(line) != null;
@@ -463,7 +496,11 @@ class Planner {
     if (repeat == null && (explicit != null || dayOfMonth != null)) {
       final day = int.parse(explicit?[1] ?? dayOfMonth![1]!);
       final month = explicit == null ? now.month : int.parse(explicit[2]!);
-      date = DateTime(int.tryParse(explicit?[3] ?? '') ?? now.year, month, day);
+      final past = month < now.month || (month == now.month && day < now.day);
+      final year = explicit == null
+          ? now.year
+          : int.tryParse(explicit[3] ?? '') ?? now.year + (past ? 1 : 0);
+      date = DateTime(year, month, day);
       if (date.day != day || date.month != month) {
         return _manual('Ngày nhắc không hợp lệ.');
       }
@@ -472,6 +509,11 @@ class Planner {
       RegExp(r'(?:^| )(?:ngày )?\d{1,2}/\d{1,2}(?:/\d{4})?(?= |$)'),
       ' ',
     );
+    final implicitDate =
+        explicit == null &&
+        dayOfMonth == null &&
+        !tomorrow &&
+        !text.contains('hôm nay');
     final when = time(timeText, now, civil: repeat != null);
     var title = text
         .replaceFirst(
@@ -500,11 +542,15 @@ class Planner {
     final step = StepDraft(
       Kind.remind,
       _originalCase(title, original),
-      data: {'day': date.millisecondsSinceEpoch, ...?repeat},
+      data: {
+        'day': date.millisecondsSinceEpoch,
+        if (implicitDate) 'implicitDate': true,
+        ...?repeat,
+      },
     );
     if (when != null) {
       final (at, ambiguous) = when;
-      final dated = relative != null
+      final dated = relative != null || implicitDate
           ? at
           : DateTime(date.year, date.month, date.day, at.hour, at.minute);
       step.setTime(repeat == null ? dated : nextTaskPreview(now, at, repeat));

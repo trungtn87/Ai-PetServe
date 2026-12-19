@@ -1,4 +1,4 @@
-import type { ZDeskConfig } from '../config.js';
+import { loadConfig, type ZDeskConfig } from '../config.js';
 import { listDevices, pair, remoteCheck, serve, unpair } from '../remote/commands.js';
 import { remoteUi } from './remote.ui.js';
 import { attachTray, wantsTray } from './tray.js';
@@ -26,7 +26,7 @@ export const remoteFeature: Feature = {
         expectArgs(ctx, 0, 'serve');
         const remote = await requireRemote(ctx);
         await serve(remote, ctx.io, {
-          extras: { config: ctx.config },
+          extras: { config: () => loadConfig(ctx.configPath) },
           attach: async (running, stop) => (wantsTray(ctx) ? attachTray(ctx, remote, running, stop, ctx.io.tray) : undefined),
         });
         return EXIT_OK;

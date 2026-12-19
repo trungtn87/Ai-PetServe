@@ -319,6 +319,81 @@ void main() {
     },
   );
 
+  for (final (kind, advance, payment) in [
+    (AccountKind.payable, Operation.borrow, Operation.repay),
+    (AccountKind.receivable, Operation.lend, Operation.collect),
+  ]) {
+    test('revisions cannot make a settled ${kind.name} negative', () async {
+      final store = MoneyStore.memory();
+      addTearDown(store.close);
+      await store.addBook('Sổ');
+      final book = (await store.books()).single['id'] as String;
+      final cash = await store.addAccount(book, 'Tiền', AccountKind.cash);
+      final debt = await store.addAccount(book, kind.label, kind);
+      final loan = await store.record(
+        advance,
+        10000000,
+        cash,
+        counterpart: debt,
+      );
+      final paid = await store.record(
+        payment,
+        10000000,
+        cash,
+        counterpart: debt,
+      );
+      final history = await store.debtHistory(debt, audit: true);
+      final events = await store.backupEvents();
+      expect(await store.debtBalance(debt), 0);
+
+      for (final action in [
+        () => store.revise(loan),
+        () => store.revise(paid, amount: 15000000),
+      ]) {
+        await expectLater(action(), throwsStateError);
+        expect(await store.debtBalance(debt), 0);
+        expect(FinancialSummary(await store.totals()).money, 0);
+        expect(await store.debtHistory(debt, audit: true), history);
+        expect(await store.backupEvents(), events);
+      }
+    });
+  }
+
+  test('revisions can preserve or improve a negative debt balance', () async {
+    final store = MoneyStore.memory();
+    addTearDown(store.close);
+    await store.addBook('Sổ');
+    final book = (await store.books()).single['id'] as String;
+    final cash = await store.addAccount(book, 'Tiền', AccountKind.cash);
+    final debt = await store.addAccount(
+      book,
+      'Phải thu',
+      AccountKind.receivable,
+    );
+    final adjustment = await store.record(
+      Operation.adjustment,
+      10000000,
+      debt,
+      note: 'Điều chỉnh phải thu',
+    );
+    final paid = await store.record(
+      Operation.collect,
+      15000000,
+      cash,
+      counterpart: debt,
+    );
+    expect(await store.debtBalance(debt), -5000000);
+    await expectLater(
+      store.revise(adjustment, amount: 9000000),
+      throwsStateError,
+    );
+    expect(await store.debtBalance(debt), -5000000);
+    await store.revise(adjustment, amount: 10000000, note: 'Sửa ghi chú');
+    expect(await store.debtBalance(debt), -5000000);
+    await store.revise(paid, amount: 12000000);
+    expect(await store.debtBalance(debt), -2000000);
+  });
+
   test('linked partial payment, actual interest, edit and cancellation follow effective ledger', () async {
     final store = MoneyStore.memory();
     addTearDown(store.close);

@@ -1185,6 +1185,19 @@ class MoneyStore extends GeneratedDatabase {
       if (amount == null) throw ArgumentError('Thiếu số tiền thay thế.');
       await _validateExpenseSourceChange(old, nextSource);
     }
+    // The replacement keeps the original counterpart.
+    final counterpart = old['counterpart_id'] as String?;
+    final accountIds = [old['source_id'] as String, nextSource, ?counterpart];
+    final debts = await rows(
+      "SELECT id FROM accounts WHERE kind IN ('payable','receivable') "
+      "AND id IN (${accountIds.map((_) => '?').join(',')})",
+      accountIds,
+    );
+    final previousBalances = <String, int>{};
+    for (final debt in debts) {
+      final id = debt['id'] as String;
+      previousBalances[id] = await debtBalance(id);
+    }
     final oldEntries = await rows(
       'SELECT account_id,debit,credit FROM entries WHERE transaction_id=? ORDER BY line',
       [original],
@@ -1236,7 +1249,7 @@ class MoneyStore extends GeneratedDatabase {
           Operation.values.byName(old['operation'] as String),
           amount!,
           nextSource,
-          counterpart: old['counterpart_id'] as String?,
+          counterpart: counterpart,
           category: old['category'] as String,
           note: note ?? old['note'] as String,
           date: date ?? old['business_date'] as String,
@@ -1264,6 +1277,14 @@ class MoneyStore extends GeneratedDatabase {
         'transaction',
         replacement,
       ]);
+    }
+    for (final MapEntry(key: id, value: previous) in previousBalances.entries) {
+      final balance = await debtBalance(id);
+      if (balance < 0 && balance < previous) {
+        throw StateError(
+          'Không thể sửa hoặc hủy giao dịch vì số tiền đã trả hoặc thu hồi sẽ vượt quá tiền gốc.',
+        );
+      }
     }
     await enqueue('revision', original, 1, {
       'id': original,

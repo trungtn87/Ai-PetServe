@@ -2,6 +2,8 @@
 
 [Hoãn và sửa giờ trên màn Việc](owner/V1.4.md#hoãn-và-sửa-giờ-trên-màn-việc) · Đã kiểm tra tự động từng lượt nhắc lặp, giờ đã hoãn và múi giờ nơi tạo. Chờ thử trên điện thoại.
 
+[Giờ theo buổi và câu phủ định](owner/V1.4.md#giờ-theo-buổi-và-câu-phủ-định) · Đã kiểm tra tự động cách hiểu giờ, sửa giờ trên thẻ, ngày thiếu năm và lệnh phủ định. Chờ thử trên điện thoại.
+
 [Báo thức và nhắc việc khi máy ngủ](owner/V1.1.md#báo-thức-và-nhắc-việc-khi-máy-ngủ) · Đã kiểm tra tự động giới hạn WakeLock, thông báo dự phòng và gợi ý DND. Chờ thử Doze trên Android 12–15 và MIUI.
 
 [Lưu và khôi phục nhắc việc](owner/V1.4.md#lưu-và-khôi-phục-nhắc-việc) · Đã kiểm tra tự động khi tắt thông báo và khi mất thông báo sau khởi động lại hoặc cập nhật app. Chờ thử trên điện thoại.

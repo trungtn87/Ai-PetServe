@@ -39,6 +39,55 @@ void main() {
     });
   }
 
+  for (final (clock, day, hour) in [
+    ('12 giờ sáng', 12, 0),
+    ('10 giờ trưa', 12, 10),
+    ('11 giờ trưa', 12, 11),
+    ('1 giờ trưa', 12, 13),
+    ('3 giờ trưa', 12, 15),
+    ('12 giờ chiều', 12, 12),
+    ('1 giờ chiều', 12, 13),
+    ('12 giờ tối', 13, 0),
+    ('12 giờ đêm', 13, 0),
+    ('5 giờ đêm', 12, 5),
+    ('6 giờ đêm', 12, 18),
+    ('11 giờ đêm', 12, 23),
+  ]) {
+    test('resolves $clock without a date', () {
+      final step = parse('Nhắc mình Mẫu A lúc $clock').steps.single;
+      expect(step.at, DateTime(2026, 8, day, hour));
+      expect(step.ready, isTrue);
+    });
+  }
+
+  test('midnight keeps explicit dates and only advances once', () {
+    for (final (date, day) in [
+      ('hôm nay', 12),
+      ('ngày 12/8', 12),
+      ('mai', 13),
+      ('ngày 16/8', 16),
+    ]) {
+      final step = parse('Nhắc mình Mẫu A $date lúc 12 giờ đêm').steps.single;
+      expect(step.at, DateTime(2026, 8, day), reason: date);
+    }
+    final midnight = DateTime(2026, 8, 12);
+    expect(Planner.time('12 giờ tối', midnight)?.$1, midnight);
+  });
+
+  test('only past calendar dates without a year move to next year', () {
+    final december = DateTime(2026, 12, 10, 14);
+    StepDraft reminder(String date) => Planner.parse(
+      'Nhắc mình Mẫu A ngày $date lúc 8 giờ sáng',
+      0,
+      december,
+    )!.steps.single;
+    expect(reminder('15/1').at, DateTime(2027, 1, 15, 8));
+    expect(reminder('15/1/2026').at, DateTime(2026, 1, 15, 8));
+    expect(reminder('10/12').at, DateTime(2026, 12, 10, 8));
+    expect(reminder('15/12').at, DateTime(2026, 12, 15, 8));
+    expect(reminder('31/2').kind, Kind.unknown);
+  });
+
   test('clock only starts at a boundary and accepts common time formats', () {
     for (final text in ['Mã8h', '108h', '1 hộp', '3 hóa đơn', '5 hình ảnh']) {
       expect(Planner.clock.hasMatch(text), isFalse, reason: text);

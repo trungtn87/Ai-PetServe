@@ -78,7 +78,8 @@ internal class TaskReminders(private val context: Context, private val clock: ()
     private fun recurrence(args: JSONObject, at: Long, zone: ZoneId): Recurrence {
         val local = Instant.ofEpochMilli(at).atZone(zone)
         val rule = args.optString("rule", "once")
-        return Recurrence(rule, LocalTime.parse(args.optString("localTime", local.toLocalTime().toString())),
+        val defaultTime = local.toLocalTime().truncatedTo(java.time.temporal.ChronoUnit.SECONDS).toString()
+        return Recurrence(rule, LocalTime.parse(args.optString("localTime", defaultTime)),
             zone, args.optInt("ruleDay", if (rule == "weekly") local.dayOfWeek.value else local.dayOfMonth),
             args.optInt("ruleMonth", local.monthValue), args.optBoolean("leapMarch"))
     }

@@ -197,11 +197,13 @@ class ActionRunner {
     }
     final time = step.at;
     if (step.repeating) {
-      final local = (step.data['localTime'] as String)
-          .split(':')
-          .map(int.parse)
-          .toList();
-      final at = DateTime.utc(2000, 1, 1, local[0], local[1]);
+      final clock = step.data['localTime'];
+      var at = scheduled;
+      if (clock is String &&
+          RegExp(r'^(?:[01]\d|2[0-3]):[0-5]\d(?::|$)').hasMatch(clock)) {
+        final local = clock.split(':').take(2).map(int.parse).toList();
+        at = DateTime.utc(2000, 1, 1, local[0], local[1]);
+      }
       step.setTime(nextTaskPreview(DateTime.now(), at, step.data));
       step.data['localTime'] = '${two(at.hour)}:${two(at.minute)}';
       if (changes['rule'] != null) step.data.remove('leapMarch');

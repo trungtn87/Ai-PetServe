@@ -455,14 +455,17 @@ class TaskRemindersTest {
 
     @Test fun interruptedMigrationIsIdempotentAndKeepsLegacyDataUntilCopyExists() {
         val legacy = context.getSharedPreferences("personal_reminders", Context.MODE_PRIVATE)
-        val fake = JSONObject().put("title", "Mẫu A").put("at", now + 600_000).toString()
+        val at = now + 624_517
+        val fake = JSONObject().put("title", "Mẫu A").put("at", at).toString()
         assertTrue(legacy.edit().putString("original", fake).commit())
         tick()
         assertFalse(legacy.contains("original"))
         val migrated = tasks.list().single()
         assertEquals("legacy:original", migrated["id"])
         assertEquals("Mẫu A", migrated["title"])
-        assertEquals(now + 600_000, migrated["at"])
+        assertEquals(at, migrated["at"])
+        val local = Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()).toLocalTime()
+        assertEquals(local.withNano(0).toString(), migrated["local_time"])
         assertTrue(legacy.edit().putString("original", fake).commit())
         TaskDatabase.resetForTests()
         tasks = TaskReminders(context) { now }

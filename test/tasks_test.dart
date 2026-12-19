@@ -175,6 +175,57 @@ void main() {
     },
   );
 
+  test('chat converts a reminder with fractional seconds to daily', () async {
+    const channel = MethodChannel('tasks-edit-test');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      expect(call.method, 'listReminders');
+      return [
+        {
+          'id': 'legacy:sample',
+          'title': 'Mẫu A',
+          'at': DateTime.utc(
+            2026,
+            8,
+            12,
+            11,
+            30,
+            24,
+            517,
+          ).millisecondsSinceEpoch,
+          'zone': 'Asia/Ho_Chi_Minh',
+          'rule': 'once',
+          'local_time': '18:30:24.517',
+        },
+      ];
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final runner = ActionRunner(
+      ActionSlot(InMemoryChatRepository()),
+      platform: AlarmPlatform(channel: channel),
+    );
+    final plan = parse('Sửa việc Mẫu A sang mỗi ngày');
+    await runner.prepareTasks(plan);
+    final step = plan.steps.single;
+    expect(step.ready, isTrue);
+    expect(step.data['rule'], 'daily');
+    expect(step.data['localTime'], '18:30');
+    expect((step.at!.hour, step.at!.minute), (18, 30));
+  });
+
+  test('daily edits fall back to the scheduled time for invalid clocks', () {
+    final runner = ActionRunner(ActionSlot(InMemoryChatRepository()));
+    for (final clock in [null, '', '18', 'xx:30', '24:60']) {
+      final step = parse('Sửa việc Mẫu A sang mỗi ngày').steps.single;
+      runner.selectTask(step, {
+        'at': DateTime(2026, 8, 12, 9, 15).millisecondsSinceEpoch,
+        'local_time': clock,
+      });
+      expect(step.data['localTime'], '09:15', reason: 'local_time=$clock');
+    }
+  });
+
   testWidgets('editing a migrated title retains its scheduled seconds', (
     tester,
   ) async {

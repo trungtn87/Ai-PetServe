@@ -489,7 +489,7 @@ class ActionCard extends StatelessWidget {
                   color: s.stage == Stage.done ? color.primary : color.error,
                 ),
               ),
-            if (s.stage == Stage.retry && s.result == 'Thông báo đang tắt.')
+            if (s.stage == Stage.done && d['registration'] == 'blocked')
               TextButton(
                 onPressed: () =>
                     runner.platform.invoke<void>('reminderSettings'),

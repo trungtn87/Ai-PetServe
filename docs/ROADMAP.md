@@ -1,5 +1,7 @@
 # PetServe Z · Lộ trình trợ lý cá nhân
 
+[Lưu và khôi phục nhắc việc](owner/V1.4.md#lưu-và-khôi-phục-nhắc-việc) · Đã kiểm tra tự động khi tắt thông báo và khi mất thông báo sau khởi động lại hoặc cập nhật app. Chờ thử trên điện thoại.
+
 [Quay lại màn hình Việc](owner/V1.4.md#quay-lại-màn-hình-việc) · Đã kiểm tra tự động việc đọc danh sách khi Android cập nhật nhắc việc. Chờ thử trên điện thoại.
 
 [Mở lại Z nổi](owner/V1.4.md#mở-lại-z-nổi) · Đã kiểm tra tự động khi thiếu dữ liệu khởi động và khi gọi hiện Z hai lần. Chờ thử trên điện thoại.

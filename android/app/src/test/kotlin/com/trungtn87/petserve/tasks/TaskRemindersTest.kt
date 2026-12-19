@@ -1,5 +1,6 @@
 package com.trungtn87.petserve.tasks
 
+import android.app.Notification
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
@@ -13,6 +14,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.time.Instant
 import java.time.LocalTime
@@ -152,6 +154,83 @@ class TaskRemindersTest {
             .notification.extras.getCharSequence("android.title"))
         val future = tasks.list().single { it["id"] == "future" }
         assertTrue(future["registration"] in listOf("exact", "approx"))
+    }
+
+    @Test fun restoreRepostsMissingNotificationAtFiveMinutesAndMarksItMissedAtThirtyFive() {
+        val at = now + 60_000
+        tasks.put(schedule("T", at))
+        now = at
+        tick()
+        val posted = occurrenceRows().single()
+        assertEquals("posted", posted["status"])
+        val original = notifications.activeNotifications.single()
+        notifications.cancelAll()
+        now = at + 5 * 60_000
+        tick() // Normal refresh must respect a dismissal.
+        assertTrue(notifications.activeNotifications.isEmpty())
+
+        tasks.prepare(restore = true)
+        val restored = notifications.activeNotifications.single()
+        assertEquals(original.tag, restored.tag)
+        assertEquals(original.id, restored.id)
+        assertEquals(posted, occurrenceRows().single())
+        assertTrue(restored.notification.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0)
+        assertEquals(listOf("Hoãn", "Xong"), restored.notification.actions.map { it.title })
+        assertEquals(original.notification.actions.map { it.actionIntent },
+            restored.notification.actions.map { it.actionIntent })
+
+        now = at + 35 * 60_000
+        tasks.prepare(restore = true)
+        assertEquals(posted, occurrenceRows().single()) // Still visible after an update.
+        notifications.cancelAll()
+        tasks.prepare(restore = true)
+        assertEquals("missed", occurrenceRows().single()["status"])
+        assertEquals("missed", notifications.activeNotifications.single().tag)
+        assertEquals(at, tasks.list().single()["one_shot_missed_at"])
+    }
+
+    @Test fun restoreUsesSnoozedFireTimeAndIncludesTheThirtyMinuteBoundary() {
+        val at = now + 60_000
+        tasks.put(schedule("T", at, "daily"))
+        now = at
+        tick()
+        tasks.notification("snooze", "T", at, 1)
+        now += 15 * 60_000
+        tick()
+        notifications.cancelAll()
+        now += 30 * 60_000 - 1
+        tasks.prepare(restore = true)
+        assertEquals("task:T:$at", notifications.activeNotifications.single().tag)
+        notifications.cancelAll()
+        now++
+        tasks.prepare(restore = true)
+        assertEquals("missed", occurrenceRows().single()["status"])
+        assertEquals(at + 86_400_000L, helper.readableDatabase.rows("SELECT due_at FROM tasks").single()["due_at"])
+    }
+
+    @Test fun blockedCreationCanBeEditedAndCancelledWithoutLeavingAHiddenReminder() {
+        shadowOf(notifications).setNotificationsEnabled(false)
+        val at = now + 60_000
+        val later = at + 60_000
+        assertEquals("blocked", tasks.put(schedule("T", at)))
+        val saved = tasks.list().single()
+        assertEquals("blocked", saved["registration"])
+        assertEquals("blocked", tasks.put(schedule("T", at)))
+        assertEquals("changed", tasks.put(schedule("T", later)))
+        assertEquals("changed", tasks.put(schedule("T", at, "daily")))
+        assertEquals(saved, tasks.list().single())
+
+        assertEquals("blocked", tasks.put(schedule("T", later).put("version", saved["version"])))
+        val edited = tasks.list().single()
+        assertEquals(later, edited["due_at"])
+        assertEquals(later, edited["next_at"])
+        assertTrue(tasks.change(JSONObject().put("id", "T").put("version", edited["version"]), "stop"))
+        shadowOf(notifications).setNotificationsEnabled(true)
+        now = later
+        tasks.prepare(restore = true)
+        assertTrue(tasks.list().isEmpty())
+        assertTrue(occurrenceRows().isEmpty())
+        assertTrue(notifications.activeNotifications.isEmpty())
     }
 
     @Test fun thresholdIsThirtyMinutesAndRecoveryDoesNotDuplicate() {

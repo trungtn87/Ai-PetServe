@@ -2,8 +2,10 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:moneyflow/finance.dart';
 import 'package:moneyflow/store.dart';
+import 'package:petserve/features/actions/action_card.dart';
 import 'package:petserve/features/actions/coordinator.dart';
 import 'package:petserve/features/actions/plan.dart';
 import 'package:petserve/features/alarm/data/alarm_platform.dart';
@@ -236,7 +238,8 @@ void main() {
     late ActionRunner runner;
     late Plan p;
     late List<Json> reminders;
-    var blocked = true;
+    var mode = 'blocked';
+    var settingsOpened = 0;
     const channel = MethodChannel('test/z-actions');
     setUp(() async {
       db = MoneyStore.memory();
@@ -247,13 +250,18 @@ void main() {
         AccountKind.cash,
       );
       reminders = [];
-      blocked = true;
+      mode = 'blocked';
+      settingsOpened = 0;
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(channel, (call) async {
             if (call.method == 'putReminder') {
-              if (blocked) return 'blocked';
+              if (mode == 'past') return mode;
               reminders.add(Map<String, dynamic>.from(call.arguments));
-              return 'exact';
+              return mode;
+            }
+            if (call.method == 'reminderSettings') {
+              settingsOpened++;
+              return null;
             }
             if (call.method == 'listReminders') return reminders;
             if (call.method == 'moneyChanged') return null;
@@ -274,13 +282,15 @@ void main() {
           .setMockMethodCallHandler(channel, null);
       await db.close();
     });
-    test('concurrent confirms, retry only blocked reminder', () async {
+    test('concurrent confirms save a blocked reminder only once', () async {
       await Future.wait([runner.run(p, (_) {}), runner.run(p.copy(), (_) {})]);
       final saved = (await slot.read()).$2!;
       expect(saved.steps.first.result, contains('Đã ghi'));
-      expect(saved.steps.last.stage, Stage.retry);
+      expect(saved.steps.last.stage, Stage.done);
+      expect(saved.chosen, isEmpty);
+      expect(reminders.single['id'], p.steps.last.id);
       expect(await db.rows('SELECT * FROM transactions'), hasLength(1));
-      blocked = false;
+      mode = 'exact';
       await runner.run(saved, (_) {});
       expect((await slot.read()).$2!.steps.last.stage, Stage.done);
       expect(reminders, hasLength(1));
@@ -292,6 +302,77 @@ void main() {
         hasLength(1),
       );
     });
+    testWidgets('blocked reminder offers settings and no retry or cancel', (
+      tester,
+    ) async {
+      final single = p.copy()..correct('chỉ nhắc thôi');
+      expect(await slot.swap(p, single), isTrue);
+      await runner.run(single, (_) {});
+      final saved = (await slot.read()).$2!;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ActionCard(
+              plan: saved,
+              runner: runner,
+              locked: false,
+              onEdit: (_) {},
+              onRun: () {},
+              onClose: () {},
+              onDesk: (_) {},
+              onMemory: (_) {},
+            ),
+          ),
+        ),
+      );
+      expect(
+        find.text('Đã lưu việc, nhưng thông báo đang tắt.'),
+        findsOneWidget,
+      );
+      expect(find.text('Sửa hoặc hủy trong màn Việc'), findsOneWidget);
+      expect(find.text('Xong'), findsOneWidget);
+      expect(find.text('Hủy'), findsNothing);
+      expect(find.byKey(const Key('confirm-actions')), findsNothing);
+      await tester.tap(find.text('Mở cài đặt thông báo'));
+      await tester.pump();
+      expect(settingsOpened, 1);
+      expect(reminders, hasLength(1));
+    });
+    test('only an unsaved past reminder can be retried in the batch', () async {
+      mode = 'past';
+      await runner.run(p, (_) {});
+      final saved = (await slot.read()).$2!;
+      expect(saved.chosen.single.stage, Stage.retry);
+      expect(reminders, isEmpty);
+      mode = 'exact';
+      await runner.run(saved, (_) {});
+      expect((await slot.read()).$2!.steps.last.stage, Stage.done);
+      expect(reminders, hasLength(1));
+      expect(await db.rows('SELECT * FROM transactions'), hasLength(1));
+    });
+    test(
+      'recovery recognizes a saved blocked reminder without replay',
+      () async {
+        final interrupted = p.copy();
+        final step = interrupted.steps.last;
+        step.stage = Stage.running;
+        step.data['started'] = DateTime.now().millisecondsSinceEpoch - 50000;
+        expect(await slot.swap(p, interrupted), isTrue);
+        reminders.add({
+          'id': step.id,
+          'title': step.label,
+          'registration': 'blocked',
+        });
+        final restored = await runner.recover(interrupted);
+        expect(restored.steps.last.stage, Stage.done);
+        expect(
+          restored.steps.last.result,
+          'Đã lưu việc, nhưng thông báo đang tắt.',
+        );
+        expect(restored.steps.last.data['registration'], 'blocked');
+        expect(reminders, hasLength(1));
+      },
+    );
     test(
       'recovery reads receipt after interruption and never replays',
       () async {
@@ -318,7 +399,7 @@ void main() {
     test('an unchecked transaction is skipped and cannot be retried', () async {
       final single = p.copy()..correct('chỉ nhắc thôi');
       expect(await slot.swap(p, single), isTrue);
-      blocked = false;
+      mode = 'exact';
       await runner.run(single, (_) {});
       expect((await slot.read()).$2!.steps.first.stage, Stage.skipped);
       expect(await db.rows('SELECT * FROM transactions'), isEmpty);

@@ -242,6 +242,8 @@ test('Z Desk: mỗi việc xong ghi một dòng, không có khóa hay ID UltraVi
     gemini: [call('desk_open_remote'), answer(`Đã mở. Khóa ${GEMINI_KEY}`)],
   });
   const job = await rig.service.submit({ text: `Mở UltraViewer, khóa Claude ${CLAUDE_KEY}`, source: 'phone', deviceName: 'Điện thoại' });
+  const asked = await waitJob(rig, job.id, waiting);
+  await rig.service.decide(job.id, asked.approval!.id, true);
   const done = await waitJob(rig, job.id, finished);
   assert.deepEqual(done.ownerNotes, ['ID UltraViewer: 123 456 789']);
   const file = deskLogFile(folder, done.createdAt);

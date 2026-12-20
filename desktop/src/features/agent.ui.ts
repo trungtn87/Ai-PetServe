@@ -5,7 +5,7 @@ import { pickFolder } from '../remote/ultraviewerPath.js';
 import { listClaudeModels } from '../agent/claude.js';
 import { listGeminiModels } from '../agent/gemini.js';
 import { SecretStore, type SecretName } from '../agent/secrets.js';
-import { callJobs, ControlUnavailable } from '../remote/control.js';
+import { callJobs, ControlUnavailable, JobControlError } from '../remote/control.js';
 import { UsageError, type FeatureUi, type UiContext } from './types.js';
 
 const NOT_LISTENING = 'Việc chạy trong phần nhận lệnh nền. Bật nhận lệnh ở trang Điều khiển từ xa trước.';
@@ -28,7 +28,12 @@ async function jobsOf(config: ZDeskConfig, name: string, body: Record<string, un
 export const agentUi: FeatureUi = {
   label: 'Việc',
   actions: (ctx: UiContext) => {
-    const secretsOf = async () => new SecretStore((await ctx.config()).agent.secretsFile);
+    let store: SecretStore | undefined;
+    function secretsFor(config: ZDeskConfig): SecretStore {
+      const file = config.agent.secretsFile;
+      if (store?.file !== file) store = new SecretStore(file);
+      return store;
+    }
     const platform = ctx.io.platform ?? process.platform;
     const runner = ctx.io.runner ?? runProcess;
     async function memoryState(config: ZDeskConfig) {
@@ -45,7 +50,7 @@ export const agentUi: FeatureUi = {
     return {
       info: async () => {
         const config = await ctx.config();
-        const secrets = new SecretStore(config.agent.secretsFile);
+        const secrets = secretsFor(config);
         let listening = false;
         let claudeUsed: number | null = null;
         let listenNote: string | null = null;
@@ -54,7 +59,8 @@ export const agentUi: FeatureUi = {
             claudeUsed = ((await callJobs(config.remote.stateFile, 'list')) as { claudeUsed: number }).claudeUsed;
             listening = true;
           } catch (error) {
-            listenNote = error instanceof ControlUnavailable && error.message !== 'Chưa bật nhận lệnh.' ? error.message : NOT_LISTENING;
+            if (!(error instanceof ControlUnavailable || error instanceof JobControlError)) throw error;
+            listenNote = error.message === 'Chưa bật nhận lệnh.' ? NOT_LISTENING : error.message;
           }
         } else {
           listenNote = 'Tệp cấu hình chưa có mục "remote". Giao việc chạy cùng phần nhận lệnh, nên cần bật điều khiển từ xa trước.';
@@ -74,16 +80,16 @@ export const agentUi: FeatureUi = {
       },
       setKey: async (body) => {
         const value = typeof body.value === 'string' ? body.value : '';
-        await (await secretsOf()).set(secretName(body.name), value);
+        await secretsFor(await ctx.config()).set(secretName(body.name), value);
         return { saved: true };
       },
       removeKey: async (body) => {
-        await (await secretsOf()).remove(secretName(body.name));
+        await secretsFor(await ctx.config()).remove(secretName(body.name));
         return { removed: true };
       },
       models: async (body) => {
         const name = secretName(body.vendor);
-        const key = await (await secretsOf()).get(name);
+        const key = await secretsFor(await ctx.config()).get(name);
         if (!key) throw new UsageError(`Chưa có khóa ${name === 'gemini' ? 'Gemini' : 'Claude'}. Lưu khóa trước rồi mới lấy được danh sách model.`);
         return { models: name === 'gemini' ? await listGeminiModels(key) : await listClaudeModels(key) };
       },
@@ -160,8 +166,8 @@ ZDesk.panel('agent', async function (el, kit) {
 
   function jobItem(j) {
     const st = STATE[j.state] || [j.state, ''];
-    const li = kit.h('li', { style: 'display:block' });
-    li.append(kit.h('div', { style: 'display:flex;justify-content:space-between;gap:12px;align-items:center' },
+    const li = kit.h('li', { class: 'job-item' });
+    li.append(kit.h('div', { class: 'job-heading' },
       kit.h('div', null, kit.h('strong', null, j.text.length > 120 ? j.text.slice(0, 120) + '…' : j.text),
         kit.h('div', { class: 'sub' }, (j.source === 'phone' ? 'Từ ' + (j.deviceName || 'điện thoại') : 'Từ cửa sổ này') + ' · ' + kit.when(new Date(j.createdAt).toISOString()) + (j.model ? ' · ' + j.model : '') + (j.private ? ' · riêng tư' : ''))),
       kit.badge(st[0], st[1])));
@@ -284,7 +290,7 @@ ZDesk.panel('agent', async function (el, kit) {
     else note = 'Bộ quy tắc: ' + r.chars + ' ký tự' + (r.updatedAt ? ', sửa lần cuối ' + kit.when(new Date(r.updatedAt).toISOString()) : '') + '.';
     mem.body.append(kit.message(note, r.truncated ? 'warn' : ''));
     if (r.truncated) mem.body.append(kit.message('Quy tắc dài quá ' + m.maxChars + ' ký tự nên phần cuối bị bỏ. Rút gọn để Z đọc đủ.', 'warn'));
-    if (r.preview) mem.body.append(kit.h('details', null, kit.h('summary', { class: 'sub' }, 'Xem quy tắc'), kit.h('pre', { class: 'mono', style: 'white-space:pre-wrap' }, r.preview)));
+    if (r.preview) mem.body.append(kit.h('details', null, kit.h('summary', { class: 'sub' }, 'Xem quy tắc'), kit.h('pre', { class: 'mono rules-preview' }, r.preview)));
   }
   mem.body.append(
     kit.h('label', { class: 'field-label' }, 'Thư mục PetServe Z'), memField,

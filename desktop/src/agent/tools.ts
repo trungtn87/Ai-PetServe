@@ -101,7 +101,7 @@ export function builtinTools(deps: BuiltinDeps): AgentTool[] {
         description: 'Mở UltraViewer trên máy để Owner kết nối từ xa. ID được gửi riêng cho Owner, công cụ này không trả ID.',
         schema: empty,
       },
-      kind: 'read',
+      kind: 'write',
       private: false,
       title: 'Mở UltraViewer',
       run: async () => {

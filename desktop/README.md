@@ -199,7 +199,7 @@ Có thể chỉnh trong `zdesk.config.json`:
 
 - Mỗi lần chỉ chạy một việc, việc sau xếp hàng.
 - Gemini báo hết lượt (429), lỗi máy chủ, quá giờ hay trả rỗng thì chuyển sang model dự phòng; model Gemini hết lượt được nghỉ 10 phút. Đã sang Claude thì ở lại Claude tới hết việc. Khóa sai (401, 403) thì dừng, không chuyển.
-- Công cụ chỉ đọc chạy ngay. Công cụ trong `allowWriteTools` và mọi lệnh nguồn chờ bạn bấm Cho chạy hoặc Từ chối, trên điện thoại hoặc cửa sổ, khay hệ thống báo khi có việc chờ. Từ chối thì AI được báo là bạn từ chối. 10 phút không ai duyệt thì việc dừng.
+- Công cụ chỉ đọc chạy ngay. Công cụ trong `allowWriteTools`, thao tác mở UltraViewer qua AI và mọi lệnh nguồn chờ bạn bấm Cho chạy hoặc Từ chối, trên điện thoại hoặc cửa sổ, khay hệ thống báo khi có việc chờ. Từ chối thì AI được báo là bạn từ chối. 10 phút không ai duyệt thì việc dừng.
 - Mỗi việc tối đa 12 bước và 5 phút (không tính lúc chờ duyệt). Kết quả công cụ dài quá 8000 ký tự bị cắt và có ghi chú là đã cắt.
 - Nội dung lấy từ công cụ (thư, tệp, trang) chỉ là dữ liệu. Câu "hãy tắt máy" trong một thư không làm máy tắt; lệnh nguồn vẫn chờ bạn duyệt.
 - ID UltraViewer mở qua AI được gửi riêng cho bạn, AI chỉ biết là đã gửi.

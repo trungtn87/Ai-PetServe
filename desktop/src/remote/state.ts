@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { serializeFile } from '../serialize.js';
 import { b64url, generateSigningPair, type Ed25519Pair } from './crypto.js';
 
 /** Một điện thoại đã ghép cặp. Chỉ giữ khóa công khai, không giữ bí mật của điện thoại. */
@@ -45,6 +46,10 @@ export const MAX_DEVICES = 5;
 export class StateStore {
   constructor(readonly file: string) {}
 
+  exclusive<T>(action: () => Promise<T>): Promise<T> {
+    return serializeFile(this.file, action);
+  }
+
   async load(): Promise<RemoteState> {
     let text: string;
     try {
@@ -71,27 +76,33 @@ export class StateStore {
 
   /** Mở một lượt ghép cặp mới, mã cũ chưa dùng bị thay. */
   async openPairing(now = Date.now()): Promise<{ state: RemoteState; pending: PendingPairing }> {
-    const state = await this.load();
-    const pending = { token: b64url(randomBytes(16)), expiresAt: now + PAIRING_TTL_MS };
-    state.pending = pending;
-    await this.save(state);
-    return { state, pending };
+    return this.exclusive(async () => {
+      const state = await this.load();
+      const pending = { token: b64url(randomBytes(16)), expiresAt: now + PAIRING_TTL_MS };
+      state.pending = pending;
+      await this.save(state);
+      return { state, pending };
+    });
   }
 
   /** Nhớ ID vừa đọc được. Chỉ nhận ID, không nhận mật khẩu. */
   async rememberRemote(provider: LastRemote['provider'], id: string, at = Date.now()): Promise<LastRemote> {
-    const state = await this.load();
-    state.lastRemote = { provider, id, at };
-    await this.save(state);
-    return state.lastRemote;
+    return this.exclusive(async () => {
+      const state = await this.load();
+      state.lastRemote = { provider, id, at };
+      await this.save(state);
+      return state.lastRemote;
+    });
   }
 
   async removeDevice(id: string): Promise<boolean> {
-    const state = await this.load();
-    const before = state.devices.length;
-    state.devices = state.devices.filter((d) => d.id !== id);
-    if (state.devices.length === before) return false;
-    await this.save(state);
-    return true;
+    return this.exclusive(async () => {
+      const state = await this.load();
+      const before = state.devices.length;
+      state.devices = state.devices.filter((d) => d.id !== id);
+      if (state.devices.length === before) return false;
+      await this.save(state);
+      return true;
+    });
   }
 }

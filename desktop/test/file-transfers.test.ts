@@ -1,16 +1,61 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import http from 'node:http';
 import path from 'node:path';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { randomUUID } from 'node:crypto';
 import { CHUNK, shaBytes, Transfers, youtubeLink } from '../src/remote/transfers.js';
 import { startServer } from '../src/remote/server.js';
+import type { Envelope } from '../src/remote/protocol.js';
 import { RemoteAgent } from '../src/remote/agent.js';
 import { PowerController } from '../src/remote/power.js';
 import { RemoteAccess } from '../src/remote/remoteAccess.js';
 import { makeRig } from './fakes.js';
 import { FakePhone, readReply } from './phone.js';
+
+test('/v1/file từ chối lệnh khác, chữ ký sai và quá giới hạn trước khi đọc 1 MiB', async (t) => {
+  const rig = await makeRig();
+  const { state, pending } = await rig.store.openPairing(rig.clock.now);
+  const phone = new FakePhone();
+  const other = new FakePhone();
+  assert.equal((await rig.agent.pair(phone.pairEnvelope(pending.token))).status, 200);
+  const { server, url } = await startServer(rig.agent, '127.0.0.1', 0);
+  t.after(() => { server.closeAllConnections(); server.close(); });
+
+  function headerOnly(packet: unknown) {
+    return new Promise<number>((resolve, reject) => {
+      const req = http.request(url + '/v1/file', {
+        method: 'POST',
+        headers: {
+          expect: '100-continue',
+          'content-length': CHUNK,
+          'x-zdesk-command': Buffer.from(JSON.stringify(packet)).toString('base64url'),
+        },
+        signal: AbortSignal.timeout(3000),
+      }, res => {
+        let body = '';
+        res.on('data', chunk => { body += chunk; });
+        res.on('end', () => {
+          assert.equal(readReply(JSON.parse(body), state.desk.publicKey).ok, false);
+          resolve(res.statusCode!);
+        });
+      });
+      req.on('error', reject);
+      req.on('continue', () => req.destroy(new Error('Máy chủ đòi đọc dữ liệu trước khi từ chối')));
+      req.flushHeaders();
+    });
+  }
+
+  for (const action of ['power.shutdown', 'file.create', 'file.unknown']) {
+    assert.equal(await headerOnly(phone.command(action)), 400);
+  }
+  assert.equal(rig.calls.length, 0);
+  for (let i = 0; i < 10; i++) {
+    assert.equal(await headerOnly(phone.command('file.write', {}, other.sign)), 401);
+  }
+  assert.equal(await headerOnly(phone.command('file.write')), 429);
+});
 
 test('authenticated file transport resumes after restart, rejects wrong bytes and isolates each phone', async (t) => {
   const root = await mkdtemp(path.join(tmpdir(), 'zdesk-wire-'));
@@ -49,6 +94,9 @@ test('authenticated file transport resumes after restart, rejects wrong bytes an
       body: new Uint8Array(bytes),
     });
   }
+  const invalid = await block('file.list', {});
+  assert.equal(invalid.status, 400);
+  assert.equal(readReply(await invalid.json() as Envelope, key).error?.code, 'UNKNOWN_ACTION');
   const data = Buffer.alloc(CHUNK + 733, 21),
     id = randomUUID(),
     name = 'thử nghiệm.wav';

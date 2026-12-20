@@ -4,7 +4,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { ConfigError, loadConfig, setRemoteSetting } from '../src/config.js';
-import { RemoteAccess } from '../src/remote/remoteAccess.js';
+import { runPowerShellWithInput } from '../src/agent/secrets.js';
+import { RemoteAccess, pickUltraViewerId, UI_ELEMENT_SCRIPT, uiDumpScript } from '../src/remote/remoteAccess.js';
 import {
   defaultUltraViewerPaths,
   folderPickerScript,
@@ -24,6 +25,45 @@ function fakeFiles(tree: Record<string, string[] | ''>): FileLookup {
 }
 
 const J = path.join;
+
+test('UltraViewer loại ô IsPassword và tên mật khẩu cả khi giá trị trông như ID', async () => {
+  const hidden = [
+    { isPassword: true, name: '123456789' },
+    { id: 'txtPass', value: '123456789' },
+    { id: 'PWD', value: '123456789' },
+    { name: 'Nhập MẬT KHẨU', value: '123456789' },
+  ];
+  const visible = { name: 'ID', value: '987654321' };
+  assert.equal(pickUltraViewerId(hidden), undefined);
+  const { runner } = fakeRunner(() => ({ stdout: JSON.stringify([...hidden, visible]) }));
+  const access = new RemoteAccess({ runner, provider: 'ultraviewer' });
+  assert.deepEqual(await access.readUltraViewer('UltraViewer.exe'), { elements: [visible], id: visible.value });
+  const script = uiDumpScript();
+  assert.match(script, /\$e\.Current\.IsPassword -eq \$true.*continue/);
+  assert.ok(script.indexOf('IsPassword') < script.indexOf('TryGetCurrentPattern'));
+});
+
+test('PowerShell không xuất trường mật khẩu ra stdout', { skip: process.platform !== 'win32' }, async () => {
+  const simulated = [
+    '$ErrorActionPreference = "Stop"',
+    'Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes',
+    '$out = New-Object System.Collections.ArrayList',
+    '$elements = @(',
+    '  @{ IsPassword = $true; Name = "111111111" }',
+    '  @{ AutomationId = "txtPass"; Name = "222222222" }',
+    '  @{ AutomationId = "PWD"; Name = "333333333" }',
+    '  @{ Name = "Mật khẩu 444444444" }',
+    '  @{ Name = "555555555" }',
+    ')',
+    'foreach ($item in $elements) {',
+    '  $e = @{ Current = $item }',
+    UI_ELEMENT_SCRIPT,
+    '}',
+    'ConvertTo-Json -InputObject @($out) -Compress',
+  ].join('\n');
+  const stdout = await runPowerShellWithInput(simulated, '');
+  assert.deepEqual(JSON.parse(stdout).map((e: { name: string }) => e.name), ['555555555']);
+});
 
 test('tìm UltraViewer từ thư mục Owner chọn', async () => {
   const files = fakeFiles({

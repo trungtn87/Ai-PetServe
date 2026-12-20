@@ -1,7 +1,9 @@
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { serializeFile } from '../serialize.js';
+import { WINDOWS_POWERSHELL } from '../windowsPowerShell.js';
 
 export type SecretName = 'gemini' | 'claude';
 
@@ -41,7 +43,7 @@ const DPAPI_UNPROTECT = [
 export function runPowerShellWithInput(script: string, input: string, timeoutMs = 20_000): Promise<string> {
   const encoded = Buffer.from(script, 'utf16le').toString('base64');
   return new Promise((resolve, reject) => {
-    const child = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', encoded], {
+    const child = spawn(WINDOWS_POWERSHELL, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', encoded], {
       windowsHide: true,
       stdio: ['pipe', 'pipe', 'pipe'],
     });
@@ -59,6 +61,7 @@ export function runPowerShellWithInput(script: string, input: string, timeoutMs 
       if (code === 0) resolve(out.trim());
       else reject(new Error(`PowerShell thoát mã ${String(code)}${err ? `: ${err.split(/\r?\n/)[0]}` : ''}`));
     });
+    child.stdin.on('error', () => {});
     child.stdin.end(input, 'utf8');
   });
 }
@@ -87,7 +90,7 @@ export class SecretError extends Error {}
  * Khóa không bao giờ được ghi ra log, tệp việc hay câu trả lời gửi điện thoại.
  */
 export class SecretStore {
-  private readonly cache = new Map<string, string>();
+  private snapshot?: { version: string; data: SecretsFile; keys: Map<string, string> };
 
   constructor(
     readonly file: string,
@@ -109,22 +112,49 @@ export class SecretStore {
     }
   }
 
+  private current() {
+    return serializeFile(this.file, () => this.loadSnapshot());
+  }
+
+  private async loadSnapshot() {
+    try {
+      const info = await stat(this.file, { bigint: true });
+      const version = `${info.ino}:${info.mtimeNs}:${info.size}`;
+      if (this.snapshot?.version === version) return this.snapshot;
+      this.snapshot = { version, data: await this.read(), keys: new Map<string, string>() };
+      return this.snapshot;
+    } catch (error) {
+      this.snapshot = undefined;
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+        const data: SecretsFile = { v: 1, protection: this.protector.kind, keys: {} };
+        return { data, keys: new Map<string, string>() };
+      }
+      if (error instanceof SecretError) throw error;
+      throw new SecretError('Không đọc được tệp khóa. Kiểm tra quyền truy cập của Z Desk.');
+    }
+  }
+
   private async write(data: SecretsFile): Promise<void> {
     await mkdir(path.dirname(this.file), { recursive: true });
     const tmp = `${this.file}.${process.pid}.${randomBytes(4).toString('hex')}.tmp`;
     await writeFile(tmp, `${JSON.stringify(data, null, 2)}\n`, { mode: 0o600 });
     await rename(tmp, this.file);
+    this.snapshot = undefined;
   }
 
   /** Khóa nào đã lưu (không trả giá trị). */
   async status(): Promise<Record<SecretName, boolean>> {
-    const data = await this.read();
+    const { data } = await this.current();
     return { gemini: Boolean(data.keys.gemini), claude: Boolean(data.keys.claude) };
   }
 
   async set(name: SecretName, value: string): Promise<void> {
     const key = value.trim();
     if (key.length < 10 || key.length > 300 || /\s/.test(key)) throw new SecretError('Khóa không đúng dạng: cần một chuỗi liền, không có dấu cách.');
+    return serializeFile(this.file, () => this.saveKey(name, key));
+  }
+
+  private async saveKey(name: SecretName, key: string): Promise<void> {
     const data = await this.read();
     if (data.protection !== this.protector.kind) data.keys = {};
     data.protection = this.protector.kind;
@@ -139,20 +169,22 @@ export class SecretStore {
   }
 
   async remove(name: SecretName): Promise<void> {
-    const data = await this.read();
-    delete data.keys[name];
-    await this.write(data);
+    return serializeFile(this.file, async () => {
+      const data = await this.read();
+      delete data.keys[name];
+      await this.write(data);
+    });
   }
 
   /** Giải mã khóa khi cần gọi model. Trả về undefined nếu chưa lưu. */
   async get(name: SecretName): Promise<string | undefined> {
-    const data = await this.read();
+    const { data, keys } = await this.current();
     const stored = data.keys[name];
     if (!stored) return undefined;
     if (data.protection !== this.protector.kind) {
       throw new SecretError('Khóa được lưu trên máy hoặc tài khoản khác. Nhập lại khóa trong cửa sổ Z Desk.');
     }
-    const cached = this.cache.get(stored);
+    const cached = keys.get(stored);
     if (cached) return cached;
     let plain: string;
     try {
@@ -160,7 +192,7 @@ export class SecretStore {
     } catch {
       throw new SecretError('Không giải mã được khóa (có thể đã lưu bằng tài khoản Windows khác). Nhập lại khóa trong cửa sổ Z Desk.');
     }
-    this.cache.set(stored, plain);
+    keys.set(stored, plain);
     return plain;
   }
 }

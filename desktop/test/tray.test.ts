@@ -1,3 +1,4 @@
+import { WINDOWS_POWERSHELL } from '../src/windowsPowerShell.js';
 import assert from 'node:assert/strict';
 import type { ChildProcess } from 'node:child_process';
 import { EventEmitter } from 'node:events';
@@ -93,7 +94,7 @@ function fakeTray(): { start: (o: TrayOptions) => Tray; notes: string[][]; optio
 test('khay: mở UltraViewer, đọc và nhớ ID, mở cửa sổ, tắt nhận lệnh', async () => {
   const stateFile = await tempStateFile();
   const remote = { port: 1, stateFile, provider: 'ultraviewer' as const, powerDelaySeconds: 60, ultraviewerPath: process.execPath };
-  const { runner } = fakeRunner((call) => (call.file === 'powershell.exe' ? { stdout: JSON.stringify(ULTRA_ELEMENTS) } : {}));
+  const { runner } = fakeRunner((call) => (call.file === WINDOWS_POWERSHELL ? { stdout: JSON.stringify(ULTRA_ELEMENTS) } : {}));
   const tray = fakeTray();
   let opened = 0;
   let stopped = 0;
@@ -129,7 +130,7 @@ test('khay: không đọc được ID thì báo kèm ID lần trước', async (
   const stateFile = await tempStateFile();
   await new StateStore(stateFile).rememberRemote('ultraviewer', '555 666 777');
   const remote = { port: 1, stateFile, provider: 'ultraviewer' as const, powerDelaySeconds: 60, ultraviewerPath: process.execPath };
-  const { runner } = fakeRunner((call) => (call.file === 'powershell.exe' ? { code: 5 } : {}));
+  const { runner } = fakeRunner((call) => (call.file === WINDOWS_POWERSHELL ? { code: 5 } : {}));
   const tray = fakeTray();
   const ctx = {
     io: { out: () => {}, err: () => {}, runner, platform: 'win32' as const, env: {}, launcher: { kind: 'exe' as const, path: 'z.exe' } },

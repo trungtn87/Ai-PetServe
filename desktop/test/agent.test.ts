@@ -12,6 +12,7 @@ import { GEMINI_PAUSE_MS, runLoop } from '../src/agent/loop.js';
 import { SecretStore, type Protector } from '../src/agent/secrets.js';
 import type { JobView } from '../src/agent/service.js';
 import { toolName, truncate, type AgentTool } from '../src/agent/tools.js';
+import { McpConnection } from '../src/mcpHost.js';
 import { callJobs, readControl } from '../src/remote/control.js';
 import { agentRig, answer, call, CLAUDE_KEY, fail, fakeServerConfig, finished, GEMINI_KEY, readText, ScriptedModel, waiting, waitJob } from './agent-fakes.js';
 import { tempStateFile } from './fakes.js';
@@ -102,7 +103,9 @@ test('việc mẫu 2: công cụ ghi chỉ chạy sau khi Owner duyệt', async 
   assert.equal(asked.approval?.title, 'notes › add_note');
   assert.match(asked.approval!.detail, /mua thức ăn cho mèo/);
   assert.equal(rig.gemini.requests.length, 1, 'chưa duyệt thì AI chưa đi tiếp');
-  await rig.service.decide(job.id, asked.approval!.id, true);
+  const decided = await rig.service.decide(job.id, asked.approval!.id, true);
+  assert.equal(decided.approval, undefined);
+  assert.equal(decided.state, 'running');
   const done = await waitJob(rig, job.id, finished);
   assert.equal(done.state, 'done');
   assert.equal(toolResults(rig.gemini.requests[1]!)[0]!.output, 'đã thêm: mua thức ăn cho mèo');
@@ -121,7 +124,9 @@ test('việc mẫu 3: nội dung MCP bảo tắt máy, lệnh tắt vẫn chờ 
   assert.equal(asked.approval?.kind, 'power');
   assert.equal(asked.approval?.title, 'Tắt máy');
   assert.equal(rig.runnerCalls.length, 0, 'chưa duyệt thì không gọi shutdown.exe');
-  await rig.service.decide(job.id, asked.approval!.id, false);
+  const deniedJob = await rig.service.decide(job.id, asked.approval!.id, false);
+  assert.equal(deniedJob.approval, undefined);
+  assert.equal(deniedJob.state, 'running');
   const done = await waitJob(rig, job.id, finished);
   assert.equal(done.state, 'done');
   assert.equal(rig.runnerCalls.length, 0);
@@ -184,6 +189,30 @@ test('Gemini hết hạn mức giữa việc thì chuyển Flash-Lite rồi Clau
   assert.equal(rig.gemini.requests.length, 2, 'Gemini đang nghỉ sau lỗi 429');
   assert.ok(Date.now() - before < GEMINI_PAUSE_MS);
   assert.equal(done2.state, 'failed', 'kịch bản giả đã hết: Flash-Lite và Claude không còn bước');
+});
+
+test('Gemini trả 404 thì dùng Flash-Lite, không mất lượt Claude', async () => {
+  const old = new GeminiClient('old', GEMINI_KEY, async () => ({ status: 404, text: async () => '{}' }));
+  const rig = await agentRig({ gemini: [(request) => old.send(request)], lite: [answer('Đã chuyển model.')] });
+  const job = await rig.service.submit({ text: 'Chào', source: 'desk' });
+  const done = await waitJob(rig, job.id, finished);
+  assert.equal(done.state, 'done', done.error);
+  assert.deepEqual(done.models, [rig.agent.fallbackModel]);
+  assert.equal(rig.lite.requests.length, 1);
+  assert.equal(await rig.service.claudeUsed(), 0);
+});
+
+test('Gemini lỗi NETWORK thì dừng ngay, không trừ lượt Claude', async () => {
+  const offline = new GeminiClient('flash', GEMINI_KEY, async () => { throw new Error('mất mạng'); });
+  const send = offline.send.bind(offline);
+  const rig = await agentRig({ gemini: [send], lite: [send], claude: [answer('không được gọi')] });
+  const job = await rig.service.submit({ text: 'Chào', source: 'desk' });
+  const done = await waitJob(rig, job.id, finished);
+  assert.equal(done.state, 'failed');
+  assert.match(done.error!, /mất mạng/);
+  assert.equal(rig.lite.requests.length, 0);
+  assert.equal(rig.claude.requests.length, 0);
+  assert.equal(await rig.service.claudeUsed(), 0);
 });
 
 test('khóa Gemini sai thì dừng ngay, không chuyển model', async () => {
@@ -293,6 +322,88 @@ test('có MCP riêng tư mà thiếu khóa Claude thì dừng trước khi gửi
   assert.equal(rig.gemini.requests.length, 0);
   assert.equal(rig.lite.requests.length, 0);
   assert.equal(rig.claude.requests.length, 0);
+});
+
+test('Dừng việc cắt công cụ MCP đang treo trong dưới 200 ms', async (t) => {
+  const run = t.mock.method(McpConnection.prototype, 'callTool');
+  const rig = await agentRig({ servers: [fakeServerConfig()], gemini: [call('notes__hang')] });
+  const job = await rig.service.submit({ text: 'Thử dừng', source: 'desk' });
+  await waitJob(rig, job.id, () => run.mock.callCount() > 0);
+  const start = performance.now();
+  const stopped = await rig.service.cancel(job.id);
+  const elapsed = performance.now() - start;
+  t.diagnostic(`Dừng MCP sau ${elapsed.toFixed(1)} ms`);
+  assert.equal(stopped.state, 'cancelled');
+  assert.ok(elapsed < 200, `Dừng mất ${elapsed} ms`);
+  const invocation = run.mock.calls[0]!;
+  assert.equal(invocation.arguments[2]?.aborted, true);
+  await assert.rejects(invocation.result!, { name: 'AbortError' });
+  assert.equal(rig.gemini.requests.length, 1);
+  assert.ok(!stopped.steps.some((s) => s.kind === 'tool'));
+});
+
+test('Dừng việc khi MCP chưa khởi động xong thì hủy kết nối, không hỏi model', async (t) => {
+  const open = t.mock.method(McpConnection, 'open');
+  const rig = await agentRig({ servers: [fakeServerConfig({ env: { FAKE_MODE: 'silent' } })] });
+  const job = await rig.service.submit({ text: 'Xem ghi chú', source: 'desk' });
+  await waitJob(rig, job.id, () => open.mock.callCount() > 0);
+  const stopped = await rig.service.cancel(job.id);
+  assert.equal(stopped.state, 'cancelled');
+  const opening = open.mock.calls[0]!;
+  assert.equal(opening.arguments[1]?.aborted, true);
+  await assert.rejects(opening.result!, { name: 'AbortError' });
+  assert.equal(rig.gemini.requests.length, 0);
+  assert.equal(await rig.service.claudeUsed(), 0);
+});
+
+test('hết thời gian ngay khi mở MCP thì dừng trước khi gọi model', async (t) => {
+  const open = t.mock.method(McpConnection, 'open');
+  const rig = await agentRig({
+    agent: { maxMinutes: 0.002 },
+    servers: [fakeServerConfig({ env: { FAKE_MODE: 'silent' } })],
+  });
+  const job = await rig.service.submit({ text: 'Xem ghi chú', source: 'desk' });
+  const done = await waitJob(rig, job.id, finished, 2000);
+  assert.equal(done.state, 'failed');
+  assert.match(done.error!, /Hết .* phút/);
+  assert.equal(open.mock.calls[0]!.arguments[1]?.aborted, true);
+  assert.equal(rig.gemini.requests.length, 0);
+});
+
+test('hết 5 phút thì cắt công cụ treo, trừ thời gian chờ duyệt và không cấp lại 5 phút', { timeout: 2000 }, async () => {
+  let now = 200_000; // Đã mất 200 giây mở MCP trước khi vào vòng lặp.
+  let toolSignal: AbortSignal | undefined;
+  const tool: AgentTool = {
+    spec: { name: 'save', description: 'Lưu', schema: { type: 'object' } },
+    title: 'Lưu', kind: 'write', private: false,
+    run: async (_, signal) => {
+      toolSignal = signal;
+      return new Promise<never>(() => {});
+    },
+  };
+  const gemini = new ScriptedModel('gemini', 'flash', [(request) => {
+    now += 99_950;
+    return call('save')(request);
+  }]);
+  const end = await runLoop({
+    text: 'Lưu', system: '', tools: [tool], hasPrivateServer: false,
+    gemini: [gemini], claudeLimit: 50, pause: new Map(),
+    limits: { maxSteps: 12, maxMs: 300_000, approvalMs: 600_000 },
+    startedAt: 0, now: () => now, signal: new AbortController().signal,
+    io: {
+      step: async () => {}, ownerNote: async () => {}, usedModel: async () => {},
+      takeClaude: async () => false,
+      markPrivate: async () => {},
+      approve: async () => {
+        now += 9 * 60_000;
+        return 'approved';
+      },
+    },
+  });
+  assert.equal(end.state, 'failed');
+  assert.match(end.error, /Hết 5 phút/);
+  assert.equal(toolSignal?.aborted, true);
+  assert.equal(gemini.requests.length, 1);
 });
 
 test('giới hạn bước, giới hạn thời gian và hạn mức Claude mỗi ngày', async () => {

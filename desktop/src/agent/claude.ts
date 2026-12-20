@@ -68,7 +68,9 @@ export class ClaudeClient implements ModelClient {
         calls.push({ id: block.id, name: block.name, args: isObject(block.input) ? block.input : {} });
       }
     }
-    return { text: texts.join('').trim(), calls, raw: data.content };
+    const text = texts.join('').trim();
+    if (!text && calls.length === 0) throw new ModelError('EMPTY', 'Claude không trả nội dung.', 'stop');
+    return { text, calls, raw: data.content };
   }
 }
 

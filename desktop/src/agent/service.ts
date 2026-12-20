@@ -5,9 +5,9 @@ import { ClaudeClient } from './claude.js';
 import { DeskLog, loadDeskRules, rulesSection } from './driveMemory.js';
 import { GeminiClient } from './gemini.js';
 import { FINISHED, newJobId, type Job, type JobStore, type PendingApproval } from './jobs.js';
-import { runLoop, type Decision, type GeminiPause } from './loop.js';
+import { runLoop, Stop, withWorkLimit, type Decision, type GeminiPause } from './loop.js';
 import { SecretError, SecretStore, type Protector, type SecretName } from './secrets.js';
-import { openToolBox, type AgentTool, type Opener } from './tools.js';
+import { openToolBox, type AgentTool, type Opener, type ToolBox } from './tools.js';
 import type { FetchLike, ModelClient, Vendor } from './types.js';
 
 export const MAX_JOB_TEXT = 2000;
@@ -50,7 +50,7 @@ type Listener = (job: Job) => void;
 interface Waiter {
   approvalId: string;
   resolve: (decision: Decision) => void;
-  timer: NodeJS.Timeout;
+  cleared: Promise<Decision>;
 }
 
 export function systemPrompt(deskName: string, at: number, notes: string[], rules = ''): string {
@@ -154,10 +154,11 @@ export class AgentService {
   async decide(jobId: string, approvalId: string, approve: boolean): Promise<Job> {
     const job = await this.get(jobId);
     const waiter = this.waiters.get(jobId);
-    if (!waiter || job.approval?.id !== approvalId) {
+    if (!waiter || waiter.approvalId !== approvalId || job.approval?.id !== approvalId) {
       throw new RemoteError('JOB_STATE', 'Bước này không còn chờ duyệt (đã được trả lời, hết hạn hoặc việc đã dừng).', 409);
     }
     waiter.resolve(approve ? 'approved' : 'denied');
+    await waiter.cleared;
     return this.get(jobId);
   }
 
@@ -252,9 +253,13 @@ export class AgentService {
     }
     const claude = keys.claude && agent.claudeDailyLimit > 0 ? make('claude', agent.claudeModel, keys.claude) : undefined;
     const rules = await this.readRules(id, setup.memory);
-    const box = await openToolBox(servers, this.options.builtins(), this.options.openServer);
-    for (const note of box.notes) await this.step(id, { kind: 'note', text: note, tone: 'warn' });
+    const maxMs = agent.maxMinutes * 60_000;
+    const startedAt = this.now();
+    let box: ToolBox | undefined;
     try {
+      box = await withWorkLimit(signal, maxMs, 0, (opening) =>
+        openToolBox(servers, this.options.builtins(), this.options.openServer, opening));
+      for (const note of box.notes) await this.step(id, { kind: 'note', text: note, tone: 'warn' });
       const end = await runLoop({
         text: job.text,
         system: systemPrompt(this.options.deskName, this.now(), box.notes, rules),
@@ -264,7 +269,8 @@ export class AgentService {
         claude,
         claudeLimit: agent.claudeDailyLimit,
         pause: this.pause,
-        limits: { maxSteps: agent.maxSteps, maxMs: agent.maxMinutes * 60_000, approvalMs: agent.approvalMinutes * 60_000 },
+        limits: { maxSteps: agent.maxSteps, maxMs, approvalMs: agent.approvalMinutes * 60_000 },
+        startedAt,
         signal,
         now: this.now,
         io: {
@@ -288,8 +294,13 @@ export class AgentService {
         },
       });
       await this.finish(id, end);
+    } catch (error) {
+      if (!(error instanceof Stop)) throw error;
+      await this.finish(id, error.end);
     } finally {
-      await box.close();
+      // SDK có thể đợi vài giây cho tiến trình MCP thoát sau khi đã hủy yêu cầu.
+      if (signal.aborted) void box?.close().catch(() => this.log('Không đóng được kết nối MCP sau khi dừng việc.'));
+      else await box?.close();
     }
   }
 
@@ -341,15 +352,25 @@ export class AgentService {
   private async waitApproval(id: string, ask: Omit<PendingApproval, 'id' | 'askedAt' | 'expiresAt'>, ms: number): Promise<Decision> {
     const askedAt = this.now();
     const approval: PendingApproval = { ...ask, id: `ap_${randomBytes(6).toString('base64url')}`, askedAt, expiresAt: askedAt + ms };
-    const decision = new Promise<Decision>((resolve) => {
-      const settle = (d: Decision) => {
-        clearTimeout(timer);
-        if (this.waiters.get(id)?.approvalId === approval.id) this.waiters.delete(id);
-        resolve(d);
-      };
-      const timer = setTimeout(() => settle('expired'), ms);
-      this.waiters.set(id, { approvalId: approval.id, timer, resolve: settle });
-    });
+    let resolveDecision!: (d: Decision) => void;
+    const decision = new Promise<Decision>((resolve) => { resolveDecision = resolve; });
+    const settle = (d: Decision) => {
+      clearTimeout(timer);
+      this.waiters.delete(id);
+      resolveDecision(d);
+    };
+    const timer = setTimeout(() => settle('expired'), ms);
+    const cleared = this.showAndClearApproval(id, approval, decision);
+    this.waiters.set(id, { approvalId: approval.id, resolve: settle, cleared });
+    try {
+      return await cleared;
+    } finally {
+      clearTimeout(timer);
+      this.waiters.delete(id);
+    }
+  }
+
+  private async showAndClearApproval(id: string, approval: PendingApproval, decision: Promise<Decision>): Promise<Decision> {
     this.emitJob(await this.options.store.update(id, (j) => {
       j.state = 'waiting';
       j.approval = approval;

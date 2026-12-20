@@ -59,7 +59,8 @@ export class McpConnection {
     private readonly transport: StdioClientTransport,
   ) {}
 
-  static async open(config: ServerConfig): Promise<McpConnection> {
+  static async open(config: ServerConfig, signal?: AbortSignal): Promise<McpConnection> {
+    signal?.throwIfAborted();
     const transport = new StdioClientTransport({
       command: config.command,
       args: config.args,
@@ -77,9 +78,11 @@ export class McpConnection {
     };
 
     try {
-      await withTimeout(client.connect(transport, { timeout: config.timeoutMs }), config.timeoutMs);
+      await withTimeout(client.connect(transport, { signal, timeout: config.timeoutMs }), config.timeoutMs);
+      signal?.throwIfAborted();
     } catch (error) {
       await connection.close();
+      signal?.throwIfAborted();
       if (error instanceof TimeoutError || isMcpCode(error, ErrorCode.RequestTimeout)) {
         throw new ZDeskError(
           'SERVER_TIMEOUT',
@@ -108,7 +111,8 @@ export class McpConnection {
     return connection;
   }
 
-  async listTools(): Promise<ToolInfo[]> {
+  async listTools(signal?: AbortSignal): Promise<ToolInfo[]> {
+    signal?.throwIfAborted();
     if (this.toolCache) return this.toolCache;
     const tools: ToolInfo[] = [];
     let cursor: string | undefined;
@@ -116,6 +120,7 @@ export class McpConnection {
       const page = await this.request(
         (signal) => this.client.listTools(cursor ? { cursor } : undefined, { signal, timeout: this.config.timeoutMs }),
         'liệt kê công cụ',
+        signal,
       );
       for (const tool of page.tools) {
         const readOnly = tool.annotations?.readOnlyHint === true;
@@ -133,8 +138,8 @@ export class McpConnection {
     return tools;
   }
 
-  async callTool(name: string, args: Record<string, unknown>): Promise<ToolResult> {
-    const tools = await this.listTools();
+  async callTool(name: string, args: Record<string, unknown>, signal?: AbortSignal): Promise<ToolResult> {
+    const tools = await this.listTools(signal);
     const tool = tools.find((t) => t.name === name);
     if (!tool) {
       throw new ZDeskError(
@@ -152,6 +157,7 @@ export class McpConnection {
     const result = await this.request(
       (signal) => this.client.callTool({ name, arguments: args }, undefined, { signal, timeout: this.config.timeoutMs }),
       `gọi công cụ "${name}"`,
+      signal,
       'TOOL_TIMEOUT',
     );
     const content = Array.isArray(result.content) ? result.content : [];
@@ -186,13 +192,17 @@ export class McpConnection {
   private async request<T>(
     run: (signal: AbortSignal) => Promise<T>,
     what: string,
+    signal?: AbortSignal,
     timeoutCode: ZDeskErrorCode = 'SERVER_TIMEOUT',
   ): Promise<T> {
+    signal?.throwIfAborted();
     if (this.crashed) throw this.crashError(what);
     const controller = new AbortController();
+    const combined = signal ? AbortSignal.any([signal, controller.signal]) : controller.signal;
     try {
-      return await withTimeout(run(controller.signal), this.config.timeoutMs, () => controller.abort());
+      return await withTimeout(run(combined), this.config.timeoutMs, () => controller.abort());
     } catch (error) {
+      signal?.throwIfAborted();
       if (this.crashed || isMcpCode(error, ErrorCode.ConnectionClosed)) throw this.crashError(what);
       if (error instanceof TimeoutError || isMcpCode(error, ErrorCode.RequestTimeout)) {
         throw new ZDeskError(timeoutCode, `Hết ${this.config.timeoutMs} ms khi ${what} trên "${this.config.name}".`);

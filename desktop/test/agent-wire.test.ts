@@ -59,7 +59,10 @@ test('Gemini: gửi khai báo công cụ, đọc lượt gọi, bỏ phần suy 
   await assert.rejects(new GeminiClient('m', 'k', fakeFetch(429, { error: { message: 'quota' } })).send({ system: '', turns, tools }), (e: ModelError) => e.kind === 'fallback' && e.code === 'RATE_LIMITED');
   await assert.rejects(new GeminiClient('m', 'k', fakeFetch(401, {})).send({ system: '', turns, tools }), (e: ModelError) => e.kind === 'stop' && e.code === 'BAD_KEY');
   await assert.rejects(new GeminiClient('m', 'k', fakeFetch(200, { candidates: [{ finishReason: 'SAFETY' }] })).send({ system: '', turns, tools }), (e: ModelError) => e.kind === 'fallback');
-  await assert.rejects(new GeminiClient('m', 'k', async () => { throw new Error('mất mạng'); }).send({ system: '', turns, tools }), (e: ModelError) => e.code === 'NETWORK');
+  await assert.rejects(new GeminiClient('m', 'k', fakeFetch(404, {})).send({ system: '', turns, tools }), (e: ModelError) => e.status === 404 && e.kind === 'fallback');
+  await assert.rejects(new GeminiClient('m', 'k', async () => { throw new Error('mất mạng'); }).send({ system: '', turns, tools }), (e: ModelError) => e.code === 'NETWORK' && e.kind === 'stop');
+  const disconnected: FetchLike = async () => ({ status: 200, text: async () => { throw new Error('mất mạng giữa chừng'); } });
+  await assert.rejects(new GeminiClient('m', 'k', disconnected).send({ system: '', turns, tools }), (e: ModelError) => e.code === 'NETWORK' && e.kind === 'stop');
 });
 
 test('Claude: tool_use và tool_result đúng dạng, gửi lại nội dung gốc, nhận lượt của Gemini; từ chối thì dừng', async () => {
@@ -89,6 +92,8 @@ test('Claude: tool_use và tool_result đúng dạng, gửi lại nội dung g�
   assert.deepEqual(body.messages[3]!.content, raw, 'khối suy nghĩ gửi lại nguyên vẹn');
   assert.equal(body.messages[4]!.content[0]!.is_error, true);
   assert.equal(claudeId('a.b/c'), 'a_b_c');
+
+  assert.throws(() => client.parse({ content: [raw[0]] }), (e: ModelError) => e.code === 'EMPTY' && e.kind === 'stop');
 
   await assert.rejects(new ClaudeClient('m', 'k', fakeFetch(200, { content: [], stop_reason: 'refusal' })).send({ system: '', turns, tools }), (e: ModelError) => e.code === 'REFUSED' && e.kind === 'stop');
   await assert.rejects(new ClaudeClient('m', 'k', fakeFetch(529, {})).send({ system: '', turns, tools }), (e: ModelError) => e.kind === 'fallback');
@@ -131,6 +136,7 @@ test('điện thoại giao việc, xem, duyệt và dừng qua lệnh có chữ 
 
   const decided = await send(phone.command('job.decide', { params: { jobId, approvalId: view.approval.id, approve: true } }));
   assert.equal(decided.ok, true, JSON.stringify(decided.error));
+  assert.equal((decided.result as { job: { approval: unknown } }).job.approval, null);
   const done = await waitJob(jobs, jobId, finished);
   assert.equal(done.state, 'done');
   assert.deepEqual(jobs.runnerCalls.map((c) => c.args[0]), ['/s']);

@@ -4,6 +4,7 @@ import '../pet_overlay/pet_menu_settings.dart';
 import '../money.dart';
 import '../tasks/tasks_screen.dart';
 import '../chat_log/chat_history_screen.dart';
+import '../giu_cong/prefs_storage.dart';
 import 'app_log.dart';
 import 'widgets/feature_grid.dart';
 import 'widgets/log_section.dart';
@@ -14,6 +15,7 @@ import '../alarm/data/alarm_platform.dart';
 import '../alarm/presentation/alarm_list_screen.dart';
 import '../remote_desktop/remote_desktop_screen.dart';
 
+import 'package:giu_cong/giu_cong.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_overlay_window/flutter_overlay_window.dart';
@@ -621,6 +623,12 @@ class ControlPanelScreenState extends State<ControlPanelScreen>
             ),
           ),
         ),
+      HomeFeature(
+        id: 'giu_cong',
+        label: 'Giữ Cổng',
+        icon: Icons.shield_outlined,
+        onTap: () => _push(() => const GiuCongHome(storage: PrefsGiuCongStorage())),
+      ),
     ];
   }
 

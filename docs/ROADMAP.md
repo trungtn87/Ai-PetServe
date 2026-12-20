@@ -1,5 +1,7 @@
 # PetServe Z · Lộ trình trợ lý cá nhân
 
+[Giữ Cổng — Đấu AI v0.1 · 1.4.0+4027](owner/GIU-CONG.md) · Đã kiểm tra tự động luật, 3 map và bot đo cân bằng (đạt cả 5 bước). Chờ Owner chơi thử trên điện thoại.
+
 [Khôi phục báo thức và mở khóa](owner/V1.1.md#khôi-phục-báo-thức-và-mở-khóa) · Đã kiểm tra tự động Quick Boot, phím Quay lại, kết quả chấm muộn và [nhắc lặp khi đồng hồ nhảy nhiều năm](owner/V1.4.md#lưu-và-khôi-phục-nhắc-việc). Chờ thử trên điện thoại.
 
 [Z nổi, menu giữ Z và nhạc cục bộ](owner/V1.4.md#z-nổi-menu-giữ-z-và-nhạc-cục-bộ) · Đã kiểm tra tự động thao tác liên tiếp, tự đóng menu, phát tiếp và cài đặt thông báo. Chờ thử độ mượt và vị trí Z trên điện thoại.

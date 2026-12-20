@@ -1,2 +1,2 @@
 /** Phiên bản Z Desk, hiện ở --help và trên giao diện. */
-export const VERSION = '0.4';
+export const VERSION = '0.5.0';

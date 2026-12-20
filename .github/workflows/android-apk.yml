@@ -19,7 +19,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Check signing configuration
         env:
@@ -30,7 +30,7 @@ jobs:
             exit 1
           fi
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
@@ -105,14 +105,14 @@ jobs:
           echo "### SHA-1 cho Google Cloud (OAuth client Android)" >> "$GITHUB_STEP_SUMMARY"
           echo "\`$pretty\`" >> "$GITHUB_STEP_SUMMARY"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: PetServe-Z-APK-${{ github.run_number }}
           path: dist/*.apk
           if-no-files-found: error
           retention-days: 30
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: Z-mini-APK-${{ github.run_number }}
           path: dist-zmini/*.apk

@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -80,8 +82,7 @@ class ClaudeFallbackStore {
   static const String _enabledKey = 'claude_fallback_enabled';
   static const String _modelKey = 'claude_fallback_model';
   static const String _capKey = 'claude_fallback_daily_cap';
-  static const String _usageDayKey = 'claude_fallback_usage_day';
-  static const String _usageCountKey = 'claude_fallback_usage_count';
+  static const String _usageKey = 'claude_fallback_usage';
   static const String _cooldownKey = 'gemini_cooldown_until_ms';
 
   /// How long Gemini is skipped after every Gemini model answered 429.
@@ -123,21 +124,47 @@ class ClaudeFallbackStore {
     return '${now.year}-${two(now.month)}-${two(now.day)}';
   }
 
-  /// Claude calls made today (local time).
-  Future<int> usedToday() async {
-    final prefs = await _prefs();
-    if (prefs.getString(_usageDayKey) != _today()) return 0;
-    return prefs.getInt(_usageCountKey) ?? 0;
+  int _usage(SharedPreferences prefs, String day) {
+    final raw = prefs.getString(_usageKey);
+    if (raw == null) {
+      // Keep today's usage across an upgrade from the two-key counter.
+      return prefs.getString('claude_fallback_usage_day') == day
+          ? prefs.getInt('claude_fallback_usage_count') ?? 0
+          : 0;
+    }
+    try {
+      if (jsonDecode(raw) case {'day': String savedDay, 'count': int count}) {
+        return savedDay == day && count > 0 ? count : 0;
+      }
+    } on FormatException {
+      // An unreadable preference must not break Gemini replies.
+    }
+    return 0;
   }
 
-  Future<void> recordClaudeCall() async {
+  Future<int> usedToday() async => _usage(await _prefs(), _today());
+
+  // Write the date and count together so neither engine reads a half-reset day.
+  Future<void> _saveUsage(
+    SharedPreferences prefs,
+    String day,
+    int count,
+  ) async {
+    await prefs.setString(_usageKey, jsonEncode({'day': day, 'count': count}));
+  }
+
+  Future<String> recordClaudeCall() async {
     final prefs = await _prefs();
     final today = _today();
-    final count = prefs.getString(_usageDayKey) == today
-        ? prefs.getInt(_usageCountKey) ?? 0
-        : 0;
-    await prefs.setString(_usageDayKey, today);
-    await prefs.setInt(_usageCountKey, count + 1);
+    await _saveUsage(prefs, today, _usage(prefs, today) + 1);
+    return today;
+  }
+
+  Future<void> refundClaudeCall(String callDay) async {
+    final prefs = await _prefs();
+    if (callDay != _today()) return;
+    final count = _usage(prefs, callDay);
+    if (count > 0) await _saveUsage(prefs, callDay, count - 1);
   }
 
   Future<bool> geminiCoolingDown() async {

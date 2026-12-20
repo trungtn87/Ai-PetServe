@@ -806,8 +806,10 @@ class _MiniChatPanelState extends State<MiniChatPanel>
                 'TIMEOUT',
                 'NETWORK_ERROR',
                 'CLAUDE_DAILY_CAP',
+                'CLAUDE_TIMEOUT',
               }.contains(reply.errorCode) ||
-              (reply.errorCode?.startsWith('HTTP_') ?? false)) &&
+              (reply.errorCode?.startsWith('HTTP_') ?? false) ||
+              (reply.errorCode?.startsWith('CLAUDE_HTTP_') ?? false)) &&
           requestId == _requestId &&
           mounted &&
           (await repository.readConversation(limit: 0)).session ==

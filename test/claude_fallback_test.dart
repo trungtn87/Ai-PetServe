@@ -1,14 +1,20 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:petserve/core/storage/secure_key_storage.dart';
+import 'package:petserve/core/theme/app_theme.dart';
 import 'package:petserve/features/ai_brain/ai_config.dart';
 import 'package:petserve/features/ai_brain/claude_fallback_store.dart';
 import 'package:petserve/features/ai_brain/claude_transport.dart';
 import 'package:petserve/features/ai_brain/gemini_ai_brain_provider.dart';
+import 'package:petserve/features/ai_brain/mock_ai_brain_provider.dart';
 import 'package:petserve/features/ai_brain/model_catalog.dart';
+import 'package:petserve/features/control_panel/widgets/ai_settings_card.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 // Fake keys only. They must never appear in any log line.
@@ -139,6 +145,80 @@ void main() {
     provider.dispose();
   });
 
+  test(
+    'clearGeminiCooldown retries Gemini immediately and preserves usage',
+    () async {
+      const store = ClaudeFallbackStore();
+      final fake = _Fake(
+        gemini: (_) => _geminiOk('ok'),
+        claude: (_) => fail('Claude must not be called'),
+      );
+      await store.recordClaudeCall();
+      await store.startGeminiCooldown();
+      expect(await store.geminiCoolingDown(), isTrue);
+      await store.clearGeminiCooldown();
+      final reply = await _provider(fake).generateReply(prompt: 'a');
+      expect(reply.modelUsed, _config.primaryModel);
+      expect(fake.geminiCalls, hasLength(1));
+      expect(await store.usedToday(), 1);
+    },
+  );
+
+  testWidgets('Gemini key and model changes clear the pause in Settings', (
+    tester,
+  ) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({
+      'ai_model_catalog_gemini': '{"models":[{"id":"gemini-test"}]}',
+    });
+    const store = ClaudeFallbackStore();
+    const config = AiConfigStore();
+    await tester.binding.setSurfaceSize(const Size(800, 1200));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: AiSettingsCard(
+              keyStorage: const FlutterSecureKeyStorage(),
+              configStore: config,
+              aiBrain: const MockAiBrainProvider(),
+              onOpenQuickChat: () {},
+              onClearChatHistory: () async {},
+              onLog: (_) {},
+              chatMessageCount: 0,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await store.startGeminiCooldown();
+    await tester.enterText(find.byType(TextField).first, _geminiKey);
+    await tester.tap(find.text('Lưu Key').first);
+    await tester.pumpAndSettle();
+    expect(await store.geminiCoolingDown(), isFalse);
+
+    await store.startGeminiCooldown();
+    await tester.tap(find.text('Lưu cấu hình'));
+    await tester.pumpAndSettle();
+    expect(await store.geminiCoolingDown(), isTrue);
+    await tester.tap(find.text(AiConfig.defaultFallbackModel));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('gemini-test'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Lưu cấu hình'));
+    await tester.pumpAndSettle();
+    expect((await config.load()).fallbackModel, 'gemini-test');
+    expect(await store.geminiCoolingDown(), isFalse);
+
+    await store.startGeminiCooldown();
+    await tester.tap(find.byTooltip('Xóa API Key'));
+    await tester.pumpAndSettle();
+    expect(await store.geminiCoolingDown(), isFalse);
+  });
+
   test('Gemini pause ends after 10 minutes', () async {
     var now = DateTime(2026, 12, 13, 9);
     final fake = _Fake(
@@ -165,6 +245,21 @@ void main() {
     expect(fake.geminiCalls, hasLength(4));
   });
 
+  test(
+    '529 on both Gemini models falls back to Claude without a pause',
+    () async {
+      final fake = _Fake(
+        gemini: (_) => http.Response('', 529),
+        claude: (_) => _claudeOk('ok'),
+      );
+      final reply = await _provider(fake).generateReply(prompt: 'a');
+      expect(fake.geminiCalls, hasLength(2));
+      expect(fake.claudeRequests, hasLength(1));
+      expect(reply.metadata['provider'], 'claude');
+      expect(await const ClaudeFallbackStore().geminiCoolingDown(), isFalse);
+    },
+  );
+
   test('timeout on the primary model goes straight to Claude', () async {
     final log = <String>[];
     final fake = _Fake(
@@ -175,6 +270,27 @@ void main() {
     expect(reply.modelUsed, 'claude-haiku-5-5');
     expect(fake.geminiCalls, hasLength(1));
     expect(_codes(log), <String>['TIMEOUT_FALLBACK']);
+  });
+
+  test('TIMEOUT still tries the second Gemini when Claude is at cap', () async {
+    const store = ClaudeFallbackStore();
+    await store.save(const ClaudeFallbackSettings(enabled: true, dailyCap: 1));
+    await store.recordClaudeCall();
+    var calls = 0;
+    final fake = _Fake(
+      gemini: (_) =>
+          ++calls == 1 ? throw TimeoutException('slow') : _geminiOk('lite'),
+      claude: (_) => fail('Claude must not be called'),
+    );
+    final reply = await _provider(fake).generateReply(prompt: 'a');
+    expect(fake.geminiCalls, [
+      contains(_config.primaryModel),
+      contains(_config.fallbackModel),
+    ]);
+    expect(fake.claudeRequests, isEmpty);
+    expect(reply.text, 'lite');
+    expect(reply.isFallbackUsed, isTrue);
+    expect(await store.usedToday(), 1);
   });
 
   test('second Gemini model answers before Claude is tried', () async {
@@ -209,6 +325,60 @@ void main() {
     );
     final reply = await _provider(fake).generateReply(prompt: 'a');
     expect(reply.errorCode, 'NETWORK_ERROR');
+    expect(fake.geminiCalls, hasLength(1));
+    expect(fake.claudeRequests, isEmpty);
+  });
+
+  test(
+    'Claude NETWORK_ERROR refunds the call, HTTP errors still count',
+    () async {
+      const store = ClaudeFallbackStore();
+      expect((await store.load()).dailyCap, 30);
+      await store.recordClaudeCall();
+      var offline = true;
+      final fake = _Fake(
+        gemini: (_) => http.Response('', 503),
+        claude: (_) {
+          if (offline) throw http.ClientException('offline');
+          return http.Response('', 529);
+        },
+      );
+      final provider = _provider(fake);
+      expect(
+        (await provider.generateReply(prompt: 'a')).errorCode,
+        'NETWORK_ERROR',
+      );
+      expect(await store.usedToday(), 1);
+      offline = false;
+      expect(
+        (await provider.generateReply(prompt: 'b')).errorCode,
+        'CLAUDE_HTTP_529',
+      );
+      expect(await store.usedToday(), 2);
+    },
+  );
+
+  test('one JSON counter carries legacy usage and protects the new day', () async {
+    SharedPreferences.setMockInitialValues({
+      'claude_fallback_usage_day': '2026-12-13',
+      'claude_fallback_usage_count': 7,
+    });
+    var now = DateTime(2026, 12, 13, 23, 59);
+    final app = ClaudeFallbackStore(clock: () => now);
+    final overlay = ClaudeFallbackStore(clock: () => now);
+    final day = await app.recordClaudeCall();
+    expect(await overlay.usedToday(), 8);
+    now = now.add(const Duration(minutes: 1));
+    expect(await overlay.usedToday(), 0);
+    await overlay.recordClaudeCall();
+    await app.refundClaudeCall(day);
+    expect(await app.usedToday(), 1);
+    final prefs = await SharedPreferences.getInstance();
+    expect(jsonDecode(prefs.getString('claude_fallback_usage')!), {
+      'day': '2026-12-14',
+      'count': 1,
+    });
+    expect(prefs.getInt('claude_fallback_usage_count'), 7);
   });
 
   test('Claude switched off or without a key is never called', () async {
@@ -234,7 +404,7 @@ void main() {
     expect(reply.errorCode, 'HTTP_429');
   });
 
-  test('daily cap stops Claude calls', () async {
+  test('CLAUDE_DAILY_CAP explains both failures without calling Claude', () async {
     final now = DateTime(2026, 12, 13, 9);
     SharedPreferences.setMockInitialValues(<String, Object>{
       'claude_fallback_enabled': true,
@@ -253,7 +423,12 @@ void main() {
       clock: () => now,
     ).generateReply(prompt: 'a');
     expect(reply.isError, isTrue);
-    expect(_codes(log), contains('CLAUDE_DAILY_CAP'));
+    expect(reply.errorCode, 'CLAUDE_DAILY_CAP');
+    expect(reply.text, contains('Gemini gặp lỗi (HTTP_503)'));
+    expect(reply.text, contains('hết lượt Claude hôm nay'));
+    expect(fake.geminiCalls, hasLength(2));
+    expect(fake.claudeRequests, isEmpty);
+    expect(_codes(log), ['HTTP_503_FALLBACK', 'CLAUDE_DAILY_CAP']);
 
     // A new day resets the count.
     final tomorrow = _Fake(

@@ -74,6 +74,26 @@ MiniChatPanel panel(
 );
 
 void main() {
+  for (final code in ['CLAUDE_TIMEOUT', 'CLAUDE_HTTP_529']) {
+    testWidgets('$code lets Mini Chat handle music locally', (tester) async {
+      final repo = InMemoryChatRepository();
+      final brain = _Brain();
+      await tester.pumpWidget(host(panel(repo, brain: brain)));
+      await tester.pumpAndSettle();
+      const prompt = 'Tạm dừng nhạc';
+      await tester.enterText(find.byType(TextField), prompt);
+      await tester.testTextInput.receiveAction(TextInputAction.send);
+      await tester.pump();
+      brain.pending[prompt]!.complete(
+        AiResponse(text: 'AI error', errorCode: code, isError: true),
+      );
+      await tester.pumpAndSettle();
+      final reply = (await repo.readConversation()).messages.last;
+      expect(reply.modelUsed, 'petserve.local');
+      expect(reply.content, contains('mở Petserve'));
+    });
+  }
+
   testWidgets(
     '332dp multi-action card survives collapse, edits locally and confirms only selected items',
     (tester) async {

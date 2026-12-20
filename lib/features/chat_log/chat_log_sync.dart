@@ -65,19 +65,23 @@ class ChatLogSync {
   Timer? _timer;
   Future<void>? _running;
   bool _again = false;
+  bool _disposed = false;
 
   void start() {
+    if (_disposed) return;
     _changes ??= ConversationEvents.changes.listen((_) => schedule());
     schedule(const Duration(seconds: 2));
   }
 
   void schedule([Duration? delay]) {
+    if (_disposed) return;
     _timer?.cancel();
     _timer = Timer(delay ?? debounce, () => unawaited(syncNow()));
   }
 
   /// Chạy một lượt đồng bộ ngay. Nếu đang chạy, lượt mới nối tiếp sau đó.
   Future<void> syncNow() {
+    if (_disposed) return Future<void>.value();
     final running = _running;
     if (running != null) {
       _again = true;
@@ -85,7 +89,7 @@ class ChatLogSync {
     }
     final run = _run().whenComplete(() {
       _running = null;
-      if (_again) {
+      if (!_disposed && _again) {
         _again = false;
         schedule(Duration.zero);
       }
@@ -95,10 +99,14 @@ class ChatLogSync {
   }
 
   Future<void> _run() async {
-    if (!await hub.isConfigured()) return;
+    if (!await hub.isConfigured() || _disposed) return;
     status.value = status.value.copyWith(running: true);
     try {
       final lease = await store.tryAcquireSyncLease();
+      if (_disposed) {
+        await lease?.release();
+        return;
+      }
       if (lease == null) {
         // The other isolate may already have read its final empty batch.
         status.value = status.value.copyWith(running: false);
@@ -106,6 +114,7 @@ class ChatLogSync {
         return;
       }
       final error = await _syncWithLease(lease);
+      if (_disposed) return;
       if (error == null) {
         status.value = status.value.copyWith(
           running: false,
@@ -118,6 +127,7 @@ class ChatLogSync {
         schedule(retryAfter);
       }
     } catch (e) {
+      if (_disposed) return;
       status.value = status.value.copyWith(running: false, error: '$e');
       schedule(retryAfter);
     }
@@ -134,14 +144,15 @@ class ChatLogSync {
     });
     try {
       List<String>? known;
-      while (true) {
+      while (!_disposed) {
         // Also drain deletions queued while the previous upload was in flight.
         final error = await _deletes(lease);
-        if (error != null) return error;
+        if (_disposed || error != null) return error;
         final batch = await store.pendingEntries(limit: batchSize);
-        if (batch.isEmpty) return null;
+        if (_disposed || batch.isEmpty) return null;
         known ??= await secrets?.call() ?? const <String>[];
         await lease.renew();
+        if (_disposed) return null;
         final result = await hub.appendChat(
           entries: [for (final entry in batch) toWire(entry, known: known)],
           canWrite: lease.canWrite,
@@ -149,6 +160,7 @@ class ChatLogSync {
         if (!result.ok) return _failure(result);
         await lease.markSynced(batch.map((e) => e.uid));
       }
+      return null;
     } finally {
       heartbeat.cancel();
       await lease.release();
@@ -158,6 +170,7 @@ class ChatLogSync {
   Future<String?> _deletes(ChatLogLease lease) async {
     for (final op in await store.pendingDeletes()) {
       await lease.renew();
+      if (_disposed) return null;
       final result = await hub.deleteChatSession(
         session: op.session,
         days: op.days,
@@ -171,7 +184,9 @@ class ChatLogSync {
 
   String _failure(DriveHubResult result) {
     if (DriveHubService.isOldScriptError(result)) {
-      status.value = status.value.copyWith(needsScriptUpdate: true);
+      if (!_disposed) {
+        status.value = status.value.copyWith(needsScriptUpdate: true);
+      }
       return 'Cần cập nhật Apps Script lên bản mới để lưu chat lên Drive.';
     }
     return result.error ?? result.message ?? 'Không gửi được lên Drive.';
@@ -197,6 +212,8 @@ class ChatLogSync {
   }
 
   void dispose() {
+    if (_disposed) return;
+    _disposed = true;
     _timer?.cancel();
     unawaited(_changes?.cancel());
     status.dispose();

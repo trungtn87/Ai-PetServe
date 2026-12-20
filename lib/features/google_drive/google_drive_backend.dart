@@ -7,6 +7,8 @@ import 'drive_api_client.dart';
 import 'google_auth.dart';
 import 'google_sheets_store.dart';
 
+enum _WorkspacePart { sheet, rules, chats, all }
+
 /// Thư mục, tệp quy tắc và nhật ký chat của PetServe Z trên Google Drive,
 /// gọi thẳng Drive API bằng quyền `drive.file` (G1).
 ///
@@ -100,70 +102,78 @@ class GoogleDriveBackend {
   /// Google Sheet dữ liệu.
   Future<GoogleDriveAccount> ensureWorkspace() => _serial(_ensureWorkspace);
 
-  Future<GoogleDriveAccount> _ensureWorkspace() async {
-    var account = await storage.read();
+  Future<GoogleDriveAccount> _ensureWorkspace([
+    _WorkspacePart part = _WorkspacePart.all,
+  ]) async {
+    final account = await storage.read();
     if (!account.signedIn) throw StateError('Chưa đăng nhập Google.');
-    if (account.hasWorkspace && await api.exists(account.folderId!)) {
-      if (account.sheetId != null) return account;
-      // Máy đã dùng G1: chỉ cần thêm Google Sheet.
-      account = account.copyWith(
-        sheetId: await sheets.ensure(account.folderId!, null),
-      );
-      await storage.save(account);
-      return account;
+    // Khi đồng bộ thường xuyên, chỉ kiểm tra ID sắp dùng.
+    if (account.hasWorkspace && account.sheetId != null) {
+      final id = switch (part) {
+        _WorkspacePart.sheet => account.sheetId,
+        _WorkspacePart.rules => account.rulesId,
+        _WorkspacePart.chats => account.chatsId,
+        _WorkspacePart.all => null,
+      };
+      if (id != null && await api.exists(id)) return account;
     }
-    final root = await api.ensureFolder(folderName, 'root');
+    final rootId =
+        account.folderId != null && await api.exists(account.folderId!)
+        ? account.folderId!
+        : (await api.ensureFolder(folderName, 'root')).id;
     final ids = <String, String>{};
+    if (rootId == account.folderId && account.hasWorkspace) {
+      if (await api.exists(account.rulesId!)) ids['rules'] = account.rulesId!;
+      if (await api.exists(account.chatsId!)) ids['chats'] = account.chatsId!;
+      if (account.memoryId != null) ids['memory'] = account.memoryId!;
+      if (account.summariesId != null) ids['summaries'] = account.summariesId!;
+    }
+    final seedRules = !ids.containsKey('rules');
     for (final name in subfolders) {
-      ids[name] = (await api.ensureFolder(name, root.id)).id;
+      ids[name] ??= (await api.ensureFolder(name, rootId)).id;
     }
-    final existing = await api.children(ids['rules']!, folders: false);
-    for (final name in ruleFiles) {
-      if (existing.any((file) => file.name == name)) continue;
-      await api.createText(
-        name,
-        ids['rules']!,
-        ruleTemplates[name]!,
-        mimeType: 'text/markdown',
-      );
+    if (seedRules) {
+      final existing = await api.children(ids['rules']!, folders: false);
+      for (final name in ruleFiles) {
+        if (existing.any((file) => file.name == name)) continue;
+        await api.createText(
+          name,
+          ids['rules']!,
+          ruleTemplates[name]!,
+          mimeType: 'text/markdown',
+        );
+      }
     }
-    account = (await storage.read()).copyWith(
-      folderId: root.id,
+    final sheetId = await sheets.ensure(rootId, account.sheetId);
+    // Không lưu lại tài khoản cũ nếu đã đăng xuất trong lúc tìm tệp.
+    final current = await storage.read();
+    if (current.email != account.email) {
+      throw StateError('Tài khoản Google đã thay đổi.');
+    }
+    final ready = current.copyWith(
+      folderId: rootId,
       rulesId: ids['rules'],
       chatsId: ids['chats'],
       memoryId: ids['memory'],
       summariesId: ids['summaries'],
+      sheetId: sheetId,
     );
-    account = account.copyWith(
-      sheetId: await sheets.ensure(root.id, account.sheetId),
-    );
-    await storage.save(account);
-    return account;
+    await storage.save(ready);
+    return ready;
   }
-
-  Future<GoogleDriveAccount?> _readyWorkspace() async {
-    final account = await storage.read();
-    if (!account.signedIn) throw StateError('Chưa đăng nhập Google.');
-    return account.hasWorkspace && account.sheetId != null ? account : null;
-  }
-
-  Future<GoogleDriveAccount> _workspace() async =>
-      await _readyWorkspace() ?? await ensureWorkspace();
 
   // Đã ở trong _serial nên không xếp việc khởi tạo sau chính thao tác này.
   Future<T> _serialWithWorkspace<T>(
+    _WorkspacePart part,
     Future<T> Function(GoogleDriveAccount account) operation,
-  ) => _serial(() async {
-    final account = await _readyWorkspace() ?? await _ensureWorkspace();
-    return operation(account);
-  });
+  ) => _serial(() async => operation(await _ensureWorkspace(part)));
 
   /// Thêm việc vào trang `TaskQueue`. Trả về mã yêu cầu.
   Future<String> addTask({
     required String content,
     required String ai,
     required String requestId,
-  }) => _serialWithWorkspace((account) {
+  }) => _serialWithWorkspace(_WorkspacePart.sheet, (account) {
     return sheets.addTask(
       account.sheetId!,
       content: content,
@@ -176,7 +186,7 @@ class GoogleDriveBackend {
   Future<String> addMemory({
     required String content,
     required String requestId,
-  }) => _serialWithWorkspace((account) {
+  }) => _serialWithWorkspace(_WorkspacePart.sheet, (account) {
     return sheets.addMemory(
       account.sheetId!,
       content: content,
@@ -185,20 +195,24 @@ class GoogleDriveBackend {
   });
 
   /// Tối đa 5 việc hôm nay cho bản tin buổi sáng.
-  Future<List<Map<String, dynamic>>> priorityTasks() =>
-      _serialWithWorkspace((account) => sheets.priorityTasks(account.sheetId!));
+  Future<List<Map<String, dynamic>>> priorityTasks() => _serialWithWorkspace(
+    _WorkspacePart.sheet,
+    (account) => sheets.priorityTasks(account.sheetId!),
+  );
 
   /// Cấu hình AI và các ghi nhớ đang bật trong Google Sheet.
   Future<({Map<String, String> config, List<String> memories})>
   readSheetConfig() async {
-    final account = await _workspace();
+    final account = await _serial(() => _ensureWorkspace(_WorkspacePart.sheet));
     return sheets.readConfig(account.sheetId!);
   }
 
   /// Đọc các tệp trong `rules`. Thiếu `core.md` thì báo lỗi để app giữ bản đã lưu.
   Future<({List<OwnerRuleFile>? rules, String? error})> readRules() async {
     try {
-      final account = await _workspace();
+      final account = await _serial(
+        () => _ensureWorkspace(_WorkspacePart.rules),
+      );
       final files = await api.children(account.rulesId!, folders: false);
       final rules = <OwnerRuleFile>[];
       for (final name in ruleFiles) {
@@ -254,6 +268,7 @@ class GoogleDriveBackend {
       clean.add(entry);
     }
     return _serialWithWorkspace(
+      _WorkspacePart.chats,
       (account) => _writeSessions(account, clean, canWrite: canWrite),
     );
   }
@@ -339,7 +354,7 @@ class GoogleDriveBackend {
     if (!_chatId.hasMatch(session)) {
       throw const FormatException('Mã phiên không hợp lệ.');
     }
-    return _serialWithWorkspace((account) async {
+    return _serialWithWorkspace(_WorkspacePart.chats, (account) async {
       final months = <DriveFile>[];
       for (final month
           in days
@@ -429,7 +444,7 @@ class GoogleDriveBackend {
   /// trên thư mục mới. Tin chat trùng mã được bỏ qua, nên chạy lại an toàn.
   Future<({int rules, int chats, int sessions, int tasks, int memories})>
   importAppsScript(Map<String, dynamic> export) {
-    return _serialWithWorkspace((account) async {
+    return _serialWithWorkspace(_WorkspacePart.all, (account) async {
       var rulesCopied = 0;
       final oldRules =
           OwnerRules.parse(export['rules']) ?? const <OwnerRuleFile>[];

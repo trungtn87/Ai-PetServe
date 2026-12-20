@@ -73,7 +73,9 @@ Bấm vào phiên bản để mở câu hỏi trước khi code, thiết kế lu
 **G1 + G2 · Điện thoại gọi thẳng Google Drive API (15/12/2026).** Owner chọn bỏ Apps Script, duyệt G1 + G2 theo phiếu. G1: đăng nhập Google trong app (chỉ quyền `drive.file`), app tự tạo thư mục "PetServe Z" mới, quy tắc đọc thẳng từ `rules/`, nhật ký chat mỗi phiên một tệp `chats/<tháng>/<phiên>.jsonl`, nút chép dữ liệu cũ từ Apps Script một lần. G2: việc, ghi nhớ và cấu hình AI chuyển sang Google Sheet "PetServe Z dữ liệu" trong thư mục, rồi gỡ Drive Hub. Hướng dẫn cài ở [G1-GOOGLE.md](owner/G1-GOOGLE.md). Trạng thái: G1 ở PR nháp #19, G2 ở PR nháp xếp sau #19, test bằng Drive và Sheets giả. Khi đã đăng nhập Google, thẻ Drive Hub ẩn đi; mã Apps Script trong app chỉ còn dùng để chép dữ liệu cũ hoặc khi đăng xuất Google.
 
 - [x] Chuyển dữ liệu G1 + G2 đã qua [test Apps Script](../apps_script/drive_memory.test.cjs) và [test Sheets](../test/google_sheets_test.dart) với dữ liệu giả. `export_all` chỉ đọc, hạn việc đúng ngày Việt Nam, bảng đã có dữ liệu nhận đủ dòng còn thiếu và lần chạy thứ hai thêm 0 dòng.
-- [ ] Chờ thử trên điện thoại. Chưa triển khai Apps Script.
+- [x] Đã kiểm tra trên [Drive giả](../test/google_drive_test.dart) và [Sheets giả](../test/google_sheets_test.dart). Z tìm lại hoặc tạo mục thay thế khi mất bảng, `rules/` hoặc `chats/`, thử lại sau lỗi 401 và giữ dữ liệu khi khôi phục tiêu đề AiConfig. [MoneyFlow](../test/money_drive_test.dart) đã qua ca truyền tệp chậm và gia hạn khóa trong lúc khôi phục.
+- [x] Đã chạy `flutter analyze` và 57 ca Drive, Sheets, nhật ký và SQLite. `petserve.db` đặt thời gian chờ khóa 3 giây trước khi bật WAL. Đóng đồng bộ giữa lúc gửi vẫn trả khóa và giữ tin chưa gửi thành công.
+- [ ] Chờ thử trên điện thoại với dữ liệu mẫu. Chưa triển khai Apps Script.
 
 **M2 · Che bí mật trong nhật ký điện thoại và Z Desk.**
 

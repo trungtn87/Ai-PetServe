@@ -62,8 +62,11 @@ class GoogleSheetsStore {
     var id = knownId;
     if (id != null && !await api.exists(id)) id = null;
     if (id == null) {
-      final files = await api.children(folderId, folders: false);
-      final found = files.where((file) => file.name == title).toList();
+      final found = await api.list(
+        "name = '${DriveApiClient.quote(title)}' and "
+        "'${DriveApiClient.quote(folderId)}' in parents and "
+        "mimeType = '${DriveApiClient.sheetMime}' and trashed = false",
+      );
       id = found.isNotEmpty
           ? found.first.id
           : (await api.createSpreadsheet(title, folderId)).id;
@@ -97,15 +100,19 @@ class GoogleSheetsStore {
       ]);
     }
     final firstRows = await api.getValues(id, <String>[
-      for (final tab in tabs) '$tab!A1:Z1',
+      for (final tab in tabs)
+        tab == configTab
+            ? '$tab!A1:Z${configDefaults.length + 1}'
+            : '$tab!A1:Z1',
     ]);
     final writes = <String, List<List<Object?>>>{};
     for (var i = 0; i < tabs.length; i++) {
-      if (_nonEmpty(firstRows[i])) continue;
+      final rows = firstRows[i];
+      if (_nonEmpty(rows.take(1))) continue;
       final tab = tabs[i];
       writes['$tab!A1'] = <List<Object?>>[
         headers[tab]!,
-        if (tab == configTab)
+        if (tab == configTab && !_nonEmpty(rows.skip(1)))
           for (final MapEntry(key: key, value: value) in configDefaults.entries)
             <Object?>[key, value],
       ];
@@ -113,7 +120,7 @@ class GoogleSheetsStore {
     await api.updateValues(id, writes);
   }
 
-  static bool _nonEmpty(List<List<Object?>> rows) => rows.any(
+  static bool _nonEmpty(Iterable<List<Object?>> rows) => rows.any(
     (row) => row.any((cell) => (cell?.toString().trim() ?? '').isNotEmpty),
   );
 
@@ -265,23 +272,31 @@ class GoogleSheetsStore {
       ..addAll(indexed.map((item) => item.$2));
   }
 
+  static int _column(List<List<Object?>> rows, String name, int fallback) {
+    if (rows.isEmpty) return fallback;
+    final index = rows.first.indexWhere(
+      (cell) => '$cell'.trim().toLowerCase() == name,
+    );
+    return index < 0 ? fallback : index;
+  }
+
   /// Cấu hình AI và các ghi nhớ đang bật.
   Future<({Map<String, String> config, List<String> memories})> readConfig(
     String sheetId,
   ) async {
     final values = await api.getValues(sheetId, <String>[configTab, memoryTab]);
     final config = <String, String>{};
-    for (final row in values[0].skip(1)) {
-      final key = _cell(row, 0).trim();
+    final configRows = values[0];
+    final keyCol = _column(configRows, 'key', 0);
+    final valueCol = _column(configRows, 'value', 1);
+    for (final row in configRows.skip(1)) {
+      final key = _cell(row, keyCol).trim();
       if (key.isEmpty) continue;
-      config[canonicalKey(key)] = _cell(row, 1).trim();
+      config[canonicalKey(key)] = _cell(row, valueCol).trim();
     }
     final memoryRows = values[1];
-    final head = memoryRows.isEmpty
-        ? const <String>[]
-        : memoryRows.first.map((c) => '$c'.trim().toLowerCase()).toList();
-    final contentCol = head.contains('content') ? head.indexOf('content') : 1;
-    final activeCol = head.contains('active') ? head.indexOf('active') : 2;
+    final contentCol = _column(memoryRows, 'content', 1);
+    final activeCol = _column(memoryRows, 'active', 2);
     final memories = <String>[
       for (final row in memoryRows.skip(1))
         if (_cell(row, contentCol).trim().isNotEmpty &&

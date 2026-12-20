@@ -30,5 +30,6 @@ Từ G1, điện thoại đọc quy tắc và lưu nhật ký chat thẳng vào 
 - **Google từ chối đăng nhập**: kiểm tra tên gói và SHA-1 trong OAuth client Android, và Gmail đã có trong Test users.
 - **Cần đăng nhập Google lại**: ở chế độ Testing, Google có thể đòi đăng nhập lại sau 7 ngày. Tin chat vẫn chờ trên máy, đăng nhập lại là đẩy tiếp.
 - **Không thấy rules/core.md**: nếu một trình sửa trên máy tính lưu thành tệp mới, app không thấy tệp đó. Z dùng bản quy tắc đã lưu trên máy và báo lỗi trong thẻ.
-- **Bảng báo lỗi "Unable to parse range"**: bạn đã đổi tên hoặc xóa một trang. Đặt lại tên TaskQueue, MemoryCore, AiConfig; nếu xóa cả bảng, đăng xuất rồi đăng nhập Google để app tạo bảng mới.
+- **Bảng báo lỗi "Unable to parse range"** có thể do một trang bị đổi tên hoặc xóa. Kiểm tra tên TaskQueue, MemoryCore và AiConfig.
+- **Đưa nhầm cả bảng hoặc thư mục `rules/`, `chats/` vào thùng rác** thì hãy khôi phục trên Drive trước khi đồng bộ để giữ dữ liệu cũ. Nếu mục đó vẫn thiếu khi app cần dùng, Z tìm lại hoặc tạo mục mới. Bảng mới có cấu hình mặc định, thư mục quy tắc mới có tệp mẫu. Z không tự lấy lại nội dung trong thùng rác.
 - **Quay lại bản cũ**: trước khi G2 được merge, cài lại APK PetServe-Z-APK-16; Apps Script và thư mục cũ vẫn còn nguyên. Sau G2, đăng xuất Google trong app thì app quay về dùng địa chỉ Apps Script cũ nếu còn lưu.

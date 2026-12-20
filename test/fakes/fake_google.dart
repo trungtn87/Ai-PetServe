@@ -9,6 +9,7 @@ class FakeTokens implements GoogleTokenSource {
   int issued = 0;
   final List<String> invalidated = <String>[];
   bool denySilent = false;
+  bool failInvalidate = false;
   bool interactiveUsed = false;
 
   @override
@@ -20,7 +21,10 @@ class FakeTokens implements GoogleTokenSource {
   }
 
   @override
-  Future<void> invalidate(String token) async => invalidated.add(token);
+  Future<void> invalidate(String token) async {
+    invalidated.add(token);
+    if (failInvalidate) throw StateError('Cannot clear cached token');
+  }
 }
 
 class FakeNode {
@@ -73,11 +77,12 @@ class FakeDrive {
     String parent, {
     String content = '',
     bool folder = false,
+    String mimeType = 'text/plain',
   }) {
     final node = FakeNode(
       'id${++_ids}',
       name,
-      folder ? 'application/vnd.google-apps.folder' : 'text/plain',
+      folder ? 'application/vnd.google-apps.folder' : mimeType,
       <String>[parent],
       content: content,
     )..modified = ++_clock;
@@ -139,7 +144,7 @@ class FakeDrive {
       final node = add(
         body['name'] as String,
         (body['parents'] as List).first as String,
-        folder: body['mimeType'] == 'application/vnd.google-apps.folder',
+        mimeType: body['mimeType'] as String,
       );
       return _json(node.toJson());
     }
@@ -203,10 +208,8 @@ class FakeDrive {
     if (parent != null && !node.parents.contains(parent)) return false;
     final name = RegExp(r"name = '((?:[^'\\]|\\.)*)'").firstMatch(q)?.group(1);
     if (name != null && node.name != name.replaceAll(r"\'", "'")) return false;
-    if (q.contains("mimeType = 'application/vnd.google-apps.folder'") &&
-        !node.isFolder) {
-      return false;
-    }
+    final mime = RegExp(r"mimeType = '([^']+)'").firstMatch(q)?.group(1);
+    if (mime != null && node.mimeType != mime) return false;
     if (q.contains("mimeType != 'application/vnd.google-apps.folder'") &&
         node.isFolder) {
       return false;

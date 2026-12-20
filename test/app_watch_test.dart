@@ -168,7 +168,7 @@ void main() {
       watch = _FakeWatch();
       station = HomeStation(store: stationStore, watch: watch, now: () => now);
       await station.start(address: InternetAddress.loopbackIPv4, port: 0);
-      client = ZDeskClient(store: phoneStore, now: () => now);
+      client = ZDeskClient(store: phoneStore, now: () => now, allowLoopbackForTesting: true);
       final code = await station.openPairing(host: '127.0.0.1', name: 'Tram');
       final paired = await client.pair(code, phoneName: 'Dien thoai');
       expect(paired.ok, isTrue, reason: '${paired.code} ${paired.message}');
@@ -202,7 +202,7 @@ void main() {
 
     test('báo một lần khi app im lặng, báo lại sau khi đã ổn', () async {
       final notifier = _FakeNotifier();
-      final monitor = WatchMonitor(store: phoneStore, notifier: notifier, client: (s) => ZDeskClient(store: s, now: () => now), now: () => now);
+      final monitor = WatchMonitor(store: phoneStore, notifier: notifier, client: (s) => ZDeskClient(store: s, now: () => now, allowLoopbackForTesting: true), now: () => now);
       expect((await monitor.check())!.health.level, WatchLevel.ok);
       expect(notifier.shown, isEmpty);
 
@@ -226,7 +226,7 @@ void main() {
       final monitor = WatchMonitor(
         store: phoneStore,
         notifier: notifier,
-        client: (s) => ZDeskClient(store: s, now: () => now, timeout: const Duration(seconds: 2)),
+        client: (s) => ZDeskClient(store: s, now: () => now, allowLoopbackForTesting: true, timeout: const Duration(seconds: 2)),
         now: () => now,
       );
       await station.stop();

@@ -76,6 +76,8 @@ Bấm vào phiên bản để mở câu hỏi trước khi code, thiết kế lu
 
 **R2 · Xem và điều khiển app trên trạm (16/12/2026).** Owner duyệt: điện thoại chính xem ảnh màn hình app đang theo dõi trên trạm, chạm lên ảnh, bấm nút theo tên, Làm mới, Mở app. Trạm dùng Trợ năng (Android 11+), chỉ trên app đang theo dõi, chỉ theo lệnh có chữ ký, không gõ chữ, ảnh không lưu và không gửi cho AI. Hướng dẫn ở [R2-SCREEN.md](owner/R2-SCREEN.md). Giới hạn cửa sổ và ô nhập trên Z mini đã qua kiểm thử JVM, Flutter và build debug. Chờ thử trên máy trạm.
 
+**R1 và Z1 + Z2 · Giới hạn kết nối Tailscale.** Đã kiểm tra tự động việc chặn IP ngoài dải, xác nhận máy khi quét QR, khóa theo IP nguồn và từ chối lệnh cũ sau khi bật lại trạm. [Chờ thử trên hai điện thoại](owner/Z-MINI.md#kiểm-tra-r1-và-z1--z2).
+
 **Z1 + Z2 · Z mini (16/12/2026).** Owner duyệt tách trạm ở nhà thành app riêng Z mini (thư mục apps/z_mini), dùng chung mã trạm ở packages/petserve_station. Z mini chỉ có phần trạm, tự chạy lại sau khi máy khởi động lại, cùng khóa ký với PetServe Z. Z2 bỏ chế độ trạm khỏi PetServe Z sau khi Owner thử Z mini. Hướng dẫn ở [Z-MINI.md](owner/Z-MINI.md). Trạng thái: PR nháp, chưa thử máy thật.
 
 **Ưu tiên sau ổn định là giọng nói.** Không chen tính năng khác chỉ vì dễ làm. Tiến độ được xác định bằng kết quả dùng được và phản hồi, chưa ấn định ngày phát hành khi chưa rõ thiết bị và phần Owner chọn.

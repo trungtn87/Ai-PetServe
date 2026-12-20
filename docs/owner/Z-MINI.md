@@ -32,13 +32,21 @@ Z mini có khóa trạm riêng, nên điện thoại chính phải ghép lại:
 
 1. Trên Z mini, ở phần **Ghép điện thoại chính**, bấm **Hiện mã QR** (trạm phải đang bật và thấy Tailscale). Mã dùng được một lần trong 5 phút.
 2. Trên điện thoại chính, mở PetServe Z, vào Máy tính, mục Trạm ở nhà, quét mã QR như lần ghép đầu.
-3. Bấm làm mới trạng thái trạm để kiểm tra.
+3. Đối chiếu tên máy và IP Tailscale trong hộp xác nhận với máy đang hiện QR. Nếu đúng, bấm **Ghép cặp**. Nếu lạ, bấm **Thôi** để không gửi yêu cầu. Bước này cũng áp dụng khi ghép Z Desk.
+4. Bấm làm mới trạng thái trạm để kiểm tra.
 
 ## Chạy nền và khởi động lại
 
+- Trạm chỉ mở cổng trên IP Tailscale và kiểm tra cả IP nguồn. Nếu Z mini tự chạy trước khi Tailscale có IP, trạm chờ và thử lại mỗi 10 giây. Có thể tắt công tắc để dừng chờ.
+- Lệnh tạo trước khi trạm bật lại sẽ bị từ chối. Nếu thấy báo lệch giờ, kiểm tra giờ tự động trên hai máy rồi gửi lệnh mới.
 - Khi trạm bật, thanh thông báo có dòng **Z mini đang chạy**. Vuốt tắt màn hình app thì trạm vẫn chạy.
 - Máy khởi động lại hoặc Z mini được cập nhật thì trạm tự chạy lại nếu lần trước đang bật. Gạt **Bật trạm** sang tắt thì sau khi khởi động lại trạm cũng không tự chạy.
 - Một số máy (MIUI/HyperOS, ColorOS…) chặn app tự chạy sau khởi động. Nếu khởi động lại mà không thấy thông báo Z mini, bật **Tự khởi chạy** cho Z mini trong cài đặt của máy.
+
+## Kiểm tra R1 và Z1 + Z2
+
+- [x] Thử tự động bằng dữ liệu giả và kết nối nội bộ trên máy thử. Mã QR ngoài dải bị loại, mã hợp lệ chỉ dùng một lần trong 5 phút. Lệnh cũ bị từ chối sau khi tạo lại trạm. Gói sai từ IP khác không khóa điện thoại đã ghép.
+- [ ] Thử trên hai điện thoại. Đối chiếu IP rồi hủy và quét lại. Kiểm tra trạng thái qua Tailscale trước và sau khi khởi động lại trạm. Kiểm tra không kết nối được bằng IP Wi-Fi của trạm.
 
 ## PetServe Z trên máy trạm
 

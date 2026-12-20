@@ -20,10 +20,15 @@ const _block = 1024 * 1024;
 
 class DeskTransfers extends ChangeNotifier with WidgetsBindingObserver {
   static final instance = DeskTransfers._();
-  DeskTransfers._();
+  DeskTransfers._() : _testLoopback = false;
+
+  @visibleForTesting
+  DeskTransfers.forTesting() : _testLoopback = true;
+
+  final bool _testLoopback;
   static const native = MethodChannel('petserve/transfers');
   final store = const SecureRemoteDesktopStore();
-  late final client = ZDeskClient(store: store);
+  late final client = ZDeskClient(store: store, allowLoopbackForTesting: _testLoopback);
   final transport = http.Client();
   final items = <String, Transfer>{};
   String status = '';

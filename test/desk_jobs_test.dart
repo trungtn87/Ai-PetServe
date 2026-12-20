@@ -38,7 +38,7 @@ class _FakeDesk {
 
   Future<PairedPeer> peer() async => PairedPeer(
         name: 'May-thu',
-        host: '127.0.0.1',
+        host: '100.64.0.1',
         port: 47231,
         peerKey: await deskKeys.signPublicKey(),
       );

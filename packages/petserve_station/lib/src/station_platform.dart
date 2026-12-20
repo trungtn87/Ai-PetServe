@@ -46,9 +46,12 @@ class StationPlatform {
 bool isTailscaleAddress(String address) {
   final parts = address.split('.');
   if (parts.length != 4) return false;
-  final a = int.tryParse(parts[0]);
-  final b = int.tryParse(parts[1]);
-  return a == 100 && b != null && b >= 64 && b <= 127;
+  for (final part in parts) {
+    final value = int.tryParse(part, radix: 10);
+    if (value == null || value < 0 || value > 255 || value.toString() != part) return false;
+  }
+  final second = int.parse(parts[1]);
+  return parts[0] == '100' && second >= 64 && second <= 127;
 }
 
 /// Tìm địa chỉ Tailscale của điện thoại này. Null nếu Tailscale chưa bật.

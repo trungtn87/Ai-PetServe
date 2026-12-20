@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:petserve_station/petserve_station.dart';
@@ -57,13 +59,44 @@ StationRuntime _runtime(
   _FakePlatform platform,
   InMemoryRemoteDesktopStore store,
 ) {
-  return StationRuntime.instance
+  return StationRuntime.forTesting(() async => '127.0.0.1')
     ..store = store
     ..platform = platform
     ..watch = _FakeWatch();
 }
 
 void main() {
+  test('không có IP Tailscale thì không mở cổng trên LAN', () async {
+    for (final address in [null, '0.0.0.0', '192.168.1.10']) {
+      final platform = _FakePlatform(autostart: true);
+      final runtime = StationRuntime.forTesting(() async => address)
+        ..store = InMemoryRemoteDesktopStore()
+        ..platform = platform;
+      await startStation(runtime);
+      expect(runtime.running, isFalse);
+      expect(platform.started, 0);
+      await runtime.stop();
+      expect(runtime.waitingForTailscale, isFalse);
+    }
+  });
+
+  test('khi khởi động máy, chờ VPN có IP rồi tự bật lại trạm', () async {
+    String? address;
+    final runtime = StationRuntime.forTesting(() async => address, retryDelay: Duration.zero)
+      ..store = InMemoryRemoteDesktopStore()
+      ..platform = _FakePlatform(autostart: true);
+    addTearDown(runtime.stop);
+    final ready = Completer<void>();
+    runtime.addListener(() => ready.complete());
+    await startStation(runtime);
+    expect(runtime.running, isFalse);
+    expect(runtime.waitingForTailscale, isTrue);
+    address = '127.0.0.1';
+    await ready.future.timeout(const Duration(seconds: 3));
+    expect(runtime.station?.host, address);
+    expect(runtime.waitingForTailscale, isFalse);
+  });
+
   test(
     'mở lần đầu: đặt vai trò trạm, chưa bật trạm khi Owner chưa bật',
     () async {

@@ -4,6 +4,8 @@ import 'dart:typed_data';
 
 import 'package:cryptography/cryptography.dart';
 
+import 'station_platform.dart';
+
 /// Giao thức R1 phiên bản 1, khớp với Z Desk (desktop/README.md, phần Giao thức).
 ///
 /// Mỗi gói là `{payload, sig}`: payload là JSON UTF-8 mã base64url, sig là chữ ký
@@ -200,8 +202,11 @@ class PairingCode {
         if (wakeMac != null) 'wake': <String, String>{'mac': wakeMac!, 'broadcast': wakeBroadcast ?? '255.255.255.255'},
       };
 
+  static bool allowsHost(String host, {bool allowLoopbackForTesting = false}) =>
+      isTailscaleAddress(host) || (allowLoopbackForTesting && host == '127.0.0.1');
+
   /// Đọc mã QR. Trả về null nếu không phải mã của PetServe Z.
-  static PairingCode? tryParse(String text) {
+  static PairingCode? tryParse(String text, {bool allowLoopbackForTesting = false}) {
     try {
       final data = jsonDecode(text);
       if (data is! Map || data['v'] != zdeskProtocolVersion) return null;
@@ -212,6 +217,7 @@ class PairingCode {
       final token = data['token'];
       final key = data['deskKey'];
       if (host is! String || port is! int || token is! String || key is! String) return null;
+      if (!allowsHost(host, allowLoopbackForTesting: allowLoopbackForTesting)) return null;
       if (port < 1 || port > 65535 || fromB64url(key).length != 32) return null;
       final wake = data['wake'];
       String? mac;

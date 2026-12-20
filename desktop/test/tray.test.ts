@@ -23,15 +23,40 @@ function fakeChild(): { child: ChildProcess; written: string[]; stdout: PassThro
   return { child: emitter, written, stdout };
 }
 
-test('khay: menu có mở cửa sổ, đọc ID UltraViewer và thoát; chữ lạ không làm hỏng lệnh', () => {
-  const script = trayScript("C:\\Apps\\Z's Desk\\Z Desk.exe", 'Z Desk: '.padEnd(80, 'x'));
+test('khay: menu có mở cửa sổ, đọc ID UltraViewer và thoát', () => {
+  const script = trayScript();
   assert.match(script, /Mở cửa sổ Z Desk/);
   assert.match(script, /Mở UltraViewer và đọc ID/);
   assert.match(script, /Tắt nhận lệnh và thoát/);
-  assert.match(script, /'C:\\Apps\\Z''s Desk\\Z Desk\.exe'/, 'dấu nháy trong đường dẫn được thoát');
-  assert.match(script, /\$icon\.Text = 'Z Desk: x{55}'/, 'chữ khi rê chuột tối đa 63 ký tự');
-  assert.ok(trayArgs('a.exe', 't').includes('-STA'));
+  assert.ok(trayArgs().includes('-STA'));
   assert.equal(oneLine('a\tb\r\nc'), 'a b c');
+});
+
+test('khay: đường dẫn biểu tượng và chữ khi rê chuột chỉ đi qua biến môi trường', async () => {
+  for (const quote of ["'", '‘', '’', '‚', '‛']) {
+    const payload = quote + '; Write-Output PWNED #';
+    const iconFile = 'C:\\Apps' + payload + '\\Z Desk.exe';
+    const tip = 'Z Desk' + payload;
+    const tray = startTray({
+      iconFile,
+      tip: tip.padEnd(80, 'x'),
+      onCommand: () => {},
+      spawnProcess: (file, args, { env }) => {
+        assert.equal(file, 'powershell.exe');
+        assert.deepEqual(args, trayArgs());
+        assert.equal(env?.ZDESK_TRAY_ICON, iconFile);
+        assert.equal(env?.ZDESK_TRAY_TIP, tip.padEnd(63, 'x'));
+        const script = Buffer.from(args.at(-1)!, 'base64').toString('utf16le');
+        assert.equal(script, trayScript());
+        assert.ok(!script.includes(iconFile) && !script.includes(tip));
+        assert.doesNotMatch(script, /PWNED/);
+        assert.match(script, /ExtractAssociatedIcon\(\$env:ZDESK_TRAY_ICON\)/);
+        assert.match(script, /\$icon\.Text = \$env:ZDESK_TRAY_TIP/);
+        return fakeChild().child;
+      },
+    });
+    await tray.close();
+  }
 });
 
 test('khay: nhận lệnh từ menu, gửi thông báo một dòng, đóng thì khay thoát', async () => {
@@ -119,7 +144,7 @@ test('khay: không đọc được ID thì báo kèm ID lần trước', async (
 
 test('khay: PowerShell đọc được câu lệnh (chỉ kiểm tra cú pháp, không chạy)', { skip: process.platform !== 'win32' }, async () => {
   const { execFile } = await import('node:child_process');
-  const script = trayScript('C:\\Z\\Z Desk.exe', 'Z Desk');
+  const script = trayScript();
   const check = [
     `$code = [System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${Buffer.from(script, 'utf8').toString('base64')}'))`,
     '$errors = $null',

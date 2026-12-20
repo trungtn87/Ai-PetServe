@@ -1,4 +1,4 @@
-import { spawn, type ChildProcess } from 'node:child_process';
+import { spawn, type ChildProcess, type SpawnOptions } from 'node:child_process';
 
 /** Việc Owner chọn trong menu của biểu tượng ở khay hệ thống. */
 export type TrayCommand = 'open' | 'viewer' | 'quit';
@@ -19,7 +19,7 @@ export interface TrayOptions {
   tip: string;
   onCommand: (command: TrayCommand) => void;
   /** Test thay bằng tiến trình giả. */
-  spawnProcess?: (file: string, args: string[]) => ChildProcess;
+  spawnProcess?: (file: string, args: string[], options: SpawnOptions) => ChildProcess;
 }
 
 /** Bỏ ký tự ngắt dòng, tab và ký tự điều khiển để một dòng lệnh gửi sang khay không bị tách. */
@@ -32,8 +32,7 @@ export function oneLine(text: string, max = 240): string {
  * in ra "open", "viewer", "quit" khi Owner chọn trong menu; đọc vào "tip<TAB>chữ",
  * "notify<TAB>loại<TAB>tiêu đề<TAB>chữ" và "exit". Z Desk thoát (đóng đầu vào) thì khay tự tắt.
  */
-export function trayScript(iconFile: string, tip: string): string {
-  const quote = (s: string) => `'${s.replace(/'/g, "''")}'`;
+export function trayScript(): string {
   return [
     '$ErrorActionPreference = "Stop"',
     'try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch {}',
@@ -50,8 +49,8 @@ export function trayScript(iconFile: string, tip: string): string {
     '$owner.Hide()',
     'function Send($s) { [Console]::Out.WriteLine($s); [Console]::Out.Flush() }',
     '$icon = New-Object System.Windows.Forms.NotifyIcon',
-    `try { $icon.Icon = [System.Drawing.Icon]::ExtractAssociatedIcon(${quote(iconFile)}) } catch { $icon.Icon = [System.Drawing.SystemIcons]::Application }`,
-    `$icon.Text = ${quote(oneLine(tip, 63))}`,
+    'try { $icon.Icon = [System.Drawing.Icon]::ExtractAssociatedIcon($env:ZDESK_TRAY_ICON) } catch { $icon.Icon = [System.Drawing.SystemIcons]::Application }',
+    '$icon.Text = $env:ZDESK_TRAY_TIP',
     '$menu = New-Object System.Windows.Forms.ContextMenuStrip',
     "$open = $menu.Items.Add('Mở cửa sổ Z Desk')",
     '$open.Font = New-Object System.Drawing.Font($open.Font, [System.Drawing.FontStyle]::Bold)',
@@ -90,15 +89,19 @@ export function trayScript(iconFile: string, tip: string): string {
   ].join('\n');
 }
 
-export function trayArgs(iconFile: string, tip: string): string[] {
-  const encoded = Buffer.from(trayScript(iconFile, tip), 'utf16le').toString('base64');
+export function trayArgs(): string[] {
+  const encoded = Buffer.from(trayScript(), 'utf16le').toString('base64');
   return ['-NoProfile', '-NonInteractive', '-STA', '-WindowStyle', 'Hidden', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', encoded];
 }
 
 /** Hiện biểu tượng Z Desk ở khay hệ thống (chỉ Windows). Lỗi của khay không làm dừng Z Desk. */
 export function startTray(options: TrayOptions): Tray {
-  const run = options.spawnProcess ?? ((file, args) => spawn(file, args, { stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true }));
-  const child = run('powershell.exe', trayArgs(options.iconFile, options.tip));
+  const run = options.spawnProcess ?? spawn;
+  const child = run('powershell.exe', trayArgs(), {
+    env: { ...process.env, ZDESK_TRAY_ICON: options.iconFile, ZDESK_TRAY_TIP: oneLine(options.tip, 63) },
+    stdio: ['pipe', 'pipe', 'ignore'],
+    windowsHide: true,
+  });
   child.on('error', () => {});
   child.stdin?.on('error', () => {});
   let buffer = '';

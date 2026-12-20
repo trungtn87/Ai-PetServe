@@ -190,7 +190,13 @@ test('giao diện: mở cửa sổ, chặn trang lạ, gọi các chức năng, 
     assert.deepEqual(viewer.data, { configured: null, found: null, canBrowse: true, last: null });
     const browsed = await api('remote/viewerBrowse', { start: 'C:\\' });
     assert.equal(browsed.data.folder, uvDir);
-    assert.ok(calls.some((c) => c.args.includes('-STA')), 'đã mở hộp chọn thư mục');
+    assert.equal((await api('agent/memoryBrowse')).data.folder, uvDir);
+    assert.equal((await api('remote/chooseInbox')).data, uvDir);
+    assert.deepEqual(calls.filter((c) => c.args.includes('-STA')).map((c) => c.env?.ZDESK_PICK_TITLE), [
+      'Chọn thư mục cài UltraViewer (thư mục có UltraViewer_Desktop.exe)',
+      'Chọn thư mục "PetServe Z" trong Google Drive',
+      'Chọn thư mục nhận tệp trên PC',
+    ]);
     assert.match(String((await api('remote/viewerSet', { path: path.join(dir, 'Apps', 'khong-co') })).error), /Không thấy UltraViewer_Desktop.exe/);
     const set = await api('remote/viewerSet', { path: path.join(dir, 'Apps') });
     assert.equal(set.ok, true, set.error);

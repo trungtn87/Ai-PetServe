@@ -428,16 +428,22 @@ void main() {
     final slowClient = MockClient(
       (request) async => throw TimeoutException('Timed out'),
     );
+    String? timeoutDetail;
     final timeoutProvider = GeminiAiBrainProvider(
+      timeout: const Duration(seconds: 7),
       apiKeyLoader: () async => 'AIzaValidKey',
       configLoader: () async => defaultConfig,
       httpClient: slowClient,
-      onErrorLog: (code, detail) => logged.add(code),
+      onErrorLog: (code, detail) {
+        logged.add(code);
+        if (code == 'TIMEOUT') timeoutDetail = detail;
+      },
     );
 
     final timeoutReply = await timeoutProvider.generateReply(prompt: 'Ping');
     expect(timeoutReply.isError, isTrue);
     expect(timeoutReply.errorCode, 'TIMEOUT');
+    expect(timeoutDetail, contains('chờ 7 giây'));
     // C1: a timeout now tries the fallback model once before giving up.
     expect(timeoutReply.isFallbackUsed, isTrue);
     expect(logged, <String>['NETWORK_ERROR', 'TIMEOUT_FALLBACK', 'TIMEOUT']);

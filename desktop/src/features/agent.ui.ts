@@ -119,7 +119,7 @@ export const agentUi: FeatureUi = {
       memoryBrowse: async (body) => {
         if (platform !== 'win32') throw new UsageError('Hộp chọn thư mục chỉ có trên Windows. Gõ đường dẫn vào ô bên dưới.');
         const start = typeof body.start === 'string' && body.start ? body.start : undefined;
-        return { folder: (await pickFolder(runner, start)) ?? null };
+        return { folder: (await pickFolder(runner, 'Chọn thư mục "PetServe Z" trong Google Drive', start)) ?? null };
       },
       memorySet: async (body) => {
         const chosen = typeof body.path === 'string' ? body.path.trim() : '';

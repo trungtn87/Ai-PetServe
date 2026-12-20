@@ -1785,7 +1785,7 @@ class _DebtPaymentPageState extends ConsumerState<DebtPaymentPage> {
         ),
         _DebtAmountField('Gốc thực trả', principal),
         if (!card) _DebtAmountField('Lãi thực trả', interest),
-        if (widget.period != null && !widget.renew) ...[
+        if (widget.period != null && !widget.renew && !widget.settle) ...[
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             title: const Text('Cập nhật tổng lãi thực tế của kỳ'),

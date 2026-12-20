@@ -148,12 +148,12 @@ export async function registryUltraViewerPaths(runner: Runner): Promise<string[]
 export class FolderPickError extends Error {}
 
 /** Mở hộp chọn thư mục trên máy tính. Trả về undefined khi Owner bấm Hủy. */
-export async function pickFolder(runner: Runner, start?: string): Promise<string | undefined> {
+export async function pickFolder(runner: Runner, title: string, start?: string): Promise<string | undefined> {
   const result = await runner(WINDOWS_POWERSHELL, powershellArgs(folderPickerScript(), true), {
     timeoutMs: 10 * 60_000,
     env: {
       ZDESK_PICK_START: start ?? '',
-      ZDESK_PICK_TITLE: 'Chọn thư mục cài UltraViewer (thư mục có UltraViewer_Desktop.exe)',
+      ZDESK_PICK_TITLE: title,
     },
   });
   if (result.code === 4) return undefined;

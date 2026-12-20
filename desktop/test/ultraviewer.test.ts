@@ -97,12 +97,12 @@ test('chỗ cài mặc định theo biến môi trường, đọc được regis
 
 test('hộp chọn thư mục: đường dẫn và tiêu đề chỉ đi qua biến môi trường', async () => {
   const { runner, calls } = fakeRunner(() => ({ code: 4 }));
-  await pickFolder(runner);
+  const title = 'Chọn thư mục "PetServe Z" trong Google Drive';
+  await pickFolder(runner, title);
   assert.equal(calls[0]!.env?.ZDESK_PICK_START, '');
-  const title = 'Chọn thư mục cài UltraViewer (thư mục có UltraViewer_Desktop.exe)';
   for (const quote of ["'", '‘', '’', '‚', '‛']) {
     const start = 'C:\\Apps' + quote + '; Write-Output PWNED #';
-    await pickFolder(runner, start);
+    await pickFolder(runner, title, start);
     const { args, env } = calls.at(-1)!;
     assert.deepEqual(args, calls[0]!.args);
     assert.equal(env?.ZDESK_PICK_START, start);
@@ -119,12 +119,12 @@ test('hộp chọn thư mục: đường dẫn và tiêu đề chỉ đi qua bi�
 test('hộp chọn thư mục: Hủy, chọn được, lỗi', async () => {
   let answer = { code: 4, stdout: '' };
   const { runner, calls } = fakeRunner(() => answer);
-  assert.equal(await pickFolder(runner), undefined);
+  assert.equal(await pickFolder(runner, 'Chọn thư mục'), undefined);
   assert.ok(calls[0]!.args.includes('-STA'), 'hộp chọn cần chế độ STA');
   answer = { code: 0, stdout: 'D:\\Apps\\UltraViewer\r\n' };
-  assert.equal(await pickFolder(runner, 'D:\\Apps'), 'D:\\Apps\\UltraViewer');
+  assert.equal(await pickFolder(runner, 'Chọn thư mục', 'D:\\Apps'), 'D:\\Apps\\UltraViewer');
   answer = { code: 1, stdout: '' };
-  await assert.rejects(pickFolder(runner), /Không mở được hộp chọn thư mục/);
+  await assert.rejects(pickFolder(runner, 'Chọn thư mục'), /Không mở được hộp chọn thư mục/);
 });
 
 test('RemoteAccess dùng thư mục Owner chọn, rồi tới registry khi không thấy ở chỗ mặc định', async () => {

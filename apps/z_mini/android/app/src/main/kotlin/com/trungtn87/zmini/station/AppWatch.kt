@@ -3,9 +3,6 @@ package com.trungtn87.zmini.station
 import android.Manifest
 import android.app.Activity
 import android.app.AppOpsManager
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.app.PendingIntent
 import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
 import android.content.Context
@@ -16,7 +13,6 @@ import android.net.Uri
 import android.os.Build
 import android.os.Process
 import android.provider.Settings
-import com.trungtn87.zmini.MainActivity
 
 /**
  * Theo dõi app tự gửi SMS trên trạm: app còn chạy không (Usage access) và số tin đã gửi
@@ -25,8 +21,6 @@ import com.trungtn87.zmini.MainActivity
 object AppWatch {
     private const val DAY_MS = 24L * 60 * 60 * 1000
     private const val SMS_REQUEST = 4731
-    private const val WATCH_CHANNEL = "petserve_watch"
-    private const val WATCH_NOTIFICATION = 4732
 
     /** App mở được từ màn hình chính, xếp theo tên. */
     fun installedApps(context: Context): List<Map<String, String>> {
@@ -158,34 +152,5 @@ object AppWatch {
             return mapOf("count" to cursor.count, "lastSentAt" to last, "fromAppOnly" to false)
         }
         return mapOf("count" to 0, "lastSentAt" to null, "fromAppOnly" to false)
-    }
-
-    /** Thông báo trên điện thoại chính khi app tự gửi SMS ở trạm cần xem lại. */
-    fun notifyWatch(context: Context, title: String, body: String) {
-        if (Build.VERSION.SDK_INT >= 33 &&
-            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
-        val manager = context.getSystemService(NotificationManager::class.java)
-        if (Build.VERSION.SDK_INT >= 26) {
-            manager.createNotificationChannel(
-                NotificationChannel(WATCH_CHANNEL, "App gửi SMS ở nhà", NotificationManager.IMPORTANCE_HIGH).apply {
-                    description = "Báo khi app tự gửi SMS trên trạm im lặng quá lâu"
-                })
-        }
-        val open = PendingIntent.getActivity(
-            context, WATCH_NOTIFICATION,
-            Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        @Suppress("DEPRECATION")
-        val builder = if (Build.VERSION.SDK_INT >= 26) android.app.Notification.Builder(context, WATCH_CHANNEL)
-        else android.app.Notification.Builder(context)
-        val notification = builder
-            .setSmallIcon(android.R.drawable.stat_notify_error)
-            .setContentTitle(title)
-            .setContentText(body)
-            .setStyle(android.app.Notification.BigTextStyle().bigText(body))
-            .setContentIntent(open)
-            .setAutoCancel(true)
-            .build()
-        manager.notify(WATCH_NOTIFICATION, notification)
     }
 }

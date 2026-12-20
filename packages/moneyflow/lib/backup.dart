@@ -104,25 +104,6 @@ const headers = [
   'id',
 ];
 
-List<List<Object?>> exportRecords(List<DataRowMap> rows) => [
-  headers,
-  for (final r in rows)
-    [
-      r['business_date'],
-      r['operation'],
-      r['amount'],
-      r['source_id'],
-      r['category'],
-      r['note'],
-      r['id'],
-    ],
-];
-
-String spreadsheetSafe(Object? value) {
-  final text = value?.toString() ?? '';
-  return RegExp(r'^[\s]*[=+@-]|^[\t\r\n]').hasMatch(text) ? "'$text" : text;
-}
-
 class ImportResult {
   const ImportResult(this.valid, this.duplicates, this.invalid);
   final List<DataRowMap> valid;

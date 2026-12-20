@@ -139,7 +139,7 @@ export const remoteUi: FeatureUi = {
       inboxFolder: async () => new Transfers((await remoteOf(ctx)).remote.stateFile+'.files').inboxFolder(),
       chooseInbox: async () => {
         const transfer = new Transfers((await remoteOf(ctx)).remote.stateFile+'.files');
-        const chosen = await pickFolder(runner,await transfer.inboxFolder());
+        const chosen = await pickFolder(runner, 'Chọn thư mục nhận tệp trên PC', await transfer.inboxFolder());
         if (chosen) await transfer.setInbox(chosen);
         return transfer.inboxFolder();
       },
@@ -147,7 +147,7 @@ export const remoteUi: FeatureUi = {
       viewerBrowse: async (body) => {
         if (platform !== 'win32') throw new UsageError('Hộp chọn thư mục chỉ có trên Windows. Gõ đường dẫn vào ô bên dưới.');
         const start = typeof body.start === 'string' ? body.start : undefined;
-        return { folder: (await pickFolder(runner, start)) ?? null };
+        return { folder: (await pickFolder(runner, 'Chọn thư mục cài UltraViewer (thư mục có UltraViewer_Desktop.exe)', start)) ?? null };
       },
       viewerSet: async (body) => {
         const { remote, file } = await remoteOf(ctx);

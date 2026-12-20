@@ -385,7 +385,7 @@ class HomeStation {
   void _screenCheck(String? code, String label) {
     if (code == null) return;
     throw switch (code) {
-      'OFF' => const _StationError('SCREEN_OFF', 'Trạm chưa bật Trợ năng cho PetServe Z. Bật trong Cài đặt của trạm.', 409, suspicious: false),
+      'OFF' => const _StationError('SCREEN_OFF', 'Trạm chưa bật Trợ năng cho Z mini. Bật trong Cài đặt của trạm.', 409, suspicious: false),
       'LOCKED' => const _StationError('SCREEN_LOCKED', 'Màn hình trạm đang khóa bằng mã. Bỏ mã khóa hoặc đổi sang vuốt để mở.', 409, suspicious: false),
       'UNVERIFIED_LOCK' => _StationError('SCREEN_LOCKED', 'Không xác nhận được $label sau màn hình khóa. Mở khóa trực tiếp trên trạm rồi thử lại.', 409, suspicious: false),
       'OTHER_APP' => _StationError('OTHER_APP', 'Trên trạm đang hiện app khác, không phải $label. Bấm Mở app để đưa $label lên.', 409, suspicious: false),

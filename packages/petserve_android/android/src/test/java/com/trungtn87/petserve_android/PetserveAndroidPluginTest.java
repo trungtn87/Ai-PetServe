@@ -18,6 +18,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
@@ -49,7 +50,7 @@ public class PetserveAndroidPluginTest {
         @Override public void send(String channel, ByteBuffer message) { fail(channel); }
         @Override public void send(String channel, ByteBuffer message, BinaryReply reply) { fail(channel); }
 
-        List<Object> call(String method, String argument) {
+        List<Object> call(String method, Object argument) {
             StandardMethodCodec codec = StandardMethodCodec.INSTANCE;
             ByteBuffer request = codec.encodeMethodCall(new MethodCall(method, argument));
             List<Object> replies = new ArrayList<>();
@@ -146,6 +147,55 @@ public class PetserveAndroidPluginTest {
         assertEquals(List.of(true), messenger.call("openApp", null));
         assertTrue(task.hasMovedToFront());
         assertNull(context.single);
+    }
+
+    @Test public void openAppTimesOutAtFourSecondsThenAllowsRetry() {
+        var looper = shadowOf(Looper.getMainLooper());
+        List<Object> first = messenger.call("openApp", null);
+        assertEquals(main, context.single.getComponent());
+        looper.idleFor(Duration.ofMillis(3999));
+        assertTrue(first.isEmpty());
+        looper.idleFor(Duration.ofMillis(1));
+        assertEquals(List.of(false), first);
+
+        List<Object> retry = messenger.call("openApp", null);
+        assertTrue(retry.isEmpty());
+        PetserveAndroidPlugin.setAppResumed(true);
+        assertEquals(List.of(true), retry);
+        assertEquals(List.of(false), first);
+    }
+
+    @Test public void pendingOpenAppRejectsDuplicateButDoesNotBlockMoneyCommand() {
+        task(main, money);
+        List<Object> first = messenger.call("openApp", null);
+        Intent launch = context.single;
+        assertEquals(main, launch.getComponent());
+        assertEquals(List.of(false), messenger.call("openApp", null));
+        assertSame(launch, context.single);
+
+        assertEquals(Collections.singletonList(null), messenger.call("openMoney", "sample"));
+        assertEquals(money, context.single.getComponent());
+        assertEquals("sample", context.single.getStringExtra("command"));
+        assertNull(context.stack);
+        assertTrue(first.isEmpty());
+        PetserveAndroidPlugin.setAppResumed(true);
+        assertEquals(List.of(true), first);
+    }
+
+    @Test public void shareTextOpensChooserWithPlainTextAndNoAttachmentOrRecipient() {
+        String sample = "Dòng mẫu A\nDòng mẫu B";
+        assertEquals(List.of(true), messenger.call("shareText", Map.of("text", sample)));
+        Intent chooser = context.single;
+        assertEquals(ACTION_CHOOSER, chooser.getAction());
+        assertTrue((chooser.getFlags() & FLAG_ACTIVITY_NEW_TASK) != 0);
+        Intent send = chooser.getParcelableExtra(EXTRA_INTENT, Intent.class);
+        assertEquals(ACTION_SEND, send.getAction());
+        assertEquals("text/plain", send.getType());
+        assertEquals(sample, send.getStringExtra(EXTRA_TEXT));
+        assertEquals("Nhật ký PetServe Z", send.getStringExtra(EXTRA_SUBJECT));
+        assertFalse(send.hasExtra(EXTRA_STREAM));
+        assertNull(send.getComponent());
+        assertNull(send.getPackage());
     }
 
     @Test public void onlyDetachingRequestingEngineCancelsOpenAndAllowsImmediateRetry() {

@@ -726,7 +726,7 @@ class GeminiAiBrainProvider implements AiBrainProvider {
       } else {
         onErrorLog?.call(
           'UNKNOWN_TOOL_CALL',
-          'Gemini gọi tool chưa hỗ trợ: ${call.name}',
+          '${_isClaudeModel(model) ? 'Claude' : 'Gemini'} gọi tool chưa hỗ trợ: ${call.name}',
         );
         return AiResponse(
           text:
@@ -792,7 +792,7 @@ class GeminiAiBrainProvider implements AiBrainProvider {
         ? baseSystem
         : <String>[
             if (baseSystem.isNotEmpty) baseSystem,
-            'Nếu người dùng yêu cầu giao việc, lưu task hoặc ghi nhớ lâu dài vào Google Drive Hub, hãy lịch sự nhắc người dùng vào mục Cài đặt -> Kết nối Google Drive Hub để dán Apps Script Webhook URL và Secret Token.',
+            'Nếu người dùng yêu cầu giao việc, lưu task hoặc ghi nhớ lâu dài vào Google Drive, hãy lịch sự nhắc người dùng mở app chính PetServe Z, vào thẻ Google Drive và bấm Đăng nhập Google.',
           ].join(' ');
 
     if (includeMusic) {
@@ -954,9 +954,9 @@ class GeminiAiBrainProvider implements AiBrainProvider {
         detail: apiError ?? 'HTTP ${response.statusCode}',
       );
     } on TimeoutException {
-      return const _CallOutcome(
+      return _CallOutcome(
         errorCode: 'TIMEOUT',
-        detail: 'Quá thời gian chờ 15 giây.',
+        detail: 'Quá thời gian chờ ${timeout.inSeconds} giây.',
       );
     } on SocketException catch (e) {
       return _CallOutcome(errorCode: 'NETWORK_ERROR', detail: e.message);

@@ -39,10 +39,6 @@ object StationBridge {
                     "appActivity" -> result.success(AppWatch.appActivity(app, call.argument<String>("package") ?: ""))
                     "sentSms" -> result.success(AppWatch.sentSms(
                         app, call.argument<String>("package") ?: "", (call.argument<Number>("since") ?: 0).toLong()))
-                    "notifyWatch" -> {
-                        AppWatch.notifyWatch(app, call.argument<String>("title") ?: "", call.argument<String>("body") ?: "")
-                        result.success(true)
-                    }
                     "screenEnabled" -> result.success(ScreenControlService.isEnabled(app))
                     "openScreenSettings" -> { ScreenControlService.openSettings(app); result.success(true) }
                     "screenOpen", "screenShot", "screenButtons", "screenTap", "screenPress" ->

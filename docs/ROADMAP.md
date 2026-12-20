@@ -1,5 +1,7 @@
 # PetServe Z · Lộ trình trợ lý cá nhân
 
+[Dọn mã cũ sau Z2](owner/V1.4.md#dọn-mã-cũ-sau-z2) · Đã kiểm tra hướng dẫn đăng nhập Google, tên Z mini, hộp chọn thư mục và màn tất toán. Chờ thử sao lưu nền trên điện thoại.
+
 [Giữ Cổng — Đấu AI v0.1 · 1.4.0+4027](owner/GIU-CONG.md) · Đã kiểm tra tự động luật, 3 map và bot đo cân bằng (đạt cả 5 bước). Chờ Owner chơi thử trên điện thoại.
 
 [Khôi phục báo thức và mở khóa](owner/V1.1.md#khôi-phục-báo-thức-và-mở-khóa) · Đã kiểm tra tự động Quick Boot, phím Quay lại, kết quả chấm muộn và [nhắc lặp khi đồng hồ nhảy nhiều năm](owner/V1.4.md#lưu-và-khôi-phục-nhắc-việc). Chờ thử trên điện thoại.

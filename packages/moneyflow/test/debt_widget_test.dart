@@ -8,6 +8,34 @@ import 'package:moneyflow/main.dart';
 import 'package:moneyflow/store.dart';
 
 void main() {
+  testWidgets('only regular payments can override period interest', (tester) async {
+    for (final settle in [false, true]) {
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(
+            home: DebtPaymentPage(
+              key: ValueKey(settle),
+              account: const {'name': 'Vay', 'kind': 'payable', 'balance': -100000},
+              funding: const [],
+              period: const LoanPeriod(
+                '2026-12-20',
+                100000,
+                1000,
+                (principal: 0, interest: 0),
+              ),
+              settle: settle,
+            ),
+          ),
+        ),
+      );
+      expect(find.text('Lãi thực trả'), findsOneWidget);
+      expect(
+        find.text('Cập nhật tổng lãi thực tế của kỳ'),
+        settle ? findsNothing : findsOneWidget,
+      );
+    }
+  });
+
   testWidgets(
     'debt edit at 320dp and large text keeps Save above keyboard and refreshes',
     (tester) async {

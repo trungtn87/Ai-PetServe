@@ -293,10 +293,9 @@ void main() {
       'chưa bật Trợ năng, màn hình khóa mã, hay chưa chọn app thì báo rõ',
       () async {
         screen.enabled = false;
-        expect(
-          (await client.screen(await peer(), 'screen.view')).$2.code,
-          'SCREEN_OFF',
-        );
+        final (_, disabled) = await client.screen(await peer(), 'screen.view');
+        expect(disabled.code, 'SCREEN_OFF');
+        expect(disabled.message, contains('Trợ năng cho Z mini'));
         screen
           ..enabled = true
           ..lockError = 'LOCKED';

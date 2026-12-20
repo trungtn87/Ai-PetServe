@@ -8,6 +8,7 @@ import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:petserve/core/storage/secure_key_storage.dart';
 import 'package:petserve/core/theme/app_theme.dart';
+import 'package:petserve/features/ai_brain/ai_brain_provider.dart';
 import 'package:petserve/features/ai_brain/ai_config.dart';
 import 'package:petserve/features/ai_brain/claude_fallback_store.dart';
 import 'package:petserve/features/ai_brain/claude_transport.dart';
@@ -128,6 +129,8 @@ void main() {
     final body = jsonDecode(request.body) as Map<String, dynamic>;
     expect(body['model'], 'claude-haiku-5-5');
     expect(body['system'], contains('Bạn là Z.'));
+    expect(body['system'], contains('vào thẻ Google Drive và bấm Đăng nhập Google'));
+    expect(body['system'], isNot(contains('Webhook URL')));
     expect(body.containsKey('thinking'), isFalse);
 
     // Second message within 10 minutes skips Gemini.
@@ -459,6 +462,28 @@ void main() {
     for (final line in log) {
       expect(line, isNot(contains(_claudeKey)));
     }
+  });
+
+  test('unsupported tool logs the model that requested it', () async {
+    final log = <String>[];
+    final fake = _Fake(
+      gemini: (_) => http.Response('', 429),
+      claude: (_) => http.Response(
+        jsonEncode({
+          'content': [
+            {'type': 'tool_use', 'name': 'control_music', 'input': {}},
+          ],
+          'stop_reason': 'tool_use',
+        }),
+        200,
+      ),
+    );
+    final reply = await _provider(fake, log: log).generateReply(
+      prompt: 'a',
+      actions: ChatActionContext(current: () async => true, confirm: (_) async => false),
+    );
+    expect(reply.errorCode, 'UNKNOWN_TOOL_CALL');
+    expect(log.last, startsWith('UNKNOWN_TOOL_CALL|Claude '));
   });
 
   test('Claude refusal is reported, not shown as an answer', () async {

@@ -3,7 +3,7 @@ import 'package:petserve_station/petserve_station.dart';
 
 import 'watch_monitor.dart';
 
-export 'package:petserve_station/petserve_station.dart' show WatchReportView, WatchSetupCard, WatchSetupCardState, formatWhen, silentLabel;
+export 'package:petserve_station/petserve_station.dart' show WatchReportView, formatWhen, silentLabel;
 
 /// Thẻ trên điện thoại chính: app tự gửi SMS ở trạm còn chạy không.
 class WatchStatusCard extends StatelessWidget {

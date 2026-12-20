@@ -106,6 +106,12 @@ class _RemoteDesktopScreenState extends State<RemoteDesktopScreen> {
       ),
     );
     if (code == null || !mounted) return;
+    final confirmed = await _confirm(
+      title: desk ? 'Ghép với máy tính?' : 'Ghép với trạm ở nhà?',
+      body: 'IP Tailscale: ${code.host}\nTên máy: ${code.name}\n\nChỉ ghép nếu tên và IP khớp với máy của bạn.',
+      action: 'Ghép cặp',
+    );
+    if (!confirmed || !mounted) return;
     await _run('Đang ghép cặp…', () async {
       final result = await _client.pair(code, phoneName: 'Điện thoại chính');
       if (!mounted) return;

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { parseConfig } from '../src/config.js';
 import { generateAgreementPair, generateSigningPair, open, seal, signBytes, verifyBytes } from '../src/remote/crypto.js';
-import { broadcastOf, findTailscaleAddress, guessWakeTarget } from '../src/remote/network.js';
+import { broadcastOf, findTailscaleAddress, guessWakeTarget, isTailscaleAddress } from '../src/remote/network.js';
 import { pickUltraViewerId, processNameOf, RemoteAccess, shapeOf, uiDumpScript } from '../src/remote/remoteAccess.js';
 import { remoteCheck } from '../src/remote/commands.js';
 import { fakeRunner } from './fakes.js';
@@ -73,6 +73,14 @@ const IFACES = {
   Tailscale: [{ address: '100.101.102.103', netmask: '255.255.255.255', family: 'IPv4', mac: '00:00:00:00:00:00', internal: false, cidr: null }],
   'vEthernet (WSL)': [{ address: '172.20.0.1', netmask: '255.255.240.0', family: 'IPv4', mac: 'aa:bb:cc:dd:ee:03', internal: false, cidr: null }],
 } as unknown as NodeJS.Dict<import('node:os').NetworkInterfaceInfo[]>;
+
+test('chỉ nhận IPv4 chuẩn trong dải Tailscale', () => {
+  for (const ip of ['100.64.0.0', '100.127.255.255']) assert.equal(isTailscaleAddress(ip), true, ip);
+  for (const ip of ['100.64.evil.com', '100.64.999.1', '100.64.1.256', '100.64..1', '100.064.0.1',
+    '100.64.1e2.1', '100.64.1.-1', '100.63.0.1', '100.128.0.1', '100.64.0.1 ']) {
+    assert.equal(isTailscaleAddress(ip), false, ip);
+  }
+});
 
 test('tìm địa chỉ Tailscale và card mạng dây để bật máy', () => {
   assert.equal(findTailscaleAddress(IFACES), '100.101.102.103');

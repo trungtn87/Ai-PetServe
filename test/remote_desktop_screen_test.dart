@@ -11,6 +11,30 @@ void main() {
     expect(find.text('Chưa ghép trạm ở nhà'), findsOneWidget);
   });
 
+  testWidgets('quét xong cần xác nhận tên và IP Tailscale, bấm Thôi giữ nguyên ghép cặp', (tester) async {
+    final store = InMemoryRemoteDesktopStore();
+    await tester.pumpWidget(MaterialApp(home: RemoteDesktopScreen(store: store)));
+    await tester.pumpAndSettle();
+    for (final desk in [true, false]) {
+      final scan = find.text(desk ? 'Quét mã máy tính' : 'Quét mã');
+      await tester.ensureVisible(scan);
+      await tester.tap(scan);
+      tester.state<NavigatorState>(find.byType(Navigator)).pop(PairingCode(
+        kind: desk ? PairingCode.deskKind : PairingCode.stationKind,
+        name: 'Máy thử', host: '100.64.0.5', port: 47231, token: 'test', peerKey: 'key',
+      ));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Máy thử'), findsOneWidget);
+      expect(find.textContaining('100.64.0.5'), findsOneWidget);
+      expect(find.text('Ghép cặp'), findsOneWidget);
+      await tester.tap(find.text('Thôi'));
+      await tester.pumpAndSettle();
+      expect(find.text('Ghép cặp'), findsNothing);
+      expect((await store.load()).desk, isNull);
+      expect((await store.load()).station, isNull);
+    }
+  });
+
   testWidgets('tắt máy phải qua hộp xác nhận', (tester) async {
     final state = RemoteDesktopState.fresh()
       ..desk = const PairedPeer(name: 'May nha', host: '127.0.0.1', port: 9, peerKey: 'x');

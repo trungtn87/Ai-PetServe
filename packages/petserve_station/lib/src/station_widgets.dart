@@ -327,12 +327,14 @@ class _StationPanelState extends State<StationPanel> with WidgetsBindingObserver
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    widget.runtime.addListener(_refresh);
     unawaited(_refresh());
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    widget.runtime.removeListener(_refresh);
     _codeTimer?.cancel();
     unawaited(_events?.cancel());
     super.dispose();
@@ -359,6 +361,7 @@ class _StationPanelState extends State<StationPanel> with WidgetsBindingObserver
       _address = address;
       _batteryOk = battery;
       _running = widget.runtime.running;
+      if (!_running || _code?.host != address) _code = null;
       _clients = state.stationClients;
     });
   }
@@ -367,9 +370,9 @@ class _StationPanelState extends State<StationPanel> with WidgetsBindingObserver
     try {
       if (on) {
         await widget.runtime.start();
-      } else {
-        await widget.runtime.stop();
+        return; // Runtime báo lại qua _refresh kể cả khi phải chờ VPN.
       }
+      await widget.runtime.stop();
     } on Object catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Không bật được trạm: $e')));
     }
@@ -380,6 +383,10 @@ class _StationPanelState extends State<StationPanel> with WidgetsBindingObserver
     final station = widget.runtime.station;
     final address = _address;
     if (station == null || address == null) return;
+    if (station.host != address) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('IP Tailscale đã đổi. Tắt và bật lại trạm.')));
+      return;
+    }
     final code = await station.openPairing(host: address, name: 'Trạm ở nhà');
     _codeTimer?.cancel();
     _codeTimer = Timer(pairingWindow, () {
@@ -406,12 +413,14 @@ class _StationPanelState extends State<StationPanel> with WidgetsBindingObserver
           child: Column(
             children: <Widget>[
               SwitchListTile(
-                value: _running,
+                value: _running || widget.runtime.waitingForTailscale,
                 onChanged: (v) => unawaited(_toggle(v)),
                 title: const Text('Bật trạm'),
-                subtitle: Text(_running
-                    ? (widget.keepAliveHint ?? 'Đang nghe lệnh bật máy. Để app mở, đừng vuốt tắt app.')
-                    : 'Điện thoại này sẽ gửi lệnh bật máy tính vào mạng nhà.'),
+                subtitle: Text(widget.runtime.waitingForTailscale
+                    ? 'Đang chờ Tailscale để nhận lệnh.'
+                    : _running
+                        ? (widget.keepAliveHint ?? 'Đang nghe lệnh bật máy. Để app mở, đừng vuốt tắt app.')
+                        : 'Điện thoại này sẽ gửi lệnh bật máy tính vào mạng nhà.'),
               ),
               ListTile(
                 leading: Icon(_address == null ? Icons.warning_amber_rounded : Icons.check_circle_rounded,

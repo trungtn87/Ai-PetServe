@@ -14,9 +14,11 @@ void main() {
   testWidgets('Android pairs, sends, receives and imports the PC audio fixture', (
     tester,
   ) async {
-    final service = DeskTransfers.instance;
+    final service = DeskTransfers.forTesting();
+    addTearDown(service.client.close);
+    addTearDown(service.transport.close);
     final paired = await service.client.pair(
-      PairingCode.tryParse(pairing)!,
+      PairingCode.tryParse(pairing, allowLoopbackForTesting: true)!,
       phoneName: 'Android fixture',
     );
     expect(paired.ok, isTrue, reason: paired.message);

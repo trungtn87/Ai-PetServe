@@ -186,9 +186,16 @@ class RemoteDesktopState {
 
 /// Nơi giữ khóa và danh sách ghép cặp. Bản thật dùng kho an toàn của Android.
 abstract interface class RemoteDesktopStore {
+  /// Đổi sau khi lưu hoặc xóa trong cùng bộ máy Flutter của Z mini.
+  int get revision;
+
   Future<RemoteDesktopState> load();
 
   Future<void> save(RemoteDesktopState state);
+
+  /// Mốc cho phiên trạm kế tiếp, lưu riêng để thay đổi cấu hình không ghi lùi mốc.
+  Future<int> readReplayNotBefore();
+  Future<void> saveReplayNotBefore(int timestamp);
 
   /// Xóa khóa và mọi ghép cặp trên điện thoại này.
   Future<void> reset();
@@ -199,7 +206,12 @@ class SecureRemoteDesktopStore implements RemoteDesktopStore {
       : _storage = storage ?? const FlutterSecureStorage();
 
   static const String _key = 'remote_desktop_v1';
+  static const String _replayKey = 'station_replay_not_before';
   final FlutterSecureStorage _storage;
+  static int _revision = 0;
+
+  @override
+  int get revision => _revision;
 
   @override
   Future<RemoteDesktopState> load() async {
@@ -214,17 +226,33 @@ class SecureRemoteDesktopStore implements RemoteDesktopStore {
   }
 
   @override
-  Future<void> save(RemoteDesktopState state) =>
-      _storage.write(key: _key, value: jsonEncode(state.toJson()));
+  Future<void> save(RemoteDesktopState state) async {
+    await _storage.write(key: _key, value: jsonEncode(state.toJson()));
+    _revision++;
+  }
 
   @override
-  Future<void> reset() => _storage.delete(key: _key);
+  Future<int> readReplayNotBefore() async => int.parse(await _storage.read(key: _replayKey) ?? '0');
+
+  @override
+  Future<void> saveReplayNotBefore(int timestamp) => _storage.write(key: _replayKey, value: timestamp.toString());
+
+  @override
+  Future<void> reset() async {
+    await _storage.delete(key: _key);
+    _revision++;
+    await _storage.delete(key: _replayKey);
+  }
 }
 
 class InMemoryRemoteDesktopStore implements RemoteDesktopStore {
   InMemoryRemoteDesktopStore([this._state]);
 
   RemoteDesktopState? _state;
+  int _replayNotBefore = 0;
+
+  @override
+  int revision = 0;
 
   @override
   Future<RemoteDesktopState> load() async =>
@@ -233,8 +261,19 @@ class InMemoryRemoteDesktopStore implements RemoteDesktopStore {
   @override
   Future<void> save(RemoteDesktopState state) async {
     _state = RemoteDesktopState.fromJson(jsonDecode(jsonEncode(state.toJson())));
+    revision++;
   }
 
   @override
-  Future<void> reset() async => _state = null;
+  Future<int> readReplayNotBefore() async => _replayNotBefore;
+
+  @override
+  Future<void> saveReplayNotBefore(int timestamp) async => _replayNotBefore = timestamp;
+
+  @override
+  Future<void> reset() async {
+    _state = null;
+    revision++;
+    _replayNotBefore = 0;
+  }
 }

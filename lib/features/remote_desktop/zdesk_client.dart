@@ -42,6 +42,7 @@ const String unreachableMessage =
 class ZDeskClient {
   ZDeskClient({
     required this.store,
+    this.allowLoopbackForTesting = false,
     http.Client? httpClient,
     this.timeout = const Duration(seconds: 15),
     int Function()? now,
@@ -49,15 +50,27 @@ class ZDeskClient {
         _now = now ?? (() => DateTime.now().millisecondsSinceEpoch);
 
   final RemoteDesktopStore store;
+  final bool allowLoopbackForTesting;
   final Duration timeout;
   final http.Client _http;
   final int Function() _now;
 
   void close() => _http.close();
 
+  bool _allowed(String host) => PairingCode.allowsHost(host, allowLoopbackForTesting: allowLoopbackForTesting);
+
+  static const _invalidHost = RemoteResult.fail('INVALID_HOST', 'Địa chỉ máy phải là IP Tailscale. Hãy quét lại mã QR.');
+
+  Future<http.Response> _send(http.Request request) async {
+    // Không đi theo chuyển hướng ra khỏi máy đã xác nhận.
+    request.followRedirects = false;
+    return http.Response.fromStream(await _http.send(request));
+  }
+
   Future<bool> ping(PairedPeer peer) async {
+    if (!_allowed(peer.host)) return false;
     try {
-      final res = await _http.get(peer.baseUri.replace(path: '/v1/ping')).timeout(const Duration(seconds: 4));
+      final res = await _send(http.Request('GET', peer.baseUri.replace(path: '/v1/ping'))).timeout(const Duration(seconds: 4));
       return res.statusCode == 200;
     } on Object {
       return false;
@@ -66,6 +79,7 @@ class ZDeskClient {
 
   /// Ghép cặp theo mã QR. Máy tính lưu vào `desk`, trạm ở nhà lưu vào `station`.
   Future<RemoteResult> pair(PairingCode code, {required String phoneName}) async {
+    if (!_allowed(code.host)) return _invalidHost;
     final state = await store.load();
     final peer = PairedPeer(
       name: code.name,
@@ -96,6 +110,7 @@ class ZDeskClient {
   }
 
   Future<RemoteResult> command(PairedPeer peer, String action, {Map<String, Object?> extra = const <String, Object?>{}}) async {
+    if (!_allowed(peer.host)) return _invalidHost;
     final state = await store.load();
     final id = newRequestId();
     final envelope = await signEnvelope(state.keys, <String, Object?>{
@@ -168,13 +183,10 @@ class ZDeskClient {
   Future<RemoteResult> _post(PairedPeer peer, String path, Envelope envelope, {required String expectRe}) async {
     http.Response res;
     try {
-      res = await _http
-          .post(
-            peer.baseUri.replace(path: path),
-            headers: const <String, String>{'content-type': 'application/json'},
-            body: jsonEncode(envelope.toJson()),
-          )
-          .timeout(timeout);
+      final request = http.Request('POST', peer.baseUri.replace(path: path))
+        ..headers['content-type'] = 'application/json'
+        ..body = jsonEncode(envelope.toJson());
+      res = await _send(request).timeout(timeout);
     } on TimeoutException {
       return const RemoteResult.fail('UNREACHABLE', unreachableMessage);
     } on Object {

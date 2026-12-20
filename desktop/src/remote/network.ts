@@ -1,11 +1,13 @@
+import { isIPv4 } from 'node:net';
 import os from 'node:os';
 
 type Interfaces = NodeJS.Dict<os.NetworkInterfaceInfo[]>;
 
 /** Địa chỉ Tailscale nằm trong dải 100.64.0.0/10. */
 export function isTailscaleAddress(ip: string): boolean {
-  const parts = ip.split('.').map(Number);
-  return parts.length === 4 && parts[0] === 100 && parts[1]! >= 64 && parts[1]! <= 127;
+  if (!isIPv4(ip)) return false;
+  const [first, second] = ip.split('.');
+  return first === '100' && Number(second) >= 64 && Number(second) <= 127;
 }
 
 export function findTailscaleAddress(interfaces: Interfaces = os.networkInterfaces()): string | undefined {

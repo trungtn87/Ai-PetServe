@@ -122,7 +122,7 @@ void main() {
       events = <StationEvent>[];
       station.events.listen(events.add);
       await station.start(address: InternetAddress.loopbackIPv4, port: 0);
-      client = ZDeskClient(store: phoneStore, now: () => _now);
+      client = ZDeskClient(store: phoneStore, now: () => _now, allowLoopbackForTesting: true);
       final code = await station.openPairing(host: '127.0.0.1', name: 'Tram');
       expect((await client.pair(code, phoneName: 'Dien thoai')).ok, isTrue);
     });
@@ -276,6 +276,7 @@ void main() {
 
     test('điện thoại chưa ghép thì không điều khiển được', () async {
       final stranger = ZDeskClient(
+        allowLoopbackForTesting: true,
         store: InMemoryRemoteDesktopStore(_stateWith(90)),
         now: () => _now,
       );

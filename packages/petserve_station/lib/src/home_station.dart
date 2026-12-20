@@ -1,10 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' show max;
 
 import 'app_watch.dart';
 import 'remote_desktop_store.dart';
 import 'screen_control.dart';
+import 'station_platform.dart';
 import 'wake_on_lan.dart';
 import 'zdesk_protocol.dart';
 
@@ -70,27 +72,65 @@ class HomeStation {
 
   final StreamController<StationEvent> _events = StreamController<StationEvent>.broadcast();
   final Map<String, int> _seen = <String, int>{};
-  final List<int> _failures = <int>[];
-  int _lockedUntil = 0;
+  final Map<String, List<int>> _failures = {};
+  final Map<String, int> _lockedUntil = {};
+  late RemoteDesktopState _state;
+  int _revision = -1;
+  bool _pairing = false;
   late int _startedAt;
+  late int _replayNotBefore;
+  Future<void> _pendingWrite = Future<void>.value();
   HttpServer? _server;
 
   Stream<StationEvent> get events => _events.stream;
   bool get running => _server != null;
   int? get port => _server?.port;
+  String? get host => _server?.address.address;
 
-  Future<void> start({Object? address, int port = stationDefaultPort}) async {
+  // Gỡ máy, đổi app theo dõi hay mở mã mới đều làm mất hiệu lực bản cũ.
+  Future<void> _refreshState() async {
+    while (_revision != store.revision) {
+      final revision = store.revision;
+      final state = await store.load();
+      if (store.revision != revision) continue;
+      _state = state;
+      _revision = revision;
+    }
+  }
+
+  Future<void> start({InternetAddress? address, int port = stationDefaultPort}) async {
     if (_server != null) return;
-    _startedAt = _now();
-    final server = await HttpServer.bind(address ?? InternetAddress.anyIPv4, port);
+    final host = address?.address ?? await findTailscaleAddress();
+    if (host == null || (!isTailscaleAddress(host) && address != InternetAddress.loopbackIPv4)) {
+      throw StateError('Trạm cần địa chỉ IPv4 Tailscale.');
+    }
+    await _refreshState();
+    _replayNotBefore = await store.readReplayNotBefore();
+    _startedAt = max(_now(), _replayNotBefore);
+    await _remember(_startedAt);
+    final server = await HttpServer.bind(InternetAddress(host), port);
     _server = server;
-    unawaited(server.forEach(_handle));
+    unawaited(server.forEach((request) => _handle(request, server)));
   }
 
   Future<void> stop() async {
     final server = _server;
+    if (server == null) return;
     _server = null;
-    await server?.close(force: true);
+    await server.close(force: true);
+    await _remember(_now());
+  }
+
+  // Ghi tuần tự trước khi thi hành, kể cả khi giờ điện thoại đi trước trạm.
+  // Chỉ áp dụng mốc này ở phiên sau để các lệnh đồng thời không chặn nhau.
+  Future<void> _remember(int timestamp) {
+    final write = _pendingWrite.then((_) async {
+      if (timestamp <= _replayNotBefore) return;
+      await store.saveReplayNotBefore(timestamp);
+      _replayNotBefore = timestamp;
+    });
+    _pendingWrite = write.catchError((Object _) {});
+    return write;
   }
 
   Future<void> dispose() async {
@@ -100,11 +140,13 @@ class HomeStation {
 
   /// Mở cửa ghép cặp 5 phút. Trả về nội dung mã QR để điện thoại chính quét.
   Future<PairingCode> openPairing({required String host, required String name, int? port}) async {
+    if (host != this.host) throw StateError('IP trạm đã đổi. Tắt và bật lại trạm.');
     final state = await store.load();
     final token = newRequestId();
     state.stationToken = token;
     state.stationTokenExpiresAt = _now() + pairingWindow.inMilliseconds;
     await store.save(state);
+    await _refreshState();
     return PairingCode(
       kind: PairingCode.stationKind,
       name: name,
@@ -115,9 +157,17 @@ class HomeStation {
     );
   }
 
-  Future<void> _handle(HttpRequest request) async {
+  Future<void> _handle(HttpRequest request, HttpServer server) async {
     final response = request.response;
+    final remote = request.connectionInfo?.remoteAddress;
+    final testLoopback = server.address == InternetAddress.loopbackIPv4;
+    if (remote == null || (testLoopback ? !remote.isLoopback : !isTailscaleAddress(remote.address))) {
+      await _send(response, 403, <String, Object?>{'ok': false});
+      return;
+    }
+    final ip = remote.address;
     var re = request.uri.path == '/v1/pair' ? 'pair' : 'unknown';
+    var verified = false;
     try {
       if (request.method == 'GET' && request.uri.path == '/v1/ping') {
         await _send(response, 200, <String, Object?>{'ok': true, 'kind': PairingCode.stationKind, 'v': zdeskProtocolVersion});
@@ -127,23 +177,43 @@ class HomeStation {
         await _send(response, 404, <String, Object?>{'ok': false});
         return;
       }
-      if (_now() < _lockedUntil) {
-        throw const _StationError('RATE_LIMITED', 'Quá nhiều lệnh sai, thử lại sau 1 phút.', 429);
-      }
       final body = await _readBody(request);
+      if (_server != server) return;
       final envelope = Envelope.tryParse(_decode(body));
       if (envelope == null) throw const _StationError('BAD_REQUEST', 'Gói không đúng dạng.', 400);
-      final reply = request.uri.path == '/v1/pair' ? await _pair(envelope) : await _command(envelope, (id) => re = id);
+      final peek = peekPayload(envelope);
+      final deviceId = peek?['deviceId'];
+      await _refreshState();
+      final client = _state.stationClients.where((c) => c.id == deviceId).firstOrNull;
+      final locked = _now() < (_lockedUntil[ip] ?? 0);
+      final pairing = request.uri.path == '/v1/pair';
+      Map<String, Object?>? data;
+      if (client != null && (!pairing || locked)) {
+        data = await openEnvelope(envelope, client.signKey);
+        verified = data != null;
+      }
+      if (_server != server) return;
+      if (locked && !verified) throw _rateLimited;
+      final Map<String, Object?> reply;
+      if (pairing) {
+        reply = await _pair(envelope, peek);
+      } else {
+        if (deviceId is! String) throw const _StationError('BAD_REQUEST', 'Gói lệnh không đúng dạng.', 400);
+        if (client == null) throw const _StationError('UNKNOWN_DEVICE', 'Điện thoại này chưa ghép với trạm.', 401);
+        if (data == null) throw const _StationError('BAD_SIGNATURE', 'Chữ ký không đúng.', 401);
+        reply = await _command(data, client, (id) => re = id);
+      }
       await _reply(response, 200, reply);
     } on _StationError catch (e) {
-      if (e.status != 429 && e.suspicious) _fail();
-      await _reply(response, e.status, <String, Object?>{
+      final error = !verified && _now() < (_lockedUntil[ip] ?? 0) ? _rateLimited : e;
+      if (!verified && error.suspicious && error.status != 429) _fail(ip);
+      await _reply(response, error.status, <String, Object?>{
         're': re,
         'ok': false,
-        'error': <String, String>{'code': e.code, 'message': e.message},
+        'error': <String, String>{'code': error.code, 'message': error.message},
       });
     } on Object {
-      _fail();
+      if (!verified) _fail(ip);
       await _reply(response, 500, <String, Object?>{
         're': re,
         'ok': false,
@@ -152,8 +222,8 @@ class HomeStation {
     }
   }
 
-  Future<Map<String, Object?>> _pair(Envelope envelope) async {
-    final data = peekPayload(envelope);
+  Future<Map<String, Object?>> _pair(Envelope envelope, Map<String, Object?>? data) async {
+    final server = _server;
     if (data == null || data['v'] != zdeskProtocolVersion || data['kind'] != 'pair') {
       throw const _StationError('BAD_REQUEST', 'Gói ghép cặp không đúng dạng.', 400);
     }
@@ -169,12 +239,13 @@ class HomeStation {
       throw const _StationError('BAD_SIGNATURE', 'Chữ ký không đúng.', 401);
     }
     _checkFresh(issuedAt);
-    final state = await store.load();
-    final expected = state.stationToken;
-    final expires = state.stationTokenExpiresAt ?? 0;
-    if (expected == null || _now() > expires || !_sameToken(expected, token)) {
+    await _refreshState();
+    final expected = _state.stationToken;
+    final expires = _state.stationTokenExpiresAt ?? 0;
+    if (_server != server || _pairing || expected == null || _now() > expires || !_sameToken(expected, token)) {
       throw const _StationError('PAIRING_CLOSED', 'Mã ghép cặp đã hết hạn. Mở lại mã QR trên trạm.', 403);
     }
+    final state = RemoteDesktopState.fromJson(_state.toJson())!;
     state.stationToken = null;
     state.stationTokenExpiresAt = null;
     state.stationClients.removeWhere((c) => c.id == deviceId);
@@ -182,22 +253,19 @@ class HomeStation {
       throw const _StationError('BUSY', 'Trạm đã ghép đủ 5 điện thoại. Gỡ bớt trên trạm rồi ghép lại.', 409);
     }
     state.stationClients.add(StationClient(id: deviceId, name: name.length > 60 ? name.substring(0, 60) : name, signKey: signKey));
-    await store.save(state);
+    // Chỉ một yêu cầu được dùng mã, kể cả khi hai lần quét tới cùng lúc.
+    _pairing = true;
+    try {
+      await store.save(state);
+      await _refreshState();
+    } finally {
+      _pairing = false;
+    }
     return <String, Object?>{'kind': 'result', 're': 'pair', 'ok': true, 'at': _now(), 'result': <String, Object?>{'paired': true}};
   }
 
-  Future<Map<String, Object?>> _command(Envelope envelope, void Function(String id) onId) async {
-    final peek = peekPayload(envelope);
-    final deviceId = peek?['deviceId'];
-    if (peek == null || deviceId is! String) throw const _StationError('BAD_REQUEST', 'Gói lệnh không đúng dạng.', 400);
-    final state = await store.load();
-    StationClient? client;
-    for (final c in state.stationClients) {
-      if (c.id == deviceId) client = c;
-    }
-    if (client == null) throw const _StationError('UNKNOWN_DEVICE', 'Điện thoại này chưa ghép với trạm.', 401);
-    final data = await openEnvelope(envelope, client.signKey);
-    if (data == null) throw const _StationError('BAD_SIGNATURE', 'Chữ ký không đúng.', 401);
+  Future<Map<String, Object?>> _command(Map<String, Object?> data, StationClient client, void Function(String id) onId) async {
+    final server = _server;
     final id = data['id'];
     final issuedAt = data['issuedAt'];
     final action = data['action'];
@@ -206,7 +274,14 @@ class HomeStation {
     }
     onId(id);
     _checkFresh(issuedAt);
-    _checkReplay('$deviceId:$id');
+    _checkReplay('${client.id}:$id');
+    await _remember(issuedAt + 1);
+    await _refreshState();
+    if (_server != server) throw const _StationError('STALE', 'Trạm đã dừng.', 401);
+    final state = _state;
+    if (!state.stationClients.any((c) => c.id == client.id && c.signKey == client.signKey)) {
+      throw const _StationError('UNKNOWN_DEVICE', 'Điện thoại này chưa ghép với trạm.', 401);
+    }
     switch (action) {
       case 'status':
         return _result(id, <String, Object?>{'station': true, 'clients': state.stationClients.length});
@@ -306,7 +381,7 @@ class HomeStation {
 
   void _checkFresh(int issuedAt) {
     final now = _now();
-    if ((now - issuedAt).abs() > _skewMs || issuedAt < _startedAt - _skewMs) {
+    if (issuedAt < _startedAt || (now - issuedAt).abs() > _skewMs) {
       throw const _StationError('STALE', 'Giờ trên hai điện thoại lệch nhau hoặc lệnh đã cũ.', 401);
     }
   }
@@ -318,14 +393,19 @@ class HomeStation {
     _seen[key] = now;
   }
 
-  void _fail() {
+  static const _rateLimited = _StationError('RATE_LIMITED', 'Quá nhiều lệnh sai, thử lại sau 1 phút.', 429);
+
+  void _fail(String ip) {
     final now = _now();
-    _failures
+    _lockedUntil.removeWhere((_, until) => until <= now);
+    _failures.removeWhere((_, times) => now - times.last > 60000);
+    final times = _failures.putIfAbsent(ip, () => <int>[]);
+    times
       ..removeWhere((at) => now - at > 60 * 1000)
       ..add(now);
-    if (_failures.length >= 10) {
-      _lockedUntil = now + 60 * 1000;
-      _failures.clear();
+    if (times.length >= 10) {
+      _lockedUntil[ip] = now + 60 * 1000;
+      _failures.remove(ip);
     }
   }
 
@@ -358,9 +438,8 @@ class HomeStation {
   }
 
   Future<void> _reply(HttpResponse response, int status, Map<String, Object?> payload) async {
-    final state = await store.load();
     final full = <String, Object?>{'v': zdeskProtocolVersion, 'kind': 'result', 're': payload['re'] ?? '', 'at': _now(), ...payload};
-    final envelope = await signEnvelope(state.keys, full);
+    final envelope = await signEnvelope(_state.keys, full);
     await _send(response, status, envelope.toJson());
   }
 

@@ -32,7 +32,7 @@ Tự build: `npm ci` rồi `npm run build:exe`, ra `build\Z Desk.exe` và `build
 
 ## Cài từ mã nguồn
 
-Cần Node.js 20 trở lên (Windows, macOS hay Linux đều được).
+Cần Node.js 22 trở lên (Windows, macOS hay Linux đều được).
 
 ```sh
 cd desktop

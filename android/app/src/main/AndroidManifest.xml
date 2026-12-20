@@ -36,6 +36,7 @@
         </provider>
         <activity
             android:name=".MainActivity"
+            android:enableOnBackInvokedCallback="true"
             android:exported="true"
             android:launchMode="singleTop"
             android:taskAffinity="com.trungtn87.petserve.app"
@@ -86,6 +87,7 @@
             android:taskAffinity="com.trungtn87.petserve.voice" android:excludeFromRecents="true"
             android:theme="@android:style/Theme.Material.Dialog.Alert" />
         <activity android:name=".alarm.LockedAlarmActivity" android:exported="false"
+            android:enableOnBackInvokedCallback="true"
             android:directBootAware="true" android:excludeFromRecents="true"
             android:showWhenLocked="true" android:turnScreenOn="true" />
         <service android:name="com.ryanheise.audioservice.AudioService" android:foregroundServiceType="mediaPlayback" android:exported="true">
@@ -99,6 +101,8 @@
         <receiver android:name=".alarm.PersonalReminderReceiver" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+                <action android:name="com.htc.intent.action.QUICKBOOT_POWERON" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
                 <action android:name="android.intent.action.TIMEZONE_CHANGED" />
                 <action android:name="android.intent.action.TIME_SET" />
@@ -110,6 +114,8 @@
             <intent-filter>
                 <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+                <action android:name="com.htc.intent.action.QUICKBOOT_POWERON" />
                 <action android:name="android.intent.action.TIMEZONE_CHANGED" />
                 <action android:name="android.intent.action.TIME_SET" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />

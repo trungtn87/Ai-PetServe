@@ -28,7 +28,7 @@ class PersonalReminderReceiver : BroadcastReceiver() {
                     val (id, at, version) = requireNotNull(data).pathSegments
                     tasks.notification(requireNotNull(data.authority), id, at.toLong(), version.toLong())
                 } else {
-                    tasks.prepare(restore = intent.action in listOf(Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED))
+                    tasks.prepare(restore = intent.action in restoreActions)
                 }
             } catch (failure: Exception) {
                 android.util.Log.w("TaskReminders", "Unable to restore reminders (${failure.javaClass.simpleName})")

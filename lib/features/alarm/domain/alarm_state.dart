@@ -163,7 +163,12 @@ class AlarmSessionController extends ChangeNotifier {
           'fallback': result == null,
         }) ??
         false;
-    if (result?.passed == true && accepted) {
+    if (session != sessionId || _disposed) return;
+    if (!accepted) {
+      await refresh();
+      return;
+    }
+    if (result?.passed == true) {
       corrected = result!.corrected;
       await _dismiss(learned: true);
     } else {

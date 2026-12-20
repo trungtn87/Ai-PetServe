@@ -9,6 +9,7 @@ import android.os.Build
 import android.os.UserManager
 import android.os.SystemClock
 import android.provider.Settings
+import android.util.Log
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.SimpleDateFormat
@@ -18,6 +19,8 @@ import java.util.Calendar
 /** Native storage is the source of truth, including before Flutter starts. */
 class AlarmScheduler(private val context: Context) {
     companion object {
+        // Boot runs off the main thread. Serialize each read-modify-write across instances.
+        private val scheduleLock = Any()
         private var clockChecked = false
     }
 
@@ -34,6 +37,10 @@ class AlarmScheduler(private val context: Context) {
     }
 
     init {
+        synchronized(scheduleLock) { initialize() }
+    }
+
+    private fun initialize() {
         if (unlocked && !prefs.contains("alarms")) {
             val old = privatePrefs
             val root = JSONObject(old.getString("alarms", "{}")!!)
@@ -99,12 +106,12 @@ class AlarmScheduler(private val context: Context) {
         }
     }
 
-    fun checkRevision(id: String, expected: Long) {
+    private fun checkRevision(id: String, expected: Long) {
         val current = records().optJSONObject(id)
         check(current != null && current.optLong("revision") == expected) { "Lịch đã thay đổi. Hãy tải lại trước khi sửa." }
     }
 
-    fun edit(changes: JSONObject) {
+    fun edit(changes: JSONObject) = synchronized(scheduleLock) {
         val id = changes.getString("id")
         checkRevision(id, changes.getLong("expectedRevision"))
         val old = hydrate(records().getJSONObject(id))
@@ -113,8 +120,11 @@ class AlarmScheduler(private val context: Context) {
         // A label-only edit must not move the date of a one-shot alarm.
         val previous = records().getJSONObject(id)
         val changedTime = old.optString("time_hhmm") != previous.optString("time_hhmm") ||
-            old.optJSONArray("repeat_days").toString() != previous.optJSONArray("repeat_days").toString()
-        if (changedTime) old.put("triggerAtMillis", next).put("targetDate", dateOf(next)).put("missed", false)
+            old.optJSONArray("repeat_days")?.toString() != previous.optJSONArray("repeat_days")?.toString()
+        if (changedTime) {
+            require(next > System.currentTimeMillis()) { "Giờ báo thức phải ở tương lai." }
+            old.put("triggerAtMillis", next).put("targetDate", dateOf(next)).put("missed", false)
+        }
         update(old, old.getBoolean("enabled"), true)
     }
 
@@ -123,7 +133,7 @@ class AlarmScheduler(private val context: Context) {
             .setData(Uri.parse("petserve://alarm/${Uri.encode(id)}")).putExtra("id", id).putExtra("occurrence", occurrence),
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
 
-    fun schedule(alarm: JSONObject) {
+    fun schedule(alarm: JSONObject) = synchronized(scheduleLock) {
         require(alarm.getString("id").isNotBlank())
         require(alarm.getLong("triggerAtMillis") > System.currentTimeMillis()) { "Giờ báo thức phải ở tương lai." }
         if (alarm.has("expectedRevision")) checkRevision(alarm.getString("id"), alarm.getLong("expectedRevision"))
@@ -137,7 +147,8 @@ class AlarmScheduler(private val context: Context) {
         manager.setAlarmClock(AlarmManager.AlarmClockInfo(alarm.getLong("triggerAtMillis"), show), pending(alarm.getString("id"), alarm.getLong("triggerAtMillis")))
     }
 
-    fun cancel(id: String, delete: Boolean = false) {
+    fun cancel(id: String, delete: Boolean = false, expectedRevision: Long? = null): Unit = synchronized(scheduleLock) {
+        if (expectedRevision != null) checkRevision(id, expectedRevision)
         val root = records()
         val old = root.optJSONObject(id) ?: return
         if (!delete) { update(old, false); return }
@@ -179,7 +190,7 @@ class AlarmScheduler(private val context: Context) {
         return -1
     }
 
-    fun consume(id: String, occurrence: Long): Boolean {
+    fun consume(id: String, occurrence: Long): Boolean = synchronized(scheduleLock) {
         val root = records()
         val alarm = root.optJSONObject(id) ?: return false
         if (!alarm.optBoolean("enabled") || (occurrence != 0L && occurrence != alarm.getLong("triggerAtMillis"))) return false
@@ -198,31 +209,41 @@ class AlarmScheduler(private val context: Context) {
         if (next > 0) alarm.put("triggerAtMillis", next)
         check(prefs.edit().putString("alarms", root.toString()).putString("queue", queue.toString()).commit())
         if (next > 0) try { register(alarm) } catch (_: SecurityException) { /* restore on grant */ }
-        return true
+        true
     }
 
     fun restore() {
         val now = System.currentTimeMillis()
-        for (alarm in alarms().filter { it.optBoolean("enabled") }) {
+        for (id in records().keys()) {
             try {
-                val old = alarm.getLong("triggerAtMillis")
-                val hhmm = alarm.optString("time_hhmm")
-                val target = alarm.optString("targetDate", dateOf(old))
-                val next = when {
-                    hhmm.isEmpty() -> old
-                    (alarm.optJSONArray("repeat_days")?.length() ?: 0) > 0 -> nextTrigger(alarm, now)
-                    else -> SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).parse("$target $hhmm")!!.time
-                }
-                when {
-                    next > now -> update(alarm.put("triggerAtMillis", next), true)
-                    now - next <= 600000 -> update(alarm.put("targetDate", target).put("triggerAtMillis", next), true)
-                    else -> update(alarm.put("missed", true), false)
-                }
-            } catch (_: SecurityException) { /* Restore after exact-alarm access returns. */ }
+                restoreOne(id, now)
+            } catch (error: Exception) {
+                Log.w("AlarmScheduler", "RESTORE_SKIPPED ${error.javaClass.simpleName}")
+            }
         }
     }
 
-    fun reconcileClock() {
+    private fun restoreOne(id: String, now: Long) = synchronized(scheduleLock) {
+        // The alarm may have been edited, consumed or deleted since we read the IDs.
+        val alarm = records().optJSONObject(id) ?: return@synchronized
+        if (!alarm.optBoolean("enabled")) return@synchronized
+        check(alarm.getString("id") == id)
+        val old = alarm.getLong("triggerAtMillis")
+        val hhmm = alarm.optString("time_hhmm")
+        val target = alarm.optString("targetDate", dateOf(old))
+        val next = when {
+            hhmm.isEmpty() -> old
+            (alarm.optJSONArray("repeat_days")?.length() ?: 0) > 0 -> nextTrigger(alarm, now)
+            else -> SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).parse("$target $hhmm")!!.time
+        }
+        when {
+            next > now -> update(alarm.put("triggerAtMillis", next), true)
+            now - next <= 600000 -> update(alarm.put("targetDate", target).put("triggerAtMillis", next), true)
+            else -> update(alarm.put("missed", true), false)
+        }
+    }
+
+    fun reconcileClock(): Unit = synchronized(scheduleLock) {
         val boot = Settings.Global.getInt(context.contentResolver, "boot_count", -1)
         if (prefs.getInt("boot", -2) == boot) return
         val edit = prefs.edit().putInt("boot", boot)

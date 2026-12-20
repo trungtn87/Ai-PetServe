@@ -71,6 +71,8 @@ class FakeNative extends AlarmPlatform {
     'remainingMillis': 60000,
   };
   final calls = <String>[];
+  final arguments = <String, Map<String, dynamic>?>{};
+  Duration evaluationStartDelay = Duration.zero;
   final alarms = <Map<String, dynamic>>[];
   bool acceptGrade = true;
   bool dndPriority = false;
@@ -80,7 +82,7 @@ class FakeNative extends AlarmPlatform {
   @override
   Future<Map<String, dynamic>?> active() async => snapshot;
   @override
-  Future<List<Map<String, dynamic>>> list() async => alarms;
+  Future<List<Map<String, dynamic>>> list() async => [...alarms];
   @override
   Future<Map<String, bool>> permissions() async => {
     'exactAlarm': true,
@@ -93,6 +95,7 @@ class FakeNative extends AlarmPlatform {
   @override
   Future<T?> invoke<T>(String method, [Map<String, dynamic>? args]) async {
     calls.add(method);
+    arguments[method] = args;
     Object? result;
     switch (method) {
       case 'pauseRingtoneForMission':
@@ -102,6 +105,9 @@ class FakeNative extends AlarmPlatform {
         snapshot['answerPaused'] = args!['paused'];
       case 'beginEvaluation':
         snapshot['stage'] = 'EVALUATING';
+        if (evaluationStartDelay != Duration.zero) {
+          await Future<void>.delayed(evaluationStartDelay);
+        }
         result = snapshot;
       case 'finishEvaluation':
         result = acceptGrade;
@@ -123,6 +129,7 @@ class FakeNative extends AlarmPlatform {
       case 'startCountdown':
         result = null;
       case 'scheduleAlarm':
+        alarms.removeWhere((alarm) => alarm['id'] == args!['id']);
         alarms.add(args!);
     }
     return result as T?;
@@ -239,6 +246,38 @@ void main() {
       expect(tester.widget<Switch>(find.byType(Switch)).value, false);
     },
   );
+
+  testWidgets('toggle and delete use the revision visible on screen', (
+    tester,
+  ) async {
+    final native = FakeNative();
+    final alarm = <String, dynamic>{
+      'id': 'sample',
+      'time_hhmm': '07:00',
+      'enabled': true,
+      'revision': 7,
+    };
+    native.alarms.add(alarm);
+    await tester.pumpWidget(
+      MaterialApp(home: AlarmListScreen(platform: native)),
+    );
+    await tester.pumpAndSettle();
+    // Another editor updates the schedule after the list has been drawn.
+    native.alarms[0] = {...alarm, 'revision': 8, 'enabled': false};
+    await tester.tap(find.byType(Switch));
+    await tester.pumpAndSettle();
+    expect(native.arguments['cancelAlarm']?['expectedRevision'], 7);
+    native.alarms[0] = {...alarm, 'revision': 9};
+    await tester.tap(find.byType(Switch));
+    await tester.pumpAndSettle();
+    expect(native.arguments['scheduleAlarm']?['expectedRevision'], 8);
+    await tester.ensureVisible(find.byTooltip('Xóa báo thức'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Xóa báo thức'));
+    await tester.pumpAndSettle();
+    expect(native.arguments['cancelAlarm']?['delete'], true);
+    expect(native.arguments['cancelAlarm']?['expectedRevision'], 9);
+  });
 
   test('bank has 60 unique complete offline entries', () async {
     final bank = await VocabRepository(storage).bank;
@@ -399,6 +438,44 @@ void main() {
       controller.dispose();
     });
   }
+  testWidgets('AI success after the native five seconds shows no praise', (
+    tester,
+  ) async {
+    // Android starts its deadline before Flutter receives beginEvaluation.
+    final native = FakeNative()
+      ..evaluationStartDelay = const Duration(milliseconds: 100);
+    final controller = AlarmSessionController(
+      platform: native,
+      vocabulary: VocabRepository(storage),
+      grader: ZVocabGrader(
+        keyStorage: Keys(),
+        client: MockClient((_) async {
+          await Future<void>.delayed(const Duration(milliseconds: 4901));
+          return gradeResponse();
+        }),
+      ),
+    )
+      ..sessionId = 's1'
+      ..alarmId = 'test'
+      ..word = sample
+      ..stage = AlarmStage.graceMute;
+    addTearDown(controller.dispose);
+    final submission = controller.submit('We prepare fresh meals for guests.');
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(controller.stage, AlarmStage.evaluating);
+    await tester.pump(const Duration(milliseconds: 4900));
+    expect(native.calls, isNot(contains('finishEvaluation')));
+    native.acceptGrade = false;
+    native.snapshot['stage'] = 'OFFLINE_FALLBACK';
+    await tester.pump(const Duration(milliseconds: 1));
+    await submission;
+    expect(native.arguments['finishEvaluation']?['passed'], true);
+    expect(controller.stage, AlarmStage.offlineFallback);
+    expect(controller.feedback, isEmpty);
+    expect(controller.corrected, isEmpty);
+    expect(native.calls, isNot(contains('dismissAlarmPermanently')));
+  });
+
   test('late AI success cannot dismiss and offline requires both arithmetic answers', () async {
     final native = FakeNative()..acceptGrade = false;
     final controller = AlarmSessionController(

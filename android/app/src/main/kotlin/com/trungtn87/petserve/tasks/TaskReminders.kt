@@ -29,6 +29,29 @@ internal class TaskReminders(private val context: Context, private val clock: ()
         private const val LEGACY_CHANNEL = "personal_reminders"
         private const val MISSED_CHANNEL = "z_tasks_missed"
         private const val NOTICE = 4020
+        private const val MAX_OCCURRENCES = 366
+
+        fun openSettings(context: Context) {
+            val notices = context.getSystemService(NotificationManager::class.java)
+            channels(notices)
+            val intent = if (Build.VERSION.SDK_INT >= 26 && notices.areNotificationsEnabled())
+                Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                    .putExtra(Settings.EXTRA_CHANNEL_ID, CHANNEL)
+            else Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + context.packageName))
+            context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+
+        private fun channels(notices: NotificationManager) {
+            if (Build.VERSION.SDK_INT < 26) return
+            if (notices.getNotificationChannel(LEGACY_CHANNEL) != null) {
+                notices.deleteNotificationChannel(LEGACY_CHANNEL)
+            }
+            notices.createNotificationChannel(NotificationChannel(CHANNEL, "Việc và nhắc lặp", NotificationManager.IMPORTANCE_HIGH))
+            notices.createNotificationChannel(NotificationChannel(MISSED_CHANNEL, "Nhắc đã lỡ", NotificationManager.IMPORTANCE_LOW).apply {
+                setSound(null, null)
+                enableVibration(false)
+            })
+        }
     }
 
     private val alarms get() = context.getSystemService(AlarmManager::class.java)
@@ -64,19 +87,6 @@ internal class TaskReminders(private val context: Context, private val clock: ()
         Intent(context, MainActivity::class.java).setAction(OPEN_TASKS)
             .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             .putExtra("missed", missed), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-
-    private fun channels() {
-        if (Build.VERSION.SDK_INT >= 26) {
-            if (notices.getNotificationChannel(LEGACY_CHANNEL) != null) {
-                notices.deleteNotificationChannel(LEGACY_CHANNEL)
-            }
-            notices.createNotificationChannel(NotificationChannel(CHANNEL, "Việc và nhắc lặp", NotificationManager.IMPORTANCE_HIGH))
-            notices.createNotificationChannel(NotificationChannel(MISSED_CHANNEL, "Nhắc đã lỡ", NotificationManager.IMPORTANCE_LOW).apply {
-                setSound(null, null)
-                enableVibration(false)
-            })
-        }
-    }
 
     private fun allowed(channel: String): Boolean = notices.areNotificationsEnabled() &&
         (Build.VERSION.SDK_INT < 26 || notices.getNotificationChannel(channel)?.importance != NotificationManager.IMPORTANCE_NONE)
@@ -125,7 +135,7 @@ internal class TaskReminders(private val context: Context, private val clock: ()
     }
 
     fun prepare(restore: Boolean = false): String {
-        channels()
+        channels(notices)
         migrate()
         collect()
         val mode = register()
@@ -321,6 +331,23 @@ internal class TaskReminders(private val context: Context, private val clock: ()
     private fun activeDue(id: String): Long? =
         db.rows("SELECT MIN(at) AS at FROM ($activeSchedule) WHERE task_id=?", id).single()["at"] as? Long
 
+    // Keep the newest occurrences, including a reminder still inside its delivery window.
+    private fun Recurrence.catchUpStart(start: Long, now: Long): Long {
+        if (rule == "once") return start
+        // Count calendar periods back from the next scheduled date. A fixed offset
+        // from today could discard February's last day for a rule on the 31st.
+        val future = Instant.ofEpochMilli(requireNotNull(next(now))).atZone(zone).toLocalDate()
+        val limit = MAX_OCCURRENCES.toLong()
+        val firstPeriod = when (rule) {
+            "daily" -> future.minusDays(limit)
+            "weekly" -> future.minusWeeks(limit)
+            "monthly" -> future.withDayOfMonth(1).minusMonths(limit)
+            else -> future.withDayOfYear(1).minusYears(limit)
+        }
+        val cutoff = firstPeriod.atStartOfDay(zone).toInstant().toEpochMilli()
+        return if (start >= cutoff) start else requireNotNull(next(cutoff - 1))
+    }
+
     private fun collect() {
         val now = clock()
         db.atomic {
@@ -328,11 +355,20 @@ internal class TaskReminders(private val context: Context, private val clock: ()
                 val id = row["id"] as String
                 val start = row["next_at"] as Long
                 val repeat = row.recurrence()
-                var at: Long? = start
-                while (at != null && at <= now) {
-                    insertOccurrence(id, at, at, deliveryState(at, now))
+                var at: Long? = repeat.catchUpStart(start, now)
+                val due = mutableListOf<Long>()
+                while (at != null && at <= now && due.size < MAX_OCCURRENCES) {
+                    due.add(at)
                     at = repeat.next(at)
                 }
+                // Bound SQLite calls too. Each batch stays below the 999-parameter limit.
+                for (batch in due.chunked(128)) {
+                    val placeholders = batch.joinToString(",") { "(?,?,?,?)" }
+                    val args = batch.flatMap { listOf<Any>(id, it, it, deliveryState(it, now)) }
+                    db.execSQL("""INSERT OR IGNORE INTO occurrences(reminder_id, scheduled_at, fire_at, status)
+                        VALUES $placeholders""", args.toTypedArray())
+                }
+                if (at != null && at <= now) at = repeat.next(now)
                 advance(id, start, at)
             }
             // Also reconcile stale occurrences already saved by earlier builds. A later
@@ -439,14 +475,5 @@ internal class TaskReminders(private val context: Context, private val clock: ()
                 .setContentTitle("Bạn đã lỡ $count nhắc").setContentIntent(open(true)).build())
             summary.edit().putLong("count", count).apply()
         }
-    }
-
-    fun settings() {
-        channels()
-        val intent = if (Build.VERSION.SDK_INT >= 26 && notices.areNotificationsEnabled())
-            Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-                .putExtra(Settings.EXTRA_CHANNEL_ID, CHANNEL)
-        else Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + context.packageName))
-        context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 }

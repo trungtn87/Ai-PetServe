@@ -183,6 +183,32 @@ class TaskRemindersTest {
         assertEquals(millis("2026-11-02T06:30:00Z"), fall.next(overlap))
     }
 
+    @Test fun tenYearClockJumpKeepsRecentDailyRemindersAndFinishesUnder200ms() {
+        tasks.put(schedule("series", now + 60_000, "daily"))
+        now = millis("2036-08-12T16:56:00Z")
+        val elapsed = kotlin.system.measureNanoTime { tasks.prepare(restore = true) }
+        println("Ten-year reminder recovery: ${elapsed / 1_000_000.0} ms")
+        assertTrue("Restoration took ${elapsed / 1_000_000} ms", elapsed < 200_000_000L)
+        val rows = occurrenceRows()
+        assertEquals(366, rows.size)
+        assertTrue(rows.dropLast(1).all { it["status"] == "missed" })
+        assertEquals("posted", rows.last()["status"])
+        assertEquals(millis("2036-08-12T16:51:00Z"), rows.last()["scheduled_at"])
+        assertEquals(millis("2036-08-13T16:51:00Z"), tasks.list().single()["next_at"])
+        assertEquals(rows, occurrenceRows())
+    }
+
+    @Test fun cappedMonthlyCatchUpKeepsTheCurrentShortMonth() {
+        tasks.put(schedule("month", millis("2026-08-31T16:51:00Z"), "monthly"))
+        now = millis("2057-02-28T16:56:00Z")
+        tick()
+        val rows = occurrenceRows()
+        assertEquals(366, rows.size)
+        assertEquals("posted", rows.last()["status"])
+        assertEquals(millis("2057-02-28T16:51:00Z"), rows.last()["scheduled_at"])
+        assertEquals(millis("2057-03-31T16:51:00Z"), tasks.list().single()["next_at"])
+    }
+
     @Test fun rebootRestoresFutureAndKeepsEveryMissedOccurrence() {
         val at = now + 60_000
         tasks.put(schedule("series", at, "daily"))

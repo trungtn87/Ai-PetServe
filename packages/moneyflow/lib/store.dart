@@ -1489,7 +1489,7 @@ class MoneyStore extends GeneratedDatabase {
     final account = await _account(id);
     final polarity = account.kind.isCredit ? -1 : 1;
     final payments = <String, LoanPayment>{};
-    final principalPaidByDue = <String, int>{};
+    final principalPayments = <LoanPrincipalPayment>[];
     for (final entry in await debtHistory(id)) {
       final input = jsonDecode(entry['input'] as String) as DataRowMap;
       final due = input['debtDue'] as String?;
@@ -1500,12 +1500,12 @@ class MoneyStore extends GeneratedDatabase {
         'lendingInterest',
       ].contains(entry['operation']);
       final amount = entry['amount'] as int;
-      if (!interest && (entry['business_date'] as String).compareTo(due) <= 0) {
-        principalPaidByDue.update(
-          due,
-          (total) => total + amount,
-          ifAbsent: () => amount,
-        );
+      if (!interest) {
+        principalPayments.add((
+          date: entry['business_date'] as String,
+          due: due,
+          principal: amount,
+        ));
       }
       payments[due] = (
         principal: paid.principal + (interest ? 0 : amount),
@@ -1572,7 +1572,7 @@ class MoneyStore extends GeneratedDatabase {
             ? startPrincipal.clamp(0, maxPosting)
             : original,
         lockedPeriods: locked,
-        principalPaidByDue: principalPaidByDue,
+        principalPayments: principalPayments,
         carriedArrears: past.fold(
           0,
           (sum, period) => sum + period.principalLeft,

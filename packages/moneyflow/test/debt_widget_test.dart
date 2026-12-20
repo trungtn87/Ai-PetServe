@@ -176,6 +176,61 @@ void main() {
     },
   );
 
+  for (final (scenario, extend, opening, annualRate) in [
+    ('extension after partial repayment', true, 300000, 12),
+    ('refinance without an opening entry', false, 0, 12),
+    ('ordinary edit after partial repayment', false, 300000, 8),
+  ]) {
+    testWidgets('estimates annual interest for $scenario', (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(600, 1500);
+      addTearDown(tester.view.reset);
+      const loan = LoanTerms(
+        mode: LoanMode.installment,
+        start: '2026-01-01',
+        firstDue: '2026-02-01',
+        maturity: '2026-04-01',
+        months: 1,
+        anchor: 1,
+        basis: LoanBasis.periodic,
+        flat: false,
+        bp: 0,
+      );
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(
+            home: DebtForm(
+              books: const [],
+              account: const {
+                'book_id': 'book',
+                'name': 'Vay thử',
+                'kind': 'payable',
+                'balance': -200000,
+              },
+              original: opening,
+              extend: extend,
+              details: {
+                'loan': loan.toJson(),
+                if (opening == 0) 'replaces_debt': 'old-loan',
+              },
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Ước tính lãi suất từ số tiền lãi đã biết'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Tiền lãi riêng của kỳ đầu'),
+        '2000',
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Lãi suất danh nghĩa ước tính $annualRate%/năm'),
+        findsOneWidget,
+      );
+    });
+  }
+
   testWidgets(
     'monthly obligations use the selected book and liquid funds and respect privacy',
     (tester) async {

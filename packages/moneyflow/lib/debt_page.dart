@@ -1062,7 +1062,11 @@ class _DebtFormState extends ConsumerState<DebtForm> {
 
   int? get inferredRate {
     if (!infer) return null;
-    final amount = _dong(opening.text);
+    final account = widget.account;
+    final openingAmount = _dong(opening.text);
+    final amount = account != null && (widget.extend || openingAmount == 0)
+        ? _balance(account)
+        : openingAmount;
     final interest = _dong(periodInterest.text);
     if (amount == null || interest == null) return null;
     try {

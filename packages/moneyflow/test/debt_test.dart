@@ -611,7 +611,39 @@ void main() {
     },
   );
 
-  test('late partial installment stays at contracted principal and does not double count arrears', () async {
+  const installments = LoanTerms(
+    mode: LoanMode.installment,
+    start: '2024-01-31',
+    firstDue: '2024-02-29',
+    maturity: '2024-04-30',
+    months: 1,
+    anchor: 31,
+    basis: LoanBasis.periodic,
+    flat: false,
+    bp: 0,
+  );
+
+  for (final date in ['2024-02-15', '2024-02-29', '2024-03-31']) {
+    test('loanSchedule preserves equal principal for payment on $date', () {
+      const secondDue = '2024-03-31';
+      final periods = loanSchedule(
+        installments,
+        original: 300000,
+        today: date,
+        movements: [
+          (date: installments.start, principal: 300000),
+          (date: date, principal: -100000),
+        ],
+        payments: const {secondDue: (principal: 100000, interest: 0)},
+        principalPayments: [(date: date, due: secondDue, principal: 100000)],
+      );
+      expect(periods.map((p) => p.principal), [100000, 100000, 100000]);
+      expect(periods[1].remaining, 0);
+      expect(periods[1].status(date), 'Đã thanh toán');
+    });
+  }
+
+  Future<(MoneyStore, String, String)> installmentLoan() async {
     final store = MoneyStore.memory();
     addTearDown(store.close);
     await store.addBook('Sổ QA');
@@ -622,25 +654,58 @@ void main() {
       AccountKind.cash,
       initial: 1000000,
     );
-    const terms = LoanTerms(
-      mode: LoanMode.installment,
-      start: '2024-01-31',
-      firstDue: '2024-02-29',
-      maturity: '2024-04-30',
-      months: 1,
-      anchor: 31,
-      basis: LoanBasis.periodic,
-      flat: false,
-      bp: 0,
-    );
     final debt = await store.addAccount(
       book,
       'Vay QA',
       AccountKind.payable,
       initial: 300000,
-      initialDate: terms.start,
-      details: {'loan': terms.toJson(), 'due': terms.maturity},
+      initialDate: installments.start,
+      details: {'loan': installments.toJson(), 'due': installments.maturity},
     );
+    return (store, debt, money);
+  }
+
+  for (final date in ['2024-02-15', '2024-02-29', '2024-03-31']) {
+    test('second installment paid on $date preserves equal principal', () async {
+      final (store, debt, money) = await installmentLoan();
+      await store.recordDebtPayment(
+        debt: debt,
+        funding: money,
+        principal: 100000,
+        interest: 0,
+        date: date,
+        due: '2024-03-31',
+      );
+      final periods = await store.debtPeriods(debt, date);
+      expect(periods.map((p) => p.principal), [100000, 100000, 100000]);
+      expect(periods[1].remaining, 0);
+      expect(periods[1].status(date), 'Đã thanh toán');
+    });
+  }
+
+  for (final (linkedDate, firstPrincipal) in [
+    ('2024-02-15', 100000),
+    ('2024-03-31', 80000),
+  ]) {
+    test('only the payment on $linkedDate is linked to installment two', () async {
+      final (store, debt, money) = await installmentLoan();
+      for (final date in ['2024-02-15', '2024-03-31']) {
+        await store.recordDebtPayment(
+          debt: debt,
+          funding: money,
+          principal: 60000,
+          interest: 0,
+          date: date,
+          due: date == linkedDate ? '2024-03-31' : null,
+        );
+      }
+      final periods = await store.debtPeriods(debt, '2024-03-31');
+      expect(periods.first.principal, firstPrincipal);
+    });
+  }
+
+  test('late partial installment stays at contracted principal and does not double count arrears', () async {
+    final (store, debt, money) = await installmentLoan();
     await store.recordDebtPayment(
       debt: debt,
       funding: money,

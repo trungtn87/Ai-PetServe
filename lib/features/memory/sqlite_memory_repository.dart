@@ -46,8 +46,9 @@ class SqliteMemoryRepository implements ChatMemoryRepository, ChatLogStore {
       onConfigure: (db) async {
         // Use rawQuery on Android because PRAGMA statements returning rows
         // throw in db.execute().
-        await db.rawQuery('PRAGMA journal_mode = WAL;');
+        // Switching to WAL can itself need a lock held by the other engine.
         await db.rawQuery('PRAGMA busy_timeout = 3000;');
+        await db.rawQuery('PRAGMA journal_mode = WAL;');
       },
       onOpen: (db) async {
         // Also covers existing v4 installations without rewriting chat data.

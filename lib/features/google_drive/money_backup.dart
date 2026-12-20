@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
@@ -68,6 +69,7 @@ class MoneyArchive {
   final Future<void> Function() checkAccount;
   final DateTime Function() clock;
   static const tag = {'petserveFinance': '1'};
+  static const _transferTimeout = Duration(seconds: 120);
 
   static Future<MoneyArchive> connect(
     MoneyStore store, {
@@ -144,7 +146,7 @@ class MoneyArchive {
 
   Future<String> readText(DriveFile file) async {
     await checkAccount();
-    return api.downloadText(file.id);
+    return api.downloadText(file.id, timeout: _transferTimeout);
   }
 
   Future<LedgerCopy> read(DriveFile file) async =>
@@ -158,6 +160,7 @@ class MoneyArchive {
   ) async {
     await checkAccount();
     final old = entries[name];
+    final timeout = name == 'metadata.json' ? null : _transferTimeout;
     final file = old == null
         ? await api.createText(
             name,
@@ -165,12 +168,18 @@ class MoneyArchive {
             text,
             mimeType: 'application/json',
             appProperties: tag,
+            timeout: timeout,
           )
-        : await api.updateText(old.id, text, mimeType: 'application/json');
+        : await api.updateText(
+            old.id,
+            text,
+            mimeType: 'application/json',
+            timeout: timeout,
+          );
     entries[name] = file;
     // Read back the live ledger and the safety copy before replacing data.
     if ((name == 'current.json' || name == 'before-restore.json') &&
-        await api.downloadText(file.id) != text) {
+        await readText(file) != text) {
       throw const FormatException('Bản ghi không khớp.');
     }
   }
@@ -275,7 +284,7 @@ class ZMoneyBackup {
 
     // Renew between Drive operations. A resumed job must stop if another
     // engine has already taken over, and must never delete its lease.
-    Future<void> renew() async {
+    Future<void> updateLease() async {
       final next = '${clock().millisecondsSinceEpoch}:$token';
       final updated = await store.rows(
         "UPDATE settings SET value=? WHERE key='z_lease' AND value=? RETURNING value",
@@ -285,6 +294,20 @@ class ZMoneyBackup {
       lease = next;
     }
 
+    // A single ledger transfer can outlast the lease. Share an in-flight
+    // renewal with the checks between requests so they cannot race each other.
+    Future<void>? pending;
+    Future<void> renew() => pending ??= updateLease().whenComplete(() {
+      pending = null;
+    });
+    final heartbeat = Timer.periodic(_leaseDuration ~/ 3, (timer) async {
+      try {
+        await renew();
+      } catch (_) {
+        // The next account check must still renew before another write.
+        timer.cancel();
+      }
+    });
     try {
       return await _run(
         (drive) => action(
@@ -295,10 +318,15 @@ class ZMoneyBackup {
         ),
       );
     } finally {
-      await store.write(
-        "DELETE FROM settings WHERE key='z_lease' AND value=?",
-        [lease],
-      );
+      heartbeat.cancel();
+      try {
+        await pending;
+      } finally {
+        await store.write(
+          "DELETE FROM settings WHERE key='z_lease' AND value=?",
+          [lease],
+        );
+      }
     }
   }
 

@@ -172,6 +172,65 @@ void main() {
     },
   );
 
+  testWidgets('slow ledger uploads, updates and verification outlast 20s', (
+    tester,
+  ) async {
+    final copy = await tester.runAsync(() => LedgerCopy.local(store));
+    final archive = await z.connect(store);
+    final delayed = <String>[];
+    drive.extra = (request) async {
+      if (request.url.queryParameters['alt'] == 'media' ||
+          request.url.path.startsWith('/upload/')) {
+        delayed.add(request.method);
+        await Future<void>.delayed(const Duration(seconds: 90));
+      }
+      return null;
+    };
+    for (final method in ['POST', 'PATCH']) {
+      delayed.clear();
+      final saving = archive.safety(copy!);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 90));
+      await tester.pump(const Duration(seconds: 90));
+      await saving;
+      expect(delayed, [method, 'GET']);
+    }
+  });
+
+  testWidgets('a slow restore keeps the 60s lease until the read ends', (
+    tester,
+  ) async {
+    final selected = await tester.runAsync(() async {
+      await z.save();
+      return z.preview((await z.choices()).first);
+    });
+    final response = Completer<http.Response>();
+    var reading = false;
+    drive.extra = (request) async {
+      if (request.url.queryParameters['alt'] != 'media') return null;
+      reading = true;
+      return response.future;
+    };
+    final restoring = expectLater(
+      z.restore(selected!),
+      throwsA(isA<BackupProblem>()),
+    );
+    await tester.pump();
+    expect(reading, isTrue);
+    for (var i = 0; i < 4; i++) {
+      now = now.add(const Duration(seconds: 20));
+      await tester.pump(const Duration(seconds: 20));
+    }
+    expect(
+      await store.setting('z_lease'),
+      startsWith('${now.millisecondsSinceEpoch}:'),
+    );
+    response.complete(http.Response('changed', 200));
+    await tester.pump();
+    await restoring;
+    expect(await store.setting('z_lease'), isNull);
+  });
+
   test('publish reads back only current.json and rejects a mismatch', () async {
     final reads = <String>[];
     drive.extra = (req) async {

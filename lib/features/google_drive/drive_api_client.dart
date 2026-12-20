@@ -108,8 +108,10 @@ class DriveApiClient {
     String method,
     Uri uri, {
     Object? body,
+    Duration? timeout,
     Map<String, String> headers = const <String, String>{},
   }) async {
+    final limit = timeout ?? this.timeout;
     for (var attempt = 0; ; attempt++) {
       final token = await _currentToken();
       final request = http.Request(method, uri)
@@ -120,12 +122,15 @@ class DriveApiClient {
       } else if (body is List<int>) {
         request.bodyBytes = body;
       }
-      final streamed = await _http.send(request).timeout(timeout);
-      final response = await http.Response.fromStream(streamed)
-          .timeout(timeout);
+      final streamed = await _http.send(request).timeout(limit);
+      final response = await http.Response.fromStream(streamed).timeout(limit);
       if (response.statusCode == 401 && attempt == 0) {
         _token = null;
-        await tokens.invalidate(token);
+        try {
+          await tokens.invalidate(token);
+        } catch (_) {
+          // Vẫn xin mã mới nếu Google Play Services không xóa được mã cũ.
+        }
         continue;
       }
       if (response.statusCode < 200 || response.statusCode >= 300) {
@@ -182,6 +187,7 @@ class DriveApiClient {
               queryParameters: <String, String>{
                 'q': query,
                 'spaces': 'drive',
+                'orderBy': 'createdTime',
                 'pageSize': '200',
                 'fields': 'nextPageToken,files($_fileFields)',
                 'pageToken': ?pageToken,
@@ -250,12 +256,13 @@ class DriveApiClient {
     }
   }
 
-  Future<String> downloadText(String id) async {
+  Future<String> downloadText(String id, {Duration? timeout}) async {
     final response = await send(
       'GET',
       _api
           .resolve('files/${Uri.encodeComponent(id)}')
           .replace(queryParameters: <String, String>{'alt': 'media'}),
+      timeout: timeout,
     );
     return utf8.decode(response.bodyBytes, allowMalformed: true);
   }
@@ -267,6 +274,7 @@ class DriveApiClient {
     String content, {
     String mimeType = 'text/plain',
     Map<String, String>? appProperties,
+    Duration? timeout,
   }) async {
     final boundary = 'petserve${Random.secure().nextInt(1 << 32)}';
     final metadata = jsonEncode(<String, dynamic>{
@@ -294,6 +302,7 @@ class DriveApiClient {
             },
           ),
       body: utf8.encode(body),
+      timeout: timeout,
       headers: <String, String>{
         'Content-Type': 'multipart/related; boundary=$boundary',
       },
@@ -306,6 +315,7 @@ class DriveApiClient {
     String id,
     String content, {
     String mimeType = 'text/plain',
+    Duration? timeout,
   }) async {
     final response = await send(
       'PATCH',
@@ -318,6 +328,7 @@ class DriveApiClient {
             },
           ),
       body: utf8.encode(content),
+      timeout: timeout,
       headers: <String, String>{'Content-Type': '$mimeType; charset=UTF-8'},
     );
     return DriveFile.fromJson(jsonDecode(utf8.decode(response.bodyBytes)));

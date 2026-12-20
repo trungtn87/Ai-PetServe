@@ -122,6 +122,57 @@ void main() {
     );
   });
 
+  test('a trashed sheet is replaced even with a same-name text file', () async {
+    final s = _Setup();
+    final old = await s.backend.signIn();
+    await s.api.trash(old.sheetId!);
+    final text = s.drive.add(GoogleSheetsStore.title, old.folderId!);
+    final handle = s.drive.extra!;
+    final orders = <String?>[];
+    s.drive.extra = (request) async {
+      if (request.url.queryParameters.containsKey('q')) {
+        orders.add(request.url.queryParameters['orderBy']);
+      }
+      return handle(request);
+    };
+
+    final config = await s.backend.readSheetConfig();
+    final id = s.storage.account.sheetId!;
+    expect(id, isNot(old.sheetId));
+    expect(s.drive.nodes[id]!.mimeType, DriveApiClient.sheetMime);
+    expect(s.sheets.books.containsKey(text.id), isFalse);
+    expect(orders, isNotEmpty);
+    expect(orders, everyElement('createdTime'));
+    expect(config.config, GoogleSheetsStore.configDefaults);
+    expect((await s.backend.ensureWorkspace()).sheetId, id);
+  });
+
+  test('repairing a blank AiConfig header preserves rows 2 to 5', () async {
+    final s = _Setup();
+    await s.backend.signIn();
+    final rows = s.tab('AiConfig');
+    rows.first.clear();
+    rows[1][1] = 'model-A';
+    rows[4][1] = 'A, B';
+    final before = [
+      for (final row in rows.skip(1)) [...row],
+    ];
+    await s.backend.ensureWorkspace();
+    expect(rows.first, ['Key', 'Value']);
+    expect(rows.skip(1), before);
+  });
+
+  test('AiConfig uses trimmed header names after moving columns', () async {
+    final s = _Setup();
+    await s.backend.signIn();
+    s.tab('AiConfig')
+      ..clear()
+      ..add([' VALUE ', 'Note', 'key'])
+      ..add(['model-A', 'ignored', 'primary_model']);
+    final config = await s.backend.readSheetConfig();
+    expect(config.config, {'primaryModel': 'model-A'});
+  });
+
   for (final hasWorkspace in [true, false]) {
     final state = hasWorkspace ? 'G1 without a sheet' : 'no workspace';
     test('fetchConfig uses one folder and one sheet from $state', () async {

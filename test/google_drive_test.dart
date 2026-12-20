@@ -135,6 +135,37 @@ void main() {
       expect((await repo.counts()).deletes, 0);
     }
 
+    for (final success in [true, false]) {
+      test(
+        'dispose during HTTP upload (success: $success) releases the lease',
+        () async {
+          await insert(0);
+          final started = Completer<void>();
+          final resume = Completer<void>();
+          s.drive.extra = (request) async {
+            if (request.url.path == '/upload/drive/v3/files') {
+              started.complete();
+              await resume.future;
+              if (!success) return http.Response('offline', 503);
+            }
+            return null;
+          };
+          final pushing = app.syncNow();
+          await started.future.timeout(const Duration(seconds: 5));
+          final status = app.status.value;
+          expect(app.syncNow(), same(pushing));
+          app.dispose();
+          resume.complete();
+          await expectLater(pushing, completes);
+          expect(app.status.value, same(status));
+          expect((await repo.counts()).pending, success ? 0 : 1);
+          final lease = await repo.tryAcquireSyncLease();
+          expect(lease, isNotNull);
+          await lease!.release();
+        },
+      );
+    }
+
     test('parallel pushes preserve every id with one month and file', () async {
       await insert(0);
       await overlap(
@@ -338,6 +369,51 @@ void main() {
     },
   );
 
+  test(
+    'a chat upload replaces a trashed chats folder without signing in again',
+    () async {
+      final s = _Setup();
+      final old = await s.backend.signIn();
+      await s.api.trash(old.chatsId!);
+      await s.backend.appendChat([_entry('one')]);
+      final chats = s.drive.folder(['PetServe Z', 'chats'])!;
+      expect(chats.id, isNot(old.chatsId));
+      expect(s.storage.account.chatsId, chats.id);
+      expect(s.storage.account.sheetId, old.sheetId);
+      final month = s.drive.folder(['PetServe Z', 'chats', '2026-12'])!;
+      expect(s.drive.filesIn(month.id).single.name, 's1.jsonl');
+    },
+  );
+
+  test(
+    'ensureWorkspace replaces missing rules and keeps the existing sheet',
+    () async {
+      final s = _Setup();
+      final old = await s.backend.signIn();
+      s.drive.nodes.remove(old.rulesId);
+      final current = await s.backend.ensureWorkspace();
+      expect(current.rulesId, isNot(old.rulesId));
+      expect(current.sheetId, old.sheetId);
+      expect(current.chatsId, old.chatsId);
+      expect((await s.backend.readRules()).error, isNull);
+    },
+  );
+
+  test('workspace repair does not undo a sign-out during HTTP', () async {
+    final s = _Setup();
+    final old = await s.backend.signIn();
+    await s.api.trash(old.chatsId!);
+    final handle = s.drive.extra!;
+    s.drive.extra = (request) async {
+      if (request.url.path.endsWith('/values:batchGet')) {
+        await s.backend.signOut();
+      }
+      return handle(request);
+    };
+    await expectLater(s.backend.ensureWorkspace(), throwsStateError);
+    expect(await s.backend.isSignedIn(), isFalse);
+  });
+
   test('chat goes to one file per session and resending is safe', () async {
     final s = _Setup();
     final account = await s.backend.signIn();
@@ -373,6 +449,16 @@ void main() {
       throwsFormatException,
     );
     expect(s.drive.requests.length, before);
+  });
+
+  test('401 still retries with a fresh token when invalidate throws', () async {
+    final s = _Setup();
+    s.tokens.failInvalidate = true;
+    s.drive.expireNext = 1;
+    expect(await s.api.accountEmail(), s.drive.email);
+    expect(s.tokens.invalidated, ['tok1']);
+    expect(s.tokens.issued, 2);
+    expect(s.drive.requests, ['GET /drive/v3/about', 'GET /drive/v3/about']);
   });
 
   test('an expired token is dropped and the call retried once', () async {

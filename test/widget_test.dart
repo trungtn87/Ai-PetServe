@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:petserve/core/bridge/overlay_bridge.dart';
 import 'package:petserve/core/bridge/overlay_message.dart';
@@ -11,6 +12,7 @@ import 'package:petserve/core/permissions/overlay_permission_service.dart';
 import 'package:petserve/core/storage/drive_hub_storage.dart';
 import 'package:petserve/core/storage/secure_key_storage.dart';
 import 'package:petserve/core/theme/app_theme.dart';
+import 'package:petserve/features/chat_log/app_secrets.dart';
 import 'package:petserve/features/control_panel/app_log.dart';
 import 'package:petserve/features/control_panel/widgets/log_section.dart';
 import 'package:petserve/features/ai_brain/mock_ai_brain_provider.dart';
@@ -131,6 +133,7 @@ Future<void> _pumpApp(
 }
 
 void main() {
+  FlutterSecureStorage.setMockInitialValues({});
   testWidgets('measure overlay toggle latency across five confirmed shows', (
     tester,
   ) async {
@@ -449,6 +452,135 @@ void main() {
   );
 
   group('Nhật ký trên máy', () {
+    test('AppLog che từng mẫu trước khi ghi và khi chia sẻ văn bản', () async {
+      final cases = jsonDecode(
+        await File('test/fixtures/secret_redaction.json').readAsString(),
+      ) as Map<String, dynamic>;
+      final dir = await Directory.systemTemp.createTemp('applog');
+      addTearDown(() => dir.delete(recursive: true));
+      final log = AppLog(directory: () async => dir);
+      for (final line in cases.keys) {
+        log.add(line);
+      }
+      await log.flush();
+      final file = File('${dir.path}/${AppLog.fileName}');
+      expect(
+        (await file.readAsLines()).map((line) => line.substring(11)),
+        cases.values,
+      );
+
+      const channel = MethodChannel('petserve/app');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      String? shared;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        shared = call.arguments['text'] as String;
+        return true;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      expect(await shareLogText(cases.keys.join('\n')), isTrue);
+      expect(shared, cases.values.join('\n'));
+    });
+
+    test('che bí mật đã lưu ngay từ dòng đầu, cả sau khi đổi khóa', () async {
+      const storage = FlutterSecureStorage();
+      final dir = await Directory.systemTemp.createTemp('applog');
+      addTearDown(() => dir.delete(recursive: true));
+      addTearDown(() => storage.deleteAll());
+      final log = AppLog(directory: () async => dir);
+      const secrets = [
+        'fake-gemini',
+        'fake-claude',
+        'fake-hub',
+        'https://example.invalid/old',
+        'fake-sign',
+        'fake-agree',
+        '100.64.0.1',
+        '100.127.0.9',
+        '02:ab:cd:00:01:ff',
+        'fake-db',
+        '987 654 321',
+        'fake-station',
+      ];
+      await storage.write(key: 'gemini_api_key', value: secrets[0]);
+      await storage.write(key: 'claude_api_key', value: secrets[1]);
+      await storage.write(
+        key: 'drive_connection_v2',
+        value: jsonEncode({
+          'token': secrets[2],
+          'url': secrets[3],
+          'revision': 'test',
+        }),
+      );
+      await storage.write(
+        key: 'remote_desktop_v1',
+        value: jsonEncode({
+          'signSeed': secrets[4],
+          'agreeSeed': secrets[5],
+          'desk': {'host': secrets[6], 'wakeMac': secrets[8]},
+          'station': {'host': secrets[7]},
+          'lastRemoteId': secrets[10],
+          'stationToken': secrets[11],
+        }),
+      );
+      await storage.write(key: 'database_key', value: secrets[9]);
+      expect(await loadAppSecrets(), unorderedEquals(secrets));
+      log.add(secrets.join(' | '));
+      log.add('pin điện thoại yếu');
+      final file = File('${dir.path}/${AppLog.fileName}');
+      await log.flush();
+      // Sau khi đã có cache, thay khóa rồi kiểm tra trực tiếp tệp trước khi Xem.
+      await storage.write(key: 'gemini_api_key', value: 'next-key-fake');
+      log.add('next-key-fake');
+      await log.flush();
+      final lines = await file.readAsLines();
+      expect(
+        lines.first,
+        endsWith(List.filled(secrets.length, '[đã ẩn]').join(' | ')),
+      );
+      expect(lines[1], endsWith('pin điện thoại yếu'));
+      expect(lines.last, endsWith('[đã ẩn]'));
+    });
+
+    test('lọc lại tệp cũ và văn bản trước khi chia sẻ, kể cả khi cắt 64 KB', () async {
+      const storage = FlutterSecureStorage();
+      await storage.write(key: 'database_key', value: 'fake-key-legacy');
+      addTearDown(() => storage.deleteAll());
+      final dir = await Directory.systemTemp.createTemp('applog');
+      addTearDown(() => dir.delete(recursive: true));
+      final file = File('${dir.path}/${AppLog.fileName}');
+      final day = AppLog.dayOf(DateTime.now());
+      final log = AppLog(directory: () async => dir);
+      await log.lines();
+      final raw = '$day fake-key-legacy mật khẩu wifi là Fake123';
+      await file.writeAsString('$raw\n');
+      const channel = MethodChannel('petserve/app');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      final calls = <MethodCall>[];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        calls.add(call);
+        return true;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      expect(await log.shareLogFile([raw]), isTrue);
+      expect(calls.single.method, 'shareLogFile');
+      expect(
+        await file.readAsString(),
+        '$day [đã ẩn] mật khẩu wifi là [đã ẩn]\n',
+      );
+      expect(
+        await shareLogText(
+          'fake-key-legacy${'x' * (65536 - utf8.encode(raw).length - 8)}\n$raw',
+        ),
+        isTrue,
+      );
+      final shared = calls.last.arguments['text'] as String;
+      expect(shared, endsWith('$day [đã ẩn] mật khẩu wifi là [đã ẩn]'));
+      expect(shared, isNot(contains('legacy')));
+      expect(utf8.encode(shared).length, lessThanOrEqualTo(65536));
+    });
+
     test('dòng dài hơn cả tệp vẫn giữ được dòng trước và sau', () async {
       final dir = await Directory.systemTemp.createTemp('applog');
       addTearDown(() => dir.delete(recursive: true));

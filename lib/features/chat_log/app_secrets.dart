@@ -2,36 +2,66 @@ import 'dart:convert';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
-import '../../core/storage/drive_hub_storage.dart';
-import '../../core/storage/secure_key_storage.dart';
-import '../ai_brain/claude_fallback_store.dart';
-import '../remote_desktop/remote_desktop_store.dart';
+const _storage = FlutterSecureStorage();
+const _plainKeys = [
+  'gemini_api_key',
+  'claude_api_key',
+  'drive_hub_webhook_url',
+  'drive_hub_secret_token',
+  'database_key',
+];
+const _drive = 'drive_connection_v2';
+const _remote = 'remote_desktop_v1';
 
-/// Các chuỗi bí mật app đang giữ, để che nếu chúng lọt vào nhật ký chat:
-/// khóa Gemini, khóa Claude, token Hub, mã trạm và ID UltraViewer gần nhất.
+/// Đọc một lượt, không tạo khóa hay ghép cặp nếu máy chưa có cấu hình.
+/// Không bỏ qua lỗi đọc kho rồi ghi nhật ký với danh sách rỗng.
 Future<List<String>> loadAppSecrets() async {
-  final values = <String?>[];
-  Future<void> add(Future<String?> Function() read) async {
-    try {
-      values.add(await read());
-    } catch (_) {}
+  final stored = await _storage.readAll();
+  final values = <String>{};
+  void add(Object? value) {
+    if (value is String && value.trim().length >= 4) values.add(value.trim());
   }
 
-  await add(const FlutterSecureKeyStorage().readApiKey);
-  await add(const FlutterClaudeKeyStorage().readClaudeKey);
-  await add(
-    () async => (await const FlutterDriveHubStorage().readConfig()).secretToken,
-  );
-  try {
-    // Đọc thẳng, không tạo trạng thái mới nếu chưa từng ghép đôi máy tính.
-    final raw = await const FlutterSecureStorage().read(key: 'remote_desktop_v1');
-    final state = raw == null ? null : RemoteDesktopState.fromJson(jsonDecode(raw));
-    values
-      ..add(state?.lastRemoteId)
-      ..add(state?.stationToken);
-  } catch (_) {}
-  return [
-    for (final value in values)
-      if (value != null && value.trim().length >= 4) value.trim(),
-  ];
+  for (final key in _plainKeys) {
+    add(stored[key]);
+  }
+  final drive = stored[_drive];
+  if (drive != null) {
+    final config = jsonDecode(drive) as Map;
+    add(config['url']);
+    add(config['token']);
+  }
+  final remote = stored[_remote];
+  if (remote != null) {
+    final state = jsonDecode(remote) as Map;
+    for (final key in [
+      'lastRemoteId',
+      'stationToken',
+      'signSeed',
+      'agreeSeed',
+    ]) {
+      add(state[key]);
+    }
+    for (final peer in [state['desk'], state['station']]) {
+      if (peer is Map) {
+        add(peer['host']);
+        add(peer['wakeMac']);
+      }
+    }
+  }
+  return values.toList();
+}
+
+/// Một bộ lắng nghe cho cả isolate. Không giữ tham chiếu đến từng AppLog.
+int _revision = 0;
+bool _listening = false;
+
+int get appSecretsRevision {
+  if (!_listening) {
+    for (final key in [..._plainKeys, _drive, _remote]) {
+      _storage.registerListener(key: key, listener: (_) => _revision++);
+    }
+    _listening = true;
+  }
+  return _revision;
 }

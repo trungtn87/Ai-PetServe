@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../chat_log/app_secrets.dart';
 import '../chat_log/secret_redactor.dart';
 
 /// Nhật ký của app, lưu trong một tệp riêng trên máy.
@@ -37,6 +38,26 @@ class AppLog {
   Future<void> _queue = Future<void>.value();
   File? _file;
   int _writes = 0;
+  int _revision = -1;
+  Future<List<String>?>? _known;
+
+  Future<List<String>?> _secrets() {
+    final revision = appSecretsRevision;
+    if (_revision != revision) {
+      _revision = revision;
+      _known = null;
+    }
+    return _known ??= loadAppSecrets().then<List<String>?>(
+      (values) => values,
+      onError: (_) {
+        // Bỏ dòng nếu kho chưa sẵn sàng và thử đọc lại ở dòng kế tiếp.
+        if (_revision == revision) _known = null;
+        return null;
+      },
+    );
+  }
+
+  Future<void> flush() => _queue;
 
   static Future<Directory?> _defaultDirectory() async {
     try {
@@ -58,9 +79,23 @@ class AppLog {
 
   /// Ghi một dòng. Không chờ ghi xong; lỗi ghi tệp không làm hỏng app.
   void add(String line, {DateTime? at}) {
-    final clean = SecretRedactor.redact(line)
-        .replaceAll(RegExp(r'\s*\n\s*'), ' | ');
-    var stamped = '${dayOf(at ?? _now())} $clean';
+    final day = dayOf(at ?? _now());
+    final known = _secrets();
+    _queue = _queue
+        .then((_) async {
+          final secrets = await known;
+          if (secrets == null) return;
+          await _write(_format(day, line, secrets));
+        })
+        .catchError((Object _) {});
+  }
+
+  String _format(String day, String line, List<String> known) {
+    final clean = SecretRedactor.redact(
+      line,
+      known: known,
+    ).replaceAll(RegExp(r'\s*\n\s*'), ' | ');
+    var stamped = '$day $clean';
     // Một dòng UTF-8 vẫn phải vừa sau khi cắt tệp xuống 3/4 giới hạn.
     final limit = (maxBytes ~/ 4).clamp(12, _maxLineLength);
     if (stamped.length > limit) {
@@ -69,7 +104,7 @@ class AppLog {
       if (stamped.codeUnitAt(end - 1) & 0xfc00 == 0xd800) end--;
       stamped = '${stamped.substring(0, end)}…';
     }
-    _queue = _queue.then((_) => _write(stamped)).catchError((Object _) {});
+    return stamped;
   }
 
   Future<File?> _resolve() async {
@@ -134,12 +169,24 @@ class AppLog {
     return kept.sublist(drop);
   }
 
-  Future<List<String>> _prune(File file) async {
+  Future<List<String>> _prune(File file, {List<String>? known}) async {
     if (!await file.exists()) return <String>[];
     final bytes = await file.readAsBytes();
     final lines = const LineSplitter().convert(utf8.decode(bytes));
-    final kept = _keep(lines, fileBytes: bytes.length);
-    if (kept.length == lines.length) return kept;
+    // Tệp từ phiên bản cũ có thể còn bí mật. Android chia sẻ chính tệp này.
+    var changed = false;
+    if (known != null) {
+      for (var i = 0; i < lines.length; i++) {
+        final line = lines[i];
+        final clean = SecretRedactor.redact(line, known: known);
+        if (clean != lines[i]) {
+          lines[i] = clean;
+          changed = true;
+        }
+      }
+    }
+    final kept = _keep(lines, fileBytes: changed ? null : bytes.length);
+    if (!changed && kept.length == lines.length) return kept;
     final temp = File('${file.path}.tmp');
     try {
       await temp.writeAsString(
@@ -160,7 +207,14 @@ class AppLog {
     _queue = _queue
         .then((_) async {
           final file = await _resolve();
-          done.complete(file == null ? _keep(_memory) : await _prune(file));
+          final known = await loadAppSecrets();
+          done.complete(
+            file == null
+                ? _keep(_memory)
+                      .map((l) => SecretRedactor.redact(l, known: known))
+                      .toList()
+                : await _prune(file, known: known),
+          );
         })
         .catchError((Object e) {
           if (!done.isCompleted) done.complete(<String>[]);
@@ -174,6 +228,7 @@ class AppLog {
   Future<bool> shareLogFile(List<String> lines) async {
     if (_file != null) {
       try {
+        if ((await this.lines()).isEmpty && await _file!.exists()) return false;
         if (await _channel.invokeMethod<bool>('shareLogFile') == true) {
           return true;
         }
@@ -206,6 +261,7 @@ const _channel = MethodChannel('petserve/app');
 Future<bool> shareLogText(String text) async {
   try {
     const limit = 64 * 1024;
+    text = SecretRedactor.redact(text, known: await loadAppSecrets());
     final bytes = utf8.encode(text);
     if (bytes.length > limit) {
       var start = bytes.length - limit;

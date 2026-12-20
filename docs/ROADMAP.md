@@ -71,6 +71,11 @@ Bấm vào phiên bản để mở câu hỏi trước khi code, thiết kế lu
 - [x] Chuyển dữ liệu G1 + G2 đã qua [test Apps Script](../apps_script/drive_memory.test.cjs) và [test Sheets](../test/google_sheets_test.dart) với dữ liệu giả. `export_all` chỉ đọc, hạn việc đúng ngày Việt Nam, bảng đã có dữ liệu nhận đủ dòng còn thiếu và lần chạy thứ hai thêm 0 dòng.
 - [ ] Chờ thử trên điện thoại. Chưa triển khai Apps Script.
 
+**M2 · Che bí mật trong nhật ký điện thoại và Z Desk.**
+
+- [x] [Bộ mẫu giả dùng chung](../test/fixtures/secret_redaction.json) kiểm tra dấu `[đã ẩn]` và câu thường trên Dart và TypeScript. Đã kiểm tra thêm khóa đã lưu, đổi khóa, lọc lại khi xuất nhật ký điện thoại và lỗi nhiều dòng trên Z Desk.
+- [ ] Chờ thử trên máy với dữ liệu giả. Xem và xuất nhật ký điện thoại, hủy bảng chia sẻ rồi kiểm tra dòng khởi động trong `zdesk.log` đã che IP Tailscale.
+
 **M2 + G1 · Đồng bộ nhật ký giữa app và overlay (18/12/2026).**
 
 - [x] Đạt kiểm tra kỹ thuật với [Drive giả](../test/google_drive_test.dart) và [hai isolate dùng chung SQLite](../test/memory_repository_test.dart). Đẩy song song giữ đủ 55 tin trong một tệp, không tạo thêm thư mục tháng. Xóa khi đang tải hoặc ghi không làm phiên xuất hiện lại.

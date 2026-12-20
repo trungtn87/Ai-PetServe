@@ -110,10 +110,24 @@ const PATTERNS: RegExp[] = [
   /sk-(?:ant-)?[A-Za-z0-9_-]{16,}/g,
   /gh[pousr]_[A-Za-z0-9]{20,}/g,
   /github_pat_[A-Za-z0-9_]{20,}/g,
+  /ya29\.[0-9A-Za-z_.-]+/g,
+  /Bearer\s+[A-Za-z0-9._~+\/=-]{10,}/gi,
+  /eyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*/g,
+  /https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+(?:\/(?:exec|dev))?/gi,
+  /\b100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])(?:\.(?:25[0-5]|2[0-4]\d|1?\d?\d)){2}\b/g,
+  /\b(?:[0-9a-f]{2}[:-]){5}[0-9a-f]{2}\b/gi,
   /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(-----END [A-Z ]*PRIVATE KEY-----|$)/g,
 ];
-const LABELLED = /(mật\s*khẩu|mat\s*khau|\bpassword|\bpasswd)(\s*(?:là|la|:|=)\s*|\s+)(\S+)/giu;
-const SHORT_LABELLED = /(\bmk|\bpass|\bpin|\botp)(\s*[:=]\s*)(\S+)/gi;
+// Nhóm 1 giữ nhãn và dấu phân cách. Chỉ che giá trị ở nhóm 2.
+const LABELLED = [
+  /([?&](?:key|api_key|token|secret|access_token)=)(\[đã ẩn\][^&\s]*|[^&\s]+)/gi,
+  /("(?:password|token|secret|signSeed|agreeSeed)"\s*:\s*")((?:[^"\\]|\\.)+)"/gi,
+  /((?:mật[ \t]*khẩu|mat[ \t]*khau|\bpassword|\bpasswd)\b(?:(?:[ \t]+(?!(?:và|va|rồi|hay|mã|otp|pin|mk|pass|password|mật)(?=[\s:=]))[\p{L}\p{N}_.-]+){0,5}?[ \t]*(?:(?:là|la)(?=[\s:=])[ \t]*[:=]?|[:=](?!=))\s*|[ \t]+))(\[đã ẩn\]\S*|\S+)/giu,
+  /(\b(?:mk|pass|pin|otp)\b[ \t]*(?:(?:là|la)(?=[\s:=])[ \t]*[:=]?|[:=])\s*)(\[đã ẩn\]\S*|\S+)/giu,
+  /(\b(?:otp|pin)[ \t]+)(\d{4,8})(?![\p{L}\d])/giu,
+  /(\bID[ \t]+UltraViewer(?:[ \t]+(?:là|la))?[ \t]*[:=]?[ \t]*)(\d(?:[ -]?\d){5,11})/gi,
+  /((?:mã|ma)[ \t]+ghép[ \t]+cặp(?:[ \t]+(?:là|la))?[ \t]*[:=]?[ \t]*)([A-Za-z0-9_-]{4,})/gi,
+];
 const CARD_LIKE = /(?<!\d)(?:\d[ -]?){12,18}\d(?!\d)/g;
 
 function luhn(digits: string): boolean {
@@ -134,18 +148,37 @@ function luhn(digits: string): boolean {
 
 /** Che khóa, mật khẩu, số thẻ và các chuỗi bí mật cụ thể [known] trước khi ghi lên Drive. */
 export function redact(text: string, known: Iterable<string> = []): string {
-  let out = text;
+  // So khớp trên bản gốc rồi gộp vùng chồng nhau, tránh để lộ một phần bí mật.
+  const ranges: [number, number][] = [];
   for (const secret of known) {
     const value = secret.trim();
     if (value.length < 4) continue;
-    out = out.split(value).join(MASK);
+    for (let i = text.indexOf(value); i >= 0; i = text.indexOf(value, i + value.length)) {
+      ranges.push([i, i + value.length]);
+    }
   }
-  for (const pattern of PATTERNS) out = out.replace(pattern, MASK);
-  for (const labelled of [LABELLED, SHORT_LABELLED]) {
-    out = out.replace(labelled, (all, label: string, gap: string, value: string) => (value.startsWith('[đã') ? all : `${label}${gap}${MASK}`));
+  for (const pattern of PATTERNS) {
+    for (const m of text.matchAll(pattern)) ranges.push([m.index, m.index + m[0].length]);
   }
-  out = out.replace(CARD_LIKE, (m) => (luhn(m.replace(/[ -]/g, '')) ? MASK : m));
-  return out;
+  for (const pattern of LABELLED) {
+    for (const m of text.matchAll(pattern)) {
+      if (m[2] === 'gì?' && m[1]!.trimEnd().toLowerCase().endsWith(' là')) continue;
+      const start = m.index + m[1]!.length;
+      ranges.push([start, start + m[2]!.length]);
+    }
+  }
+  for (const m of text.matchAll(CARD_LIKE)) {
+    if (luhn(m[0].replace(/[ -]/g, ''))) ranges.push([m.index, m.index + m[0].length]);
+  }
+  if (!ranges.length) return text;
+  ranges.sort(([a], [b]) => a - b);
+  let out = '';
+  let cursor = 0;
+  for (const [start, end] of ranges) {
+    if (start >= cursor) out += text.slice(cursor, start) + MASK;
+    cursor = Math.max(cursor, end);
+  }
+  return out + text.slice(cursor);
 }
 
 // ---- Nhật ký việc (M2) ----
@@ -195,7 +228,7 @@ export function deskLogLine(job: Job, known: Iterable<string> = []): DeskLogLine
     id: job.id,
     kind: 'desk-job',
     source: job.source,
-    device: job.deviceName ?? null,
+    device: job.deviceName == null ? null : clean(job.deviceName),
     at: job.createdAt,
     endedAt: job.updatedAt,
     state: job.state,
@@ -204,7 +237,7 @@ export function deskLogLine(job: Job, known: Iterable<string> = []): DeskLogLine
     approvals: job.steps.filter((s) => s.kind === 'approval').map((s) => oneLine(clean(s.text))),
     result: job.result === undefined ? null : cut(clean(job.result), MAX_RESULT_TEXT),
     error: job.error === undefined ? null : oneLine(clean(job.error), 500),
-    models: [...job.models],
+    models: job.models.map(clean),
   };
 }
 

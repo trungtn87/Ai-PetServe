@@ -108,6 +108,24 @@ void main() {
   sqfliteFfiInit();
   databaseFactory = databaseFactoryFfi;
 
+  test('M2 che đúng giá trị và giữ nguyên câu thường khi lọc lại', () async {
+    final cases = jsonDecode(
+      await File('test/fixtures/secret_redaction.json').readAsString(),
+    ) as Map<String, dynamic>;
+    for (final entry in cases.entries) {
+      final clean = SecretRedactor.redact(entry.key);
+      expect(clean, entry.value, reason: entry.key);
+      expect(SecretRedactor.redact(clean), clean);
+    }
+    expect(
+      SecretRedactor.redact(
+        'fake-long-key Bearer fake-long-key',
+        known: ['fake', 'fake-long-key'],
+      ),
+      '[đã ẩn] [đã ẩn]',
+    );
+  });
+
   group('Bộ quy tắc (M1)', () {
     test('ghép core.md rồi phone.md, bỏ chú thích, bỏ desk.md, cắt ở 4.000 ký tự', () {
       final combined = OwnerRules.combine([

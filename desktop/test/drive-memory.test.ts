@@ -3,6 +3,9 @@ import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
+import { maskedLog } from '../src/log.js';
+import { plainProtector, SecretStore } from '../src/agent/secrets.js';
+import { startUiServer } from '../src/ui/server.js';
 import { parseConfig, setMemorySetting } from '../src/config.js';
 import {
   DeskLog,
@@ -109,6 +112,59 @@ test('che bí mật: khóa giả, số thẻ đúng Luhn, mật khẩu; giữ ch
   assert.ok(!out.includes('Abc123!') && !out.includes('4321') && !out.includes('123 456 789'));
   assert.ok(out.includes(MASK));
   assert.equal(redact('pin điện thoại yếu, mã đơn 1234567890123'), 'pin điện thoại yếu, mã đơn 1234567890123');
+});
+
+test('M2 che đúng giá trị và giữ nguyên câu thường khi lọc lại', async () => {
+  const fixture = new URL('../../../test/fixtures/secret_redaction.json', import.meta.url);
+  const cases = JSON.parse(await readFile(fixture, 'utf8')) as Record<string, string>;
+  for (const [input, expected] of Object.entries(cases)) {
+    assert.equal(redact(input), expected);
+    assert.equal(redact(expected), expected);
+  }
+  assert.equal(redact('fake-long-key Bearer fake-long-key', ['fake', 'fake-long-key']), '[đã ẩn] [đã ẩn]');
+});
+
+test('zdesk.log lọc cả hai luồng, khóa đã lưu, đổi khóa và lỗi nhiều dòng', async () => {
+  const dir = await driveFolder();
+  const file = path.join(dir, 'zdesk.config.json');
+  const raw = { remote: {} };
+  await writeFile(file, JSON.stringify(raw));
+  const config = parseConfig(raw, file);
+  const keys = new SecretStore(config.agent.secretsFile, plainProtector);
+  await keys.set('gemini', 'fake-gemini-old');
+  await keys.set('claude', 'fake-claude-key');
+  await writeFile(config.remote!.stateFile, JSON.stringify({
+    desk: { privateKey: 'fake-private' }, pending: { token: 'fake-pair' }, lastRemote: { id: '987 654 321' },
+  }));
+  const lines: string[] = [];
+  const log = maskedLog(file, { out: l => lines.push(l), err: l => lines.push(l) }, plainProtector);
+  log.out('http://100.64.2.3:47231 fake-gemini-old fake-claude-key');
+  log.err('Error: fake-private fake-pair 987 654 321\n  at fake.js?key=oops');
+  await log.flush();
+  await keys.set('gemini', 'fake-gemini-new');
+  log.err('fake-gemini-new');
+  await log.flush();
+  assert.deepEqual(lines, [
+    'http://[đã ẩn]:47231 [đã ẩn] [đã ẩn]',
+    'Error: [đã ẩn] [đã ẩn] [đã ẩn]\n  at fake.js?key=[đã ẩn]',
+    MASK,
+  ]);
+});
+
+test('stack trace giao diện được lọc trước khi chuyển sang stderr', async (t) => {
+  const errors: string[] = [];
+  const server = await startUiServer({
+    features: [], configPath: path.join(await driveFolder(), 'fake.json'), port: 0,
+    io: { out: () => {}, err: l => errors.push(l) },
+    appActions: { fail: async () => { throw new Error('100.127.1.2 Bearer fake-secret-123\n  at fake?token=abc'); } },
+  });
+  t.after(() => server.close());
+  const response = await fetch(server.url + '/api/app/fail', {
+    method: 'POST', headers: { cookie: 'zdesk_ui=' + server.token, 'x-zdesk': '1' }, body: '{}',
+  });
+  assert.equal(response.status, 200);
+  assert.equal(errors.length, 1);
+  assert.ok(errors[0]!.includes('Error: [đã ẩn] [đã ẩn]\n  at fake?token=[đã ẩn]'));
 });
 
 test('dòng nhật ký: bước công cụ chỉ giữ tên, không giữ kết quả gốc hay ghi chú riêng', () => {

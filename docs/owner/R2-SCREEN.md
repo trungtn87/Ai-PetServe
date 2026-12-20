@@ -11,7 +11,7 @@
 - Ảnh và điểm chạm cùng tính trong phần cửa sổ đã bỏ thanh trạng thái và thanh điều hướng. Android 14 trở lên chụp riêng cửa sổ. Android 11–13 cắt từ ảnh màn hình trong bộ nhớ. Trạm kiểm tra lại cửa sổ trước khi trả ảnh. Lớp phủ mà Android không báo cho Trợ năng hoặc chỉ xuất hiện giữa hai lần kiểm tra vẫn có thể lọt vào ảnh trên Android 11–13.
 - Không chạm vào ô nhập chữ và ô mật khẩu. Nút chứa các ô này cũng bị loại khỏi danh sách và lệnh bấm theo tên. Không buộc dừng app.
 - Ảnh chỉ đi qua Tailscale tới điện thoại chính và chỉ nằm trong bộ nhớ của màn hình điều khiển. Không lưu tệp, không đưa lên Drive, không gửi cho AI.
-- Mỗi lần mở app, chạm hay bấm nút đều hiện trên trạm (giờ, điện thoại nào, việc gì), giữ 20 việc gần nhất cho tới khi tắt app.
+- Mỗi lần xem màn hình, mở app, chạm hay bấm nút đều hiện trên trạm (giờ, điện thoại nào, việc gì). Trạm giữ 20 việc gần nhất trong bộ nhớ cho tới khi tắt app. Ảnh trả về sau khi chạm, bấm hoặc mở app không tạo thêm một dòng xem.
 - Trạm vẫn chỉ chạy khi điện thoại chính hỏi, không báo liên tục.
 
 ## Cài trên trạm (một lần)
@@ -25,7 +25,7 @@ Cần Android 11 trở lên.
 3. Android 13 trở lên, nếu mục bị mờ hoặc báo "cài đặt bị hạn chế": vào Cài đặt, Ứng dụng, PetServe, bấm dấu ba chấm góc trên, chọn **Cho phép cài đặt bị hạn chế**, rồi làm lại bước 2. Trên MIUI/HyperOS mục này có thể nằm ở Thông tin ứng dụng.
 4. Khóa màn hình của trạm phải là **Không có** hoặc **Vuốt**. Có mã PIN, hình vẽ hay mật khẩu thì trạm không mở khóa được và sẽ báo.
 
-Khi điện thoại chính ra lệnh, trạm tự bật màn hình (sáng khoảng 1 phút) và vuốt mở khóa nếu chỉ khóa bằng vuốt.
+Khi cần bật màn hình, trạm chỉ giữ sáng trong lúc xử lý, tối đa 5 giây cho mỗi lần gọi Android. Sau đó Android quyết định lúc tắt màn hình. Trạm chỉ vuốt mở khóa khi xác nhận được app đang theo dõi là cửa sổ ứng dụng duy nhất phía sau màn hình khóa. Nếu đang ở app khác hoặc Android ẩn thông tin này, hãy mở khóa trực tiếp trên trạm rồi thử lại.
 
 ## Dùng trên điện thoại chính
 
@@ -36,6 +36,8 @@ Khi điện thoại chính ra lệnh, trạm tự bật màn hình (sáng khoả
 
 ## Lệnh trong giao thức trạm
 
+Trạm xử lý từng lệnh màn hình đến khi lấy xong ảnh và danh sách nút. Lệnh màn hình khác gửi tới trong lúc này nhận `409 BUSY`. Đợi lệnh trước xong rồi thử lại.
+
 `screen.view`, `screen.open`, `screen.tap` (`x`, `y` từ 0 đến 1), `screen.press` (`text`, tối đa 80 ký tự). Kết quả có `screen`: ảnh JPEG base64 rộng tối đa 720 điểm, kích thước, các nút và giờ chụp. Lỗi màn hình (chưa bật Trợ năng, khóa mã, app khác ở trên, không thấy nút) không tính vào khóa 1 phút khi gửi lệnh sai.
 
 ## Thử
@@ -44,9 +46,15 @@ Khi điện thoại chính ra lệnh, trạm tự bật màn hình (sáng khoả
 - Chạm lên một nút trên ảnh: app trên trạm đổi theo, ảnh mới về.
 - Trên trạm mở app khác: điện thoại chính báo app khác, không thấy ảnh app đó; bấm Mở app thì app theo dõi lên lại.
 - Đặt khóa PIN trên trạm: điện thoại chính báo màn hình khóa bằng mã.
-- Danh sách việc trên trạm có từng lần chạm và bấm.
+- Danh sách việc trên trạm có từng lần xem, mở app, chạm và bấm.
 
 ### Kiểm tra giới hạn Trợ năng R2
+
+- [x] Ngày 20/12/2026, Flutter 3.50.1 qua `flutter analyze` ở gốc và Z mini, 16 ca trong hai tệp kiểm thử R2 và 5 ca Z mini. Đã thử bằng trạm giả việc ghi lượt xem, trả `BUSY` khi đang chạm, bỏ ảnh khi đổi app và báo mở khóa trực tiếp. Z mini qua 10 ca JVM về giới hạn cửa sổ và ô nhập, build APK debug thành công.
+- [ ] Khóa bằng vuốt khi app khác ở trên. Thử **Làm mới** và **Mở app**. Trạm phải giữ khóa và báo cần mở khóa trực tiếp.
+- [ ] Chuyển sang app khác khi đang chụp, chạm hoặc bấm theo tên. Kiểm tra trạm từ chối khi phát hiện đổi cửa sổ và không trả ảnh app khác.
+- [ ] Gửi lệnh lúc trạm tắt màn hình. Kiểm tra Z mini nhả `WakeLock` khi trả kết quả, kể cả khi lệnh bị từ chối.
+- [ ] Bấm **Làm mới** rồi chạm trên ảnh. Kiểm tra hai dòng tương ứng trong 20 việc gần đây, không có ảnh trong nhật ký.
 
 - [x] Ngày 18/12/2026, Z mini qua 10 ca JVM (`:app:testDebugUnitTest`), `flutter analyze`, 3 ca `flutter test` và build APK debug. Hai tệp `screen_control_test.dart` và `screen_control_screen_test.dart` ở thư mục gốc qua 12 ca với Flutter 3.50.1.
 

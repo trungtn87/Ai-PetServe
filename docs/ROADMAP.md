@@ -76,7 +76,7 @@ Bấm vào phiên bản để mở câu hỏi trước khi code, thiết kế lu
 - [x] Đạt kiểm tra kỹ thuật với [Drive giả](../test/google_drive_test.dart) và [hai isolate dùng chung SQLite](../test/memory_repository_test.dart). Đẩy song song giữ đủ 55 tin trong một tệp, không tạo thêm thư mục tháng. Xóa khi đang tải hoặc ghi không làm phiên xuất hiện lại.
 - [ ] Chờ thử trên điện thoại khi mở cả app và overlay, gửi tin rồi xóa phiên trong lúc đồng bộ.
 
-**R2 · Xem và điều khiển app trên trạm (16/12/2026).** Owner duyệt: điện thoại chính xem ảnh màn hình app đang theo dõi trên trạm, chạm lên ảnh, bấm nút theo tên, Làm mới, Mở app. Trạm dùng Trợ năng (Android 11+), chỉ trên app đang theo dõi, chỉ theo lệnh có chữ ký, không gõ chữ, ảnh không lưu và không gửi cho AI. Hướng dẫn ở [R2-SCREEN.md](owner/R2-SCREEN.md). Giới hạn cửa sổ và ô nhập trên Z mini đã qua kiểm thử JVM, Flutter và build debug. Chờ thử trên máy trạm.
+**R2 · Xem và điều khiển app trên trạm (16/12/2026).** Owner duyệt: điện thoại chính xem ảnh màn hình app đang theo dõi trên trạm, chạm lên ảnh, bấm nút theo tên, Làm mới, Mở app. Trạm dùng Trợ năng (Android 11+), chỉ trên app đang theo dõi, chỉ theo lệnh có chữ ký, không gõ chữ, ảnh không lưu và không gửi cho AI. Hướng dẫn ở [R2-SCREEN.md](owner/R2-SCREEN.md). Đã kiểm tra tự động giới hạn cửa sổ, ô nhập, xử lý từng lệnh và ghi lượt xem. Z mini đã build debug. Chờ thử chuyển app, mở khóa và thời gian giữ sáng trên máy trạm.
 
 **R1 và Z1 + Z2 · Giới hạn kết nối Tailscale.** Đã kiểm tra tự động việc chặn IP ngoài dải, xác nhận máy khi quét QR, khóa theo IP nguồn và từ chối lệnh cũ sau khi bật lại trạm. [Chờ thử trên hai điện thoại](owner/Z-MINI.md#kiểm-tra-r1-và-z1--z2).
 

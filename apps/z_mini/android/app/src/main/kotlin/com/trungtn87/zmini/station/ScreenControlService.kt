@@ -3,7 +3,6 @@ package com.trungtn87.zmini.station
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.accessibilityservice.GestureDescription
-import android.annotation.SuppressLint
 import android.app.KeyguardManager
 import android.content.ComponentName
 import android.content.Context
@@ -25,19 +24,22 @@ import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import androidx.annotation.RequiresApi
 import java.io.ByteArrayOutputStream
+import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
 
 /**
  * R2: dịch vụ Trợ năng trên trạm. Không tự làm gì: chỉ chạy khi kênh petserve/station gọi,
- * tức là sau khi trạm đã kiểm chữ ký lệnh của điện thoại chính. Mọi thao tác đều đòi app
- * đang hiện trên màn hình đúng là app đang theo dõi. Không gõ chữ, không lưu ảnh.
+ * tức là sau khi trạm đã kiểm chữ ký lệnh của điện thoại chính. Chỉ xem và chạm khi
+ * app đang theo dõi ở trên cùng. Không gõ chữ, không lưu ảnh.
  */
 class ScreenControlService : AccessibilityService() {
+    private val imageExecutor = Executors.newSingleThreadExecutor()
 
     override fun onServiceConnected() {
         super.onServiceConnected()
         if (Build.VERSION.SDK_INT >= 33) setCacheEnabled(false)
         instance = this
-        // Khi chưa có lệnh nào, chỉ nhìn chính PetServe Z.
+        // Khi chưa có lệnh nào, chỉ nhận sự kiện của Z mini.
         scopeTo(packageName)
     }
 
@@ -52,10 +54,11 @@ class ScreenControlService : AccessibilityService() {
 
     override fun onDestroy() {
         if (instance === this) instance = null
+        imageExecutor.shutdown()
         super.onDestroy()
     }
 
-    /** Thu phạm vi của dịch vụ về đúng một app. */
+    /** packageNames chỉ lọc AccessibilityEvent. Phải tự kiểm tra cửa sổ trước khi chụp hoặc chạm. */
     fun scopeTo(pkg: String) {
         val info = serviceInfo ?: AccessibilityServiceInfo()
         if (info.packageNames?.singleOrNull() == pkg) return
@@ -75,9 +78,19 @@ class ScreenControlService : AccessibilityService() {
 
     private fun Rect.toBounds() = ScreenBounds(left, top, right, bottom)
 
+    @RequiresApi(30)
+    private fun appWindow(pkg: String, current: List<AccessibilityWindowInfo>): Pair<AccessibilityWindowInfo, AccessibilityNodeInfo>? {
+        if (instance !== this || serviceInfo?.packageNames?.singleOrNull() != pkg) return null
+        val app = current.singleOrNull { it.type == AccessibilityWindowInfo.TYPE_APPLICATION } ?: return null
+        if (app.displayId != Display.DEFAULT_DISPLAY || app.isInPictureInPictureMode) return null
+        val root = app.root ?: return null
+        if (root.windowId != app.id || !root.refresh() || root.packageName?.toString() != pkg) return null
+        return app to root
+    }
+
     /** Chỉ đọc cây của cửa sổ đích. Danh sách thiếu hoặc vùng không chắc chắn thì từ chối. */
     internal fun target(pkg: String): Target? {
-        if (Build.VERSION.SDK_INT < 30 || instance !== this || serviceInfo?.packageNames?.singleOrNull() != pkg) return null
+        if (Build.VERSION.SDK_INT < 30 || instance !== this) return null
         if (getSystemService(KeyguardManager::class.java).isKeyguardLocked) return null
         val metrics = getSystemService(WindowManager::class.java).maximumWindowMetrics
         val display = metrics.bounds.toBounds()
@@ -89,10 +102,8 @@ class ScreenControlService : AccessibilityService() {
             display.right - insets.right, display.bottom - insets.bottom,
         )
         val current = windows
-        val app = current.singleOrNull { it.type == AccessibilityWindowInfo.TYPE_APPLICATION } ?: return null
-        if (!app.isActive || !app.isFocused || app.displayId != Display.DEFAULT_DISPLAY) return null
-        val root = app.root ?: return null
-        if (root.windowId != app.id || !root.refresh() || root.packageName?.toString() != pkg) return null
+        val (app, root) = appWindow(pkg, current) ?: return null
+        if (!app.isActive || !app.isFocused) return null
         val views = current.map { window ->
             val kind = when (window.type) {
                 AccessibilityWindowInfo.TYPE_APPLICATION -> WindowKind.APPLICATION
@@ -114,38 +125,57 @@ class ScreenControlService : AccessibilityService() {
         return Target(Area(pkg, app.id, display, window, bounds), root)
     }
 
-    internal fun stillCurrent(area: Area) = target(area.pkg)?.area == area
+    internal fun stillCurrent(area: Area) = try {
+        target(area.pkg)?.area == area
+    } catch (_: RuntimeException) {
+        // Trợ năng có thể bị ngắt khi Android đang trả ảnh.
+        false
+    }
 
-    @SuppressLint("WakelockTimeout")
-    private fun wakeScreen(): Boolean {
+    private fun wakeScreen(): PowerManager.WakeLock? {
         val power = getSystemService(PowerManager::class.java)
-        if (power.isInteractive) return false
+        if (power.isInteractive) return null
         @Suppress("DEPRECATION")
         val lock = power.newWakeLock(
             PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP,
             "petserve:screen-control",
         )
+        lock.setReferenceCounted(false)
         lock.acquire(WAKE_MS)
-        return true
+        return lock
     }
 
-    /** Bật màn hình và mở khóa vuốt. Trả về mã lỗi, hoặc null nếu sẵn sàng. */
-    fun prepare(done: (String?) -> Unit) {
-        // Màn hình vừa sáng thì chờ một chút cho hình hiện ra rồi mới làm tiếp.
-        if (wakeScreen()) main.postDelayed({ unlock(done) }, 700) else unlock(done)
+    /** Lệnh trả WakeLock khi phản hồi. Giới hạn thời gian phòng khi Android không gọi lại. */
+    fun prepare(pkg: String, done: (String?, PowerManager.WakeLock?) -> Unit) {
+        val keyguard = getSystemService(KeyguardManager::class.java)
+        if (keyguard.isKeyguardLocked && keyguard.isDeviceSecure) return done("LOCKED", null)
+        val lock = wakeScreen()
+        val ready = { unlock(pkg) { code -> done(code, lock) } }
+        if (lock != null) main.postDelayed(ready, 700) else ready()
     }
 
-    private fun unlock(done: (String?) -> Unit) {
+    private fun unlock(pkg: String, done: (String?) -> Unit) {
         val keyguard = getSystemService(KeyguardManager::class.java)
         if (!keyguard.isKeyguardLocked) { done(null); return }
         if (keyguard.isDeviceSecure) { done("LOCKED"); return }
-        val size = screenSize()
+        if (Build.VERSION.SDK_INT < 30) return done("OLD_ANDROID")
+        val size = getSystemService(WindowManager::class.java).maximumWindowMetrics.bounds
         val path = Path().apply {
             moveTo(size.width() / 2f, size.height() * 0.85f)
             lineTo(size.width() / 2f, size.height() * 0.25f)
         }
-        gesture(path, 250) {
-            main.postDelayed({ done(if (keyguard.isKeyguardLocked) "LOCKED" else null) }, 600)
+        // Khi khóa, Android có thể ẩn hẳn cửa sổ app. Không vuốt nếu không xác minh được.
+        gesture(path, 250, allowed = {
+            appWindow(pkg, windows) != null && !keyguard.isDeviceSecure && keyguard.isKeyguardLocked
+        }) { error ->
+            if (error != null) return@gesture done("UNVERIFIED_LOCK")
+            main.postDelayed({
+                done(when {
+                    keyguard.isKeyguardLocked -> "UNVERIFIED_LOCK"
+                    target(pkg) == null -> "OTHER_APP"
+                    else -> null
+                })
+            }, 600)
         }
     }
 
@@ -156,26 +186,15 @@ class ScreenControlService : AccessibilityService() {
         return null
     }
 
-    private fun screenSize(): Rect {
-        val wm = getSystemService(WindowManager::class.java)
-        if (Build.VERSION.SDK_INT >= 30) return wm.maximumWindowMetrics.bounds
-        val point = android.graphics.Point()
-        @Suppress("DEPRECATION")
-        wm.defaultDisplay.getRealSize(point)
-        return Rect(0, 0, point.x, point.y)
-    }
-
-    private fun gesture(path: Path, durationMs: Long, done: (Boolean) -> Unit) {
+    private fun gesture(path: Path, durationMs: Long, allowed: () -> Boolean, done: (String?) -> Unit) {
         val stroke = GestureDescription.StrokeDescription(path, 0, durationMs)
-        val ok = dispatchGesture(
-            GestureDescription.Builder().addStroke(stroke).build(),
-            object : AccessibilityService.GestureResultCallback() {
-                override fun onCompleted(gestureDescription: GestureDescription?) = done(true)
-                override fun onCancelled(gestureDescription: GestureDescription?) = done(false)
-            },
-            main,
-        )
-        if (!ok) done(false)
+        val gesture = GestureDescription.Builder().addStroke(stroke).build()
+        val callback = object : GestureResultCallback() {
+            override fun onCompleted(gestureDescription: GestureDescription?) = done(null)
+            override fun onCancelled(gestureDescription: GestureDescription?) = done("FAILED")
+        }
+        if (!allowed()) return done("OTHER_APP")
+        if (!dispatchGesture(gesture, callback, main)) done("FAILED")
     }
 
     /** Không bỏ qua nhánh thiếu, quá sâu hay thuộc cửa sổ khác khi kiểm tra ô nhập. */
@@ -197,11 +216,12 @@ class ScreenControlService : AccessibilityService() {
         return read(target.root, 0)
     }
 
-    internal fun tap(target: Target, x: Double, y: Double, done: (Boolean) -> Unit) {
+    internal fun tap(target: Target, x: Double, y: Double, done: (String?) -> Unit) {
         val bounds = target.area.bounds
-        val (px, py) = bounds.point(x, y) ?: return done(false)
-        if (tree(target)?.allowsTap(bounds, px, py) != true || !stillCurrent(target.area)) return done(false)
-        gesture(Path().apply { moveTo(px.toFloat(), py.toFloat()) }, 60, done)
+        val (px, py) = bounds.point(x, y) ?: return done("BAD_POINT")
+        if (tree(target)?.allowsTap(bounds, px, py) != true) return done("FAILED")
+        val path = Path().apply { moveTo(px.toFloat(), py.toFloat()) }
+        gesture(path, 60, { stillCurrent(target.area) }, done)
     }
 
     private data class Button(val node: AccessibilityNodeInfo, val label: String, val x: Double, val y: Double)
@@ -231,44 +251,65 @@ class ScreenControlService : AccessibilityService() {
     internal fun buttons(target: Target): List<Map<String, Any>> =
         safeButtons(target).take(MAX_BUTTONS).map { mapOf("text" to it.label, "x" to it.x, "y" to it.y) }
 
-    internal fun press(target: Target, text: String, done: (Boolean) -> Unit) {
-        val button = safeButtons(target).firstOrNull { it.label == text } ?: return done(false)
-        if (!stillCurrent(target.area)) return done(false)
-        if (button.node.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return done(true)
-        val fresh = this.target(target.area.pkg) ?: return done(false)
-        if (fresh.area != target.area) return done(false)
+    internal fun press(target: Target, text: String, done: (String?) -> Unit) {
+        val button = safeButtons(target).firstOrNull { it.label == text } ?: return done("NO_BUTTON")
+        if (!stillCurrent(target.area)) return done("OTHER_APP")
+        if (button.node.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return done(null)
+        val fresh = this.target(target.area.pkg) ?: return done("OTHER_APP")
+        if (fresh.area != target.area) return done("OTHER_APP")
         tap(fresh, button.x, button.y, done)
+    }
+
+    private data class Jpeg(val bytes: ByteArray, val width: Int, val height: Int)
+
+    @RequiresApi(30)
+    private fun encode(screenshot: ScreenshotResult, b: ScreenBounds, maxWidth: Int, quality: Int): Jpeg? {
+        val hw = Bitmap.wrapHardwareBuffer(screenshot.hardwareBuffer, screenshot.colorSpace) ?: return null
+        var bitmap = try { hw.copy(Bitmap.Config.ARGB_8888, false) } finally { hw.recycle() } ?: return null
+        try {
+            // Cắt trước khi thu nhỏ để bộ lọc không trộn pixel ngoài vùng vào mép ảnh.
+            val crop = Bitmap.createBitmap(bitmap, b.left, b.top, b.width, b.height)
+            if (crop !== bitmap) bitmap.recycle()
+            bitmap = crop
+            val w = minOf(maxWidth, b.width)
+            val h = (b.height * w.toDouble() / b.width).toInt().coerceAtLeast(1)
+            val small = Bitmap.createScaledBitmap(bitmap, w, h, true)
+            if (small !== bitmap) bitmap.recycle()
+            bitmap = small
+            val out = ByteArrayOutputStream()
+            if (!bitmap.compress(Bitmap.CompressFormat.JPEG, quality, out)) return null
+            return Jpeg(out.toByteArray(), w, h)
+        } finally {
+            bitmap.recycle()
+        }
     }
 
     @RequiresApi(30)
     internal fun screenshot(area: Area, maxWidth: Int, quality: Int, done: (ByteArray?, Int, Int, String?) -> Unit) {
-        val byWindow = Build.VERSION.SDK_INT >= 34
+        val frame = if (Build.VERSION.SDK_INT >= 34) area.window else area.display
+        val bounds = area.bounds.relativeTo(frame) ?: return done(null, 0, 0, "OTHER_APP")
         val callback = object : TakeScreenshotCallback {
             override fun onSuccess(screenshot: ScreenshotResult) {
                 val buffer = screenshot.hardwareBuffer
-                try {
-                    val frame = if (byWindow) area.window else area.display
-                    if (buffer.width != frame.width || buffer.height != frame.height || !stillCurrent(area)) {
-                        return done(null, 0, 0, "OTHER_APP")
-                    }
-                    val b = area.bounds.relativeTo(frame) ?: return done(null, 0, 0, "OTHER_APP")
-                    val hw = Bitmap.wrapHardwareBuffer(buffer, screenshot.colorSpace)
-                        ?: return done(null, 0, 0, "FAILED")
-                    val soft = try { hw.copy(Bitmap.Config.ARGB_8888, false) } finally { hw.recycle() }
-                        ?: return done(null, 0, 0, "FAILED")
-                    // Cắt trước khi thu nhỏ để bộ lọc không trộn pixel ngoài vùng vào mép ảnh.
-                    val crop = Bitmap.createBitmap(soft, b.left, b.top, b.width, b.height)
-                    if (crop !== soft) soft.recycle()
-                    val w = minOf(maxWidth, b.width)
-                    val h = (b.height * w.toDouble() / b.width).toInt().coerceAtLeast(1)
-                    val small = Bitmap.createScaledBitmap(crop, w, h, true)
-                    if (small !== crop) crop.recycle()
-                    val out = ByteArrayOutputStream()
-                    val ok = try { small.compress(Bitmap.CompressFormat.JPEG, quality, out) } finally { small.recycle() }
-                    if (!ok) return done(null, 0, 0, "FAILED")
-                    done(out.toByteArray(), w, h, null)
-                } finally {
+                if (!stillCurrent(area) || buffer.width != frame.width || buffer.height != frame.height) {
                     buffer.close()
+                    return done(null, 0, 0, "OTHER_APP")
+                }
+                try {
+                    imageExecutor.execute {
+                        val jpeg = try {
+                            buffer.use { encode(screenshot, bounds, maxWidth, quality) }
+                        } catch (_: RuntimeException) {
+                            null
+                        }
+                        main.post {
+                            if (jpeg == null) done(null, 0, 0, "FAILED")
+                            else done(jpeg.bytes, jpeg.width, jpeg.height, null)
+                        }
+                    }
+                } catch (_: RejectedExecutionException) {
+                    buffer.close()
+                    done(null, 0, 0, "OFF")
                 }
             }
 
@@ -277,14 +318,14 @@ class ScreenControlService : AccessibilityService() {
             }
         }
         if (Build.VERSION.SDK_INT >= 34) {
-            takeScreenshotOfWindow(area.id, { it.run() }, callback)
+            takeScreenshotOfWindow(area.id, mainExecutor, callback)
         } else {
-            takeScreenshot(Display.DEFAULT_DISPLAY, { it.run() }, callback)
+            takeScreenshot(Display.DEFAULT_DISPLAY, mainExecutor, callback)
         }
     }
 
     companion object {
-        private const val WAKE_MS = 60_000L
+        private const val WAKE_MS = 5_000L
         private const val MAX_BUTTONS = 40
         private const val MAX_LABEL = 80
         private const val MAX_DEPTH = 40

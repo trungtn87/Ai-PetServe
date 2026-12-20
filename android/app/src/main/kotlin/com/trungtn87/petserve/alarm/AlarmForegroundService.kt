@@ -10,6 +10,7 @@ import android.media.RingtoneManager
 import android.net.Uri
 import android.os.*
 import com.trungtn87.petserve.MainActivity
+import flutter.overlay.window.flutter_overlay_window.OverlayService
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
@@ -149,6 +150,7 @@ class AlarmForegroundService : Service() {
             return START_NOT_STICKY
         }
         com.trungtn87.petserve.voice.VoiceBridge.interrupt()
+        runCatching { OverlayService.setAlarmActive(true) }
         getSystemService(NotificationManager::class.java).notify(NOTIFICATION, notification())
         handler.removeCallbacks(tick); handler.post(tick)
         AlarmMethodHandler.emit("onAlarmTriggered", snapshot(this))
@@ -315,6 +317,7 @@ class AlarmForegroundService : Service() {
             getSystemService(NotificationManager::class.java).notify(NOTIFICATION, notification())
             AlarmMethodHandler.emit("onAlarmTriggered", snapshot(this))
         } else {
+            runCatching { OverlayService.setAlarmActive(false) }
             handler.removeCallbacks(tick); stopForeground(STOP_FOREGROUND_REMOVE); stopSelf()
         }
     }
@@ -323,7 +326,10 @@ class AlarmForegroundService : Service() {
         handler.removeCallbacksAndMessages(null)
         if (wake.isHeld) wake.release()
         silence()
-        if (instance === this) instance = null
+        if (instance === this) {
+            runCatching { OverlayService.setAlarmActive(false) }
+            instance = null
+        }
         super.onDestroy()
     }
     override fun onBind(intent: Intent?) = null

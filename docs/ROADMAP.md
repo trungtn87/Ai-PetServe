@@ -1,5 +1,7 @@
 # PetServe Z · Lộ trình trợ lý cá nhân
 
+[Đọc ngoại tuyến và Mini Chat khi báo thức reo](owner/V1.2.md#đọc-ngoại-tuyến-và-mini-chat-khi-báo-thức-reo) · Đã kiểm tra tự động việc kết thúc phiên đọc khi bộ đọc lỗi và ẩn cửa sổ nổi đến khi tắt chuông cuối. Chờ thử trên điện thoại.
+
 [Nhật ký trong Cài đặt › Nâng cao](owner/V1.4.md#giao-diện-app-mới--1404025) · Đã kiểm tra tự động danh sách 1.000 dòng và cách giữ dữ liệu khi lọc tệp. Chờ thử cuộn và xuất nhật ký gần 256 KB trên điện thoại.
 
 [Hoãn và sửa giờ trên màn Việc](owner/V1.4.md#hoãn-và-sửa-giờ-trên-màn-việc) · Đã kiểm tra tự động từng lượt nhắc lặp, giờ đã hoãn và múi giờ nơi tạo. Chờ thử trên điện thoại.

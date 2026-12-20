@@ -17,7 +17,18 @@ import java.util.UUID
 @Keep
 object VoiceBridge {
     private val main = Handler(Looper.getMainLooper())
-    private class Session(val channel: MethodChannel, val result: MethodChannel.Result, val id: String)
+    private class Session(val channel: MethodChannel, val result: MethodChannel.Result, val id: String) {
+        private var timeout: Runnable? = null
+
+        fun scheduleTimeout(delayMillis: Long, action: () -> Unit) {
+            timeout = Runnable(action).also { main.postDelayed(it, delayMillis) }
+        }
+
+        fun cancelTimeout() {
+            timeout?.let { main.removeCallbacks(it) }
+            timeout = null
+        }
+    }
     private var session: Session? = null
     var recorder: VoiceActivity? = null
         private set
@@ -47,13 +58,13 @@ object VoiceBridge {
                             val intent = Intent(context, VoiceActivity::class.java)
                                 .putExtra("id", request.id).putExtra("language", call.argument<String>("language") ?: "vi-VN")
                                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
+                            request.scheduleTimeout(4500) {
+                                if (session === request && recorder == null)
+                                    finish(request.id, null, "Android chưa mở được mic. Hãy dùng chat trong app.")
+                            }
                             try { context.startActivity(intent) } catch (e: Exception) {
                                 finish(request.id, null, "Hãy mở chat trong app để dùng mic.")
                             }
-                            main.postDelayed({
-                                if (session === request && recorder == null)
-                                    finish(request.id, null, "Android chưa mở được mic. Hãy dùng chat trong app.")
-                            }, 4500)
                         }
                     }
                     "cancel" -> {
@@ -82,6 +93,7 @@ object VoiceBridge {
 
     fun attach(id: String, activity: VoiceActivity): Boolean {
         if (session?.id != id || !available(activity)) return false
+        session?.cancelTimeout()
         recorder = activity
         return true
     }
@@ -90,6 +102,7 @@ object VoiceBridge {
         val request = session ?: return
         if (request.id != id) return
         session = null
+        request.cancelTimeout()
         val activity = recorder
         recorder = null
         activity?.closeMic()
@@ -109,7 +122,12 @@ object VoiceBridge {
         reading = active
         try {
             val application = context.applicationContext
-            application.registerReceiver(screenOff, IntentFilter(Intent.ACTION_SCREEN_OFF))
+            val filter = IntentFilter(Intent.ACTION_SCREEN_OFF)
+            if (Build.VERSION.SDK_INT >= 33) {
+                application.registerReceiver(screenOff, filter, Context.RECEIVER_NOT_EXPORTED)
+            } else {
+                application.registerReceiver(screenOff, filter)
+            }
             app = application
             val manager = context.getSystemService(AudioManager::class.java)
             audio = manager
@@ -123,41 +141,63 @@ object VoiceBridge {
             } catch (e: Exception) { emptyList() }
             // Bộ đọc mặc định của một số hãng chỉ có giọng Trung; dùng Google khi máy có.
             val preferred = VoiceEngines.ttsEngine(engines)
-            val onReady = TextToSpeech.OnInitListener { status -> main.post {
-                if (reading !== active) return@post
-                val engine = reader
-                val locale = Locale.forLanguageTag(language)
-                val localVoice = engine?.voices?.firstOrNull { it.locale == locale && !it.isNetworkConnectionRequired }
-                    ?: engine?.voices?.firstOrNull { it.locale.language == locale.language && !it.isNetworkConnectionRequired }
-                if (status != TextToSpeech.SUCCESS || engine == null || localVoice == null || engine.setVoice(localVoice) != TextToSpeech.SUCCESS) {
-                    stopReading(if (locale.language == "vi")
-                        "Máy chưa có giọng đọc tiếng Việt ngoại tuyến. Hãy cài Google Speech Services và tải giọng Tiếng Việt."
-                        else "Máy chưa có giọng đọc ngoại tuyến cho ngôn ngữ này."); return@post
-                }
-                engine.setSpeechRate(rate.coerceIn(0.6f, 1.5f))
-                engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                    override fun onStart(id: String) {}
-                    override fun onDone(id: String) { main.post { if (reading === active) stopReading() } }
-                    @Deprecated("Android callback") override fun onError(id: String) {
-                        main.post { if (reading === active) stopReading("Chưa đọc được câu trả lời.") }
+            val onReady = TextToSpeech.OnInitListener { status ->
+                main.post {
+                    try {
+                        if (reading === active) startReading(active, status, text, language, rate)
+                    } catch (_: Exception) {
+                        stopReading("Chưa đọc được câu trả lời.")
                     }
-                })
-                if (text.length > TextToSpeech.getMaxSpeechInputLength() ||
-                    engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, active.id) == TextToSpeech.ERROR)
-                    stopReading("Không đọc được đoạn này. Hãy yêu cầu Z rút ngắn câu trả lời.")
-            } }
+                }
+            }
             reader = if (preferred != null) TextToSpeech(application, onReady, preferred) else TextToSpeech(application, onReady)
+            active.scheduleTimeout(120000) { if (reading === active) stopReading() }
         } catch (e: Exception) { stopReading("Không khởi động được bộ đọc trên máy.") }
-        main.postDelayed({ if (reading === active) stopReading() }, 120000)
+    }
+
+    private fun TextToSpeech.selectOfflineVoice(locale: Locale): Boolean {
+        val installed = voices.orEmpty().filter {
+            it.locale.language == locale.language && !it.isNetworkConnectionRequired &&
+                TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in it.features.orEmpty()
+        }
+        val voice = installed.firstOrNull { it.locale == locale } ?: installed.firstOrNull() ?: return false
+        return setVoice(voice) == TextToSpeech.SUCCESS
+    }
+
+    private fun startReading(active: Session, status: Int, text: String, language: String, rate: Float) {
+        val engine = reader
+        val locale = Locale.forLanguageTag(language)
+        if (status != TextToSpeech.SUCCESS || engine == null || !engine.selectOfflineVoice(locale)) {
+            stopReading(if (locale.language == "vi")
+                "Máy chưa có giọng đọc tiếng Việt ngoại tuyến. Hãy cài Google Speech Services và tải giọng Tiếng Việt."
+                else "Máy chưa có giọng đọc ngoại tuyến cho ngôn ngữ này.")
+            return
+        }
+        engine.setSpeechRate(rate.coerceIn(0.6f, 1.5f))
+        engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+            override fun onStart(id: String) {}
+            override fun onDone(id: String) { main.post { if (reading === active) stopReading() } }
+            @Deprecated("Android callback") override fun onError(id: String) {
+                main.post { if (reading === active) stopReading("Chưa đọc được câu trả lời.") }
+            }
+        })
+        if (text.length > TextToSpeech.getMaxSpeechInputLength() ||
+            engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, active.id) == TextToSpeech.ERROR)
+            stopReading("Không đọc được đoạn này. Hãy yêu cầu Z rút ngắn câu trả lời.")
     }
 
     private fun stopReading(error: String? = null) {
         val active = reading ?: return
         reading = null
-        reader?.stop(); reader?.shutdown(); reader = null
-        app?.unregisterReceiver(screenOff); app = null
+        active.cancelTimeout()
+        runCatching { reader?.stop() }
+        runCatching { reader?.shutdown() }
+        reader = null
+        runCatching { app?.unregisterReceiver(screenOff) }
+        app = null
         @Suppress("DEPRECATION")
-        audio?.abandonAudioFocus(focusListener); audio = null
+        runCatching { audio?.abandonAudioFocus(focusListener) }
+        audio = null
         if (error == null) active.result.success(null) else active.result.error("VOICE", error, null)
     }
 

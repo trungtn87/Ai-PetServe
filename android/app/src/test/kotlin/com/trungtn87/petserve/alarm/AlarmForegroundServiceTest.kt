@@ -9,6 +9,7 @@ import android.os.Looper
 import android.os.VibratorManager
 import com.trungtn87.petserve.MainActivity
 import com.trungtn87.petserve.voice.VoiceBridge
+import flutter.overlay.window.flutter_overlay_window.OverlayService
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Test
@@ -29,8 +30,9 @@ import java.time.Duration
 @RunWith(RobolectricTestRunner::class)
 @Config(
     sdk = [34], application = Application::class,
-    shadows = [AlarmForegroundServiceTest.RecordingService::class, AlarmForegroundServiceTest.RecordingVoice::class],
-    instrumentedPackages = ["com.trungtn87.petserve.voice"]
+    shadows = [AlarmForegroundServiceTest.RecordingService::class, AlarmForegroundServiceTest.RecordingVoice::class,
+        AlarmForegroundServiceTest.RecordingOverlay::class],
+    instrumentedPackages = ["com.trungtn87.petserve.voice", "flutter.overlay.window.flutter_overlay_window"]
 )
 class AlarmForegroundServiceTest {
     @Implements(Service::class)
@@ -66,6 +68,15 @@ class AlarmForegroundServiceTest {
         fun interrupt() { interrupted = true }
     }
 
+    @Implements(OverlayService::class, isInAndroidSdk = false)
+    class RecordingOverlay {
+        companion object {
+            val calls = mutableListOf<Boolean>()
+            @JvmStatic @Implementation
+            fun setAlarmActive(active: Boolean) { calls.add(active) }
+        }
+    }
+
     private val controller = Robolectric.buildService(AlarmForegroundService::class.java).create()
     private val service = controller.get()
     private val prefs = AlarmScheduler(service).prefs
@@ -78,6 +89,7 @@ class AlarmForegroundServiceTest {
         AlarmForegroundService.activityVisible = false
         AlarmReceiver.finishHandoff()
         voice.interrupted = false
+        RecordingOverlay.calls.clear()
     }
 
     @Test fun emptyStartEntersForegroundBeforeStoppingSilently() {
@@ -103,6 +115,17 @@ class AlarmForegroundServiceTest {
         assertFalse(playerCreated)
         assertFalse(shadowOf(service.getSystemService(VibratorManager::class.java).defaultVibrator).isVibrating)
         assertFalse(voice.interrupted)
+        assertTrue(RecordingOverlay.calls.isEmpty())
+    }
+
+    @Test fun overlayStaysHiddenUntilLastAlarmIsDismissed() {
+        prefs.edit().putString("queue", """[{"id":"first"},{"id":"second"}]""").commit()
+        service.onStartCommand(null, 0, 1)
+        assertEquals(listOf(true), RecordingOverlay.calls)
+        service.dismiss("first")
+        assertEquals(listOf(true), RecordingOverlay.calls)
+        service.dismiss("second")
+        assertEquals(listOf(true, false), RecordingOverlay.calls)
     }
 
     @Test fun wakeLockTimesOutIfTicksStop() {
@@ -146,6 +169,7 @@ class AlarmForegroundServiceTest {
         assertTrue(wake.isHeld)
         controller.destroy()
         assertFalse(wake.isHeld)
+        assertEquals(listOf(true, false), RecordingOverlay.calls)
     }
 
     @Test fun queuedAlarmKeepsItsLabelAndFullScreenIntent() {

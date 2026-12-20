@@ -1,6 +1,7 @@
 import { randomInt } from 'node:crypto';
 import { access } from 'node:fs/promises';
 import path from 'node:path';
+import { WINDOWS_POWERSHELL } from '../windowsPowerShell.js';
 import type { RemoteProvider } from '../config.js';
 import { RemoteError } from './errors.js';
 import type { Runner } from './runner.js';
@@ -22,6 +23,7 @@ export interface RemoteCredentials {
 
 /** Một phần tử giao diện UltraViewer, đọc qua UI Automation của Windows. */
 export interface UiElement {
+  isPassword?: boolean;
   type?: string;
   id?: string;
   name?: string;
@@ -52,8 +54,21 @@ export const DUMP_NOT_RUNNING = 3;
 export const DUMP_NEEDS_ADMIN = 5;
 export const DUMP_HIDDEN = 6;
 
+export const UI_ELEMENT_SCRIPT = [
+  '      try {',
+  '        if ($e.Current.IsPassword -eq $true) { continue }',
+  '        $id = $e.Current.AutomationId',
+  '        $name = $e.Current.Name',
+  "        if ($id -match 'pass|pwd|mật khẩu' -or $name -match 'pass|pwd|mật khẩu') { continue }",
+  '      } catch { continue }',
+  '      $v = $null',
+  '      $pat = $null',
+  '      try { if ($e.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$pat)) { $v = $pat.Current.Value } } catch {}',
+  '      [void]$out.Add([pscustomobject]@{ type = $e.Current.ControlType.ProgrammaticName; id = $id; name = $name; value = $v })',
+].join('\n');
+
 /**
- * Lệnh PowerShell đọc mọi chữ trong cửa sổ của một tiến trình bằng UI Automation.
+ * Lệnh PowerShell đọc cửa sổ bằng UI Automation, bỏ qua các trường mật khẩu.
  * Đọc mọi tiến trình có tên bắt đầu bằng tên tệp chạy (trừ dịch vụ), vì UltraViewer có thể
  * chạy giao diện ở tiến trình khác. Chỉ đọc, không bấm hay gõ gì vào UltraViewer.
  */
@@ -74,10 +89,7 @@ export function uiDumpScript(): string {
     '  foreach ($w in $A::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children, $cond)) {',
     '    $windows++',
     '    foreach ($e in @($w) + @($w.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition))) {',
-    '      $v = $null',
-    '      $pat = $null',
-    '      try { if ($e.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$pat)) { $v = $pat.Current.Value } } catch {}',
-    '      [void]$out.Add([pscustomobject]@{ type = $e.Current.ControlType.ProgrammaticName; id = $e.Current.AutomationId; name = $e.Current.Name; value = $v })',
+    UI_ELEMENT_SCRIPT,
     '    }',
     '  }',
     '}',
@@ -89,6 +101,10 @@ export function uiDumpScript(): string {
 
 export function encodePowerShell(script: string): string {
   return Buffer.from(script, 'utf16le').toString('base64');
+}
+
+function safeElement(e: UiElement): boolean {
+  return !e.isPassword && !/pass|pwd|mật khẩu/i.test(e.id ?? '') && !/pass|pwd|mật khẩu/i.test(e.name ?? '');
 }
 
 function idOf(text: string): string | undefined {
@@ -106,6 +122,7 @@ function idOf(text: string): string | undefined {
  */
 export function pickUltraViewerId(elements: UiElement[]): string | undefined {
   for (const e of elements) {
+    if (!safeElement(e)) continue;
     // Mỗi phần tử có thể có cả tên và giá trị; xét cả hai.
     for (const text of [e.value, e.name]) {
       const id = idOf((text ?? '').trim());
@@ -157,7 +174,7 @@ export class RemoteAccess {
     const name = processNameOf(exe).replace(/[^A-Za-z0-9_.-]/g, '');
     const prefix = name.replace(/_.*$/, '') || name;
     const result = await this.options.runner(
-      'powershell.exe',
+      WINDOWS_POWERSHELL,
       ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', encodePowerShell(uiDumpScript())],
       { timeoutMs: 15_000, env: { ZDESK_PROCESS_NAME: name, ZDESK_PROCESS_PATTERN: `${prefix}*` } },
     );
@@ -174,7 +191,7 @@ export class RemoteAccess {
     let elements: UiElement[] = [];
     try {
       const parsed = JSON.parse(result.stdout.trim() || '[]') as unknown;
-      elements = Array.isArray(parsed) ? (parsed as UiElement[]) : [parsed as UiElement];
+      elements = (Array.isArray(parsed) ? (parsed as UiElement[]) : [parsed as UiElement]).filter(safeElement);
     } catch {
       throw new RemoteError('READ_FAILED', 'PowerShell trả về dữ liệu lạ khi đọc UltraViewer.', 500);
     }

@@ -55,14 +55,18 @@ export class RemoteAgent {
     this.startedAt = this.now();
   }
 
-  async pair(body: unknown): Promise<AgentReply> {
+  pair(body: unknown): Promise<AgentReply> {
+    return this.options.store.exclusive(() => this.pairOnce(body));
+  }
+
+  private async pairOnce(body: unknown): Promise<AgentReply> {
     const state = await this.options.store.load();
     try {
       this.checkRateLimit();
       const { bytes, data } = decodeEnvelope(body);
       const request = parsePairRequest(data);
       const pending = state.pending;
-      if (!pending || pending.expiresAt < this.now() || !sameToken(pending.token, request.token)) {
+      if (!pending || pending.expiresAt <= this.now() || !sameToken(pending.token, request.token)) {
         this.fail();
         throw new RemoteError('PAIRING_CLOSED', 'Mã ghép cặp sai hoặc đã hết hạn. Chạy zdesk pair trên máy tính để lấy mã mới.', 403);
       }
@@ -82,7 +86,7 @@ export class RemoteAgent {
     }
   }
 
-  async command(body: unknown, chunk?: Buffer): Promise<AgentReply> {
+  async command(body: unknown, readChunk?: () => Promise<Buffer>): Promise<AgentReply> {
     const state = await this.options.store.load();
     let command: CommandRequest | undefined;
     try {
@@ -102,11 +106,15 @@ export class RemoteAgent {
       }
       checkFreshness(command.issuedAt, this.now(), this.startedAt - 1000);
       this.replay.check(`${device.id}:${command.id}`, this.now());
+      if (readChunk && command.action !== 'file.read' && command.action !== 'file.write') {
+        throw new RemoteError('UNKNOWN_ACTION', 'Đường dẫn /v1/file chỉ nhận file.read và file.write.');
+      }
       if (command.action.startsWith('file.')) {
-        if (!this.options.transfers) throw new RemoteError('UNKNOWN_ACTION','Chuyển tệp chưa bật.');
-        const data = await this.options.transfers.run(device.id,command.action,command.params ?? {},chunk);
-        if (Buffer.isBuffer(data)) return {...this.ok(state,command.id,{sha:shaBytes(data)}),chunk:data};
-        return this.ok(state,command.id,data);
+        if (!this.options.transfers) throw new RemoteError('UNKNOWN_ACTION', 'Chuyển tệp chưa bật.');
+        const chunk = await readChunk?.();
+        const data = await this.options.transfers.run(device.id, command.action, command.params ?? {}, chunk);
+        if (Buffer.isBuffer(data)) return { ...this.ok(state, command.id, { sha: shaBytes(data) }), chunk: data };
+        return this.ok(state, command.id, data);
       }
       const result = await this.run(command, device);
       await this.log(`${device.name}: ${command.action} xong`);
@@ -175,17 +183,17 @@ export class RemoteAgent {
         return { job: viewJob(job) };
       }
       case 'job.status': {
-        const job = p.jobId === undefined ? await jobs.latest(device.id) : await jobs.get(text('jobId', 4, 64));
+        const job = p.jobId === undefined ? await jobs.latest(device.id) : await jobs.get(text('jobId', 4, 64), device.id);
         return { job: job ? viewJob(job) : null };
       }
       case 'job.decide': {
         if (typeof p.approve !== 'boolean') throw new RemoteError('BAD_REQUEST', 'params.approve phải là true hoặc false.');
-        const job = await jobs.decide(text('jobId', 4, 64), text('approvalId', 4, 64), p.approve);
+        const job = await jobs.decide(text('jobId', 4, 64), text('approvalId', 4, 64), p.approve, device.id);
         this.log(`${device.name}: ${p.approve ? 'duyệt' : 'từ chối'} một bước của việc ${job.id}`);
         return { job: viewJob(job) };
       }
       case 'job.cancel': {
-        const job = await jobs.cancel(text('jobId', 4, 64));
+        const job = await jobs.cancel(text('jobId', 4, 64), device.id);
         return { job: viewJob(job) };
       }
       default:

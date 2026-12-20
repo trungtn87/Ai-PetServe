@@ -134,6 +134,15 @@ test('điện thoại giao việc, xem, duyệt và dừng qua lệnh có chữ 
   assert.equal((await send(phone.command('job.decide', { params: { jobId, approvalId: view.approval.id, approve: true } }, stranger.sign))).error?.code, 'BAD_SIGNATURE');
   assert.equal(jobs.runnerCalls.length, 0, 'lệnh giả không duyệt được');
 
+  const other = await paired(rig);
+  for (const action of ['job.status', 'job.decide', 'job.cancel']) {
+    const denied = await send(other.phone.command(action, { params: { jobId, approvalId: view.approval.id, approve: true } }));
+    assert.equal(denied.error?.code, 'JOB_NOT_FOUND', action);
+    assert.equal(denied.result, undefined);
+  }
+  assert.equal((await jobs.service.get(jobId)).state, 'waiting');
+  assert.equal(jobs.runnerCalls.length, 0);
+
   const decided = await send(phone.command('job.decide', { params: { jobId, approvalId: view.approval.id, approve: true } }));
   assert.equal(decided.ok, true, JSON.stringify(decided.error));
   assert.equal((decided.result as { job: { approval: unknown } }).job.approval, null);

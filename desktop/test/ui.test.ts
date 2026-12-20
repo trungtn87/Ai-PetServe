@@ -8,7 +8,10 @@ import { EXIT_OK, main } from '../src/app.js';
 import { FEATURES } from '../src/features/index.js';
 import { DEFAULT_ULTRAVIEWER_PATHS } from '../src/remote/remoteAccess.js';
 import { qrMatrix } from '../src/ui/qr.js';
-import { renderAppJs } from '../src/ui/page.js';
+import { startUiServer } from '../src/ui/server.js';
+import { ModelError } from '../src/agent/types.js';
+import { FolderPickError } from '../src/remote/ultraviewerPath.js';
+import { renderAppJs, renderCss } from '../src/ui/page.js';
 import { appWindowArgs, openAppWindow } from '../src/ui/window.js';
 import { fakeRunner } from './fakes.js';
 import { fakeServer } from './helpers.js';
@@ -28,6 +31,10 @@ test('trang ghép phần script của từng chức năng có giao diện, theo 
   assert.deepEqual([...order].sort((a, b) => a - b), order);
   assert.ok(js.trimEnd().endsWith('ZDesk.start();'));
   assert.doesNotMatch(js, /innerHTML/);
+  assert.doesNotMatch(js, /\bstyle\s*:/);
+  for (const name of ['job-item', 'job-heading', 'rules-preview']) {
+    assert.ok(js.includes(name) && renderCss().includes('.' + name));
+  }
 });
 
 test('cửa sổ app: Edge hoặc Chrome chế độ app với hồ sơ riêng', () => {
@@ -55,6 +62,27 @@ async function waitUntil(check: () => boolean | Promise<boolean>, what: string):
   }
   throw new Error(`Chờ quá lâu: ${what}`);
 }
+
+test('mã mở cửa sổ hết hạn sau 30 giây, lỗi model và hộp chọn thư mục có lời báo riêng', async (t) => {
+  let now = Date.now();
+  t.mock.method(Date, 'now', () => now);
+  const server = await startUiServer({
+    features: [], configPath: 'fake.json', port: 0, io: { out: () => {}, err: () => {} },
+    appActions: {
+      models: async () => { throw new ModelError('BAD_KEY', 'Khóa sai.', 'stop'); },
+      pick: async () => { throw new FolderPickError('Không chọn được thư mục.'); },
+    },
+  });
+  t.after(() => server.close());
+  now += 30_000;
+  assert.equal((await request(server.launchUrl)).status, 403);
+  for (const [name, message] of Object.entries({ models: 'Khóa sai.', pick: 'Không chọn được thư mục.' })) {
+    const res = await request(server.url + '/api/app/' + name, {
+      method: 'POST', headers: { cookie: 'zdesk_ui=' + server.token, 'x-zdesk': '1' },
+    });
+    assert.deepEqual(JSON.parse(res.body), { ok: false, error: message });
+  }
+});
 
 test('giao diện: mở cửa sổ, chặn trang lạ, gọi các chức năng, mở lại cửa sổ cũ, thoát', async (t) => {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'zdesk-ui-'));
@@ -103,9 +131,13 @@ test('giao diện: mở cửa sổ, chặn trang lạ, gọi các chức năng, 
 
     assert.equal((await request(`${origin}/`)).status, 403, 'thiếu cookie');
     assert.equal((await request(`${origin}/?t=sai`)).status, 403, 'sai mã');
+    const nonceCookie = 'zdesk_ui=' + launch.searchParams.get('t');
+    assert.equal((await request(origin, { headers: { cookie: nonceCookie } })).status, 403);
     const first = await request(opened[0]!);
     assert.equal(first.status, 303);
     const cookie = String(first.headers['set-cookie']?.[0]).split(';')[0]!;
+    assert.notEqual(cookie, nonceCookie);
+    assert.equal((await request(opened[0]!, { headers: { cookie } })).status, 403);
     assert.match(String(first.headers['set-cookie']), /HttpOnly; SameSite=Strict/);
     const page = await request(`${origin}/`, { headers: { cookie } });
     assert.equal(page.status, 200);
@@ -124,6 +156,7 @@ test('giao diện: mở cửa sổ, chặn trang lạ, gọi các chức năng, 
     assert.equal((await api('app/info', {}, { origin: 'http://evil.example' })).status, 403, 'trang lạ');
     assert.equal(hostHeader, `127.0.0.1:${launch.port}`);
 
+    assert.match((await api('agent/setKey', { name: 'gemini', value: 'x' })).error!, /Khóa không đúng dạng/);
     const info = await api('app/info');
     assert.equal(info.ok, true, info.error);
     assert.equal(info.data.configOk, true);
@@ -150,6 +183,7 @@ test('giao diện: mở cửa sổ, chặn trang lạ, gọi các chức năng, 
     remote = await api('remote/status');
     assert.equal(remote.data.listening, true);
     assert.equal(remote.data.background, true);
+    assert.match((await api('agent/get', { jobId: 'job_missing' })).error!, /Không tìm thấy việc/);
 
     // UltraViewer: chưa thấy, chọn thư mục, lưu vào cấu hình, bật lại việc nhận lệnh để dùng đường dẫn mới.
     let viewer = await api('remote/viewerInfo');
@@ -185,6 +219,9 @@ test('giao diện: mở cửa sổ, chặn trang lạ, gọi các chức năng, 
     assert.equal(again, EXIT_OK);
     assert.equal(opened.length, 2);
     assert.equal(new URL(opened[1]!).origin, origin);
+    assert.notEqual(opened[1], opened[0]);
+    assert.equal((await request(opened[1]!)).status, 303);
+    assert.equal((await request(opened[1]!)).status, 403);
 
     assert.equal((await api('app/quit')).ok, true);
     assert.equal(await ui, EXIT_OK);

@@ -24,7 +24,7 @@ function instanceFile(configPath: string): string {
   return path.join(path.dirname(configPath), 'zdesk.ui.json');
 }
 
-async function existingInstance(configPath: string): Promise<Instance | undefined> {
+async function existingInstance(configPath: string): Promise<{ url: string; nonce: string } | undefined> {
   let instance: Instance;
   try {
     instance = JSON.parse(await readFile(instanceFile(configPath), 'utf8')) as Instance;
@@ -32,12 +32,15 @@ async function existingInstance(configPath: string): Promise<Instance | undefine
     return undefined;
   }
   try {
-    const res = await fetch(`${instance.url}/api/app/ping`, {
+    const res = await fetch(`${instance.url}/api/app/launch`, {
       method: 'POST',
       headers: { 'x-zdesk': '1', cookie: `zdesk_ui=${instance.token}` },
       signal: AbortSignal.timeout(1500),
     });
-    return res.ok ? instance : undefined;
+    if (!res.ok) return undefined;
+    const { data } = await res.json() as { data?: { nonce?: string } };
+    if (!data?.nonce) return undefined;
+    return { url: instance.url, nonce: data.nonce };
   } catch {
     return undefined;
   }
@@ -112,7 +115,7 @@ async function runUi(ctx: CommandContext): Promise<number> {
   const running = await existingInstance(ctx.configPath);
   if (running) {
     io.out(`Z Desk đang mở sẵn, hiện lại cửa sổ: ${running.url}`);
-    open(`${running.url}/?t=${running.token}`);
+    open(`${running.url}/?t=${encodeURIComponent(running.nonce)}`);
     return EXIT_OK;
   }
 

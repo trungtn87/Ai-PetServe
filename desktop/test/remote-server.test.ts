@@ -1,3 +1,4 @@
+import { WINDOWS_POWERSHELL } from '../src/windowsPowerShell.js';
 import assert from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -127,7 +128,7 @@ test('không có Tailscale và không ghi remote.listen thì báo cách sửa', 
 test('remote-check chỉ in hình dạng chữ, không in mật khẩu', async () => {
   const { file } = await remoteConfig({ ultraviewerPath: process.execPath, rustdeskPath: path.join(path.dirname(process.execPath), 'khong-co.exe') });
   const unreadable = JSON.stringify([{ type: 'ControlType.Edit', value: 'zq' }, { type: 'ControlType.Edit', value: 'secret9' }]);
-  const { runner } = fakeRunner((call) => (call.file === 'powershell.exe' ? { stdout: unreadable } : {}));
+  const { runner } = fakeRunner((call) => (call.file === WINDOWS_POWERSHELL ? { stdout: unreadable } : {}));
   const out: string[] = [];
   const code = await main(['remote-check', '--config', file], { out: (l) => out.push(l), err: () => {}, env: {}, runner, platform: 'win32' });
   assert.equal(code, 1);

@@ -4,6 +4,10 @@ import { Transfers } from '../remote/transfers.js';
 import { StateStore } from '../remote/state.js';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { SecretError } from '../agent/secrets.js';
+import { ModelError } from '../agent/types.js';
+import { ControlUnavailable, JobControlError } from '../remote/control.js';
+import { FolderPickError } from '../remote/ultraviewerPath.js';
 import { AutostartError } from '../autostart.js';
 import { ConfigError, loadConfig } from '../config.js';
 import { UsageError, type Feature, type Io, type UiAction } from '../features/types.js';
@@ -13,6 +17,7 @@ import { renderAppJs, renderCss, renderFavicon, renderHtml } from './page.js';
 
 export const DEFAULT_UI_PORT = 47230;
 const MAX_BODY = 64 * 1024;
+const LAUNCH_TTL_MS = 30_000;
 const COOKIE = 'zdesk_ui';
 
 export interface UiServerOptions {
@@ -41,6 +46,15 @@ export interface UiServer {
  */
 export async function startUiServer(options: UiServerOptions): Promise<UiServer> {
   const token = randomBytes(24).toString('base64url');
+  const launches = new Map<string, number>();
+  function issueLaunch(): string {
+    const now = Date.now();
+    for (const [key, expiry] of launches) if (expiry <= now) launches.delete(key);
+    const nonce = randomBytes(24).toString('base64url');
+    launches.set(nonce, now + LAUNCH_TTL_MS);
+    return nonce;
+  }
+
   const context = {
     io: options.io,
     configPath: options.configPath,
@@ -52,6 +66,7 @@ export async function startUiServer(options: UiServerOptions): Promise<UiServer>
     if (!feature.ui) continue;
     for (const [name, action] of Object.entries(feature.ui.actions(context))) routes.set(`${feature.id}/${name}`, action);
   }
+  routes.set('app/launch', async () => ({ nonce: issueLaunch() }));
   const html = renderHtml();
   const js = renderAppJs(options.features);
   const css = renderCss();
@@ -75,7 +90,11 @@ export async function startUiServer(options: UiServerOptions): Promise<UiServer>
         if (url.pathname === '/') {
           const given = url.searchParams.get('t');
           if (given !== null) {
-            if (!same(given, token)) return text(res, 403, 'Mã mở giao diện không đúng. Mở lại Z Desk.');
+            const expiry = launches.get(given);
+            launches.delete(given);
+            if (expiry === undefined || expiry <= Date.now()) {
+              return text(res, 403, 'Mã mở giao diện không đúng hoặc đã hết hạn. Mở lại Z Desk.');
+            }
             res.writeHead(303, {
               location: '/',
               'set-cookie': `${COOKIE}=${token}; HttpOnly; SameSite=Strict; Path=/`,
@@ -128,7 +147,7 @@ export async function startUiServer(options: UiServerOptions): Promise<UiServer>
   const base = `http://127.0.0.1:${port}`;
   return {
     url: base,
-    launchUrl: `${base}/?t=${token}`,
+    launchUrl: `${base}/?t=${issueLaunch()}`,
     token,
     lastSeen: () => lastSeen,
     close: async () => {
@@ -167,7 +186,10 @@ function describe(error: unknown, io: Io, token: string): string {
   if (error instanceof ConfigError || error instanceof UsageError || error instanceof RemoteSetupError || error instanceof AutostartError) {
     return error.message;
   }
-  if (error instanceof ZDeskError) return error.message;
+  if (error instanceof ZDeskError || error instanceof SecretError || error instanceof ModelError ||
+      error instanceof FolderPickError || error instanceof ControlUnavailable || error instanceof JobControlError) {
+    return error.message;
+  }
   io.err(redact(`Lỗi trong giao diện: ${(error as Error).stack ?? String(error)}`, [token]));
   return 'Z Desk gặp lỗi không mong đợi. Xem zdesk.log để biết thêm.';
 }

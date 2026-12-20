@@ -112,10 +112,11 @@ export async function requestStop(stateFile: string): Promise<boolean> {
 }
 
 export class ControlUnavailable extends Error {}
+export class JobControlError extends Error {}
 
 /**
  * Gọi hàng việc của "zdesk serve" đang chạy nền. Ném ControlUnavailable nếu chưa bật nhận lệnh,
- * hoặc Error với lời báo của Z Desk nếu việc bị từ chối.
+ * hoặc JobControlError với lời báo của Z Desk nếu việc bị từ chối.
  */
 export async function callJobs(stateFile: string, name: string, body: Record<string, unknown> = {}): Promise<unknown> {
   const control = await readControl(stateFile);
@@ -136,6 +137,6 @@ export async function callJobs(stateFile: string, name: string, body: Record<str
   if ((res.status === 403 && !data.error) || data.missing) {
     throw new ControlUnavailable('Việc nhận lệnh đang chạy nền chưa có hàng việc. Tắt rồi bật lại nhận lệnh ở trang Điều khiển từ xa.');
   }
-  if (!data.ok) throw new Error(data.error ?? 'Z Desk từ chối.');
+  if (!data.ok) throw new JobControlError(data.error ?? 'Z Desk từ chối.');
   return data.data;
 }

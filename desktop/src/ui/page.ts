@@ -281,6 +281,9 @@ body { font: 14px/1.5 "Segoe UI", system-ui, -apple-system, sans-serif; backgrou
 .list { list-style: none; margin: 0; padding: 0; }
 .list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
 .list li:first-child { border-top: 0; }
+.list li.job-item { display: block; }
+.job-heading { display: flex; justify-content: space-between; gap: 12px; align-items: center; }
+.rules-preview { white-space: pre-wrap; }
 .list .sub { color: var(--muted); font-size: 12px; }
 table { width: 100%; border-collapse: collapse; margin-top: 8px; }
 th, td { text-align: left; padding: 6px 8px; border-top: 1px solid var(--line); vertical-align: top; }

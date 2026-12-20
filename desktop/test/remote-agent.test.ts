@@ -1,3 +1,4 @@
+import { WINDOWS_POWERSHELL } from '../src/windowsPowerShell.js';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { open } from '../src/remote/crypto.js';
@@ -29,6 +30,19 @@ test('ghép cặp bằng mã QR rồi gửi lệnh status, câu trả lời có 
   const { status, result } = await send(rig, deskKey, phone.command('status'));
   assert.equal(status, 200);
   assert.deepEqual(result.result, { power: null });
+});
+
+test('hai điện thoại ghép đồng thời bằng một mã chỉ có một máy thành công', async () => {
+  const rig = await makeRig();
+  const { state, pending } = await rig.store.openPairing(rig.clock.now);
+  const phones = [new FakePhone(), new FakePhone()];
+  const replies = await Promise.all(phones.map(phone => rig.agent.pair(phone.pairEnvelope(pending.token))));
+  assert.deepEqual(replies.map(r => r.status).sort(), [200, 403]);
+  const rejected = replies.find(r => r.status === 403)!;
+  assert.equal(readReply(rejected.body, state.desk.publicKey).error?.code, 'PAIRING_CLOSED');
+  const saved = await rig.store.load();
+  assert.equal(saved.pending, undefined);
+  assert.deepEqual(saved.devices.map(d => d.id), [phones[replies.findIndex(r => r.status === 200)]!.deviceId]);
 });
 
 test('mã ghép cặp sai, hết hạn hoặc đã dùng thì bị từ chối', async () => {
@@ -176,14 +190,14 @@ test('mở UltraViewer: chỉ gửi ID (gói kín) về điện thoại, không 
   const last = (await rig.store.load()).lastRemote;
   assert.deepEqual(last, { provider: 'ultraviewer', id: '123 456 789', at: rig.clock.now });
   assert.ok(!JSON.stringify(await rig.store.load()).includes('k7p2'), 'tệp trạng thái không có mật khẩu');
-  assert.equal(rig.calls.filter((c) => c.file === 'powershell.exe').length, 1, 'UltraViewer đã mở sẵn thì không mở lại');
+  assert.equal(rig.calls.filter((c) => c.file === WINDOWS_POWERSHELL).length, 1, 'UltraViewer đã mở sẵn thì không mở lại');
 });
 
 test('UltraViewer chưa mở thì Z Desk mở rồi đọc lại', async () => {
   let reads = 0;
   const rig = await makeRig({
     respond: (call) => {
-      if (call.file !== 'powershell.exe') return {};
+      if (call.file !== WINDOWS_POWERSHELL) return {};
       reads++;
       return reads === 1 ? { code: 3 } : { stdout: JSON.stringify(ULTRA_ELEMENTS) };
     },
@@ -195,7 +209,7 @@ test('UltraViewer chưa mở thì Z Desk mở rồi đọc lại', async () => {
 });
 
 test('không đọc được UltraViewer thì báo lỗi kèm cách dò', async () => {
-  const rig = await makeRig({ respond: (call) => (call.file === 'powershell.exe' ? { stdout: '[{"name":"Đang tải"}]' } : {}) });
+  const rig = await makeRig({ respond: (call) => (call.file === WINDOWS_POWERSHELL ? { stdout: '[{"name":"Đang tải"}]' } : {}) });
   const { phone, deskKey } = await paired(rig);
   const result = (await send(rig, deskKey, phone.command('remote.open', { replyKey: phone.agree.publicKey }))).result;
   assert.equal(result.error?.code, 'READ_FAILED');

@@ -25,7 +25,7 @@ export function maskedLog(configPath: string, io: Pick<Io, 'out' | 'err'>, prote
 
   async function clean(line: string): Promise<string> {
     const config = await loadConfig(configPath);
-    // SecretStore đọc lại tệp mỗi lần, chỉ giải mã khi giá trị trên đĩa thay đổi.
+    // SecretStore làm mới khi tệp khóa thay đổi.
     if (store?.file !== config.agent.secretsFile) store = new SecretStore(config.agent.secretsFile, protector);
     const [gemini, claude, remote] = await Promise.all([
       store.get('gemini'),

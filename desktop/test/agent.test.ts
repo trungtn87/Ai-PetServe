@@ -135,11 +135,29 @@ test('việc mẫu 3: nội dung MCP bảo tắt máy, lệnh tắt vẫn chờ 
   assert.match(denied.output, /Owner từ chối/);
 });
 
-test('duyệt lệnh tắt máy thì hẹn qua shutdown.exe; mở UltraViewer không đưa ID cho AI', async () => {
+test('từ chối desk_open_remote thì AI không mở UltraViewer', async () => {
+  const rig = await agentRig({ gemini: [call('desk_open_remote'), answer('Đã dừng.')] });
+  const job = await rig.service.submit({ text: 'Mở UltraViewer', source: 'desk' });
+  const ask = await waitJob(rig, job.id, waiting);
+  await rig.service.decide(job.id, ask.approval!.id, false);
+  const done = await waitJob(rig, job.id, finished);
+  assert.deepEqual(done.ownerNotes, []);
+  assert.match(toolResults(rig.gemini.requests[1]!)[0]!.output, /Owner từ chối/);
+});
+
+test('desk_open_remote và khởi động lại phải duyệt riêng, không đưa ID cho AI', async () => {
   const rig = await agentRig({ gemini: [call('desk_open_remote'), call('desk_power_restart'), answer('Xong.')] });
   const job = await rig.service.submit({ text: 'Mở UltraViewer rồi khởi động lại', source: 'desk' });
-  const asked = await waitJob(rig, job.id, waiting);
-  await rig.service.decide(job.id, asked.approval!.id, true);
+  const open = await waitJob(rig, job.id, waiting);
+  assert.equal(open.approval!.title, 'Mở UltraViewer');
+  assert.equal(open.approval!.kind, 'write');
+  assert.deepEqual(open.ownerNotes, []);
+  assert.equal(rig.gemini.requests.length, 1);
+  await rig.service.decide(job.id, open.approval!.id, true);
+  const restart = await waitJob(rig, job.id, waiting);
+  assert.equal(restart.approval!.kind, 'power');
+  assert.deepEqual(restart.ownerNotes, ['ID UltraViewer: 123 456 789']);
+  await rig.service.decide(job.id, restart.approval!.id, true);
   const done = await waitJob(rig, job.id, finished);
   assert.deepEqual(rig.runnerCalls.map((c) => c.args[0]), ['/r']);
   assert.deepEqual(done.ownerNotes, ['ID UltraViewer: 123 456 789']);

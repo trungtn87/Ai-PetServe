@@ -1,5 +1,6 @@
 import { readdir, stat } from 'node:fs/promises';
 import path from 'node:path';
+import { WINDOWS_POWERSHELL } from '../windowsPowerShell.js';
 import type { Runner } from './runner.js';
 
 /** Tên tệp chạy của UltraViewer bản cài thường. */
@@ -140,7 +141,7 @@ function powershellArgs(script: string, sta = false): string[] {
 
 /** Đọc các chỗ cài UltraViewer ghi trong registry. Lỗi thì coi như không có. */
 export async function registryUltraViewerPaths(runner: Runner): Promise<string[]> {
-  const result = await runner('powershell.exe', powershellArgs(registryScript()), { timeoutMs: 15_000 });
+  const result = await runner(WINDOWS_POWERSHELL, powershellArgs(registryScript()), { timeoutMs: 15_000 });
   return result.code === 0 ? parseRegistryOutput(result.stdout) : [];
 }
 
@@ -148,7 +149,7 @@ export class FolderPickError extends Error {}
 
 /** Mở hộp chọn thư mục trên máy tính. Trả về undefined khi Owner bấm Hủy. */
 export async function pickFolder(runner: Runner, start?: string): Promise<string | undefined> {
-  const result = await runner('powershell.exe', powershellArgs(folderPickerScript(), true), {
+  const result = await runner(WINDOWS_POWERSHELL, powershellArgs(folderPickerScript(), true), {
     timeoutMs: 10 * 60_000,
     env: {
       ZDESK_PICK_START: start ?? '',

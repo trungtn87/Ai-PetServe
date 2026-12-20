@@ -1,3 +1,4 @@
+import { WINDOWS_POWERSHELL } from '../src/windowsPowerShell.js';
 import { mkdtemp } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -52,7 +53,7 @@ export async function makeRig(options: { platform?: NodeJS.Platform; respond?: (
   const clock = { now: Date.now() };
   const { runner, calls } = fakeRunner(
     options.respond ??
-      ((call) => (call.file === 'powershell.exe' ? { stdout: JSON.stringify(ULTRA_ELEMENTS) } : {})),
+      ((call) => (call.file === WINDOWS_POWERSHELL ? { stdout: JSON.stringify(ULTRA_ELEMENTS) } : {})),
   );
   const timers: Rig['timers'] = [];
   const store = new StateStore(await tempStateFile());

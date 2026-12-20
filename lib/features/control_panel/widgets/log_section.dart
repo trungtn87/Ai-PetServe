@@ -10,13 +10,13 @@ class LogSection extends StatefulWidget {
   const LogSection({
     super.key,
     required this.log,
-    this.share = shareLogText,
+    this.share,
     this.onPing,
     this.statusLine,
   });
 
   final AppLog log;
-  final Future<bool> Function(String text) share;
+  final Future<bool> Function(String text)? share;
   final Future<void> Function()? onPing;
   final String? statusLine;
 
@@ -43,16 +43,20 @@ class _LogSectionState extends State<LogSection> {
   }
 
   Future<void> _export() async {
-    final text = await widget.log.text();
+    final lines = await widget.log.lines();
     if (!mounted) return;
     final messenger = ScaffoldMessenger.of(context);
-    if (text.trim().isEmpty) {
+    if (lines.isEmpty) {
       messenger.showSnackBar(
         const SnackBar(content: Text('Nhật ký đang trống.')),
       );
       return;
     }
-    if (!await widget.share(text)) {
+    final share = widget.share;
+    final shared = await (share == null
+        ? widget.log.shareLogFile(lines)
+        : share(lines.join('\n')));
+    if (mounted && !shared) {
       messenger.showSnackBar(
         const SnackBar(content: Text('Không mở được bảng chia sẻ.')),
       );
@@ -143,7 +147,7 @@ class _LogSectionState extends State<LogSection> {
                   const SizedBox(height: PetServeSpace.md),
                   Container(
                     key: const Key('log-lines'),
-                    constraints: const BoxConstraints(maxHeight: 360),
+                    height: lines != null && lines.isNotEmpty ? 360 : null,
                     padding: const EdgeInsets.all(PetServeSpace.md),
                     decoration: BoxDecoration(
                       color: tokens.surfaceMuted,
@@ -158,7 +162,8 @@ class _LogSectionState extends State<LogSection> {
                             style: TextStyle(color: tokens.textSecondary),
                           )
                         : ListView.builder(
-                            shrinkWrap: true,
+                            shrinkWrap: false,
+                            primary: false,
                             itemCount: lines.length,
                             // Dòng mới nhất ở trên.
                             itemBuilder: (_, i) => Padding(

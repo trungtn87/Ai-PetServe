@@ -26,6 +26,7 @@ class AppLog {
 
   static const String fileName = 'petserve-z.log';
   static const int _memoryLines = 400;
+  static const int _maxLineLength = 2000;
 
   final Future<Directory?> Function() _directory;
   final DateTime Function() _now;
@@ -35,7 +36,6 @@ class AppLog {
   final List<String> _memory = <String>[];
   Future<void> _queue = Future<void>.value();
   File? _file;
-  bool _resolved = false;
   int _writes = 0;
 
   static Future<Directory?> _defaultDirectory() async {
@@ -60,18 +60,34 @@ class AppLog {
   void add(String line, {DateTime? at}) {
     final clean = SecretRedactor.redact(line)
         .replaceAll(RegExp(r'\s*\n\s*'), ' | ');
-    final stamped = '${dayOf(at ?? _now())} $clean';
+    var stamped = '${dayOf(at ?? _now())} $clean';
+    // Một dòng UTF-8 vẫn phải vừa sau khi cắt tệp xuống 3/4 giới hạn.
+    final limit = (maxBytes ~/ 4).clamp(12, _maxLineLength);
+    if (stamped.length > limit) {
+      // Không tách đôi cặp surrogate ở cuối dòng.
+      var end = limit - 1;
+      if (stamped.codeUnitAt(end - 1) & 0xfc00 == 0xd800) end--;
+      stamped = '${stamped.substring(0, end)}…';
+    }
     _queue = _queue.then((_) => _write(stamped)).catchError((Object _) {});
   }
 
   Future<File?> _resolve() async {
-    if (_resolved) return _file;
-    _resolved = true;
+    if (_file != null) return _file;
     try {
       final dir = await _directory();
       if (dir == null) return null;
       await dir.create(recursive: true);
-      _file = File('${dir.path}${Platform.pathSeparator}$fileName');
+      final file = File('${dir.path}${Platform.pathSeparator}$fileName');
+      // Ghi bù theo đúng thứ tự khi thư mục dùng được trở lại.
+      if (_memory.isNotEmpty) {
+        await file.writeAsString(
+          '${_memory.join('\n')}\n',
+          mode: FileMode.append,
+        );
+        _memory.clear();
+      }
+      _file = file;
     } catch (_) {
       _file = null;
     }
@@ -94,7 +110,7 @@ class AppLog {
     }
   }
 
-  List<String> _keep(List<String> lines) {
+  List<String> _keep(List<String> lines, {int? fileBytes}) {
     final oldest = dayOf(_now().subtract(Duration(days: keepDays - 1)));
     final kept = lines
         .where(
@@ -104,9 +120,12 @@ class AppLog {
               l.substring(0, 10).compareTo(oldest) >= 0,
         )
         .toList();
+    // Khi Xem, thường đã biết tệp vừa giới hạn từ lần đọc duy nhất.
+    if (fileBytes != null && fileBytes <= maxBytes) return kept;
     var size = kept.fold<int>(0, (sum, l) => sum + utf8.encode(l).length + 1);
+    if (size <= maxBytes) return kept;
     // Bỏ dòng cũ đến khi còn khoảng 3/4 giới hạn, để không phải cắt sau mỗi dòng.
-    final target = size > maxBytes ? maxBytes * 3 ~/ 4 : maxBytes;
+    final target = maxBytes * 3 ~/ 4;
     var drop = 0;
     while (drop < kept.length && size > target) {
       size -= utf8.encode(kept[drop]).length + 1;
@@ -115,15 +134,24 @@ class AppLog {
     return kept.sublist(drop);
   }
 
-  Future<void> _prune(File file) async {
-    if (!await file.exists()) return;
-    final lines = await file.readAsLines();
-    final kept = _keep(lines);
-    if (kept.length == lines.length) return;
-    await file.writeAsString(
-      kept.isEmpty ? '' : '${kept.join('\n')}\n',
-      flush: true,
-    );
+  Future<List<String>> _prune(File file) async {
+    if (!await file.exists()) return <String>[];
+    final bytes = await file.readAsBytes();
+    final lines = const LineSplitter().convert(utf8.decode(bytes));
+    final kept = _keep(lines, fileBytes: bytes.length);
+    if (kept.length == lines.length) return kept;
+    final temp = File('${file.path}.tmp');
+    try {
+      await temp.writeAsString(
+        kept.isEmpty ? '' : '${kept.join('\n')}\n',
+        flush: true,
+      );
+      await temp.rename(file.path);
+    } on FileSystemException {
+      if (await temp.exists()) await temp.delete();
+      rethrow;
+    }
+    return kept;
   }
 
   /// Toàn bộ nhật ký còn giữ, dòng cũ trước.
@@ -132,16 +160,7 @@ class AppLog {
     _queue = _queue
         .then((_) async {
           final file = await _resolve();
-          if (file == null) {
-            done.complete(_keep(_memory));
-            return;
-          }
-          if (!await file.exists()) {
-            done.complete(<String>[]);
-            return;
-          }
-          await _prune(file);
-          done.complete(_keep(await file.readAsLines()));
+          done.complete(file == null ? _keep(_memory) : await _prune(file));
         })
         .catchError((Object e) {
           if (!done.isCompleted) done.complete(<String>[]);
@@ -150,6 +169,20 @@ class AppLog {
   }
 
   Future<String> text() async => (await lines()).join('\n');
+
+  /// Chỉ xuất tệp nếu đã đọc và lọc được nhật ký trên đĩa.
+  Future<bool> shareLogFile(List<String> lines) async {
+    if (_file != null) {
+      try {
+        if (await _channel.invokeMethod<bool>('shareLogFile') == true) {
+          return true;
+        }
+      } catch (_) {
+        return false;
+      }
+    }
+    return shareLogText(lines.join('\n'));
+  }
 
   Future<void> clear() {
     final done = Completer<void>();
@@ -167,14 +200,22 @@ class AppLog {
   }
 }
 
-/// Mở bảng chia sẻ của Android với nội dung nhật ký. Trả về false nếu không mở được.
+const _channel = MethodChannel('petserve/app');
+
+/// Nếu thiếu tệp, chỉ đưa tối đa 64 KB mới nhất sang bảng chia sẻ.
 Future<bool> shareLogText(String text) async {
   try {
-    await const MethodChannel('petserve/app').invokeMethod<void>(
-      'shareText',
-      <String, String>{'subject': 'Nhật ký PetServe Z', 'text': text},
-    );
-    return true;
+    const limit = 64 * 1024;
+    final bytes = utf8.encode(text);
+    if (bytes.length > limit) {
+      var start = bytes.length - limit;
+      while (bytes[start] & 0xc0 == 0x80) {
+        start++;
+      }
+      text = utf8.decoder.convert(bytes, start);
+    }
+    return await _channel.invokeMethod<bool>('shareText', {'text': text}) ==
+        true;
   } catch (_) {
     return false;
   }

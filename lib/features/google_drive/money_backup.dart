@@ -1,9 +1,13 @@
 import 'dart:convert';
+import 'dart:io';
+import 'dart:isolate';
 
 import 'package:crypto/crypto.dart';
 import 'package:moneyflow/backup.dart';
 import 'package:moneyflow/finance.dart';
 import 'package:moneyflow/store.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 
 import '../../core/storage/google_drive_storage.dart';
 import 'drive_api_client.dart';
@@ -16,27 +20,37 @@ class BackupProblem implements Exception {
 
 String _hash(String value) => sha256.convert(utf8.encode(value)).toString();
 
+class _TooLarge extends BackupProblem {
+  const _TooLarge()
+    : super(
+        'Sổ trên máy vượt giới hạn 15 MB. Z chưa thay bản sao lưu trên Drive.',
+      );
+}
+
 class LedgerCopy {
-  LedgerCopy(this.text, this.events);
+  LedgerCopy._(this.text, this.events, this.hash);
   final String text;
   final List<DataRowMap> events;
-  String get hash => _hash(text);
+  final String hash;
 
   static Future<LedgerCopy> local(MoneyStore store) async {
     final events = await store.backupEvents();
-    final bytes = await const BackupCodec().encode(events);
-    if (bytes.length > maximumBackupBytes) {
-      throw const BackupProblem(
-        'Sổ vượt giới hạn 15 MB. Z chưa thay bản sao lưu.',
-      );
-    }
-    return LedgerCopy(utf8.decode(bytes), events);
+    final (text, hash) = await Isolate.run(() async {
+      final bytes = await const BackupCodec().encode(events);
+      if (bytes.length > maximumBackupBytes) throw const _TooLarge();
+      return (utf8.decode(bytes), sha256.convert(bytes).toString());
+    });
+    return LedgerCopy._(text, events, hash);
   }
 
-  static Future<LedgerCopy> decode(String text) async {
-    final events = await const BackupCodec().decode(utf8.encode(text));
+  static Future<LedgerCopy> decode(String text) =>
+      Isolate.run(() => _decode(text));
+
+  static Future<LedgerCopy> _decode(String text) async {
+    final bytes = utf8.encode(text);
+    final events = await const BackupCodec().decode(bytes);
     if (events.isEmpty) throw const FormatException('Sổ trống.');
-    return LedgerCopy(text, events);
+    return LedgerCopy._(text, events, sha256.convert(bytes).toString());
   }
 }
 
@@ -55,12 +69,15 @@ class MoneyArchive {
   final DateTime Function() clock;
   static const tag = {'petserveFinance': '1'};
 
-  static Future<MoneyArchive> connect(MoneyStore store) async {
-    const storage = FlutterGoogleDriveStorage();
+  static Future<MoneyArchive> connect(
+    MoneyStore store, {
+    GoogleDriveStorage storage = const FlutterGoogleDriveStorage(),
+    DriveApiClient? client,
+  }) async {
     final account = await storage.read();
     final email = account.email;
     final folder = account.folderId;
-    if (email == null || email.isEmpty || folder == null) {
+    if (email == null || email.isEmpty || folder == null || folder.isEmpty) {
       throw const BackupProblem(
         'Đăng nhập Google Drive trong PetServe rồi thử lại.',
       );
@@ -78,13 +95,20 @@ class MoneyArchive {
     }
 
     await check();
-    final api = DriveApiClient(
-      tokens: GoogleSignInTokenSource(),
-      email: () async => email,
-    );
+    final api =
+        client ??
+        DriveApiClient(
+          tokens: GoogleSignInTokenSource(),
+          email: () async => email,
+        );
     try {
       if (await api.accountEmail() != email) {
         throw const BackupProblem('Hãy kết nối lại Google Drive.');
+      }
+      if (!await api.exists(folder)) {
+        throw const BackupProblem(
+          'Không tìm thấy thư mục PetServe Z trên Drive. Hãy khôi phục thư mục từ thùng rác hoặc kết nối lại Google Drive.',
+        );
       }
       await check();
       final root = await api.ensureFolder('MoneyFlow', folder);
@@ -118,10 +142,13 @@ class MoneyArchive {
     return result;
   }
 
-  Future<LedgerCopy> read(DriveFile file) async {
+  Future<String> readText(DriveFile file) async {
     await checkAccount();
-    return LedgerCopy.decode(await api.downloadText(file.id));
+    return api.downloadText(file.id);
   }
+
+  Future<LedgerCopy> read(DriveFile file) async =>
+      LedgerCopy.decode(await readText(file));
 
   Future<void> _put(
     String parent,
@@ -141,7 +168,9 @@ class MoneyArchive {
           )
         : await api.updateText(old.id, text, mimeType: 'application/json');
     entries[name] = file;
-    if (await api.downloadText(file.id) != text) {
+    // Read back the live ledger and the safety copy before replacing data.
+    if ((name == 'current.json' || name == 'before-restore.json') &&
+        await api.downloadText(file.id) != text) {
       throw const FormatException('Bản ghi không khớp.');
     }
   }
@@ -203,9 +232,11 @@ class ZMoneyBackup {
     this.store, {
     this.connect = MoneyArchive.connect,
     this.clock = DateTime.now,
+    this.supportDirectory = getApplicationSupportDirectory,
   });
   final MoneyStore store;
   final Future<MoneyArchive> Function(MoneyStore) connect;
+  final Future<Directory> Function() supportDirectory;
   final DateTime Function() clock;
   static const _leaseDuration = Duration(minutes: 1);
   static const _busy = BackupProblem(
@@ -277,10 +308,22 @@ class ZMoneyBackup {
     if (email != null) await store.writeSetting('z_drive_owner', _hash(email));
   }
 
+  // Check for a write or a restore while contacting Drive without rebuilding
+  // the entire backup. Settings such as lease renewals don't change the ledger.
+  Future<(Object?, Object?, Object?)> _revision() async {
+    final row = (await store.rows('''
+      SELECT (SELECT MAX(sequence) FROM outbox) AS last_event,
+             (SELECT value FROM settings WHERE key='materialized_cursor') AS cursor,
+             (SELECT value FROM settings WHERE key='z_restore_id') AS restored
+    ''')).single;
+    return (row['last_event'], row['cursor'], row['restored']);
+  }
+
   Future<String> save({bool automatic = false}) async {
     if (automatic && await store.setting('z_auto') == 'off') {
       return 'Tự động sao lưu đang tắt.';
     }
+    final revision = await _revision();
     final local = await LedgerCopy.local(store);
     if (local.events.isEmpty) {
       return 'Sổ đang trống. Z giữ nguyên dữ liệu trên Drive.';
@@ -311,7 +354,7 @@ class ZMoneyBackup {
       if (automatic && await store.setting('z_auto') == 'off') {
         return 'Đã tắt sao lưu.';
       }
-      if ((await LedgerCopy.local(store)).hash != local.hash) {
+      if (await _revision() != revision) {
         throw const BackupProblem('Sổ vừa thay đổi. Hãy sao lưu lại.');
       }
       await _bind(drive);
@@ -327,10 +370,18 @@ class ZMoneyBackup {
     final mode = 'Tự động sao lưu đang ${enabled ? "bật" : "tắt"}.';
     return _run((drive) async {
       final current = (await drive.files(drive.root))['current.json'];
-      if (current == null) return '$mode\nChưa có bản sao lưu trên Drive.';
-      final remote = await drive.read(current);
-      final same = remote.hash == (await LedgerCopy.local(store)).hash;
-      return '$mode\nLần sao lưu gần nhất: ${stamp(current)}.\n${same ? "Sổ trên máy khớp với Drive." : "Sổ trên máy khác bản trên Drive."}';
+      final latest = current == null
+          ? 'Chưa có bản sao lưu trên Drive.'
+          : 'Lần sao lưu gần nhất: ${stamp(current)}.';
+      final summary = '$mode\n$latest';
+      try {
+        final local = await LedgerCopy.local(store);
+        if (current == null) return summary;
+        final same = (await drive.read(current)).hash == local.hash;
+        return '$summary\n${same ? "Sổ trên máy khớp với Drive." : "Sổ trên máy khác bản trên Drive."}';
+      } on _TooLarge catch (error) {
+        return '$summary\n${error.message}';
+      }
     });
   }
 
@@ -366,19 +417,62 @@ class ZMoneyBackup {
     if ((await drive.files(parent))[file.name]?.id != file.id) {
       throw const FormatException();
     }
-    final copy = await drive.read(file);
-    final trial = MoneyStore.memory();
-    try {
-      await trial.replaceFromDrive(copy.events, []);
-      return RestorePreview(
-        file,
-        copy,
-        FinancialSummary(await trial.totals()).money,
-      );
-    } finally {
-      await trial.close();
-    }
+    return _preview(file, await drive.readText(file));
   });
+
+  static Future<RestorePreview> _preview(DriveFile file, String text) =>
+      Isolate.run(() async {
+        final copy = await LedgerCopy._decode(text);
+        final trial = MoneyStore.memory();
+        try {
+          await trial.replaceFromDrive(copy.events, []);
+          return RestorePreview(
+            file,
+            copy,
+            FinancialSummary(await trial.totals()).money,
+          );
+        } finally {
+          await trial.close();
+        }
+      });
+
+  static Future<List<DataRowMap>> _verifySnapshot(String path) async {
+    final snapshot = MoneyStore.onDevice(databasePath: path);
+    try {
+      final check = await snapshot.rows('PRAGMA quick_check');
+      if (check.single.values.single != 'ok') throw const FormatException();
+      return await snapshot.backupEvents();
+    } finally {
+      await snapshot.close();
+    }
+  }
+
+  // VACUUM INTO includes committed WAL changes. Use the verified copy itself
+  // as the expected history, so a concurrent write aborts replaceFromDrive.
+  Future<List<DataRowMap>> _localSafety(MoneyArchive drive) async {
+    try {
+      final path = p.join(
+        (await supportDirectory()).path,
+        'before-restore.sqlite',
+      );
+      final temp = File('$path.${ids.v4()}.tmp');
+      try {
+        await store.write('VACUUM INTO ?', [temp.path]);
+        final events = await _verifySnapshot(temp.path);
+        await drive.checkAccount();
+        await temp.rename(path);
+        return events;
+      } finally {
+        if (await temp.exists()) await temp.delete();
+      }
+    } on BackupProblem {
+      rethrow;
+    } catch (_) {
+      throw const BackupProblem(
+        'Sổ vượt 15 MB nên không thể lưu before-restore.json trên Drive. Z không lưu được bản dự phòng trên máy và đã giữ nguyên sổ.',
+      );
+    }
+  }
 
   Future<String> restore(RestorePreview selected) => _withLease((drive) async {
     final parent = selected.file.name == 'current.json'
@@ -387,20 +481,38 @@ class ZMoneyBackup {
     final fresh = (await drive.files(parent))[selected.file.name];
     if (fresh == null ||
         fresh.id != selected.file.id ||
-        (await drive.read(fresh)).hash != selected.copy.hash) {
+        await drive.readText(fresh) != selected.copy.text) {
       throw const BackupProblem('Bản trên Drive đã thay đổi. Hãy chọn lại.');
     }
-    final current = (await drive.files(drive.root))['current.json'];
-    final remote = current == null ? null : await drive.read(current);
-    final original = await LedgerCopy.local(store);
-    if (selected.copy.hash == original.hash) {
+    var currentHash = selected.copy.hash;
+    if (fresh.name != 'current.json') {
+      final current = (await drive.files(drive.root))['current.json'];
+      currentHash = current == null ? '' : (await drive.read(current)).hash;
+    }
+    LedgerCopy? original;
+    try {
+      original = await LedgerCopy.local(store);
+    } on _TooLarge {
+      // A smaller Drive backup can still be restored with a local safety copy.
+    }
+    if (selected.copy.hash == original?.hash) {
       return 'Sổ trên máy đã khớp bản đã chọn.';
     }
     await _bind(drive);
-    await drive.safety(original);
+    final List<DataRowMap> expected;
+    if (original == null) {
+      expected = await _localSafety(drive);
+    } else {
+      await drive.safety(original);
+      expected = original.events;
+    }
     await drive.checkAccount();
-    await store.replaceFromDrive(selected.copy.events, original.events);
-    await store.writeSetting('z_last_hash', remote?.hash ?? '');
-    return 'Đã khôi phục ${selected.copy.events.length} thay đổi. Số dư đã được kiểm tra.';
+    await store.replaceFromDrive(selected.copy.events, expected);
+    await store.writeSetting('z_last_hash', currentHash);
+    final result =
+        'Đã khôi phục ${selected.copy.events.length} thay đổi. Số dư đã được kiểm tra.';
+    return original == null
+        ? '$result\nSổ cũ vượt 15 MB. Z đã lưu before-restore.sqlite trong vùng riêng của ứng dụng trên máy, không cập nhật before-restore.json trên Drive.'
+        : result;
   });
 }

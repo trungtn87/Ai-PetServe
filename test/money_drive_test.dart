@@ -1,12 +1,16 @@
+import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
 import 'package:moneyflow/command.dart';
 import 'package:moneyflow/finance.dart';
 import 'package:moneyflow/store.dart';
+import 'package:petserve/core/storage/google_drive_storage.dart';
 import 'package:petserve/features/google_drive/drive_api_client.dart';
+import 'package:petserve/features/google_drive/google_auth.dart';
 import 'package:petserve/features/google_drive/money_backup.dart';
 import 'package:petserve/features/google_drive/money_backup_view.dart';
 
@@ -49,6 +53,158 @@ void main() {
     z = service(store);
   });
   tearDown(() => store.close());
+
+  test(
+    'a trashed PetServe Z root stops connection before any writes',
+    () async {
+      final root = drive.add('PetServe Z', 'root', folder: true)
+        ..trashed = true;
+      final storage = MemoryGoogleDriveStorage(
+        GoogleDriveAccount(email: drive.email, folderId: root.id),
+      );
+      final client = DriveApiClient(
+        tokens: FakeTokens(),
+        email: () async => drive.email,
+        httpClient: drive.client,
+      );
+      await expectLater(
+        MoneyArchive.connect(store, storage: storage, client: client),
+        throwsA(
+          isA<BackupProblem>().having(
+            (e) => e.message,
+            'message',
+            contains('thùng rác'),
+          ),
+        ),
+      );
+      expect(drive.requests, [
+        'GET /drive/v3/about',
+        'GET /drive/v3/files/${root.id}',
+      ]);
+      expect(drive.nodes, hasLength(1));
+    },
+  );
+
+  test('runBackupJob retries only network and server failures', () async {
+    const channel = MethodChannel('petserve/money-job');
+    final messenger =
+        TestWidgetsFlutterBinding.ensureInitialized().defaultBinaryMessenger;
+    final results = <bool>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      expect(call.method, 'done');
+      results.add(call.arguments as bool);
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    for (final (error, retry) in [
+      (const BackupProblem('conflict'), false),
+      (const GoogleAuthRequired(), false),
+      (const FormatException(), false),
+      (const DriveApiException(403, 'forbidden'), false),
+      (StateError('local'), false),
+      (const SocketException('offline'), true),
+      (TimeoutException('timeout'), true),
+      (http.ClientException('connection lost'), true),
+      (const DriveApiException(503, 'unavailable'), true),
+    ]) {
+      await runBackupJob(
+        service: ZMoneyBackup(store, connect: (_) async => throw error),
+      );
+      expect(results.single, retry, reason: error.toString());
+      results.clear();
+    }
+    await runBackupJob(service: z);
+    expect(results, [false]);
+  });
+
+  test(
+    'an oversized ledger can be checked and safely restored locally',
+    () async {
+      final folder = await Directory.systemTemp.createTemp('money-safety-');
+      addTearDown(() => folder.delete(recursive: true));
+      await z.save();
+      final selected = await z.preview((await z.choices()).first);
+      final db = MoneyStore.onDevice(
+        databasePath: '${folder.path}/moneyflow.sqlite',
+      );
+      addTearDown(db.close);
+      await db.replaceFromDrive(selected.copy.events, []);
+      await db.record(Operation.expense, 70, cash);
+      // Base64 alone expands 12 MiB of ASCII beyond the 15 MiB limit.
+      await db.saveItem('goal', (await db.books()).single['id'] as String, {
+        'name': 'a' * (12 * 1024 * 1024),
+      });
+      var writable = false;
+      final backup = ZMoneyBackup(
+        db,
+        connect: z.connect,
+        supportDirectory: () async =>
+            writable ? folder : Directory('${folder.path}/missing'),
+      );
+      final status = await backup.status();
+      expect(status, contains('15 MB'));
+      expect(status, contains('Lần sao lưu gần nhất'));
+      await expectLater(backup.save(), throwsA(isA<BackupProblem>()));
+      await expectLater(
+        backup.restore(selected),
+        throwsA(
+          isA<BackupProblem>().having(
+            (error) => error.message,
+            'message',
+            contains('before-restore.json'),
+          ),
+        ),
+      );
+      expect(FinancialSummary(await db.totals()).money, 430);
+      writable = true;
+      expect(await backup.restore(selected), contains('before-restore.sqlite'));
+      expect(FinancialSummary(await db.totals()).money, 500);
+      expect(drive.filesIn('history'), hasLength(2));
+      final path = '${folder.path}/before-restore.sqlite';
+      expect(await File(path).exists(), isTrue);
+      final safety = MoneyStore.onDevice(databasePath: path);
+      addTearDown(safety.close);
+      expect(FinancialSummary(await safety.totals()).money, 430);
+      expect(
+        (await safety.items('goal')).single['name'],
+        hasLength(12 * 1024 * 1024),
+      );
+    },
+  );
+
+  test('publish reads back only current.json and rejects a mismatch', () async {
+    final reads = <String>[];
+    drive.extra = (req) async {
+      if (req.url.queryParameters['alt'] == 'media') {
+        reads.add(drive.nodes[req.url.pathSegments.last]!.name);
+      }
+      return null;
+    };
+    await z.save();
+    expect(reads, ['current.json']);
+    final last = await store.setting('z_last_hash');
+    await store.record(Operation.expense, 1, cash);
+    var updated = false;
+    drive.extra = (req) async {
+      if (req.method == 'PATCH') updated = true;
+      if (updated && req.url.queryParameters['alt'] == 'media') {
+        return http.Response('damaged', 200);
+      }
+      return null;
+    };
+    await expectLater(z.save(), throwsFormatException);
+    expect(await store.setting('z_last_hash'), last);
+  });
+
+  test('a write during preflight prevents a stale upload', () async {
+    drive.extra = (_) async {
+      drive.extra = null;
+      await store.record(Operation.expense, 1, cash);
+      return null;
+    };
+    await expectLater(z.save(), throwsA(isA<BackupProblem>()));
+    expect(drive.nodes, isEmpty);
+  });
 
   test('a second engine can record during a Drive upload', () async {
     final folder = await Directory.systemTemp.createTemp('money-drive-');
@@ -271,6 +427,7 @@ void main() {
       );
       await tester.pump(const Duration(milliseconds: 30));
     }
+    expect(find.textContaining('Nếu sổ vượt 15 MB'), findsOneWidget);
     await tester.tap(find.text('Hủy'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Đã hủy'), findsOneWidget);

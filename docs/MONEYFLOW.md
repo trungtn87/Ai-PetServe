@@ -25,6 +25,10 @@ Kết nối Google Drive trong PetServe và mở MoneyFlow. Tự động sao lư
 
 Trên máy mới, kết nối cùng tài khoản Google rồi yêu cầu Z khôi phục. Z lưu sổ hiện có vào một bản dự phòng trước khi thay dữ liệu. Nếu bạn hủy hoặc không thể lưu bản dự phòng, sổ không thay đổi. Lần khôi phục sau có thể thay thế bản dự phòng trước đó.
 
+Nếu bản JSON của sổ trên máy vượt 15 MB, Z báo giới hạn khi hỏi trạng thái và vẫn cho khôi phục bản nhỏ hơn từ Drive. Trước khi thay sổ, Z lưu và kiểm tra `before-restore.sqlite` trong vùng riêng của ứng dụng trên máy. Tệp này chứa toàn bộ cơ sở dữ liệu MoneyFlow, chỉ có trên máy và không hiện trong danh sách bản Drive. Z giữ nguyên `before-restore.json` trên Drive. Gỡ ứng dụng hoặc xóa dữ liệu ứng dụng sẽ làm mất bản cục bộ.
+
+Nếu thư mục **PetServe Z** đã vào thùng rác, hãy khôi phục thư mục rồi yêu cầu sao lưu lại. Tác vụ nền chỉ hẹn thử lại khi gặp lỗi mạng hoặc lỗi máy chủ 5xx. Khi thiếu đăng nhập hoặc có xung đột, hãy kiểm tra tài khoản và sổ trên Drive trước khi thử lại.
+
 Trong `PetServe Z/MoneyFlow/`, Z quản lý `current.json`, `metadata.json` và thư mục `backups/` gồm tối đa 7 bản ngày, 12 bản tháng có thay đổi và một bản `before-restore.json`. Tệp JSON tối đa 15 MB, không có lớp mã hóa riêng. Chỉ lịch sử thay đổi sổ được sao lưu, không gồm khóa hoặc cài đặt ứng dụng. Luồng sao lưu không gửi sổ vào chat hoặc Gemini.
 
 ## Dùng với Z
@@ -58,6 +62,12 @@ flutter build apk --debug --target-platform android-arm64
 Kiểm thử dùng Drive giả và sổ giả. Chưa thử tài khoản Google thật hoặc điện thoại thật. Trước khi phát hành, thử đăng nhập, chuyển nền, mất mạng, khởi động lại, lệnh giọng nói và khôi phục trên thiết bị khác bằng dữ liệu thử. Đối chiếu số dư và công nợ. Không gỡ bản đang chứa dữ liệu để cài bản debug.
 
 Bản 1.3.2+4017 đạt phân tích Flutter và 79 bài kiểm thử liên quan qua hai lượt chạy. APK debug ARM64 cùng chứng chỉ bản debug 1.3.1+4016. Manifest có dịch vụ sao lưu nền, không có widget tài chính hoặc quyền sinh trắc học.
+
+### Sao lưu Drive và sổ lớn
+
+- [x] Với Drive giả, thư mục gốc trong thùng rác chặn mọi thao tác ghi. Kiểm tra tín hiệu thử lại gửi cho Android khi gặp lỗi mạng, 5xx, thiếu đăng nhập, xung đột và sai định dạng. Lần sao lưu đầu chỉ tải lại `current.json` để xác minh.
+- [x] Với sổ SQLite mẫu vượt 15 MB, kiểm tra trạng thái, chặn ghi lên Drive, giữ sổ khi lưu dự phòng thất bại và khôi phục bản nhỏ khi lưu thành công. Mở lại bản cục bộ và đối chiếu số dư cùng dữ liệu lớn. `flutter test test/money_drive_test.dart` đạt 15/15.
+- [ ] Trên Android với dữ liệu thử, kiểm tra tác vụ nền khi mất mạng và khi chưa đăng nhập. Thử xem trước, hủy và khôi phục sổ lớn rồi đối chiếu số dư.
 
 ### Ghi sổ trong lúc sao lưu
 

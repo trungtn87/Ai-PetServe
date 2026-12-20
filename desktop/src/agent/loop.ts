@@ -40,6 +40,7 @@ export interface LoopOptions {
   signal: AbortSignal;
   io: LoopIo;
   now?: () => number;
+  startedAt?: number;
 }
 
 export type LoopEnd =
@@ -49,13 +50,13 @@ export type LoopEnd =
 
 const DENIED_TO_AI = 'Owner từ chối bước này. Không tìm cách khác để làm cùng việc đó; hãy dừng và báo lại cho Owner.';
 
-class Stop extends Error {
+export class Stop extends Error {
   constructor(readonly end: LoopEnd) {
     super('stop');
   }
 }
 
-/** Dừng chờ ngay khi bị hủy, kể cả khi model không tự dừng theo tín hiệu. */
+/** Dừng chờ ngay cả khi model hoặc công cụ không tự dừng theo tín hiệu. */
 function untilAborted<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
   if (signal.aborted) return Promise.reject(new Error('aborted'));
   return new Promise<T>((resolve, reject) => {
@@ -72,6 +73,28 @@ function untilAborted<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
       },
     );
   });
+}
+
+function timeUp(maxMs: number): Stop {
+  return new Stop({ state: 'failed', error: `Hết ${Math.round(maxMs / 60_000)} phút làm việc cho một việc nên Z Desk đã dừng.` });
+}
+
+/** Mở MCP, hỏi model và chạy công cụ đều dùng phần thời gian còn lại của cùng một việc. */
+export async function withWorkLimit<T>(signal: AbortSignal, maxMs: number, elapsed: number, run: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  if (signal.aborted) throw new Stop({ state: 'cancelled' });
+  if (elapsed >= maxMs) throw timeUp(maxMs);
+  const limit = new AbortController();
+  const timer = setTimeout(() => limit.abort(), maxMs - elapsed);
+  const combined = AbortSignal.any([signal, limit.signal]);
+  try {
+    return await untilAborted(run(combined), combined);
+  } catch (error) {
+    if (signal.aborted) throw new Stop({ state: 'cancelled' });
+    if (limit.signal.aborted) throw timeUp(maxMs);
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 function short(text: string, max = 300): string {
@@ -93,7 +116,7 @@ function argsDetail(args: Record<string, unknown>): string {
  */
 export async function runLoop(options: LoopOptions): Promise<LoopEnd> {
   const now = options.now ?? Date.now;
-  const started = now();
+  const started = options.startedAt ?? now();
   let waited = 0;
   let onClaude = false;
   let isPrivate = options.hasPrivateServer || options.tools.some((tool) => tool.private);
@@ -101,9 +124,7 @@ export async function runLoop(options: LoopOptions): Promise<LoopEnd> {
   const byName = new Map(options.tools.map((t) => [t.spec.name, t]));
   const specs = options.tools.map((t) => t.spec);
   const activeMs = () => now() - started - waited;
-  const minutes = Math.round(options.limits.maxMs / 60_000);
-
-  const timeUp = (): Stop => new Stop({ state: 'failed', error: `Hết ${minutes} phút làm việc cho một việc nên Z Desk đã dừng.` });
+  const { maxMs } = options.limits;
 
   async function ask(): Promise<{ reply: ModelReply; client: ModelClient }> {
     const candidates: ModelClient[] = [];
@@ -122,30 +143,24 @@ export async function runLoop(options: LoopOptions): Promise<LoopEnd> {
     }
     let lastError = '';
     for (const client of candidates) {
+      if (options.signal.aborted) throw new Stop({ state: 'cancelled' });
+      if (activeMs() >= maxMs) throw timeUp(maxMs);
       if (client.vendor === 'claude' && !(await options.io.takeClaude())) {
         lastError = `Đã dùng hết ${options.claudeLimit} lượt Claude hôm nay.`;
         continue;
       }
-      const remaining = options.limits.maxMs - activeMs();
-      if (remaining <= 0) throw timeUp();
-      const limit = new AbortController();
-      const timer = setTimeout(() => limit.abort(), remaining);
       try {
-        const signal = AbortSignal.any([options.signal, limit.signal]);
-        const reply = await untilAborted(client.send({ system: options.system, turns, tools: specs, signal }), signal);
+        const reply = await withWorkLimit(options.signal, maxMs, activeMs(), (signal) =>
+          client.send({ system: options.system, turns, tools: specs, signal }));
         if (client.vendor === 'claude') onClaude = true;
         await options.io.usedModel(client.model);
         return { reply, client };
       } catch (error) {
-        if (options.signal.aborted) throw new Stop({ state: 'cancelled' });
-        if (limit.signal.aborted) throw timeUp();
         if (!(error instanceof ModelError)) throw error;
         if (error.kind === 'stop') throw new Stop({ state: 'failed', error: error.message });
         if (client.vendor === 'gemini' && error.code === 'RATE_LIMITED') options.pause.set(client.model, now() + GEMINI_PAUSE_MS);
         lastError = error.message;
         await options.io.step({ kind: 'note', text: `${error.message} Chuyển sang model dự phòng.`, tone: 'warn' });
-      } finally {
-        clearTimeout(timer);
       }
     }
     throw new Stop({ state: 'failed', error: `Không model nào trả lời được. ${lastError}`.trim() });
@@ -153,10 +168,11 @@ export async function runLoop(options: LoopOptions): Promise<LoopEnd> {
 
   async function runTool(tool: AgentTool, args: Record<string, unknown>): Promise<{ output: string; isError: boolean }> {
     try {
-      const result = await tool.run(args);
+      const result = await withWorkLimit(options.signal, maxMs, activeMs(), (signal) => tool.run(args, signal));
       if (result.ownerNote) await options.io.ownerNote(result.ownerNote);
       return { output: truncate(result.output), isError: result.isError };
     } catch (error) {
+      if (error instanceof Stop) throw error;
       return { output: `Công cụ lỗi: ${(error as Error).message}`, isError: true };
     }
   }
@@ -168,7 +184,6 @@ export async function runLoop(options: LoopOptions): Promise<LoopEnd> {
       if (step > options.limits.maxSteps) {
         return { state: 'failed', error: `Đã đủ ${options.limits.maxSteps} bước mà việc chưa xong nên Z Desk đã dừng.` };
       }
-      if (activeMs() >= options.limits.maxMs) throw timeUp();
       const { reply, client } = await ask();
       turns.push({ role: 'assistant', text: reply.text, calls: reply.calls, vendor: client.vendor, model: client.model, raw: reply.raw });
       if (reply.calls.length === 0) {
@@ -179,6 +194,7 @@ export async function runLoop(options: LoopOptions): Promise<LoopEnd> {
       const results: ToolOutput[] = [];
       for (const call of reply.calls) {
         if (options.signal.aborted) return { state: 'cancelled' };
+        if (activeMs() >= maxMs) throw timeUp(maxMs);
         const tool = byName.get(call.name);
         if (!tool) {
           results.push({ callId: call.id, name: call.name, output: `Không có công cụ "${call.name}".`, isError: true });
@@ -191,6 +207,8 @@ export async function runLoop(options: LoopOptions): Promise<LoopEnd> {
         }
         if (tool.kind !== 'read') {
           await options.io.step({ kind: 'approval', text: `Chờ bạn duyệt: ${tool.title}` });
+          if (options.signal.aborted) return { state: 'cancelled' };
+          if (activeMs() >= maxMs) throw timeUp(maxMs);
           const askedAt = now();
           const decision = await options.io.approve({
             title: tool.title,

@@ -21,7 +21,7 @@ export interface AgentTool {
   private: boolean;
   /** Tên hiển thị cho Owner, ví dụ "notes › add_note" hoặc "Tắt máy". */
   title: string;
-  run: (args: Record<string, unknown>) => Promise<ToolRun>;
+  run: (args: Record<string, unknown>, signal: AbortSignal) => Promise<ToolRun>;
 }
 
 export const MAX_TOOL_OUTPUT = 8000;
@@ -145,7 +145,7 @@ export interface ToolBox {
   close: () => Promise<void>;
 }
 
-export type Opener = (config: ServerConfig) => Promise<McpConnection>;
+export type Opener = (config: ServerConfig, signal?: AbortSignal) => Promise<McpConnection>;
 
 /**
  * Mở các MCP server cho một việc, lấy công cụ được phép:
@@ -154,17 +154,21 @@ export type Opener = (config: ServerConfig) => Promise<McpConnection>;
  * - công cụ còn lại: AI không thấy.
  * Server không mở được thì bỏ qua và ghi chú, việc vẫn chạy với công cụ còn lại.
  */
-export async function openToolBox(servers: Iterable<ServerConfig>, builtins: AgentTool[], open: Opener = McpConnection.open): Promise<ToolBox> {
+export async function openToolBox(servers: Iterable<ServerConfig>, builtins: AgentTool[], open: Opener = McpConnection.open, signal?: AbortSignal): Promise<ToolBox> {
   const taken = new Set(builtins.map((t) => t.spec.name));
   const tools: AgentTool[] = [...builtins];
   const notes: string[] = [];
   const connections: McpConnection[] = [];
+  const close = async () => {
+    await Promise.all(connections.map((c) => c.close()));
+  };
   let hasPrivateServer = false;
   for (const server of servers) {
+    if (signal?.aborted) break;
     if (server.private) hasPrivateServer = true;
     let connection: McpConnection;
     try {
-      connection = await open(server);
+      connection = await open(server, signal);
     } catch (error) {
       notes.push(`Không mở được MCP server "${server.name}": ${error instanceof Error ? error.message : String(error)}`);
       continue;
@@ -172,7 +176,7 @@ export async function openToolBox(servers: Iterable<ServerConfig>, builtins: Age
     connections.push(connection);
     let infos;
     try {
-      infos = await connection.listTools();
+      infos = await connection.listTools(signal);
     } catch (error) {
       notes.push(`MCP server "${server.name}" không liệt kê được công cụ: ${error instanceof Error ? error.message : String(error)}`);
       continue;
@@ -185,9 +189,9 @@ export async function openToolBox(servers: Iterable<ServerConfig>, builtins: Age
         kind: info.readOnly ? 'read' : 'write',
         private: server.private,
         title: `${server.name} › ${info.name}`,
-        run: async (args) => {
+        run: async (args, signal) => {
           try {
-            const result = await connection.callTool(info.name, args);
+            const result = await connection.callTool(info.name, args, signal);
             return { output: result.text || (result.isError ? 'Công cụ báo lỗi, không kèm nội dung.' : '(trống)'), isError: result.isError };
           } catch (error) {
             if (error instanceof ZDeskError) return { output: error.message, isError: true };
@@ -197,12 +201,9 @@ export async function openToolBox(servers: Iterable<ServerConfig>, builtins: Age
       });
     }
   }
-  return {
-    tools,
-    hasPrivateServer,
-    notes,
-    close: async () => {
-      await Promise.all(connections.map((c) => c.close()));
-    },
-  };
+  if (signal?.aborted) {
+    await close();
+    signal.throwIfAborted();
+  }
+  return { tools, hasPrivateServer, notes, close };
 }

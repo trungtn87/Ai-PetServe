@@ -60,8 +60,8 @@ export interface ModelClient {
 
 /**
  * Lỗi khi gọi model.
- * - fallback: chuyển sang model kế tiếp (hết hạn mức, lỗi máy chủ, quá giờ, mất mạng).
- * - stop: dừng việc (khóa sai, yêu cầu sai, model từ chối).
+ * - fallback: chuyển sang model kế tiếp (không tìm thấy model, hết hạn mức, lỗi máy chủ, quá giờ).
+ * - stop: dừng việc (mất mạng, khóa sai, yêu cầu sai, model từ chối).
  */
 export class ModelError extends Error {
   constructor(
@@ -79,11 +79,12 @@ export type FetchLike = (url: string, init: { method: string; headers: Record<st
 
 export const MODEL_TIMEOUT_MS = 60_000;
 
-/** Gọi HTTP có giới hạn thời gian; lỗi mạng và quá giờ thành ModelError loại fallback. */
+/** Mất mạng thì dừng, chỉ quá giờ của riêng model mới chuyển dự phòng. */
 export async function postJson(fetchFn: FetchLike, url: string, headers: Record<string, string>, body: unknown, signal: AbortSignal | undefined, who: string, method = 'POST'): Promise<{ status: number; data: unknown; text: string }> {
   const timeout = AbortSignal.timeout(MODEL_TIMEOUT_MS);
   const combined = signal ? AbortSignal.any([signal, timeout]) : timeout;
   let res: { status: number; text: () => Promise<string> };
+  let text: string;
   try {
     res = await fetchFn(url, {
       method,
@@ -91,12 +92,12 @@ export async function postJson(fetchFn: FetchLike, url: string, headers: Record<
       ...(method === 'POST' ? { body: JSON.stringify(body) } : {}),
       signal: combined,
     });
+    text = await res.text();
   } catch (error) {
     if (signal?.aborted) throw new ModelError('CANCELLED', 'Việc đã bị dừng.', 'stop');
     if (timeout.aborted) throw new ModelError('TIMEOUT', `${who} không trả lời trong ${MODEL_TIMEOUT_MS / 1000} giây.`, 'fallback');
-    throw new ModelError('NETWORK', `Không gọi được ${who}: ${(error as Error).message}`, 'fallback');
+    throw new ModelError('NETWORK', `Không gọi được ${who}: ${(error as Error).message}`, 'stop');
   }
-  const text = await res.text();
   let data: unknown;
   try {
     data = text ? JSON.parse(text) : undefined;
@@ -110,6 +111,7 @@ export async function postJson(fetchFn: FetchLike, url: string, headers: Record<
 export function httpError(who: string, status: number, data: unknown): ModelError {
   const detail = apiMessage(data);
   const tail = detail ? `: ${detail}` : '';
+  if (status === 404) return new ModelError('MODEL_NOT_FOUND', `Không tìm thấy ${who} (404)${tail}`, 'fallback', status);
   if (status === 429) return new ModelError('RATE_LIMITED', `${who} báo hết hạn mức (429)${tail}`, 'fallback', status);
   if (status >= 500 || status === 408) return new ModelError('SERVER_ERROR', `${who} lỗi máy chủ (${status})${tail}`, 'fallback', status);
   if (status === 401 || status === 403) return new ModelError('BAD_KEY', `Khóa ${who} sai hoặc không có quyền (${status}).`, 'stop', status);

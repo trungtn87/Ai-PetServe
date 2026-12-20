@@ -1,7 +1,34 @@
+import 'dart:ui';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:petserve/features/music/music_commands.dart';
 
 void main() {
+  test('overlay music calls return immediately after unregister', () async {
+    const portName = 'petserve.local_music';
+    const limit = Duration(milliseconds: 50);
+    addTearDown(unregisterMusicCommands);
+    registerMusicCommands();
+    expect(IsolateNameServer.lookupPortByName(portName), isNotNull);
+
+    unregisterMusicCommands();
+    final timer = Stopwatch()..start();
+    final status = await musicPlaybackContext();
+    timer.stop();
+    expect(timer.elapsed, lessThan(limit));
+    expect(status, isNull);
+
+    timer
+      ..reset()
+      ..start();
+    final response = await dispatchMusicCommand('play', '');
+    timer.stop();
+    expect(timer.elapsed, lessThan(limit));
+    expect(response.isError, isTrue);
+    expect(response.text, contains('mở Petserve'));
+    expect(IsolateNameServer.lookupPortByName(portName), isNull);
+  });
+
   test(
     'download commands preserve the video ID and ordinary links stay in chat',
     () {

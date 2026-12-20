@@ -7,11 +7,19 @@ import 'local_music.dart';
 import '../remote_desktop/file_transfers.dart';
 
 const _musicPort = 'petserve.local_music';
+ReceivePort? _musicReceivePort;
+
+void unregisterMusicCommands() {
+  IsolateNameServer.removePortNameMapping(_musicPort);
+  _musicReceivePort?.close();
+  _musicReceivePort = null;
+}
 
 /// The floating Z runs in a separate engine. Both chats address the same player.
 void registerMusicCommands() {
+  unregisterMusicCommands();
   final port = ReceivePort();
-  IsolateNameServer.removePortNameMapping(_musicPort);
+  _musicReceivePort = port;
   IsolateNameServer.registerPortWithName(port.sendPort, _musicPort);
   port.listen((dynamic request) async {
     final parts = request as List;

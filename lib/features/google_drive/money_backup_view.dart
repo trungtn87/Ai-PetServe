@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/services.dart';
+import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
 import 'package:moneyflow/main.dart' show money;
 import 'package:moneyflow/store.dart';
@@ -8,18 +10,23 @@ import 'package:moneyflow/store.dart';
 import 'drive_api_client.dart';
 import 'money_backup.dart';
 
-Future<void> runBackupJob() async {
+Future<void> runBackupJob({ZMoneyBackup? service}) async {
   WidgetsFlutterBinding.ensureInitialized();
-  final store = MoneyStore.onDevice();
-  var retry = true;
+  final backup = service ?? ZMoneyBackup(MoneyStore.onDevice());
+  var retry = false;
   try {
-    await ZMoneyBackup(store).save(automatic: true);
-    retry = false;
-  } catch (_) {
-    // Android retries with backoff and requires a network connection.
+    await backup.save(automatic: true);
+  } catch (error) {
+    // Only transport failures and server errors benefit from Android backoff.
+    retry = switch (error) {
+      SocketException() || TimeoutException() || http.ClientException() => true,
+      DriveApiException(:final statusCode) =>
+        statusCode >= 500 && statusCode < 600,
+      _ => false,
+    };
   } finally {
     try {
-      await store.close();
+      if (service == null) await backup.store.close();
     } finally {
       await const MethodChannel('petserve/money-job')
           .invokeMethod<void>('done', retry);
@@ -105,7 +112,7 @@ class _ZBackupViewState extends State<ZBackupView> {
         title: const Text('Khôi phục sổ tài chính?'),
         content: SingleChildScrollView(
           child: Text(
-            '${label(file)} · ${ZMoneyBackup.stamp(file)}\n${preview.copy.events.length} thay đổi · Số dư ${money(preview.balance)}\n\nZ sẽ lưu sổ hiện tại lên Drive trước khi thay toàn bộ sổ trên máy. Các giao dịch mới hơn sẽ chỉ còn trong bản dự phòng.',
+            '${label(file)} · ${ZMoneyBackup.stamp(file)}\n${preview.copy.events.length} thay đổi · Số dư ${money(preview.balance)}\n\nZ sẽ lưu sổ hiện tại lên Drive trước khi thay toàn bộ sổ trên máy. Nếu sổ vượt 15 MB, Z chỉ lưu bản dự phòng trên máy. Các giao dịch mới hơn sẽ chỉ còn trong bản dự phòng.',
           ),
         ),
         actions: [

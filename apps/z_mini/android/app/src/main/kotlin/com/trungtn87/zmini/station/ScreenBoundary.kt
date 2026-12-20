@@ -82,3 +82,10 @@ internal class ScreenNode<T>(
         children.forEach { it.visitNonInput(visit) }
     }
 }
+
+/** Chỉ vuốt khi màn hình đang khóa và không có mã, mật khẩu hay vân tay. */
+internal fun swipeUnlockAllowed(locked: Boolean, secure: Boolean) = locked && !secure
+
+/** Kết quả sau khi vuốt: còn khóa hoặc vuốt hỏng thì nhờ Owner mở trực tiếp. */
+internal fun unlockResult(gestureError: String?, stillLocked: Boolean): String? =
+    if (gestureError != null || stillLocked) "UNVERIFIED_LOCK" else null

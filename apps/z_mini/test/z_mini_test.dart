@@ -97,6 +97,50 @@ void main() {
     expect(runtime.waitingForTailscale, isFalse);
   });
 
+  test('Tailscale đổi IP khi trạm đang chạy thì mở lại cổng trên IP mới', () async {
+    String? address = '127.0.0.1';
+    final platform = _FakePlatform(autostart: true);
+    // Kiểm bằng tay để test không phụ thuộc đồng hồ.
+    final runtime = StationRuntime.forTesting(() async => address, watchInterval: const Duration(hours: 1))
+      ..store = InMemoryRemoteDesktopStore()
+      ..platform = platform;
+    addTearDown(runtime.stop);
+    await startStation(runtime);
+    final first = runtime.station!;
+    expect(first.host, '127.0.0.1');
+
+    // Mất IP tạm thời: giữ cổng cũ.
+    address = null;
+    await runtime.checkAddress();
+    expect(runtime.station, same(first));
+    expect(first.running, isTrue);
+
+    // IP mới chưa mở được cổng: đóng cổng cũ, trạm báo tắt và lần kiểm sau thử lại.
+    address = '100.64.0.1';
+    await runtime.checkAddress();
+    expect(first.running, isFalse);
+    expect(runtime.running, isFalse);
+
+    address = '127.0.0.1';
+    await runtime.checkAddress();
+    expect(runtime.running, isTrue);
+    expect(runtime.station, isNot(same(first)));
+    expect(runtime.station!.host, '127.0.0.1');
+  });
+
+  test('tắt trạm thì không còn tự mở lại cổng khi IP đổi', () async {
+    String? address = '127.0.0.1';
+    final runtime = StationRuntime.forTesting(() async => address, watchInterval: const Duration(hours: 1))
+      ..store = InMemoryRemoteDesktopStore()
+      ..platform = _FakePlatform(autostart: true);
+    await startStation(runtime);
+    expect(runtime.running, isTrue);
+    await runtime.stop();
+    address = '127.0.0.1';
+    await runtime.checkAddress();
+    expect(runtime.running, isFalse);
+  });
+
   test(
     'mở lần đầu: đặt vai trò trạm, chưa bật trạm khi Owner chưa bật',
     () async {

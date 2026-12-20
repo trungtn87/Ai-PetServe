@@ -13,6 +13,7 @@ import 'package:petserve/core/storage/drive_hub_storage.dart';
 import 'package:petserve/core/storage/secure_key_storage.dart';
 import 'package:petserve/core/theme/app_theme.dart';
 import 'package:petserve/features/chat_log/app_secrets.dart';
+import 'package:petserve/features/chat_log/secret_redactor.dart';
 import 'package:petserve/features/control_panel/app_log.dart';
 import 'package:petserve/features/control_panel/widgets/log_section.dart';
 import 'package:petserve/features/ai_brain/mock_ai_brain_provider.dart';
@@ -453,6 +454,35 @@ void main() {
   );
 
   group('Nhật ký trên máy', () {
+    test('kho khóa lỗi: AppLog vẫn ghi, che theo mẫu và báo một lần', () async {
+      final dir = await Directory.systemTemp.createTemp('applog');
+      addTearDown(() => dir.delete(recursive: true));
+      var broken = true;
+      final log = AppLog(
+        directory: () async => dir,
+        secrets: () async {
+          if (broken) throw PlatformException(code: 'read');
+          return const ['fake-station-token'];
+        },
+      );
+      log.add('mở trạm');
+      log.add('khóa AIzaSyFAKE0000000000000000000000000000000');
+      await log.flush();
+      broken = false;
+      log.add('token fake-station-token');
+      await log.flush();
+      final lines = (await File('${dir.path}/${AppLog.fileName}').readAsLines())
+          .map((line) => line.substring(11))
+          .toList();
+      expect(lines, [
+        AppLog.storeErrorNotice,
+        'mở trạm',
+        'khóa ${SecretRedactor.mask}',
+        'token ${SecretRedactor.mask}',
+      ]);
+      expect(await log.lines(), hasLength(4));
+    });
+
     test('AppLog che từng mẫu trước khi ghi và khi chia sẻ văn bản', () async {
       final cases = jsonDecode(
         await File('test/fixtures/secret_redaction.json').readAsString(),

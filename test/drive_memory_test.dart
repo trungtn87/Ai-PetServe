@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -394,6 +395,25 @@ void main() {
       expect(text, contains(SecretRedactor.mask));
       expect(text, contains('pin điện thoại yếu'), reason: 'không che nhầm câu thường');
       expect(text, contains('1234567890123'), reason: 'dãy số không qua Luhn giữ nguyên');
+      sync.dispose();
+    });
+
+    test('kho khóa lỗi: vẫn đồng bộ chat, che khóa theo mẫu', () async {
+      final script = _FakeScript();
+      final sync = ChatLogSync(
+        store: repo,
+        hub: DriveHubService(configLoader: () async => _hub, httpClient: MockClient(script.handle)),
+        secrets: () async => throw PlatformException(code: 'read'),
+      );
+      final at = DateTime(2026, 12, 15, 8);
+      await repo.insertMessage(msg('khóa AIzaSyFAKE0000000000000000000000000000000 và mật khẩu: hunter2', at));
+      await sync.syncNow();
+      expect(sync.status.value.error, isNull);
+      expect((await repo.counts()).pending, 0);
+      final text = script.files.values.expand((f) => f).map((l) => l['text']).join('\n');
+      expect(text, isNot(contains('AIzaSyFAKE')));
+      expect(text, isNot(contains('hunter2')));
+      expect(text, contains(SecretRedactor.mask));
       sync.dispose();
     });
 

@@ -150,7 +150,14 @@ class ChatLogSync {
         if (_disposed || error != null) return error;
         final batch = await store.pendingEntries(limit: batchSize);
         if (_disposed || batch.isEmpty) return null;
-        known ??= await secrets?.call() ?? const <String>[];
+        // Kho khóa lỗi không được chặn đồng bộ mãi: vẫn che khóa, mật khẩu và số thẻ theo mẫu.
+        if (known == null) {
+          try {
+            known = await secrets?.call() ?? const <String>[];
+          } catch (_) {
+            known = const <String>[];
+          }
+        }
         await lease.renew();
         if (_disposed) return null;
         final result = await hub.appendChat(

@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { MASK, redact } from './agent/driveMemory.js';
+import { redact } from './agent/driveMemory.js';
 import { SecretStore, type Protector } from './agent/secrets.js';
 import { loadConfig } from './config.js';
 import type { Io } from './features/types.js';
@@ -18,6 +18,8 @@ async function remoteSecrets(file: string): Promise<string[]> {
   }
 }
 
+export const STORE_ERROR_NOTICE = 'Không đọc được kho khóa của Z Desk. Nhật ký tạm chỉ che bí mật theo mẫu.';
+
 /** Cùng một hàng đợi cho stdout và stderr. Chờ lọc xong cả dòng cuối khi thoát. */
 export function maskedLog(configPath: string, io: Pick<Io, 'out' | 'err'>, protector?: Protector) {
   let store: SecretStore | undefined;
@@ -35,11 +37,23 @@ export function maskedLog(configPath: string, io: Pick<Io, 'out' | 'err'>, prote
     return redact(line, [gemini ?? '', claude ?? '', ...remote]);
   }
 
+  // Báo một lần cho mỗi đợt kho khóa lỗi, để Owner biết vì sao nhật ký chỉ che theo mẫu.
+  let noticed = false;
+
   function sink(write: (line: string) => void) {
     return (line: string) => {
       queue = queue.then(async () => {
-        // Không ghi dòng gốc nếu kho khóa đang lỗi.
-        write(await clean(line).catch(() => MASK));
+        let text: string;
+        try {
+          text = await clean(line);
+          noticed = false;
+        } catch {
+          // Kho khóa hoặc tệp cấu hình lỗi: vẫn ghi dòng, chỉ che theo mẫu.
+          if (!noticed) write(STORE_ERROR_NOTICE);
+          noticed = true;
+          text = redact(line);
+        }
+        write(text);
       }).catch(() => {
         // Lỗi đầu ra không được làm hỏng lệnh đã chạy hoặc ngắt hàng đợi.
       });

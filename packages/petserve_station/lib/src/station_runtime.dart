@@ -11,18 +11,28 @@ import 'station_platform.dart';
 
 /// Giữ một máy chủ trạm duy nhất cho cả app, để rời màn hình không làm trạm ngừng.
 class StationRuntime extends ChangeNotifier {
-  StationRuntime._(this._findAddress, this._retryDelay);
+  StationRuntime._(this._findAddress, this._retryDelay, this._watchInterval);
 
   @visibleForTesting
-  factory StationRuntime.forTesting(Future<String?> Function() findAddress, {Duration retryDelay = const Duration(seconds: 10)}) =>
-      StationRuntime._(findAddress, retryDelay);
+  factory StationRuntime.forTesting(
+    Future<String?> Function() findAddress, {
+    Duration retryDelay = const Duration(seconds: 10),
+    Duration watchInterval = const Duration(seconds: 30),
+  }) =>
+      StationRuntime._(findAddress, retryDelay, watchInterval);
 
   final Future<String?> Function() _findAddress;
   final Duration _retryDelay;
+  final Duration _watchInterval;
   Timer? _retry;
+  Timer? _watch;
   Future<HomeStation>? _starting;
+  Future<void>? _checking;
+  // Owner đã bật trạm và chưa tắt. Giữ nguyên cả khi đang chuyển sang IP Tailscale mới.
+  bool _wanted = false;
 
-  static final StationRuntime instance = StationRuntime._(findTailscaleAddress, const Duration(seconds: 10));
+  static final StationRuntime instance =
+      StationRuntime._(findTailscaleAddress, const Duration(seconds: 10), const Duration(seconds: 30));
 
   RemoteDesktopStore store = const SecureRemoteDesktopStore();
   StationPlatform platform = const StationPlatform();
@@ -71,16 +81,56 @@ class StationRuntime extends ChangeNotifier {
       if (recent.length > 20) recent.removeLast();
     });
     _station = station;
+    _wanted = true;
+    _watch ??= Timer.periodic(_watchInterval, (_) => unawaited(checkAddress()));
     notifyListeners();
     return station;
   }
 
-  Future<void> stop() async {
+  /// Tailscale có thể nối lại với IP khác khi trạm đang chạy. Cổng cũ khi đó không còn
+  /// nhận lệnh, nên đóng cổng cũ và mở lại trên IP mới. Mất IP tạm thời thì giữ cổng cũ.
+  @visibleForTesting
+  Future<void> checkAddress() => _checking ??= _checkAddress().whenComplete(() => _checking = null);
+
+  Future<void> _checkAddress() async {
+    if (!_wanted || _starting != null) return;
+    final String? host;
     try {
-      await _starting;
+      host = await _findAddress();
     } on Object {
-      // Vẫn phải hủy lần thử lại nếu Owner vừa tắt trạm.
+      return;
     }
+    final current = _station;
+    if (!_wanted || host == null || (current != null && current.running && current.host == host)) return;
+    if (current != null) {
+      _station = null;
+      await _sub?.cancel();
+      _sub = null;
+      await current.dispose();
+    }
+    try {
+      await start();
+    } on Object {
+      // Lần kiểm sau sẽ thử mở lại. Trạm hiện như đang tắt cho tới khi mở được cổng.
+      notifyListeners();
+    }
+  }
+
+  Future<void> stop() async {
+    _wanted = false;
+    _watch?.cancel();
+    _watch = null;
+    for (final pending in [_starting, _checking]) {
+      try {
+        await pending;
+      } on Object {
+        // Vẫn phải hủy lần thử lại nếu Owner vừa tắt trạm.
+      }
+    }
+    // Một lần bật đang dở có thể vừa hẹn lại việc kiểm IP.
+    _wanted = false;
+    _watch?.cancel();
+    _watch = null;
     _retry?.cancel();
     _retry = null;
     await _sub?.cancel();

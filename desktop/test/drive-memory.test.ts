@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { maskedLog } from '../src/log.js';
+import { maskedLog, STORE_ERROR_NOTICE } from '../src/log.js';
 import { plainProtector, SecretStore } from '../src/agent/secrets.js';
 import { startUiServer } from '../src/ui/server.js';
 import { parseConfig, setMemorySetting } from '../src/config.js';
@@ -148,6 +148,27 @@ test('zdesk.log lọc cả hai luồng, khóa đã lưu, đổi khóa và lỗi 
     'http://[đã ẩn]:47231 [đã ẩn] [đã ẩn]',
     'Error: [đã ẩn] [đã ẩn] [đã ẩn]\n  at fake.js?key=[đã ẩn]',
     MASK,
+  ]);
+});
+
+test('zdesk.log: kho khóa lỗi thì vẫn ghi, che theo mẫu và báo một lần', async () => {
+  const dir = await driveFolder();
+  const file = path.join(dir, 'zdesk.config.json');
+  const raw = { remote: {} };
+  await writeFile(file, JSON.stringify(raw));
+  const config = parseConfig(raw, file);
+  // Tệp khóa hỏng: SecretStore không đọc được.
+  await mkdir(path.dirname(config.agent.secretsFile), { recursive: true });
+  await writeFile(config.agent.secretsFile, '{không phải JSON');
+  const lines: string[] = [];
+  const log = maskedLog(file, { out: l => lines.push(l), err: l => lines.push(l) }, plainProtector);
+  log.out('Z Desk đang nghe lệnh');
+  log.err('Bearer fake-secret-123 ở 100.64.2.3');
+  await log.flush();
+  assert.deepEqual(lines, [
+    STORE_ERROR_NOTICE,
+    'Z Desk đang nghe lệnh',
+    `${MASK} ở ${MASK}`,
   ]);
 });
 

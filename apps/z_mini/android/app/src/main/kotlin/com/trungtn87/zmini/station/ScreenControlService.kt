@@ -150,11 +150,11 @@ class ScreenControlService : AccessibilityService() {
         val keyguard = getSystemService(KeyguardManager::class.java)
         if (keyguard.isKeyguardLocked && keyguard.isDeviceSecure) return done("LOCKED", null)
         val lock = wakeScreen()
-        val ready = { unlock(pkg) { code -> done(code, lock) } }
+        val ready = { unlock { code -> done(code, lock) } }
         if (lock != null) main.postDelayed(ready, 700) else ready()
     }
 
-    private fun unlock(pkg: String, done: (String?) -> Unit) {
+    private fun unlock(done: (String?) -> Unit) {
         val keyguard = getSystemService(KeyguardManager::class.java)
         if (!keyguard.isKeyguardLocked) { done(null); return }
         if (keyguard.isDeviceSecure) { done("LOCKED"); return }
@@ -164,18 +164,12 @@ class ScreenControlService : AccessibilityService() {
             moveTo(size.width() / 2f, size.height() * 0.85f)
             lineTo(size.width() / 2f, size.height() * 0.25f)
         }
-        // Khi khóa, Android có thể ẩn hẳn cửa sổ app. Không vuốt nếu không xác minh được.
-        gesture(path, 250, allowed = {
-            appWindow(pkg, windows) != null && !keyguard.isDeviceSecure && keyguard.isKeyguardLocked
-        }) { error ->
-            if (error != null) return@gesture done("UNVERIFIED_LOCK")
-            main.postDelayed({
-                done(when {
-                    keyguard.isKeyguardLocked -> "UNVERIFIED_LOCK"
-                    target(pkg) == null -> "OTHER_APP"
-                    else -> null
-                })
-            }, 600)
+        // Android thường ẩn cửa sổ app phía sau màn hình khóa, nên không thể đòi thấy app trước khi vuốt.
+        // Chỉ vuốt khi máy vẫn khóa bằng vuốt. Sau đó ScreenControl kiểm lại app trên cùng trước khi
+        // chụp, chạm hay bấm, nên ảnh hay thao tác trên app khác vẫn bị từ chối.
+        gesture(path, 250, allowed = { swipeUnlockAllowed(keyguard.isKeyguardLocked, keyguard.isDeviceSecure) }) { error ->
+            if (error != null) return@gesture done(unlockResult(error, keyguard.isKeyguardLocked))
+            main.postDelayed({ done(unlockResult(null, keyguard.isKeyguardLocked)) }, 600)
         }
     }
 

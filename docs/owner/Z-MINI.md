@@ -37,7 +37,7 @@ Z mini có khóa trạm riêng, nên điện thoại chính phải ghép lại:
 
 ## Chạy nền và khởi động lại
 
-- Trạm chỉ mở cổng trên IP Tailscale và kiểm tra cả IP nguồn. Nếu Z mini tự chạy trước khi Tailscale có IP, trạm chờ và thử lại mỗi 10 giây. Có thể tắt công tắc để dừng chờ.
+- Trạm chỉ mở cổng trên IP Tailscale và kiểm tra cả IP nguồn. Nếu Z mini tự chạy trước khi Tailscale có IP, trạm chờ và thử lại mỗi 10 giây. Có thể tắt công tắc để dừng chờ. Khi trạm đang chạy, cứ 30 giây trạm xem lại IP Tailscale. Nếu IP đổi, trạm đóng cổng cũ và mở lại trên IP mới. Mất IP tạm thời thì trạm giữ cổng cũ. Sau khi IP đổi, điện thoại chính cần quét lại mã QR của trạm.
 - Lệnh tạo trước khi trạm bật lại sẽ bị từ chối. Nếu thấy báo lệch giờ, kiểm tra giờ tự động trên hai máy rồi gửi lệnh mới.
 - Khi trạm bật, thanh thông báo có dòng **Z mini đang chạy**. Vuốt tắt màn hình app thì trạm vẫn chạy.
 - Máy khởi động lại hoặc Z mini được cập nhật thì trạm tự chạy lại nếu lần trước đang bật. Gạt **Bật trạm** sang tắt thì sau khi khởi động lại trạm cũng không tự chạy.
@@ -46,6 +46,7 @@ Z mini có khóa trạm riêng, nên điện thoại chính phải ghép lại:
 ## Kiểm tra R1 và Z1 + Z2
 
 - [x] Thử tự động bằng dữ liệu giả và kết nối nội bộ trên máy thử. Mã QR ngoài dải bị loại, mã hợp lệ chỉ dùng một lần trong 5 phút. Lệnh cũ bị từ chối sau khi tạo lại trạm. Gói sai từ IP khác không khóa điện thoại đã ghép.
+- [ ] Đổi IP Tailscale của trạm khi trạm đang chạy (đăng xuất rồi đăng nhập lại Tailscale). Trong khoảng 30 giây, màn hình trạm hiện IP mới và nhận lệnh trên IP đó.
 - [ ] Thử trên hai điện thoại. Đối chiếu IP rồi hủy và quét lại. Kiểm tra trạng thái qua Tailscale trước và sau khi khởi động lại trạm. Kiểm tra không kết nối được bằng IP Wi-Fi của trạm.
 
 ## PetServe Z trên máy trạm

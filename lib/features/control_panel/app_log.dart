@@ -20,8 +20,10 @@ class AppLog {
     DateTime Function()? now,
     this.keepDays = 7,
     this.maxBytes = 256 * 1024,
+    Future<List<String>> Function()? secrets,
   }) : _directory = directory ?? _defaultDirectory,
-       _now = now ?? DateTime.now;
+       _now = now ?? DateTime.now,
+       _loadSecrets = secrets ?? loadAppSecrets;
 
   static final AppLog instance = AppLog();
 
@@ -29,8 +31,13 @@ class AppLog {
   static const int _memoryLines = 400;
   static const int _maxLineLength = 2000;
 
+  /// Ghi một lần khi kho khóa lỗi, để Owner biết vì sao nhật ký chỉ che theo mẫu.
+  static const String storeErrorNotice =
+      'Không đọc được kho khóa an toàn. Nhật ký tạm chỉ che bí mật theo mẫu.';
+
   final Future<Directory?> Function() _directory;
   final DateTime Function() _now;
+  final Future<List<String>> Function() _loadSecrets;
   final int keepDays;
   final int maxBytes;
 
@@ -39,23 +46,36 @@ class AppLog {
   File? _file;
   int _writes = 0;
   int _revision = -1;
-  Future<List<String>?>? _known;
+  Future<({List<String> known, bool failed})>? _known;
+  bool _noticed = false;
 
-  Future<List<String>?> _secrets() {
-    final revision = appSecretsRevision;
+  int get _secretsRevision {
+    try {
+      return appSecretsRevision;
+    } catch (_) {
+      // Test hoặc máy không có kho khóa: vẫn đọc lại mỗi lần lỗi.
+      return _revision;
+    }
+  }
+
+  Future<({List<String> known, bool failed})> _secrets() {
+    final revision = _secretsRevision;
     if (_revision != revision) {
       _revision = revision;
       _known = null;
     }
-    return _known ??= loadAppSecrets().then<List<String>?>(
-      (values) => values,
-      onError: (_) {
-        // Bỏ dòng nếu kho chưa sẵn sàng và thử đọc lại ở dòng kế tiếp.
+    return _known ??= () async {
+      try {
+        return (known: await _loadSecrets(), failed: false);
+      } catch (_) {
+        // Vẫn ghi dòng, chỉ che theo mẫu. Thử đọc lại kho ở dòng kế tiếp.
         if (_revision == revision) _known = null;
-        return null;
-      },
-    );
+        return (known: const <String>[], failed: true);
+      }
+    }();
   }
+
+  Future<List<String>> _knownOrPatternsOnly() => _orPatternsOnly(_loadSecrets);
 
   Future<void> flush() => _queue;
 
@@ -84,8 +104,11 @@ class AppLog {
     _queue = _queue
         .then((_) async {
           final secrets = await known;
-          if (secrets == null) return;
-          await _write(_format(day, line, secrets));
+          if (secrets.failed && !_noticed) {
+            await _write(_format(day, storeErrorNotice, const <String>[]));
+          }
+          _noticed = secrets.failed;
+          await _write(_format(day, line, secrets.known));
         })
         .catchError((Object _) {});
   }
@@ -207,7 +230,7 @@ class AppLog {
     _queue = _queue
         .then((_) async {
           final file = await _resolve();
-          final known = await loadAppSecrets();
+          final known = await _knownOrPatternsOnly();
           done.complete(
             file == null
                 ? _keep(_memory)
@@ -261,7 +284,10 @@ const _channel = MethodChannel('petserve/app');
 Future<bool> shareLogText(String text) async {
   try {
     const limit = 64 * 1024;
-    text = SecretRedactor.redact(text, known: await loadAppSecrets());
+    text = SecretRedactor.redact(
+      text,
+      known: await _orPatternsOnly(loadAppSecrets),
+    );
     final bytes = utf8.encode(text);
     if (bytes.length > limit) {
       var start = bytes.length - limit;
@@ -274,5 +300,14 @@ Future<bool> shareLogText(String text) async {
         true;
   } catch (_) {
     return false;
+  }
+}
+
+/// Kho khóa lỗi thì chỉ che theo mẫu, không bỏ dòng.
+Future<List<String>> _orPatternsOnly(Future<List<String>> Function() load) async {
+  try {
+    return await load();
+  } catch (_) {
+    return const <String>[];
   }
 }

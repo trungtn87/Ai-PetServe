@@ -134,6 +134,14 @@ class AiConfigStore {
     final mixed = prefs.containsKey(_lastSyncedAtKey);
     String? local(String key) =>
         prefs.getString('owner_$key') ?? (mixed ? null : prefs.getString(key));
+    String? model(String field, String key) {
+      final chosen = prefs.getString('owner_$key');
+      if (chosen != null && remote['${field}ChangedOnSheet'] != true) {
+        return chosen;
+      }
+      return remote[field] as String? ?? local(key);
+    }
+
     final chips = AiConfig.parseQuickChips(
       remote['chips'] ??
           prefs.getStringList('owner_$_quickChipsKey') ??
@@ -141,11 +149,11 @@ class AiConfigStore {
     );
     return AiConfig(
       primaryModel: _nonEmptyOrDefault(
-        remote['primary'] as String? ?? local(_primaryModelKey),
+        model('primary', _primaryModelKey),
         AiConfig.defaultPrimaryModel,
       ),
       fallbackModel: _nonEmptyOrDefault(
-        remote['fallback'] as String? ?? local(_fallbackModelKey),
+        model('fallback', _fallbackModelKey),
         AiConfig.defaultFallbackModel,
       ),
       systemPrompt: _nonEmptyOrDefault(
@@ -171,24 +179,25 @@ class AiConfigStore {
     final remote = jsonDecode(prefs.getString(key) ?? '{}') as Map;
     Future<void> ownerField(
       String stored,
-      String field,
+      String remoteKeyToClear,
       String before,
       String after,
     ) async {
       if (before == after) return;
       await prefs.setString('owner_$stored', after);
-      remote.remove(field);
+      remote.remove(remoteKeyToClear);
     }
 
+    // Keep the last Sheet models for comparison on the next sync.
     await ownerField(
       _primaryModelKey,
-      'primary',
+      'primaryChangedOnSheet',
       current.primaryModel,
       config.primaryModel,
     );
     await ownerField(
       _fallbackModelKey,
-      'fallback',
+      'fallbackChangedOnSheet',
       current.fallbackModel,
       config.fallbackModel,
     );
@@ -221,18 +230,27 @@ class AiConfigStore {
     String? rulesError,
     bool? rulesSupported,
   }) async {
-    final active = expectedScope ?? await scope();
     final prefs = await SharedPreferences.getInstance();
+    await prefs.reload();
+    final active = expectedScope ?? await scope();
     final key = 'ai_remote_$active';
     final fields = jsonDecode(prefs.getString(key) ?? '{}') as Map;
-    for (final entry in {
-      'primary': primaryModel,
-      'fallback': fallbackModel,
-      'prompt': systemPrompt,
-    }.entries) {
-      final value = _trimOrNull(entry.value);
-      if (value != null) fields[entry.key] = value;
+
+    // AiConfig has only Key/Value columns. A later fetch is not a later edit.
+    // The first observation establishes a baseline for each model and scope.
+    void mergeModel(String field, String? incoming) {
+      final value = _trimOrNull(incoming);
+      if (value == null) return;
+      if (fields[field] != null && fields[field] != value) {
+        fields['${field}ChangedOnSheet'] = true;
+      }
+      fields[field] = value;
     }
+
+    mergeModel('primary', primaryModel);
+    mergeModel('fallback', fallbackModel);
+    final prompt = _trimOrNull(systemPrompt);
+    if (prompt != null) fields['prompt'] = prompt;
     final chips = AiConfig.parseQuickChips(quickChips);
     if (chips.isNotEmpty) fields['chips'] = chips;
     if (memoryCore != null) fields['memory'] = memoryCore.trim();

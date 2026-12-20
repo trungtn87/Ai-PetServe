@@ -56,6 +56,8 @@ Bấm vào phiên bản để mở câu hỏi trước khi code, thiết kế lu
 
 **Chen ngoài thứ tự, Owner đã duyệt (13/12/2026): C1 · AI dự phòng.** Gemini lỗi thì chuyển sang model Gemini dự phòng rồi sang Claude nếu bật; chọn model từ danh sách thay vì gõ tay. Trạng thái: đã merge vào main (14/12/2026), chờ Owner thử bằng khóa thật. Chi tiết ở [phiếu chốt](owner/DECISIONS.md).
 
+**C1 · Bản sửa trên điện thoại.** Gemini quá giờ chỉ chuyển thẳng sang Claude khi còn lượt. Khi Sheet giữ nguyên model, đồng bộ giữ lựa chọn trên máy. Đã kiểm tra bằng dữ liệu giả với `flutter analyze`, 44 ca trong [Claude](../test/claude_fallback_test.dart) và [Gemini](../test/gemini_ai_brain_provider_test.dart), cùng 369 ca toàn bộ ứng dụng. Chờ Owner thử trên điện thoại bằng cách đổi model, đồng bộ lại khi Sheet chưa đổi và kiểm tra model trong Cấu hình AI.
+
 **D1 · Z Desk chạy MCP trên máy tính (14/12/2026).** Phần đầu của nhánh máy tính trong thiết kế: chương trình dòng lệnh trong `desktop/` gọi công cụ chỉ đọc của MCP server qua stdio. Không đụng app điện thoại nên không cản việc thử V1.1, V1.2. Trạng thái: đã merge vào main (14/12/2026), chờ Owner thử với MCP server của mình. Hướng dẫn ở [desktop/README.md](../desktop/README.md).
 
 **R1 · Điều khiển máy tính từ xa (14/12/2026).** Owner duyệt: bật máy bằng Wake-on-LAN qua điện thoại phụ ở nhà, tắt, khởi động lại, cho máy ngủ có hẹn 60 giây và hủy được, mở UltraViewer và gửi ID, mật khẩu về điện thoại (RustDesk dự phòng). Lệnh đi thẳng qua Tailscale, có chữ ký ghép cặp; Drive Hub làm đường dự phòng. Phần máy tính nằm trong `desktop/src/remote/`. Trạng thái: cả phần máy tính và điện thoại đã merge vào main (14/12/2026), chờ Owner thử máy thật.

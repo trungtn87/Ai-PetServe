@@ -12,8 +12,10 @@ import 'package:petserve/features/ai_brain/ai_config.dart';
 import 'package:petserve/features/ai_brain/gemini_ai_brain_provider.dart';
 import 'package:petserve/features/drive_hub/drive_hub_service.dart';
 import 'package:petserve/features/pet_overlay/state/pet_state.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   const defaultConfig = AiConfig(
     primaryModel: 'gemini-3.6-flash',
     fallbackModel: 'gemini-3.5-flash-lite',
@@ -263,6 +265,93 @@ void main() {
     expect(reply.isError, isFalse);
     expect(reply.isFallbackUsed, isTrue);
     expect(reply.modelUsed, 'gemini-3.5-flash-lite');
+  });
+
+  for (final status in [501, 529, 599, 600]) {
+    test('HTTP $status respects the 5xx fallback boundary', () async {
+      final paths = <String>[];
+      final provider = GeminiAiBrainProvider(
+        apiKeyLoader: () async => 'test-key',
+        configLoader: () async => defaultConfig,
+        httpClient: MockClient((request) async {
+          paths.add(request.url.path);
+          if (paths.length == 1) return http.Response('', status);
+          return http.Response(
+            '{"candidates":[{"content":{"parts":[{"text":"ok"}]}}]}',
+            200,
+          );
+        }),
+      );
+      final reply = await provider.generateReply(prompt: 'a');
+      expect(paths, [
+        contains(defaultConfig.primaryModel),
+        if (status < 600) contains(defaultConfig.fallbackModel),
+      ]);
+      expect(reply.isFallbackUsed, status < 600);
+      expect(reply.errorCode, status < 600 ? isNull : 'HTTP_600');
+    });
+  }
+
+  test(
+    'mergeAndSaveRemote keeps local picks until each Sheet model changes',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      const store = AiConfigStore();
+      final sheet = await store.mergeAndSaveRemote(
+        primaryModel: 'sheet-main',
+        fallbackModel: 'sheet-backup',
+        syncedAtMs: 1,
+      );
+      expect(sheet.primaryModel, 'sheet-main');
+      expect(sheet.fallbackModel, 'sheet-backup');
+      await store.save(
+        sheet.copyWith(
+          primaryModel: 'local-main',
+          fallbackModel: 'local-backup',
+        ),
+      );
+      final refreshed = await store.mergeAndSaveRemote(
+        primaryModel: ' sheet-main ',
+        fallbackModel: 'sheet-backup',
+        systemPrompt: 'new prompt',
+        memoryCore: 'new memory',
+        syncedAtMs: 1800001,
+      );
+      expect(refreshed.primaryModel, 'local-main');
+      expect(refreshed.fallbackModel, 'local-backup');
+      expect(refreshed.systemPrompt, 'new prompt');
+      expect(refreshed.memoryCore, 'new memory');
+      expect(refreshed.lastSyncedAt, 1800001);
+
+      final changed = await store.mergeAndSaveRemote(
+        primaryModel: 'sheet-new',
+        fallbackModel: ' ',
+      );
+      expect(changed.primaryModel, 'sheet-new');
+      expect(changed.fallbackModel, 'local-backup');
+      await store.save(changed.copyWith(primaryModel: 'local-again'));
+      await store.mergeAndSaveRemote(
+        primaryModel: 'sheet-new',
+        fallbackModel: 'sheet-new-backup',
+      );
+      final reopened = await store.load(reload: true);
+      expect(reopened.primaryModel, 'local-again');
+      expect(reopened.fallbackModel, 'sheet-new-backup');
+    },
+  );
+
+  test('mergeAndSaveRemote preserves models chosen before first sync', () async {
+    SharedPreferences.setMockInitialValues({});
+    const store = AiConfigStore();
+    await store.save(const AiConfig(primaryModel: 'local-main'));
+    for (var i = 0; i < 2; i++) {
+      final merged = await store.mergeAndSaveRemote(
+        primaryModel: 'old-sheet-main',
+        fallbackModel: 'sheet-backup',
+      );
+      expect(merged.primaryModel, 'local-main');
+      expect(merged.fallbackModel, 'sheet-backup');
+    }
   });
 
   test('missing API key returns friendly Z reply without HTTP call', () async {

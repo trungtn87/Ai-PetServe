@@ -289,7 +289,8 @@ void main() {
     );
 
     expect(merged.primaryModel, 'custom-primary');
-    expect(merged.fallbackModel, 'gemini-3.5-flash-lite');
+    // Reading a Sheet for the first time does not date its model selection.
+    expect(merged.fallbackModel, 'custom-fallback');
     expect(merged.systemPrompt, 'Local prompt');
     expect(merged.quickChips, <String>['Chip cũ:']);
     expect(merged.memoryCore, 'Bộ nhớ mới từ Drive');

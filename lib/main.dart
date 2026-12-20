@@ -32,7 +32,9 @@ import 'features/alarm/domain/alarm_state.dart';
 import 'features/alarm/domain/z_vocab_grader.dart';
 import 'features/alarm/presentation/alarm_host.dart';
 import 'features/ai_brain/ai_config.dart';
+import 'features/ai_brain/claude_fallback_store.dart';
 import 'features/ai_brain/gemini_ai_brain_provider.dart';
+import 'features/ai_brain/model_catalog.dart';
 import 'features/control_panel/control_panel_screen.dart';
 import 'features/drive_hub/drive_hub_service.dart';
 import 'features/google_drive/google_drive_backend.dart';
@@ -52,8 +54,13 @@ Future<void> moneyBackupMain() => runBackupJob();
 Future<void> moneyMain() => money.launch(zBuilder: (command, store) => ZBackupView(command, store), advice: (trend) async {
   final provider = GeminiAiBrainProvider(
     apiKeyLoader: const FlutterSecureKeyStorage().readApiKey,
+    claudeKeyLoader: const FlutterClaudeKeyStorage().readClaudeKey,
+    claudeStore: const ClaudeFallbackStore(),
+    modelNameCheck: ModelCatalog.accepts,
     configLoader: () async {
-      final models = await const AiConfigStore(connection: FlutterDriveHubStorage()).load(reload: true);
+      final models = await const AiConfigStore(
+        connection: PetServeConnectionStorage(),
+      ).load(reload: true);
       return AiConfig(
         primaryModel: models.primaryModel,
         fallbackModel: models.fallbackModel,

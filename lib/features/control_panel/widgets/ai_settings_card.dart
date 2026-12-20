@@ -220,6 +220,7 @@ class _AiSettingsCardState extends State<AiSettingsCard> {
     setState(() => _isSavingKey = true);
     try {
       await widget.keyStorage.saveApiKey(raw);
+      await _claudeStore.clearGeminiCooldown();
       if (!mounted) return;
       setState(() {
         _maskedSavedKey = FlutterSecureKeyStorage.maskApiKey(raw);
@@ -239,6 +240,7 @@ class _AiSettingsCardState extends State<AiSettingsCard> {
     setState(() => _isSavingKey = true);
     try {
       await widget.keyStorage.deleteApiKey();
+      await _claudeStore.clearGeminiCooldown();
       if (!mounted) return;
       setState(() {
         _maskedSavedKey = null;
@@ -267,13 +269,17 @@ class _AiSettingsCardState extends State<AiSettingsCard> {
           ? AiConfig.defaultSystemPrompt
           : _systemPromptController.text.trim();
 
-      final existing = await widget.configStore.load();
+      final existing = await widget.configStore.load(reload: true);
       final config = existing.copyWith(
         primaryModel: primary,
         fallbackModel: fallback,
         systemPrompt: prompt,
       );
       await widget.configStore.save(config);
+      if (primary != existing.primaryModel ||
+          fallback != existing.fallbackModel) {
+        await _claudeStore.clearGeminiCooldown();
+      }
       widget.onConfigSaved?.call(config);
       final cap = int.tryParse(_claudeCapController.text.trim());
       final claudeModel = _claudeModelController.text.trim();

@@ -284,21 +284,15 @@ class GeminiAiBrainProvider implements AiBrainProvider {
           );
         }
 
-        final timedOut = outcome.errorCode == 'TIMEOUT';
         final hasNextGemini = i + 1 < geminiModels.length;
-        // A timeout usually means Gemini is slow for every model, so go
-        // straight to Claude when it is available.
-        final String? next = timedOut && claude != null
-            ? claude.model
-            : hasNextGemini
-            ? geminiModels[i + 1]
-            : claude?.model;
-        if (next == null) break;
-        onErrorLog?.call(
-          _fallbackCode(outcome),
-          '$model trả về ${outcome.statusCode ?? outcome.errorCode}, chuyển sang $next',
-        );
-        if (next == claude?.model) break;
+        if (!hasNextGemini) break;
+        // Skip the second Gemini request only when Claude can take over.
+        if (outcome.errorCode == 'TIMEOUT' &&
+            claude != null &&
+            await claude.underCap()) {
+          break;
+        }
+        _logFallback(outcome, model, geminiModels[i + 1]);
       }
     }
 
@@ -314,29 +308,30 @@ class GeminiAiBrainProvider implements AiBrainProvider {
       await claude.store.startGeminiCooldown();
     }
     if (!await claude.underCap()) {
-      onErrorLog?.call(
-        'CLAUDE_DAILY_CAP',
-        'Đã dùng hết ${claude.settings.dailyCap} lượt Claude hôm nay.',
-      );
       return _buildErrorResponse(
-        outcome:
-            lastOutcome ??
-            const _CallOutcome(
-              errorCode: 'CLAUDE_DAILY_CAP',
-              detail: 'Đã dùng hết lượt Claude hôm nay.',
-            ),
-        model: lastModel,
+        outcome: _CallOutcome(
+          errorCode: 'CLAUDE_DAILY_CAP',
+          detail: 'Đã dùng hết ${claude.settings.dailyCap} lượt Claude hôm nay.',
+        ),
+        model: claude.model,
+        geminiError: lastOutcome?.errorCode,
         isFallbackAttempted: geminiTried > 1,
       );
     }
 
     if (!await current()) return _cancelled();
-    await claude.store.recordClaudeCall();
+    if (lastOutcome != null) {
+      _logFallback(lastOutcome, lastModel, claude.model);
+    }
+    final callDay = await claude.store.recordClaudeCall();
     final claudeOutcome = await _callClaude(
       model: claude.model,
       apiKey: claude.apiKey,
       body: body,
     );
+    if (claudeOutcome.errorCode == 'NETWORK_ERROR') {
+      await claude.store.refundClaudeCall(callDay);
+    }
     if (!await current()) return _cancelled();
     if (claudeOutcome.isSuccess) {
       if (interpreter != null && claudeOutcome.functionCalls.isNotEmpty) {
@@ -364,10 +359,19 @@ class GeminiAiBrainProvider implements AiBrainProvider {
   /// Gemini errors after which the next step of the chain is tried. Bad keys
   /// and bad requests (400/401/403) and no network are reported at once.
   static bool _canMoveOn(_CallOutcome outcome) {
-    const statuses = <int>{404, 429, 500, 502, 503, 504};
-    return statuses.contains(outcome.statusCode) ||
+    final status = outcome.statusCode;
+    return status == 404 ||
+        status == 429 ||
+        (status != null && status >= 500 && status <= 599) ||
         outcome.errorCode == 'TIMEOUT' ||
         outcome.errorCode == 'EMPTY_RESPONSE';
+  }
+
+  void _logFallback(_CallOutcome outcome, String model, String next) {
+    onErrorLog?.call(
+      _fallbackCode(outcome),
+      '$model trả về ${outcome.statusCode ?? outcome.errorCode}, chuyển sang $next',
+    );
   }
 
   static String _fallbackCode(_CallOutcome outcome) {
@@ -967,6 +971,7 @@ class GeminiAiBrainProvider implements AiBrainProvider {
     required _CallOutcome outcome,
     required String model,
     required bool isFallbackAttempted,
+    String? geminiError,
   }) {
     final code = outcome.errorCode ?? 'UNKNOWN_ERROR';
     onErrorLog?.call(code, '$model: ${outcome.detail ?? code}');
@@ -985,15 +990,18 @@ class GeminiAiBrainProvider implements AiBrainProvider {
       case 404:
         message =
             'Không tìm thấy model $model ($code). Bạn chọn lại model trong Cấu hình AI giúp Z nhé!';
-      case 500:
-      case 502:
-      case 503:
-      case 504:
-      case 529:
+      case final int status when status >= 500 && status <= 599:
         message =
             'Máy chủ $vendor đang bận ($code). Bạn thử lại sau một chút nhé!';
       default:
-        if (code == 'TIMEOUT' || code == 'CLAUDE_TIMEOUT') {
+        if (code == 'CLAUDE_DAILY_CAP') {
+          final reason = geminiError == null
+              ? ''
+              : 'Gemini gặp lỗi ($geminiError). ';
+          message =
+              '$reason'
+              'Đã hết lượt Claude hôm nay ($code). Bạn thử lại Gemini sau hoặc dùng Claude vào ngày mai nhé!';
+        } else if (code == 'TIMEOUT' || code == 'CLAUDE_TIMEOUT') {
           message =
               'Chờ lâu quá mà $vendor chưa phản hồi ($code). Mình thử lại sau nhé!';
         } else if (code == 'NETWORK_ERROR') {
@@ -1019,6 +1027,7 @@ class GeminiAiBrainProvider implements AiBrainProvider {
         'provider': _providerFor(model),
         'model': model,
         'errorCode': code,
+        'geminiError': ?geminiError,
         'detail': outcome.detail,
       },
     );

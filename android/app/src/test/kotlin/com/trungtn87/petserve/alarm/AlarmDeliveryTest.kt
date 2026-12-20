@@ -12,6 +12,7 @@ import android.media.AudioAttributes
 import android.net.Uri
 import android.os.Looper
 import android.os.UserManager
+import android.view.KeyEvent
 import com.trungtn87.petserve.MainActivity
 import com.trungtn87.petserve.tasks.TaskDatabase
 import com.trungtn87.petserve.tasks.TaskReminders
@@ -21,6 +22,7 @@ import org.junit.After
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
@@ -64,6 +66,76 @@ class AlarmDeliveryTest {
             } finally {
                 gate.countDown()
             }
+        }
+    }
+
+    @Test fun restoreSkipsBrokenDatesAndStillRegistersTheNextAlarm() {
+        val at = System.currentTimeMillis() + 60_000
+        val invalid = JSONObject().put("id", "bad").put("enabled", true).put("triggerAtMillis", at)
+            .put("time_hhmm", "09:00").put("targetDate", "invalid")
+        val valid = JSONObject().put("id", "ok").put("enabled", true).put("triggerAtMillis", at)
+        scheduler.prefs.edit().putString("alarms", JSONObject().put("bad", invalid).put("ok", valid).toString()).commit()
+        scheduler.restore()
+        assertEquals(at, app.getSystemService(AlarmManager::class.java).nextAlarmClock?.triggerTime)
+        assertEquals(invalid.toString(), scheduler.alarms().first { it.getString("id") == "bad" }.toString())
+    }
+
+    @Test fun pastTimeEditAndStaleCancellationLeaveTheScheduleIntact() {
+        val alarm = JSONObject().put("id", "sample").put("time_hhmm", "07:00").put("label", "A")
+            .put("repeat_days", JSONArray()).put("triggerAtMillis", System.currentTimeMillis() + 60_000)
+        scheduler.schedule(alarm)
+        val edit = alarm.put("expectedRevision", 1).put("triggerAtMillis", System.currentTimeMillis() - 1)
+        assertThrows(IllegalArgumentException::class.java) { scheduler.edit(edit.put("time_hhmm", "08:00")) }
+        scheduler.edit(edit.put("time_hhmm", "07:00").put("label", "B"))
+        assertThrows(IllegalStateException::class.java) { scheduler.cancel("sample", true, 1) }
+        val saved = scheduler.alarms().single()
+        assertEquals("B", saved.getString("label"))
+        assertEquals("07:00", saved.getString("time_hhmm"))
+        assertTrue(saved.getLong("triggerAtMillis") > System.currentTimeMillis())
+    }
+
+    @Test fun quickBootRestoresAQueuedSessionForBothActions() {
+        scheduler.prefs.edit().putString("queue", """[{"id":"sample"}]""").commit()
+        val alarms = app.getSystemService(AlarmManager::class.java)
+        val at = System.currentTimeMillis() - 60_000
+        val reminders = TaskReminders(app) { at - 1 }
+        reminders.put(JSONObject().put("id", "sample").put("title", "Example").put("at", at))
+        TaskReminders(app).prepare()
+        val notice = notices.activeNotifications.single()
+        for (action in listOf("android.intent.action.QUICKBOOT_POWERON", "com.htc.intent.action.QUICKBOOT_POWERON")) {
+            notices.cancel(notice.tag, notice.id)
+            assertTrue(notices.activeNotifications.isEmpty())
+            app.sendBroadcast(Intent(action).setPackage(app.packageName))
+            shadowOf(Looper.getMainLooper()).idle()
+            BootReceiver.worker.submit {}.get(5, TimeUnit.SECONDS)
+            TaskReminders.worker.submit {}.get(5, TimeUnit.SECONDS)
+            val recovery = requireNotNull(alarms.nextAlarmClock)
+            assertTrue(recovery.triggerTime > System.currentTimeMillis())
+            assertEquals(notice.tag, notices.activeNotifications.single().tag)
+            alarms.cancelAll()
+        }
+    }
+
+    @Test fun lockedAlarmBlocksBackAndOpensMissionOnceOnUnlockOrFocus() {
+        val users = shadowOf(app.getSystemService(UserManager::class.java))
+        scheduler.prefs.edit().putString("active", """{"id":"sample","sessionId":"s1"}""").commit()
+        for (broadcast in listOf(true, false)) {
+            users.setUserUnlocked(false)
+            val controller = Robolectric.buildActivity(LockedAlarmActivity::class.java).setup()
+            val activity = controller.get()
+            assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK)))
+            assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK)))
+            assertFalse(activity.isFinishing)
+            users.setUserUnlocked(true)
+            if (broadcast) {
+                app.sendBroadcast(Intent(Intent.ACTION_USER_UNLOCKED))
+                shadowOf(Looper.getMainLooper()).idle()
+            } else activity.onWindowFocusChanged(true)
+            assertTrue(activity.isFinishing)
+            activity.onWindowFocusChanged(true)
+            assertEquals(MainActivity::class.java.name, shadowOf(activity).nextStartedActivity.component?.className)
+            assertNull(shadowOf(activity).nextStartedActivity)
+            controller.pause().stop().destroy()
         }
     }
 

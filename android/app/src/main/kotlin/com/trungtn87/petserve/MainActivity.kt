@@ -4,6 +4,7 @@ import android.app.ActivityManager
 import android.content.ComponentName
 import com.ryanheise.audioservice.AudioServiceActivity
 import com.trungtn87.petserve_android.PetserveAndroidPlugin
+import com.trungtn87.petserve.alarm.AlarmBackGuard
 import com.trungtn87.petserve.alarm.AlarmForegroundService
 import com.trungtn87.petserve.alarm.Countdown
 import com.trungtn87.petserve.alarm.AlarmMethodHandler
@@ -20,6 +21,7 @@ class MainActivity : AudioServiceActivity() {
     private val musicFolder by lazy { MusicFolder(this) }
     private val transfers by lazy { TransferFiles(this) }
     private var flutterHandlesBack = false
+    private val alarmBack = AlarmBackGuard(this)
     private var tasksRoute: String? = null
     private var tasksRouteChannel: io.flutter.plugin.common.MethodChannel? = null
 
@@ -89,7 +91,9 @@ class MainActivity : AudioServiceActivity() {
     }
 
     fun updateAlarmWindow() {
+        if (isDestroyed) return
         val active = AlarmForegroundService.snapshot(this) != null
+        alarmBack.update(active)
         if (Build.VERSION.SDK_INT >= 27) { setShowWhenLocked(active); setTurnScreenOn(active) }
         if (active) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON or WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
         else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON or WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
@@ -101,7 +105,9 @@ class MainActivity : AudioServiceActivity() {
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
-        if (AlarmForegroundService.snapshot(this) != null && keyCode in listOf(KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_MUTE)) {
+        val volumeKey = keyCode == KeyEvent.KEYCODE_VOLUME_DOWN || keyCode == KeyEvent.KEYCODE_VOLUME_UP ||
+            keyCode == KeyEvent.KEYCODE_VOLUME_MUTE
+        if (volumeKey && AlarmForegroundService.snapshot(this) != null) {
             AlarmForegroundService.instance?.enforceVolume(); return true
         }
         return super.onKeyDown(keyCode, event)
@@ -136,8 +142,11 @@ class MainActivity : AudioServiceActivity() {
         return super.popSystemNavigator()
     }
 
-    @Suppress("DEPRECATION")
-    override fun onBackPressed() {
-        if (AlarmForegroundService.snapshot(this) == null) super.onBackPressed()
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean =
+        alarmBack.consumes(event) || super.dispatchKeyEvent(event)
+
+    override fun onDestroy() {
+        alarmBack.update(false)
+        super.onDestroy()
     }
 }

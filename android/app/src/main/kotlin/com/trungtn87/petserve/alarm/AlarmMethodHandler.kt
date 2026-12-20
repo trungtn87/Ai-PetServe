@@ -11,6 +11,7 @@ import com.trungtn87.petserve.tasks.TaskReminders
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
+import android.util.Log
 import androidx.annotation.Keep
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodChannel
@@ -56,11 +57,14 @@ class AlarmMethodHandler {
                                     }
                                 }
                                 Handler(Looper.getMainLooper()).post {
-                                    outcome.fold(result::success) { result.error("TASK_ERROR", null, null) }
+                                    outcome.fold(result::success) { error ->
+                                        Log.w("AlarmMethodHandler", "TASK_ERROR ${error.javaClass.simpleName}")
+                                        result.error("TASK_ERROR", null, null)
+                                    }
                                 }
                             }
                         }
-                        "reminderSettings" -> { TaskReminders(context).settings(); result.success(null) }
+                        "reminderSettings" -> { TaskReminders.openSettings(context); result.success(null) }
                         "takeTasksRoute" -> result.success((activity?.get() as? com.trungtn87.petserve.MainActivity)?.takeTasksRoute())
                         "moneyChanged" -> {
                             com.trungtn87.petserve.MoneyBackupJob.schedule(context, true)
@@ -74,7 +78,11 @@ class AlarmMethodHandler {
                         "cancelCountdown" -> { Countdown(context).cancel(call.argument<String>("id")!!); result.success(null) }
                         "editAlarm" -> { scheduler.edit(args()); result.success(null) }
                         "scheduleAlarm" -> { scheduler.schedule(args()); result.success(null) }
-                        "cancelAlarm" -> { call.argument<Number>("expectedRevision")?.let { scheduler.checkRevision(call.argument<String>("id")!!, it.toLong()) }; scheduler.cancel(call.argument<String>("id")!!, call.argument<Boolean>("delete") ?: false); result.success(null) }
+                        "cancelAlarm" -> {
+                            scheduler.cancel(call.argument<String>("id")!!, call.argument<Boolean>("delete") ?: false,
+                                call.argument<Number>("expectedRevision")?.toLong())
+                            result.success(null)
+                        }
                         "listAlarms" -> result.success(scheduler.alarms().map { jsonMap(it) })
                         "getActiveAlarm" -> {
                             val snapshot = AlarmForegroundService.snapshot(context)
@@ -103,7 +111,10 @@ class AlarmMethodHandler {
                         "requestPermission" -> { openSettings(context, call.argument<String>("permission")!!); result.success(null) }
                         else -> result.notImplemented()
                     }
-                } catch (e: Exception) { result.error("ALARM_ERROR", e.message, null) }
+                } catch (e: Exception) {
+                    Log.w("AlarmMethodHandler", "ALARM_ERROR ${e.javaClass.simpleName}")
+                    result.error("ALARM_ERROR", e.message, null)
+                }
             }
             return channel
         }

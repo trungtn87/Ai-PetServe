@@ -356,6 +356,8 @@ class _AlarmListScreenState extends State<AlarmListScreen>
                                             ).execute({
                                               'action': 'toggle',
                                               'alarm_id': alarm['id'],
+                                              'expectedRevision':
+                                                  alarm['revision'] ?? 0,
                                               'enabled': value,
                                             });
                                           }),
@@ -371,7 +373,12 @@ class _AlarmListScreenState extends State<AlarmListScreen>
                                       : () => _act(() async {
                                           await widget.platform.invoke<void>(
                                             'cancelAlarm',
-                                            {'id': alarm['id'], 'delete': true},
+                                            {
+                                              'id': alarm['id'],
+                                              'delete': true,
+                                              'expectedRevision':
+                                                  alarm['revision'] ?? 0,
+                                            },
                                           );
                                         }),
                                   icon: const Icon(Icons.delete_outline),

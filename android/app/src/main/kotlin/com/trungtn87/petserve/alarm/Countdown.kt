@@ -16,7 +16,7 @@ import android.os.SystemClock
 import android.provider.Settings
 import java.util.UUID
 
-// All entry points use the Android main thread, shared by both Flutter engines.
+// Boot restoration and main-thread callbacks share one countdown across instances.
 class Countdown(private val context: Context) {
     private val storage = if (Build.VERSION.SDK_INT >= 24) context.createDeviceProtectedStorageContext() else context
     private val prefs = storage.getSharedPreferences("countdown", Context.MODE_PRIVATE)
@@ -45,17 +45,17 @@ class Countdown(private val context: Context) {
         alarms.setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, elapsed, pending(id))
     }
 
-    fun status(): Map<String, Any>? {
+    fun status(): Map<String, Any>? = synchronized(Companion) {
         val id = prefs.getString("id", null) ?: return null
         val remaining = remainingMillis()
         if (remaining <= 0) {
             finish(id)
             return null
         }
-        return mapOf("id" to id, "seconds" to (remaining + 999) / 1000)
+        mapOf("id" to id, "seconds" to (remaining + 999) / 1000)
     }
 
-    fun start(seconds: Long) {
+    fun start(seconds: Long): Unit = synchronized(Companion) {
         require(seconds in 1..Int.MAX_VALUE.toLong()) { "Thời lượng đếm ngược không hợp lệ." }
         check(status() == null) { "Đang có một bộ đếm. Hãy hỏi thời gian còn lại hoặc hủy bộ đếm trước." }
         val sound = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
@@ -84,13 +84,13 @@ class Countdown(private val context: Context) {
         }
     }
 
-    fun cancel(id: String) {
+    fun cancel(id: String) = synchronized(Companion) {
         check(prefs.getString("id", null) == id && remainingMillis() > 0) { "Bộ đếm đã kết thúc hoặc đã đổi." }
         check(prefs.edit().clear().commit())
         alarms.cancel(pending(id))
     }
 
-    fun restore() {
+    fun restore(): Unit = synchronized(Companion) {
         val id = prefs.getString("id", null) ?: return
         val remaining = remainingMillis()
         if (remaining <= 0) {
@@ -107,7 +107,7 @@ class Countdown(private val context: Context) {
         }
     }
 
-    fun finish(id: String) {
+    fun finish(id: String): Unit = synchronized(Companion) {
         if (prefs.getString("id", null) != id || remainingMillis() > 0) return
         @Suppress("DEPRECATION")
         val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(context, CHANNEL)

@@ -50,7 +50,7 @@ class AlarmForegroundService : Service() {
             manager.notify(NOTIFICATION, fullScreen(context, builder))
         }
 
-        private fun hasAlarm(scheduler: AlarmScheduler) = scheduler.prefs.contains("active") ||
+        internal fun hasAlarm(scheduler: AlarmScheduler) = scheduler.prefs.contains("active") ||
             JSONArray(scheduler.prefs.getString("queue", "[]")).optJSONObject(0) != null
 
         private fun alarmBuilder(context: Context, channel: String, label: String?): Notification.Builder {

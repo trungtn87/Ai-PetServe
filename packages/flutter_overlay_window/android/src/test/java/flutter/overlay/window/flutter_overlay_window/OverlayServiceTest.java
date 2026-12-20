@@ -69,6 +69,7 @@ public class OverlayServiceTest {
 
     @After public void tearDown() {
         if (controller != null) controller.destroy();
+        OverlayService.setAlarmActive(false);
         FlutterEngineCache.getInstance().remove(OverlayConstants.CACHED_TAG);
         WindowSetup.getInstance().setWidth(WindowManager.LayoutParams.MATCH_PARENT);
         WindowSetup.getInstance().setHeight(WindowManager.LayoutParams.MATCH_PARENT);
@@ -114,6 +115,36 @@ public class OverlayServiceTest {
         assertNotNull(OverlayService.activeEdge());
     }
 
+    @Test public void alarmHidesChatUntilDismissalWithoutReplacingItsView() {
+        View chat = show(1);
+        assertTrue(OverlayService.updateOverlay(0, 0, 332, 430, false));
+        WindowManager.LayoutParams params = (WindowManager.LayoutParams) chat.getLayoutParams();
+        int width = params.width;
+        OverlayService.setAlarmActive(true);
+        assertEquals(View.GONE, chat.getVisibility());
+        OverlayService.setAlarmActive(true);
+        assertFalse(OverlayService.setOverlayVisible(true));
+        assertEquals(View.GONE, chat.getVisibility());
+        OverlayService.setAlarmActive(false);
+        assertEquals(View.VISIBLE, chat.getVisibility());
+        assertSame(chat, shadowWindows.getViews().get(0));
+        assertEquals(width, params.width);
+    }
+
+    @Test public void alarmAlsoCoversLateWindowAndKeepsPreviouslyHiddenWindowHidden() {
+        OverlayService.setAlarmActive(true);
+        View view = show(1);
+        assertEquals(View.GONE, view.getVisibility());
+        OverlayService.setAlarmActive(false);
+        assertEquals(View.VISIBLE, view.getVisibility());
+        assertTrue(OverlayService.setOverlayVisible(false));
+        OverlayService.setAlarmActive(true);
+        OverlayService.setAlarmActive(false);
+        assertEquals(View.GONE, view.getVisibility());
+        assertTrue(OverlayService.setOverlayVisible(true));
+        assertEquals(View.VISIBLE, view.getVisibility());
+    }
+
     @Test public void replacementStillCollapsesAndDrags() {
         show(1);
         View view = show(2);
@@ -143,6 +174,9 @@ public class OverlayServiceTest {
         View view = show(1);
         PetEdge.handle(service, new MethodCall("pause", 0), mock(MethodChannel.Result.class));
         WindowManager.LayoutParams params = (WindowManager.LayoutParams) view.getLayoutParams();
+        assertEquals(0f, params.alpha, 0f);
+        OverlayService.setAlarmActive(true);
+        OverlayService.setAlarmActive(false);
         assertEquals(0f, params.alpha, 0f);
         Intent reveal = shadowOf(shadowOf(service).getLastForegroundNotification().contentIntent)
                 .getSavedIntent();

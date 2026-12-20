@@ -64,6 +64,8 @@ public class OverlayService extends Service implements View.OnTouchListener {
     public static final String INTENT_EXTRA_IS_CLOSE_WINDOW = "IsCloseWindow";
     private static OverlayService instance;
     public static boolean isRunning = false;
+    // Both services run on the main thread. A window can be recreated mid-alarm.
+    private static boolean alarmActive;
     private WindowManager windowManager = null;
     private FlutterView flutterView;
     private PetEdge edge;
@@ -254,6 +256,7 @@ public class OverlayService extends Service implements View.OnTouchListener {
         params.gravity = windowSetup.getGravity();
         clampParamsToScreen(params);
         flutterView.setOnTouchListener(this);
+        if (alarmActive) setOverlayVisible(false);
         windowManager.addView(flutterView, params);
         lastVisibleWidthPx = params.width;
         lastVisibleHeightPx = params.height;
@@ -645,9 +648,27 @@ public class OverlayService extends Service implements View.OnTouchListener {
     }
 
 
+    public static void setAlarmActive(boolean active) {
+        if (alarmActive == active) return;
+        alarmActive = active;
+        if (!isRunning || instance == null || instance.flutterView == null) return;
+        if (active) {
+            setOverlayVisible(false);
+        } else if (instance.isOverlayWindowVisible) {
+            instance.flutterView.setVisibility(View.VISIBLE);
+        }
+    }
+
     public static boolean setOverlayVisible(boolean visible) {
         if (instance == null || instance.flutterView == null || instance.windowManager == null) {
             return false;
+        }
+        if (alarmActive) {
+            // GONE removes the window from input without overwriting PetEdge's pause,
+            // opacity or size. Restore only a window that was already visible.
+            instance.flutterView.setVisibility(View.GONE);
+            instance.removeDismissView();
+            return !visible;
         }
         return instance.applyOverlayVisible(visible);
     }

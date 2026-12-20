@@ -611,6 +611,38 @@ void main() {
     },
   );
 
+  const installments = LoanTerms(
+    mode: LoanMode.installment,
+    start: '2024-01-31',
+    firstDue: '2024-02-29',
+    maturity: '2024-04-30',
+    months: 1,
+    anchor: 31,
+    basis: LoanBasis.periodic,
+    flat: false,
+    bp: 0,
+  );
+
+  for (final date in ['2024-02-15', '2024-02-29', '2024-03-31']) {
+    test('loanSchedule preserves equal principal for payment on $date', () {
+      const secondDue = '2024-03-31';
+      final periods = loanSchedule(
+        installments,
+        original: 300000,
+        today: date,
+        movements: [
+          (date: installments.start, principal: 300000),
+          (date: date, principal: -100000),
+        ],
+        payments: const {secondDue: (principal: 100000, interest: 0)},
+        principalPayments: [(date: date, due: secondDue, principal: 100000)],
+      );
+      expect(periods.map((p) => p.principal), [100000, 100000, 100000]);
+      expect(periods[1].remaining, 0);
+      expect(periods[1].status(date), 'Đã thanh toán');
+    });
+  }
+
   test('late partial installment stays at contracted principal and does not double count arrears', () async {
     final store = MoneyStore.memory();
     addTearDown(store.close);
@@ -622,17 +654,7 @@ void main() {
       AccountKind.cash,
       initial: 1000000,
     );
-    const terms = LoanTerms(
-      mode: LoanMode.installment,
-      start: '2024-01-31',
-      firstDue: '2024-02-29',
-      maturity: '2024-04-30',
-      months: 1,
-      anchor: 31,
-      basis: LoanBasis.periodic,
-      flat: false,
-      bp: 0,
-    );
+    const terms = installments;
     final debt = await store.addAccount(
       book,
       'Vay QA',

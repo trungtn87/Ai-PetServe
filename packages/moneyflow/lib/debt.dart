@@ -63,6 +63,7 @@ int inferLoanRate({
 typedef LoanRate = ({String effective, int bp});
 typedef LoanMovement = ({String date, int principal});
 typedef LoanPayment = ({int principal, int interest});
+typedef LoanPrincipalPayment = ({String date, String due, int principal});
 
 class LoanTerms {
   const LoanTerms({
@@ -208,6 +209,7 @@ List<LoanPeriod> loanSchedule(
   Map<String, ({int principal, int interest})> lockedPeriods = const {},
   int carriedArrears = 0,
   Map<String, int>? principalPaidByDue,
+  List<LoanPrincipalPayment>? principalPayments,
 }) {
   final dates = terms.dueDates();
   final ledger = [...movements]..sort((a, b) => a.date.compareTo(b.date));
@@ -287,13 +289,22 @@ List<LoanPeriod> loanSchedule(
         ? paid.interest
         : plannedInterest;
     final remainingPeriods = dates.length - i;
-    final principalPaidOnTime =
-        principalPaidByDue?[due] ??
-        (principalPaidByDue == null ? paid.principal : 0);
-    final outstanding = (balance + principalPaidOnTime - arrears).clamp(
-      0,
-      maxPosting,
-    );
+    // Restore only payments already deducted from the ledger that belong
+    // to this or a later installment. Interest still uses the actual balance.
+    var prepaid = 0;
+    if (principalPayments != null) {
+      for (final payment in principalPayments) {
+        if (payment.date.compareTo(due) <= 0 &&
+            payment.due.compareTo(due) >= 0) {
+          prepaid += payment.principal;
+        }
+      }
+    } else {
+      prepaid = principalPaidByDue == null
+          ? paid.principal
+          : principalPaidByDue[due] ?? 0;
+    }
+    final outstanding = (balance + prepaid - arrears).clamp(0, maxPosting);
     final calculatedPrincipal =
         locked?.principal ??
         (remainingPeriods == 1

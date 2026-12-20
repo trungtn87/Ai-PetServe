@@ -76,14 +76,30 @@ jobs:
           mkdir -p ../../dist-zmini
           cp build/app/outputs/flutter-apk/app-release.apk "../../dist-zmini/Z-mini-${version}.apk"
 
-      - name: Print signing certificate SHA-1 for Google Cloud
+      - name: Verify PetServe Z and Z mini APKs and print SHA-1 for Google Cloud
+        shell: bash
         run: |
-          # SHA-1 là dấu vân tay công khai của chứng chỉ ký APK, không phải bí mật.
-          # Dán nó vào OAuth client ID loại Android (gói com.trungtn87.petserve).
           apksigner=$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
-          # Dòng có dạng "Signer #1 certificate SHA-1 digest: <hex>": lấy phần sau "digest: ".
-          sha1=$("$apksigner" verify --print-certs dist/*.apk | sed -n 's/.*certificate SHA-1 digest: *\([0-9a-fA-F]\{40\}\).*/\1/p' | head -1)
-          echo "$sha1" | grep -Eq '^[0-9a-fA-F]{40}$'
+          expected_sha256=a2d822353a0e0b85d1c54e3daee2fccb6969b8bd9855a6ec15f3ae32f22b8498
+          sha1=''
+          for apk in dist/*.apk dist-zmini/*.apk; do
+            echo "Verifying $apk"
+            certs=$("$apksigner" verify --print-certs "$apk")
+            # Tiền tố tùy phiên bản Build Tools, cùng chứng chỉ có thể xuất hiện nhiều lần.
+            apk_sha1=$(awk '/ certificate SHA-1 digest: / {print tolower($NF)}' <<< "$certs" | sort -u)
+            apk_sha256=$(awk '/ certificate SHA-256 digest: / {print tolower($NF)}' <<< "$certs" | sort -u)
+            if [[ "$apk_sha256" != "$expected_sha256" || ! "$apk_sha1" =~ ^[0-9a-f]{40}$ ]]; then
+              echo "::error::Unexpected signing certificate for $apk"
+              exit 1
+            fi
+            if [[ -n "$sha1" && "$apk_sha1" != "$sha1" ]]; then
+              echo "::error::Signing certificate SHA-1 mismatch for $apk"
+              exit 1
+            fi
+            sha1=$apk_sha1
+          done
+
+          # Dán SHA-1 vào OAuth client ID loại Android (gói com.trungtn87.petserve).
           pretty=$(echo "$sha1" | tr 'a-f' 'A-F' | sed 's/../&:/g; s/:$//')
           echo "SHA-1 của chứng chỉ ký PetServe Z: $pretty"
           echo "### SHA-1 cho Google Cloud (OAuth client Android)" >> "$GITHUB_STEP_SUMMARY"

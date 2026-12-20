@@ -244,6 +244,7 @@ class _PetserveAppState extends State<PetserveApp> {
 
   @override
   void dispose() {
+    unregisterMusicCommands();
     if (AlarmPlatform.instance.supported) {
       _tasksRoute.setMethodCallHandler(null);
     }

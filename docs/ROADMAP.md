@@ -90,6 +90,8 @@ Bấm vào phiên bản để mở câu hỏi trước khi code, thiết kế lu
 
 **Tải nhạc vào Music/PetServe và điều khiển qua chat.** Trên Android 10 trở lên, tệp tải từ Z Desk xuất hiện trong bộ nhớ chung. Đã thử gửi tệp âm thanh từ trạm giả lập, đọc trong thư viện Z và kiểm tra tệp còn trên máy sau khi gói ứng dụng đã được gỡ. Đã thử luồng gọi công cụ nhạc với phản hồi AI mô phỏng, lịch sử hội thoại, sở thích đã lưu và trạng thái phát. Chờ thử cách diễn đạt thực tế với AI đã cấu hình trên điện thoại.
 
+**Z Desk · Dấu nháy cong trong đường dẫn Windows.** Hộp chọn thư mục, biểu tượng khay và phần đọc cửa sổ UltraViewer nhận dữ liệu qua biến môi trường. Đã kiểm tra cú pháp trên PowerShell 5.1 và chạy `npm test` trong `desktop/` (105 đạt, 1 bỏ qua trên Windows). Chờ thử chọn và hủy với thư mục có dấu `’`, rê chuột và mở menu khay.
+
 ## 2. Chặng đầu tiên nên diễn ra thế nào?
 
 | Thứ tự trong V1.1 | Việc thực hiện | Bằng chứng trước khi chuyển tiếp |

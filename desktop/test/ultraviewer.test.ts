@@ -55,8 +55,28 @@ test('chỗ cài mặc định theo biến môi trường, đọc được regis
   assert.deepEqual(parseRegistryOutput('E:\\UV\\\r\n"E:\\UV\\UltraViewer_Desktop.exe",0\r\n\r\n'), ['E:\\UV\\', 'E:\\UV\\UltraViewer_Desktop.exe']);
 });
 
-test('hộp chọn thư mục: Hủy, chọn được, lỗi; thư mục gợi ý không phá lệnh PowerShell', async () => {
-  assert.match(folderPickerScript("C:\\It's"), /\$start = 'C:\\It''s'/);
+test('hộp chọn thư mục: đường dẫn và tiêu đề chỉ đi qua biến môi trường', async () => {
+  const { runner, calls } = fakeRunner(() => ({ code: 4 }));
+  await pickFolder(runner);
+  assert.equal(calls[0]!.env?.ZDESK_PICK_START, '');
+  const title = 'Chọn thư mục cài UltraViewer (thư mục có UltraViewer_Desktop.exe)';
+  for (const quote of ["'", '‘', '’', '‚', '‛']) {
+    const start = 'C:\\Apps' + quote + '; Write-Output PWNED #';
+    await pickFolder(runner, start);
+    const { args, env } = calls.at(-1)!;
+    assert.deepEqual(args, calls[0]!.args);
+    assert.equal(env?.ZDESK_PICK_START, start);
+    assert.equal(env?.ZDESK_PICK_TITLE, title);
+    const script = Buffer.from(args.at(-1)!, 'base64').toString('utf16le');
+    assert.equal(script, folderPickerScript());
+    assert.ok(!script.includes(start) && !script.includes(title));
+    assert.doesNotMatch(script, /PWNED/);
+    assert.match(script, /\$start = \$env:ZDESK_PICK_START/);
+    assert.match(script, /\$dlg\.Description = \$env:ZDESK_PICK_TITLE/);
+  }
+});
+
+test('hộp chọn thư mục: Hủy, chọn được, lỗi', async () => {
   let answer = { code: 4, stdout: '' };
   const { runner, calls } = fakeRunner(() => answer);
   assert.equal(await pickFolder(runner), undefined);

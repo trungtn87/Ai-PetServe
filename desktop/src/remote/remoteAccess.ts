@@ -57,14 +57,12 @@ export const DUMP_HIDDEN = 6;
  * Đọc mọi tiến trình có tên bắt đầu bằng tên tệp chạy (trừ dịch vụ), vì UltraViewer có thể
  * chạy giao diện ở tiến trình khác. Chỉ đọc, không bấm hay gõ gì vào UltraViewer.
  */
-export function uiDumpScript(processName: string): string {
-  const safe = processName.replace(/[^A-Za-z0-9_.-]/g, '');
-  const prefix = safe.replace(/_.*$/, '') || safe;
+export function uiDumpScript(): string {
   return [
     '$ErrorActionPreference = "Stop"',
     '[Console]::OutputEncoding = [System.Text.Encoding]::UTF8',
     'Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes',
-    `$procs = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { ($_.ProcessName -eq '${safe}' -or $_.ProcessName -like '${prefix}*') -and $_.ProcessName -notlike '*Service*' })`,
+    "$procs = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { ($_.ProcessName -eq $env:ZDESK_PROCESS_NAME -or $_.ProcessName -like $env:ZDESK_PROCESS_PATTERN) -and $_.ProcessName -notlike '*Service*' })",
     `if ($procs.Count -eq 0) { exit ${DUMP_NOT_RUNNING} }`,
     '$A = [System.Windows.Automation.AutomationElement]',
     '$out = New-Object System.Collections.ArrayList',
@@ -156,10 +154,12 @@ export class RemoteAccess {
 
   /** Đọc giao diện UltraViewer đang mở, dùng cho lệnh zdesk remote-check. */
   async readUltraViewer(exe: string): Promise<{ elements: UiElement[]; hidden?: boolean; id?: string }> {
+    const name = processNameOf(exe).replace(/[^A-Za-z0-9_.-]/g, '');
+    const prefix = name.replace(/_.*$/, '') || name;
     const result = await this.options.runner(
       'powershell.exe',
-      ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', encodePowerShell(uiDumpScript(processNameOf(exe)))],
-      { timeoutMs: 15_000 },
+      ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', encodePowerShell(uiDumpScript())],
+      { timeoutMs: 15_000, env: { ZDESK_PROCESS_NAME: name, ZDESK_PROCESS_PATTERN: `${prefix}*` } },
     );
     if (result.code === DUMP_NOT_RUNNING) return { elements: [] };
     if (result.code === DUMP_HIDDEN) return { elements: [], hidden: true };

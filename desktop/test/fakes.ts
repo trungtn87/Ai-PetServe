@@ -11,13 +11,15 @@ import { StateStore } from '../src/remote/state.js';
 export interface Call {
   file: string;
   args: string[];
+  env?: NodeJS.ProcessEnv;
 }
 
 /** Bộ chạy lệnh giả: ghi lại lệnh, trả kết quả theo bảng. */
 export function fakeRunner(respond: (call: Call) => Partial<RunResult> = () => ({})): { runner: Runner; calls: Call[] } {
   const calls: Call[] = [];
-  const runner: Runner = async (file, args) => {
-    const call = { file, args };
+  const runner: Runner = async (file, args, options) => {
+    const call: Call = { file, args };
+    if (options?.env) call.env = options.env;
     calls.push(call);
     return { code: 0, stdout: '', stderr: '', ...respond(call) };
   };

@@ -103,8 +103,7 @@ export function parseRegistryOutput(stdout: string): string[] {
  * PowerShell mở hộp chọn thư mục của Windows và in ra thư mục đã chọn (mã thoát 4 khi bấm Hủy).
  * Hộp chọn gắn vào một cửa sổ trong suốt luôn nằm trên cùng, để không bị khuất sau cửa sổ Z Desk.
  */
-export function folderPickerScript(start?: string): string {
-  const safeStart = (start ?? '').replace(/'/g, "''");
+export function folderPickerScript(): string {
   return [
     '$ErrorActionPreference = "Stop"',
     '[Console]::OutputEncoding = [System.Text.Encoding]::UTF8',
@@ -120,9 +119,9 @@ export function folderPickerScript(start?: string): string {
     '$owner.Show()',
     '$owner.Activate()',
     '$dlg = New-Object System.Windows.Forms.FolderBrowserDialog',
-    "$dlg.Description = 'Chọn thư mục cài UltraViewer (thư mục có UltraViewer_Desktop.exe)'",
+    '$dlg.Description = $env:ZDESK_PICK_TITLE',
     '$dlg.ShowNewFolderButton = $false',
-    `$start = '${safeStart}'`,
+    '$start = $env:ZDESK_PICK_START',
     'if ($start -and (Test-Path -LiteralPath $start)) { $dlg.SelectedPath = $start }',
     '$result = $dlg.ShowDialog($owner)',
     '$owner.Close()',
@@ -149,7 +148,13 @@ export class FolderPickError extends Error {}
 
 /** Mở hộp chọn thư mục trên máy tính. Trả về undefined khi Owner bấm Hủy. */
 export async function pickFolder(runner: Runner, start?: string): Promise<string | undefined> {
-  const result = await runner('powershell.exe', powershellArgs(folderPickerScript(start), true), { timeoutMs: 10 * 60_000 });
+  const result = await runner('powershell.exe', powershellArgs(folderPickerScript(), true), {
+    timeoutMs: 10 * 60_000,
+    env: {
+      ZDESK_PICK_START: start ?? '',
+      ZDESK_PICK_TITLE: 'Chọn thư mục cài UltraViewer (thư mục có UltraViewer_Desktop.exe)',
+    },
+  });
   if (result.code === 4) return undefined;
   const folder = result.stdout.trim().split(/\r?\n/).pop()?.trim();
   if (result.code !== 0 || !folder) {

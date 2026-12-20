@@ -42,13 +42,20 @@ test('chỉ đọc ID UltraViewer, không lấy mật khẩu', () => {
 });
 
 test('đọc cửa sổ: báo cửa sổ đang ẩn và trường hợp cần quyền quản trị', async () => {
-  const script = uiDumpScript('UltraViewer_Desktop');
-  assert.match(script, /-like 'UltraViewer\*'/);
+  const script = uiDumpScript();
+  assert.match(script, /-eq \$env:ZDESK_PROCESS_NAME/);
+  assert.match(script, /-like \$env:ZDESK_PROCESS_PATTERN/);
   assert.match(script, /notlike '\*Service\*'/);
   let code = 6;
-  const { runner } = fakeRunner(() => ({ code }));
+  const { runner, calls } = fakeRunner(() => ({ code }));
   const access = new RemoteAccess({ runner, provider: 'ultraviewer', platform: 'win32', ultraviewerPath: process.execPath });
   assert.deepEqual(await access.readUltraViewer('UltraViewer_Desktop.exe'), { elements: [], hidden: true });
+  assert.equal(calls[0]!.env?.ZDESK_PROCESS_NAME, 'UltraViewer_Desktop');
+  assert.equal(calls[0]!.env?.ZDESK_PROCESS_PATTERN, 'UltraViewer*');
+  await access.readUltraViewer('Other’_Viewer.exe');
+  assert.deepEqual(calls[1]!.args, calls[0]!.args);
+  assert.equal(calls[1]!.env?.ZDESK_PROCESS_NAME, 'Other_Viewer');
+  assert.equal(calls[1]!.env?.ZDESK_PROCESS_PATTERN, 'Other*');
   code = 5;
   await assert.rejects(access.readUltraViewer('UltraViewer_Desktop.exe'), /quyền quản trị/);
   const lines: string[] = [];

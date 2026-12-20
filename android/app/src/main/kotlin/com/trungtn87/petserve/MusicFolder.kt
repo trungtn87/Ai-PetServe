@@ -7,8 +7,13 @@ import android.provider.DocumentsContract as Docs
 import android.provider.DocumentsContract.Document as Doc
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
+import java.util.concurrent.Executors
 
 class MusicFolder(private val activity: Activity) {
+    private companion object {
+        val scans = Executors.newSingleThreadExecutor()
+    }
+
     private val resolver get() = activity.contentResolver
     private val prefs = activity.getSharedPreferences("music-folder", Activity.MODE_PRIVATE)
     private var pending: MethodChannel.Result? = null
@@ -28,18 +33,22 @@ class MusicFolder(private val activity: Activity) {
                     result.error("picker", e.message, null)
                 }
             }
-            "list" -> Thread {
+            "list" -> scans.execute {
                 try {
                     val rows = listTracks()
                     activity.runOnUiThread { result.success(rows) }
                 } catch (e: Exception) {
                     activity.runOnUiThread { result.error("folder", e.message, null) }
                 }
-            }.start()
+            }
             "library" -> { select(null); result.success(null) }
             "hide" -> {
                 val tree = prefs.getString("tree", null)
-                val id = call.arguments as String
+                val id = call.arguments as? String
+                if (id.isNullOrBlank()) {
+                    result.error("argument", "Thiếu mã bài nhạc.", null)
+                    return
+                }
                 if (tree == null) { result.error("folder", "Chưa chọn thư mục.", null); return }
                 val hidden = prefs.getStringSet("hidden:$tree", emptySet()).orEmpty() + id
                 prefs.edit().putStringSet("hidden:$tree", hidden).apply()

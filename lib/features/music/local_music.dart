@@ -16,13 +16,17 @@ class MusicTrack {
   MusicTrack(this.id, this.name, this.uri);
   factory MusicTrack.file(File file) =>
       MusicTrack(file.path, p.basename(file.path), file.uri);
+  static int compareByName(MusicTrack a, MusicTrack b) =>
+      a.name.toLowerCase().compareTo(b.name.toLowerCase());
+
   String get title => p.basenameWithoutExtension(name);
 }
 
 class LocalMusic {
-  LocalMusic._();
-  static final instance = LocalMusic._();
-  final player = AudioPlayer();
+  @visibleForTesting
+  LocalMusic.withPlayer(this.player);
+  static final instance = LocalMusic.withPlayer(AudioPlayer());
+  final AudioPlayer player;
   final libraryChanges = StreamController<void>.broadcast();
   final _random = Random();
   Future<void> _pending = Future.value();
@@ -54,14 +58,21 @@ class LocalMusic {
   static const folderChannel = MethodChannel('petserve/music-folder');
   static const publicChannel = MethodChannel('petserve/public-music');
   static bool isPublic(String id) => id.startsWith('content://media/');
-  static Future<bool> targetExists(String id) async => isPublic(id)
-      ? await publicChannel.invokeMethod<bool>('exists', id) == true
-      : File(id).exists();
+  static Future<bool> targetExists(String id) async {
+    if (!isPublic(id)) return File(id).exists();
+    try {
+      return await publicChannel.invokeMethod<bool>('exists', id) == true;
+    } on PlatformException {
+      return false;
+    }
+  }
 
   String? folderName;
   String get playbackStatus {
     if (activePath == null) return 'chưa có bài';
-    if (player.processingState == ProcessingState.completed) return 'đã phát hết';
+    if (player.processingState == ProcessingState.completed) {
+      return 'đã phát hết';
+    }
     return player.playing ? 'đang phát' : 'đang tạm dừng';
   }
 
@@ -82,9 +93,7 @@ class LocalMusic {
         for (final row in shared ?? [])
           MusicTrack(row['uri'], row['name'], Uri.parse(row['uri'])),
       ];
-      combined.sort(
-        (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
-      );
+      combined.sort(MusicTrack.compareByName);
       return combined;
     }
     return [
@@ -163,7 +172,12 @@ class LocalMusic {
     if (newSources.isNotEmpty) await player.addAudioSources(newSources);
   });
 
-  Future<void> _start(List<MusicTrack> files, int index) async {
+  Future<void> _start(
+    List<MusicTrack> files,
+    int index, {
+    bool shuffle = false,
+  }) async {
+    if (shuffle && player.playing) await player.pause();
     if (listEquals(
       player.sequence.map((s) => (s.tag as MediaItem).id).toList(),
       files.map((f) => f.id).toList(),
@@ -174,6 +188,10 @@ class LocalMusic {
         files.map(_source).toList(),
         initialIndex: index,
       );
+    }
+    if (shuffle) {
+      await player.shuffle();
+      await player.setShuffleModeEnabled(true);
     }
     _play();
   }
@@ -212,7 +230,12 @@ class LocalMusic {
       await player.setShuffleModeEnabled(false);
       return 'Đã tắt phát ngẫu nhiên.';
     }
-    if (action == 'next' || action == 'previous') {
+    if (action == 'play' && activePath != null) {
+      if (player.processingState == ProcessingState.completed) {
+        await player.seek(Duration.zero);
+      }
+      _play();
+    } else if (action == 'next' || action == 'previous') {
       final next = action == 'next';
       if (next ? !player.hasNext : !player.hasPrevious) {
         return next ? 'Không còn bài tiếp theo.' : 'Đây là đầu danh sách.';
@@ -237,9 +260,7 @@ class LocalMusic {
         final first = candidates.isEmpty
             ? files.first
             : candidates[_random.nextInt(candidates.length)];
-        await _start(files, files.indexOf(first));
-        await player.shuffle();
-        await player.setShuffleModeEnabled(true);
+        await _start(files, files.indexOf(first), shuffle: true);
       } else if (action == 'title') {
         final query = normalizeMusicText(title);
         final names = files.map((f) => normalizeMusicText(f.title)).toList();
@@ -249,13 +270,8 @@ class LocalMusic {
           return 'Z chưa tìm thấy bài “$title” trong Nhạc trên máy.';
         }
         await _start(files, index);
-      } else if (activePath == null) {
-        await _start(files, 0);
       } else {
-        if (player.processingState == ProcessingState.completed) {
-          await player.seek(Duration.zero);
-        }
-        _play();
+        await _start(files, 0);
       }
     }
     final name = activeTitle ?? '';

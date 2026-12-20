@@ -88,11 +88,13 @@ class MusicCard(private val context: Context) {
     private fun openSettings() {
         val intent = if (Build.VERSION.SDK_INT >= 26) {
             val channelExists = manager.getNotificationChannel(CHANNEL_ID) != null
-            Intent(
-                if (channelExists) Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS
-                else Settings.ACTION_APP_NOTIFICATION_SETTINGS
-            ).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-                .putExtra(Settings.EXTRA_CHANNEL_ID, CHANNEL_ID)
+            val settings = if (manager.areNotificationsEnabled() && channelExists) {
+                Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                    .putExtra(Settings.EXTRA_CHANNEL_ID, CHANNEL_ID)
+            } else {
+                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+            }
+            settings.putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
         } else {
             Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
                 .setData(android.net.Uri.fromParts("package", context.packageName, null))

@@ -73,6 +73,17 @@ void main() {
   }) async {
     final bridge = _LoopbackBridge();
     var currentPos = initialPosition;
+    const channel = MethodChannel('x-slayer/overlay_channel');
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
+      call,
+    ) async {
+      if (call.method != 'updateOverlay') return null;
+      final args = call.arguments as Map;
+      resizes.add(<Object>[args['width'], args['height'], args['enableDrag']]);
+      currentPos = OverlayPosition(args['x'].toDouble(), args['y'].toDouble());
+      moves?.add(currentPos);
+      return true;
+    });
     addTearDown(bridge.dispose);
     await tester.pumpWidget(
       MaterialApp(

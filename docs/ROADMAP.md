@@ -2,6 +2,8 @@
 
 [Khôi phục báo thức và mở khóa](owner/V1.1.md#khôi-phục-báo-thức-và-mở-khóa) · Đã kiểm tra tự động Quick Boot, phím Quay lại, kết quả chấm muộn và [nhắc lặp khi đồng hồ nhảy nhiều năm](owner/V1.4.md#lưu-và-khôi-phục-nhắc-việc). Chờ thử trên điện thoại.
 
+[Z nổi, menu giữ Z và nhạc cục bộ](owner/V1.4.md#z-nổi-menu-giữ-z-và-nhạc-cục-bộ) · Đã kiểm tra tự động thao tác liên tiếp, tự đóng menu, phát tiếp và cài đặt thông báo. Chờ thử độ mượt và vị trí Z trên điện thoại.
+
 [Đọc ngoại tuyến và Mini Chat khi báo thức reo](owner/V1.2.md#đọc-ngoại-tuyến-và-mini-chat-khi-báo-thức-reo) · Đã kiểm tra tự động việc kết thúc phiên đọc khi bộ đọc lỗi và ẩn cửa sổ nổi đến khi tắt chuông cuối. Chờ thử trên điện thoại.
 
 [Nhật ký trong Cài đặt › Nâng cao](owner/V1.4.md#giao-diện-app-mới--1404025) · Đã kiểm tra tự động danh sách 1.000 dòng và cách giữ dữ liệu khi lọc tệp. Chờ thử cuộn và xuất nhật ký gần 256 KB trên điện thoại.

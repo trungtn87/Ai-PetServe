@@ -6,6 +6,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.robolectric.Shadows.shadowOf;
 
+import android.app.PendingIntent;
 import android.content.Intent;
 import android.view.MotionEvent;
 import android.view.View;
@@ -178,8 +179,11 @@ public class OverlayServiceTest {
         OverlayService.setAlarmActive(true);
         OverlayService.setAlarmActive(false);
         assertEquals(0f, params.alpha, 0f);
-        Intent reveal = shadowOf(shadowOf(service).getLastForegroundNotification().contentIntent)
-                .getSavedIntent();
+        PendingIntent action = shadowOf(service).getLastForegroundNotification().contentIntent;
+        assertTrue(shadowOf(action).isForegroundService());
+        assertTrue(shadowOf(action).isImmutable());
+        assertNotEquals(0, shadowOf(action).getFlags() & PendingIntent.FLAG_UPDATE_CURRENT);
+        Intent reveal = shadowOf(action).getSavedIntent();
         assertEquals(START_NOT_STICKY, service.onStartCommand(reveal, 0, 2));
         assertSame(view, shadowWindows.getViews().get(0));
         assertEquals(1f, params.alpha, 0f);

@@ -159,6 +159,7 @@ class _LocalMusicScreenState extends State<LocalMusicScreen> {
           failed++;
         }
       }
+      _tracks.sort(MusicTrack.compareByName);
       await _music.includeImported(imported);
       if (failed > 0) {
         _message(

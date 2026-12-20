@@ -800,9 +800,10 @@ public class OverlayService extends Service implements View.OnTouchListener {
 
     private Notification buildNotification() {
         Intent notificationIntent = new Intent(this, OverlayService.class).setAction(REVEAL);
-        int pendingFlags = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ?
-                PendingIntent.FLAG_IMMUTABLE : PendingIntent.FLAG_UPDATE_CURRENT;
-        PendingIntent pendingIntent = PendingIntent.getService(this, 0, notificationIntent, pendingFlags);
+        int pendingFlags = PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE;
+        PendingIntent pendingIntent = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                ? PendingIntent.getForegroundService(this, 0, notificationIntent, pendingFlags)
+                : PendingIntent.getService(this, 0, notificationIntent, pendingFlags);
 
         return new NotificationCompat.Builder(this, OverlayConstants.CHANNEL_ID)
                 .setContentTitle(windowSetup.getOverlayTitle())
@@ -1059,21 +1060,9 @@ public class OverlayService extends Service implements View.OnTouchListener {
         dragRemainderX = effectiveDx - moveX;
         dragRemainderY = effectiveDy - moveY;
 
-        // Apply movement
-        int oldX = params.x;
-        int oldY = params.y;
         params.x += moveX;
         params.y += moveY;
-
-        Log.d("OverlayService", "Position after movement - X: " + oldX + " -> " + params.x +
-              ", Y: " + oldY + " -> " + params.y);
-
-        // Keep the complete overlay on screen while preserving upstream drag precision.
         clampParamsToScreen(params);
-
-        Log.d("OverlayService", "Position after constraints - X: " + params.x + ", Y: " + params.y);
-
-
 
         if (windowManager != null) {
             windowManager.updateViewLayout(flutterView, params);

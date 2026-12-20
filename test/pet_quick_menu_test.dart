@@ -17,6 +17,7 @@ import 'package:petserve/features/pet_overlay/pet_menu_settings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:petserve/features/pet_overlay/pet_overlay_view.dart';
 import 'package:petserve/features/pet_overlay/renderer/placeholder_pet_renderer.dart';
+import 'package:petserve/features/pet_overlay/state/pet_behavior_controller.dart';
 import 'package:petserve/features/pet_overlay/widgets/mini_chat_panel.dart';
 
 class _Bridge implements OverlayBridge {
@@ -36,6 +37,8 @@ class _Harness {
   final resizes = <List<Object>>[];
   final moves = <OverlayPosition>[];
   final music = <String>[];
+  var updates = 0;
+  var statusReads = 0;
   var appOpened = 0;
   var moneyOpened = 0;
   String status = 'đang tạm dừng';
@@ -47,8 +50,23 @@ Future<_Harness> _pump(
   WidgetTester tester, {
   OverlayPosition start = const OverlayPosition(170, -300),
   List<PetMenuItem> items = PetMenuSetup.defaultShown,
+  PetBehaviorController? controller,
+  OverlayFlagUpdater? flagUpdater,
+  OverlayMusicStatus? musicStatus,
 }) async {
   final h = _Harness(start);
+  const channel = MethodChannel('x-slayer/overlay_channel');
+  tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
+    call,
+  ) async {
+    if (call.method != 'updateOverlay') return null;
+    h.updates++;
+    final args = call.arguments as Map;
+    h.resizes.add(<Object>[args['width'], args['height'], args['enableDrag']]);
+    h.position = OverlayPosition(args['x'].toDouble(), args['y'].toDouble());
+    h.moves.add(h.position);
+    return true;
+  });
   final bridge = _Bridge();
   addTearDown(bridge.dispose);
   await tester.binding.setSurfaceSize(const Size(332, 430));
@@ -59,8 +77,9 @@ Future<_Harness> _pump(
         type: MaterialType.transparency,
         child: PetOverlayView(
           bridge: bridge,
+          controller: controller,
           resizer: (w, h2, drag) async => h.resizes.add(<Object>[w, h2, drag]),
-          flagUpdater: (_) async {},
+          flagUpdater: flagUpdater ?? (_) async {},
           positionReader: () async => h.position,
           positionMover: (pos) async {
             h.position = pos;
@@ -72,7 +91,10 @@ Future<_Harness> _pump(
               PlaceholderPetRenderer(size: size),
           aiBrain: const MockAiBrainProvider(),
           memoryRepository: InMemoryChatRepository(),
-          musicStatus: () async => h.status,
+          musicStatus: () async {
+            h.statusReads++;
+            return musicStatus == null ? h.status : await musicStatus();
+          },
           menuItemsReader: () async => items,
           moneyOpener: () async {
             h.moneyOpened++;
@@ -134,6 +156,100 @@ void main() {
     expect(calls.length, 2);
     expect(find.byType(MiniChatPanel), findsOneWidget);
   });
+
+  testWidgets('Giữ liên tiếp chỉ mở một menu và đọc trạng thái nhạc một lần', (
+    tester,
+  ) async {
+    final status = Completer<String?>();
+    final h = await _pump(tester, musicStatus: () => status.future);
+    await _hold(tester);
+    await _hold(tester);
+    expect(h.statusReads, 1);
+    status.complete('đang phát');
+    await tester.pumpAndSettle();
+    expect(h.statusReads, 1);
+    expect(find.byTooltip('Tạm dừng'), findsOneWidget);
+    expect(h.updates, 1);
+    expect(h.resizes, [
+      [264, 348, false],
+    ]);
+    expect(h.moves.single.y, -174);
+    await tester.tap(find.byKey(const Key('pet-menu-close')));
+    await tester.pumpAndSettle();
+    expect(h.updates, 2);
+    expect(h.resizes.last, [96, 96, true]);
+    expect(h.moves.last.y, -300);
+  });
+
+  testWidgets('Phản ứng của Z không đổi kích thước menu đang mở', (
+    tester,
+  ) async {
+    final controller = PetBehaviorController();
+    addTearDown(controller.dispose);
+    final h = await _pump(tester, controller: controller);
+    await _hold(tester);
+    controller.onTap();
+    await tester.pump();
+    expect(h.resizes, [
+      [264, 348, false],
+    ]);
+    await tester.tap(find.byKey(const Key('pet-menu-close')));
+    await tester.pumpAndSettle();
+    expect(h.resizes.last, [96, 96, true]);
+    expect(find.text(controller.bubbleText!), findsNothing);
+  });
+
+  testWidgets('Hết 30 giây đóng cả lựa chọn Tạm ẩn và menu, không ẩn Z', (
+    tester,
+  ) async {
+    final calls = mockEdge(tester);
+    final h = await _pump(tester);
+    await _hold(tester);
+    await tester.tap(find.byTooltip('Tạm ẩn Z'));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 29));
+    expect(find.text('Ẩn 15 phút'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(find.text('Ẩn 15 phút'), findsNothing);
+    expect(find.byKey(const Key('pet-quick-menu')), findsNothing);
+    expect(calls, isEmpty);
+    expect(h.resizes.last, [96, 96, true]);
+    await _hold(tester);
+    expect(find.byKey(const Key('pet-quick-menu')), findsOneWidget);
+  });
+
+  testWidgets(
+    'Đóng khi đang mở Nói, kết quả cũ không di chuyển chat mới hay bật mic',
+    (tester) async {
+      final focus = Completer<void>();
+      var first = true;
+      final h = await _pump(
+        tester,
+        flagUpdater: (flag) async {
+          if (flag == OverlayFlag.focusPointer && first) {
+            first = false;
+            await focus.future;
+          }
+        },
+      );
+      await _hold(tester);
+      await tester.tap(find.text('Nói'));
+      await tester.pumpAndSettle();
+      final chat = find.byType(MiniChatPanel);
+      tester.widget<MiniChatPanel>(chat).onClose();
+      await tester.pumpAndSettle();
+      await _hold(tester);
+      await tester.tap(find.text('Chat'));
+      await tester.pumpAndSettle();
+      expect(h.updates, 4);
+      focus.complete();
+      await tester.pumpAndSettle();
+      expect(h.moves.length, 4);
+      expect(h.resizes.length, 4);
+      expect(tester.widget<MiniChatPanel>(chat).startWithMic, isFalse);
+    },
+  );
 
   testWidgets('Tạm ẩn từ menu sau khi trả cửa sổ về cỡ Z', (tester) async {
     final calls = mockEdge(tester);
@@ -326,6 +442,34 @@ void main() {
     expect(find.byKey(const Key('pet-quick-menu')), findsNothing);
     expect(h.moves.last.x, 170);
     expect(h.moves.last.y, -300);
+  });
+
+  testWidgets('Trạng thái nhạc đến muộn không đổi nút của lần mở menu sau', (
+    tester,
+  ) async {
+    final delayed = Completer<String?>();
+    var reads = 0;
+    final h = await _pump(
+      tester,
+      musicStatus: () async {
+        if (++reads == 2) return delayed.future;
+        return 'đang tạm dừng';
+      },
+    );
+    await _hold(tester);
+    final play = find.byKey(const Key('pet-menu-play'));
+    await tester.tap(play);
+    await tester.pumpAndSettle();
+    expect(tester.widget<IconButton>(play).onPressed, isNull);
+    await tester.tap(find.byKey(const Key('pet-menu-close')));
+    await tester.pumpAndSettle();
+    await _hold(tester);
+    expect(tester.widget<IconButton>(play).onPressed, isNotNull);
+    delayed.complete('đang phát');
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Phát nhạc'), findsOneWidget);
+    expect(find.byKey(const Key('pet-menu-note')), findsNothing);
+    expect(h.music, ['play']);
   });
 
   testWidgets('nút nhạc gửi lệnh và đổi phát/dừng', (tester) async {

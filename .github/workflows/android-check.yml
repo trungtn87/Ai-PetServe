@@ -19,7 +19,7 @@ jobs:
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
 
       - &install-flutter
         name: Install Flutter 3.50.1
@@ -79,6 +79,11 @@ jobs:
       - name: Z mini JVM tests
         working-directory: apps/z_mini/android
         run: ./gradlew :app:testDebugUnitTest
+      # Bản APK ký trên main chạy lint "vital" của bản release cho mọi thư viện.
+      # PR không có khóa ký, nên chạy riêng bước lint này để lỗi lint lộ ra trước khi merge.
+      - name: Release lint of libraries (same as signed APK build)
+        working-directory: android
+        run: ./gradlew lintVitalAnalyzeRelease -x :app:lintVitalAnalyzeRelease
 
   # Giữ tên job hiện có khi bổ sung test báo thức và chuyển tệp trên cùng giả lập.
   moneyflow-offline:
@@ -89,7 +94,7 @@ jobs:
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
       - *install-flutter
       - run: flutter pub get --enforce-lockfile
       - run: bash scripts/cache-sqlcipher-ci.sh x64.linux x64.android arm.android arm64.android

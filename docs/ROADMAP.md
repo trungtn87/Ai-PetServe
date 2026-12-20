@@ -1,5 +1,7 @@
 # PetServe Z · Lộ trình trợ lý cá nhân
 
+[Nhật ký trong Cài đặt › Nâng cao](owner/V1.4.md#giao-diện-app-mới--1404025) · Đã kiểm tra tự động danh sách 1.000 dòng và cách giữ dữ liệu khi lọc tệp. Chờ thử cuộn và xuất nhật ký gần 256 KB trên điện thoại.
+
 [Hoãn và sửa giờ trên màn Việc](owner/V1.4.md#hoãn-và-sửa-giờ-trên-màn-việc) · Đã kiểm tra tự động từng lượt nhắc lặp, giờ đã hoãn và múi giờ nơi tạo. Chờ thử trên điện thoại.
 
 [Giờ theo buổi và câu phủ định](owner/V1.4.md#giờ-theo-buổi-và-câu-phủ-định) · Đã kiểm tra tự động cách hiểu giờ, sửa giờ trên thẻ, ngày thiếu năm và lệnh phủ định. Chờ thử trên điện thoại.

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
@@ -19,6 +20,12 @@ import 'package:petserve/features/memory/conversation_events.dart';
 import 'package:petserve/features/memory/models/chat_message.dart';
 import 'package:petserve/main.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+class _LongLog extends AppLog {
+  @override
+  Future<List<String>> lines() async =>
+      List.generate(1000, (i) => '2026-12-17 dòng $i');
+}
 
 class _FakeOverlayBridge implements OverlayBridge {
   final StreamController<OverlayMessage> _controller =
@@ -442,6 +449,144 @@ void main() {
   );
 
   group('Nhật ký trên máy', () {
+    test('dòng dài hơn cả tệp vẫn giữ được dòng trước và sau', () async {
+      final dir = await Directory.systemTemp.createTemp('applog');
+      addTearDown(() => dir.delete(recursive: true));
+      final log = AppLog(directory: () async => dir);
+      log.add('trước');
+      log.add('a${'🐾' * 70000}');
+      log.add('sau');
+
+      final lines = await log.lines();
+      expect(lines, hasLength(3));
+      expect(lines.first, endsWith('trước'));
+      expect(lines[1].length, lessThanOrEqualTo(2000));
+      expect(lines[1], endsWith('🐾…'));
+      expect(lines.last, endsWith('sau'));
+      expect(await File('${dir.path}/${AppLog.fileName}').readAsLines(), lines);
+    });
+
+    test('thử lại thư mục và ghi bù các dòng trong bộ nhớ', () async {
+      final dir = await Directory.systemTemp.createTemp('applog');
+      addTearDown(() => dir.delete(recursive: true));
+      var attempts = 0;
+      final log = AppLog(
+        directory: () async {
+          attempts++;
+          if (attempts == 1) throw const FileSystemException('tạm thời');
+          if (attempts == 2) return null;
+          return dir;
+        },
+        now: () => DateTime(2026, 12, 17),
+      );
+      log.add('một');
+      expect(await log.lines(), ['2026-12-17 một']);
+      log.add('hai');
+      final lines = await log.lines();
+      expect(lines, ['2026-12-17 một', '2026-12-17 hai']);
+      expect(await File('${dir.path}/${AppLog.fileName}').readAsLines(), lines);
+      expect(attempts, 3);
+    });
+
+    test('lines giữ đúng thứ tự khi lọc và ghi tiếp sau rename', () async {
+      final dir = await Directory.systemTemp.createTemp('applog');
+      addTearDown(() => dir.delete(recursive: true));
+      final file = File('${dir.path}/${AppLog.fileName}');
+      await file.writeAsString(
+        '2026-12-10 cũ\n2026-12-11 còn\n2026-12-17 mới\n',
+      );
+      final log = AppLog(
+        directory: () async => dir,
+        now: () => DateTime(2026, 12, 17),
+      );
+      final reading = log.lines();
+      log.add('tiếp');
+      final kept = ['2026-12-11 còn', '2026-12-17 mới'];
+      expect(await reading, kept);
+      expect(await log.lines(), [...kept, '2026-12-17 tiếp']);
+      expect(await file.readAsLines(), [...kept, '2026-12-17 tiếp']);
+      expect(await File('${file.path}.tmp').exists(), isFalse);
+    });
+
+    test('không ghi đè tệp gốc nếu chưa ghi được tệp tạm', () async {
+      final dir = await Directory.systemTemp.createTemp('applog');
+      addTearDown(() => dir.delete(recursive: true));
+      final file = File('${dir.path}/${AppLog.fileName}');
+      const original = '2026-12-01 cũ\n2026-12-17 còn\n';
+      await file.writeAsString(original);
+      final blocked = await Directory('${file.path}.tmp').create();
+      final log = AppLog(
+        directory: () async => dir,
+        now: () => DateTime(2026, 12, 17),
+      );
+      await log.lines();
+      expect(await file.readAsString(), original);
+      await blocked.delete();
+      expect(await log.lines(), ['2026-12-17 còn']);
+    });
+
+    test('chỉ chuyển văn bản tối đa 64 KB UTF-8 khi không có tệp', () async {
+      const channel = MethodChannel('petserve/app');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      final calls = <MethodCall>[];
+      var hasFile = true;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        calls.add(call);
+        return call.method == 'shareLogFile' ? hasFile : true;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      final dir = await Directory.systemTemp.createTemp('applog');
+      addTearDown(() => dir.delete(recursive: true));
+      final log = AppLog(directory: () async => dir);
+      final file = File('${dir.path}/${AppLog.fileName}');
+      final day = AppLog.dayOf(DateTime.now());
+      final sample = '$day ${'🐾' * 508}\n' * 128;
+      await file.writeAsString('$sample$day cuối\n');
+      final lines = await log.lines();
+      expect(await log.shareLogFile(lines), isTrue);
+      expect(calls.single.method, 'shareLogFile');
+      expect(calls.single.arguments, isNull);
+
+      hasFile = false;
+      calls.clear();
+      expect(await log.shareLogFile(lines), isTrue);
+      expect(calls.map((c) => c.method), ['shareLogFile', 'shareText']);
+      final text = calls.last.arguments['text'] as String;
+      expect(utf8.encode(text).length, inInclusiveRange(65533, 65536));
+      expect(text, isNot(contains('\uFFFD')));
+      expect(text, endsWith('cuối'));
+    });
+
+    testWidgets('Xem 1.000 dòng chỉ dựng vùng đang cuộn', (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(),
+          home: Scaffold(
+            body: SingleChildScrollView(child: LogSection(log: _LongLog())),
+          ),
+        ),
+      );
+      await tester.tap(find.byKey(const Key('log-view')));
+      await tester.pumpAndSettle();
+      final box = find.byKey(const Key('log-lines'));
+      final list = find.descendant(of: box, matching: find.byType(ListView));
+      final rows = find.descendant(of: list, matching: find.byType(Text));
+      expect(tester.getSize(box).height, 360);
+      expect(tester.widget<ListView>(list).shrinkWrap, isFalse);
+      expect(
+        tester.widget<ListView>(list).childrenDelegate.estimatedChildCount,
+        1000,
+      );
+      expect(find.text('2026-12-17 dòng 999'), findsOneWidget);
+      expect(rows.evaluate().length, lessThan(100));
+      await tester.fling(list, const Offset(0, -300), 1500);
+      await tester.pumpAndSettle();
+      expect(find.text('2026-12-17 dòng 999'), findsNothing);
+      expect(rows.evaluate().length, inInclusiveRange(1, 99));
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('Xem mới nhất trước, Xuất qua bảng chia sẻ, Xóa có hỏi', (
       tester,
     ) async {

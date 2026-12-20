@@ -1,15 +1,19 @@
 package com.trungtn87.petserve_android;
 
 import android.app.ActivityManager;
+import android.content.ClipData;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.widget.Toast;
+import androidx.core.content.FileProvider;
 import io.flutter.embedding.engine.plugins.FlutterPlugin;
 import io.flutter.plugin.common.MethodChannel;
+import java.io.File;
 
 public final class PetserveAndroidPlugin implements FlutterPlugin {
     private static final String MAIN_ACTIVITY = "com.trungtn87.petserve.MainActivity";
@@ -83,6 +87,17 @@ public final class PetserveAndroidPlugin implements FlutterPlugin {
         }
     }
 
+    static Intent logFileIntent(Context context, File file) {
+        if (!file.isFile()) return null;
+        Uri uri = FileProvider.getUriForFile(context, context.getPackageName() + ".logs", file);
+        Intent send = new Intent(Intent.ACTION_SEND)
+            .setType("text/plain")
+            .putExtra(Intent.EXTRA_STREAM, uri)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        send.setClipData(ClipData.newRawUri(file.getName(), uri));
+        return send;
+    }
+
     @Override
     public void onAttachedToEngine(FlutterPluginBinding binding) {
         Context context = binding.getApplicationContext();
@@ -112,19 +127,29 @@ public final class PetserveAndroidPlugin implements FlutterPlugin {
                 }
                 return;
             }
-            if (call.method.equals("shareText")) {
+            if (call.method.equals("shareLogFile") || call.method.equals("shareText")) {
                 // Nhật ký: chỉ mở bảng chia sẻ, Owner tự chọn nơi gửi.
                 try {
-                    String text = call.argument("text");
-                    String subject = call.argument("subject");
-                    Intent send = new Intent(Intent.ACTION_SEND)
-                        .setType("text/plain")
-                        .putExtra(Intent.EXTRA_TEXT, text == null ? "" : text)
-                        .putExtra(Intent.EXTRA_SUBJECT, subject == null ? "" : subject);
+                    String subject = "Nhật ký PetServe Z";
+                    Intent send;
+                    if (call.method.equals("shareLogFile")) {
+                        File log = new File(context.getFilesDir(), "logs/petserve-z.log");
+                        send = logFileIntent(context, log);
+                        if (send == null) {
+                            result.success(false);
+                            return;
+                        }
+                    } else {
+                        String text = call.argument("text");
+                        send = new Intent(Intent.ACTION_SEND)
+                            .setType("text/plain")
+                            .putExtra(Intent.EXTRA_TEXT, text);
+                    }
+                    send.putExtra(Intent.EXTRA_SUBJECT, subject);
                     Intent chooser = Intent.createChooser(send, subject);
                     chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                     context.startActivity(chooser);
-                    result.success(null);
+                    result.success(true);
                 } catch (RuntimeException error) {
                     result.error("share", "Không mở được bảng chia sẻ.", null);
                 }

@@ -206,7 +206,7 @@ class _PetOverlayViewState extends State<PetOverlayView> {
   bool _isMaximizingChat = false;
   int _chatWindowRevision = 0;
   final TextEditingController _chatDraft = TextEditingController();
-  OverlayPosition? _savedPetPosition;
+  late OverlayPosition _savedPetPosition;
   OverlayPosition _currentChatPosition = const OverlayPosition(0, 0);
   Offset? _dragGrabPoint;
   bool _isMoveInFlight = false;
@@ -302,7 +302,7 @@ class _PetOverlayViewState extends State<PetOverlayView> {
   }
 
   void _onControllerChanged() {
-    if (_isMiniChatOpen) return;
+    if (_isMiniChatOpen || _isMenuOpen || _isOpeningMenu) return;
     final hasBubble = _controller.bubbleText != null;
     if (hasBubble != _bubbleShown) {
       _bubbleShown = hasBubble;
@@ -348,6 +348,7 @@ class _PetOverlayViewState extends State<PetOverlayView> {
 
   // Menu nhanh khi giữ Z.
   bool _isMenuOpen = false;
+  bool _isOpeningMenu = false;
   bool _musicPlaying = false;
   bool _musicBusy = false;
   String? _menuNote;
@@ -357,30 +358,73 @@ class _PetOverlayViewState extends State<PetOverlayView> {
   Timer? _menuIdle;
   int _menuRevision = 0;
 
-  void _touchMenu() {
+  void _touchMenu({bool pauseMenu = false}) {
     _menuIdle?.cancel();
-    _menuIdle = Timer(OverlayConstants.petMenuIdle, () {
-      if (mounted && _isMenuOpen) unawaited(_closeMenu());
+    final timeout = pauseMenu
+        ? const Duration(seconds: 30)
+        : OverlayConstants.petMenuIdle;
+    _menuIdle = Timer(timeout, () {
+      if (!mounted || !_isMenuOpen) return;
+      // PopupMenuButton đặt các lựa chọn ẩn Z trên một route riêng.
+      if (pauseMenu && ModalRoute.of(context)?.isCurrent == false) {
+        Navigator.of(context).pop();
+      }
+      unawaited(_closeMenu());
     });
   }
 
+  Future<void> _updateWindow(
+    OverlayPosition position,
+    int width,
+    int height, {
+    bool enableDrag = false,
+  }) async {
+    await FlutterOverlayWindow.updateOverlay(
+      x: position.x.round(),
+      y: position.y.round(),
+      width: width,
+      height: height,
+      enableDrag: enableDrag,
+    );
+  }
+
+  Future<void> _restorePet(OverlayPosition position) => _updateWindow(
+    position,
+    OverlayConstants.defaultWidth,
+    OverlayConstants.defaultHeight,
+    enableDrag: true,
+  ).catchError((Object _) {});
+
   Future<void> _openMenu() async {
-    if (_isMenuOpen || _isMiniChatOpen) return;
+    if (_isOpeningMenu || _isMenuOpen || _isMiniChatOpen) return;
+    _isOpeningMenu = true;
+    // Hủy lần mở chat còn đang đọc vị trí nếu người dùng chuyển sang giữ Z.
+    _chatWindowRevision++;
     unawaited(HapticFeedback.lightImpact().catchError((Object _) {}));
-    _savedPetPosition = await widget.positionReader().catchError(
-      (Object _) => const OverlayPosition(0, 0),
-    );
-    final screen = await widget.screenSizeReader().catchError(
-      (Object _) => const OverlayPosition(390, 840),
-    );
-    final chosen = await widget.menuItemsReader().catchError(
-      (Object _) => PetMenuSetup.defaultShown,
-    );
-    final status = chosen.contains(PetMenuItem.music)
-        ? await widget.musicStatus().catchError((Object _) => null)
-        : null;
-    if (!mounted || _isMenuOpen || _isMiniChatOpen) return;
-    final pet = _savedPetPosition!;
+    final OverlayPosition pet, screen;
+    final List<PetMenuItem> chosen;
+    final String? status;
+    try {
+      (pet, screen, chosen) = await (
+        widget.positionReader().catchError(
+          (Object _) => const OverlayPosition(0, 0),
+        ),
+        widget.screenSizeReader().catchError(
+          (Object _) => const OverlayPosition(390, 840),
+        ),
+        widget.menuItemsReader().catchError(
+          (Object _) => PetMenuSetup.defaultShown,
+        ),
+      ).wait;
+      if (!mounted) return;
+      status = chosen.contains(PetMenuItem.music)
+          ? await widget.musicStatus().catchError((Object _) => null)
+          : null;
+    } finally {
+      _isOpeningMenu = false;
+    }
+    if (!mounted) return;
+    _savedPetPosition = pet;
     final items = visibleMenuItems(
       chosen.isEmpty ? PetMenuSetup.defaultShown : chosen,
       isMusicOpen(status),
@@ -394,6 +438,7 @@ class _PetOverlayViewState extends State<PetOverlayView> {
     );
     setState(() {
       _isMenuOpen = true;
+      _musicBusy = false;
       _musicPlaying = status == 'đang phát';
       _menuItems = items;
       _menuPlacement = placement;
@@ -404,10 +449,12 @@ class _PetOverlayViewState extends State<PetOverlayView> {
     });
     final revision = _menuRevision;
     _touchMenu();
-    await widget
-        .resizer(placement.width, placement.height, false)
-        .catchError((Object _) {});
-    await widget.positionMover(placement.window).catchError((Object _) {});
+    await _updateWindow(
+      placement.window,
+      placement.width,
+      placement.height,
+    ).catchError((Object _) {});
+    if (!mounted || !_isMenuOpen || revision != _menuRevision) return;
     // Android có thể đẩy cửa sổ tránh thanh trạng thái; đọc lại để vẽ Z
     // đúng chỗ cũ.
     final actual = await widget.positionReader().catchError(
@@ -416,13 +463,6 @@ class _PetOverlayViewState extends State<PetOverlayView> {
     if (mounted && _isMenuOpen && revision == _menuRevision) {
       setState(() => _menuPetCenter = placement.petCenter(pet, actual));
     }
-    if (music) unawaited(_refreshMusic(revision));
-  }
-
-  Future<void> _refreshMusic(int revision) async {
-    final status = await widget.musicStatus().catchError((Object _) => null);
-    if (!mounted || !_isMenuOpen || revision != _menuRevision) return;
-    setState(() => _musicPlaying = status == 'đang phát');
   }
 
   Future<void> _music(String action) async {
@@ -436,12 +476,14 @@ class _PetOverlayViewState extends State<PetOverlayView> {
     } catch (_) {
       note = 'Z chưa điều khiển được nhạc.';
     }
-    if (!mounted) return;
+    if (!mounted || !_isMenuOpen || revision != _menuRevision) return;
+    final status = await widget.musicStatus().catchError((Object _) => null);
+    if (!mounted || !_isMenuOpen || revision != _menuRevision) return;
     setState(() {
       _musicBusy = false;
-      if (_isMenuOpen && revision == _menuRevision) _menuNote = note;
+      _menuNote = note;
+      _musicPlaying = status == 'đang phát';
     });
-    await _refreshMusic(revision);
   }
 
   Future<void> _closeMenu({bool restore = true}) async {
@@ -453,18 +495,7 @@ class _PetOverlayViewState extends State<PetOverlayView> {
       _menuRevision++;
     });
     if (!restore) return;
-    final restorePos = _savedPetPosition;
-    _savedPetPosition = null;
-    await widget
-        .resizer(
-          OverlayConstants.defaultWidth,
-          OverlayConstants.defaultHeight,
-          true,
-        )
-        .catchError((Object _) {});
-    if (restorePos != null) {
-      await widget.positionMover(restorePos).catchError((Object _) {});
-    }
+    await _restorePet(_savedPetPosition);
   }
 
   Future<bool> _openApp() async {
@@ -493,8 +524,10 @@ class _PetOverlayViewState extends State<PetOverlayView> {
 
   /// Từ menu sang Mini Chat: giữ vị trí cũ của Z để đóng chat thì Z về chỗ cũ.
   Future<void> _menuToChat({bool mic = false, bool desk = false}) async {
+    if (!_isMenuOpen) return;
     final petPosition = _savedPetPosition;
     await _closeMenu(restore: false);
+    if (!mounted) return;
     await _openMiniChat(mic: mic, desk: desk, petPosition: petPosition);
   }
 
@@ -511,43 +544,44 @@ class _PetOverlayViewState extends State<PetOverlayView> {
     bool desk = false,
     OverlayPosition? petPosition,
   }) async {
-    if (_isMiniChatOpen) return;
+    if (_isMiniChatOpen || _isMenuOpen || _isOpeningMenu) return;
+    final revision = ++_chatWindowRevision;
+    bool current() => mounted && revision == _chatWindowRevision;
     unawaited(_reloadQuickChips());
-    _savedPetPosition =
+    final pet =
         petPosition ??
         await widget.positionReader().catchError(
           (Object _) => const OverlayPosition(0, 0),
         );
+    if (!current()) return;
     final screen = await widget.screenSizeReader().catchError(
       (Object _) => const OverlayPosition(390, 840),
     );
-    if (!mounted || _isMiniChatOpen) return;
+    if (!current() || _isMenuOpen || _isOpeningMenu) return;
 
-    _controller.applyExternalState(const PetState(mood: PetMood.idle));
+    _savedPetPosition = pet;
     setState(() {
       _isMiniChatOpen = true;
       _startWithMic = false;
       _startWithDesk = desk;
       _voiceWindow = false;
-      _chatWindowRevision++;
       _bubbleShown = false;
     });
+    _controller.applyExternalState(const PetState(mood: PetMood.idle));
 
     await widget
         .flagUpdater(OverlayFlag.focusPointer)
         .catchError((Object _) {});
-    await widget
-        .resizer(
-          OverlayConstants.miniChatWidth,
-          OverlayConstants.miniChatHeight,
-          false,
-        )
-        .catchError((Object _) {});
-
-    final targetPos = _computeChatOpenPosition(screen);
-    _currentChatPosition = targetPos;
-    await widget.positionMover(targetPos).catchError((Object _) {});
-    if (mic && mounted && _isMiniChatOpen) setState(() => _startWithMic = true);
+    if (!current() || !_isMiniChatOpen || _isChatFullscreen) return;
+    _currentChatPosition = _computeChatOpenPosition(screen);
+    await _updateWindow(
+      _currentChatPosition,
+      OverlayConstants.miniChatWidth,
+      OverlayConstants.miniChatHeight,
+    ).catchError((Object _) {});
+    if (mic && current() && _isMiniChatOpen) {
+      setState(() => _startWithMic = true);
+    }
   }
 
   void _onHeaderPanStart(DragStartDetails details) {
@@ -613,11 +647,11 @@ class _PetOverlayViewState extends State<PetOverlayView> {
           screen.y <= 0) {
         return;
       }
-      await widget.resizer(screen.x.round(), screen.y.round(), false);
-      if (!mounted || !_isMiniChatOpen || revision != _chatWindowRevision) {
-        return;
-      }
-      await widget.positionMover(const OverlayPosition(0, 0));
+      await _updateWindow(
+        const OverlayPosition(0, 0),
+        screen.x.round(),
+        screen.y.round(),
+      );
       if (!mounted || !_isMiniChatOpen || revision != _chatWindowRevision) {
         return;
       }
@@ -647,8 +681,6 @@ class _PetOverlayViewState extends State<PetOverlayView> {
   Future<void> _closeMiniChat() async {
     if (!_isMiniChatOpen) return;
     FocusManager.instance.primaryFocus?.unfocus();
-    final restorePos = _savedPetPosition;
-    _savedPetPosition = null;
     _dragGrabPoint = null;
     setState(() {
       _voiceWindow = false;
@@ -657,17 +689,10 @@ class _PetOverlayViewState extends State<PetOverlayView> {
       _isChatFullscreen = false;
       _bubbleShown = false;
     });
-    await widget.flagUpdater(OverlayFlag.defaultFlag).catchError((Object _) {});
-    await widget
-        .resizer(
-          OverlayConstants.defaultWidth,
-          OverlayConstants.defaultHeight,
-          true,
-        )
-        .catchError((Object _) {});
-    if (restorePos != null) {
-      await widget.positionMover(restorePos).catchError((Object _) {});
-    }
+    await Future.wait([
+      widget.flagUpdater(OverlayFlag.defaultFlag).catchError((Object _) {}),
+      _restorePet(_savedPetPosition),
+    ]);
   }
 
   void _handleMessage(OverlayMessage message) {
@@ -798,10 +823,8 @@ class _PetOverlayViewState extends State<PetOverlayView> {
                     child: PetQuickMenu(
                       items: _menuItems,
                       onPauseMenu: (opened) {
-                        if (opened) {
-                          _menuIdle?.cancel();
-                        } else if (mounted && _isMenuOpen) {
-                          _touchMenu();
+                        if (mounted && _isMenuOpen) {
+                          _touchMenu(pauseMenu: opened);
                         }
                       },
                       onPause: (minutes) async {
@@ -842,7 +865,7 @@ class _PetOverlayViewState extends State<PetOverlayView> {
       );
     }
 
-    final bubble = _controller.bubbleText;
+    final bubble = _bubbleShown ? _controller.bubbleText : null;
     // Android shrinks the actual touch window. Crop the avatar instead of
     // scaling it down to a tiny square along with the window.
     return LayoutBuilder(

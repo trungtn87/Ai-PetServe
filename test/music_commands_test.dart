@@ -1,9 +1,85 @@
 import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:just_audio/just_audio.dart';
+import 'package:just_audio_background/just_audio_background.dart';
+import 'package:petserve/features/music/local_music.dart';
 import 'package:petserve/features/music/music_commands.dart';
 
+class _Player extends Fake implements AudioPlayer {
+  final events = <String>[];
+
+  @override
+  bool playing = false;
+  @override
+  ProcessingState processingState = ProcessingState.ready;
+  @override
+  final sequence = <IndexedAudioSource>[
+    AudioSource.uri(
+      Uri.file('z.mp3'),
+      tag: const MediaItem(id: 'z', title: 'Z'),
+    ),
+  ];
+  @override
+  SequenceState get sequenceState => SequenceState(
+    sequence: sequence,
+    currentIndex: 0,
+    shuffleIndices: [0],
+    shuffleModeEnabled: false,
+    loopMode: LoopMode.off,
+  );
+
+  @override
+  Future<void> seek(Duration? position, {int? index}) async {
+    expect(position, Duration.zero);
+    events.add('seek');
+  }
+
+  @override
+  Future<void> play() async => events.add('play');
+  @override
+  Future<void> pause() async => events.add('pause');
+  @override
+  Future<void> shuffle() async => events.add('shuffle');
+  @override
+  Future<void> setShuffleModeEnabled(bool enabled) async =>
+      events.add('shuffle=$enabled');
+}
+
+class _Music extends LocalMusic {
+  _Music(super.player) : super.withPlayer();
+  int scans = 0;
+
+  @override
+  Future<List<MusicTrack>> visibleTracks() async {
+    scans++;
+    return [MusicTrack('z', 'z.mp3', Uri.file('z.mp3'))];
+  }
+}
+
 void main() {
+  test(
+    'Phát tiếp không quét lại thư viện, chỉ tua về đầu nếu đã hết bài',
+    () async {
+      final player = _Player();
+      final music = _Music(player);
+      addTearDown(music.libraryChanges.close);
+      expect(await music.execute('play'), 'Đang phát Z.');
+      player.processingState = ProcessingState.completed;
+      await music.execute('play');
+      expect(music.scans, 0);
+      expect(player.events, ['play', 'seek', 'play']);
+    },
+  );
+
+  test('Phát ngẫu nhiên bật shuffle trước khi phát lại', () async {
+    final player = _Player()..playing = true;
+    final music = _Music(player);
+    addTearDown(music.libraryChanges.close);
+    await music.execute('random');
+    expect(player.events, ['pause', 'seek', 'shuffle', 'shuffle=true', 'play']);
+  });
+
   test('overlay music calls return immediately after unregister', () async {
     const portName = 'petserve.local_music';
     const limit = Duration(milliseconds: 50);

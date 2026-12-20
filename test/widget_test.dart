@@ -317,6 +317,7 @@ void main() {
       'alarm',
       'tasks',
       'files',
+      'giu_cong',
     ]) {
       expect(find.byKey(Key('feature-$id')), findsOneWidget, reason: id);
     }

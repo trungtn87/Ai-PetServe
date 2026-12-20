@@ -1,3 +1,4 @@
+import { redact } from './agent/driveMemory.js';
 import { appendFileSync } from 'node:fs';
 import path from 'node:path';
 import { main } from './app.js';
@@ -19,7 +20,7 @@ const logFile = path.join(dir, 'zdesk.log');
 function write(stream: NodeJS.WriteStream, line: string): void {
   if (windowMode) {
     try {
-      appendFileSync(logFile, `${new Date().toISOString()} ${line}\n`);
+      appendFileSync(logFile, `${new Date().toISOString()} ${redact(line)}\n`);
     } catch {
       // Không ghi được nhật ký thì bỏ qua, giao diện vẫn chạy.
     }
@@ -38,7 +39,7 @@ main(windowMode ? ['ui'] : argv, {
     process.exitCode = code;
   },
   (error: unknown) => {
-    write(process.stderr, `Lỗi không mong đợi: ${String(error)}`);
+    write(process.stderr, redact(`Lỗi không mong đợi: ${String(error)}`));
     process.exitCode = 1;
   },
 );

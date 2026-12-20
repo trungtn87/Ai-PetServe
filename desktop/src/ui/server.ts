@@ -1,3 +1,4 @@
+import { redact } from '../agent/driveMemory.js';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { Transfers } from '../remote/transfers.js';
 import { StateStore } from '../remote/state.js';
@@ -108,7 +109,7 @@ export async function startUiServer(options: UiServerOptions): Promise<UiServer>
         try {
           return json(res, 200, { ok: true, data: (await action(body)) ?? null });
         } catch (error) {
-          return json(res, 200, { ok: false, error: describe(error, options.io) });
+          return json(res, 200, { ok: false, error: describe(error, options.io, token) });
         }
       }
       return text(res, 405, 'Không hỗ trợ.');
@@ -162,12 +163,12 @@ function hasCookie(req: http.IncomingMessage, token: string): boolean {
   return false;
 }
 
-function describe(error: unknown, io: Io): string {
+function describe(error: unknown, io: Io, token: string): string {
   if (error instanceof ConfigError || error instanceof UsageError || error instanceof RemoteSetupError || error instanceof AutostartError) {
     return error.message;
   }
   if (error instanceof ZDeskError) return error.message;
-  io.err(`Lỗi trong giao diện: ${(error as Error).stack ?? String(error)}`);
+  io.err(redact(`Lỗi trong giao diện: ${(error as Error).stack ?? String(error)}`, [token]));
   return 'Z Desk gặp lỗi không mong đợi. Xem zdesk.log để biết thêm.';
 }
 

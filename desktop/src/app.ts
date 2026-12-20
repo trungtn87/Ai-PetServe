@@ -1,3 +1,4 @@
+import { maskedLog } from './log.js';
 import { ConfigError, loadConfig, resolveConfigPath, type ZDeskConfig } from './config.js';
 import { AutostartError } from './autostart.js';
 import { FEATURES, findCommand } from './features/index.js';
@@ -65,6 +66,7 @@ export function parseArgs(argv: string[]): Parsed {
 }
 
 export async function main(argv: string[], io: Io): Promise<number> {
+  let log: ReturnType<typeof maskedLog> | undefined;
   try {
     const parsed = parseArgs(argv);
     if (parsed.help || parsed.command === undefined) {
@@ -79,6 +81,11 @@ export async function main(argv: string[], io: Io): Promise<number> {
     if (!command) throw new UsageError(`Không có lệnh "${parsed.command}". Gõ zdesk --help để xem lệnh.`);
     const cwd = io.cwd ?? process.cwd();
     const configPath = resolveConfigPath(parsed.config, io.env ?? process.env, cwd);
+    // Bản cửa sổ ghi trực tiếp, còn serve được chuyển cả stdout và stderr vào zdesk.log.
+    if (parsed.command === 'serve' || parsed.command === 'ui') {
+      log = maskedLog(configPath, io);
+      io = { ...io, out: log.out, err: log.err };
+    }
     let loaded: Promise<ZDeskConfig> | undefined;
     return await command.run({
       args: parsed.positionals,
@@ -105,5 +112,7 @@ export async function main(argv: string[], io: Io): Promise<number> {
     }
     io.err(`Lỗi không mong đợi: ${(error as Error).stack ?? String(error)}`);
     return EXIT_FAILED;
+  } finally {
+    await log?.flush();
   }
 }

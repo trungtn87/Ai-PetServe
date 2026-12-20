@@ -109,7 +109,7 @@ export class RemoteAgent {
         return this.ok(state,command.id,data);
       }
       const result = await this.run(command, device);
-      this.log(`${device.name}: ${command.action} xong`);
+      await this.log(`${device.name}: ${command.action} xong`);
       return this.ok(state, command.id, result);
     } catch (error) {
       if (command) this.log(`${command.action} lỗi ${error instanceof RemoteError ? error.code : 'INTERNAL'}`);
@@ -226,8 +226,8 @@ export class RemoteAgent {
     }
   }
 
-  private log(line: string): void {
-    this.options.log?.(`${new Date(this.now()).toISOString()} ${line}`);
+  private async log(line: string): Promise<void> {
+    await this.options.log?.(`${new Date(this.now()).toISOString()} ${line}`);
   }
 }
 

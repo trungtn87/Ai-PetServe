@@ -1,3 +1,4 @@
+import { redact } from '../agent/driveMemory.js';
 import qrcode from 'qrcode-terminal';
 import type { RemoteConfig, ZDeskConfig } from '../config.js';
 import { JobStore } from '../agent/jobs.js';
@@ -97,8 +98,8 @@ export async function startRemote(remote: RemoteConfig, io: RemoteIo, extras: Re
         }),
       log: io.out,
       knownSecrets: async () => {
-        const last = (await store.load()).lastRemote;
-        return last ? [last.id] : [];
+        const current = await store.load();
+        return [current.desk.privateKey, current.lastRemote?.id ?? '', current.pending?.token ?? ''];
       },
       ...extras.agentOptions,
     });
@@ -170,7 +171,7 @@ export function jobRoutes(jobs: AgentService) {
 /** zdesk serve: nghe lệnh từ điện thoại cho tới khi Owner bấm Ctrl+C. */
 export async function serve(remote: RemoteConfig, io: RemoteIo, options: ServeOptions = {}): Promise<void> {
   const running = await startRemote(remote, io, options.extras);
-  io.out(`Z Desk đang nghe lệnh tại ${running.url} (máy "${running.deskName}", ${running.deviceCount} điện thoại đã ghép cặp).`);
+  io.out(redact(`Z Desk đang nghe lệnh tại ${running.url} (máy "${running.deskName}", ${running.deviceCount} điện thoại đã ghép cặp).`));
   if (running.deviceCount === 0) io.out('Chưa có điện thoại nào. Mở thêm một cửa sổ và chạy zdesk pair để ghép cặp.');
   io.out('Bấm Ctrl+C để dừng.');
   let stopFromControl: () => void = () => {};

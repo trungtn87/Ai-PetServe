@@ -1,8 +1,6 @@
 package com.trungtn87.zmini.station
 
 import android.os.Build
-import android.os.Handler
-import android.os.Looper
 import io.flutter.plugin.common.MethodCall
 
 /**
@@ -11,20 +9,21 @@ import io.flutter.plugin.common.MethodCall
  * trên màn hình đúng là app đang theo dõi.
  */
 object ScreenControl {
-    private val main = Handler(Looper.getMainLooper())
-
     private fun fail(code: String) = mapOf("ok" to false, "code" to code)
 
     fun handle(method: String, pkg: String, call: MethodCall, reply: (Map<String, Any?>) -> Unit) {
-        val done: (Map<String, Any?>) -> Unit = { value -> main.post { reply(value) } }
-        if (pkg.isEmpty()) return done(fail("NO_APP"))
-        val service = ScreenControlService.instance ?: return done(fail("OFF"))
+        if (pkg.isEmpty()) return reply(fail("NO_APP"))
+        val service = ScreenControlService.instance ?: return reply(fail("OFF"))
         service.scopeTo(pkg)
-        service.prepare { problem ->
+        service.prepare(pkg) { problem, wakeLock ->
+            fun done(value: Map<String, Any?>) {
+                if (wakeLock?.isHeld == true) wakeLock.release()
+                reply(value)
+            }
+            fun result(code: String?) = done(if (code == null) mapOf("ok" to true) else fail(code))
             if (problem != null) return@prepare done(fail(problem))
             if (method == "screenOpen") {
-                val code = service.openApp(pkg)
-                return@prepare done(if (code == null) mapOf("ok" to true) else fail(code))
+                return@prepare result(service.openApp(pkg))
             }
             if (Build.VERSION.SDK_INT < 30) return@prepare done(fail("OLD_ANDROID"))
             val target = service.target(pkg) ?: return@prepare done(fail("OTHER_APP"))
@@ -35,10 +34,8 @@ object ScreenControl {
                     service.screenshot(target.area, maxWidth, quality) { bytes, w, h, code ->
                         // Ảnh chỉ trả về nếu app theo dõi vẫn còn ở trên cùng.
                         if (bytes == null) done(fail(code ?: "FAILED"))
-                        else main.post {
-                            if (!service.stillCurrent(target.area)) reply(fail("OTHER_APP"))
-                            else reply(mapOf("ok" to true, "jpeg" to bytes, "width" to w, "height" to h))
-                        }
+                        else if (!service.stillCurrent(target.area)) done(fail("OTHER_APP"))
+                        else done(mapOf("ok" to true, "jpeg" to bytes, "width" to w, "height" to h))
                     }
                 }
                 "screenButtons" -> {
@@ -50,12 +47,12 @@ object ScreenControl {
                     val x = call.argument<Number>("x")?.toDouble()
                     val y = call.argument<Number>("y")?.toDouble()
                     if (x == null || y == null || x !in 0.0..1.0 || y !in 0.0..1.0) return@prepare done(fail("BAD_POINT"))
-                    service.tap(target, x, y) { ok -> done(if (ok) mapOf("ok" to true) else fail("FAILED")) }
+                    service.tap(target, x, y, ::result)
                 }
                 "screenPress" -> {
                     val text = call.argument<String>("text") ?: ""
                     if (text.isEmpty()) return@prepare done(fail("NO_BUTTON"))
-                    service.press(target, text) { ok -> done(if (ok) mapOf("ok" to true) else fail("NO_BUTTON")) }
+                    service.press(target, text, ::result)
                 }
                 else -> done(fail("FAILED"))
             }

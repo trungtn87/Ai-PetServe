@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -15,13 +16,15 @@ const String _gate = 'com.example.smsgate';
 class _FakeScreen implements ScreenControlPlatform {
   bool enabled = true;
   String foreground = _gate;
-  bool locked = false;
+  String? lockError;
+  Completer<void>? holdNextCapture;
+  String? foregroundAfterCapture;
   final List<String> calls = <String>[];
   final List<(double, double)> taps = <(double, double)>[];
 
   String? _check(String package) {
     if (!enabled) return 'OFF';
-    if (locked) return 'LOCKED';
+    if (lockError != null) return lockError;
     if (foreground != package) return 'OTHER_APP';
     return null;
   }
@@ -45,6 +48,10 @@ class _FakeScreen implements ScreenControlPlatform {
     final problem = _check(package);
     if (problem != null) return (null, problem);
     calls.add('capture $package');
+    final hold = holdNextCapture;
+    holdNextCapture = null;
+    if (hold != null) await hold.future;
+    foreground = foregroundAfterCapture ?? foreground;
     return (
       ScreenCapture(
         jpeg: Uint8List.fromList(<int>[0xff, 0xd8, 1, 2, 3, 0xff, 0xd9]),
@@ -143,8 +150,71 @@ void main() {
         'Bật gateway',
         'Tạm dừng',
       ]);
-      expect(events, isEmpty, reason: 'chỉ xem thì không ghi việc');
     });
+
+    test(
+      'screen.view ghi đúng một việc trên trạm, kể cả khi bị từ chối chụp',
+      () async {
+        final p = await peer();
+        await client.screen(p, 'screen.view');
+        expect(events.single.action, 'screen');
+        expect(events.single.detail, 'Xem màn hình SMS Gate');
+        expect(events.single.from, 'Dien thoai');
+        expect(events.single.ok, isTrue);
+
+        screen.foreground = 'com.example.other';
+        final (frame, result) = await client.screen(p, 'screen.view');
+        expect(frame, isNull);
+        expect(result.code, 'OTHER_APP');
+        expect(events, hasLength(2));
+        expect(events.last.detail, 'Xem màn hình SMS Gate');
+        expect(events.last.ok, isFalse);
+      },
+    );
+
+    test(
+      'đổi app giữa lúc chụp và đọc nút thì bỏ ảnh và trả khóa R2',
+      () async {
+        final p = await peer();
+        screen.foregroundAfterCapture = 'com.example.other';
+        final (frame, result) = await client.screen(p, 'screen.view');
+        expect(frame, isNull);
+        expect(result.code, 'OTHER_APP');
+        expect(events.single.ok, isFalse);
+
+        screen
+          ..foreground = _gate
+          ..foregroundAfterCapture = null;
+        expect((await client.screen(p, 'screen.view')).$2.ok, isTrue);
+      },
+    );
+
+    test(
+      'screen.view trả BUSY khi screen.tap chưa nhận xong ảnh mới',
+      () async {
+        final p = await peer();
+        final hold = Completer<void>();
+        screen.holdNextCapture = hold;
+        final tapped = station.events.first;
+        final tap = client.screen(
+          p,
+          'screen.tap',
+          extra: <String, Object?>{'x': 0.25, 'y': 0.75},
+        );
+        await tapped;
+        try {
+          final (frame, result) = await client.screen(p, 'screen.view');
+          expect(frame, isNull);
+          expect(result.code, 'BUSY');
+        } finally {
+          hold.complete();
+          expect((await tap).$2.ok, isTrue);
+        }
+        expect(screen.calls, ['capture $_gate']);
+        expect((await client.screen(p, 'screen.view')).$2.ok, isTrue);
+        expect(screen.calls, ['capture $_gate', 'capture $_gate']);
+      },
+    );
 
     test('chạm trên ảnh: trạm chạm đúng điểm, ghi lại việc đã làm', () async {
       final (frame, result) = await client.screen(
@@ -229,7 +299,7 @@ void main() {
         );
         screen
           ..enabled = true
-          ..locked = true;
+          ..lockError = 'LOCKED';
         expect(
           (await client.screen(await peer(), 'screen.view')).$2.code,
           'SCREEN_LOCKED',
@@ -244,6 +314,15 @@ void main() {
         );
       },
     );
+
+    test('không xác minh được app sau màn hình khóa thì báo mở trực tiếp', () async {
+      screen.lockError = 'UNVERIFIED_LOCK';
+      final (frame, result) = await client.screen(await peer(), 'screen.view');
+      expect(frame, isNull);
+      expect(result.code, 'SCREEN_LOCKED');
+      expect(result.message, contains('Mở khóa trực tiếp trên trạm'));
+      expect(events.single.ok, isFalse);
+    });
 
     test('điểm chạm sai hay thiếu tên nút thì từ chối', () async {
       final (_, out) = await client.screen(

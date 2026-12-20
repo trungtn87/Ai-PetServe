@@ -15,7 +15,7 @@ const int _skewMs = 120 * 1000;
 const Duration pairingWindow = Duration(minutes: 5);
 const int maxStationClients = 5;
 
-/// Một việc trạm đã làm (bật máy, hay R2: mở app, chạm, bấm nút), để hiện trên màn hình trạm.
+/// Một việc trạm đã làm (bật máy, xem màn hình, mở app, chạm, bấm nút).
 class StationEvent {
   const StationEvent({required this.at, required this.from, required this.ok, this.detail, this.action = 'wake'});
 
@@ -77,6 +77,7 @@ class HomeStation {
   late RemoteDesktopState _state;
   int _revision = -1;
   bool _pairing = false;
+  bool _screenBusy = false;
   late int _startedAt;
   late int _replayNotBefore;
   Future<void> _pendingWrite = Future<void>.value();
@@ -316,8 +317,20 @@ class HomeStation {
     }
   }
 
-  /// R2: chỉ làm trên app đang theo dõi; mở app, chạm hay bấm nút đều ghi lại trên trạm.
+  /// Giữ khóa cả lúc chờ app đổi màn hình, chụp lại ảnh và đọc nút.
   Future<ScreenFrame> _screen(String action, Map<String, Object?> data, RemoteDesktopState state, String from) async {
+    if (_screenBusy) {
+      throw const _StationError('BUSY', 'Trạm đang xử lý lệnh màn hình khác. Thử lại sau.', 409, suspicious: false);
+    }
+    _screenBusy = true;
+    try {
+      return await _runScreen(action, data, state, from);
+    } finally {
+      _screenBusy = false;
+    }
+  }
+
+  Future<ScreenFrame> _runScreen(String action, Map<String, Object?> data, RemoteDesktopState state, String from) async {
     final platform = screen;
     if (platform == null) throw const _StationError('UNKNOWN_ACTION', 'Trạm này chưa điều khiển được app.', 400);
     final package = state.watchPackage;
@@ -352,8 +365,15 @@ class HomeStation {
       await Future<void>.delayed(const Duration(milliseconds: 1100));
       (shot, code) = await platform.capture(package);
     }
-    _screenCheck(code, label);
-    final (buttons, _) = await platform.buttons(package);
+    // Nếu cửa sổ đổi khi đọc nút thì bỏ cả ảnh. Mỗi lệnh chỉ ghi một việc.
+    final (buttons, error) = code == null && shot != null
+        ? await platform.buttons(package)
+        : (const <ScreenButton>[], code ?? 'FAILED');
+    if (action == 'screen.view') {
+      _done(from, 'Xem màn hình $label', error, label);
+    } else {
+      _screenCheck(error, label);
+    }
     return ScreenFrame(jpeg: shot!.jpeg, width: shot.width, height: shot.height, buttons: buttons, at: _now());
   }
 
@@ -367,6 +387,7 @@ class HomeStation {
     throw switch (code) {
       'OFF' => const _StationError('SCREEN_OFF', 'Trạm chưa bật Trợ năng cho PetServe Z. Bật trong Cài đặt của trạm.', 409, suspicious: false),
       'LOCKED' => const _StationError('SCREEN_LOCKED', 'Màn hình trạm đang khóa bằng mã. Bỏ mã khóa hoặc đổi sang vuốt để mở.', 409, suspicious: false),
+      'UNVERIFIED_LOCK' => _StationError('SCREEN_LOCKED', 'Không xác nhận được $label sau màn hình khóa. Mở khóa trực tiếp trên trạm rồi thử lại.', 409, suspicious: false),
       'OTHER_APP' => _StationError('OTHER_APP', 'Trên trạm đang hiện app khác, không phải $label. Bấm Mở app để đưa $label lên.', 409, suspicious: false),
       'NOT_INSTALLED' => _StationError('NOT_INSTALLED', 'App $label không còn trên trạm.', 404, suspicious: false),
       'NO_BUTTON' => const _StationError('NO_BUTTON', 'Không thấy nút đó trên màn hình. Làm mới rồi thử lại.', 404, suspicious: false),

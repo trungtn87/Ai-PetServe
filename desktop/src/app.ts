@@ -54,6 +54,13 @@ export function parseArgs(argv: string[]): Parsed {
       if (value === undefined) throw new UsageError(`${arg} cần một đường dẫn tệp.`);
       if (arg === '--config') parsed.config = value;
       else parsed.argsFile = value;
+    } else if (parsed.command === 'notify' && arg.startsWith('--')) {
+      // zdesk notify có tùy chọn riêng; --config, --json, --help ở trên vẫn dùng chung.
+      parsed.positionals.push(arg);
+      if (arg !== '--gap') {
+        const value = argv[++i];
+        if (value !== undefined) parsed.positionals.push(value);
+      }
     } else if (arg.startsWith('--')) {
       throw new UsageError(`Không có tùy chọn ${arg}.`);
     } else if (parsed.command === undefined) {

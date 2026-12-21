@@ -4,6 +4,9 @@ import type { RemoteConfig, ZDeskConfig } from '../config.js';
 import { JobStore } from '../agent/jobs.js';
 import { AgentService, viewJob } from '../agent/service.js';
 import { builtinTools } from '../agent/tools.js';
+import { NoticeStore } from '../notices/store.js';
+import { noticePortOf, startNoticeServer } from '../notices/local.js';
+import path from 'node:path';
 import { RemoteAgent } from './agent.js';
 import { Transfers } from './transfers.js';
 import { startControl } from './control.js';
@@ -62,6 +65,8 @@ export interface RunningRemote {
 export interface RemoteExtras {
   /** Đọc cấu hình đầy đủ để bật hàng việc AI. Không có thì chỉ nhận lệnh R1. */
   config?: () => Promise<ZDeskConfig>;
+  /** Test đặt đồng hồ cho hàng thông báo. */
+  now?: () => number;
   /** Test thay phần tạo hàng việc (model giả, server giả). */
   agentOptions?: Partial<ConstructorParameters<typeof AgentService>[0]>;
 }
@@ -75,6 +80,11 @@ export async function startRemote(remote: RemoteConfig, io: RemoteIo, extras: Re
   // Một bộ điều khiển nguồn dùng chung cho lệnh R1 và AI, để không có hai lệnh tắt máy cùng chờ.
   const power = new PowerController({ runner, platform: io.platform, delaySeconds: remote.powerDelaySeconds });
   const access = buildAccess(remote, io);
+  const notices = new NoticeStore(remote.noticesFile ?? path.join(path.dirname(remote.stateFile), 'zdesk.notices.json'), extras.now);
+  const knownSecrets = async () => {
+    const current = await store.load();
+    return [current.desk.privateKey, current.lastRemote?.id ?? '', current.pending?.token ?? '', current.localCode ?? ''];
+  };
   let jobs: AgentService | undefined;
   if (extras.config) {
     const first = await extras.config();
@@ -90,6 +100,8 @@ export async function startRemote(remote: RemoteConfig, io: RemoteIo, extras: Re
         builtinTools({
           power,
           deskName: state.deskName,
+          notify: async ({ tieuDe, noiDung, gap }) =>
+            (await notices.add({ nguon: 'z-desk-ai', muc: gap ? 'gap' : 'thuong', tieuDe, noiDung }, await knownSecrets())).status,
           openRemote: async () => {
             const opened = await access.open();
             await store.rememberRemote(opened.provider, opened.id).catch(() => undefined);
@@ -105,7 +117,16 @@ export async function startRemote(remote: RemoteConfig, io: RemoteIo, extras: Re
     });
     await jobs.start();
   }
-  const agent = new RemoteAgent({ store, power, access, jobs, transfers: new Transfers(remote.stateFile+'.files'), log: io.out });
+  // Z Desk tự báo: việc chờ duyệt (mọi nguồn), việc từ điện thoại xong hoặc lỗi. Tắt bằng remote.noticeAuto: false.
+  const unwatch = remote.noticeAuto === false ? undefined : jobs?.onChange(autoNotices(notices, knownSecrets, io.err));
+  let noticeServer: Awaited<ReturnType<typeof startNoticeServer>> | undefined;
+  try {
+    noticeServer = await startNoticeServer({ store: notices, state: store, port: noticePortOf(remote), log: io.out, knownSecrets });
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'EADDRINUSE') throw error;
+    io.err(`Cổng thông báo ${noticePortOf(remote)} đang bận, zdesk notify tạm không dùng được. Đổi remote.noticePort nếu cần.`);
+  }
+  const agent = new RemoteAgent({ store, power, access, jobs, notices, transfers: new Transfers(remote.stateFile+'.files'), log: io.out });
   let server: import('node:http').Server;
   try {
     ({ server } = await startServer(agent, host, remote.port));
@@ -126,10 +147,40 @@ export async function startRemote(remote: RemoteConfig, io: RemoteIo, extras: Re
     close: async () => {
       if (closed) return;
       closed = true;
+      unwatch?.();
+      await noticeServer?.close();
       await jobs?.close();
       await new Promise<void>((resolve) => server.close(() => resolve()));
       server.closeAllConnections();
     },
+  };
+}
+
+/** Nghe thay đổi của việc AI, xếp tin khi cần Owner chú ý. Mỗi bước duyệt và mỗi việc chỉ báo một lần. */
+export function autoNotices(
+  notices: NoticeStore,
+  knownSecrets: () => Promise<string[]>,
+  err: (line: string) => void,
+): (job: import('../agent/jobs.js').Job) => void {
+  const told = new Set<string>();
+  return (job) => {
+    let key: string | undefined;
+    let tieuDe = '';
+    let noiDung = '';
+    if (job.state === 'waiting' && job.approval) {
+      key = `${job.id}:${job.approval.id}`;
+      tieuDe = 'Việc cần bạn duyệt';
+      noiDung = `${job.approval.title}: ${job.approval.detail}`;
+    } else if (job.source === 'phone' && (job.state === 'done' || job.state === 'failed')) {
+      key = `${job.id}:${job.state}`;
+      tieuDe = job.state === 'done' ? 'Z đã xong việc' : 'Việc của Z bị lỗi';
+      noiDung = job.state === 'done' ? job.result ?? '' : job.error ?? '';
+    }
+    if (!key || told.has(key)) return;
+    told.add(key);
+    void knownSecrets()
+      .then((secrets) => notices.add({ nguon: 'z-desk', muc: 'thuong', tieuDe, noiDung }, secrets))
+      .catch((error: Error) => err(`Không xếp được thông báo tự động: ${error.message}`));
   };
 }
 

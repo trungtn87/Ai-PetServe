@@ -32,6 +32,8 @@ export const ACTIONS = [
   'job.status',
   'job.decide',
   'job.cancel',
+  'notice.list',
+  'notice.ack',
 ] as const;
 export type Action = (typeof ACTIONS)[number];
 

@@ -80,6 +80,21 @@ void main() {
       expect(advanceDays({'rule': 'yearly', 'advanceDays': []}), isEmpty);
     },
   );
+  for (final now in [DateTime(2026, 12, 21), DateTime(2027, 1, 10)]) {
+    test('LA-5 · relative lunar years before Tết on $now', () {
+      String answer(String year) =>
+          Planner.parse(
+                'Rằm tháng Giêng $year là ngày nào?',
+                0,
+                now,
+              )!.steps.single.data['answer']
+              as String;
+
+      expect(answer('năm sau'), contains('20/2/2027'));
+      expect(answer('năm nay'), contains('3/3/2026'));
+      expect(answer('năm 2027'), contains('20/2/2027'));
+    });
+  }
   test('LA-5 · aliases, ambiguity and invalid dates stay local', () {
     StepDraft parse(String s) =>
         Planner.parse(s, 0, DateTime(2026, 12, 21), desk: true)!.steps.single;

@@ -460,7 +460,7 @@ internal class TaskReminders(private val context: Context, private val clock: ()
                     if (fire <= from || fire >= due || key in sent) continue
                     if (fire > now) {
                         earliest = minOf(earliest ?: fire, fire)
-                    } else if (deliveryState(fire, now) == "pending" && allowed(ADVANCE_CHANNEL)) {
+                    } else if (now < due && allowed(ADVANCE_CHANNEL)) {
                         // Keep a bounded history across reboot, alarm retries and clock rollback.
                         sent.add(key)
                         db.update("reminders", values("advance_sent" to sent.takeLast(12).joinToString(",")),

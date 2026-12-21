@@ -700,6 +700,36 @@ class TaskRemindersTest {
         }
     }
 
+    @Test fun rebootAtElevenDeliversTheEightAmAdvanceOnlyOnce() {
+        tasks.put(schedule("sample", millis("2027-04-16T01:00:00Z"), "yearly"))
+        now = millis("2027-04-09T04:00:00Z") // 11:00 in Vietnam
+        TaskDatabase.resetForTests()
+        tasks = TaskReminders(context) { now }
+        tasks.prepare(restore = true)
+        val notice = notifications.activeNotifications.single().notification
+        assertEquals("z_tasks_advance", notice.channelId)
+        assertEquals("Còn 7 ngày: Việc mẫu · 16/4", notice.extras.getString(Notification.EXTRA_TITLE))
+        assertTrue(occurrenceRows().isEmpty())
+
+        notifications.cancelAll()
+        TaskDatabase.resetForTests()
+        tasks = TaskReminders(context) { now }
+        tasks.prepare(restore = true)
+        tick()
+        assertTrue(notifications.activeNotifications.isEmpty())
+    }
+
+    @Test fun rebootAfterDeadlineDoesNotDeliverExpiredAdvances() {
+        tasks.put(schedule("sample", millis("2027-04-16T01:00:00Z"), "yearly"))
+        now = millis("2027-04-17T04:00:00Z")
+        TaskDatabase.resetForTests()
+        tasks = TaskReminders(context) { now }
+        tasks.prepare(restore = true)
+        // Only the regular missed-reminder summary remains.
+        assertEquals(listOf("missed"), notifications.activeNotifications.map { it.tag })
+        assertEquals("missed", occurrenceRows().single()["status"])
+    }
+
     @Test fun advanceDefaultsAndOptOutDoNotMoveTheDeadline() {
         val at = millis("2027-04-16T01:00:00Z")
         tasks.put(schedule("solar", at, "yearly"))

@@ -46,9 +46,12 @@ String _lunarAnswer(String input, DateTime now) {
       return 'Bạn muốn đổi ngày, tháng âm nào?';
     }
     final month = _monthValue(date[2]);
-    final year =
-        int.tryParse(date[3] ?? '') ??
-        now.year + (text.contains('năm sau') ? 1 : 0);
+    var year = int.tryParse(date[3] ?? '');
+    if (year == null) {
+      final current = toLunar(now);
+      if (current == null) return _conversionError;
+      year = current.year + (text.contains('năm sau') ? 1 : 0);
+    }
     final day = _dayValue(date[1]!);
     final solar = month == null
         ? null

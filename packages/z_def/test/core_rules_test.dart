@@ -174,7 +174,7 @@ void main() {
       ..build(1, TowerType.cannon)
       ..build(2, TowerType.gun)
       ..start()
-      ..steps(40 * hz);
+      ..step();
     expect(g.phase, Phase.rest);
     expect(g.move(1, 2), isTrue);
     expect(g.at(2)!.type, TowerType.cannon);
@@ -184,23 +184,67 @@ void main() {
     g.steps(10 * hz);
     expect(g.energy, energy);
     expect(g.wave, 2);
-    g.steps(40 * hz);
+    g.step();
     expect(g.move(2, 3), isTrue);
     g.start();
     expect(g.wave, 3);
     expect(g.fighting, isTrue);
   });
 
-  test('Robot còn lại ở mốc 70 giây ngừng khi nghỉ rồi đánh tiếp', () {
-    final g = sandbox()..steps(70 * hz);
+  test('Hạ robot cuối sớm bằng Không kích thì nghỉ ngay trong cùng nhịp', () {
+    final g = Game(singleSoldierWaves(), seed: 1)
+      ..start()
+      ..steps(hz);
+    expect(g.robots, hasLength(1));
+    expect(g.strike(1), isTrue);
     expect(g.phase, Phase.rest);
+    expect(g.rest, 10 * hz);
+    expect(g.durations, [hz]);
+  });
+
+  test('Bàn trống giữa hai nhóm vẫn phải chờ robot chưa ra', () {
+    final g = sandbox()..steps(60 * hz);
+    expect(g.robots, isEmpty);
+    expect(g.fighting, isTrue);
+    g.steps(6 * hz);
+    expect(g.robots, hasLength(1));
+    expect(g.wave, 1);
+  });
+
+  test('Đợt giữa còn robot sau 70 giây vẫn tiếp tục đến khi hạ hết', () {
+    final g = sandbox()..steps(71 * hz);
+    expect(g.fighting, isTrue);
+    expect(g.wave, 1);
+    expect(g.durations, isEmpty);
     final robot = g.robots.single;
     final y = robot.y;
-    g.steps(hz);
-    expect(robot.y, y);
-    g.start();
     g.step();
     expect(robot.y, greaterThan(y));
+    g.strike(robot.row);
+    expect(g.phase, Phase.rest);
+    expect(g.durations, [71 * hz + 1]);
+  });
+
+  test('Đợt cuối qua 70 giây còn robot thì chưa thắng, hạ hết mới thắng', () {
+    final g = Game(singleSoldierWaves(), seed: 1)..build(2, TowerType.gun);
+    for (var i = 1; i <= 3; i++) {
+      g.start();
+      g.steps(10 * hz);
+      expect(g.phase, Phase.rest);
+      expect(g.durations.last, lessThan(10 * hz));
+    }
+    g.sell(2);
+    g.start();
+    g.steps(71 * hz);
+    expect(g.wave, 4);
+    expect(g.phase, Phase.battle);
+    expect(g.robots, hasLength(1));
+    expect(g.wall, inExclusiveRange(0, wallHp));
+    expect(g.durations, hasLength(3));
+    g.strike(13);
+    expect(g.robots, isEmpty);
+    expect(g.phase, Phase.won);
+    expect(g.durations.last, 71 * hz);
   });
 
   test('Đổi ưu tiên và tự về gần nhất khi mục tiêu chết', () {

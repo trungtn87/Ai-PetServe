@@ -167,7 +167,7 @@ class Game {
             for (var i = 0; i < 3; i++) {
               _fire(tower);
             }
-            _cleanup();
+            _resolveDefeats();
           case TowerType.ice:
             for (final r in robots.where(tower.covers)) {
               r.frozen = 2 * hz;
@@ -185,7 +185,7 @@ class Game {
         for (final r in robots.where((r) => r.row == argument)) {
           _hit(r, 80);
         }
-        _cleanup();
+        _resolveDefeats();
     }
     commands.add((
       tick: tick,
@@ -303,21 +303,7 @@ class Game {
       if (t.cooldown > 0) t.cooldown--;
       if (t.boost > 0) t.boost--;
     }
-    _cleanup();
-    // Hết 70 giây, robot còn sống tạm dừng cùng bàn và đánh tiếp đợt sau.
-    final cleared = _next == _pending.length && robots.isEmpty;
-    if ((cleared && waveTick >= minWaveTicks) || waveTick >= maxWaveTicks) {
-      shots.clear();
-      strikeRow = null;
-      durations.add(waveTick);
-      if (wave == scenario.waves.length) {
-        phase = Phase.won;
-      } else {
-        phase = Phase.rest;
-        rest = scenario.restSeconds * hz;
-        freeMove = true;
-      }
-    }
+    _resolveDefeats();
   }
 
   bool _fire(Tower t) {
@@ -352,12 +338,25 @@ class Game {
     if (r.hp == 0) energy += scenario.rewards[r.type]!;
   }
 
-  void _cleanup() {
+  void _resolveDefeats() {
     robots.removeWhere((r) => r.hp <= 0);
     for (final tower in towers) {
       if (tower.focus != null && !robots.any((r) => r.id == tower.focus)) {
         tower.focus = null;
         tower.priority = Priority.nearest;
+      }
+    }
+    // Một lệnh giữa hai nhịp cũng có thể hạ robot cuối cùng.
+    if (_next == _pending.length && robots.isEmpty) {
+      shots.clear();
+      strikeRow = null;
+      durations.add(waveTick);
+      if (wave == scenario.waves.length) {
+        phase = Phase.won;
+      } else {
+        phase = Phase.rest;
+        rest = scenario.restSeconds * hz;
+        freeMove = true;
       }
     }
   }

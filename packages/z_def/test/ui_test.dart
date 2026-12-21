@@ -61,13 +61,17 @@ Future<PlayScreenState> open(
   WidgetTester tester, {
   Size size = const Size(412, 915),
   MemoryBest? storage,
+  Scenario? scenario,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
     _app(
-      PlayScreen(scenario: loadScenario(), storage: storage ?? MemoryBest()),
+      PlayScreen(
+        scenario: scenario ?? loadScenario(),
+        storage: storage ?? MemoryBest(),
+      ),
     ),
   );
   return tester.state<PlayScreenState>(find.byType(PlayScreen));
@@ -190,17 +194,46 @@ void main() {
     expect(play.game.towers, isEmpty);
   });
 
-  testWidgets('Ván thắng hiện thống kê từng tháp và lưu kỷ lục', (
+  testWidgets('Không kích hạ robot cuối thì hiện kết quả và lưu ngay', (
+    tester,
+  ) async {
+    final storage = MemoryBest();
+    final play = await open(
+      tester,
+      storage: storage,
+      scenario: singleSoldierWaves(),
+    );
+    await place(tester, 2);
+    await tap(tester, 'Bắt đầu');
+    for (var i = 0; i < 3; i++) {
+      play.advance(10000000);
+      await tester.pump();
+      await tap(tester, 'Đợt tiếp');
+    }
+    play.advance(1000000);
+    await tester.pump();
+    await tap(tester, 'Không kích');
+    await tester.tapAt(cell(tester, 2, 1));
+    await tester.pump();
+    expect(find.text('Chiến thắng'), findsOneWidget);
+    expect(storage.value, wallHp);
+  });
+
+  testWidgets('Quá tải Pháo kết thúc ván, hiện thống kê và lưu kỷ lục', (
     tester,
   ) async {
     final storage = MemoryBest();
     final play = await open(tester, storage: storage);
     final run = BalanceBot(play.game.scenario).play().game;
-    for (final c in run.commands) {
+    for (final c in run.commands.take(run.commands.length - 1)) {
       play.game.steps(c.tick - play.game.tick);
       expect(play.game.issue(c.order, c.column, c.argument, c.target), isTrue);
     }
-    play.advance((run.tick - play.game.tick) * 1000000 ~/ hz + 1);
+    // Lệnh cuối kết thúc trận ngay giữa hai nhịp. Thực hiện qua cử chỉ thật.
+    final last = run.commands.last;
+    expect(last.order, Order.overload);
+    play.game.steps(last.tick - play.game.tick);
+    await tester.longPressAt(cell(tester, last.column, 14));
     await tester.pump();
     expect(storage.value, run.wall);
     expect(find.text('Chiến thắng'), findsOneWidget);

@@ -2,7 +2,7 @@
 
 [Lộ trình](../ROADMAP.md) · [Quyết định ngày 21/12/2026](DECISIONS.md) · [Nghiệm thu](VALIDATION.md)
 
-**Chờ Owner thử trên máy.** Trang chủ → **Z def** mở thẳng bàn dọc 7 × 14. Mục tiêu là giữ tường còn máu sau đợt tổng tấn công. Một ván của bot giỏi mất khoảng 3 phút 36 giây ở ×1 nếu bỏ qua nghỉ.
+**Chờ Owner thử trên máy.** Trang chủ → **Z def** mở thẳng bàn dọc 7 × 14. Mục tiêu là hạ hết robot ở cả bốn đợt khi tường vẫn còn máu. Một ván của bot giỏi mất khoảng 3 phút 35 giây ở ×1 nếu bỏ qua nghỉ.
 
 ## Thử trên điện thoại
 
@@ -12,13 +12,16 @@
 - [ ] Giữ tháp khi giao chiến. Với 50 điện, Súng máy bắn nhanh gấp đôi 6 giây, Pháo bắn ngay 3 quả, Băng đóng băng 2 giây. Thử giữ lại trước khi hết 20 giây. Bấm **Không kích** rồi chạm một hàng có robot, kiểm tra hồi 40 giây.
 - [ ] Thử **Dời** vào ô trống khi đánh, mất 25 điện và tháp ngừng 2 giây. Bán nhận lại nửa giá, kể cả 37,5 điện của Băng. Trong thời gian nghỉ, dời hoặc đổi chỗ hai tháp miễn phí được một lần. Bấm **Đợt tiếp** hoặc chờ hết giờ.
 - [ ] Chuyển ứng dụng và thử báo thức mẫu giữa ván. Chuông và nhiệm vụ vẫn hoạt động. Quay lại, tường và điện đứng yên tới khi bấm **Chơi tiếp**.
+- [ ] Kiểm tra khi còn robot sau 70 giây, ván vẫn đánh tiếp. Nếu hạ con cuối bằng Không kích hoặc quá tải Pháo, kiểm tra chuyển sang nghỉ hoặc thắng ngay.
 - [ ] Thử cả thắng và thua. Đối chiếu tường, điện và từng tháp kể cả tháp đã bán. Băng tính tổng số giây từng robot bị làm chậm. Bấm **Chơi lại**, thoát rồi mở lại. Kỷ lục tốt nhất vẫn còn. Kiểm tra độ mượt và nhiệt máy qua bốn đợt.
 
 ## Luật và số đo
 
 Giữ nguyên các chỉ số trong yêu cầu. Lịch ra quân và thưởng nằm trong [config.json](../../packages/z_def/assets/config.json). Mỗi nhóm ghi giây bắt đầu, cột, loại, số nhóm và khoảng cách tính theo phần mười giây. Mỗi robot lệch 0–3 nhịp theo seed. Chạy chọn cột có tổng hỏa lực thấp nhất lúc xuất hiện. Một nhóm Đàn gồm 10 con.
 
-Các giá trị chọn cho bài thử gồm nghỉ 10 giây và thưởng mỗi Lính / Chạy / Giáp nặng / Đàn lần lượt 2 / 2 / 6 / 1 điện. Giáp trừ 5 mỗi lần trúng, kể cả Không kích. Hồi chiêu tính theo thời gian giao chiến. Hết robot và đủ 40 giây thì kết thúc đợt. Tới 70 giây, robot còn lại dừng khi nghỉ và đánh tiếp ở đợt sau. Qua đợt cuối mà tường còn máu thì thắng. Tường vỡ thì thua ngay.
+Các giá trị chọn cho bài thử gồm nghỉ 10 giây và thưởng mỗi Lính / Chạy / Giáp nặng / Đàn lần lượt 2 / 2 / 6 / 1 điện. Giáp trừ 5 mỗi lần trúng, kể cả Không kích. Hồi chiêu tính theo thời gian giao chiến. Sau khi tất cả robot của đợt đã xuất hiện, hạ con cuối là vào nghỉ ngay hoặc thắng nếu đang ở đợt 4. Qua 70 giây mà còn robot thì vẫn tiếp tục giao chiến. Tường vỡ thì thua ngay.
+
+Mục tiêu 40–70 giây ở ×1 chỉ dùng để kiểm tra cân bằng với bot giỏi. Test đo số nhịp giữa các lần bắt đầu đợt và tới khi thắng, chia cho 30 để ra giây. Nhóm 14 robot Chạy cuối đợt 4 bắt đầu ở giây 35, muộn hơn 5 giây so với bản đầu. Chỉ số tháp và robot giữ nguyên.
 
 Chạy trong `packages/z_def` với Flutter 3.50.1.
 
@@ -36,12 +39,12 @@ dart run tool/balance.dart
 
 | Tiêu chí | Kết quả cục bộ |
 |---|---|
-| Bot giỏi thắng, còn từ 300 máu | 441/1.000 |
+| Bot giỏi thắng, còn từ 300 máu | 464/1.000 |
 | Bỏ quá tải mất thêm ít nhất 150 máu hoặc thua | Thua đợt 4 |
-| Ưu tiên mặc định, không dời mất thêm ít nhất 100 máu | Còn 116, mất thêm 325 |
+| Ưu tiên mặc định, không dời mất thêm ít nhất 100 máu | Còn 176, mất thêm 288 |
 | Dư trên 200 điện liên tục tối đa 20 giây | 0 giây |
 | Ngẫu nhiên thắng tối đa 20/200 | 19/200 (9,5%) |
-| Mỗi đợt 40–70 giây ở ×1 | 46,4 · 53,6 · 55,5 · 60,0 giây |
+| Mỗi đợt 40–70 giây ở ×1 | 46,4 · 53,6 · 55,5 · 59,0 giây |
 
 ## Dữ liệu và quay lại
 

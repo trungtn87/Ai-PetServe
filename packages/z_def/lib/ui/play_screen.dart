@@ -188,12 +188,17 @@ class PlayScreenState extends State<PlayScreen>
       _units -= 1000000;
       game.step();
     }
-    if (before != game.phase) _clear();
+    _onPhaseChange(before);
+    setState(() {});
+  }
+
+  void _onPhaseChange(Phase before) {
+    if (before == game.phase) return;
+    _clear();
     if (game.over) {
       _ticker.stop();
       if (game.wall > (best ?? 0)) unawaited(_save(game.wall));
     }
-    setState(() {});
   }
 
   void _start() {
@@ -211,7 +216,9 @@ class PlayScreenState extends State<PlayScreen>
       _clear();
       selected = col;
       final t = _tower!;
-      if (!game.overload(col)) {
+      if (game.overload(col)) {
+        _onPhaseChange(Phase.battle);
+      } else {
         _notice = t.cooldown > 0
             ? null
             : game.energy < overloadCost
@@ -224,7 +231,10 @@ class PlayScreenState extends State<PlayScreen>
     }
     switch (_mode) {
       case _Mode.strike:
-        if (game.strike(row)) _clear();
+        if (game.strike(row)) {
+          _clear();
+          _onPhaseChange(Phase.battle);
+        }
         return;
       case _Mode.focus:
         Robot? chosen;

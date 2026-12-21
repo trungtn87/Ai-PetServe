@@ -23,8 +23,21 @@ void main() {
     expect(report.best.excess, lessThanOrEqualTo(20 * hz));
     expect(BalanceReport.samples, 200);
     expect(report.wins, lessThanOrEqualTo(20));
-    expect(g.durations, hasLength(4));
-    expect(g.durations, everyElement(inInclusiveRange(40 * hz, 70 * hz)));
+    // Bot bỏ qua nghỉ ngay. Đo độc lập từ nhịp phát lệnh Bắt đầu / Đợt tiếp
+    // đến lệnh kế tiếp hoặc khi thắng, trước khi làm tròn để in bảng.
+    final boundaries = [
+      for (final c in g.commands)
+        if (c.order == Order.start) c.tick,
+      g.tick,
+    ];
+    expect(boundaries, hasLength(5));
+    final elapsed = [
+      for (var i = 1; i < boundaries.length; i++)
+        boundaries[i] - boundaries[i - 1],
+    ];
+    expect(elapsed, everyElement(inInclusiveRange(40 * hz, 70 * hz)));
+    expect(g.durations, elapsed);
+    expect(g.robots, isEmpty);
     expect(
       g.commands.map((c) => c.order),
       containsAll([Order.overload, Order.aim, Order.move, Order.strike]),

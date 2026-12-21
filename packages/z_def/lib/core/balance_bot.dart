@@ -59,6 +59,7 @@ class BalanceBot {
         }
         _act(game, overload, tactics && random == null, built == order.length);
       }
+      if (!game.fighting) continue;
       game.step();
       excess = game.energy > 200 ? excess + 1 : 0;
       longest = max(longest, excess);
@@ -74,6 +75,7 @@ class BalanceBot {
     final best = scores.reduce(max);
     if (best >= 240 || scores[13] >= 80) game.strike(scores.indexOf(best));
     for (final t in game.towers) {
+      if (!game.fighting) break;
       if (tactics && t.type == TowerType.gun) {
         const priority = Priority.danger;
         if (t.priority != priority) game.aim(t.column, priority);

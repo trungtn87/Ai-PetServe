@@ -20,6 +20,7 @@ import com.trungtn87.petserve.station.StationBridge
 class MainActivity : AudioServiceActivity() {
     private val musicFolder by lazy { MusicFolder(this) }
     private val transfers by lazy { TransferFiles(this) }
+    private var transferChannel: io.flutter.plugin.common.MethodChannel? = null
     private var flutterHandlesBack = false
     private val alarmBack = AlarmBackGuard(this)
     private var tasksRoute: String? = null
@@ -33,6 +34,7 @@ class MainActivity : AudioServiceActivity() {
     }
 
     private fun receiveTasksRoute(intent: android.content.Intent?) {
+        if (intent?.action == TransferService.OPEN) { tasksRoute = "transfers"; return }
         if (intent?.action != TaskReminders.OPEN_TASKS) return
         tasksRoute = if (intent.getBooleanExtra("missed", false)) "missed" else "tasks"
     }
@@ -70,6 +72,7 @@ class MainActivity : AudioServiceActivity() {
             .setMethodCallHandler(musicCard::method)
         StationBridge.register(flutterEngine.dartExecutor.binaryMessenger, this)
         io.flutter.plugin.common.MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "petserve/transfers")
+            .also { transferChannel = it; TransferService.ui = java.lang.ref.WeakReference(it) }
             .setMethodCallHandler { call, result -> transfers.method(call,result) }
     }
 

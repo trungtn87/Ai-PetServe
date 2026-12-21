@@ -128,3 +128,7 @@ Owner duyệt cả giai đoạn theo [checklist V1.4](V1.4.md#nhắc-moneyflow-v
 ### 1.4.1 · Lịch âm và nhắc theo ngày âm · 21/12/2026
 
 Owner duyệt trọn LA-1 đến LA-5 sau khi PR #83 vào main. Dùng lịch Việt UTC+7 trên máy trong khoảng 1900–2199. Hằng năm chỉ lấy tháng thường kể cả khi chọn từ tháng nhuận. Hằng tháng tính cả tháng nhuận. Ngày 30 của tháng thiếu chuyển về 29. Việc hằng năm tạo hoặc sửa có mặc định trước 7 và 1 ngày, hằng tháng âm trước 1 ngày, đều lúc 08:00. Cài đè giữ lịch cũ. Không thêm quyền hay gửi dữ liệu ra ngoài. Cho phép nhánh riêng và PR nháp, chờ Owner quyết định merge. Xem [cách thử và quay lại](V1.4.md#141--lịch-âm-và-nhắc-theo-ngày-âm).
+
+### 1.4.1+4032 · Chuyển tệp nền · 21/12/2026
+
+Owner duyệt cả giai đoạn sau #83 và #84. Một dịch vụ Android chuyển tệp khi Z đóng, báo tiến độ và cho hủy, tiếp tục sau mất mạng và khởi động lại. Máy chính đã ghép kiểm tra mỗi 15 phút. Tự nhận từ PC, lưu Download/PetServe từ Android 10. Nhạc từ Z nổi vào Music/PetServe. Chỉ thêm FOREGROUND_SERVICE_DATA_SYNC. Giữ nguyên Z Desk trên PC, giao thức ký, khối 1 MiB, SHA-256, chia sẻ vào Z và các chức năng khác. Chỉ mở PR nháp, chưa merge hoặc phát hành.

@@ -17,7 +17,7 @@ class _TransferScreenState extends State<TransferScreen> {
   @override
   void initState() {
     super.initState();
-    unawaited(transfers.sync());
+    unawaited(transfers.refresh());
   }
 
   Future<void> act(Future<void> Function() fn) async {
@@ -39,7 +39,7 @@ class _TransferScreenState extends State<TransferScreen> {
         IconButton(
           tooltip: 'Làm mới',
           icon: const Icon(Icons.refresh),
-          onPressed: transfers.sync,
+          onPressed: transfers.refresh,
         ),
       ],
     ),
@@ -72,7 +72,6 @@ class _TransferScreenState extends State<TransferScreen> {
     const labels = {
       'request': 'Chờ Z Desk',
       'queued': 'PC đang tải nhạc',
-      'offered': 'Từ PC · chờ nhận',
       'receive': 'Đang nhận',
       'save': 'Đã nhận · chọn nơi lưu',
       'ack': 'Đang xác nhận',
@@ -99,6 +98,10 @@ class _TransferScreenState extends State<TransferScreen> {
                             : 'Đã lưu trong Nhạc trên máy')
                       : state == 'done' && e['kind'] == 'upload'
                       ? 'Đã lưu trong thư mục nhận trên PC'
+                      : state == 'done' &&
+                            e['kind'] == 'offer' &&
+                            e['target'] != null
+                      ? 'Đã lưu ở Download/PetServe'
                       : labels[state] ?? ''),
             ),
             if (size > 0 && !['done', 'cancelled'].contains(state)) ...[
@@ -138,10 +141,18 @@ class _TransferScreenState extends State<TransferScreen> {
                     }),
                     child: const Text('Lưu bản sao vào…'),
                   ),
-                if (state == 'offered')
+                if (state == 'done' &&
+                    e['kind'] == 'offer' &&
+                    e['target'] != null)
                   TextButton(
-                    onPressed: () => act(() => transfers.receive(e)),
-                    child: const Text('Nhận'),
+                    onPressed: () => act(() async {
+                      await DeskTransfers.native.invokeMethod<bool>('save', {
+                        'id': e['id'],
+                        'name': e['name'],
+                        'download': true,
+                      });
+                    }),
+                    child: const Text('Lưu bản sao vào…'),
                   ),
                 if (state == 'save')
                   TextButton(

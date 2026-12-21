@@ -1,6 +1,6 @@
 package com.trungtn87.petserve
 
-import android.app.Activity
+import android.content.Context
 import android.content.ContentUris
 import android.content.ContentValues
 import android.net.Uri
@@ -15,9 +15,9 @@ import java.util.UUID
 import java.util.concurrent.Executors
 
 /** Publish verified transfers to shared Music without storage permissions. */
-class PublicMusic(private val activity: Activity) {
-    private val resolver get() = activity.contentResolver
-    private val prefs = activity.getSharedPreferences("public-music", Activity.MODE_PRIVATE)
+class PublicMusic(private val context: Context) {
+    private val resolver get() = context.contentResolver
+    private val prefs = context.getSharedPreferences("public-music", Context.MODE_PRIVATE)
     private val collection get() = Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
     companion object {
         private const val folder = "Music/PetServe/"
@@ -28,7 +28,7 @@ class PublicMusic(private val activity: Activity) {
         worker.execute {
             try {
                 val value: Any? = when (call.method) {
-                    "publish" -> if (Build.VERSION.SDK_INT >= 29) publish(call) else null
+                    "publish", "download" -> if (Build.VERSION.SDK_INT >= 29) publish(call) else null
                     "tracks" -> if (Build.VERSION.SDK_INT >= 29) tracks() else emptyList<Map<String, String>>()
                     "exists" -> resolver.query(Uri.parse(call.arguments as String), arrayOf(Media._ID), null, null, null)?.use { it.moveToFirst() } == true
                     "hide" -> {
@@ -37,9 +37,9 @@ class PublicMusic(private val activity: Activity) {
                     }
                     else -> error("Unknown method")
                 }
-                activity.runOnUiThread { reply.success(value) }
+                android.os.Handler(context.mainLooper).post { reply.success(value) }
             } catch (e: Exception) {
-                activity.runOnUiThread { reply.error("PUBLIC_MUSIC", e.localizedMessage, null) }
+                android.os.Handler(context.mainLooper).post { reply.error("PUBLIC_MUSIC", e.localizedMessage, null) }
             }
         }
     }
@@ -59,11 +59,16 @@ class PublicMusic(private val activity: Activity) {
 
     private fun publish(call: MethodCall): String {
         val id = UUID.fromString(call.argument<String>("id")).toString()
+        val download = call.method == "download"
+        val destination = if (download) MediaStore.Downloads.EXTERNAL_CONTENT_URI else collection
+        val path = if (download) "Download/PetServe/" else folder
         val name = requireNotNull(call.argument<String>("name"))
         require(File(name).name == name && name.isNotBlank())
-        val source = File(activity.filesDir, "desk-transfers/$id/part")
+        val source = File(context.filesDir, "desk-transfers/$id/part")
         val expected = requireNotNull(call.argument<Number>("size")).toLong()
-        val mime = when (val ext = name.substringAfterLast('.').lowercase()) {
+        val mime = if (download) MimeTypeMap.getSingleton()
+            .getMimeTypeFromExtension(File(name).extension.lowercase()) ?: "application/octet-stream"
+        else when (val ext = name.substringAfterLast('.').lowercase()) {
             "webm" -> "audio/webm"
             "m4a" -> "audio/mp4"
             "wav" -> "audio/wav"
@@ -77,11 +82,21 @@ class PublicMusic(private val activity: Activity) {
             if (pending == 0) return previous.toString()
             if (pending == null) previous = null
         }
-        require(source.isFile && source.length() == expected) { "Thiếu tệp nhạc đã nhận." }
-        val uri = previous ?: checkNotNull(resolver.insert(collection, ContentValues().apply {
-            put(Media.DISPLAY_NAME, name)
+        require(source.isFile && source.length() == expected) { "Thiếu tệp đã nhận." }
+        var display = name
+        if (download && previous == null) {
+            var n = 2
+            val base = File(name).nameWithoutExtension
+            while (resolver.query(destination, arrayOf(Media._ID),
+                    "${Media.RELATIVE_PATH} = ? AND ${Media.DISPLAY_NAME} = ?",
+                    arrayOf(path, display), null)?.use { it.moveToFirst() } == true) {
+                display = "$base (${n++})${name.removePrefix(base)}"
+            }
+        }
+        val uri = previous ?: checkNotNull(resolver.insert(destination, ContentValues().apply {
+            put(Media.DISPLAY_NAME, display)
             put(Media.MIME_TYPE, mime)
-            put(Media.RELATIVE_PATH, folder)
+            put(Media.RELATIVE_PATH, path)
             put(Media.IS_PENDING, 1)
         }))
         try {

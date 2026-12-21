@@ -109,6 +109,9 @@ Future<AiResponse> dispatchMusicCommand(String action, String value) async {
   final target = IsolateNameServer.lookupPortByName(_musicPort);
   final reply = ReceivePort();
   try {
+    if (target == null && action == 'download') {
+      return AiResponse(text: await DeskTransfers.instance.music(value), modelUsed: 'Z');
+    }
     if (target != null) {
       target.send([action, value, reply.sendPort]);
       final result = await reply.first.timeout(const Duration(seconds: 12));

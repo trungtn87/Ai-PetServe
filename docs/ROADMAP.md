@@ -1,5 +1,7 @@
 # PetServe Z · Lộ trình trợ lý cá nhân
 
+[Chuyển tệp nền · 1.4.1+4032](owner/V1.4.md#chuyển-tệp-nền) · Đã viết dịch vụ chuyển tệp, tự nhận từ Z Desk và tải nhạc từ Z nổi. Đã đạt 424 test Flutter, 105 test Android của app, station giả và lint release thư viện. Chờ Owner thử máy.
+
 [Lịch âm và nhắc theo ngày âm · 1.4.1+4031](owner/V1.4.md#141--lịch-âm-và-nhắc-theo-ngày-âm) · LA-1 đến LA-5 đã kiểm tra kỹ thuật với 420 test Flutter và 38 test Android liên quan. Chờ Owner thử máy.
 
 [Nhắc MoneyFlow và xem hạn trong Việc · 1.4.0+4030](owner/V1.4.md#nhắc-moneyflow-và-xem-hạn-trong-việc) · Đã kiểm tra quét nền, hẹn 09:00 giờ Việt Nam và các dòng hạn chỉ đọc bằng dữ liệu giả. Chờ Owner thử sau khi khởi động lại điện thoại.

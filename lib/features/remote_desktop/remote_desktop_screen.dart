@@ -1,3 +1,4 @@
+import 'file_transfers.dart';
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
@@ -55,6 +56,7 @@ class _RemoteDesktopScreenState extends State<RemoteDesktopScreen> {
         await _store.save(state);
         _wasStation = true;
       }
+      if (widget.store == null) await DeskTransfers.instance.configure(state);
       if (!mounted) return;
       setState(() {
         _state = state;

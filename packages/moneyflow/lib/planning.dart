@@ -509,7 +509,6 @@ class DueList extends StatelessWidget {
   }
 }
 
-// The old free-form notice_days field never scheduled a notification.
 enum RecurringNotice {
   none('Không nhắc', []),
   sameDay('Đúng ngày', [0]),
@@ -520,8 +519,17 @@ enum RecurringNotice {
   final String label;
   final List<int> offsets;
 
-  static RecurringNotice of(DataRowMap? row) =>
-      values.where((v) => v.name == row?['reminder']).firstOrNull ?? oneDay;
+  static RecurringNotice of(DataRowMap? row) {
+    final saved = row?['reminder'];
+    if (saved != null) {
+      return values.where((v) => v.name == saved).firstOrNull ?? oneDay;
+    }
+    return switch (row?['notice_days']) {
+      0 => sameDay,
+      int days when days >= 3 => threeDays,
+      _ => oneDay,
+    };
+  }
 }
 
 Future<void> editPlan(
@@ -722,6 +730,11 @@ Future<void> editPlan(
                     ],
                     onChanged: (value) => set(() => notice = value!),
                   ),
+                  if (frequency == 'day')
+                    Text(
+                      'Lịch hằng ngày chỉ nhắc đúng ngày, kể cả khi chọn nhắc trước.',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
                     title: const Text('Tự động ghi giao dịch'),

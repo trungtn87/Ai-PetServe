@@ -55,7 +55,7 @@ void main() {
   }
 
   testWidgets(
-    'existing recurring form defaults to one day and saves the new choice',
+    'recurring form maps legacy eight days to three and saves the new choice',
     (tester) async {
       final store = MoneyStore.memory();
       addTearDown(store.close);
@@ -82,7 +82,7 @@ void main() {
       final selector = find.byType(SelectField<RecurringNotice>);
       expect(
         tester.widget<SelectField<RecurringNotice>>(selector).value,
-        RecurringNotice.oneDay,
+        RecurringNotice.threeDays,
       );
       await tester.ensureVisible(selector);
       await tester.pumpAndSettle();
@@ -100,6 +100,54 @@ void main() {
       expect(rows!.single['reminder'], 'none');
     },
   );
+
+  testWidgets('new rule defaults to one day and explains the daily exception', (
+    tester,
+  ) async {
+    final store = MoneyStore.memory();
+    addTearDown(store.close);
+    await tester.runAsync(() => store.addBook('Sổ mẫu'));
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [storeProvider.overrideWithValue(store)],
+        child: const MaterialApp(home: PlanningPage(area: 'recurring')),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Thêm'));
+    await tester.pumpAndSettle();
+    final selector = find.byType(SelectField<RecurringNotice>);
+    final hint = find.textContaining('Lịch hằng ngày chỉ nhắc đúng ngày');
+    expect(
+      tester.widget<SelectField<RecurringNotice>>(selector).value,
+      RecurringNotice.oneDay,
+    );
+    expect(hint, findsNothing);
+    Future<void> frequency(String label) async {
+      final field = find.widgetWithText(SelectField<String>, 'Chu kỳ');
+      await tester.ensureVisible(field);
+      await tester.pumpAndSettle();
+      await tester.tap(field);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(label).last);
+      await tester.pumpAndSettle();
+    }
+
+    await frequency('Ngày');
+    await tester.ensureVisible(hint);
+    await tester.pumpAndSettle();
+    expect(hint, findsOneWidget);
+    expect(
+      tester.getTopLeft(hint).dy,
+      greaterThanOrEqualTo(tester.getBottomLeft(selector).dy),
+    );
+    await frequency('Tuần');
+    expect(hint, findsNothing);
+    expect(
+      tester.widget<SelectField<RecurringNotice>>(selector).value,
+      RecurringNotice.oneDay,
+    );
+  });
 
   for (final legacyPin in [true, false]) {
     testWidgets(

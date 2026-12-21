@@ -61,20 +61,24 @@ void main() {
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
   });
 
-  Future<String> monthly({String? reminder, bool enabled = true, String? id}) =>
-      store.saveItem('recurring', book, {
-        'name': 'Mẫu A',
-        'start': '2040-02-20',
-        'frequency': 'month',
-        'enabled': enabled,
-        'notice_days': 9,
-        'reminder': ?reminder,
-      }, id: id);
+  Future<String> monthly({
+    String? reminder,
+    int? noticeDays,
+    bool enabled = true,
+    String? id,
+  }) => store.saveItem('recurring', book, {
+    'name': 'Mẫu A',
+    'start': '2040-02-20',
+    'frequency': 'month',
+    'enabled': enabled,
+    'notice_days': ?noticeDays,
+    'reminder': ?reminder,
+  }, id: id);
 
   test(
     'legacy monthly rule, local time, privacy, idempotence and cancellation',
     () async {
-      await monthly();
+      await monthly(noticeDays: 1);
       await scan();
       await scan();
       expect(writes, 2);
@@ -95,8 +99,50 @@ void main() {
     },
   );
 
+  for (final (days, advance) in [
+    (null, 1),
+    (0, 0),
+    (1, 1),
+    (2, 1),
+    (3, 3),
+    (9, 3),
+  ]) {
+    test('monthly reminder inferred from legacy notice_days=$days', () async {
+      await monthly(noticeDays: days);
+      await scan();
+      expect(dates(), [
+        if (advance > 0) '2040-02-${20 - advance}T09:00:00',
+        '2040-02-20T09:00:00',
+      ]);
+    });
+  }
+
+  for (final reminder in ['oneDay', 'threeDays', 'sameDay', 'none', null]) {
+    test(
+      'daily rule with reminder=$reminder never schedules an advance notice',
+      () async {
+        await store.saveItem('recurring', book, {
+          'name': 'Lịch ngày mẫu',
+          'start': '2040-01-05',
+          'frequency': 'day',
+          'reminder': ?reminder,
+          'notice_days': 3,
+        });
+        await scan();
+        await scan();
+        final expected = [
+          if (reminder != 'none')
+            for (var i = 0; i < 50; i++)
+              '${businessDate(DateTime.utc(2040, 1, 5 + i))}T09:00:00',
+        ];
+        expect(dates(), expected);
+        expect(writes, expected.length);
+      },
+    );
+  }
+
   test('same day, three days, disabled rule and no reminder', () async {
-    final id = await monthly(reminder: 'sameDay');
+    final id = await monthly(reminder: 'sameDay', noticeDays: 9);
     await scan();
     expect(dates(), ['2040-02-20T09:00:00']);
     await monthly(id: id, reminder: 'threeDays');

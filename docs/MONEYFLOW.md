@@ -59,7 +59,11 @@ Trong **Cài đặt → Nhắc hạn công nợ**, bật **Nhắc trước hạn
 | Trước 1 ngày và đúng ngày | Ngày 19 và 20 |
 | Trước 3 ngày và đúng ngày | Ngày 17 và 20 |
 
-Mục cũ và mục mới mặc định nhắc trước 1 ngày và đúng ngày. Giờ hẹn là **09:00 giờ Việt Nam** trên kênh **Nhắc lịch tài chính**. Nếu máy không cho hẹn chính xác, Android nhắc gần giờ. Tắt **Hiện chi tiết trong thông báo** để ẩn tên và ngày của kỳ trên thông báo. Tắt công tắc nhắc chung để hủy các lần hẹn MoneyFlow và ngừng cảnh báo ngân sách. Tắt nhắc không thay đổi tùy chọn tự ghi giao dịch.
+**Chu kỳ Ngày** chỉ nhắc một lần vào đúng ngày, kể cả khi chọn nhắc trước 1 hoặc 3 ngày. **Không nhắc** vẫn tắt nhắc cho mục đó. Khi đổi sang chu kỳ khác, lựa chọn nhắc trước đã lưu lại có hiệu lực.
+
+Mục mới mặc định nhắc trước 1 ngày và đúng ngày. Với mục cũ chưa có lựa chọn mới, MoneyFlow dựa vào số ngày nhắc trước đã lưu. Số 0 tương ứng với đúng ngày, 1–2 tương ứng với trước 1 ngày và đúng ngày, từ 3 trở lên tương ứng với trước 3 ngày và đúng ngày.
+
+Giờ hẹn là **09:00 giờ Việt Nam** trên kênh **Nhắc lịch tài chính**. Nếu máy không cho hẹn chính xác, Android nhắc gần giờ. Tắt **Hiện chi tiết trong thông báo** để ẩn tên và ngày của kỳ trên thông báo. Tắt công tắc nhắc chung để hủy các lần hẹn MoneyFlow và ngừng cảnh báo ngân sách. Tắt nhắc không thay đổi tùy chọn tự ghi giao dịch.
 
 Android giữ tác vụ quét khoảng mỗi 24 giờ qua khởi động lại. Giờ chạy tác vụ tùy hệ thống. MoneyFlow tính trước các kỳ trong 61 ngày và giữ 50 lần hẹn gần nhất chung với công nợ và ngày thủ công. Tác vụ không cần mạng, không chạy `generateDue` và không ghi giao dịch. Các mốc nhắc lãi 1/3/7 ngày, đáo hạn 7/15/30 ngày, nhắc quá hạn và lệnh `/moneyflow nhắc trả thẻ ngày 20` vẫn dùng luồng cũ.
 

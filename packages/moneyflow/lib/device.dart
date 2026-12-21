@@ -303,6 +303,7 @@ Future<void> updateDeviceSurfaces(MoneyStore store, {DateTime? instant}) async {
     if (offsets.isEmpty) continue;
     for (final due in occurrenceDates(rule, today, until)) {
       for (final offset in offsets) {
+        if (rule['frequency'] == 'day' && offset != 0) continue;
         records.add((
           row: rule,
           due: due,

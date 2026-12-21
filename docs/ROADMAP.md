@@ -1,6 +1,6 @@
 # PetServe Z · Lộ trình trợ lý cá nhân
 
-[Nhắc MoneyFlow và xem hạn trong Việc](owner/V1.4.md#nhắc-moneyflow-và-xem-hạn-trong-việc) · Đã kiểm tra quét nền, hẹn 09:00 giờ Việt Nam và các dòng hạn chỉ đọc bằng dữ liệu giả. Chờ Owner thử sau khi khởi động lại điện thoại.
+[Nhắc MoneyFlow và xem hạn trong Việc · 1.4.0+4030](owner/V1.4.md#nhắc-moneyflow-và-xem-hạn-trong-việc) · Đã kiểm tra quét nền, hẹn 09:00 giờ Việt Nam và các dòng hạn chỉ đọc bằng dữ liệu giả. Chờ Owner thử sau khi khởi động lại điện thoại.
 
 [Dọn mã cũ sau Z2](owner/V1.4.md#dọn-mã-cũ-sau-z2) · Đã kiểm tra hướng dẫn đăng nhập Google, tên Z mini, hộp chọn thư mục và màn tất toán. Chờ thử sao lưu nền trên điện thoại.
 

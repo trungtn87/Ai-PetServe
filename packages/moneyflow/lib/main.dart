@@ -157,7 +157,12 @@ GoRouter newRouter([ZBuilder? zBuilder]) => GoRouter(
         );
       },
     ),
-    GoRoute(path: '/settings', builder: (_, _) => const SettingsPage()),
+    GoRoute(
+      path: '/settings',
+      builder: (_, state) => SettingsPage(
+        reminders: state.uri.queryParameters['reminders'] == '1',
+      ),
+    ),
     GoRoute(path: '/categories', builder: (_, _) => const CategoriesPage()),
     GoRoute(
       path: '/planning/:area',
@@ -399,6 +404,12 @@ class _MoneyFlowState extends ConsumerState<MoneyFlow> {
       themeMode: ref.watch(themeProvider),
       builder: widget.deviceServices
           ? (context, child) => DeviceHost(
+              onPage: (page) {
+                if (page != MoneyPage.reminders) {
+                  ref.read(activeBookProvider.notifier).select(null);
+                }
+                router.push(page.path);
+              },
               onCommand: (command) async {
                 final action = command.action;
                 if (action.startsWith('z-') && widget.zBuilder != null) {

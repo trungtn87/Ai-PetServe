@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:moneyflow/store.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:petserve/features/alarm/data/alarm_platform.dart';
 import 'package:petserve/features/tasks/tasks_screen.dart';
@@ -36,7 +37,14 @@ Future<void> openTasks(
     fail('Unexpected method: ${call.method}');
   });
   addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
-  await tester.pumpWidget(MaterialApp(home: TasksScreen(missed: showMissed)));
+  final ledger = MoneyStore.memory();
+  addTearDown(ledger.close);
+  await tester.runAsync(() => ledger.books());
+  await tester.pumpWidget(
+    MaterialApp(
+      home: TasksScreen(missed: showMissed, ledger: ledger),
+    ),
+  );
   await tester.pumpAndSettle();
 }
 

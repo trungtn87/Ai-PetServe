@@ -489,6 +489,14 @@ class ActionCard extends StatelessWidget {
                   color: s.stage == Stage.done ? color.primary : color.error,
                 ),
               ),
+            if (s.kind == Kind.tasksToday && s.stage == Stage.done)
+              for (final due in d['moneyDues'] as List? ?? const [])
+                TextButton(
+                  onPressed: () => openMoney(due['page'] as String),
+                  child: Text(
+                    "MoneyFlow · ${due['name']} · ${_localDate(due['date'])}",
+                  ),
+                ),
             if (s.stage == Stage.done && d['registration'] == 'blocked')
               TextButton(
                 onPressed: () =>

@@ -48,6 +48,29 @@ Chưa bấm lưu thì giao dịch mới chưa vào sổ. Với khoản định k
 
 Chỉ nút **Gợi ý từ Gemini** tại trang phân tích mới gửi xu hướng tổng quát sau khi bạn xác nhận từng lần. Nội dung tài chính gửi đi là một trong ba câu “Chi cao hơn thu”, “Chi bằng thu”, “Chi thấp hơn thu”. Không gửi tên, số tiền, thời điểm, số tài khoản hoặc ghi chú từ sổ. Việc gọi Gemini có thể tính phí. Khóa API dùng cấu hình PetServe.
 
+## Nhắc Lịch tài chính và xem hạn trong Việc
+
+Trong **Cài đặt → Nhắc hạn công nợ**, bật **Nhắc trước hạn và cảnh báo ngân sách** và cho phép thông báo trên Android. Công tắc mặc định tắt. Trong **Cài đặt → Kế hoạch và phân tích → Lịch tài chính**, mỗi lịch đang hoạt động có bốn lựa chọn **Nhắc trước**.
+
+| Lựa chọn | Kỳ mẫu ngày 20 |
+|---|---|
+| Không nhắc | Không hẹn thông báo |
+| Đúng ngày | Ngày 20 |
+| Trước 1 ngày và đúng ngày | Ngày 19 và 20 |
+| Trước 3 ngày và đúng ngày | Ngày 17 và 20 |
+
+**Chu kỳ Ngày** chỉ nhắc một lần vào đúng ngày, kể cả khi chọn nhắc trước 1 hoặc 3 ngày. **Không nhắc** vẫn tắt nhắc cho mục đó. Khi đổi sang chu kỳ khác, lựa chọn nhắc trước đã lưu lại có hiệu lực.
+
+Mục mới mặc định nhắc trước 1 ngày và đúng ngày. Với mục cũ chưa có lựa chọn mới, MoneyFlow dựa vào số ngày nhắc trước đã lưu. Số 0 tương ứng với đúng ngày, 1–2 tương ứng với trước 1 ngày và đúng ngày, từ 3 trở lên tương ứng với trước 3 ngày và đúng ngày.
+
+Giờ hẹn là **09:00 giờ Việt Nam** trên kênh **Nhắc lịch tài chính**. Nếu máy không cho hẹn chính xác, Android nhắc gần giờ. Tắt **Hiện chi tiết trong thông báo** để ẩn tên và ngày của kỳ trên thông báo. Tắt công tắc nhắc chung để hủy các lần hẹn MoneyFlow và ngừng cảnh báo ngân sách. Tắt nhắc không thay đổi tùy chọn tự ghi giao dịch.
+
+Android giữ tác vụ quét khoảng mỗi 24 giờ qua khởi động lại. Giờ chạy tác vụ tùy hệ thống. MoneyFlow tính trước các kỳ trong 61 ngày và giữ 50 lần hẹn gần nhất chung với công nợ và ngày thủ công. Tác vụ không cần mạng, không chạy `generateDue` và không ghi giao dịch. Các mốc nhắc lãi 1/3/7 ngày, đáo hạn 7/15/30 ngày, nhắc quá hạn và lệnh `/moneyflow nhắc trả thẻ ngày 20` vẫn dùng luồng cũ.
+
+Trong **Việc**, **Hôm nay** hiện hạn hôm nay theo giờ Việt Nam, **Sắp tới** hiện hạn từ ngày mai đến hết ngày thứ 7. Câu “Hôm nay còn việc gì?” hiện cả hai nhóm hạn trên thẻ trong app và Z nổi. Mỗi kỳ chỉ có một dòng **MoneyFlow**, kể cả khi tắt nhắc hoặc chọn **Không nhắc**. Chạm dòng để mở **Công nợ**, **Lịch tài chính** hoặc mục **Nhắc hạn công nợ** cho ngày thủ công. Dòng **Nhắc MoneyFlow đang tắt** có nút **Cài đặt** mở sẵn mục này. Nếu thấy **Chưa đọc được MoneyFlow**, hãy tải lại danh sách.
+
+Z chỉ đọc sổ trên máy, không chép hạn vào `z_tasks.db`, không hẹn thêm và không đưa các dòng này vào nhật ký chat đồng bộ hay gửi cho AI. [Checklist thử máy](owner/V1.4.md#nhắc-moneyflow-và-xem-hạn-trong-việc).
+
 ## Kỹ thuật và kiểm tra
 
 Mã di động tích hợp từ trungtn87/moneyflow tại b93e7a2 nằm trong `packages/moneyflow`. Bản tích hợp đã bỏ OTP, kết nối Worker và Neon. Repo gốc và tài nguyên dịch vụ cũ được giữ nguyên. Z dùng quyền Google Drive `drive.file` của PetServe. Cần cùng dự án OAuth và cấu hình SHA-1 của chứng chỉ ký Android phù hợp.

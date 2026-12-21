@@ -64,6 +64,13 @@
             </intent-filter>
         </activity>
         <service android:name=".MoneyBackupJob" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="false" />
+        <service android:name=".MoneyReminderJob" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="false" />
+        <receiver android:name=".MoneyReminderReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
         <!-- MoneyFlow mở chồng lên app trong cùng một task với MainActivity,
              để biểu tượng app và nút "Mở app" luôn quay lại được PetServe Z. -->
         <activity android:name=".MoneyActivity" android:exported="false"

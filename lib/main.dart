@@ -3,6 +3,8 @@ import 'features/google_drive/money_backup_view.dart';
 import 'dart:async';
 
 import 'package:moneyflow/main.dart' as money;
+import 'package:moneyflow/device.dart' show updateDeviceSurfaces;
+import 'package:moneyflow/store.dart' show MoneyStore;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -46,6 +48,25 @@ import 'features/chat_log/app_secrets.dart';
 import 'features/chat_log/chat_log_store.dart';
 import 'features/chat_log/chat_log_sync.dart';
 import 'features/tasks/tasks_screen.dart';
+
+@pragma('vm:entry-point')
+Future<void> moneyReminderMain({MoneyStore? ledger, DateTime? instant}) async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final store = ledger ?? MoneyStore.onDevice();
+  var retry = false;
+  try {
+    await updateDeviceSurfaces(store, instant: instant);
+  } catch (_) {
+    retry = true;
+  } finally {
+    try {
+      if (ledger == null) await store.close();
+    } finally {
+      await const MethodChannel('petserve/money-reminder-job')
+          .invokeMethod<void>('done', retry);
+    }
+  }
+}
 
 @pragma('vm:entry-point')
 Future<void> moneyBackupMain() => runBackupJob();

@@ -301,45 +301,48 @@ void main() {
     return changes;
   }
 
-  testWidgets('LA-1 · calendar selection fills the editor and creates a lunar rule', (tester) async {
-    await tester.binding.setSurfaceSize(const Size(390, 920));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-    final now = DateTime.now();
-    final date = DateTime(now.year, now.month + 1, 1, 8);
-    final changes = await openTasks(tester, [
-      {
-        'title': 'Mẫu A',
-        'note': '',
-        'rule': 'once',
-        'due_at': date.millisecondsSinceEpoch,
-      },
-    ]);
-    await tester.tap(find.text('Lịch'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Tháng sau'));
-    await tester.pumpAndSettle();
-    expect(find.text('Mẫu A'), findsOneWidget);
-    await tester.tap(find.text('Thêm việc ngày này'));
-    await tester.pumpAndSettle();
-    expect(find.text('${date.year}-${two(date.month)}-01'), findsOneWidget);
-    await tester.enterText(find.byType(TextFormField).first, 'Giỗ Mẫu A');
-    await tester.tap(find.text('Một lần'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Hằng năm').last);
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Âm'));
-    await tester.pumpAndSettle();
-    expect(find.textContaining('Lần tới ·'), findsOneWidget);
-    expect(find.text('7 ngày'), findsOneWidget);
-    expect(find.text('1 ngày'), findsOneWidget);
-    await tester.tap(find.widgetWithText(FilledButton, 'Thêm việc'));
-    await tester.pumpAndSettle();
-    final args = changes.single.arguments;
-    expect(args['title'], 'Giỗ Mẫu A');
-    expect(args['calendar'], 'lunar');
-    expect(args['rule'], 'yearly');
-    expect(args['advanceDays'], [7, 1]);
-  });
+  testWidgets(
+    'LA-1 · calendar selection fills the editor and creates a lunar rule',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(390, 920));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final now = DateTime.now();
+      final date = DateTime(now.year, now.month + 1, 1, 8);
+      final changes = await openTasks(tester, [
+        {
+          'title': 'Mẫu A',
+          'note': '',
+          'rule': 'once',
+          'due_at': date.millisecondsSinceEpoch,
+        },
+      ]);
+      await tester.tap(find.text('Lịch'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Tháng sau'));
+      await tester.pumpAndSettle();
+      expect(find.text('Mẫu A'), findsOneWidget);
+      await tester.tap(find.text('Thêm việc ngày này'));
+      await tester.pumpAndSettle();
+      expect(find.text('${date.year}-${two(date.month)}-01'), findsOneWidget);
+      await tester.enterText(find.byType(TextFormField).first, 'Giỗ Mẫu A');
+      await tester.tap(find.text('Một lần'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Hằng năm').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Âm'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Lần tới ·'), findsOneWidget);
+      expect(find.text('7 ngày'), findsOneWidget);
+      expect(find.text('1 ngày'), findsOneWidget);
+      await tester.tap(find.widgetWithText(FilledButton, 'Thêm việc'));
+      await tester.pumpAndSettle();
+      final args = changes.single.arguments;
+      expect(args['title'], 'Giỗ Mẫu A');
+      expect(args['calendar'], 'lunar');
+      expect(args['rule'], 'yearly');
+      expect(args['advanceDays'], [7, 1]);
+    },
+  );
 
   Future<void> chooseAction(WidgetTester tester, String action) async {
     await tester.tap(find.byTooltip('Thao tác với việc').first);

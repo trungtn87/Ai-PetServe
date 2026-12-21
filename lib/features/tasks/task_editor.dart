@@ -64,19 +64,24 @@ Future<bool> editTaskDraft(BuildContext context, StepDraft draft) async {
               onChanged: (v) => set(v.trim()),
             );
             final showAdvance = rule == 'yearly' || lunar;
-            final time = RegExp(r'^([01]?\d|2[0-3]):([0-5]\d)$')
-                .firstMatch(clock);
-            final d = int.tryParse(day) ?? 0, m = int.tryParse(month) ?? 0;
-            final leap = !lunar && rule == 'yearly' && d == 29 && m == 2;
-            final recurrence = <String, dynamic>{
-              'rule': rule,
-              'calendar': lunar ? 'lunar' : 'solar',
-              'advanceDays': advances,
-              if (rule == 'weekly') 'ruleDay': weekday,
-              if (rule == 'monthly' || rule == 'yearly') 'ruleDay': d,
-              if (rule == 'yearly') 'ruleMonth': m,
-              if (leap) 'leapMarch': march,
-            };
+            (RegExpMatch?, int, int, bool, Json) readFields() {
+              final time = RegExp(r'^([01]?\d|2[0-3]):([0-5]\d)$')
+                  .firstMatch(clock);
+              final d = int.tryParse(day) ?? 0, m = int.tryParse(month) ?? 0;
+              final leap = !lunar && rule == 'yearly' && d == 29 && m == 2;
+              final recurrence = <String, dynamic>{
+                'rule': rule,
+                'calendar': lunar ? 'lunar' : 'solar',
+                'advanceDays': advances,
+                if (rule == 'weekly') 'ruleDay': weekday,
+                if (rule == 'monthly' || rule == 'yearly') 'ruleDay': d,
+                if (rule == 'yearly') 'ruleMonth': m,
+                if (leap) 'leapMarch': march,
+              };
+              return (time, d, m, leap, recurrence);
+            }
+
+            final (time, _, _, leap, recurrence) = readFields();
             final now = DateTime.now();
             final preview = lunar && time != null
                 ? nextTaskPreview(
@@ -92,6 +97,9 @@ Future<bool> editTaskDraft(BuildContext context, StepDraft draft) async {
                   )
                 : null;
             void save() {
+              // A submit can arrive before the next frame rebuilds the preview.
+              final (time, d, m, leap, recurrence) = readFields();
+              final now = DateTime.now();
               final parsed = RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(date)
                   ? DateTime.tryParse('${date}T00:00Z')
                   : null;

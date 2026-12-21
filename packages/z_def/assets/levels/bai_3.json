@@ -1,0 +1,65 @@
+{
+  "name": "Làn sóng cảm tử",
+  "hpPercent": 110,
+  "restSeconds": 10,
+  "rewards": {
+    "soldier": 2,
+    "runner": 2,
+    "heavy": 6,
+    "swarm": 1,
+    "flying": 3,
+    "breaker": 4
+  },
+  "parts": {
+    "soldier": 1,
+    "runner": 1,
+    "heavy": 5,
+    "swarm": 3,
+    "flying": 2,
+    "breaker": 3
+  },
+  "waves": [
+    [
+      [0, 2, "swarm", 2, 80],
+      [3, 6, "swarm", 2, 80],
+      [6, 4, "breaker", 4, 42],
+      [13, 1, "runner", 10, 14],
+      [22, 1, "breaker", 3, 35],
+      [24, 7, "breaker", 3, 35],
+      [34, 3, "swarm", 2, 54],
+      [46, 1, "runner", 7, 12]
+    ],
+    [
+      [0, 1, "breaker", 5, 41],
+      [0, 7, "breaker", 5, 41],
+      [3, 3, "swarm", 3, 64],
+      [7, 6, "swarm", 3, 70],
+      [19, 1, "runner", 12, 11],
+      [25, 4, "breaker", 4, 32],
+      [32, 2, "swarm", 2, 60],
+      [46, 1, "runner", 8, 13]
+    ],
+    [
+      [0, 4, "breaker", 7, 31],
+      [2, 1, "swarm", 3, 68],
+      [5, 7, "swarm", 3, 65],
+      [9, 1, "runner", 15, 11],
+      [15, 2, "breaker", 5, 38],
+      [17, 6, "breaker", 5, 35],
+      [27, 4, "swarm", 3, 65],
+      [43, 1, "runner", 12, 10]
+    ],
+    [
+      [0, 1, "breaker", 7, 32],
+      [0, 7, "breaker", 7, 32],
+      [1, 4, "breaker", 6, 36],
+      [6, 2, "swarm", 4, 66],
+      [7, 6, "swarm", 4, 66],
+      [10, 1, "runner", 15, 11],
+      [25, 3, "breaker", 4, 27],
+      [27, 5, "breaker", 4, 27],
+      [31, 4, "swarm", 3, 65],
+      [43, 1, "runner", 14, 10]
+    ]
+  ]
+}

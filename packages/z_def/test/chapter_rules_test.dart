@@ -28,23 +28,10 @@ Game battle(TowerType type, {Progress? progress}) =>
 
 void main() {
   test('Kỹ năng và bị động dùng bảng theo cấp, không vượt tường tối đa', () {
-    const stats = CombatRules(
-      active: {
-        Skill.repair: [
-          (power: 2, cooldownTicks: 50),
-          (power: 20, cooldownTicks: 40),
-        ],
-        Skill.emp: [(power: hz, cooldownTicks: 100)],
-      },
-      wallBonus: [200],
-      extraEnergy: [20],
-      extraPerSecond: [1],
-      cooldownReduction: [10],
-    );
     final p = Progress();
     p.skills[Skill.repair] = 2;
     p.passives.addAll({
-      Passive.wall: 1,
+      Passive.wall: 2,
       Passive.battery: 1,
       Passive.generator: 1,
       Passive.recovery: 1,
@@ -53,28 +40,29 @@ void main() {
       singleSoldierWaves(),
       seed: 1,
       progress: p,
-      rules: stats,
+
       loadout: Loadout(
         towers: [TowerType.gun],
         skills: [Skill.repair, Skill.emp],
       ),
     )..start();
-    expect([g.wall, g.energy], [1200, 170]);
+    expect([g.wall, g.energy], [1200, 175]);
     expect(g.cast(Skill.repair), isFalse);
     g.steps(hz);
-    expect(g.energy, 175);
+    expect(g.energy, 179.5);
     g.robots.single.distance = end;
     g.steps(hz);
     expect(g.wall, 1195);
     expect(g.strike(13), isFalse);
     expect(g.cast(Skill.repair), isTrue);
-    expect(g.cooldown(Skill.repair), 36);
+    expect(g.cooldown(Skill.repair), 57 * hz);
     expect(g.cast(Skill.emp), isTrue);
     expect(g.cast(Skill.emp), isFalse);
     g.steps(hz);
     expect(g.wall, 1200);
-    g.steps(hz);
+    g.steps(hz + 15);
     expect(g.wall, 1195);
+    g.steps(55 * hz - 15);
     expect(g.cooldown(Skill.repair), 0);
   });
   test('Hai lần Phá tường nổ kết thúc đợt mà không có thưởng hạ', () {

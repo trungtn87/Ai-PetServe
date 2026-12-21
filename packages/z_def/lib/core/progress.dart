@@ -19,6 +19,11 @@ enum Passive {
   turret('Ụ súng'),
   recovery('Hồi nhanh');
 
+  int get cap => switch (this) {
+    turret => 2,
+    recovery => 4,
+    _ => 5,
+  };
   const Passive(this.label);
   final String label;
 }
@@ -109,8 +114,8 @@ class Progress {
     read('ammo', p.ammo, TowerType.values.byName, 5);
     read('skills', p.skills, Skill.values.byName, 5);
     read('passives', p.passives, Passive.values.byName, 10);
-    if ((p.passives[Passive.turret] ?? 0) > 2) {
-      throw const FormatException('Sai cấp ụ súng');
+    if (p.passives.entries.any((e) => e.value > e.key.cap)) {
+      throw const FormatException('Sai cấp bị động');
     }
     read('modules', p.modules, (s) => s, 3);
     read('stars', p.stars, int.parse, 3);
@@ -245,40 +250,26 @@ class Loadout {
   );
 }
 
-/// Chỉ số theo cấp đưa vào lõi. Sát thương Không kích và hồi chiêu mặc
-/// định là của bài thử. Không tự ngoại suy các cấp chưa có trong bảng.
+/// Sức mạnh lần lượt tính theo máu, phần trăm tường tối đa hoặc nhịp dừng.
 typedef ActiveStats = ({int power, int cooldownTicks});
 
-class CombatRules {
-  const CombatRules({
-    this.active = const {
-      Skill.strike: [(power: 80, cooldownTicks: 40 * hz)],
-    },
-    this.wallBonus = const [],
-    this.extraEnergy = const [],
-    this.extraPerSecond = const [],
-    this.cooldownReduction = const [],
-    this.iceSlow = const [40],
-    this.moduleColors = const {},
-  });
-  final Map<Skill, List<ActiveStats>> active;
-  final List<int> wallBonus,
-      extraEnergy,
-      extraPerSecond,
-      cooldownReduction,
-      iceSlow;
-  final Map<String, int> moduleColors;
+extension CombatStats on Progress {
+  int passive(Passive s) => passives[s] ?? 0;
+  int level(TowerType type) => towers[type] ?? 1;
+  int rounds(TowerType type) => ammo[type] ?? 1;
+  int get slow => 40 + ((level(TowerType.ice) - 1) * 20 / 9).round();
 
-  int passive(Progress p, Passive type) {
-    final rank = p.passives[type] ?? 0;
-    if (rank == 0) return 0;
-    final values = switch (type) {
-      Passive.wall => wallBonus,
-      Passive.battery => extraEnergy,
-      Passive.generator => extraPerSecond,
-      Passive.recovery => cooldownReduction,
-      Passive.turret => const [1, 2],
+  ActiveStats stats(Skill skill) {
+    final n = (skills[skill] ?? 1) - 1;
+    final (power, seconds) = switch (skill) {
+      Skill.strike => (80 + 10 * n, 40),
+      Skill.repair => (15 + 5 * n, 60),
+      Skill.emp => (45 + 15 * n, 50),
     };
-    return values.elementAtOrNull(rank - 1) ?? 0;
+    return (
+      power: power,
+      cooldownTicks:
+          (seconds * hz * (100 - passive(Passive.recovery) * 5) / 100).round(),
+    );
   }
 }

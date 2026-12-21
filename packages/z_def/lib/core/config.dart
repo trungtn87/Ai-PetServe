@@ -78,10 +78,13 @@ class Scenario {
     this.restSeconds,
     this.rewards, {
     this.parts = const {},
-    this.beamStep = 0,
+    this.beamStep = 10,
+    this.name = "",
+    this.hpPercent = 100,
   });
   final Map<RobotType, int> parts;
-  final int beamStep;
+  final int beamStep, hpPercent;
+  final String name;
   Set<RobotType> get enemies => {
     for (final w in waves)
       for (final r in w) r.type,
@@ -108,7 +111,8 @@ class Scenario {
           for (var i = 0; i < count; i++) {
             final tick = start * hz + i * gap * hz ~/ 10;
             for (var j = 0; j < (type == RobotType.swarm ? 10 : 1); j++) {
-              wave.add((tick: tick + j * 4, column: col, type: type));
+              final spawn = (tick: tick + j * 4, column: col, type: type);
+              wave.add(spawn);
             }
           }
         } else {
@@ -130,7 +134,9 @@ class Scenario {
         for (final e in (data['parts'] as Map? ?? {}).entries)
           RobotType.values.byName(e.key as String): e.value as int,
       },
-      beamStep: data['beamStep'] as int? ?? 0,
+      beamStep: data['beamStep'] as int? ?? 10,
+      name: data['name'] as String? ?? '',
+      hpPercent: data['hpPercent'] as int? ?? 100,
     );
   }
 }

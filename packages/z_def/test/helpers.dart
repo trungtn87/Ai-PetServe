@@ -22,3 +22,10 @@ extension Steps on Game {
     }
   }
 }
+
+List<Scenario> loadChapter() => [
+  for (var i = 1; i <= 5; i++)
+    Scenario.parse(
+      File('${packageRoot()}/assets/levels/bai_$i.json').readAsStringSync(),
+    ),
+];

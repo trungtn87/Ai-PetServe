@@ -1,5 +1,5 @@
 name: z_def
-description: "Z def – bài thử phòng thủ tường trong PetServe Z."
+description: "Z def – vòng chơi phòng thủ tường trong PetServe Z."
 publish_to: 'none'
 
 # Nhãn game, tách khỏi số phiên bản của app.
@@ -20,4 +20,4 @@ dev_dependencies:
 
 flutter:
   assets:
-    - assets/config.json
+    - assets/levels/

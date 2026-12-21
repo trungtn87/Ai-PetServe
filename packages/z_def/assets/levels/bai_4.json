@@ -1,0 +1,73 @@
+{
+  "name": "Bầu trời đỏ",
+  "hpPercent": 115,
+  "restSeconds": 10,
+  "rewards": {
+    "soldier": 2,
+    "runner": 2,
+    "heavy": 6,
+    "swarm": 1,
+    "flying": 3,
+    "breaker": 4
+  },
+  "parts": {
+    "soldier": 1,
+    "runner": 1,
+    "heavy": 5,
+    "swarm": 3,
+    "flying": 2,
+    "breaker": 3
+  },
+  "waves": [
+    [
+      [0, 1, "flying", 10, 18],
+      [5, 7, "flying", 10, 18],
+      [10, 4, "heavy", 4, 40],
+      [18, 1, "runner", 10, 15],
+      [27, 3, "flying", 10, 15],
+      [40, 5, "flying", 10, 14]
+    ],
+    [
+      [0, 2, "heavy", 4, 42],
+      [0, 6, "heavy", 4, 42],
+      [2, 7, "flying", 12, 16],
+      [6, 1, "flying", 12, 16],
+      [14, 1, "runner", 10, 14],
+      [24, 4, "flying", 16, 10],
+      [42, 1, "runner", 12, 10]
+    ],
+    [
+      [0, 4, "heavy", 5, 42],
+      [3, 1, "heavy", 3, 44],
+      [3, 7, "heavy", 3, 44],
+      [7, 2, "flying", 15, 13],
+      [7, 6, "flying", 15, 13],
+      [20, 1, "runner", 13, 12],
+      [26, 7, "flying", 12, 13],
+      [43, 1, "flying", 10, 12]
+    ],
+    [
+      [0, 1, "heavy", 5, 40],
+      [0, 7, "heavy", 5, 40],
+      [0, 3, "flying", 16, 13],
+      [3, 5, "flying", 16, 13],
+      [10, 1, "runner", 14, 12],
+      [19, 1, "flying", 15, 12],
+      [21, 7, "flying", 15, 12],
+      [33, 4, "flying", 14, 12],
+      [45, 1, "runner", 9, 13]
+    ],
+    [
+      [0, 1, "heavy", 5, 40],
+      [0, 7, "heavy", 5, 40],
+      [0, 4, "heavy", 4, 44],
+      [2, 1, "flying", 20, 12],
+      [4, 7, "flying", 20, 12],
+      [8, 1, "runner", 15, 12],
+      [21, 2, "flying", 16, 12],
+      [21, 6, "flying", 16, 12],
+      [32, 4, "flying", 16, 11],
+      [44, 1, "runner", 12, 10]
+    ]
+  ]
+}

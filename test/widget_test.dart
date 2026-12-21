@@ -321,6 +321,13 @@ void main() {
     expect(find.text('Xưởng vũ khí'), findsOneWidget);
     expect(find.text('120'), findsOneWidget);
     expect(find.textContaining('Kỷ lục'), findsNothing);
+    await tester.tap(find.text('Chọn bài'));
+    await tester.pumpAndSettle();
+    expect(find.text('Bài 5 · Nhà máy di động'), findsOneWidget);
+    await tester.tap(find.text('Bài 1 · Tín hiệu lạ'));
+    await tester.pumpAndSettle();
+    expect(find.text('Trinh sát · Bài 1 · 3 đợt'), findsOneWidget);
+    expect(find.text('Băng'), findsNothing);
     expect(
       (await SharedPreferences.getInstance()).getInt('z_def.best.v1'),
       412,

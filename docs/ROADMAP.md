@@ -1,6 +1,6 @@
 # PetServe Z · Lộ trình trợ lý cá nhân
 
-[Z def · Giai đoạn 2 · 1.5.0+4034](owner/Z-DEF.md) · Đang làm. Đã thử căn cứ, mang theo, luật mới và lưu cục bộ bằng dữ liệu mẫu. Còn thiếu bảng thiết kế để nối năm bài, hoàn thiện nâng cấp và đo cân bằng Chương 1. Chưa sẵn sàng thử cả vòng chơi.
+[Z def · Giai đoạn 2 · 1.5.0+4034](owner/Z-DEF.md) · Đã kiểm tra vòng chơi 5 bài, nâng cấp, lưu trên máy, ảnh chuẩn và bot cả hai giai đoạn. Sức mua 1–3 lần đầu game được đo theo lộ trình nâng module. Chờ Owner thử trên điện thoại.
 
 [Chuyển tệp nền · 1.4.1+4032](owner/V1.4.md#chuyển-tệp-nền) · Đã viết dịch vụ chuyển tệp, tự nhận từ Z Desk và tải nhạc từ Z nổi. Đã đạt 424 test Flutter, 105 test Android của app, station giả và lint release thư viện. Chờ Owner thử máy.
 

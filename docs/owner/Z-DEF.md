@@ -2,27 +2,57 @@
 
 [Lộ trình](../ROADMAP.md) · [Quyết định](DECISIONS.md) · [Nghiệm thu](VALIDATION.md)
 
-**Đang làm, chưa thể chơi Chương 1 trên điện thoại.** Bản nháp vào căn cứ. Chọn bài hiện thông báo chưa có dữ liệu. Các nhà chưa có danh mục nâng cấp trong app. Bài thử giai đoạn 1 chỉ còn dùng để kiểm tra. Chưa có bảng trong `z-def-thiet-ke.md` để đối chiếu nên các ca có chỉ số giả chỉ kiểm tra cơ chế.
-
-## Những gì đã kiểm tra
-
-- [x] [Luật và thu chi](../../packages/z_def/test/progression_test.dart) kiểm tra giá 30/42/59/82/115/161/226/316/443, module 150/200/350, giới hạn mang theo, mở bài sau chiến thắng, mốc 50% và 90%. Tạm tính gấp đôi tổng linh kiện hạ robot, qua đợt và thắng trong lần thắng đầu, sau đó cộng 30 cho mỗi sao mới.
-- [x] [Lưu trên máy](../../test/widget_test.dart) dùng một chuỗi JSON ở `z_def.save.v1`. Khi mở bản hỏng, báo trên màn hình và dùng tiến trình mới trong bộ nhớ. Chỉ ghi khi có thay đổi. Không đọc, hiện hay xóa `z_def.best.v1` hoặc dữ liệu Giữ Cổng.
-- [x] [Luật trận](../../packages/z_def/test/chapter_rules_test.dart) kiểm tra Bay, Phá tường, Phòng không, Tia, ô hàng 13, kỹ năng theo bảng thử, phát lại cùng lệnh và seed. Tạm đặt ụ ở cột 2 rồi 6. Thử EMP theo số nhịp dừng robot, Sửa tường theo số máu hồi. Phần trăm sát thương lẻ được giữ đến phần nghìn.
-- [x] [Giao diện với dữ liệu mẫu](../../packages/z_def/test/ui_test.dart) gồm [căn cứ](../../packages/z_def/test/goldens/linux/base.png), [mang theo](../../packages/z_def/test/goldens/linux/loadout.png) và [kết quả](../../packages/z_def/test/goldens/linux/result.png). Giữ ảnh chuẩn bị và giao chiến. Đã thử tạm dừng với vòng đời app và màn chuông mô phỏng.
-- [x] Sáu kiểm giai đoạn 1 cho kết quả như bảng bên dưới. [Bot Chương 1](../../packages/z_def/lib/core/chapter_bot.dart) đã được [thử cơ chế đo](../../packages/z_def/test/chapter_bot_test.dart) bằng dữ liệu giả.
-- [ ] Cần đối chiếu bảng đã duyệt về đạn, đường nâng Băng, 10 module, quá tải hai tháp mới, kỹ năng, robot và câu gợi ý khi thua. Còn thiếu năm bài với số đợt, loại robot, phần thưởng và món mở tương ứng.
-- [ ] Chưa có số đo bot trên năm bài. Cần đo lại số lần thử (tối đa 5 mỗi bài), sức mua sau mỗi trận bài 1–2 (1–3 lần nâng), chênh lệch ít nhất 1 sao hoặc 25% tường ở ít nhất 3 bài, độ phủ của cả 5 tháp, 10 module và 3 kỹ năng trong lựa chọn tốt nhất, cùng từng đợt 40–70 giây ở ×1. Không thay thế số đo này bằng kết quả bài thử cũ.
+**Đã kiểm tra bằng Flutter và bot, chờ thử trên điện thoại.** Từ Trang chủ mở **Z def** vào căn cứ. Chọn bài, xem trinh sát, mang theo đồ rồi chiến đấu. Thắng hay thua đều có thể về căn cứ dùng linh kiện ngay. Kho dữ liệu vẫn khóa. Bài thử cũ chỉ dành cho kiểm thử.
 
 ## Cách thử trên máy
 
-- [ ] Với bản nháp, từ Trang chủ bấm **Z def**, kiểm tra sáu nhà trên bảng mạch, Kho dữ liệu khóa, không thấy kỷ lục. Quay lại Trang chủ, mở lần nữa. Không dùng dữ liệu thật để thử lỗi lưu.
-- [ ] Khi đã có bảng Chương 1, mở **Chọn bài**, xem trinh sát và số đợt. Bỏ chọn một tháp, đổi module, chọn tối đa hai kỹ năng rồi **Vào trận**. Kiểm tra chỉ đặt được loại tháp đã chọn.
-- [ ] Thử ×1 và ×2, dời, bán, đổi ưu tiên, quá tải và kỹ năng. Xuống nền và thử chuông mẫu. Phải bấm Chơi tiếp mới chạy lại. Đợt không tự hết khi còn robot.
-- [ ] Thử thua rồi nâng ngay. So số linh kiện với thống kê, lời gợi ý và giây làm chậm của Băng. Thắng lần đầu rồi chơi lại, kiểm tra thưởng sao mới, mở khóa và giữ sao cao nhất. Thoát hẳn app rồi mở lại sau nâng cấp.
-- [ ] Kiểm tra khi mất mạng. Không thêm quyền, đồng bộ, AI, thể lực hay thời gian chờ nâng cấp.
+- [ ] Trên tiến trình mới, mở **Chọn bài → Bài 1 · Tín hiệu lạ**. Trinh sát có 3 đợt, Lính và Chạy. Mang Súng máy, Pháo và Không kích. **Vào trận**, đặt Súng máy cột 2, Pháo cột 6 rồi **Bắt đầu**. Chỉ bấm **Đợt tiếp** mỗi lúc nghỉ. Trong kiểm thử giao diện, cách này thắng 2 sao, còn 837/1.000 máu, nhận 488 linh kiện và mở Băng.
+- [ ] Mở kết quả, xem thời gian, robot hạ và chạm tường, điện dùng và dư, số quá tải, sát thương và tỉ lệ từng tháp. Băng tính bằng giây làm chậm. Thắng lại cùng số sao thì không nhân đôi và không thưởng lại sao cũ.
+- [ ] Thử bài 2 trước khi nâng. Khi thua, xem một gợi ý rồi về **Căn cứ → Phòng nghiên cứu**, mở **Xuyên giáp** với 150 linh kiện. Mang theo module đó để thử lại khi gặp Giáp nặng. Đổi sang Điện chuỗi, kiểm tra màu đạn và kết quả. Nếu mua ngay sau ván 488 ở trên thì còn 338.
+- [ ] Trong **Xưởng vũ khí** nâng tháp và đạn chính. Thử nâng ở **Trung tâm chỉ huy**, **Nhà máy điện** và **Xưởng cơ khí**. Mua Ụ súng để mở lần lượt cột 2 và 6 hàng 13. Thoát hẳn app, mở lại khi ngoại tuyến, so số dư, cấp, module, sao và bài đã mở.
+- [ ] Thắng bài 2, 3, 4, 5 lần đầu mở lần lượt Sửa tường, Phòng không, Tia, Xung EMP. Bài 5 là tổng tấn công. Mốc mở Chương 2 chưa có bài để chơi. Khi đủ đồ, thử giới hạn 4 tháp, 1 module mỗi tháp và 2 kỹ năng.
+- [ ] Thử ×1, ×2, bán, dời, đổi ưu tiên và giữ tháp để quá tải. Nguy hiểm chọn Phá tường. Phòng không nhắm Bay trước. Pháo và Băng bỏ qua Bay. Khi còn robot, đợt tiếp tục. Đưa app xuống nền rồi thử báo thức mẫu giữa trận. Game phải dừng đến khi bấm **Chơi tiếp**.
 
-Muốn quay lại, hoàn tác thay đổi của PR trên một build tương thích có số cao hơn. Giữ dữ liệu ứng dụng và cả hai khóa, không gỡ cài đặt. Các bước bên dưới mô tả bản cũ.
+## Kiểm tra kỹ thuật
+
+- [x] [Luật và kinh tế](../../packages/z_def/test/progression_test.dart) cộng linh kiện từ robot hạ được, 20 mỗi đợt qua và 50 khi thắng. Nhân đôi tổng này ở lần thắng đầu rồi cộng 30 mỗi sao mới. Một, hai và ba sao lần lượt cần thắng, còn ít nhất 50% và 90% máu tường. Thua giữ phần đã kiếm.
+- [x] [Luật trận và phát lại](../../packages/z_def/test/chapter_rules_test.dart), [module và kỹ năng](../../packages/z_def/test/modules_test.dart), [mở từ Trang chủ](../../test/widget_test.dart), [luồng chơi và lưu lại](../../packages/z_def/test/ui_test.dart). Ảnh chuẩn gồm [căn cứ](../../packages/z_def/test/goldens/linux/base.png), [mang theo](../../packages/z_def/test/goldens/linux/loadout.png), [kết quả](../../packages/z_def/test/goldens/linux/result.png) cùng hai ảnh giai đoạn 1.
+- [x] [Bot Chương 1](../../packages/z_def/test/chapter_bot_test.dart) chạy cùng sáu kiểm cũ. Trong `packages/z_def`, dùng `flutter test -r expanded` để xem bảng như CI hoặc `dart tool/balance.dart` để đo riêng.
+
+### Lần đầu chơi Chương 1
+
+Bot thử đặt một tháp mỗi 4 giây khi giao chiến, giữ ưu tiên mặc định, không dời và không quá tải. Sau trận bot mua theo thứ tự ưu tiên, bắt đầu bằng Cháy và Xuyên giáp.
+
+| Bài | Lần | Kết quả | Máu tường | Nhận | Số lần nâng từ riêng tiền trận | Đã nâng cả số dư |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | 1 | Thắng | 1.000 | 518 | 3 | 3 |
+| 2 | 1 | Thắng | 1.000 | 888 | 2 | 3 |
+| 3 | 1 | Thắng | 1.000 | 1.154 | 11 | 11 |
+| 4 | 1 | Thắng | 91 | 2.174 | 13 | 13 |
+| 5 | 1 | Thua | 0 | 1.016 | 7 | 8 |
+| 5 | 2 | Thắng | 703 | 2.306 | 8 | 8 |
+
+Mốc 1–3 lần nâng ở bài 1–2 phụ thuộc món mua. Lần đầu chi 500 để mở Cháy, lên cấp 2 và mở Xuyên giáp. 18 dư cộng với 888 đủ mua tiếp ba cấp giá 350, 200 và 350. Nếu chọn các nâng cấp giá từ 30 thì có thể mua hơn ba lần. Không giới hạn số lần mua.
+
+Ở ca riêng bài 2 giữ nguyên cách đánh, thua khi chưa nâng vẫn nhận 307. Mở hai module Súng máy, mỗi lượt chỉ mang một. Xuyên giáp giữ 1.000 máu tường, Điện chuỗi giữ 898.
+
+### Chơi lại sau khi mở đủ đồ
+
+Dùng 3.415 linh kiện từ ngân sách kiếm được trong chương để dựng cùng một mức nâng. Mỗi bài so 240 bộ đủ 4 tháp, 4 module và 2 kỹ năng với cùng cách xếp tháp. Xếp theo máu còn lại. Trong nhóm đồng hạng đầu, đo ván nhanh nhất từ lệnh bắt đầu đến lúc hết robot, 30 nhịp mỗi giây ở ×1, bỏ nghỉ.
+
+| Bài | Tốt nhất | Kém nhất | Giây từng đợt ×1 | Đồng hạng đầu |
+| --- | --- | --- | --- | --- |
+| 1 | 3★ 1.200 | 1★ 470 | 52,1 / 53,3 / 54,7 | 192 |
+| 2 | 3★ 1.200 | 0★ 0 | 54,5 / 54,7 / 54,6 / 55,4 | 196 |
+| 3 | 3★ 1.200 | 0★ 0 | 54,6 / 56,5 / 55,5 / 57,5 | 176 |
+| 4 | 3★ 1.200 | 0★ 0 | 55,2 / 55,4 / 60,2 / 57,7 / 56,4 | 35 |
+| 5 | 3★ 1.200 | 0★ 0 | 55,5 / 54,9 / 57,2 / 56,6 / 57,6 | 14 |
+
+Cả 5 bài vượt ngưỡng chênh lệch 1 sao hoặc 25% tường. Các bộ đồng hạng đầu có 5/5 tháp đã gây sát thương hoặc làm chậm, 10/10 module gắn trên các tháp đó và 3/3 kỹ năng đã dùng. Ion có mặt nhưng Chương 1 chưa có robot mang khiên. Hiệu ứng nhân sát thương khiên chỉ được kiểm tra với dữ liệu giả.
+
+**Cân bằng.** Máu robot tính theo số gốc nhân lần lượt 100%, 105%, 110%, 115%, 120% ở bài 1–5, làm tròn khi xuất hiện. Giữ nguyên giá nâng, thưởng và mốc sao. Bảng bên dưới ghi riêng số đo bài thử cũ.
+
+**Dữ liệu và quay lại.** Chỉ lưu một chuỗi JSON trong `z_def.save.v1` trên máy. Nếu bản lưu hỏng, game báo lỗi và dùng tiến trình mới trong bộ nhớ, ghi lại khi có thay đổi. Giữ nguyên `z_def.best.v1` và dữ liệu Giữ Cổng. Không thêm quyền, gọi mạng, gửi AI hay sao lưu Drive. Muốn quay lại, hoàn tác PR trên build tương thích có số cao hơn. Giữ dữ liệu, tránh gỡ app vì sẽ mất tiến trình.
 
 ## Giai đoạn 1 · Bài thử một trận · 1.4.0+4029
 

@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'config.dart';
+import 'catalog.dart';
 import 'rng.dart';
 import 'progress.dart';
 
@@ -22,7 +23,15 @@ const units = hz * 10 * 5;
 const end = (wallRow - 1) * units;
 
 class Robot {
-  Robot(this.id, this.type, this.column) : hp = type.hp;
+  Robot(this.id, this.type, this.column, {this.group = 0, int hpPercent = 100})
+    : maxHp = (type.hp * hpPercent / 100).round(),
+      hp = (type.hp * hpPercent / 100).round();
+  final int maxHp, group;
+  // Cùng đơn vị phần nghìn máu với sát thương tích lũy.
+  int shield = 0;
+  int burnTicks = 0, burnClock = 0, vulnerability = 0, slowLeft = 0;
+  Tower? burning, chilling;
+  bool get canRepair => burnTicks == 0;
   final int id, column;
   final RobotType type;
   int hp, distance = 0, frozen = 0;
@@ -34,8 +43,28 @@ class Robot {
 }
 
 class Tower {
-  Tower(this.slot, this.type)
-    : priority = type == TowerType.antiAir ? Priority.air : Priority.nearest;
+  Tower(
+    this.slot,
+    this.type, {
+    this.level = 1,
+    this.ammo = 1,
+    this.module,
+    this.rank = 0,
+  }) : priority = type == TowerType.antiAir ? Priority.air : Priority.nearest;
+  final int level, ammo, rank;
+  final Module? module;
+  int iceTicks = 0;
+  int get width => type == TowerType.ice && level >= 6 ? 5 : type.width;
+  int get depth =>
+      type.depth +
+      ((type == TowerType.gun || type == TowerType.ice) ? ammo - 1 : 0);
+  int get period => switch (type) {
+    TowerType.cannon => type.period - 3 * (ammo - 1),
+    TowerType.antiAir => type.period - (ammo - 1),
+    TowerType.gun when boost > 0 => type.period ~/ 2,
+    _ => type.period,
+  };
+  double get factor => 1 + (level - 1) * .1;
   int slot;
   int get column => slotColumn(slot);
   final TowerType type;
@@ -50,7 +79,8 @@ class Tower {
   bool covers(Robot r) =>
       (r.type != RobotType.flying ||
           (type != TowerType.cannon && type != TowerType.ice)) &&
-      type.covers(column, r.column, r.row);
+      (column - r.column).abs() <= width ~/ 2 &&
+      r.row >= wallRow - depth;
   Robot? target(Iterable<Robot> robots) {
     Robot? best;
     for (final r in robots) {
@@ -59,6 +89,18 @@ class Tower {
       if (best == null || _prefer(r, best)) best = r;
     }
     return best;
+  }
+
+  int? targetSide(Iterable<Robot> robots) {
+    Robot? best;
+    for (final r in robots) {
+      if (r.hp > 0 &&
+          (r.column - column).abs() == 1 &&
+          (best == null || _prefer(r, best))) {
+        best = r;
+      }
+    }
+    return best?.column;
   }
 
   bool _prefer(Robot a, Robot b) {
@@ -82,7 +124,6 @@ class Game {
     this.scenario, {
     required this.seed,
     this.effects = false,
-    this.rules = const CombatRules(),
     Loadout? loadout,
     Progress? progress,
   }) : _rng = SeededRng(seed),
@@ -93,19 +134,32 @@ class Game {
 
   final Progress progress;
   final Loadout loadout;
-  final CombatRules rules;
-  late final int maxWall = wallHp + rules.passive(progress, Passive.wall);
-  late final int slow =
-      rules.iceSlow.elementAtOrNull(
-        (progress.towers[TowerType.ice] ?? 1) - 1,
-      ) ??
-      40;
-  int get income => 4 + rules.passive(progress, Passive.generator);
+  Tower preview(int slot, TowerType type) {
+    final id = loadout.modules[type];
+    final rank = progress.modules[id] ?? 0;
+    final module = rank > 0 ? Module.values.byName(id!) : null;
+    return Tower(
+      slot,
+      type,
+      level: progress.level(type),
+      ammo: progress.rounds(type),
+      module: module,
+      rank: rank,
+    );
+  }
+
+  late final int maxWall = wallHp + 100 * progress.passive(Passive.wall);
+  late final int slow = progress.slow;
+  double get income => 4 + .5 * progress.passive(Passive.generator);
   final cooldowns = <Skill, int>{};
   int cooldown(Skill skill) => cooldowns[skill] ?? 0;
   int get airCooldown => cooldown(Skill.strike);
-  ActiveStats? stats(Skill skill) =>
-      rules.active[skill]?.elementAtOrNull((progress.skills[skill] ?? 1) - 1);
+  ActiveStats stats(Skill skill) => progress.stats(skill);
+  int? get secondRow => strikeRow == null || progress.skills[Skill.strike] != 5
+      ? null
+      : strikeRow == 13
+      ? 12
+      : strikeRow! + 1;
   int _flash = 0;
 
   bool cast(Skill skill, [int row = 0]) => switch (skill) {
@@ -115,18 +169,10 @@ class Game {
   };
 
   bool _ready(Skill skill) {
-    final spec = stats(skill);
-    if (spec == null ||
-        !fighting ||
-        !loadout.skills.contains(skill) ||
-        cooldown(skill) > 0) {
+    if (!fighting || !loadout.skills.contains(skill) || cooldown(skill) > 0) {
       return false;
     }
-    cooldowns[skill] =
-        (spec.cooldownTicks *
-                (100 - rules.passive(progress, Passive.recovery)) /
-                100)
-            .round();
+    cooldowns[skill] = stats(skill).cooldownTicks;
     return true;
   }
 
@@ -136,10 +182,13 @@ class Game {
       slotAt(c, 13),
   ]);
   int get stars => phase == Phase.won ? starsFor(_health, maxWall * hz) : 0;
-  int get partsFromKills => kills.entries.fold(
-    0,
-    (sum, e) => sum + e.value * (scenario.parts[e.key] ?? 0),
-  );
+  int partsFromKills = 0;
+  final _swarmKills = <int, int>{};
+  double get totalDamage =>
+      history.fold(0.0, (n, t) => n + t.damage + t.damageFraction / 1000);
+  int contribution(Tower t) => totalDamage == 0
+      ? 0
+      : ((t.damage + t.damageFraction / 1000) * 100 / totalDamage).round();
 
   String get lossHint {
     if (contacts.containsKey(RobotType.breaker) &&
@@ -151,13 +200,16 @@ class Game {
       return 'Robot bay đã áp sát tường. Hãy bổ sung Phòng không.';
     }
     if (contacts.containsKey(RobotType.heavy) &&
-        !towers.any((t) => t.type == TowerType.cannon)) {
+        !towers.any((t) => t.module == Module.pierce)) {
       return 'Giáp nặng đã tới tường. Hãy tăng hỏa lực xuyên giáp.';
     }
     if (towers.isNotEmpty &&
         (towers.every((t) => t.column < 4) ||
             towers.every((t) => t.column > 4))) {
       return 'Tháp dồn một cánh. Hãy dời bớt sang cánh còn lại.';
+    }
+    if (towers.isEmpty && energy >= TowerType.gun.cost) {
+      return 'Còn điện chưa dùng. Hãy đặt tháp ở hai cánh trước khi bắt đầu.';
     }
     if (energy >= overloadCost) {
       return 'Bạn còn đủ điện để quá tải. Giữ tháp khi robot áp sát.';
@@ -194,12 +246,12 @@ class Game {
     spent += cost;
   }
 
-  final _pending = <Spawn>[];
+  final _pending = <({int tick, int column, RobotType type, int group})>[];
   int _next = 0, _robotId = 0;
   late int _health = maxWall * hz;
   int tick = 0, waveTick = 0, wave = 0, rest = 0;
   int? strikeRow;
-  late double energy = 150.0 + rules.passive(progress, Passive.battery);
+  late double energy = 150.0 + 25 * progress.passive(Passive.battery);
   bool freeMove = false;
   Phase phase = Phase.prepare;
 
@@ -231,7 +283,7 @@ class Game {
         final type = TowerType.values[argument];
         if (!loadout.towers.contains(type) || energy < type.cost) return false;
         _spend(type.cost);
-        final built = Tower(column, type);
+        final built = preview(column, type);
         towers.add(built);
         history.add(built);
       case Order.sell:
@@ -276,8 +328,10 @@ class Game {
       case Order.overload:
         if (!fighting ||
             tower == null ||
-            tower.type == TowerType.antiAir ||
-            tower.type == TowerType.beam ||
+            (tower.type == TowerType.antiAir &&
+                !robots.any(
+                  (r) => r.type == RobotType.flying && tower.covers(r),
+                )) ||
             tower.cooldown > 0 ||
             tower.offline > 0 ||
             energy < overloadCost) {
@@ -291,8 +345,15 @@ class Game {
         tower.cooldown = 20 * hz;
         switch (tower.type) {
           case TowerType.antiAir:
+            for (final r
+                in robots
+                    .where((r) => r.type == RobotType.flying && tower.covers(r))
+                    .take(5)) {
+              _missile(tower, r);
+            }
+            _resolveDefeats();
           case TowerType.beam:
-            return false;
+            tower.boost = 6 * hz;
           case TowerType.gun:
             tower.boost = 6 * hz;
             tower.reload = min(tower.reload, 3);
@@ -308,11 +369,15 @@ class Game {
         }
       case Order.repair:
         if (_health >= maxWall * hz || !_ready(Skill.repair)) return false;
-        _health = min(maxWall * hz, _health + stats(Skill.repair)!.power * hz);
+        _health = min(
+          maxWall * hz,
+          _health + maxWall * hz * stats(Skill.repair).power ~/ 100,
+        );
       case Order.emp:
         if (robots.isEmpty || !_ready(Skill.emp)) return false;
         for (final r in robots) {
-          r.frozen = max(r.frozen, stats(Skill.emp)!.power);
+          r.shield = 0;
+          r.frozen = max(r.frozen, stats(Skill.emp).power);
         }
       case Order.strike:
         if (argument < 1 || argument >= wallRow || !_ready(Skill.strike)) {
@@ -320,8 +385,10 @@ class Game {
         }
         _flash = 10;
         strikeRow = argument;
-        for (final r in robots.where((r) => r.row == argument)) {
-          _hit(r, stats(Skill.strike)!.power);
+        for (final r in robots.where(
+          (r) => r.row == argument || r.row == secondRow,
+        )) {
+          _hit(r, stats(Skill.strike).power);
         }
         _resolveDefeats();
     }
@@ -342,8 +409,12 @@ class Game {
     phase = Phase.battle;
     _next = 0;
     _pending.clear();
+    _swarmKills.clear();
+    var swarmIndex = 0;
     for (final spawn in scenario.waves[wave++]) {
       _pending.add((
+        // Trước khi xáo nhịp, mỗi cụm Đàn là 10 con liên tiếp.
+        group: spawn.type == RobotType.swarm ? swarmIndex++ ~/ 10 : 0,
         tick: spawn.tick + _rng.nextInt(4),
         column: spawn.column,
         type: spawn.type,
@@ -364,13 +435,13 @@ class Game {
       var power = 0;
       for (final t in towers) {
         if (t.offline == 0 && t.type.covers(t.column, c, wallRow - 1)) {
-          power += switch (t.type) {
-            TowerType.gun => t.boost > 0 ? 80 : 40,
-            TowerType.cannon => 25,
-            TowerType.antiAir => 13,
-            TowerType.beam => 20,
+          final dps = switch (t.type) {
             TowerType.ice => 0,
+            TowerType.beam => t.boost > 0 ? 60 : 20,
+            TowerType.antiAir => t.type.damage * .3 * hz / t.period,
+            _ => t.type.damage * hz / t.period,
           };
+          power += (dps * t.factor * 100).round();
         }
       }
       if (power < low) {
@@ -392,6 +463,30 @@ class Game {
     }
   }
 
+  void _chill(Robot r) {
+    if (r.type == RobotType.flying) return;
+    Tower? source;
+    for (final t in towers) {
+      if (t.type == TowerType.ice && t.offline == 0 && t.covers(r)) {
+        source = t;
+        break;
+      }
+    }
+    if (source != null) {
+      r.chilling = source;
+      r.slowLeft = (source.level - 1) * 5;
+    } else if (r.slowLeft > 0) {
+      source = r.chilling;
+      r.slowLeft--;
+    }
+    if (source == null) return;
+    r.slowed = true;
+    if (r.distance != end) source.slowTicks++;
+    if (source.module == Module.brittle) {
+      r.vulnerability = [0, 15, 25, 35][source.rank];
+    }
+  }
+
   void step() {
     if (phase == Phase.prepare || over) return;
     if (phase == Phase.rest) {
@@ -406,26 +501,42 @@ class Game {
           _robotId++,
           spawn.type,
           spawn.type == RobotType.runner ? _weakColumn() : spawn.column,
+          group: spawn.group,
+          hpPercent: scenario.hpPercent,
         ),
       );
     }
+    for (final t in towers) {
+      if (t.offline == 0 &&
+          t.module == Module.freeze &&
+          ++t.iceTicks == 8 * hz) {
+        t.iceTicks = 0;
+        for (final r in robots.where(t.covers)) {
+          r.frozen = max(r.frozen, 15 + 15 * t.rank);
+        }
+      }
+    }
     for (final r in robots) {
+      if (r.burnTicks > 0) {
+        final t = r.burning!;
+        r.burnTicks--;
+        if (++r.burnClock == hz) {
+          r.burnClock = 0;
+          _apply(r, [0, 5, 8, 12][t.rank] * 1000, t);
+          if (r.hp == 0) continue;
+        }
+      }
       r.slowed = false;
+      r.vulnerability = 0;
       if (r.frozen > 0) {
         r.frozen--;
         continue;
       }
+      _chill(r);
       if (r.distance == end) {
         _touchWall(r);
         _health -= r.type.dps;
         continue;
-      }
-      for (final t in towers) {
-        if (t.type == TowerType.ice && t.offline == 0 && t.covers(r)) {
-          r.slowed = true;
-          t.slowTicks++;
-          break;
-        }
       }
       final movement =
           r.type.speedTenths * 5 * (r.slowed ? 100 - slow : 100) +
@@ -451,7 +562,7 @@ class Game {
           t.offline == 0 &&
           t.reload == 0 &&
           _fire(t)) {
-        t.reload = t.boost > 0 ? t.type.period ~/ 2 : t.type.period;
+        t.reload = t.period;
       }
       if (t.reload > 0) t.reload--;
       if (t.offline > 0) t.offline--;
@@ -461,59 +572,150 @@ class Game {
     _resolveDefeats();
   }
 
-  bool _fire(Tower t) {
-    final target = t.target(robots);
-    if (target == null) {
-      t.exposure.clear();
-      return false;
-    }
+  void _trace(Tower t, Robot r) {
     if (effects) {
       shots.add((
         tick: tick,
         from: t.slot,
-        column: target.column,
-        y: t.type == TowerType.beam ? 0 : target.y,
+        column: r.column,
+        y: t.type == TowerType.beam ? 0 : r.y,
         type: t.type,
       ));
     }
-    final factor = 1 + ((progress.towers[t.type] ?? 1) - 1) * .1;
-    if (t.type == TowerType.beam) {
-      final active = <int>{};
-      for (final r in robots.where(t.covers)) {
-        active.add(r.id);
-        final elapsed = t.exposure.update(
-          r.id,
-          (n) => n + 1,
-          ifAbsent: () => 1,
-        );
-        final dps = min(60, 20 + ((elapsed - 1) ~/ hz) * scenario.beamStep);
-        final rate = max(0, (dps * factor - r.type.armor) * 1000).round();
-        final tick = (elapsed - 1) % hz;
-        _apply(r, rate * (tick + 1) ~/ hz - rate * tick ~/ hz, t);
+  }
+
+  bool _fire(Tower t) {
+    if (t.type == TowerType.beam) return _beam(t);
+    final target = t.target(robots);
+    if (target == null) return false;
+    if (t.type == TowerType.antiAir) {
+      _missile(t, target);
+      if (t.module == Module.twin) {
+        final second = t.target(robots.where((r) => r != target));
+        if (second != null) _missile(t, second, 1 + .1 * (t.rank - 1));
       }
-      t.exposure.removeWhere((id, _) => !active.contains(id));
     } else if (t.type == TowerType.cannon) {
-      for (final r in robots) {
-        final dx = r.column - target.column;
-        final dy = r.y - target.y;
-        if (r.type != RobotType.flying &&
-            dx * dx + dy * dy <= splash * splash) {
-          _hit(r, t.type.damage * factor, t);
+      _shell(t, target);
+    } else {
+      _trace(t, target);
+      _hit(target, t.type.damage * t.factor, t);
+      if (t.module == Module.chain) {
+        final used = {target};
+        var from = target;
+        while (used.length <= t.rank) {
+          final next = t.target(
+            robots.where((r) => !used.contains(r) && _near(from, r, 2)),
+          );
+          if (next == null) break;
+          used.add(next);
+          _trace(t, next);
+          _hit(next, t.type.damage * t.factor, t);
+          from = next;
         }
       }
-    } else {
-      final ground =
-          t.type == TowerType.antiAir && target.type != RobotType.flying;
-      _hit(target, t.type.damage * factor * (ground ? .30 : 1), t);
     }
     return true;
   }
 
-  void _hit(Robot r, num damage, [Tower? t]) =>
-      _apply(r, max(0, ((damage - r.type.armor) * 1000).round()), t);
+  bool _near(Robot a, Robot b, double radius) {
+    final dx = a.column - b.column, dy = a.y - b.y;
+    return dx * dx + dy * dy <= radius * radius;
+  }
+
+  void _shell(Tower t, Robot target) {
+    _trace(t, target);
+    final damage = t.type.damage * t.factor;
+    for (final r in robots) {
+      if (r.type == RobotType.flying || !_near(r, target, splash)) continue;
+      _hit(r, damage, t);
+      if (t.module == Module.fire && r.hp > 0) {
+        r.burning = t;
+        // Làm mới hiệu lực, giữ mốc sát thương mỗi giây.
+        if (r.burnTicks == 0) r.burnClock = 0;
+        r.burnTicks = 4 * hz;
+      }
+    }
+    if (t.module == Module.cluster) {
+      final nearby = robots
+          .where(
+            (r) =>
+                r.type != RobotType.flying && r.hp > 0 && _near(r, target, 2),
+          )
+          .toList();
+      for (var i = 0; i < 2 * t.rank + 1 && nearby.isNotEmpty; i++) {
+        final r = nearby[i % nearby.length];
+        _trace(t, r);
+        _hit(r, damage * .2, t);
+        if (r.hp <= 0) nearby.remove(r);
+      }
+    }
+  }
+
+  void _missile(Tower t, Robot target, [double scale = 1]) {
+    if (target.hp <= 0) return;
+    _trace(t, target);
+    final air = target.type == RobotType.flying;
+    final damage = t.type.damage * t.factor * scale;
+    _hit(target, damage * (air ? 1 : .3), t);
+    if (air && t.module == Module.burst) {
+      for (final r in robots) {
+        if (r != target && r.type == RobotType.flying && _near(r, target, 1)) {
+          _hit(r, damage * (.25 + .25 * t.rank), t);
+        }
+      }
+    }
+  }
+
+  bool _beam(Tower t) {
+    final adjacent = t.module == Module.split ? t.targetSide(robots) : null;
+    final active = <int>{};
+    for (final r in robots) {
+      if (r.hp <= 0 || r.column != t.column && r.column != adjacent) continue;
+      // Một vệt mỗi cột, dù có nhiều robot xếp chồng.
+      if (effects &&
+          !shots.any(
+            (e) => e.tick == tick && e.from == t.slot && e.column == r.column,
+          )) {
+        _trace(t, r);
+      }
+      active.add(r.id);
+      final elapsed = t.exposure.update(r.id, (n) => n + 1, ifAbsent: () => 1);
+      final seconds = (elapsed - 1) * (9 + t.ammo) ~/ (10 * hz);
+      final dps = t.boost > 0 ? 60 : min(60, 20 + seconds * scenario.beamStep);
+      final ratio = r.column == t.column ? 1 : [0, .5, .65, .8][t.rank];
+      final rate = max(
+        0,
+        (dps * t.factor * ratio - r.type.armor) * 1000,
+      ).round();
+      final n = (elapsed - 1) % hz;
+      _apply(r, rate * (n + 1) ~/ hz - rate * n ~/ hz, t);
+    }
+    t.exposure.removeWhere((id, _) => !active.contains(id));
+    return active.isNotEmpty;
+  }
+
+  void _hit(Robot r, num damage, [Tower? t]) {
+    final pierce = t?.module == Module.pierce ? [0, 4, 7, 10][t!.rank] : 0;
+    _apply(
+      r,
+      max(0, ((damage - max(0, r.type.armor - pierce)) * 1000).round()),
+      t,
+    );
+  }
 
   void _apply(Robot r, int amount, Tower? t) {
     if (r.hp <= 0) return;
+    amount = amount * (100 + r.vulnerability) ~/ 100;
+    if (r.shield > 0) {
+      final multiplier = switch (t?.module) {
+        Module.ion => 1 + t!.rank,
+        Module.chain => 2,
+        _ => 1,
+      };
+      final absorbed = min(r.shield, amount * multiplier);
+      r.shield -= absorbed;
+      amount -= (absorbed + multiplier - 1) ~/ multiplier;
+    }
     final dealt = min(r.hp * 1000 - r.fraction, amount);
     r.fraction += dealt;
     r.hp -= r.fraction ~/ 1000;
@@ -526,6 +728,10 @@ class Game {
     if (r.hp == 0) {
       energy += scenario.rewards[r.type] ?? 0;
       kills.update(r.type, (n) => n + 1, ifAbsent: () => 1);
+      if (r.type != RobotType.swarm ||
+          _swarmKills.update(r.group, (n) => n + 1, ifAbsent: () => 1) == 10) {
+        partsFromKills += scenario.parts[r.type] ?? 0;
+      }
     }
   }
 

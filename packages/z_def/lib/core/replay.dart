@@ -16,15 +16,10 @@ String record(Game game) => jsonEncode({
   ],
 });
 
-Game replay(
-  Scenario scenario,
-  String source, {
-  CombatRules rules = const CombatRules(),
-}) {
+Game replay(Scenario scenario, String source) {
   final data = jsonDecode(source) as Map<String, dynamic>;
   final game = Game(
     scenario,
-    rules: rules,
     seed: data['seed'] as int,
     progress: Progress.decode(data['progress'] as String?),
     loadout: data['loadout'] == null

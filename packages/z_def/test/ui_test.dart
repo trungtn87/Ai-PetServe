@@ -112,31 +112,10 @@ void main() {
     tester.view.physicalSize = const Size(412, 915);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    final storage = MemorySave()..value = (Progress()..parts = 250).encode();
-    final game = _app(
-      ZDefHome(
-        storage: storage,
-        levels: [singleSoldierWaves(), singleSoldierWaves()],
-        items: [
-          for (final t in TowerType.values)
-            Upgrade(
-              Category.tower,
-              t.name,
-              t.label,
-              cap: 10,
-              after: t == TowerType.beam ? 1 : 0,
-            ),
-          for (final skill in Skill.values)
-            Upgrade(
-              Category.active,
-              skill.name,
-              skill.label,
-              cap: 5,
-              after: skill == Skill.strike ? 0 : 1,
-            ),
-        ],
-      ),
-    );
+    final initial = Progress()..parts = 250;
+    initial.modules['pierce'] = 1;
+    final storage = MemorySave()..value = initial.encode();
+    final game = _app(ZDefHome(storage: storage, levels: loadChapter()));
     await tester.pumpWidget(game);
     await tester.pumpAndSettle();
     if (Platform.isLinux) {
@@ -155,27 +134,89 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('220'), findsOneWidget);
     await tap(tester, 'Chọn bài');
-    await tap(tester, 'Bài 2');
+    await tap(tester, 'Bài 2 · Lớp giáp đầu tiên');
     expect(find.text('Mang theo'), findsNothing);
-    await tap(tester, 'Bài 1');
+    await tap(tester, 'Bài 1 · Tín hiệu lạ');
     await tester.pumpAndSettle();
-    expect(find.text('Cấp 2 · 50 điện'), findsOneWidget);
+    expect(find.text('Cấp 2 · Đạn 1 · 50 điện'), findsOneWidget);
     if (Platform.isLinux) {
       await expectLater(
         find.byType(ZDefHome),
         matchesGoldenFile(_golden('loadout')),
       );
     }
-    await tap(tester, 'Băng');
+    await tap(tester, 'Pháo');
     await tap(tester, 'Vào trận');
     await tester.pumpAndSettle();
     expect(find.text('Bắt đầu'), findsOneWidget);
     expect(find.textContaining('Băng'), findsNothing);
-    expect(find.textContaining('Phòng không'), findsOneWidget);
+    expect(find.textContaining('Pháo'), findsNothing);
+    expect(
+      tester
+          .state<PlayScreenState>(find.byType(PlayScreen))
+          .game
+          .loadout
+          .modules[TowerType.gun],
+      'pierce',
+    );
+  });
+  testWidgets('Từ căn cứ thắng bài 1 thật, mở Băng, mua module và vào lại', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final storage = MemorySave();
+    final app = _app(ZDefHome(storage: storage, levels: loadChapter()));
+    await tester.pumpWidget(app);
+    await tester.pumpAndSettle();
+    await tap(tester, 'Chọn bài');
+    await tap(tester, 'Bài 1 · Tín hiệu lạ');
+    await tap(tester, 'Vào trận');
+    await tester.pumpAndSettle();
+    await place(tester, 2);
+    await tester.tapAt(cell(tester, 6, 14));
+    await tester.pump();
+    await tap(tester, 'Pháo\n100 điện');
+    await tap(tester, 'Đặt · 100');
+    await tap(tester, 'Bắt đầu');
+    final state = tester.state<PlayScreenState>(find.byType(PlayScreen));
+    for (var i = 0; i < 3; i++) {
+      while (state.game.fighting && state.game.waveTick < 100 * hz) {
+        state.advance(100000);
+      }
+      await tester.pump();
+      if (i < 2) await tap(tester, 'Đợt tiếp');
+    }
+    await tester.pumpAndSettle();
+    expect(find.text('Đã mở Băng'), findsOneWidget);
+    expect(find.text('+488 linh kiện'), findsOneWidget);
+    if (Platform.isLinux) {
+      await expectLater(
+        find.byType(PlayScreen),
+        matchesGoldenFile(_golden('result')),
+      );
+    }
+    await tap(tester, 'Căn cứ');
+    await tester.pumpAndSettle();
+    await tap(tester, 'Phòng nghiên cứu');
+    await tester.tap(find.text('Mở · 150').first);
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(app);
+    await tester.pumpAndSettle();
+    expect(find.text('338'), findsOneWidget);
+    await tap(tester, 'Chọn bài');
+    await tap(tester, 'Bài 2 · Lớp giáp đầu tiên');
+    expect(find.text('Băng'), findsOneWidget);
+    expect(find.text('Xuyên giáp · 1'), findsOneWidget);
+    expect(find.text('Phòng không'), findsNothing);
   });
   testWidgets('Bản hỏng không làm sập và chưa bị ghi đè', (tester) async {
     final storage = MemorySave()..value = '{';
-    await tester.pumpWidget(_app(ZDefHome(storage: storage)));
+    await tester.pumpWidget(
+      _app(ZDefHome(storage: storage, levels: loadChapter())),
+    );
     await tester.pumpAndSettle();
     expect(find.textContaining('Bản lưu hỏng'), findsOneWidget);
     expect(storage.value, '{');
@@ -320,12 +361,6 @@ void main() {
     expect(find.text('Chiến thắng'), findsOneWidget);
     expect(find.textContaining('sát thương'), findsNWidgets(6));
     expect(find.textContaining('Tường ${run.wall}/1000'), findsOneWidget);
-    if (Platform.isLinux) {
-      await expectLater(
-        find.byType(PlayScreen),
-        matchesGoldenFile(_golden('result')),
-      );
-    }
   });
 
   testWidgets('Ảnh chuẩn chuẩn bị, vùng bắn và giao chiến', (tester) async {

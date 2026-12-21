@@ -1,6 +1,8 @@
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:material_ui/material_ui.dart';
 
 import '../core/config.dart';
+import '../core/catalog.dart';
 import '../core/progress.dart';
 import '../core/storage.dart';
 import 'palette.dart';
@@ -41,24 +43,29 @@ enum Facility {
 }
 
 class ZDefHome extends StatefulWidget {
-  const ZDefHome({
-    super.key,
-    required this.storage,
-    this.rules = const CombatRules(),
-    this.levels = const [],
-    this.items = const [],
-  });
+  const ZDefHome({super.key, required this.storage, this.levels});
   final ZDefStorage storage;
-  final CombatRules rules;
-  final List<Scenario> levels;
-  final List<Upgrade> items;
+  final List<Scenario>? levels;
 
   @override
   State<ZDefHome> createState() => _HomeState();
 }
 
 class _HomeState extends State<ZDefHome> {
-  late Future<Campaign> _campaign = Campaign.open(widget.storage);
+  Future<(Campaign, List<Scenario>)> _open() async {
+    final campaign = await Campaign.open(widget.storage);
+    final levels =
+        widget.levels ??
+        await Future.wait([
+          for (var i = 1; i <= 5; i++)
+            rootBundle
+                .loadString('packages/z_def/assets/levels/bai_$i.json')
+                .then(Scenario.parse),
+        ]);
+    return (campaign, levels);
+  }
+
+  late var _campaign = _open();
 
   @override
   Widget build(BuildContext context) => FutureBuilder(
@@ -66,10 +73,9 @@ class _HomeState extends State<ZDefHome> {
     builder: (context, snapshot) {
       if (snapshot.hasData) {
         return Base(
-          campaign: snapshot.requireData,
-          rules: widget.rules,
-          levels: widget.levels,
-          items: widget.items,
+          campaign: snapshot.requireData.$1,
+          levels: snapshot.requireData.$2,
+          items: catalog,
         );
       }
       return Scaffold(
@@ -77,9 +83,8 @@ class _HomeState extends State<ZDefHome> {
         body: Center(
           child: snapshot.hasError
               ? TextButton(
-                  onPressed: () =>
-                      setState(() => _campaign = Campaign.open(widget.storage)),
-                  child: const Text('Không đọc được tiến trình · Thử lại'),
+                  onPressed: () => setState(() => _campaign = _open()),
+                  child: const Text('Không mở được Z def · Thử lại'),
                 )
               : const CircularProgressIndicator(),
         ),
@@ -92,12 +97,10 @@ class Base extends StatefulWidget {
   const Base({
     super.key,
     required this.campaign,
-    required this.rules,
     required this.levels,
     required this.items,
   });
   final Campaign campaign;
-  final CombatRules rules;
   final List<Scenario> levels;
   final List<Upgrade> items;
   @override
@@ -137,7 +140,12 @@ class _BaseState extends State<Base> {
       skills.clear();
       for (final i in widget.items.where((u) => u.unlocked(p))) {
         if (i.category == Category.tower && towers.length < 4) {
-          towers.add(TowerType.values.byName(i.id));
+          final type = TowerType.values.byName(i.id);
+          towers.add(type);
+          final available = Module.values.where(
+            (m) => m.owner == type && p.modules.containsKey(m.name),
+          );
+          if (available.length == 1) modules[type] = available.single.name;
         }
         if (i.category == Category.active && skills.length < 2) {
           skills.add(Skill.values.byName(i.id));
@@ -156,7 +164,6 @@ class _BaseState extends State<Base> {
           campaign: widget.campaign,
           scenario: widget.levels[n - 1],
           level: n,
-          rules: widget.rules,
           loadout: loadout,
         ),
       ),
@@ -333,7 +340,17 @@ class _BaseState extends State<Base> {
       ),
       const SizedBox(height: 18),
       CustomPaint(
-        painter: const _Traces(),
+        painter: _Traces(
+          widget.items.fold<int>(
+            0,
+            (sum, u) =>
+                sum +
+                u.rank(p) -
+                (u.category == Category.passive || u.category == Category.module
+                    ? 0
+                    : 1),
+          ),
+        ),
         child: Column(
           children: [
             for (var i = 0; i < 6; i += 2) ...[
@@ -408,7 +425,13 @@ class _BaseState extends State<Base> {
     final items = widget.items.where(f.includes);
     return Column(
       children: [
-        if (items.isEmpty) const Text('Chưa có nâng cấp khả dụng.'),
+        if (f == Facility.lab)
+          const Padding(
+            padding: EdgeInsets.only(bottom: 12),
+            child: Text(
+              'Mở module rồi chọn khi mang theo. Mỗi tháp dùng một module trong trận.',
+            ),
+          ),
         for (final item in items)
           _card(
             Column(
@@ -473,15 +496,14 @@ class _BaseState extends State<Base> {
 
   Widget _levels() => Column(
     children: [
-      if (widget.levels.isEmpty) const Text('Chưa có dữ liệu Chương 1.'),
       for (var n = 1; n <= widget.levels.length; n++)
         _card(
           ListTile(
             contentPadding: EdgeInsets.zero,
-            title: Text(n == 5 ? 'Bài 5 · Tổng tấn công' : 'Bài $n'),
+            title: Text('Bài $n · ${widget.levels[n - 1].name}'),
             subtitle: Text(
               p.available(n)
-                  ? '${widget.levels[n - 1].waves.length} đợt'
+                  ? '${widget.levels[n - 1].waves.length} đợt${n == 5 ? " · Tổng tấn công" : ""}'
                   : 'Thắng bài ${n - 1} để mở',
             ),
             trailing: p.available(n)
@@ -525,10 +547,25 @@ class _BaseState extends State<Base> {
               ),
               const SizedBox(height: 6),
               Text(scenario.enemies.map((r) => r.label).join(' · ')),
+              if (!p.stars.containsKey(n)) ...[
+                const SizedBox(height: 8),
+                Text(
+                  'Thắng mở ${unlockLabel(n)}',
+                  style: const TextStyle(color: GcColors.energy),
+                ),
+              ],
             ],
           ),
         ),
         _heading('Tháp', towers.length, 4),
+        if (open.any((u) => u.category == Category.module && u.rank(p) > 0))
+          const Padding(
+            padding: EdgeInsets.only(bottom: 10),
+            child: Text(
+              'Chọn tối đa 1 module cho mỗi tháp.',
+              style: TextStyle(color: GcColors.textMuted),
+            ),
+          ),
         for (final u in open.where((u) => u.category == Category.tower))
           _tower(u, open),
         _heading('Kỹ năng chủ động', skills.length, 2),
@@ -586,7 +623,9 @@ class _BaseState extends State<Base> {
                 fontSize: 16,
               ),
             ),
-            subtitle: Text('Cấp ${u.rank(p)} · ${t.cost} điện'),
+            subtitle: Text(
+              'Cấp ${u.rank(p)} · Đạn ${p.rounds(t)} · ${t.cost} điện',
+            ),
             value: selected,
             onChanged: !selected && towers.length >= 4
                 ? null
@@ -605,7 +644,7 @@ class _BaseState extends State<Base> {
               children: [
                 for (final m in options)
                   ChoiceChip(
-                    label: Text(m.label),
+                    label: Text('${m.label} · ${m.rank(p)}'),
                     selected: modules[t] == m.id,
                     onSelected: (v) => setState(() {
                       if (v) {
@@ -624,12 +663,15 @@ class _BaseState extends State<Base> {
 }
 
 class _Traces extends CustomPainter {
-  const _Traces();
+  const _Traces(this.upgrades);
+  final int upgrades;
   @override
   void paint(Canvas canvas, Size size) {
     final center = size.width / 2;
     final trace = Paint()
-      ..color = GcColors.core.withValues(alpha: .55)
+      ..color = GcColors.core.withValues(
+        alpha: .38 + .6 * upgrades / (upgrades + 10),
+      )
       ..strokeWidth = 1.6;
     canvas.drawLine(
       Offset(center, size.height / 6),
@@ -658,5 +700,5 @@ class _Traces extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_Traces oldDelegate) => false;
+  bool shouldRepaint(_Traces oldDelegate) => upgrades != oldDelegate.upgrades;
 }

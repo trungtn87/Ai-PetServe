@@ -8,6 +8,7 @@ import '../core/storage.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/config.dart';
+import '../core/catalog.dart';
 import '../core/game.dart';
 import 'board_painter.dart';
 import 'palette.dart';
@@ -23,7 +24,6 @@ class PlayScreen extends StatefulWidget {
     required this.campaign,
     required this.level,
     required this.loadout,
-    this.rules = const CombatRules(),
     this.seed = 1,
   });
   final Scenario scenario;
@@ -31,7 +31,6 @@ class PlayScreen extends StatefulWidget {
   final int level;
   final Loadout loadout;
   final int seed;
-  final CombatRules rules;
 
   @override
   State<PlayScreen> createState() => PlayScreenState();
@@ -78,7 +77,6 @@ class PlayScreenState extends State<PlayScreen>
       widget.scenario,
       seed: widget.seed,
       effects: true,
-      rules: widget.rules,
       progress: widget.campaign.progress,
       loadout: widget.loadout,
     );
@@ -193,6 +191,8 @@ class PlayScreenState extends State<PlayScreen>
             ? 'Cần 50 điện để quá tải'
             : t.offline > 0
             ? 'Tháp đang dời'
+            : t.type == TowerType.antiAir
+            ? 'Chưa có robot bay trong vùng'
             : 'Chưa có robot trong vùng';
       }
       return;
@@ -264,7 +264,7 @@ class PlayScreenState extends State<PlayScreen>
     }
     if (_mode == _Mode.focus) return 'Chạm robot cần tập trung bắn';
     if (_mode == _Mode.strike) {
-      return 'Chạm một hàng để Không kích · ${game.stats(Skill.strike)!.power} sát thương';
+      return 'Chạm ${game.progress.skills[Skill.strike] == 5 ? "hàng đầu (2 hàng)" : "một hàng"} để Không kích · ${game.stats(Skill.strike).power} sát thương';
     }
     final t = _tower;
     if (t == null) {
@@ -277,12 +277,14 @@ class PlayScreenState extends State<PlayScreen>
         }
         return 'Chạm ô + trên tường để xem vùng bắn';
       }
-      return '${preview.label} · ${preview.width} × ${preview.depth} · ${switch (preview) {
-        TowerType.gun => '8 sát thương × 5 phát/giây',
-        TowerType.cannon => '50 lan 1,2 ô mỗi 2 giây',
+      final tower = game.preview(selected!, preview);
+      final damage = _number(preview.damage * tower.factor);
+      return '${preview.label} · ${tower.width} × ${tower.depth} · ${switch (preview) {
+        TowerType.gun => '$damage sát thương × 5 phát/giây',
+        TowerType.cannon => '$damage lan 1,2 ô mỗi ${_number(tower.period / hz)} giây',
         TowerType.ice => 'Làm chậm ${game.slow}%',
-        TowerType.antiAir => '35 mỗi 0,8 giây · mặt đất 30%',
-        TowerType.beam => 'Xuyên cột · 20–60 mỗi giây',
+        TowerType.antiAir => '$damage mỗi ${(tower.period / hz).toStringAsFixed(2)} giây · đất 30%',
+        TowerType.beam => 'Xuyên cột · $damage–${_number(60 * tower.factor)} mỗi giây',
       }}';
     }
     if (game.phase == Phase.rest) {
@@ -297,7 +299,8 @@ class PlayScreenState extends State<PlayScreen>
       TowerType.gun => '×2 trong 6 giây',
       TowerType.cannon => '3 quả',
       TowerType.ice => 'Đóng băng 2 giây',
-      _ => '',
+      TowerType.antiAir => 'Tối đa 5 robot bay',
+      TowerType.beam => 'Tối đa trong 6 giây',
     }}';
   }
 
@@ -318,7 +321,16 @@ class PlayScreenState extends State<PlayScreen>
               child: game.over
                   ? _result()
                   : paused
-                  ? _paused()
+                  ? Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        ExcludeSemantics(child: IgnorePointer(child: _play())),
+                        ColoredBox(
+                          color: GcColors.background.withValues(alpha: .72),
+                          child: Center(child: _paused()),
+                        ),
+                      ],
+                    )
                   : _play(),
             ),
           ),
@@ -472,6 +484,7 @@ class PlayScreenState extends State<PlayScreen>
                     prepare ? 'Bắt đầu' : 'Đợt tiếp',
                     _start,
                     accent: GcColors.core,
+                    primary: true,
                   ),
               ],
             ),
@@ -484,8 +497,7 @@ class PlayScreenState extends State<PlayScreen>
 
   Widget _skill(Skill skill) {
     final remaining = game.cooldown(skill);
-    final ready =
-        remaining == 0 && _mode == _Mode.select && game.stats(skill) != null;
+    final ready = remaining == 0 && _mode == _Mode.select;
     return _button(
       remaining > 0
           ? '${skill.label} · ${(remaining / hz).ceil()}s'
@@ -519,6 +531,7 @@ class PlayScreenState extends State<PlayScreen>
     VoidCallback? action, {
     Color? accent,
     bool active = false,
+    bool primary = false,
   }) {
     final color = accent ?? GcColors.text;
     return Expanded(
@@ -526,14 +539,12 @@ class PlayScreenState extends State<PlayScreen>
         padding: const EdgeInsets.symmetric(horizontal: 3),
         child: TextButton(
           style: TextButton.styleFrom(
-            backgroundColor: accent == GcColors.core
+            backgroundColor: primary
                 ? color
                 : active
                 ? color.withValues(alpha: .19)
                 : GcColors.panel,
-            foregroundColor: accent == GcColors.core
-                ? GcColors.background
-                : color,
+            foregroundColor: primary ? GcColors.background : color,
             side: BorderSide(color: active ? color : GcColors.panelBorder),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(12),
@@ -656,6 +667,14 @@ class PlayScreenState extends State<PlayScreen>
               color: GcColors.pulse,
             ),
           ),
+          if (result.firstWin)
+            Text(
+              'Đã mở ${unlockLabel(widget.level)}',
+              style: const TextStyle(
+                color: GcColors.energy,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
           if (result.firstWin || result.newStars > 0)
             Text(
               [
@@ -707,10 +726,13 @@ class PlayScreenState extends State<PlayScreen>
                     style: TextStyle(color: GcColors.tower(t.type)),
                   ),
                 ),
-                Text(
-                  t.type == TowerType.ice
-                      ? '${(t.slowTicks / hz).toStringAsFixed(1)} s làm chậm'
-                      : '${t.damage} sát thương',
+                Flexible(
+                  child: Text(
+                    t.type == TowerType.ice
+                        ? '${(t.slowTicks / hz).toStringAsFixed(1)} s làm chậm'
+                        : '${_number(t.damage + t.damageFraction / 1000)} sát thương · ${game.contribution(t)}%',
+                    textAlign: TextAlign.end,
+                  ),
                 ),
               ],
             ),

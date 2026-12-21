@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../actions/plan.dart';
 import 'task_schedule.dart';
+import 'lunar.dart';
 
 Future<bool> editTaskDraft(BuildContext context, StepDraft draft) async {
   final data = draft.data;
@@ -33,6 +34,20 @@ Future<bool> editTaskDraft(BuildContext context, StepDraft draft) async {
   var day = (data['ruleDay'] ?? wallDay.day).toString();
   var month = (data['ruleMonth'] ?? wallDay.month).toString();
   var weekday = rule == 'weekly' ? data['ruleDay'] as int : wallDay.weekday;
+  var lunar = data['calendar'] == 'lunar';
+  var advances = advanceDays(data);
+  void changeRule(String value, bool useLunar) {
+    rule = value;
+    lunar = useLunar && (rule == 'monthly' || rule == 'yearly');
+    final origin = lunar ? toLunar(wallDay) : null;
+    day = (origin?.day ?? wallDay.day).toString();
+    month = (origin?.month ?? wallDay.month).toString();
+    advances = advanceDays({
+      'rule': rule,
+      'calendar': lunar ? 'lunar' : 'solar',
+    });
+  }
+
   bool? march = data['leapMarch'] as bool?;
   String? error;
   return await showDialog<bool>(
@@ -48,11 +63,43 @@ Future<bool> editTaskDraft(BuildContext context, StepDraft draft) async {
               decoration: InputDecoration(labelText: label),
               onChanged: (v) => set(v.trim()),
             );
-            final leap = rule == 'yearly' && day == '29' && month == '2';
-            void save() {
-              final now = DateTime.now();
+            final showAdvance = rule == 'yearly' || lunar;
+            (RegExpMatch?, int, int, bool, Json) readFields() {
               final time = RegExp(r'^([01]?\d|2[0-3]):([0-5]\d)$')
                   .firstMatch(clock);
+              final d = int.tryParse(day) ?? 0, m = int.tryParse(month) ?? 0;
+              final leap = !lunar && rule == 'yearly' && d == 29 && m == 2;
+              final recurrence = <String, dynamic>{
+                'rule': rule,
+                'calendar': lunar ? 'lunar' : 'solar',
+                'advanceDays': advances,
+                if (rule == 'weekly') 'ruleDay': weekday,
+                if (rule == 'monthly' || rule == 'yearly') 'ruleDay': d,
+                if (rule == 'yearly') 'ruleMonth': m,
+                if (leap) 'leapMarch': march,
+              };
+              return (time, d, m, leap, recurrence);
+            }
+
+            final (time, _, _, leap, recurrence) = readFields();
+            final now = DateTime.now();
+            final preview = lunar && time != null
+                ? nextTaskPreview(
+                    now,
+                    DateTime.utc(
+                      2000,
+                      1,
+                      1,
+                      int.parse(time[1]!),
+                      int.parse(time[2]!),
+                    ),
+                    recurrence,
+                  )
+                : null;
+            void save() {
+              // A submit can arrive before the next frame rebuilds the preview.
+              final (time, d, m, leap, recurrence) = readFields();
+              final now = DateTime.now();
               final parsed = RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(date)
                   ? DateTime.tryParse('${date}T00:00Z')
                   : null;
@@ -60,18 +107,18 @@ Future<bool> editTaskDraft(BuildContext context, StepDraft draft) async {
                   parsed != null &&
                   '${parsed.year}-${two(parsed.month)}-${two(parsed.day)}' ==
                       date;
-              final d = int.tryParse(day) ?? 0, m = int.tryParse(month) ?? 0;
+
               final yearly =
                   m >= 1 &&
                   m <= 12 &&
                   d >= 1 &&
-                  DateTime(2000, m, d).month == m;
+                  (lunar ? d <= 30 : DateTime(2000, m, d).month == m);
               if (title.isEmpty ||
                   title.length > 200 ||
                   note.length > 2000 ||
                   time == null ||
                   rule == 'once' && !validDate ||
-                  rule == 'monthly' && (d < 1 || d > 31) ||
+                  rule == 'monthly' && (d < 1 || d > (lunar ? 30 : 31)) ||
                   rule == 'yearly' && (!yearly || leap && march == null)) {
                 refresh(
                   () => error = 'Kiểm tra tiêu đề, ngày giờ và quy tắc lặp.',
@@ -90,15 +137,9 @@ Future<bool> editTaskDraft(BuildContext context, StepDraft draft) async {
                 hour,
                 minute,
               );
-              final recurrence = <String, dynamic>{
-                'rule': rule,
-                if (rule == 'weekly') 'ruleDay': weekday,
-                if (rule == 'monthly' || rule == 'yearly') 'ruleDay': d,
-                if (rule == 'yearly') 'ruleMonth': m,
-                if (leap) 'leapMarch': march,
-              };
               // Only edit the schedule if a scheduling field changed.
               final retained =
+                  (data['calendar'] == 'lunar') == lunar &&
                   useStoredTime &&
                   (data['rule'] ?? 'once') == rule &&
                   (rule != 'once' || savedDate == date) &&
@@ -109,6 +150,10 @@ Future<bool> editTaskDraft(BuildContext context, StepDraft draft) async {
                       recurrence['ruleMonth'] == data['ruleMonth']) &&
                   (!leap || march == data['leapMarch']);
               final next = nextTaskPreview(now, entered, recurrence);
+              if (next == null) {
+                refresh(() => error = 'Không đổi được ngày âm.');
+                return;
+              }
               // Android resolves the wall date and clock in the task's original zone.
               if (!retained && !zonedEdit && !next.isAfter(now)) {
                 refresh(() => error = 'Chọn giờ trong tương lai.');
@@ -138,7 +183,9 @@ Future<bool> editTaskDraft(BuildContext context, StepDraft draft) async {
 
             return AlertDialog(
               insetPadding: const EdgeInsets.all(8),
-              title: const Text('Sửa việc'),
+              title: Text(
+                data['fromCalendar'] == true ? 'Thêm việc' : 'Sửa việc',
+              ),
               scrollable: true,
               content: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -167,7 +214,8 @@ Future<bool> editTaskDraft(BuildContext context, StepDraft draft) async {
                         child: Text('Hằng năm'),
                       ),
                     ],
-                    onChanged: (value) => refresh(() => rule = value!),
+                    onChanged: (value) =>
+                        refresh(() => changeRule(value!, lunar)),
                   ),
                   if (rule == 'once')
                     field('Ngày (YYYY-MM-DD)', date, (v) => date = v),
@@ -187,12 +235,33 @@ Future<bool> editTaskDraft(BuildContext context, StepDraft draft) async {
                       onChanged: (value) => refresh(() => weekday = value!),
                     ),
                   if (rule == 'monthly' || rule == 'yearly')
+                    SegmentedButton<bool>(
+                      segments: const [
+                        ButtonSegment(value: false, label: Text('Dương')),
+                        ButtonSegment(value: true, label: Text('Âm')),
+                      ],
+                      selected: {lunar},
+                      onSelectionChanged: (v) =>
+                          refresh(() => changeRule(rule, v.single)),
+                    ),
+                  if (rule == 'monthly' || rule == 'yearly')
                     KeyedSubtree(
-                      key: ValueKey(rule),
-                      child: field('Ngày', day, (v) => refresh(() => day = v)),
+                      key: ValueKey((rule, lunar)),
+                      child: field(
+                        lunar ? 'Ngày âm (1–30)' : 'Ngày',
+                        day,
+                        (v) => refresh(() => day = v),
+                      ),
                     ),
                   if (rule == 'yearly')
-                    field('Tháng', month, (v) => refresh(() => month = v)),
+                    KeyedSubtree(
+                      key: ValueKey(lunar),
+                      child: field(
+                        lunar ? 'Tháng âm (1–12)' : 'Tháng',
+                        month,
+                        (v) => refresh(() => month = v),
+                      ),
+                    ),
                   if (leap)
                     DropdownButtonFormField<bool>(
                       initialValue: march,
@@ -205,7 +274,60 @@ Future<bool> editTaskDraft(BuildContext context, StepDraft draft) async {
                       ],
                       onChanged: (value) => refresh(() => march = value),
                     ),
-                  field('Giờ (HH:mm)', clock, (v) => clock = v),
+                  KeyedSubtree(
+                    key: const ValueKey('clock'),
+                    child: field(
+                      'Giờ (HH:mm)',
+                      clock,
+                      (v) => refresh(() => clock = v),
+                    ),
+                  ),
+                  if (lunar && time != null)
+                    Text(
+                      preview == null
+                          ? 'Không đổi được ngày âm.'
+                          : 'Lần tới · ${stamp(preview)}',
+                    ),
+                  if (showAdvance) ...[
+                    const SizedBox(height: 8),
+                    const Text('Nhắc trước lúc 08:00 · tối đa 3 mốc'),
+                    Wrap(
+                      spacing: 6,
+                      children: [
+                        for (final n in advances)
+                          InputChip(
+                            label: Text(n == 0 ? 'Đúng ngày' : '$n ngày'),
+                            onDeleted: () => refresh(() => advances.remove(n)),
+                          ),
+                        if (advances.length < 3)
+                          PopupMenuButton<int>(
+                            tooltip: 'Thêm mốc',
+                            onSelected: (n) => refresh(() {
+                              advances.add(n);
+                              advances.sort((a, b) => b.compareTo(a));
+                            }),
+                            itemBuilder: (_) => [
+                              for (var n = 0; n <= 30; n++)
+                                if (!advances.contains(n))
+                                  PopupMenuItem(
+                                    value: n,
+                                    child: Text(
+                                      n == 0 ? '0 ngày (đúng ngày)' : '$n ngày',
+                                    ),
+                                  ),
+                            ],
+                            child: const Chip(label: Text('+ Thêm mốc')),
+                          ),
+                        if (advances.isNotEmpty)
+                          TextButton(
+                            onPressed: () => refresh(advances.clear),
+                            child: const Text('Tắt nhắc trước'),
+                          )
+                        else
+                          const Text('Đã tắt nhắc trước'),
+                      ],
+                    ),
+                  ],
                   if (data['zoneId'] case final String zone) Text(zone),
                   if (error != null) Text(error!),
                 ],
@@ -215,7 +337,12 @@ Future<bool> editTaskDraft(BuildContext context, StepDraft draft) async {
                   onPressed: () => Navigator.pop(context),
                   child: const Text('Hủy'),
                 ),
-                FilledButton(onPressed: save, child: const Text('Cập nhật')),
+                FilledButton(
+                  onPressed: save,
+                  child: Text(
+                    data['fromCalendar'] == true ? 'Thêm việc' : 'Cập nhật',
+                  ),
+                ),
               ],
             );
           },

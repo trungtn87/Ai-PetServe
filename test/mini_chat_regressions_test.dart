@@ -154,6 +154,53 @@ void main() {
     },
   );
 
+  testWidgets(
+    'LA-5 · lunar answers and confirmation stay in the local Mini Chat card',
+    (tester) async {
+      final repo = InMemoryChatRepository();
+      final brain = _Brain();
+      final messenger = tester.binding.defaultBinaryMessenger;
+      const channel = MethodChannel('com.petserve/alarm');
+      final saved = <Map>[];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'taskZone') return 'Asia/Ho_Chi_Minh';
+        if (call.method == 'putReminder') {
+          saved.add(call.arguments as Map);
+          return 'exact';
+        }
+        if (call.method == 'listReminders') return saved;
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      await tester.pumpWidget(
+        host(
+          SizedBox(width: 332, height: 430, child: panel(repo, brain: brain)),
+        ),
+      );
+      await tester.pumpAndSettle();
+      Future<void> send(String text) async {
+        await tester.enterText(find.byType(TextField), text);
+        await tester.testTextInput.receiveAction(TextInputAction.send);
+        await tester.pumpAndSettle();
+      }
+
+      await send('20/2/2027 là ngày mấy âm?');
+      expect(find.textContaining('15/1 âm'), findsOneWidget);
+      await send('Nhắc Giỗ Mẫu A 10/3 âm hằng năm');
+      expect(find.textContaining('10/3 âm hằng năm'), findsOneWidget);
+      expect(saved, isEmpty);
+      await tester.tap(find.byKey(const Key('confirm-actions')));
+      await tester.pumpAndSettle();
+      expect(saved.single['calendar'], 'lunar');
+      expect(saved.single['advanceDays'], [7, 1]);
+      expect(saved.single['ruleDay'], 10);
+      expect(saved.single['ruleMonth'], 3);
+      expect(brain.pending, isEmpty);
+      expect(await repo.countMessages(), 0);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
   testWidgets('MoneyFlow bypasses chat history and AI', (tester) async {
     final repo = InMemoryChatRepository();
     final brain = _Brain();

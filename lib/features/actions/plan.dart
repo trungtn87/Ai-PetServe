@@ -7,6 +7,9 @@ import 'package:uuid/uuid.dart';
 import '../memory/interpreter_mode.dart';
 import '../music/music_commands.dart';
 import '../tasks/task_schedule.dart';
+import '../tasks/lunar.dart';
+
+part 'lunar_commands.dart';
 
 typedef Json = Map<String, dynamic>;
 
@@ -15,6 +18,7 @@ enum Kind {
   income,
   remind,
   tasksToday,
+  lunarAnswer,
   taskDone,
   taskSnooze,
   taskEdit,
@@ -60,8 +64,12 @@ class StepDraft {
   bool get editable => stage == Stage.draft || stage == Stage.retry;
   bool get separate =>
       [Kind.money, Kind.desk, Kind.memory, Kind.unknown].contains(kind);
-  bool get readOnly =>
-      [Kind.remaining, Kind.alarms, Kind.tasksToday].contains(kind);
+  bool get readOnly => [
+    Kind.remaining,
+    Kind.alarms,
+    Kind.tasksToday,
+    Kind.lunarAnswer,
+  ].contains(kind);
   bool get taskChange => [
     Kind.taskDone,
     Kind.taskSnooze,
@@ -91,6 +99,7 @@ class StepDraft {
           label.length <= 200 &&
           (!(repeating &&
                   data['rule'] == 'yearly' &&
+                  data['calendar'] != 'lunar' &&
                   data['ruleDay'] == 29 &&
                   data['ruleMonth'] == 2) ||
               data.containsKey('leapMarch'));
@@ -107,7 +116,13 @@ class StepDraft {
     'stage': stage.name,
     'result': result,
   };
-  void setTime(DateTime d) {
+  void setTime(DateTime? d) {
+    if (d == null) {
+      data.remove('at');
+      data.remove('ambiguous');
+      result = 'Không đổi được ngày âm.';
+      return;
+    }
     data['at'] = d.millisecondsSinceEpoch;
     data['zone'] = d.timeZoneOffset.inMinutes;
     data['localTime'] = '${two(d.hour)}:${two(d.minute)}';
@@ -414,6 +429,7 @@ class Planner {
     final positive = text
         .replaceFirst(_negative, '')
         .replaceFirst(RegExp(r'^cần '), '');
+    if (_lunarIntent(positive)) return true;
     if (_today.hasMatch(positive) || _change.hasMatch(positive)) return true;
     if (RegExp('trả thẻ|trả nợ|moneyflow|tài chính').hasMatch(positive)) {
       return false;
@@ -592,6 +608,10 @@ class Planner {
       final separator = RegExp(r' (?:thành|sang|lúc) ').firstMatch(name);
       if (separator != null) {
         final changes = name.substring(separator.end);
+        if (_lunarIntent(changes)) {
+          // Never let a partial solar match overwrite a lunar date.
+          return _manual('Mở Sửa trong Việc để chọn ngày và tháng âm.');
+        }
         if (_multipleWeekdays.hasMatch(changes)) {
           return _manual(_singleWeekdayNotice);
         }
@@ -705,7 +725,11 @@ class Planner {
           steps.add(StepDraft(Kind.money, s)..checked = false);
           continue;
         }
-        steps.add(_remind(s, input, now));
+        if (_lunarIntent(s)) {
+          steps.addAll(_lunarReminders(s, input, now));
+        } else {
+          steps.add(_remind(s, input, now));
+        }
         continue;
       }
       if (_today.hasMatch(s)) {
@@ -715,6 +739,16 @@ class Planner {
       final change = _change.firstMatch(s);
       if (change != null) {
         steps.add(_taskChange(change, input, now));
+        continue;
+      }
+      if (_lunarIntent(s)) {
+        steps.add(
+          StepDraft(
+            Kind.lunarAnswer,
+            'Lịch âm',
+            data: {'answer': _lunarAnswer(s, now)},
+          ),
+        );
         continue;
       }
       if (_bareWeekdays.hasMatch(s) && _multipleWeekdays.hasMatch(s)) {
@@ -811,6 +845,9 @@ class Planner {
       } else {
         steps.add(_manual(s));
       }
+    }
+    if (steps.length > 3) {
+      return stop('Z nhận tối đa 3 việc độc lập. Hãy tách yêu cầu này.');
     }
     if (steps.isEmpty) return stop('Z chưa thực hiện việc nào.');
     if (!private &&

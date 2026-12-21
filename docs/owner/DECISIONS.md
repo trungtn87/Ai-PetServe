@@ -124,3 +124,7 @@ Owner chỉ duyệt sửa bốn lỗi điều hướng sau PR #33, kiểm thử 
 Owner duyệt cả giai đoạn theo [checklist V1.4](V1.4.md#nhắc-moneyflow-và-xem-hạn-trong-việc). Quét nền hằng ngày, thêm nhắc từng Lịch tài chính, hẹn chính xác khi được phép và hiện hạn chỉ đọc trong Việc và thẻ trả lời của Z. Giữ công tắc mặc định tắt, cách nhắc vay, ngày thủ công, cảnh báo ngân sách, sao lưu Drive và lịch của Z. Không thêm quyền hay đích gửi dữ liệu. Cho phép code, kiểm thử bằng dữ liệu giả và mở PR nháp. Owner thử trên điện thoại, chưa duyệt merge.
 
 Điều chỉnh cho 1.4.0+4030 theo PR #83. Chu kỳ Ngày chỉ nhắc đúng ngày nếu có bật nhắc. Khi chưa có `reminder`, dùng `notice_days` cũ để chọn đúng ngày (0), nhắc trước 1 ngày và đúng ngày (1–2) hoặc nhắc trước 3 ngày và đúng ngày (từ 3). Mục mới vẫn mặc định trước 1 ngày và đúng ngày.
+
+### 1.4.1 · Lịch âm và nhắc theo ngày âm · 21/12/2026
+
+Owner duyệt trọn LA-1 đến LA-5 sau khi PR #83 vào main. Dùng lịch Việt UTC+7 trên máy trong khoảng 1900–2199. Hằng năm chỉ lấy tháng thường kể cả khi chọn từ tháng nhuận. Hằng tháng tính cả tháng nhuận. Ngày 30 của tháng thiếu chuyển về 29. Việc hằng năm tạo hoặc sửa có mặc định trước 7 và 1 ngày, hằng tháng âm trước 1 ngày, đều lúc 08:00. Cài đè giữ lịch cũ. Không thêm quyền hay gửi dữ liệu ra ngoài. Cho phép nhánh riêng và PR nháp, chờ Owner quyết định merge. Xem [cách thử và quay lại](V1.4.md#141--lịch-âm-và-nhắc-theo-ngày-âm).

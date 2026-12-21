@@ -3,6 +3,7 @@ import '../pet_overlay/edge_settings.dart';
 import '../pet_overlay/pet_menu_settings.dart';
 import '../money.dart';
 import '../tasks/tasks_screen.dart';
+import '../tasks/lunar.dart';
 import '../chat_log/chat_history_screen.dart';
 import '../z_def/prefs_storage.dart';
 import 'app_log.dart';
@@ -111,9 +112,22 @@ class ControlPanelScreenState extends State<ControlPanelScreen>
   bool _isSyncingDrive = false;
   StreamSubscription<OverlayMessage>? _bridgeSubscription;
 
+  Timer? _midnight;
+  void _refreshDate() {
+    _midnight?.cancel();
+    final now = DateTime.now();
+    _midnight = Timer(
+      DateTime(now.year, now.month, now.day + 1).difference(now),
+      () {
+        if (mounted) setState(_refreshDate);
+      },
+    );
+  }
+
   @override
   void initState() {
     super.initState();
+    _refreshDate();
     WidgetsBinding.instance.addObserver(this);
     _chatChanges = ConversationEvents.changes.listen(
       (_) => unawaited(_refreshChatCount()),
@@ -334,6 +348,7 @@ class ControlPanelScreenState extends State<ControlPanelScreen>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
+      setState(_refreshDate);
       unawaited(_refreshStatus());
       unawaited(_refreshChatCount());
     }
@@ -526,6 +541,7 @@ class ControlPanelScreenState extends State<ControlPanelScreen>
 
   @override
   void dispose() {
+    _midnight?.cancel();
     _chatDraft.dispose();
     WidgetsBinding.instance.removeObserver(this);
     unawaited(_chatChanges?.cancel());
@@ -903,6 +919,15 @@ class ControlPanelScreenState extends State<ControlPanelScreen>
                         ),
                       ),
                     ],
+                  ),
+                  const SizedBox(height: PetServeSpace.sm),
+                  Text(
+                    homeDate(DateTime.now()),
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      color: tokens.textSecondary,
+                    ),
                   ),
                   const SizedBox(height: PetServeSpace.md),
                   Row(

@@ -9,6 +9,7 @@ import 'package:petserve/features/actions/plan.dart';
 import 'package:petserve/features/alarm/data/alarm_platform.dart';
 import 'package:petserve/features/memory/memory_repository.dart';
 import 'package:petserve/features/tasks/task_editor.dart';
+import 'package:petserve/features/tasks/task_schedule.dart';
 import 'package:petserve/features/tasks/tasks_screen.dart';
 
 class _Offline extends HttpOverrides {
@@ -23,6 +24,55 @@ class _Offline extends HttpOverrides {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test(
+    'LA-5 · local cards and answers make zero offline HTTP attempts',
+    () async {
+      final offline = _Offline();
+      final now = DateTime(2026, 12, 21, 12);
+      await HttpOverrides.runWithHttpOverrides(() async {
+        Plan parse(String text) => Planner.parse(text, 0, now, desk: true)!;
+        final annual = parse('Nhắc mình giỗ ông 10/3 âm hằng năm').steps.single;
+        expect(annual.ready, isTrue);
+        expect(annual.at, DateTime(2027, 4, 16, 8));
+        expect(
+          advanceLabel(annual.at!, annual.data, now),
+          'Nhắc trước 9/4 và 15/4 lúc 08:00',
+        );
+        for (final input in [
+          'Nhắc thắp hương mùng 1 và rằm',
+          'Nhắc thắp hương mùng một và rằm',
+        ]) {
+          final pair = parse(input).steps;
+          expect(pair.map((s) => s.label), [
+            'thắp hương (mùng 1)',
+            'thắp hương (rằm)',
+          ]);
+          expect(pair.map((s) => s.at), [
+            DateTime(2027, 1, 8, 8),
+            DateTime(2026, 12, 23, 8),
+          ]);
+          expect(repeatLabel(pair.last.data), 'Rằm hằng tháng âm');
+          expect(advanceDays(pair.last.data), [1]);
+        }
+        for (final (question, answer) in [
+          ('Hôm nay ngày bao nhiêu âm?', '13/11 âm'),
+          ('Rằm tháng Giêng năm sau là ngày nào?', '20/2/2027'),
+          ('20/2/2027 là ngày mấy âm?', '15/1 âm'),
+        ]) {
+          final runner = ActionRunner(ActionSlot(InMemoryChatRepository()));
+          final plan = parse(question);
+          expect(plan.steps.single.readOnly, isTrue);
+          // Run under the live slot clock, keeping the parser clock fixed.
+          final current = Plan(0, plan.steps, DateTime.now());
+          expect(await runner.slot.swap(null, current), isTrue);
+          var result = '';
+          await runner.run(current, (p) => result = p.steps.single.result);
+          expect(result, contains(answer));
+        }
+      }, offline);
+      expect(offline.attempts, 0);
+    },
+  );
   final fake = DateTime(2026, 8, 12, 23, 50);
   Plan parse(String text, {bool desk = false}) =>
       Planner.parse(text, 0, fake, desk: desk)!;
@@ -250,6 +300,49 @@ void main() {
     await tester.pumpAndSettle();
     return changes;
   }
+
+  testWidgets(
+    'LA-1 · calendar selection fills the editor and creates a lunar rule',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(390, 920));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final now = DateTime.now();
+      final date = DateTime(now.year, now.month + 1, 1, 8);
+      final changes = await openTasks(tester, [
+        {
+          'title': 'Mẫu A',
+          'note': '',
+          'rule': 'once',
+          'due_at': date.millisecondsSinceEpoch,
+        },
+      ]);
+      await tester.tap(find.text('Lịch'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Tháng sau'));
+      await tester.pumpAndSettle();
+      expect(find.text('Mẫu A'), findsOneWidget);
+      await tester.tap(find.text('Thêm việc ngày này'));
+      await tester.pumpAndSettle();
+      expect(find.text('${date.year}-${two(date.month)}-01'), findsOneWidget);
+      await tester.enterText(find.byType(TextFormField).first, 'Giỗ Mẫu A');
+      await tester.tap(find.text('Một lần'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Hằng năm').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Âm'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Lần tới ·'), findsOneWidget);
+      expect(find.text('7 ngày'), findsOneWidget);
+      expect(find.text('1 ngày'), findsOneWidget);
+      await tester.tap(find.widgetWithText(FilledButton, 'Thêm việc'));
+      await tester.pumpAndSettle();
+      final args = changes.single.arguments;
+      expect(args['title'], 'Giỗ Mẫu A');
+      expect(args['calendar'], 'lunar');
+      expect(args['rule'], 'yearly');
+      expect(args['advanceDays'], [7, 1]);
+    },
+  );
 
   Future<void> chooseAction(WidgetTester tester, String action) async {
     await tester.tap(find.byTooltip('Thao tác với việc').first);

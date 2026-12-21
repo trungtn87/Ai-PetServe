@@ -28,6 +28,7 @@ internal class TaskReminders(private val context: Context, private val clock: ()
         private const val CHANNEL = "z_tasks"
         private const val LEGACY_CHANNEL = "personal_reminders"
         private const val MISSED_CHANNEL = "z_tasks_missed"
+        private const val ADVANCE_CHANNEL = "z_tasks_advance"
         private const val NOTICE = 4020
         private const val MAX_OCCURRENCES = 366
 
@@ -47,6 +48,7 @@ internal class TaskReminders(private val context: Context, private val clock: ()
                 notices.deleteNotificationChannel(LEGACY_CHANNEL)
             }
             notices.createNotificationChannel(NotificationChannel(CHANNEL, "Việc và nhắc lặp", NotificationManager.IMPORTANCE_HIGH))
+            notices.createNotificationChannel(NotificationChannel(ADVANCE_CHANNEL, "Nhắc trước ngày", NotificationManager.IMPORTANCE_DEFAULT))
             notices.createNotificationChannel(NotificationChannel(MISSED_CHANNEL, "Nhắc đã lỡ", NotificationManager.IMPORTANCE_LOW).apply {
                 setSound(null, null)
                 enableVibration(false)
@@ -61,7 +63,7 @@ internal class TaskReminders(private val context: Context, private val clock: ()
     private val legacy = context.getSharedPreferences("personal_reminders", Context.MODE_PRIVATE)
     private val summary = context.getSharedPreferences("z_task_notifications", Context.MODE_PRIVATE)
     private val fields = """t.*, r.rule, r.local_time, r.zone, r.rule_day, r.rule_month,
-        r.leap_march, r.next_at, r.registration"""
+        r.leap_march, r.calendar, r.advance_days, r.next_at, r.registration"""
     private val joined = "SELECT $fields FROM tasks t JOIN reminders r ON t.id=r.task_id"
     private val activeFields = """$fields, (
         SELECT scheduled_at FROM occurrences WHERE reminder_id=r.id
@@ -97,20 +99,38 @@ internal class TaskReminders(private val context: Context, private val clock: ()
         val defaultTime = local.toLocalTime().truncatedTo(java.time.temporal.ChronoUnit.SECONDS).toString()
         return Recurrence(rule, LocalTime.parse(args.optString("localTime", defaultTime)),
             zone, args.optInt("ruleDay", if (rule == "weekly") local.dayOfWeek.value else local.dayOfMonth),
-            args.optInt("ruleMonth", local.monthValue), args.optBoolean("leapMarch"))
+            args.optInt("ruleMonth", local.monthValue), args.optBoolean("leapMarch"), args.optString("calendar", "solar"))
     }
 
     private fun Map<String, Any?>.recurrence() = Recurrence(
         this["rule"] as String, LocalTime.parse(this["local_time"] as String), ZoneId.of(this["zone"] as String),
         (this["rule_day"] as Long).toInt(), (this["rule_month"] as Long).toInt(), this["leap_march"] == 1L,
+        this["calendar"] as String,
     )
 
-    private fun insert(id: String, title: String, note: String, source: String, at: Long, recurrence: Recurrence) {
+    private fun Recurrence.advances(args: JSONObject, old: Map<String, Any?>?): String {
+        val defaults = when {
+            rule == "yearly" -> "7,1"
+            calendar == "lunar" -> "1"
+            else -> return ""
+        }
+        if (!args.has("advanceDays")) {
+            return if (old != null && old["rule"] == rule && old["calendar"] == calendar)
+                old["advance_days"] as? String ?: defaults else defaults
+        }
+        val days = args.getJSONArray("advanceDays")
+        require(days.length() <= 3)
+        return (0 until days.length()).map { days.getInt(it).also { day -> require(day in 0..30) } }
+            .distinct().sortedDescending().joinToString(",")
+    }
+
+    private fun insert(id: String, title: String, note: String, source: String, at: Long, recurrence: Recurrence, advances: String = "") {
         val now = clock()
         db.insertOrThrow("tasks", null, values("id" to id, "title" to title, "note" to note, "due_at" to at,
             "source" to source, "created_at" to now, "updated_at" to now))
         db.insertOrThrow("reminders", null, values("id" to id, "task_id" to id, "rule" to recurrence.rule,
             "local_time" to recurrence.time.toString(), "zone" to recurrence.zone.id, "rule_day" to recurrence.day,
+            "calendar" to recurrence.calendar, "advance_days" to advances, "advance_from" to now,
             "rule_month" to recurrence.month, "leap_march" to if (recurrence.march) 1 else 0, "next_at" to at))
     }
 
@@ -138,7 +158,7 @@ internal class TaskReminders(private val context: Context, private val clock: ()
         channels(notices)
         migrate()
         collect()
-        val mode = register()
+        val mode = register(advanceNotices())
         publish(restore)
         return mode
     }
@@ -188,27 +208,37 @@ internal class TaskReminders(private val context: Context, private val clock: ()
         if (old != null && !matches(old, args)) return "changed"
         if (old == null && (args.has("version") || args.has("expected"))) return "changed"
         if (old != null && args.optBoolean("keepSchedule")) {
-            if (!updateTask(id, old["version"] as Long, values("title" to title, "note" to note))) return "changed"
-            return prepare()
+            val advances = old.recurrence().advances(args, old)
+            val changed = db.atomic(commitIf = { it }) {
+                if (!updateTask(id, old["version"] as Long, values("title" to title, "note" to note))) return@atomic false
+                if (advances != old["advance_days"]) {
+                    check(db.update("reminders", values("advance_days" to advances, "advance_from" to clock()),
+                        "id=?", arrayOf(id)) == 1)
+                }
+                true
+            }
+            return if (changed) prepare() else "changed"
         }
         val zone = ZoneId.of(old?.get("zone") as? String ?: args.optString("zone", ZoneId.systemDefault().id))
-        val repeat = recurrence(args, requested, zone)
+        val repeat = runCatching { recurrence(args, requested, zone) }.getOrNull() ?: return "invalid"
+        val advances = repeat.advances(args, old)
         val now = clock()
         val at = if (repeat.rule == "once") {
             if (args.has("wallDate")) LocalDate.parse(args.getString("wallDate"))
                 .atTime(repeat.time).atZone(zone).toInstant().toEpochMilli() else requested
         }
-            else repeat.next(if (args.has("anchor")) maxOf(now, args.getLong("anchor") - 1) else now)!!
+            else repeat.next(if (args.has("anchor")) maxOf(now, args.getLong("anchor") - 1) else now) ?: return "invalid"
         if (at <= now) return "past"
         db.atomic {
             if (old == null) {
-                insert(id, title, note, "local", at, repeat)
+                insert(id, title, note, "local", at, repeat, advances)
             } else {
                 check(updateTask(id, old["version"] as Long, values("title" to title, "note" to note, "due_at" to at)))
                 val reminder = db.rows("SELECT version FROM reminders WHERE id=?", id).single()
                 val version = reminder["version"] as Long
                 check(db.update("reminders", values("rule" to repeat.rule, "local_time" to repeat.time.toString(),
                     "zone" to zone.id, "rule_day" to repeat.day, "rule_month" to repeat.month,
+                    "calendar" to repeat.calendar, "advance_days" to advances, "advance_from" to now,
                     "leap_march" to if (repeat.march) 1 else 0, "next_at" to at, "registration" to "pending",
                     "version" to version + 1), "id=? AND version=?", arrayOf(id, version.toString())) == 1)
                 db.execSQL("""UPDATE occurrences SET status='cancelled', version=version+1
@@ -334,6 +364,16 @@ internal class TaskReminders(private val context: Context, private val clock: ()
     // Keep the newest occurrences, including a reminder still inside its delivery window.
     private fun Recurrence.catchUpStart(start: Long, now: Long): Long {
         if (rule == "once") return start
+        if (calendar == "lunar") {
+            if (rule == "yearly") return start // At most 300 years in the supported range.
+            val future = next(now)
+            val date = future?.let { Instant.ofEpochMilli(it).atZone(zone).toLocalDate() }
+                ?: LocalDate.of(2199, 12, 31)
+            val offset = if (future == null) 1 - MAX_OCCURRENCES else -MAX_OCCURRENCES
+            val first = VietnameseCalendar.monthStart(date, offset) ?: return start
+            val cutoff = first.atStartOfDay(zone).toInstant().toEpochMilli()
+            return if (start >= cutoff) start else next(cutoff - 1) ?: start
+        }
         // Count calendar periods back from the next scheduled date. A fixed offset
         // from today could discard February's last day for a rule on the 31st.
         val future = Instant.ofEpochMilli(requireNotNull(next(now))).atZone(zone).toLocalDate()
@@ -396,10 +436,51 @@ internal class TaskReminders(private val context: Context, private val clock: ()
         }
     }
 
-    private fun register(): String {
-        val next = db.rows("""SELECT MIN(at) AS at FROM (
+    // A 30-day lead can fall before the preceding lunar deadline. Inspect the
+    // following month too, without materialising any task occurrences.
+    private fun advanceNotices(): Long? {
+        val now = clock()
+        var earliest: Long? = null
+        val rows = db.rows("""SELECT $fields, r.advance_from, r.advance_sent
+            FROM tasks t JOIN reminders r ON t.id=r.task_id
+            WHERE t.status='active' AND r.next_at IS NOT NULL AND r.advance_days!=''""")
+        for (row in rows) {
+            val repeat = row.recurrence()
+            val id = row["id"] as String
+            val from = row["advance_from"] as Long
+            val offsets = (row["advance_days"] as String).split(',').map(String::toInt)
+            val sent = (row["advance_sent"] as String).split(',').filter { it.isNotEmpty() }.toMutableList()
+            val next = row["next_at"] as Long
+            val following = if (repeat.rule == "monthly" && offsets.first() >= 29) repeat.next(next) else null
+            for (due in listOfNotNull(next, following)) {
+                val date = Instant.ofEpochMilli(due).atZone(repeat.zone).toLocalDate()
+                for (days in offsets) {
+                    val fire = date.minusDays(days.toLong()).atTime(8, 0).atZone(repeat.zone).toInstant().toEpochMilli()
+                    val key = "$date/$days"
+                    if (fire <= from || fire >= due || key in sent) continue
+                    if (fire > now) {
+                        earliest = minOf(earliest ?: fire, fire)
+                    } else if (now < due && allowed(ADVANCE_CHANNEL)) {
+                        // Keep a bounded history across reboot, alarm retries and clock rollback.
+                        sent.add(key)
+                        db.update("reminders", values("advance_sent" to sent.takeLast(12).joinToString(",")),
+                            "id=?", arrayOf(id))
+                        val prefix = if (days == 0) "Hôm nay" else "Còn $days ngày"
+                        val text = "$prefix: ${row["title"]} · ${date.dayOfMonth}/${date.monthValue}"
+                        notices.notify("advance:$id:$key", NOTICE, builder(ADVANCE_CHANNEL)
+                            .setContentTitle(text).setContentIntent(open(false)).build())
+                    }
+                }
+            }
+        }
+        return earliest
+    }
+
+    private fun register(advance: Long?): String {
+        val regular = db.rows("""SELECT MIN(at) AS at FROM (
             SELECT next_at AS at FROM reminders UNION ALL SELECT fire_at AS at FROM occurrences WHERE status='snoozed'
             )""").single()["at"] as? Long
+        val next = listOfNotNull(regular, advance).minOrNull()
         val pending = token("tasks")
         var exact = Build.VERSION.SDK_INT < 31 || alarms.canScheduleExactAlarms()
         if (next == null) alarms.cancel(pending)

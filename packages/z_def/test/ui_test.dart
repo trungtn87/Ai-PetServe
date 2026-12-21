@@ -9,6 +9,10 @@ import 'package:z_def/core/config.dart';
 import 'package:z_def/core/game.dart';
 import 'package:z_def/ui/play_screen.dart';
 
+import 'package:z_def/core/progress.dart';
+import 'package:z_def/core/storage.dart';
+import 'package:z_def/ui/base.dart';
+
 import 'helpers.dart';
 
 /// Ảnh chuẩn chỉ so trên Linux (CI), vì chữ vẽ khác nhau giữa các hệ.
@@ -47,12 +51,12 @@ Widget _app(Widget child) => MaterialApp(
   home: child,
 );
 
-class MemoryBest implements ZDefStorage {
-  int? value;
+class MemorySave implements ZDefStorage {
+  String? value;
   @override
-  Future<int?> read() async => value;
+  Future<String?> read() async => value;
   @override
-  Future<void> saveBest(int hp) async {
+  Future<void> write(String hp) async {
     value = hp;
   }
 }
@@ -60,7 +64,7 @@ class MemoryBest implements ZDefStorage {
 Future<PlayScreenState> open(
   WidgetTester tester, {
   Size size = const Size(412, 915),
-  MemoryBest? storage,
+  MemorySave? storage,
   Scenario? scenario,
 }) async {
   tester.view.physicalSize = size;
@@ -70,7 +74,9 @@ Future<PlayScreenState> open(
     _app(
       PlayScreen(
         scenario: scenario ?? loadScenario(),
-        storage: storage ?? MemoryBest(),
+        campaign: Campaign(storage ?? MemorySave(), Progress()),
+        level: 1,
+        loadout: Loadout.trial,
       ),
     ),
   );
@@ -99,6 +105,81 @@ Future<void> place(WidgetTester tester, int col) async {
 
 void main() {
   setUpAll(_loadFonts);
+
+  testWidgets('Căn cứ, nâng cấp, mở lại, trinh sát và mang theo', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final storage = MemorySave()..value = (Progress()..parts = 250).encode();
+    final game = _app(
+      ZDefHome(
+        storage: storage,
+        levels: [singleSoldierWaves(), singleSoldierWaves()],
+        items: [
+          for (final t in TowerType.values)
+            Upgrade(
+              Category.tower,
+              t.name,
+              t.label,
+              cap: 10,
+              after: t == TowerType.beam ? 1 : 0,
+            ),
+          for (final skill in Skill.values)
+            Upgrade(
+              Category.active,
+              skill.name,
+              skill.label,
+              cap: 5,
+              after: skill == Skill.strike ? 0 : 1,
+            ),
+        ],
+      ),
+    );
+    await tester.pumpWidget(game);
+    await tester.pumpAndSettle();
+    if (Platform.isLinux) {
+      await expectLater(
+        find.byType(ZDefHome),
+        matchesGoldenFile(_golden('base')),
+      );
+    }
+    await tap(tester, 'Kho dữ liệu');
+    expect(find.text('Chọn bài'), findsOneWidget);
+    await tap(tester, 'Xưởng vũ khí');
+    await tester.tap(find.text('Nâng · 30').first);
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(game);
+    await tester.pumpAndSettle();
+    expect(find.text('220'), findsOneWidget);
+    await tap(tester, 'Chọn bài');
+    await tap(tester, 'Bài 2');
+    expect(find.text('Mang theo'), findsNothing);
+    await tap(tester, 'Bài 1');
+    await tester.pumpAndSettle();
+    expect(find.text('Cấp 2 · 50 điện'), findsOneWidget);
+    if (Platform.isLinux) {
+      await expectLater(
+        find.byType(ZDefHome),
+        matchesGoldenFile(_golden('loadout')),
+      );
+    }
+    await tap(tester, 'Băng');
+    await tap(tester, 'Vào trận');
+    await tester.pumpAndSettle();
+    expect(find.text('Bắt đầu'), findsOneWidget);
+    expect(find.textContaining('Băng'), findsNothing);
+    expect(find.textContaining('Phòng không'), findsOneWidget);
+  });
+  testWidgets('Bản hỏng không làm sập và chưa bị ghi đè', (tester) async {
+    final storage = MemorySave()..value = '{';
+    await tester.pumpWidget(_app(ZDefHome(storage: storage)));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Bản lưu hỏng'), findsOneWidget);
+    expect(storage.value, '{');
+  });
 
   testWidgets('Chuẩn bị không hết giờ, đổi ưu tiên, giữ quá tải và dời tháp', (
     tester,
@@ -159,17 +240,17 @@ void main() {
     },
   );
 
-  testWidgets('Thua, chơi lại từ đầu và giữ kỷ lục trước', (tester) async {
-    final storage = MemoryBest()..value = 400;
+  testWidgets('Thua, chơi lại từ đầu và không mở bài mới', (tester) async {
+    final storage = MemorySave();
     final play = await open(tester, storage: storage);
     await tap(tester, 'Bắt đầu');
     play.advance(100000000);
     await tester.pump();
     expect(find.text('Thất bại'), findsOneWidget);
-    expect(storage.value, 400);
+    expect(Progress.decode(storage.value).stars, isEmpty);
     await tap(tester, 'Chơi lại');
     expect(play.game.phase, Phase.prepare);
-    expect(find.text('Kỷ lục · 400 máu'), findsOneWidget);
+    expect(find.textContaining('Kỷ lục'), findsNothing);
   });
 
   testWidgets('Chỉ định robot bằng chạm, bán và hoàn đúng điện', (
@@ -197,7 +278,7 @@ void main() {
   testWidgets('Không kích hạ robot cuối thì hiện kết quả và lưu ngay', (
     tester,
   ) async {
-    final storage = MemoryBest();
+    final storage = MemorySave();
     final play = await open(
       tester,
       storage: storage,
@@ -216,13 +297,13 @@ void main() {
     await tester.tapAt(cell(tester, 2, 1));
     await tester.pump();
     expect(find.text('Chiến thắng'), findsOneWidget);
-    expect(storage.value, wallHp);
+    expect(Progress.decode(storage.value).stars[1], 3);
   });
 
-  testWidgets('Quá tải Pháo kết thúc ván, hiện thống kê và lưu kỷ lục', (
+  testWidgets('Quá tải Pháo kết thúc ván, hiện thống kê và lưu sao', (
     tester,
   ) async {
-    final storage = MemoryBest();
+    final storage = MemorySave();
     final play = await open(tester, storage: storage);
     final run = BalanceBot(play.game.scenario).play().game;
     for (final c in run.commands.take(run.commands.length - 1)) {
@@ -235,7 +316,7 @@ void main() {
     play.game.steps(last.tick - play.game.tick);
     await tester.longPressAt(cell(tester, last.column, 14));
     await tester.pump();
-    expect(storage.value, run.wall);
+    expect(Progress.decode(storage.value).stars[1], 1);
     expect(find.text('Chiến thắng'), findsOneWidget);
     expect(find.textContaining('sát thương'), findsNWidgets(6));
     expect(find.textContaining('Tường ${run.wall}/1000'), findsOneWidget);

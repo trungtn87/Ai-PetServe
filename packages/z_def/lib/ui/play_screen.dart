@@ -1,53 +1,16 @@
 import 'dart:async';
 
 import 'package:flutter/scheduler.dart' show Ticker;
-import 'package:flutter/services.dart' show rootBundle;
+
+import '../core/progress.dart';
+import '../core/storage.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../core/config.dart';
 import '../core/game.dart';
 import 'board_painter.dart';
 import 'palette.dart';
-
-abstract interface class ZDefStorage {
-  Future<int?> read();
-  Future<void> saveBest(int hp);
-}
-
-class ZDefHome extends StatefulWidget {
-  const ZDefHome({super.key, required this.storage});
-  final ZDefStorage storage;
-
-  @override
-  State<ZDefHome> createState() => _HomeState();
-}
-
-class _HomeState extends State<ZDefHome> {
-  late final _scenario = rootBundle
-      .loadString('packages/z_def/assets/config.json')
-      .then(Scenario.parse);
-
-  @override
-  Widget build(BuildContext context) => FutureBuilder(
-    future: _scenario,
-    builder: (context, snapshot) {
-      if (snapshot.hasData) {
-        return PlayScreen(
-          scenario: snapshot.requireData,
-          storage: widget.storage,
-        );
-      }
-      return Scaffold(
-        appBar: AppBar(title: const Text('Z def')),
-        body: Center(
-          child: snapshot.hasError
-              ? const Text('Không mở được bài thử.')
-              : const CircularProgressIndicator(),
-        ),
-      );
-    },
-  );
-}
 
 enum _Mode { select, move, strike, focus }
 
@@ -57,12 +20,18 @@ class PlayScreen extends StatefulWidget {
   const PlayScreen({
     super.key,
     required this.scenario,
-    required this.storage,
+    required this.campaign,
+    required this.level,
+    required this.loadout,
+    this.rules = const CombatRules(),
     this.seed = 1,
   });
   final Scenario scenario;
-  final ZDefStorage storage;
+  final Campaign campaign;
+  final int level;
+  final Loadout loadout;
   final int seed;
+  final CombatRules rules;
 
   @override
   State<PlayScreen> createState() => PlayScreenState();
@@ -77,7 +46,7 @@ class PlayScreenState extends State<PlayScreen>
   int _units = 0;
   int speed = 1;
   bool paused = false;
-  int? best;
+  Payout? payout;
   String? _notice;
   bool _storageError = false;
   int? selected;
@@ -92,40 +61,31 @@ class PlayScreenState extends State<PlayScreen>
     WidgetsBinding.instance.addObserver(this);
     _ticker = createTicker(_frame);
     _reset();
-    unawaited(_readBest());
   }
 
-  Future<void> _readBest() async {
+  Future<void> _save() async {
     try {
-      final value = await widget.storage.read();
-      if (mounted && value != null && value > (best ?? 0)) {
-        setState(() => best = value);
-      }
-    } catch (_) {
-      if (mounted) setState(() => _storageError = true);
-    }
-  }
-
-  Future<void> _save(int hp) async {
-    try {
-      await widget.storage.saveBest(hp);
-      if (mounted) {
-        setState(() {
-          if (hp > (best ?? 0)) best = hp;
-          _storageError = false;
-        });
-      }
+      await widget.campaign.save();
+      if (mounted) setState(() => _storageError = false);
     } catch (_) {
       if (mounted) setState(() => _storageError = true);
     }
   }
 
   void _reset() {
-    game = Game(widget.scenario, seed: widget.seed, effects: true);
+    payout = null;
+    game = Game(
+      widget.scenario,
+      seed: widget.seed,
+      effects: true,
+      rules: widget.rules,
+      progress: widget.campaign.progress,
+      loadout: widget.loadout,
+    );
     _units = 0;
     speed = 1;
     paused = false;
-    preview = TowerType.gun;
+    preview = game.loadout.towers.first;
     _clear();
   }
 
@@ -197,7 +157,13 @@ class PlayScreenState extends State<PlayScreen>
     _clear();
     if (game.over) {
       _ticker.stop();
-      if (game.wall > (best ?? 0)) unawaited(_save(game.wall));
+      payout = widget.campaign.progress.finish(
+        level: widget.level,
+        earnedStars: game.stars,
+        killsReward: game.partsFromKills,
+        waves: game.durations.length,
+      );
+      unawaited(_save());
     }
   }
 
@@ -210,13 +176,15 @@ class PlayScreenState extends State<PlayScreen>
   void _touch(Offset point, Size size, {bool hold = false}) {
     final col = (point.dx * columns / size.width).floor() + 1;
     final row = (point.dy * wallRow / size.height).floor() + 1;
+    final slot = slotAt(col, row);
+    final valid = game.positions.contains(slot);
     _notice = null;
     if (hold) {
-      if (row != wallRow || game.at(col) == null || !game.fighting) return;
+      if (!valid || game.at(slot) == null || !game.fighting) return;
       _clear();
-      selected = col;
+      selected = slot;
       final t = _tower!;
-      if (game.overload(col)) {
+      if (game.overload(slot)) {
         _onPhaseChange(Phase.battle);
       } else {
         _notice = t.cooldown > 0
@@ -251,18 +219,18 @@ class PlayScreenState extends State<PlayScreen>
         }
         return;
       case _Mode.move:
-        if (row == wallRow && game.move(selected!, col)) {
-          selected = col;
+        if (valid && game.move(selected!, slot)) {
+          selected = slot;
           _mode = _Mode.select;
         }
         return;
       case _Mode.select:
-        if (row != wallRow || !slots.contains(col)) {
+        if (!valid) {
           _clear();
-        } else if (selected == col && _tower != null) {
+        } else if (selected == slot && _tower != null) {
           _priority();
         } else {
-          selected = col;
+          selected = slot;
         }
     }
   }
@@ -271,11 +239,19 @@ class PlayScreenState extends State<PlayScreen>
     final t = _tower!;
     if (t.type == TowerType.ice) return;
     _notice = null;
-    final p = Priority.values[(t.priority.index + 1) % Priority.values.length];
+    final choices = [
+      Priority.nearest,
+      Priority.strongest,
+      Priority.weakest,
+      Priority.danger,
+      if (t.type == TowerType.antiAir) Priority.air,
+      Priority.focus,
+    ];
+    final p = choices[(choices.indexOf(t.priority) + 1) % choices.length];
     if (p == Priority.focus && game.fighting) {
       _mode = _Mode.focus;
     } else {
-      game.aim(t.column, p == Priority.focus ? Priority.nearest : p);
+      game.aim(t.slot, p == Priority.focus ? Priority.nearest : p);
     }
   }
 
@@ -288,7 +264,7 @@ class PlayScreenState extends State<PlayScreen>
     }
     if (_mode == _Mode.focus) return 'Chạm robot cần tập trung bắn';
     if (_mode == _Mode.strike) {
-      return 'Chạm một hàng để Không kích · 80 sát thương';
+      return 'Chạm một hàng để Không kích · ${game.stats(Skill.strike)!.power} sát thương';
     }
     final t = _tower;
     if (t == null) {
@@ -296,7 +272,7 @@ class PlayScreenState extends State<PlayScreen>
         if (game.phase == Phase.rest && game.freeMove) {
           return 'Chạm tháp để dời hoặc đổi chỗ miễn phí 1 lần';
         }
-        if (game.towers.length == slots.length) {
+        if (game.towers.length == game.positions.length) {
           return 'Chạm tháp để đổi ưu tiên · Giữ để quá tải';
         }
         return 'Chạm ô + trên tường để xem vùng bắn';
@@ -304,7 +280,9 @@ class PlayScreenState extends State<PlayScreen>
       return '${preview.label} · ${preview.width} × ${preview.depth} · ${switch (preview) {
         TowerType.gun => '8 sát thương × 5 phát/giây',
         TowerType.cannon => '50 lan 1,2 ô mỗi 2 giây',
-        TowerType.ice => 'Làm chậm 40%',
+        TowerType.ice => 'Làm chậm ${game.slow}%',
+        TowerType.antiAir => '35 mỗi 0,8 giây · mặt đất 30%',
+        TowerType.beam => 'Xuyên cột · 20–60 mỗi giây',
       }}';
     }
     if (game.phase == Phase.rest) {
@@ -319,6 +297,7 @@ class PlayScreenState extends State<PlayScreen>
       TowerType.gun => '×2 trong 6 giây',
       TowerType.cannon => '3 quả',
       TowerType.ice => 'Đóng băng 2 giây',
+      _ => '',
     }}';
   }
 
@@ -372,7 +351,7 @@ class PlayScreenState extends State<PlayScreen>
     final status = prepare
         ? 'Chuẩn bị'
         : game.fighting
-        ? 'Đợt ${game.wave}/4 · ${game.wave == 4 ? "Tổng tấn công" : "Giao chiến"}'
+        ? 'Đợt ${game.wave}/${game.scenario.waves.length} · ${game.wave == game.scenario.waves.length ? "Tổng tấn công" : "Giao chiến"}'
         : 'Nghỉ · ${(game.rest / hz).ceil()} giây';
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 10),
@@ -485,30 +464,9 @@ class PlayScreenState extends State<PlayScreen>
                     accent: GcColors.tower(preview),
                   ),
                 if (prepare && selected == null)
-                  Expanded(
-                    child: _fit(
-                      Text(
-                        _storageError
-                            ? 'Không đọc được kỷ lục'
-                            : best == null
-                            ? 'Tường · 1.000 máu'
-                            : 'Kỷ lục · $best máu',
-                      ),
-                    ),
-                  ),
+                  Expanded(child: _fit(Text('Tường · ${game.maxWall} máu'))),
                 if (game.fighting)
-                  _button(
-                    game.airCooldown > 0
-                        ? 'Không kích · ${(game.airCooldown / hz).ceil()}s'
-                        : 'Không kích',
-                    game.airCooldown == 0 && _mode == _Mode.select
-                        ? () {
-                            _clear();
-                            _mode = _Mode.strike;
-                          }
-                        : null,
-                    accent: GcColors.cannon,
-                  )
+                  for (final skill in game.loadout.skills) _skill(skill)
                 else
                   _button(
                     prepare ? 'Bắt đầu' : 'Đợt tiếp',
@@ -521,6 +479,34 @@ class PlayScreenState extends State<PlayScreen>
           const SizedBox(height: 6),
         ],
       ),
+    );
+  }
+
+  Widget _skill(Skill skill) {
+    final remaining = game.cooldown(skill);
+    final ready =
+        remaining == 0 && _mode == _Mode.select && game.stats(skill) != null;
+    return _button(
+      remaining > 0
+          ? '${skill.label} · ${(remaining / hz).ceil()}s'
+          : skill.label,
+      ready
+          ? () {
+              if (skill == Skill.strike) {
+                _clear();
+                _mode = _Mode.strike;
+              } else if (!game.cast(skill)) {
+                _notice = skill == Skill.repair
+                    ? 'Tường còn nguyên'
+                    : 'Chưa có robot';
+              }
+            }
+          : null,
+      accent: skill == Skill.emp
+          ? GcColors.slow
+          : skill == Skill.repair
+          ? GcColors.pulse
+          : GcColors.cannon,
     );
   }
 
@@ -590,7 +576,7 @@ class PlayScreenState extends State<PlayScreen>
     if (t == null) {
       return Row(
         children: [
-          for (final type in TowerType.values)
+          for (final type in game.loadout.towers)
             _button(
               '${type.label}\n${type.cost} điện',
               () => preview = type,
@@ -605,7 +591,7 @@ class PlayScreenState extends State<PlayScreen>
         (game.fighting &&
             t.offline == 0 &&
             game.energy >= moveCost &&
-            game.towers.length < slots.length);
+            game.towers.length < game.positions.length);
     return Row(
       children: [
         if (t.type != TowerType.ice)
@@ -619,7 +605,7 @@ class PlayScreenState extends State<PlayScreen>
           canMove ? () => _mode = _Mode.move : null,
         ),
         _button('Bán +${_number(t.type.cost / 2)}', () {
-          game.sell(t.column);
+          game.sell(t.slot);
           _clear();
         }, accent: GcColors.enemyFast),
       ],
@@ -630,22 +616,86 @@ class PlayScreenState extends State<PlayScreen>
     padding: const EdgeInsets.all(24),
     child: Column(
       children: [
-        Icon(
-          Icons.shield_outlined,
-          size: 56,
-          color: game.wall > 0 ? GcColors.core : GcColors.enemy,
+        Text(
+          'BÀI ${widget.level}',
+          style: const TextStyle(color: GcColors.textMuted, letterSpacing: 2),
         ),
+        const SizedBox(height: 8),
         Text(
           game.wall > 0 ? 'Chiến thắng' : 'Thất bại',
-          style: const TextStyle(fontSize: 28, fontWeight: FontWeight.bold),
+          style: TextStyle(
+            color: game.wall > 0 ? GcColors.core : GcColors.enemy,
+            fontSize: 28,
+            fontWeight: FontWeight.bold,
+          ),
         ),
-        const SizedBox(height: 10),
-        Text('Tường ${game.wall}/1000 · Dư ${_number(game.energy)} điện'),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            for (var i = 0; i < 3; i++)
+              Icon(
+                i < game.stars
+                    ? Icons.star_rounded
+                    : Icons.star_outline_rounded,
+                color: i < game.stars ? GcColors.energy : GcColors.textMuted,
+                size: 42,
+              ),
+          ],
+        ),
+        if (game.phase == Phase.lost)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            child: Text(game.lossHint, textAlign: TextAlign.center),
+          ),
+        if (payout case final result?) ...[
+          Text(
+            '+${result.parts} linh kiện',
+            style: const TextStyle(
+              fontSize: 21,
+              fontWeight: FontWeight.w700,
+              color: GcColors.pulse,
+            ),
+          ),
+          if (result.firstWin || result.newStars > 0)
+            Text(
+              [
+                if (result.firstWin) 'Thắng lần đầu ×2',
+                if (result.newStars > 0)
+                  '${result.newStars} sao mới +${30 * result.newStars}',
+              ].join(' · '),
+            ),
+        ],
         if (_storageError)
-          const Text('Không lưu được kỷ lục')
-        else if (best != null)
-          Text('Kỷ lục · $best máu'),
-        const Divider(height: 36),
+          TextButton(
+            onPressed: _save,
+            child: const Text('Lưu thất bại · Thử lại'),
+          ),
+        const SizedBox(height: 18),
+        Container(
+          decoration: BoxDecoration(
+            color: GcColors.panel,
+            borderRadius: BorderRadius.circular(16),
+          ),
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Tường ${game.wall}/${game.maxWall} · ${game.tick ~/ hz} giây',
+              ),
+              const SizedBox(height: 8),
+              LinearProgressIndicator(
+                value: game.wall / game.maxWall,
+                color: GcColors.core,
+              ),
+              const SizedBox(height: 12),
+              Text('Robot hạ ${game.killed}  ·  Chạm tường ${game.touched}'),
+              Text('Điện dùng ${game.spent}  ·  Dư ${_number(game.energy)}'),
+              Text('Quá tải ${game.overloads} lần'),
+            ],
+          ),
+        ),
+        const SizedBox(height: 18),
         for (final t in game.history)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 6),
@@ -653,7 +703,7 @@ class PlayScreenState extends State<PlayScreen>
               children: [
                 Expanded(
                   child: Text(
-                    '${t.type.label} · Cột ${t.column}${t.sold ? " (đã bán)" : ""}',
+                    '${t.type.label} · Cột ${t.column}${t.slot > columns ? " · H13" : ""}${t.sold ? " (đã bán)" : ""}',
                     style: TextStyle(color: GcColors.tower(t.type)),
                   ),
                 ),
@@ -672,7 +722,7 @@ class PlayScreenState extends State<PlayScreen>
         ),
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('Trang chủ'),
+          child: const Text('Căn cứ'),
         ),
       ],
     ),

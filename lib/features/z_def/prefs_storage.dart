@@ -3,18 +3,19 @@ import 'package:z_def/z_def.dart';
 
 class PrefsZDefStorage implements ZDefStorage {
   const PrefsZDefStorage();
-
-  static const key = 'z_def.best.v1';
-
-  @override
-  Future<int?> read() async =>
-      (await SharedPreferences.getInstance()).getInt(key);
+  static const key = 'z_def.save.v1';
 
   @override
-  Future<void> saveBest(int hp) async {
+  Future<String?> read() async {
+    final value = (await SharedPreferences.getInstance()).get(key);
+    return value is String? ? value : '';
+  }
+
+  @override
+  Future<void> write(String data) async {
     final prefs = await SharedPreferences.getInstance();
-    if (hp > (prefs.getInt(key) ?? 0) && !await prefs.setInt(key, hp)) {
-      throw StateError('Không lưu được kỷ lục');
+    if (!await prefs.setString(key, data)) {
+      throw StateError('Không lưu được tiến trình');
     }
   }
 }

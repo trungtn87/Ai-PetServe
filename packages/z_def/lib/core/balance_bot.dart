@@ -19,6 +19,7 @@ class BalanceBot {
   final int seed;
 
   // Lấp dần sáu ô, tập trung Pháo ở cánh chịu đợt Giáp nặng kế tiếp.
+  static const trialTowers = [TowerType.gun, TowerType.cannon, TowerType.ice];
   static const swaps = [(2, 3), (6, 5), (2, 3)];
   static const plan = [
     (2, TowerType.gun),
@@ -36,10 +37,7 @@ class BalanceBot {
       final cells = List.of(slots);
       random.shuffle(cells);
       for (var i = 0; i < cells.length; i++) {
-        order[i] = (
-          cells[i],
-          TowerType.values[random.nextInt(TowerType.values.length)],
-        );
+        order[i] = (cells[i], trialTowers[random.nextInt(trialTowers.length)]);
       }
     }
     var built = 0, excess = 0, longest = 0;

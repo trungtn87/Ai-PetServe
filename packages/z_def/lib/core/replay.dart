@@ -2,10 +2,13 @@ import 'dart:convert';
 
 import 'config.dart';
 import 'game.dart';
+import 'progress.dart';
 
 /// Bản ghi nằm trong bộ nhớ, gồm cả lúc bỏ qua nghỉ và lệnh giữa hai nhịp.
 String record(Game game) => jsonEncode({
   'seed': game.seed,
+  'progress': game.progress.encode(),
+  'loadout': game.loadout.toJson(),
   'ticks': game.tick,
   'commands': [
     for (final c in game.commands)
@@ -13,9 +16,21 @@ String record(Game game) => jsonEncode({
   ],
 });
 
-Game replay(Scenario scenario, String source) {
+Game replay(
+  Scenario scenario,
+  String source, {
+  CombatRules rules = const CombatRules(),
+}) {
   final data = jsonDecode(source) as Map<String, dynamic>;
-  final game = Game(scenario, seed: data['seed'] as int);
+  final game = Game(
+    scenario,
+    rules: rules,
+    seed: data['seed'] as int,
+    progress: Progress.decode(data['progress'] as String?),
+    loadout: data['loadout'] == null
+        ? null
+        : Loadout.fromJson(data['loadout'] as Map<String, dynamic>),
+  );
   void advance(int until) {
     while (game.tick < until && game.phase != Phase.prepare && !game.over) {
       game.step();

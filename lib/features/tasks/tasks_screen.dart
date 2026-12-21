@@ -9,6 +9,7 @@ import '../actions/plan.dart';
 import '../alarm/data/alarm_platform.dart';
 import '../money.dart';
 import 'task_editor.dart';
+import 'task_calendar.dart';
 import 'task_schedule.dart';
 
 class TasksScreen extends StatefulWidget {
@@ -102,7 +103,7 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _change(Json row, String action) async {
+  Future<void> _change(Json row, String action, {DateTime? date}) async {
     if (_changing) return;
     setState(() => _changing = true);
     try {
@@ -111,25 +112,36 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
         'version': row['version'],
       };
       Object? result;
-      if (action == 'edit') {
-        final draft = StepDraft(
-          Kind.taskEdit,
-          row['title'] as String,
-          data: {
-            ...storedRule(row),
-            'at': row['next_at'] ?? row['due_at'],
-            'target': row,
-            'note': row['note'],
-          },
-        );
+      if (action == 'edit' || date != null) {
+        final draft = date != null
+            ? (StepDraft(
+                Kind.remind,
+                '',
+                data: {
+                  'fromCalendar': true,
+                  'day': date.millisecondsSinceEpoch,
+                },
+              )..setTime(DateTime(date.year, date.month, date.day, 8)))
+            : StepDraft(
+                Kind.taskEdit,
+                row['title'] as String,
+                data: {
+                  ...storedRule(row),
+                  'at': row['next_at'] ?? row['due_at'],
+                  'target': row,
+                  'note': row['note'],
+                },
+              );
         if (!await editTaskDraft(context, draft) || !mounted) return;
         final data = draft.data;
         result = await _platform.invoke<Object>('putReminder', {
-          ...args,
+          if (date == null) ...args else 'id': draft.id,
           'at': data['at'],
-          'title': data['newTitle'],
+          'title': data['newTitle'] ?? draft.label,
           'note': data['note'],
-          'zone': data['zoneId'],
+          if (data['zoneId'] != null) 'zone': data['zoneId'],
+          'calendar': data['calendar'],
+          'advanceDays': advanceDays(data),
           'rule': data['rule'],
           'localTime': data['localTime'],
           if (data.containsKey('wallDate')) 'wallDate': data['wallDate'],
@@ -173,6 +185,7 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
         true || 'exact' => null,
         'approx' => 'Android sẽ nhắc gần giờ đã chọn.',
         'blocked' => 'Đã lưu việc. Thông báo đang tắt.',
+        'invalid' => 'Không đổi được ngày âm.',
         'past' => 'Chọn giờ trong tương lai.',
         _ => 'Việc đã thay đổi. Kiểm tra lại danh sách.',
       };
@@ -300,7 +313,7 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
       (_fireAt(row) < tomorrow ? today : upcoming).add(row);
     }
     return DefaultTabController(
-      length: 3,
+      length: 4,
       child: Scaffold(
         appBar: AppBar(
           title: Text(_showMissed ? 'Nhắc đã lỡ' : 'Việc'),
@@ -323,10 +336,12 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
           bottom: _showMissed
               ? null
               : const TabBar(
+                  labelPadding: EdgeInsets.symmetric(horizontal: 2),
                   tabs: [
                     Tab(text: 'Hôm nay'),
                     Tab(text: 'Sắp tới'),
                     Tab(text: 'Đã xong'),
+                    Tab(text: 'Lịch'),
                   ],
                 ),
         ),
@@ -386,6 +401,12 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
                           ),
                         ),
                         _list(_done, 'Chưa có việc đã xong.', done: true),
+                        TaskCalendar(
+                          rows: [...rows, ..._done, ..._missed],
+                          onAdd: _changing
+                              ? null
+                              : (date) => _change({}, 'add', date: date),
+                        ),
                       ],
                     ),
             ),

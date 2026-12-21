@@ -538,10 +538,14 @@ class TaskRemindersTest {
         assertTrue(occurrenceRows().isEmpty())
     }
 
-    @Test fun upgradeFromV1KeepsAllTasksRemindersAndOccurrenceStates() {
+    @Test fun upgradeFromV1KeepsAllTasksRemindersAndOccurrenceStates() = checkUpgrade(1)
+    @Test fun upgradeFromV2PreservesAllThreeTablesWithoutEnablingAdvance() = checkUpgrade(2)
+
+    private fun checkUpgrade(oldVersion: Int) {
         fun snapshot(db: SQLiteDatabase) = listOf(
             db.rows("SELECT * FROM tasks ORDER BY id"),
-            db.rows("SELECT * FROM reminders ORDER BY id"),
+            db.rows("""SELECT id,task_id,rule,local_time,zone,rule_day,rule_month,leap_march,
+                next_at,registration,version FROM reminders ORDER BY id"""),
             db.rows("""SELECT reminder_id, scheduled_at, fire_at, status, version
                 FROM occurrences ORDER BY scheduled_at"""),
         )
@@ -566,12 +570,30 @@ class TaskRemindersTest {
             for ((i, status) in states.withIndex()) {
                 db.execSQL("INSERT INTO occurrences VALUES ('a',?,?,?,?)", arrayOf<Any>(i, i + 20, status, i + 2))
             }
-            db.version = 1
+            if (oldVersion == 2) {
+                db.execSQL("ALTER TABLE occurrences RENAME TO old_occurrences")
+                db.execSQL("DROP INDEX occurrences_fire")
+                db.execSQL("""CREATE TABLE occurrences (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT, reminder_id TEXT NOT NULL REFERENCES reminders(id),
+                    scheduled_at INTEGER NOT NULL, fire_at INTEGER NOT NULL, status TEXT NOT NULL,
+                    version INTEGER NOT NULL DEFAULT 1)""")
+                db.execSQL("INSERT INTO occurrences SELECT rowid,* FROM old_occurrences")
+                db.execSQL("DROP TABLE old_occurrences")
+                db.execSQL("""CREATE UNIQUE INDEX occurrences_active ON occurrences(reminder_id, scheduled_at)
+                    WHERE status IN $ACTIVE_OCCURRENCE_STATUSES""")
+                db.execSQL("CREATE INDEX occurrences_fire ON occurrences(status, fire_at)")
+                db.execSQL("UPDATE reminders SET rule='yearly'")
+            }
+            db.version = oldVersion
             snapshot(db)
         }
         helper.use {
             val db = it.writableDatabase
-            assertEquals(2, db.version)
+            assertEquals(3, db.version)
+            val row = db.rows("SELECT * FROM reminders").single()
+            assertEquals("solar", row["calendar"])
+            assertNull(row["advance_days"])
+            if (oldVersion == 2) assertEquals((1L..7L).toList(), db.rows("SELECT id FROM occurrences ORDER BY id").map { it["id"] })
             assertEquals(original, snapshot(db))
             assertTrue(db.rows("PRAGMA foreign_key_check").isEmpty())
         }
@@ -633,5 +655,72 @@ class TaskRemindersTest {
             TaskReminders.worker.submit {}.get(5, TimeUnit.SECONDS)
         }
         assertTrue(context.getDatabasePath("z_tasks.db").exists())
+    }
+
+    @Test fun advanceNoticesSurviveRebootAndZoneChangeWithoutOccurrencesOrDuplicates() {
+        val original = TimeZone.getDefault()
+        val alarms = shadowOf(context.getSystemService(android.app.AlarmManager::class.java))
+        val due = millis("2027-04-16T01:00:00Z")
+        try {
+            now = millis("2026-12-21T00:00:00Z")
+            tasks.put(schedule("sample", due, "yearly").put("ruleDay", 10).put("ruleMonth", 3)
+                .put("calendar", "lunar").put("title", "Giỗ Mẫu A"))
+            assertEquals(due, tasks.list().single()["next_at"])
+            TimeZone.setDefault(TimeZone.getTimeZone("America/Los_Angeles"))
+            for (days in listOf(7, 1)) {
+                val fire = due - days * 86_400_000L
+                now = fire - 8 * 3_600_000L - 1 // 23:59:59.999 in the creation zone
+                alarms.scheduledAlarms.forEach { context.getSystemService(android.app.AlarmManager::class.java).cancel(it.operation) }
+                TaskDatabase.resetForTests()
+                tasks = TaskReminders(context) { now }
+                tasks.prepare(restore = true)
+                assertEquals(fire, alarms.scheduledAlarms.single().triggerAtMs)
+                now = fire - 1
+                tick()
+                assertTrue(notifications.activeNotifications.isEmpty())
+                now = fire
+                tick()
+                val notice = notifications.activeNotifications.single().notification
+                assertEquals("z_tasks_advance", notice.channelId)
+                assertEquals("Còn $days ngày: Giỗ Mẫu A · 16/4", notice.extras.getString(Notification.EXTRA_TITLE))
+                assertTrue(notice.actions.isNullOrEmpty())
+                notifications.cancelAll()
+                tasks.prepare(restore = true)
+                assertTrue(notifications.activeNotifications.isEmpty())
+                assertTrue(occurrenceRows().isEmpty())
+            }
+            assertEquals(due, alarms.scheduledAlarms.single().triggerAtMs)
+            now = due
+            tick()
+            assertEquals("z_tasks", notifications.activeNotifications.single().notification.channelId)
+            assertEquals(1, occurrenceRows().size)
+        } finally {
+            TimeZone.setDefault(original)
+        }
+    }
+
+    @Test fun advanceDefaultsAndOptOutDoNotMoveTheDeadline() {
+        val at = millis("2027-04-16T01:00:00Z")
+        tasks.put(schedule("solar", at, "yearly"))
+        val row = tasks.list().single()
+        assertEquals("7,1", row["advance_days"])
+        tasks.put(schedule("solar", at, "yearly").put("version", row["version"])
+            .put("keepSchedule", true).put("advanceDays", org.json.JSONArray()))
+        assertEquals("", tasks.list().single()["advance_days"])
+        assertEquals(at, tasks.list().single()["next_at"])
+    }
+
+    @Test fun lunarCatchUpKeepsOnlyLatest366IncludingLeapMonths() {
+        now = millis("2026-12-21T00:00:00Z")
+        tasks.put(schedule("sample", millis("2026-12-23T01:00:00Z"), "monthly")
+            .put("ruleDay", 15).put("calendar", "lunar"))
+        assertEquals("1", tasks.list().single()["advance_days"])
+        now = millis("2060-12-21T00:00:00Z")
+        tasks.prepare(restore = true)
+        tick()
+        val rows = occurrenceRows()
+        assertEquals(366, rows.size)
+        assertTrue(now - (rows.last()["scheduled_at"] as Long) < 31 * 86_400_000L)
+        assertTrue((tasks.list().single()["next_at"] as Long) > now)
     }
 }

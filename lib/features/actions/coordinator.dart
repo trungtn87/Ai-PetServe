@@ -189,6 +189,10 @@ class ActionRunner {
     final scheduled = DateTime.fromMillisecondsSinceEpoch(target['at'] as int);
     step.data.addAll(storedRule(target));
     step.data['note'] = target['note'] ?? '';
+    if (changes['rule'] != null) {
+      step.data.remove('advanceDays');
+      step.data['calendar'] = 'solar';
+    }
     step.data.addAll(changes);
     if (step.at == null && changes['rule'] == null) {
       step.data['keepSchedule'] = changes['newTitle'] != null;
@@ -298,6 +302,8 @@ class ActionRunner {
       if (data['zoneId'] != null) 'zone': data['zoneId'],
       if (step.repeating) ...{
         'rule': data['rule'],
+        'calendar': data['calendar'] ?? 'solar',
+        'advanceDays': advanceDays(data),
         if (data['ruleDay'] != null) 'ruleDay': data['ruleDay'],
         if (data['ruleMonth'] != null) 'ruleMonth': data['ruleMonth'],
         if (data['leapMarch'] != null) 'leapMarch': data['leapMarch'],
@@ -311,6 +317,11 @@ class ActionRunner {
         step.stage = Stage.done;
         step.result = 'Đã lưu việc. Thông báo đang tắt.';
       }
+      return;
+    }
+    if (mode == 'invalid') {
+      step.stage = Stage.retry;
+      step.result = 'Không đổi được ngày âm.';
       return;
     }
     if (mode == 'past' || mode == 'changed') {
@@ -347,6 +358,8 @@ class ActionRunner {
       case Kind.taskEdit:
         await _saveTask(s);
         if (s.stage != Stage.running) return;
+      case Kind.lunarAnswer:
+        s.result = d['answer'] as String;
       case Kind.tasksToday:
         final now = DateTime.now();
         final tomorrow = DateTime(

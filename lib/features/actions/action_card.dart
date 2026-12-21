@@ -337,6 +337,13 @@ class ActionCard extends StatelessWidget {
                   if (d['newTitle'] != null) d['newTitle'] as String,
                   stamp(s.at!),
                   if (s.repeating) repeatLabel(d),
+                  if (advanceLabel(
+                        s.at!,
+                        d,
+                        DateTime.fromMillisecondsSinceEpoch(plan.created),
+                      )
+                      case final label when label.isNotEmpty)
+                    label,
                 ].join(' · '))
         : null;
     final moneyAction = s.kind == Kind.money
@@ -453,6 +460,7 @@ class ActionCard extends StatelessWidget {
             if (canEdit &&
                 s.repeating &&
                 d['rule'] == 'yearly' &&
+                d['calendar'] != 'lunar' &&
                 d['ruleDay'] == 29 &&
                 d['ruleMonth'] == 2 &&
                 !d.containsKey('leapMarch'))

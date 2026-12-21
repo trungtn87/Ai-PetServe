@@ -9,7 +9,7 @@ import android.database.sqlite.SQLiteOpenHelper
 internal const val ACTIVE_OCCURRENCE_STATUSES = "('pending','posted','snoozed','missed')"
 
 // Native writes also work during boot, before either Flutter engine starts.
-internal class TaskDatabase private constructor(context: Context) : SQLiteOpenHelper(context, "z_tasks.db", null, 2) {
+internal class TaskDatabase private constructor(context: Context) : SQLiteOpenHelper(context, "z_tasks.db", null, 3) {
     companion object {
         private var instance: TaskDatabase? = null
 
@@ -52,6 +52,15 @@ internal class TaskDatabase private constructor(context: Context) : SQLiteOpenHe
             next_at INTEGER, registration TEXT NOT NULL DEFAULT 'pending', version INTEGER NOT NULL DEFAULT 1
         )""")
         createOccurrences(db)
+        addCalendar(db)
+    }
+
+    private fun addCalendar(db: SQLiteDatabase) {
+        db.execSQL("ALTER TABLE reminders ADD COLUMN calendar TEXT NOT NULL DEFAULT 'solar'")
+        // NULL = untouched legacy rule. Empty string = explicitly switched off.
+        db.execSQL("ALTER TABLE reminders ADD COLUMN advance_days TEXT")
+        db.execSQL("ALTER TABLE reminders ADD COLUMN advance_from INTEGER")
+        db.execSQL("ALTER TABLE reminders ADD COLUMN advance_sent TEXT NOT NULL DEFAULT ''")
     }
 
     private fun createOccurrences(db: SQLiteDatabase) {
@@ -75,6 +84,7 @@ internal class TaskDatabase private constructor(context: Context) : SQLiteOpenHe
                 SELECT reminder_id, scheduled_at, fire_at, status, version FROM occurrences_v1""")
             db.execSQL("DROP TABLE occurrences_v1")
         }
+        if (oldVersion < 3) addCalendar(db)
     }
 }
 

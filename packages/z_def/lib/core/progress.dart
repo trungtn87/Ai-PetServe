@@ -73,9 +73,11 @@ class Progress {
     final first = previous == 0 && earnedStars > 0;
     final gained = max(0, earnedStars - previous);
     if (gained > 0) stars[level] = earnedStars;
+    // Chia một lần trên tổng cả trận, kể cả khi thua.
     final reward =
-        (killsReward + 20 * waves + (earnedStars > 0 ? 50 : 0)) *
-            (first ? 2 : 1) +
+        killsReward ~/ 2 +
+        20 * waves +
+        (earnedStars > 0 ? 50 : 0) +
         30 * gained;
     parts += reward;
     return Payout(reward, earnedStars, first, gained);

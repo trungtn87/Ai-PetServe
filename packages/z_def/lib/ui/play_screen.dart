@@ -675,14 +675,8 @@ class PlayScreenState extends State<PlayScreen>
                 fontWeight: FontWeight.bold,
               ),
             ),
-          if (result.firstWin || result.newStars > 0)
-            Text(
-              [
-                if (result.firstWin) 'Thắng lần đầu ×2',
-                if (result.newStars > 0)
-                  '${result.newStars} sao mới +${30 * result.newStars}',
-              ].join(' · '),
-            ),
+          if (result.newStars > 0)
+            Text('${result.newStars} sao mới +${30 * result.newStars}'),
         ],
         if (_storageError)
           TextButton(

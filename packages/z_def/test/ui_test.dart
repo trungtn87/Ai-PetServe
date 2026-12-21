@@ -190,7 +190,9 @@ void main() {
     }
     await tester.pumpAndSettle();
     expect(find.text('Đã mở Băng'), findsOneWidget);
-    expect(find.text('+488 linh kiện'), findsOneWidget);
+    expect(find.text('+222 linh kiện'), findsOneWidget);
+    expect(find.text('2 sao mới +60'), findsOneWidget);
+    expect(find.textContaining('Thắng lần đầu ×2'), findsNothing);
     if (Platform.isLinux) {
       await expectLater(
         find.byType(PlayScreen),
@@ -205,7 +207,7 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await tester.pumpWidget(app);
     await tester.pumpAndSettle();
-    expect(find.text('338'), findsOneWidget);
+    expect(find.text('72'), findsOneWidget);
     await tap(tester, 'Chọn bài');
     await tap(tester, 'Bài 2 · Lớp giáp đầu tiên');
     expect(find.text('Băng'), findsOneWidget);

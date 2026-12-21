@@ -103,30 +103,32 @@ void main() {
     );
   });
 
-  test(
-    'Sao theo tường tối đa, thưởng lần đầu, thua vẫn giữ và không hạ sao',
-    () {
-      expect(
-        [0, 1, 599, 600, 1079, 1080, 1200].map((hp) => starsFor(hp, 1200)),
-        [0, 1, 1, 2, 2, 3, 3],
-      );
-      final p = Progress();
-      Payout earn(int n) =>
-          p.finish(level: 1, earnedStars: n, killsReward: 7, waves: 1);
-      expect(earn(0).parts, 27);
-      expect(p.available(2), isFalse);
-      expect(earn(1).parts, 184);
-      expect(earn(3).parts, 137);
-      expect(earn(1).parts, 77);
-      expect(earn(0).parts, 27);
-      expect(p.stars, {1: 3});
-      expect(p.parts, 452);
-      expect(
-        () => p.finish(level: 3, earnedStars: 3, killsReward: 30, waves: 2),
-        throwsArgumentError,
-      );
-    },
-  );
+  test('Chia đôi tổng hạ robot, chỉ thưởng sao mới và giữ sao khi thua', () {
+    expect([0, 1, 599, 600, 1079, 1080, 1200].map((hp) => starsFor(hp, 1200)), [
+      0,
+      1,
+      1,
+      2,
+      2,
+      3,
+      3,
+    ]);
+    final p = Progress();
+    Payout earn(int n) =>
+        p.finish(level: 1, earnedStars: n, killsReward: 7, waves: 1);
+    expect(earn(0).parts, 23);
+    expect(p.available(2), isFalse);
+    expect(earn(1).parts, 103);
+    expect(earn(3).parts, 133);
+    expect(earn(1).parts, 73);
+    expect(earn(0).parts, 23);
+    expect(p.stars, {1: 3});
+    expect(p.parts, 355);
+    expect(
+      () => p.finish(level: 3, earnedStars: 3, killsReward: 30, waves: 2),
+      throwsArgumentError,
+    );
+  });
 
   test('Lưu và mở lại toàn bộ, hỏng JSON, sai kiểu và sai cấp', () async {
     final store = Store();

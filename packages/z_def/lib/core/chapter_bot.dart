@@ -77,7 +77,7 @@ class ChapterBot {
   }
 
   // Mua theo thứ tự ưu tiên đã định. Không cấp thêm linh kiện khi thua.
-  int _spend(Progress p, List<Upgrade> plan) {
+  int spend(Progress p, List<Upgrade> plan) {
     var purchases = 0;
     while (true) {
       final available = plan.where((u) => u.cost(p) != null);
@@ -97,29 +97,28 @@ class ChapterBot {
 
   List<Attempt> campaign(
     List<Scenario> levels,
-    Loadout Function(int, Progress) pick,
-    List<Upgrade> plan,
-  ) {
+    Loadout Function(int, Progress) pick, {
+    required bool novice,
+    required int Function(int, Progress) upgrade,
+  }) {
+    final limit = novice ? 5 : 1;
     final p = Progress();
     final attempts = <Attempt>[];
     for (var level = 1; level <= levels.length; level++) {
-      for (var i = 1; i <= 5; i++) {
-        final game = play(levels[level - 1], p, pick(level, p), novice: true);
+      for (var i = 1; i <= limit; i++) {
+        final game = play(levels[level - 1], p, pick(level, p), novice: novice);
         final result = p.finish(
           level: level,
           earnedStars: game.stars,
           killsReward: game.partsFromKills,
           waves: game.durations.length,
         );
-        // Đo sức mua của riêng trận vừa qua, loại linh kiện còn từ trận trước.
-        final budget = Progress.decode(p.encode())..parts = result.parts;
-        final affordable = _spend(budget, plan);
-        final purchases = _spend(p, plan);
-        attempts.add(
-          Attempt(level, i, game, result.parts, affordable, purchases),
-        );
-        if (game.phase == Phase.won) break;
-        if (i == 5) return attempts;
+        final won = game.phase == Phase.won;
+        final hasNextGame = won ? level < levels.length : i < limit;
+        final purchases = hasNextGame ? upgrade(level, p) : 0;
+        attempts.add(Attempt(level, i, game, result.parts, purchases));
+        if (won) break;
+        if (i == limit) return attempts;
       }
     }
     return attempts;
@@ -142,13 +141,12 @@ class Attempt {
     this.attempt,
     this.game,
     this.reward,
-    this.affordable,
     this.purchases,
   );
-  final int level, attempt, reward, affordable, purchases;
+  final int level, attempt, reward, purchases;
   final Game game;
   String get row =>
-      '$level | $attempt | ${game.phase.name} | ${game.wall} | $reward | $affordable | $purchases';
+      '$level | ${game.scenario.hpPercent}% | $attempt | ${game.phase.name} | ${game.wall}/${game.maxWall} | ${game.stars} | $reward | $purchases';
 }
 
 class Comparison {
@@ -203,22 +201,18 @@ class ChapterReport {
       ])
         catalog.firstWhere((u) => u.id == id && u.category != Category.ammo),
     ];
-    attempts = bot.campaign(levels, (n, p) {
-      final types = [
-        TowerType.gun,
-        if (n >= 4) TowerType.antiAir,
-        TowerType.cannon,
-      ];
-      return Loadout(
-        towers: types,
-        skills: [Skill.strike, if (n >= 3) Skill.repair],
-        modules: {
-          for (final m in Module.values)
-            if (p.modules.containsKey(m.name) && types.contains(m.owner))
-              m.owner: m.name,
-        },
-      );
-    }, plan);
+    attempts = bot.campaign(
+      levels,
+      (n, p) => _kit(n, p, novice: true),
+      novice: true,
+      upgrade: (_, p) => bot.spend(p, plan),
+    );
+    experts = bot.campaign(
+      levels,
+      (n, p) => _kit(n, p, novice: false),
+      novice: false,
+      upgrade: _standard,
+    );
     final replay = Progress();
     for (final a in attempts) {
       final g = a.game;
@@ -254,7 +248,51 @@ class ChapterReport {
     }
   }
 
-  late final List<Attempt> attempts;
+  static Loadout _kit(int n, Progress p, {required bool novice}) {
+    final types = n < 4
+        ? [TowerType.gun, TowerType.cannon]
+        : novice
+        ? [TowerType.gun, TowerType.antiAir, TowerType.cannon]
+        : [TowerType.cannon, TowerType.gun, TowerType.antiAir];
+    return Loadout(
+      towers: types,
+      skills: [Skill.strike, if (n >= 3) Skill.repair],
+      modules: {
+        for (final m in Module.values)
+          if (p.modules.containsKey(m.name) && types.contains(m.owner))
+            m.owner: m.name,
+      },
+    );
+  }
+
+  // Cấp mục tiêu sau từng bài, mua bằng đúng số dư trên tiến trình mới.
+  // Bot giỏi chốt trước kế hoạch, không thử các bộ rồi chọn ván thắng.
+  static int _standard(int level, Progress p) {
+    const targets = [
+      {'pierce': 1, 'gun': 3},
+      {'fire': 1, 'cannon': 3, 'gun': 5},
+      {'twin': 1, 'antiAir': 3, 'battery': 2, 'wall': 2, 'generator': 2},
+      {'gun': 6, 'cannon': 5, 'antiAir': 5, 'wall': 4},
+    ];
+    var count = 0;
+    for (final e in targets[level - 1].entries) {
+      final u = catalog.singleWhere(
+        (u) => u.id == e.key && u.category != Category.ammo,
+      );
+      while (u.rank(p) < e.value) {
+        if (!u.buy(p)) {
+          throw StateError('Không mua được ${u.label} sau bài $level');
+        }
+        count++;
+      }
+    }
+    return count;
+  }
+
+  late final List<Attempt> attempts, experts;
+  Iterable<Attempt> get firstLosses => attempts.where(
+    (a) => a.level >= 2 && a.attempt == 1 && a.game.phase == Phase.lost,
+  );
   int replayCost = 0;
   final comparisons = <Comparison>[];
 
@@ -293,10 +331,16 @@ class ChapterReport {
           if (c.order.name == s.name) s,
   };
   Set<TowerType> get towers => comparisons.expand((c) => c.usedTowers).toSet();
+  static const header =
+      'Bài | Máu robot | Lần | Kết quả | Tường | Sao | Linh kiện | Đã nâng';
   String get table => [
     'Chương 1 · Bot chơi kém',
-    'Bài | Lần | Kết quả | Tường | Linh kiện | Sức mua theo kế hoạch | Đã nâng',
+    header,
     for (final a in attempts) a.row,
+    'Thua lần đầu ở bài ${firstLosses.map((a) => a.level).join(", ")}',
+    'Chương 1 · Bot giỏi · Nâng cấp chuẩn',
+    header,
+    for (final a in experts) a.row,
     'Chơi lại · 240 bộ mỗi bài · Chi $replayCost linh kiện',
     'Bài | Tốt nhất | Kém nhất | Thời gian từng đợt ×1 (s) | Số bộ đồng hạng đầu',
     for (final (i, c) in comparisons.indexed)

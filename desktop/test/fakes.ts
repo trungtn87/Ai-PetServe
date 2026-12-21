@@ -49,7 +49,7 @@ export interface Rig {
   timers: { fn: () => void; ms: number; cleared: boolean }[];
 }
 
-export async function makeRig(options: { platform?: NodeJS.Platform; respond?: (call: Call) => Partial<RunResult>; provider?: 'auto' | 'ultraviewer' | 'rustdesk'; jobs?: AgentService } = {}): Promise<Rig> {
+export async function makeRig(options: { platform?: NodeJS.Platform; respond?: (call: Call) => Partial<RunResult>; provider?: 'auto' | 'ultraviewer' | 'rustdesk'; jobs?: AgentService; notices?: import('../src/notices/store.js').NoticeStore } = {}): Promise<Rig> {
   const clock = { now: Date.now() };
   const { runner, calls } = fakeRunner(
     options.respond ??
@@ -62,6 +62,7 @@ export async function makeRig(options: { platform?: NodeJS.Platform; respond?: (
   const agent = new RemoteAgent({
     store,
     jobs: options.jobs,
+    notices: options.notices,
     now: () => clock.now,
     log: (line) => logs.push(line),
     power: new PowerController({

@@ -15,6 +15,7 @@ import 'package:just_audio_background/just_audio_background.dart';
 
 import 'features/music/music_commands.dart';
 import 'features/remote_desktop/file_transfers.dart';
+import 'features/remote_desktop/notices_screen.dart';
 
 import 'package:material_ui/material_ui.dart';
 
@@ -194,7 +195,11 @@ class _PetserveAppState extends State<PetserveApp> {
       unawaited(
         nav.push<void>(
           MaterialPageRoute(
-            builder: (_) => route == 'transfers' ? const TransferScreen() : TasksScreen(missed: route == 'missed'),
+            builder: (_) => switch (route) {
+              'transfers' => const TransferScreen(),
+              'notices' => const NoticesScreen(),
+              _ => TasksScreen(missed: route == 'missed'),
+            },
           ),
         ),
       );

@@ -17,6 +17,7 @@ import {
 } from './protocol.js';
 import type { RemoteAccess } from './remoteAccess.js';
 import { MAX_JOB_TEXT, viewJob, type AgentService } from '../agent/service.js';
+import type { NoticeStore } from '../notices/store.js';
 import { MAX_DEVICES, type RemoteState, type StateStore } from './state.js';
 
 export interface AgentReply {
@@ -32,6 +33,8 @@ export interface AgentOptions {
   /** Hàng việc D2. Không có thì lệnh job.* báo chưa bật. */
   jobs?: AgentService;
   transfers?: Transfers;
+  /** Hàng thông báo từ máy tính. Không có thì notice.* báo chưa bật. */
+  notices?: NoticeStore;
   now?: () => number;
   /** Ghi một dòng cho mỗi lệnh. Không bao giờ chứa mật khẩu hay mã ghép cặp. */
   log?: (line: string) => void;
@@ -128,6 +131,7 @@ export class RemoteAgent {
   private async run(command: CommandRequest, device: { id: string; name: string }): Promise<unknown> {
     const { power, access } = this.options;
     if (command.action.startsWith('job.')) return this.runJob(command, device);
+    if (command.action.startsWith('notice.')) return this.runNotice(command);
     switch (command.action) {
       case 'status': {
         const pending = power.pending();
@@ -199,6 +203,23 @@ export class RemoteAgent {
       default:
         throw new RemoteError('UNKNOWN_ACTION', `Z Desk chưa biết lệnh "${command.action}".`);
     }
+  }
+
+  /** notice.list { since } trả tin chưa nhận; notice.ack { ids } đánh dấu đã nhận. Tham số nằm trong phần có chữ ký. */
+  private async runNotice(command: CommandRequest): Promise<unknown> {
+    const notices = this.options.notices;
+    if (!notices) throw new RemoteError('NOTICES_OFF', 'Z Desk trên máy này chưa bật thông báo cho điện thoại. Cập nhật Z Desk rồi bật nhận lệnh lại.', 501);
+    const p = command.params ?? {};
+    if (command.action === 'notice.list') {
+      const since = p.since === undefined ? 0 : p.since;
+      if (typeof since !== 'number' || !Number.isFinite(since) || since < 0) throw new RemoteError('BAD_REQUEST', 'params.since phải là thời điểm tính bằng mili giây.');
+      return notices.list(since);
+    }
+    const ids = p.ids;
+    if (!Array.isArray(ids) || ids.length > 200 || ids.some((id) => typeof id !== 'string' || id.length < 1 || id.length > 64)) {
+      throw new RemoteError('BAD_REQUEST', 'params.ids phải là danh sách tối đa 200 mã tin.');
+    }
+    return notices.ack(ids as string[]);
   }
 
   /** Không đọc được ID mới thì kèm ID lần trước vào lời báo, để vẫn kết nối được. */

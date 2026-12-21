@@ -32,6 +32,12 @@ export interface RemoteConfig {
   rustdeskPath?: string;
   /** Địa chỉ MAC card mạng dây để điện thoại phụ gửi Wake-on-LAN. Bỏ trống thì tự đoán. */
   wakeMac?: string;
+  /** Hàng thông báo từ máy tính (7 ngày, tối đa 200 tin). Bỏ trống thì zdesk.notices.json cạnh cấu hình. */
+  noticesFile?: string;
+  /** Cổng nội bộ 127.0.0.1 cho zdesk notify. Bỏ trống thì port + 1. */
+  noticePort?: number;
+  /** Z Desk tự báo việc chờ duyệt, xong hoặc lỗi. Mặc định bật. */
+  noticeAuto?: boolean;
   /** Số giây chờ trước khi tắt, khởi động lại hoặc cho máy ngủ. */
   powerDelaySeconds: number;
 }
@@ -315,6 +321,18 @@ function parseRemote(value: unknown, baseDir: string, problems: string[]): Remot
       case 'powerDelaySeconds':
         if (typeof v !== 'number' || !Number.isInteger(v) || v < 10 || v > 600) problems.push(`${at}: số nguyên từ 10 đến 600 (giây).`);
         else remote.powerDelaySeconds = v;
+        break;
+      case 'noticesFile':
+        if (typeof v !== 'string' || v === '') problems.push(`${at}: phải là đường dẫn tệp.`);
+        else remote.noticesFile = path.resolve(baseDir, v);
+        break;
+      case 'noticePort':
+        if (typeof v !== 'number' || !Number.isInteger(v) || v < 1024 || v > 65535) problems.push(`${at}: số nguyên từ 1024 đến 65535.`);
+        else remote.noticePort = v;
+        break;
+      case 'noticeAuto':
+        if (typeof v !== 'boolean') problems.push(`${at}: phải là true hoặc false.`);
+        else remote.noticeAuto = v;
         break;
       default:
         problems.push(`${at}: khóa không được hỗ trợ.`);

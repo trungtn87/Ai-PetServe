@@ -30,6 +30,13 @@ class TransferFiles(private val activity: Activity) {
                 result.success(null)
             }
             "outbox" -> { staging.mkdirs(); result.success(staging.absolutePath) }
+            "notice" -> {
+                val id = call.argument<String>("id")
+                val title = call.argument<String>("title")
+                if (id == null || title == null) { result.error("ARGS","Thiếu mã hoặc tiêu đề tin.",null); return }
+                DeskNotices.post(activity.applicationContext, id, title, call.argument<String>("body") ?: "", call.argument<Boolean>("urgent") == true)
+                result.success(null)
+            }
             "pick" -> {
                 val i = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                     .setType("*/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)

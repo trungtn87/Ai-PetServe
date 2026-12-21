@@ -94,7 +94,7 @@ test('zdesk autostart on cần cấu hình có mục remote', async () => {
 
 test('mỗi chức năng tự khai báo lệnh, không trùng tên, có trong hướng dẫn', () => {
   assert.doesNotThrow(() => assertUniqueCommands());
-  assert.deepEqual(FEATURES.map((f) => f.id), ['ui', 'mcp', 'remote', 'agent', 'startup']);
+  assert.deepEqual(FEATURES.map((f) => f.id), ['ui', 'mcp', 'remote', 'notices', 'agent', 'startup']);
   const help = helpText();
   for (const feature of FEATURES) {
     assert.ok(help.includes(`${feature.title}:`));

@@ -18,6 +18,7 @@ export type RemoteErrorCode =
   | 'REPLAY'
   | 'PAIRING_CLOSED'
   | 'RATE_LIMITED'
+  | 'NOTICES_OFF'
   | 'UNKNOWN_ACTION'
   | 'BUSY'
   | 'NOTHING_TO_CANCEL'

@@ -27,6 +27,8 @@ export interface RemoteState {
   pending?: PendingPairing;
   /** ID UltraViewer hoặc RustDesk đọc được lần gần nhất (không bao giờ có mật khẩu). */
   lastRemote?: LastRemote;
+  /** Mã cục bộ cho zdesk notify trên chính máy này (không bao giờ gửi ra ngoài). */
+  localCode?: string;
 }
 
 export interface LastRemote {
@@ -92,6 +94,18 @@ export class StateStore {
       state.lastRemote = { provider, id, at };
       await this.save(state);
       return state.lastRemote;
+    });
+  }
+
+  /** Mã cục bộ cho chương trình trên máy này đẩy thông báo. Tạo một lần, giữ trong tệp trạng thái (chỉ chủ đọc được). */
+  async localCode(): Promise<string> {
+    return this.exclusive(async () => {
+      const state = await this.load();
+      if (!state.localCode) {
+        state.localCode = b64url(randomBytes(24));
+        await this.save(state);
+      }
+      return state.localCode;
     });
   }
 

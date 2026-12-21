@@ -58,6 +58,8 @@ export interface BuiltinDeps {
   openRemote: () => Promise<{ provider: string; id: string }>;
   deskName: string;
   now?: () => number;
+  /** Xếp một tin sang điện thoại. Không có thì không có công cụ desk_notify_phone. */
+  notify?: (input: { tieuDe: string; noiDung: string; gap: boolean }) => Promise<'moi' | 'gop' | 'gioi-han'>;
 }
 
 /** Công cụ có sẵn của Z Desk, không cần MCP server. */
@@ -115,6 +117,7 @@ export function builtinTools(deps: BuiltinDeps): AgentTool[] {
         }
       },
     },
+    ...(deps.notify ? [notifyTool(deps.notify)] : []),
     powerTool('shutdown', 'Tắt máy'),
     powerTool('restart', 'Khởi động lại máy'),
     powerTool('sleep', 'Cho máy ngủ'),
@@ -134,6 +137,40 @@ export function builtinTools(deps: BuiltinDeps): AgentTool[] {
       },
     },
   ];
+}
+
+function notifyTool(notify: NonNullable<BuiltinDeps['notify']>): AgentTool {
+  return {
+    spec: {
+      name: 'desk_notify_phone',
+      description:
+        'Gửi một thông báo chữ sang điện thoại của Owner (hiện trong tối đa 15 phút). Dùng khi Owner dặn "xong thì báo mình". ' +
+        'Chỉ là chữ thường, không kèm link hay lệnh; không đưa số tài khoản, mật khẩu, mã OTP vào tin. Đặt gap chỉ khi thật sự khẩn.',
+      schema: {
+        type: 'object',
+        properties: {
+          tieu_de: { type: 'string', description: 'Tiêu đề, tối đa 60 ký tự.' },
+          noi_dung: { type: 'string', description: 'Nội dung, tối đa 300 ký tự.' },
+          gap: { type: 'boolean', description: 'true: báo gấp, đi cả trong giờ yên lặng 22:00–7:00.' },
+        },
+        required: ['tieu_de'],
+      },
+    },
+    kind: 'read',
+    private: false,
+    title: 'Báo điện thoại',
+    run: async (args) => {
+      const tieuDe = typeof args.tieu_de === 'string' ? args.tieu_de : '';
+      if (!tieuDe.trim()) return { output: 'Thiếu tieu_de.', isError: true };
+      try {
+        const status = await notify({ tieuDe, noiDung: typeof args.noi_dung === 'string' ? args.noi_dung : '', gap: args.gap === true });
+        const text = status === 'gioi-han' ? 'Chưa gửi: nguồn này đã gửi đủ 6 tin trong một giờ.' : 'Đã xếp tin chờ điện thoại lấy (tối đa 15 phút).';
+        return { output: text, isError: status === 'gioi-han' };
+      } catch (error) {
+        return { output: error instanceof Error ? error.message : String(error), isError: true };
+      }
+    },
+  };
 }
 
 export interface ToolBox {

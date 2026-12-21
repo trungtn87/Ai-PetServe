@@ -43,7 +43,10 @@ class DeskNotice {
     if (json is! Map) return null;
     final id = json['id'];
     final at = json['hienLuc'] ?? json['at'];
-    if (id is! String || id.isEmpty || id.length > 64 || at is! num) return null;
+    if (id is! String || id.isEmpty || id.length > 64 || at is! num ||
+        !at.isFinite || at < 0 || at > 8640000000000000) {
+      return null;
+    }
     final title = _clean(json['tieuDe'] ?? json['title'], 60);
     if (title.isEmpty) return null;
     final count = json['soLan'] ?? json['count'];
@@ -85,12 +88,10 @@ class DeskNotices extends ChangeNotifier {
   DeskNotices.forTesting({
     required this.store,
     required this.testRoot,
-    Future<Map<String, dynamic>> Function(String action, Map<String, Object?> params)? command,
-    Future<void> Function(DeskNotice notice, {String? summary})? show,
+    this._command,
+    this._show,
     DateTime Function()? now,
-  })  : _command = command,
-        _show = show,
-        _testLoopback = true,
+  })  : _testLoopback = true,
         _now = now ?? DateTime.now;
 
   static const native = MethodChannel('petserve/transfers');
@@ -164,6 +165,11 @@ class DeskNotices extends ChangeNotifier {
     return Map<String, dynamic>.from(r.result! as Map);
   }
 
+  Future<bool> _stillPaired(PairedPeer peer) async {
+    final state = await store.load();
+    return state.role == RemoteRole.main && state.desk?.peerKey == peer.peerKey;
+  }
+
   /// Hỏi Z Desk tin mới, lưu, hiện thông báo rồi báo đã nhận. Không bao giờ ném lỗi: lỗi mạng chờ lần sau.
   /// Trả về số tin mới. Chưa ghép máy tính thì không hỏi gì.
   Future<int> fetch() async {
@@ -173,19 +179,23 @@ class DeskNotices extends ChangeNotifier {
       final state = await store.load();
       final peer = state.desk;
       if (peer == null || state.role != RemoteRole.main) return 0;
-      final kept = await _read();
+      final previous = await _read();
       // Lùi 1 phút so với tin mới nhất đã có; tin lặp được loại theo mã.
-      final since = kept.isEmpty ? 0 : math.max(0, kept.map((n) => n.at).reduce(math.max) - 60000);
+      final since = previous.isEmpty ? 0 : math.max(0, previous.last.at - 60000);
       final reply = await _call(peer, 'notice.list', <String, Object?>{'since': since});
       final rows = reply['notices'];
-      final known = kept.map((n) => n.id).toSet();
+      if (rows is! List || rows.isEmpty || !await _stillPaired(peer)) return 0;
+      // Trong khi chờ PC, người dùng có thể đã xóa tin hoặc việc nền đã lưu tin mới.
+      final kept = await _read();
+      final cutoff = _now().subtract(keep).millisecondsSinceEpoch;
+      final known = {for (final n in previous) n.id, for (final n in kept) n.id};
       final ackIds = <String>[];
       final fresh = <DeskNotice>[];
-      for (final row in rows is List ? rows.take(maxPerFetch) : const <Object?>[]) {
+      for (final row in rows.take(maxPerFetch)) {
         final n = DeskNotice.tryParse(row);
         if (n == null) continue;
         ackIds.add(n.id);
-        if (known.add(n.id)) fresh.add(n);
+        if (n.at >= cutoff && known.add(n.id)) fresh.add(n);
       }
       if (fresh.isNotEmpty) {
         final all = <DeskNotice>[...kept, ...fresh]..sort((a, b) => a.at.compareTo(b.at));
@@ -194,7 +204,7 @@ class DeskNotices extends ChangeNotifier {
         notifyListeners();
         await _notify(fresh);
       }
-      if (ackIds.isNotEmpty) {
+      if (ackIds.isNotEmpty && await _stillPaired(peer)) {
         try {
           await _call(peer, 'notice.ack', <String, Object?>{'ids': ackIds});
         } on Object {
@@ -224,7 +234,10 @@ class DeskNotices extends ChangeNotifier {
 
   Future<void> _post(DeskNotice n) async {
     try {
-      if (_show != null) return _show(n);
+      if (_show != null) {
+        await _show(n);
+        return;
+      }
       await native.invokeMethod<void>('notice', <String, Object?>{'id': n.id, 'title': n.title, 'body': n.body, 'urgent': n.urgent});
     } on Object {
       // Thiếu quyền thông báo hay không phải Android: tin vẫn nằm trong danh sách.

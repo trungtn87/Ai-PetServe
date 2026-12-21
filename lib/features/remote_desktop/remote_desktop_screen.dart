@@ -4,7 +4,6 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
-import 'desk_notices.dart';
 import 'notices_screen.dart';
 import 'qr_scan_screen.dart';
 import 'remote_desktop_store.dart';

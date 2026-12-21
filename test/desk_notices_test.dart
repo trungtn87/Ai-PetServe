@@ -88,6 +88,45 @@ void main() {
     expect(calls, isEmpty);
   });
 
+  test('gỡ ghép khi đang lấy tin: bỏ phản hồi cũ và ngừng hỏi PC', () async {
+    final store = make().store;
+    final notices = DeskNotices.forTesting(
+      store: store,
+      testRoot: dir,
+      now: () => now,
+      show: (n, {summary}) async => shown.add(n),
+      command: (action, params) async {
+        calls.add(action);
+        final state = await store.load();
+        state.desk = null;
+        await store.save(state);
+        return {'notices': [row('late')]};
+      },
+    );
+    expect(await notices.fetch(), 0);
+    expect(await notices.fetch(), 0);
+    expect(calls, ['notice.list']);
+    expect(shown, isEmpty);
+    await notices.reload();
+    expect(notices.items, isEmpty);
+  });
+
+  test('lỗi hiển thị bất đồng bộ vẫn lưu tin và báo nhận', () async {
+    final notices = DeskNotices.forTesting(
+      store: make().store,
+      testRoot: dir,
+      now: () => now,
+      show: (n, {summary}) async => throw StateError('Đã tắt thông báo'),
+      command: (action, params) async {
+        calls.add(action);
+        return {'notices': [row('silent')]};
+      },
+    );
+    expect(await notices.fetch(), 1);
+    expect(calls, ['notice.list', 'notice.ack']);
+    expect(notices.items.single.id, 'silent');
+  });
+
   test('lỗi mạng không ném lỗi, chờ lần sau', () async {
     final notices = DeskNotices.forTesting(
       store: InMemoryRemoteDesktopStore(RemoteDesktopState.fresh()..desk = const PairedPeer(name: 'PC', host: '127.0.0.1', port: 1, peerKey: 'k')),
@@ -97,18 +136,40 @@ void main() {
     expect(await notices.fetch(), 0);
   });
 
+  test('tin đã xóa khi chờ PC không xuất hiện lại cùng phản hồi', () async {
+    served = [row('old')];
+    final inbox = make();
+    await inbox.fetch();
+    final worker = DeskNotices.forTesting(
+      store: inbox.store,
+      testRoot: dir,
+      now: () => now,
+      show: (n, {summary}) async => shown.add(n),
+      command: (action, params) async {
+        if (action == 'notice.list') await inbox.remove('old');
+        return {'notices': [row('old'), row('new')]};
+      },
+    );
+    expect(await worker.fetch(), 1);
+    await inbox.reload();
+    expect(inbox.items.single.id, 'new');
+    expect(shown.map((n) => n.id), ['old', 'new']);
+  });
+
   test('chỉ giữ 7 ngày, nội dung bị cắt và ký tự điều khiển bị bỏ, tin hỏng bị bỏ qua', () async {
     final old = now.subtract(const Duration(days: 8)).millisecondsSinceEpoch;
     served = <Map<String, Object?>>[
       row('n_old', at: old),
       row('n_long', title: 'T' * 100, body: 'x\u0000y${'z' * 400}'),
       <String, Object?>{'id': 5},
+      row('bad-date', at: 8640000000000001),
       <String, Object?>{'id': 'n_notitle', 'hienLuc': 1, 'tieuDe': ''},
     ];
     final notices = make();
     await notices.fetch();
     await notices.reload();
     expect(notices.items.map((n) => n.id), <String>['n_long']);
+    expect(shown.map((n) => n.id), ['n_long']);
     expect(notices.items.single.title.length, 60);
     expect(notices.items.single.body.length, 300);
     expect(notices.items.single.body.contains('\u0000'), isFalse);

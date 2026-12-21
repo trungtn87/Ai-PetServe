@@ -608,6 +608,10 @@ class Planner {
       final separator = RegExp(r' (?:thành|sang|lúc) ').firstMatch(name);
       if (separator != null) {
         final changes = name.substring(separator.end);
+        if (_lunarIntent(changes)) {
+          // Never let a partial solar match overwrite a lunar date.
+          return _manual('Mở Sửa trong Việc để chọn ngày và tháng âm.');
+        }
         if (_multipleWeekdays.hasMatch(changes)) {
           return _manual(_singleWeekdayNotice);
         }

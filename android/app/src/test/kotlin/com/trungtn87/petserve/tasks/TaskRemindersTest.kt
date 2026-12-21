@@ -670,7 +670,8 @@ class TaskRemindersTest {
             for (days in listOf(7, 1)) {
                 val fire = due - days * 86_400_000L
                 now = fire - 8 * 3_600_000L - 1 // 23:59:59.999 in the creation zone
-                alarms.scheduledAlarms.forEach { context.getSystemService(android.app.AlarmManager::class.java).cancel(it.operation) }
+                context.getSystemService(android.app.AlarmManager::class.java)
+                    .cancel(requireNotNull(alarms.scheduledAlarms.single().operation))
                 TaskDatabase.resetForTests()
                 tasks = TaskReminders(context) { now }
                 tasks.prepare(restore = true)
@@ -708,6 +709,25 @@ class TaskRemindersTest {
             .put("keepSchedule", true).put("advanceDays", org.json.JSONArray()))
         assertEquals("", tasks.list().single()["advance_days"])
         assertEquals(at, tasks.list().single()["next_at"])
+    }
+
+    @Test fun thirtyDayLeadCanPrecedeThePreviousLunarDeadline() {
+        val alarms = shadowOf(context.getSystemService(android.app.AlarmManager::class.java))
+        now = millis("2027-03-20T01:00:00Z")
+        val deadline = millis("2027-04-07T01:00:00Z") // 1/3, month with only 29 days
+        tasks.put(schedule("sample", deadline, "monthly").put("ruleDay", 1).put("calendar", "lunar")
+            .put("advanceDays", org.json.JSONArray("[30]")))
+        now = millis("2027-04-06T01:00:00Z") // 30 days before 1/4 (May 6)
+        assertEquals(now, alarms.scheduledAlarms.single().triggerAtMs)
+        tick()
+        assertTrue(occurrenceRows().isEmpty())
+        assertEquals(deadline, alarms.scheduledAlarms.single().triggerAtMs)
+        assertEquals("Còn 30 ngày: Việc mẫu · 6/5", notifications.activeNotifications.single()
+            .notification.extras.getString(Notification.EXTRA_TITLE))
+        now = deadline
+        tick()
+        assertEquals(1, occurrenceRows().size)
+        assertEquals(2, notifications.activeNotifications.size)
     }
 
     @Test fun lunarCatchUpKeepsOnlyLatest366IncludingLeapMonths() {

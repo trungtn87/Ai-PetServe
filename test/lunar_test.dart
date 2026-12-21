@@ -83,6 +83,12 @@ void main() {
   test('LA-5 · aliases, ambiguity and invalid dates stay local', () {
     StepDraft parse(String s) =>
         Planner.parse(s, 0, DateTime(2026, 12, 21), desk: true)!.steps.single;
+    expect(parse('Nhắc mình ghi âm sau 30 phút').label, 'ghi âm');
+    expect(parse('Sửa việc Mẫu A sang hằng năm ngày 10/3 âm').ready, isFalse);
+    expect(
+      parse('Nhắc Mẫu A ngày mười tháng ba âm lịch hằng năm').at,
+      DateTime(2027, 4, 16, 8),
+    );
     for (final marker in ['AL', 'âm lịch', 'âm']) {
       final step = parse('Nhắc Giỗ Mẫu A 10/3 $marker hằng năm');
       expect(step.label, 'Giỗ Mẫu A');

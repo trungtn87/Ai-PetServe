@@ -1,7 +1,7 @@
 part of 'plan.dart';
 
 final _lunarWords = RegExp(
-  r'(?:^| )(?:âm(?: lịch)?(?! thanh)|al|mùng|rằm|tháng giêng|tháng chạp)(?= |$)',
+  r'(?:^| )(?:(?<!ghi )(?<!thu )âm(?! thanh| lượng)|al|mùng|rằm|tháng giêng|tháng chạp)(?= |$)',
 );
 final _lunarPeriod = RegExp(r'(?:hằng|hàng|mỗi) (tháng|năm)(?= |$)');
 final _dateWords = RegExp(
@@ -85,6 +85,9 @@ List<StepDraft> _lunarReminders(String input, String original, DateTime now) {
     return ask();
   }
   final period = periods.firstOrNull?[1];
+  if (RegExp(r'(?:^| )(?:hoặc|năm sau|năm nay)(?= |$)').hasMatch(text)) {
+    return ask();
+  }
   final when = Planner.time(text, now, civil: true);
   if (when == null && Planner.clock.hasMatch(text)) return ask();
   final clock = when?.$1 ?? DateTime.utc(2000, 1, 1, 8);
@@ -95,12 +98,13 @@ List<StepDraft> _lunarReminders(String input, String original, DateTime now) {
       )
       .replaceAll(Planner.clock, ' ')
       .replaceAll(_lunarPeriod, ' ')
-      .replaceAll(RegExp(r'(?<!\S)(?:âm lịch|âm|al|lúc|vào)(?= |$)'), ' ')
+      .replaceAll(RegExp(r'(?<!\S)(?:âm lịch|âm|al|nhuận|lúc|vào)(?= |$)'), ' ')
       .replaceAll(RegExp(r'\s+'), ' ')
       .trim();
   final pair = RegExp(r'(?<!\S)(?:mùng 1 và rằm|rằm và mùng 1)(?= |$)')
       .firstMatch(body);
   final dates = _dateWords.allMatches(body).toList();
+  if (pair != null && dates.any((match) => match[2] != null)) return ask();
   if (pair != null && (period == 'năm' || dates.length != 2) ||
       pair == null && dates.length != 1) {
     return ask();

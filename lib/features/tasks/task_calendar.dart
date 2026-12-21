@@ -39,7 +39,8 @@ class _TaskCalendarState extends State<TaskCalendar> {
           row['occurrence_status'] == 'missed') {
         add(at, row);
       }
-      if (row['next_at'] != fire ||
+      if (row['occurrence_status'] != null ||
+          row['next_at'] != fire ||
           row['rule'] == 'once' ||
           !at.isBefore(end)) {
         continue;
@@ -105,7 +106,7 @@ class _TaskCalendarState extends State<TaskCalendar> {
                     l.day == 1 ? '1/${l.month}' : '${l.day}',
                     style: TextStyle(
                       fontSize: 11,
-                      color: active ? ink : colors.primary,
+                      color: active ? ink : colors.onSurfaceVariant,
                     ),
                   ),
                   if (l.leap)
@@ -123,7 +124,7 @@ class _TaskCalendarState extends State<TaskCalendar> {
                           child: DecoratedBox(
                             decoration: BoxDecoration(
                               shape: BoxShape.circle,
-                              color: active ? ink : colors.primary,
+                              color: active ? ink : colors.onSurfaceVariant,
                             ),
                             child: const SizedBox.square(dimension: 5),
                           ),

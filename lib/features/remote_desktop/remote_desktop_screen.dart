@@ -4,6 +4,8 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
+import 'desk_notices.dart';
+import 'notices_screen.dart';
 import 'qr_scan_screen.dart';
 import 'remote_desktop_store.dart';
 import 'screen_control_screen.dart';
@@ -381,6 +383,11 @@ class _RemoteDesktopScreenState extends State<RemoteDesktopScreen> {
                         OutlinedButton.icon(onPressed: idle ? () => _power('power.restart', 'Khởi động lại') : null, icon: const Icon(Icons.restart_alt_rounded), label: const Text('Khởi động lại')),
                         OutlinedButton.icon(onPressed: idle ? () => _power('power.sleep', 'Cho ngủ') : null, icon: const Icon(Icons.bedtime_rounded), label: const Text('Ngủ')),
                         TextButton.icon(onPressed: idle ? _cancel : null, icon: const Icon(Icons.cancel_rounded), label: const Text('Hủy lệnh')),
+                        TextButton.icon(
+                          onPressed: () => unawaited(Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const NoticesScreen()))),
+                          icon: const Icon(Icons.notifications_none_rounded),
+                          label: const Text('Thông báo từ PC'),
+                        ),
                       ],
                     ),
                   ],

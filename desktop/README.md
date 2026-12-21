@@ -168,6 +168,21 @@ Mỗi gói là `{ "payload": base64url(JSON UTF-8), "sig": base64url(Ed25519) }`
 - Mã QR: `{ v: 1, t: "petserve-zdesk", name, host, port, token, deskKey, wake?: { mac, broadcast } }`.
 - `GET /v1/ping` không cần chữ ký, để điện thoại thử đường nối.
 
+## Thông báo sang điện thoại (N1)
+
+Chương trình trên chính máy này (Z Stock, script, Task Scheduler) đẩy tin sang điện thoại qua Z Desk. Cần `zdesk serve` đang chạy.
+
+```
+zdesk notify --nguon z-stock --tieu-de "FPT chạm 92.000" --noi-dung "FPT lên tới 92.100" [--gap]
+```
+
+- Tin vào `zdesk.notices.json` cạnh cấu hình (giữ 7 ngày, tối đa 200 tin). Điện thoại hỏi bằng `notice.list` và báo nhận bằng `notice.ack`, tối đa 15 phút một lần khi app đóng.
+- Mỗi nguồn tối đa 6 tin một giờ (tin thứ 7 trở đi bị bỏ). Tin trùng tiêu đề trong 30 phút gộp làm một ("FPT chạm 92.000 (3 lần)").
+- Giờ yên lặng 22:00–7:00: tin thường chờ tới 7:00, tin `--gap` vẫn đi. Tiêu đề tối đa 60 ký tự, nội dung 300; số thẻ, mật khẩu, mã OTP bị che bằng bộ lọc của bộ nhớ Drive.
+- `zdesk notify` đi qua cổng nội bộ `127.0.0.1` (mặc định `remote.port` + 1, đổi bằng `remote.noticePort`) và cần mã cục bộ trong tệp trạng thái; máy khác trong Tailscale không đẩy tin được.
+- AI của Z Desk có công cụ `desk_notify_phone` ("xong thì báo mình"). Z Desk tự báo việc chờ duyệt (mọi nguồn) và việc từ điện thoại xong hoặc lỗi; tắt bằng `"noticeAuto": false` trong mục `remote`.
+- `remote.noticesFile` đổi nơi giữ hàng tin.
+
 ## Giao việc cho AI (D2)
 
 Bạn nhắn việc từ Mini Chat trên điện thoại (bật nút Máy tính) hoặc từ trang Việc trong cửa sổ Z Desk. AI trên máy tính đọc việc, gọi công cụ MCP và các nút sẵn có (xem máy, mở UltraViewer, tắt, khởi động lại, cho máy ngủ, hủy hẹn) rồi trả kết quả. Việc chỉ chạy khi `zdesk serve` đang nhận lệnh.

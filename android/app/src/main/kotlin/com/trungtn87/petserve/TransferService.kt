@@ -26,6 +26,15 @@ object TransferBridge {
                     dir.mkdirs()
                     reply.success(dir.absolutePath)
                 }
+                "notice" -> {
+                    val id = call.argument<String>("id")
+                    val title = call.argument<String>("title")
+                    if (id == null || title == null) reply.error("ARGS", "Thiếu mã hoặc tiêu đề tin.", null)
+                    else {
+                        DeskNotices.post(context, id, title, call.argument<String>("body") ?: "", call.argument<Boolean>("urgent") == true)
+                        reply.success(null)
+                    }
+                }
                 else -> reply.notImplemented()
             }
         }

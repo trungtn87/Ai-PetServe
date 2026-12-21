@@ -11,6 +11,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:uuid/uuid.dart';
 
 import '../music/local_music.dart';
+import 'desk_notices.dart';
 import 'remote_desktop_store.dart';
 import 'zdesk_client.dart';
 import 'zdesk_protocol.dart';
@@ -86,6 +87,7 @@ class DeskTransfers extends ChangeNotifier {
     });
     await ready();
     await configure(await store.load());
+    unawaited(DeskNotices.instance.fetch());
   }
 
   Future<void> configure(RemoteDesktopState state) async {
@@ -114,6 +116,10 @@ class DeskTransfers extends ChangeNotifier {
       } on Object {
         // A failed periodic check stays silent until the next scheduled run.
         found = false;
+      }
+      try {
+        // Cùng lần hỏi 15 phút: lấy thông báo từ máy tính (không thêm việc nền).
+        await DeskNotices.instance.fetch();
       } finally {
         await control.invokeMethod<void>('pass', {'remaining': found ? 1 : 0});
       }

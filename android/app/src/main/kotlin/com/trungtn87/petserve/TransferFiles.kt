@@ -13,7 +13,7 @@ import java.util.concurrent.Executors
 /** SAF grants apply only to the selected documents. Stage by streaming on a worker thread. */
 class TransferFiles(private val activity: Activity) {
     private val staging get() = File(activity.filesDir, "transfer-outbox")
-    private var export: Pair<File, MethodChannel.Result>? = null
+    private var export: Pair<() -> java.io.InputStream, MethodChannel.Result>? = null
     companion object {
         private val worker = Executors.newSingleThreadExecutor()
         private const val PICK = 6141
@@ -21,6 +21,14 @@ class TransferFiles(private val activity: Activity) {
     }
     fun method(call: io.flutter.plugin.common.MethodCall, result: MethodChannel.Result) {
         when (call.method) {
+            "paired" -> {
+                TransferJob.configure(activity, call.arguments == true)
+                result.success(null)
+            }
+            "start", "cancel" -> {
+                TransferService.start(activity, call.arguments as? String)
+                result.success(null)
+            }
             "outbox" -> { staging.mkdirs(); result.success(staging.absolutePath) }
             "pick" -> {
                 val i = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
@@ -39,8 +47,15 @@ class TransferFiles(private val activity: Activity) {
                     if (track.parentFile != library) { result.error("FILE","Tệp nằm ngoài thư viện Z.",null); return }
                     track
                 }
-                if (!source.isFile) { result.error("FILE","Không thấy tệp đã nhận.",null); return }
-                export = source to result
+                val download = if (call.argument<Boolean>("download") == true)
+                    activity.getSharedPreferences("public-music", 0).getString(id, null)?.let(Uri::parse)
+                else null
+                if (download == null && !source.isFile) { result.error("FILE","Không thấy tệp đã nhận.",null); return }
+                val open = {
+                    if (download == null) source.inputStream()
+                    else checkNotNull(activity.contentResolver.openInputStream(download))
+                }
+                export = open to result
                 activity.startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT)
                     .addCategory(Intent.CATEGORY_OPENABLE).setType("application/octet-stream")
                     .putExtra(Intent.EXTRA_TITLE,call.argument<String>("name")), SAVE)
@@ -91,7 +106,7 @@ class TransferFiles(private val activity: Activity) {
             worker.execute {
                 try {
                     val sink = activity.contentResolver.openOutputStream(uri,"wt") ?: error("open")
-                    sink.use { out -> pending.first.inputStream().use { it.copyTo(out) } }
+                    sink.use { out -> pending.first.invoke().use { it.copyTo(out) } }
                     activity.runOnUiThread { pending.second.success(true) }
                 } catch (_: Exception) { activity.runOnUiThread { pending.second.error("SAVE","Không lưu được tệp.",null) } }
             }
@@ -104,6 +119,7 @@ class TransferFiles(private val activity: Activity) {
         check(tmp.mkdir())
         try { fill(tmp); check(tmp.renameTo(File(staging,id))) }
         finally { if (tmp.exists()) tmp.deleteRecursively() }
+        activity.runOnUiThread { TransferService.start(activity.applicationContext) }
     }
     private fun stage(uris: List<Uri>) = worker.execute {
         for (uri in uris) try {

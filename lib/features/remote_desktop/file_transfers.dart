@@ -18,45 +18,146 @@ import 'zdesk_protocol.dart';
 typedef Transfer = Map<String, dynamic>;
 const _block = 1024 * 1024;
 
-class DeskTransfers extends ChangeNotifier with WidgetsBindingObserver {
+class DeskTransfers extends ChangeNotifier {
   static final instance = DeskTransfers._();
-  DeskTransfers._() : _testLoopback = false;
+  DeskTransfers._()
+    : _testLoopback = false,
+      store = const SecureRemoteDesktopStore(),
+      mockCommand = null,
+      mockChunk = null,
+      testRoot = null;
 
   @visibleForTesting
-  DeskTransfers.forTesting() : _testLoopback = true;
+  DeskTransfers.forTesting({
+    this.store = const SecureRemoteDesktopStore(),
+    this.mockCommand,
+    this.mockChunk,
+    this.testRoot,
+  }) : _testLoopback = true;
 
   final bool _testLoopback;
   static const native = MethodChannel('petserve/transfers');
-  final store = const SecureRemoteDesktopStore();
-  late final client = ZDeskClient(store: store, allowLoopbackForTesting: _testLoopback);
+  final RemoteDesktopStore store;
+  final Directory? testRoot;
+  final Future<Transfer> Function(String, Transfer)? mockCommand;
+  final Future<Uint8List> Function(int, Uint8List?)? mockChunk;
+  late final client = ZDeskClient(
+    store: store,
+    allowLoopbackForTesting: _testLoopback,
+  );
   final transport = http.Client();
   final items = <String, Transfer>{};
   String status = '';
-  bool _running = false, _active = true;
-  Timer? _timer;
+  bool _running = false, waiting = false, worker = false;
+  String? peerKey;
+  bool pending(Transfer e) =>
+      e['peer'] == peerKey &&
+      const {
+        'receive',
+        'request',
+        'queued',
+        'cancel',
+        'ack',
+        'offered',
+      }.contains(e['state']);
+  int get remaining => items.values.where(pending).length;
   Future<void>? _init;
   late Directory root;
   final cancelled = <String>{};
+  static const control = MethodChannel('petserve/transfer-worker');
 
-  void start() {
-    WidgetsBinding.instance.addObserver(this);
-    _timer ??= Timer.periodic(
-      const Duration(seconds: 8),
-      (_) => unawaited(sync()),
-    );
-    unawaited(sync());
+  Future<void> start() async {
+    native.setMethodCallHandler((call) async {
+      if (call.method == 'changed') {
+        final update = Map<String, dynamic>.from(call.arguments as Map);
+        status = update.remove('status') as String;
+        update.remove('remaining');
+        await ready();
+        if (update['id'] != null) items[update['id']] = update;
+        notifyListeners();
+      } else if (call.method == 'track') {
+        final target = call.arguments['target'] as String;
+        await LocalMusic.instance.includeTracks([
+          LocalMusic.isPublic(target)
+              ? MusicTrack(target, call.arguments['name'], Uri.parse(target))
+              : MusicTrack.file(File(target)),
+        ]);
+      }
+    });
+    await ready();
+    await configure(await store.load());
   }
 
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    _active = state == AppLifecycleState.resumed;
-    if (_active) unawaited(sync());
+  Future<void> configure(RemoteDesktopState state) async {
+    peerKey = state.role == RemoteRole.main ? state.desk?.peerKey : null;
+    try {
+      await native.invokeMethod<void>('paired', peerKey != null);
+      if (peerKey != null && remaining > 0) await refresh();
+    } on MissingPluginException {
+      /* Android only */
+    }
+  }
+
+  Future<void> refresh() async {
+    if (!worker && !_testLoopback) await native.invokeMethod<void>('start');
+  }
+
+  Future<void> run() async {
+    worker = true;
+    control.setMethodCallHandler((call) async {
+      if (call.method == 'cancel') cancelled.add(call.arguments as String);
+    });
+    if (await control.invokeMethod<bool>('poll') == true) {
+      var found = false;
+      try {
+        found = await checkOffers();
+      } on Object {
+        // A failed periodic check stays silent until the next scheduled run.
+        found = false;
+      } finally {
+        await control.invokeMethod<void>('pass', {'remaining': found ? 1 : 0});
+      }
+      return;
+    }
+    while (true) {
+      try {
+        await sync();
+      } catch (error) {
+        status = error.toString();
+        waiting = true;
+      }
+      final again = await control.invokeMethod<bool>('pass', {
+        'status': status,
+        'waiting': waiting,
+        'remaining': remaining,
+      });
+      if (again != true) return;
+    }
+  }
+
+  Future<void> progress(Transfer e) async {
+    if (worker) {
+      await control.invokeMethod<void>('progress', {
+        ...e,
+        'remaining': remaining,
+        'status': status,
+      });
+    }
   }
 
   Future<void> _load() async {
-    root = await Directory(
-      p.join((await getApplicationSupportDirectory()).path, 'desk-transfers'),
-    ).create(recursive: true);
+    root =
+        testRoot ??
+        await Directory(
+          p.join(
+            (await getApplicationSupportDirectory()).path,
+            'desk-transfers',
+          ),
+        ).create(recursive: true);
+    await _read();
+  }
+
+  Future<void> _read() async {
     await for (final dir in root.list()) {
       if (dir is! Directory) continue;
       final meta = File(p.join(dir.path, 'job.json'));
@@ -76,11 +177,13 @@ class DeskTransfers extends ChangeNotifier with WidgetsBindingObserver {
     await tmp.writeAsString(jsonEncode(e), flush: true);
     await tmp.rename(p.join(dir.path, 'job.json'));
     items[id] = e;
+    if (worker) await progress(e);
     notifyListeners();
   }
 
   Future<String> music(String url, {String? id}) async {
     await ready();
+    if (!worker) await _read();
     final peer = (await store.load()).desk;
     if (peer == null) return 'Hãy ghép đôi điện thoại với Z Desk trước.';
     final uri = Uri.tryParse(url);
@@ -120,6 +223,8 @@ class DeskTransfers extends ChangeNotifier with WidgetsBindingObserver {
       }
       if (old['state'] == 'failed') {
         await retry(old);
+      } else if (old['state'] != 'done') {
+        await refresh();
       }
       return old['state'] == 'done'
           ? 'Bài này đã có trong Nhạc trên máy.'
@@ -137,7 +242,7 @@ class DeskTransfers extends ChangeNotifier with WidgetsBindingObserver {
         'offset': 0,
       });
     }
-    unawaited(sync());
+    await refresh();
     return 'Đã xếp hàng tải nhạc trên Z Desk. Xem tiến độ trong Chuyển tệp.';
   }
 
@@ -189,7 +294,9 @@ class DeskTransfers extends ChangeNotifier with WidgetsBindingObserver {
     String action,
     Transfer params,
   ) async {
+    if (mockCommand != null) return mockCommand!(action, params);
     final r = await client.command(peer, action, extra: {'params': params});
+    if (r.code == 'UNREACHABLE') throw const SocketException('Chờ mạng');
     if (!r.ok) throw StateError(r.message ?? 'Z Desk chưa phản hồi.');
     return Map<String, dynamic>.from(r.result as Map);
   }
@@ -201,6 +308,7 @@ class DeskTransfers extends ChangeNotifier with WidgetsBindingObserver {
     int offset, [
     Uint8List? bytes,
   ]) async {
+    if (mockChunk != null) return mockChunk!(offset, bytes);
     final rid = newRequestId();
     final sig = await signEnvelope(state.keys, {
       'v': 1,
@@ -250,9 +358,25 @@ class DeskTransfers extends ChangeNotifier with WidgetsBindingObserver {
     return response.bodyBytes;
   }
 
+  // The periodic job only discovers offers. It never advances a transfer.
+  Future<bool> checkOffers() async {
+    await ready();
+    final state = await store.load(), peer = state.desk;
+    if (peer == null || state.role != RemoteRole.main) return false;
+    final list = await _command(peer, 'file.list', {});
+    return (list['entries'] as List).any(
+      (row) =>
+          row['direction'] == 'offer' &&
+          _validId(row['id']) &&
+          !items.containsKey(row['id']),
+    );
+  }
+
   Future<void> sync() async {
-    if (_running || !_active) return;
+    if (_running) return;
     _running = true;
+    waiting = false;
+    peerKey = null;
     try {
       await ready();
       final state = await store.load(), peer = state.desk;
@@ -260,6 +384,8 @@ class DeskTransfers extends ChangeNotifier with WidgetsBindingObserver {
         status = 'Hãy ghép đôi với Z Desk trong mục Máy tính.';
         return;
       }
+      peerKey = peer.peerKey;
+      await _read();
       await _outbox(peer);
       final list = await _command(peer, 'file.list', {});
       status = 'Đã kết nối ${peer.name}';
@@ -275,27 +401,29 @@ class DeskTransfers extends ChangeNotifier with WidgetsBindingObserver {
           'peer': peer.peerKey,
           'kind': 'offer',
           'name': p.basename(row['name'] as String),
-          'state': 'offered',
+          'state': 'receive',
           'offset': 0,
           'size': row['size'],
           'sha': row['sha'],
         });
       }
       for (final e in items.values.toList()) {
-        if (!_active ||
-            e['peer'] != peer.peerKey ||
-            [
-              'done',
-              'offered',
-              'failed',
-              'cancelled',
-              'save',
-            ].contains(e['state'])) {
-          continue;
+        if (File(p.join(folder(e['id']).path, 'cancel')).existsSync() &&
+            !['done', 'cancelled'].contains(e['state'])) {
+          e['state'] = 'cancel';
         }
+        if (!pending(e)) continue;
+        if (e['state'] == 'offered') e['state'] = 'receive';
+        await progress(e);
         try {
           await _step(state, peer, e, list['entries'] as List);
+          if (e['state'] == 'ack' ||
+              (pending(e) && cancelled.contains(e['id']))) {
+            await _step(state, peer, e, []);
+          }
         } on SocketException {
+          rethrow;
+        } on http.ClientException {
           rethrow;
         } on TimeoutException {
           rethrow;
@@ -306,7 +434,11 @@ class DeskTransfers extends ChangeNotifier with WidgetsBindingObserver {
         }
       }
     } catch (error) {
-      status = error.toString();
+      waiting =
+          error is SocketException ||
+          error is TimeoutException ||
+          error is http.ClientException;
+      status = waiting ? 'Chờ mạng' : error.toString();
     } finally {
       _running = false;
       notifyListeners();
@@ -322,6 +454,8 @@ class DeskTransfers extends ChangeNotifier with WidgetsBindingObserver {
     final id = e['id'] as String;
     e.remove('error');
     if (e['state'] == 'cancel' || cancelled.contains(id)) {
+      e['state'] = 'cancel';
+      await save(e);
       await _command(peer, 'file.cancel', {'id': id}).catchError((Object err) {
         if (err.toString().contains('Không tìm thấy')) {
           return <String, dynamic>{};
@@ -352,15 +486,15 @@ class DeskTransfers extends ChangeNotifier with WidgetsBindingObserver {
         try {
           var offset = start['offset'] as int;
           await f.setPosition(offset);
-          while (offset < e['size'] && _active && !cancelled.contains(id)) {
+          while (offset < e['size'] && !cancelled.contains(id)) {
             final data = await f.read(_block);
             if (data.isEmpty) throw StateError('Tệp nguồn bị thiếu.');
             await _chunk(state, peer, id, offset, data);
             offset += data.length;
             e['offset'] = offset;
-            notifyListeners();
+            await save(e);
           }
-          if (!_active || cancelled.contains(id)) return;
+          if (cancelled.contains(id)) return;
         } finally {
           await f.close();
         }
@@ -408,7 +542,7 @@ class DeskTransfers extends ChangeNotifier with WidgetsBindingObserver {
     final out = await part.open(mode: FileMode.append);
     try {
       var offset = await out.length();
-      while (offset < e['size'] && _active && !cancelled.contains(id)) {
+      while (offset < e['size'] && !cancelled.contains(id)) {
         final block = await _chunk(state, peer, id, offset);
         if (offset + block.length > e['size']) {
           throw StateError('Kích thước không khớp.');
@@ -416,16 +550,17 @@ class DeskTransfers extends ChangeNotifier with WidgetsBindingObserver {
         await out.writeFrom(block);
         offset += block.length;
         e['offset'] = offset;
-        notifyListeners();
+        await save(e);
       }
     } finally {
       await out.close();
     }
-    if (!_active || cancelled.contains(id)) return;
+    if (cancelled.contains(id)) return;
     if ((await sha256.bind(part.openRead()).first).toString() != e['sha']) {
       await part.delete();
       throw StateError('Tệp sai mã kiểm tra, đang tải lại.');
     }
+    if (cancelled.contains(id)) return;
     if (e['kind'] == 'music') {
       final uri = Platform.isAndroid
           ? await LocalMusic.publicChannel.invokeMethod<String>('publish', {
@@ -439,9 +574,6 @@ class DeskTransfers extends ChangeNotifier with WidgetsBindingObserver {
         e['state'] = 'ack';
         e.remove('error');
         await save(e);
-        await LocalMusic.instance.includeTracks([
-          MusicTrack(uri, e['name'], Uri.parse(uri)),
-        ]);
         return;
       }
       final library = await LocalMusic.library();
@@ -458,10 +590,15 @@ class DeskTransfers extends ChangeNotifier with WidgetsBindingObserver {
       e['target'] = file.path;
       await save(e);
       await part.rename(file.path);
-      await LocalMusic.instance.includeImported([file]);
+
       e['state'] = 'ack';
     } else {
-      e['state'] = 'save';
+      final uri = await LocalMusic.publicChannel.invokeMethod<String>(
+        'download',
+        {'id': id, 'name': e['name'], 'size': e['size']},
+      );
+      if (uri != null) e['target'] = uri;
+      e['state'] = uri == null ? 'save' : 'ack';
     }
     await save(e);
   }
@@ -476,24 +613,22 @@ class DeskTransfers extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
-  Future<void> receive(Transfer e) async {
-    e['state'] = 'receive';
-    await save(e);
-    await sync();
-  }
-
   Future<void> retry(Transfer e) async {
     e['state'] = 'request';
     e.remove('error');
     await save(e);
-    await sync();
+    await refresh();
   }
 
   Future<void> cancel(Transfer e) async {
+    if (!_testLoopback) {
+      await native.invokeMethod<void>('cancel', e['id']);
+      return;
+    }
     cancelled.add(e['id']);
     e['state'] = 'cancel';
     await save(e);
-    await sync();
+    await refresh();
   }
 
   Future<void> export(Transfer e) async {
@@ -504,7 +639,7 @@ class DeskTransfers extends ChangeNotifier with WidgetsBindingObserver {
         true) {
       e['state'] = 'ack';
       await save(e);
-      await sync();
+      await refresh();
     }
   }
 }

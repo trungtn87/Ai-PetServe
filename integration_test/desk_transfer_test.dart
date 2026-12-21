@@ -1,5 +1,7 @@
 import 'dart:io';
 
+import 'package:flutter/widgets.dart' show AppLifecycleState;
+
 import 'package:petserve/features/music/local_music.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
@@ -30,23 +32,27 @@ void main() {
     await File(p.join(dir.path, 'name')).writeAsString('android-fixture.bin');
     await File(p.join(dir.path, 'data'))
         .writeAsBytes(List.filled(1048576 + 13, 27));
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    addTearDown(
+      () => tester.binding.handleAppLifecycleStateChanged(
+        AppLifecycleState.resumed,
+      ),
+    );
     await service.sync();
     expect(service.items[id]?['state'], 'done', reason: service.status);
     for (
       var i = 0;
-      i < 8 && !service.items.values.any((e) => e['state'] == 'offered');
+      i < 8 && !service.items.values.any((e) => e['kind'] == 'offer');
       i++
     ) {
       await Future<void>.delayed(const Duration(milliseconds: 300));
       await service.sync();
     }
-    final offer = service.items.values.firstWhere(
-      (e) => e['state'] == 'offered',
-    );
-    await service.receive(offer);
-    expect(offer['state'], 'save', reason: service.status);
+    final offer = service.items.values.firstWhere((e) => e['kind'] == 'offer');
+    expect(offer['state'], 'done', reason: service.status);
+    expect(offer['target'], startsWith('content://media/'));
     final received = await File(
-      p.join(service.folder(offer['id']).path, 'part'),
+      '/storage/emulated/0/Download/PetServe/fixture.bin',
     ).readAsBytes();
     expect(received.length, 1048576 + 17);
     expect(received.every((b) => b == 41), isTrue);

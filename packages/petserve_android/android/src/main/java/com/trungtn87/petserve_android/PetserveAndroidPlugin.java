@@ -116,6 +116,14 @@ public final class PetserveAndroidPlugin implements FlutterPlugin {
         } catch (ReflectiveOperationException error) {
             android.util.Log.e("PetServe", "Voice bridge registration failed", error);
         }
+        // The floating Z can outlive MainActivity. Only expose non-Activity operations here.
+        try {
+            Class.forName("com.trungtn87.petserve.TransferBridge")
+                .getMethod("register", io.flutter.plugin.common.BinaryMessenger.class, Context.class)
+                .invoke(null, binding.getBinaryMessenger(), context);
+        } catch (ReflectiveOperationException error) {
+            android.util.Log.e("PetServe", "Transfer bridge registration failed", error);
+        }
         channel = new MethodChannel(binding.getBinaryMessenger(), "petserve/app");
         channel.setMethodCallHandler((call, result) -> {
             if (call.method.equals("openMoney")) {

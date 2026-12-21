@@ -1,3 +1,4 @@
+import 'features/remote_desktop/transfer_screen.dart';
 import 'features/google_drive/money_backup_view.dart';
 
 import 'dart:async';
@@ -116,7 +117,9 @@ Future<void> main() async {
     final session = await AudioSession.instance;
     await session.configure(const AudioSessionConfiguration.music());
     registerMusicCommands();
-    if (defaultTargetPlatform == TargetPlatform.android) DeskTransfers.instance.start();
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      unawaited(DeskTransfers.instance.start());
+    }
   }
   final bridge = FlutterOverlayBridge();
   const permissionService = FlutterOverlayPermissionService();
@@ -191,7 +194,7 @@ class _PetserveAppState extends State<PetserveApp> {
       unawaited(
         nav.push<void>(
           MaterialPageRoute(
-            builder: (_) => TasksScreen(missed: route == 'missed'),
+            builder: (_) => route == 'transfers' ? const TransferScreen() : TasksScreen(missed: route == 'missed'),
           ),
         ),
       );
@@ -322,4 +325,10 @@ class _PetserveAppState extends State<PetserveApp> {
       ),
     );
   }
+}
+
+@pragma('vm:entry-point')
+Future<void> transferMain() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await DeskTransfers.instance.run();
 }

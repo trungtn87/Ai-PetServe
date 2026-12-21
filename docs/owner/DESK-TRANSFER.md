@@ -7,12 +7,17 @@ Mở Z Desk trên PC, bật nhận lệnh và ghép cặp điện thoại trong 
 ## Gửi tệp
 
 - **Điện thoại → PC.** Trong bảng điều khiển của Z, mở **Chuyển tệp → Chọn tệp gửi tới PC**. Bạn cũng có thể chọn tệp trong ứng dụng khác rồi chia sẻ cho Z. Xem thư mục đích trên giao diện PC hoặc đổi bằng **Chọn thư mục nhận trên PC…**.
-- **PC → điện thoại.** Trong Z Desk, chọn điện thoại đã ghép cặp, kéo tệp vào vùng gửi hoặc dùng nút chọn tệp. Trên điện thoại mở **Chuyển tệp**, bấm **Nhận** rồi **Lưu vào…** để chọn nơi lưu.
-- Giữ Z Desk chạy. Để nhận ngay, mở Z trên điện thoại. Khi mất mạng hoặc đóng ứng dụng, mở lại Z sau khi có kết nối để tiếp tục từ phần tệp đã chuyển. Z kiểm tra SHA-256 trước khi báo hoàn tất.
+- **PC → điện thoại.** Trong Z Desk, chọn điện thoại đã ghép cặp, kéo tệp vào vùng gửi hoặc dùng nút chọn tệp. Z tự nhận và kiểm tra SHA-256. Trên Android 10 trở lên, Z lưu vào **Download/PetServe** và thêm “ (2)”, “ (3)”… nếu trùng tên. Chạm thông báo hoàn tất để mở tệp hoặc dùng **Lưu bản sao vào…** trong Chuyển tệp. Trên Android cũ hơn, dùng **Lưu vào…** để chọn nơi lưu.
+- Giữ Z Desk chạy. Z chuyển tiếp khi bấm Home, khóa màn hình hoặc vuốt khỏi đa nhiệm. Thông báo **Chuyển tệp** hiện tên, phần trăm và số việc còn lại. Chạm để xem hàng chuyển hoặc bấm **Hủy** để hủy đúng tệp trên cả hai máy. Khi mất mạng, Z báo **Chờ mạng** và tiếp tục từ phần đã chuyển khi kết nối lại.
+- Trên điện thoại chính đã ghép, Android lên lịch kiểm tra tệp mới mỗi 15 phút khi có mạng. Không có tệp mới thì Z im lặng. Android có thể hoãn lịch khi máy ngủ hoặc tiết kiệm pin. Mở **Chuyển tệp** để làm mới ngay. Gỡ ghép để dừng lịch.
+
+## MIUI · Tự khởi động
+
+Trong Cài đặt, tìm **Tự khởi động** và bật cho PetServe Z để máy cho phép Z chạy lại sau khi khởi động. Bật thông báo **Chuyển tệp** để theo dõi tiến độ.
 
 ## Tải nhạc
 
-Trên Windows x64, bấm **Cài bộ tải nhạc YouTube trên PC** một lần (khoảng 68 MB). Trong chat hoặc cửa sổ nổi của Z, gửi **Z ơi, tải nhạc** kèm liên kết của một video. PC cần Internet để tải. Theo dõi tiến độ ở **Chuyển tệp**. Khi hoàn tất, âm thanh xuất hiện trong thư viện nhạc trên điện thoại và có thể mở bằng **Phát ngay**.
+Trên Windows x64, bấm **Cài bộ tải nhạc YouTube trên PC** một lần (khoảng 68 MB). Trong chat hoặc cửa sổ nổi của Z (kể cả khi đã đóng app chính), gửi **Z ơi, tải nhạc** kèm liên kết của một video. PC cần Internet để tải. Theo dõi tiến độ ở **Chuyển tệp**. Khi hoàn tất, âm thanh xuất hiện trong thư viện nhạc trên điện thoại và có thể mở bằng **Phát ngay**.
 
 Trên Android 10 trở lên, mở **File của bạn → Bộ nhớ trong → Music → PetServe** để đổi tên, chia sẻ hoặc xóa bài. Tệp ở đây vẫn còn sau khi gỡ Z. Với bài tải bằng phiên bản cũ hoặc trên Android đời trước, mở **Chuyển tệp → Lưu bản sao vào…** tại bài đã tải và chọn nơi lưu.
 

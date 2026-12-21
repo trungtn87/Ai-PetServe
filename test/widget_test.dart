@@ -21,6 +21,7 @@ import 'package:petserve/features/drive_hub/drive_hub_service.dart';
 import 'package:petserve/features/memory/memory_repository.dart';
 import 'package:petserve/features/memory/conversation_events.dart';
 import 'package:petserve/features/memory/models/chat_message.dart';
+import 'package:petserve/features/z_def/prefs_storage.dart';
 import 'package:petserve/main.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -296,6 +297,27 @@ void main() {
     },
   );
 
+  testWidgets('Z def mở thẳng bài thử và chỉ lưu kỷ lục riêng', (tester) async {
+    const oldKey = 'giu_cong.records.v1';
+    SharedPreferences.setMockInitialValues({oldKey: 'v0.1'});
+    const storage = PrefsZDefStorage();
+    expect(await storage.read(), isNull);
+    await storage.saveBest(412);
+    await storage.saveBest(259);
+    expect(await storage.read(), 412);
+
+    await _pumpApp(tester);
+    expect(find.text('Giữ Cổng'), findsNothing);
+    final tile = find.byKey(const Key('feature-z_def'));
+    await tester.ensureVisible(tile);
+    await tester.tap(tile);
+    await tester.pumpAndSettle();
+    expect(find.text('Bắt đầu'), findsOneWidget);
+    expect(find.text('Kỷ lục · 412 máu'), findsOneWidget);
+    expect((await SharedPreferences.getInstance()).getString(oldKey), 'v0.1');
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('Trang chủ gom thẻ Z, lưới chức năng và tổng quan', (
     WidgetTester tester,
   ) async {
@@ -318,7 +340,7 @@ void main() {
       'alarm',
       'tasks',
       'files',
-      'giu_cong',
+      'z_def',
     ]) {
       expect(find.byKey(Key('feature-$id')), findsOneWidget, reason: id);
     }

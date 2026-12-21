@@ -462,13 +462,6 @@ packages:
     description: flutter
     source: sdk
     version: "0.0.0"
-  giu_cong:
-    dependency: "direct main"
-    description:
-      path: "packages/giu_cong"
-      relative: true
-    source: path
-    version: "0.1.0"
   glob:
     dependency: transitive
     description:
@@ -1196,6 +1189,13 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "3.1.4"
+  z_def:
+    dependency: "direct main"
+    description:
+      path: "packages/z_def"
+      relative: true
+    source: path
+    version: "0.1.0"
 sdks:
   dart: ">=3.14.0 <4.0.0"
   flutter: ">=3.47.0"

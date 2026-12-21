@@ -35,7 +35,7 @@ jobs:
       - run: flutter pub get
         working-directory: packages/moneyflow
       - run: flutter pub get --enforce-lockfile
-        working-directory: packages/giu_cong
+        working-directory: packages/z_def
       - run: flutter pub get --enforce-lockfile
         working-directory: apps/z_mini
       - run: bash scripts/cache-sqlcipher-ci.sh x64.linux arm64.android arm.android x64.android
@@ -45,7 +45,7 @@ jobs:
       - run: flutter analyze
         working-directory: packages/moneyflow
       - run: flutter analyze
-        working-directory: packages/giu_cong
+        working-directory: packages/z_def
       - run: flutter analyze
         working-directory: apps/z_mini
       # Hai test chụp giao diện tự bỏ qua nếu thiếu đường dẫn đầu ra.
@@ -56,10 +56,10 @@ jobs:
         env:
           MONEYFLOW_CAPTURE_DIR: ${{ runner.temp }}/moneyflow
           MONEYFLOW_CAPTURE_FONT: packages/moneyflow/assets/fonts/NotoSans-Regular.ttf
-      # Giữ Cổng: luật lõi, giao diện, và bot đo cân bằng (in bảng kết quả).
-      - name: Giữ Cổng tests
-        run: flutter test
-        working-directory: packages/giu_cong
+      # Z def: luật lõi, giao diện, và bot đo cân bằng (in bảng kết quả).
+      - name: Z def tests
+        run: flutter test -r expanded
+        working-directory: packages/z_def
       - uses: actions/setup-node@v5
         with:
           node-version: '22'

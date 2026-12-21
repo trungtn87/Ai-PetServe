@@ -1,3 +1,13 @@
+// Only these local navigation targets can arrive from a Z task card.
+enum MoneyPage {
+  debts('/debts'),
+  recurring('/planning/recurring'),
+  reminders('/settings?reminders=1');
+
+  const MoneyPage(this.path);
+  final String path;
+}
+
 // Parsed locally before chat persistence, desktop forwarding or AI requests.
 class MoneyCommand {
   const MoneyCommand(

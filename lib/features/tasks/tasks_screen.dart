@@ -1,14 +1,19 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:moneyflow/command.dart';
+import 'package:moneyflow/deadlines.dart';
+import 'package:moneyflow/store.dart';
 
 import '../actions/plan.dart';
 import '../alarm/data/alarm_platform.dart';
+import '../money.dart';
 import 'task_editor.dart';
 import 'task_schedule.dart';
 
 class TasksScreen extends StatefulWidget {
-  const TasksScreen({super.key, this.missed = false});
+  const TasksScreen({super.key, this.missed = false, this.ledger});
+  final MoneyStore? ledger;
   final bool missed;
 
   @override
@@ -17,6 +22,8 @@ class TasksScreen extends StatefulWidget {
 
 class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
   final _platform = AlarmPlatform.instance;
+  MoneyAgenda? _money;
+  bool _moneyFailed = false;
   List<Json>? _active;
   List<Json> _done = [], _missed = [];
   bool _failed = false, _changing = false;
@@ -44,6 +51,35 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
 
   Future<void> _load() async {
     final version = ++_loadVersion;
+    // Local task actions must stay responsive even if opening the ledger stalls.
+    unawaited(_loadMoney(version));
+    await _loadTasks(version);
+  }
+
+  Future<void> _loadMoney(int version) async {
+    try {
+      final store = widget.ledger ?? MoneyStore.onDevice();
+      final MoneyAgenda agenda;
+      try {
+        agenda = await moneyAgenda(store);
+      } finally {
+        if (widget.ledger == null) await store.close();
+      }
+      if (!mounted || version != _loadVersion) return;
+      setState(() {
+        _money = agenda;
+        _moneyFailed = false;
+      });
+    } catch (_) {
+      if (!mounted || version != _loadVersion) return;
+      setState(() {
+        _money = null;
+        _moneyFailed = true;
+      });
+    }
+  }
+
+  Future<void> _loadTasks(int version) async {
     try {
       final snapshot = (await _platform.invoke<Map>('loadTasksSnapshot'))!;
       if (!mounted || version != _loadVersion) return;
@@ -172,13 +208,25 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
     List<Json> rows,
     String empty, {
     bool done = false,
+    Iterable<MoneyDue>? dues,
   }) => RefreshIndicator(
     onRefresh: _load,
     child: ListView(
       physics: const AlwaysScrollableScrollPhysics(),
       children: [
-        if (rows.isEmpty)
+        if (rows.isEmpty && (dues == null || (_money != null && dues.isEmpty)))
           Padding(padding: const EdgeInsets.all(16), child: Text(empty)),
+        for (final due in dues ?? const <MoneyDue>[])
+          ListTile(
+            title: Text(due.name),
+            subtitle: Wrap(
+              children: [
+                const Text('MoneyFlow'),
+                Text(' · ${due.date.split('-').reversed.join('/')}'),
+              ],
+            ),
+            onTap: () => openMoney(due.page.path),
+          ),
         for (final row in rows)
           ListTile(
             title: Text(row['title'] as String),
@@ -288,6 +336,16 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
               const ListTile(
                 title: Text('Chưa đọc được danh sách việc. Hãy tải lại.'),
               ),
+            if (!_showMissed && _moneyFailed)
+              const ListTile(title: Text('Chưa đọc được MoneyFlow')),
+            if (!_showMissed && _money?.enabled == false)
+              ListTile(
+                title: const Text('Nhắc MoneyFlow đang tắt'),
+                trailing: TextButton(
+                  onPressed: () => openMoney(MoneyPage.reminders.path),
+                  child: const Text('Cài đặt'),
+                ),
+              ),
             if (_mode == 'blocked')
               ListTile(
                 title: const Text('Thông báo việc đang tắt'),
@@ -313,8 +371,20 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
                   ? _list(_missed, 'Không có nhắc đã lỡ.')
                   : TabBarView(
                       children: [
-                        _list(today, 'Hôm nay bạn không còn việc nào.'),
-                        _list(upcoming, 'Chưa có việc sắp tới.'),
+                        _list(
+                          today,
+                          'Hôm nay bạn không còn việc nào.',
+                          dues: (_money?.dues ?? const <MoneyDue>[]).where(
+                            (due) => due.date == _money?.today,
+                          ),
+                        ),
+                        _list(
+                          upcoming,
+                          'Chưa có việc sắp tới.',
+                          dues: (_money?.dues ?? const <MoneyDue>[]).where(
+                            (due) => due.date != _money?.today,
+                          ),
+                        ),
                         _list(_done, 'Chưa có việc đã xong.', done: true),
                       ],
                     ),

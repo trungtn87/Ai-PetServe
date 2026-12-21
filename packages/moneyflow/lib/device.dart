@@ -17,6 +17,8 @@ import 'command.dart';
 import 'categories.dart';
 import 'dashboard_layout.dart';
 import 'debt.dart';
+import 'deadlines.dart';
+import 'finance.dart';
 import 'main.dart';
 import 'planning.dart';
 import 'store.dart';
@@ -33,9 +35,15 @@ Future<SecretKey> deriveKey(String passphrase, List<int> salt) => Pbkdf2(
 ).deriveKey(secretKey: SecretKey(utf8.encode(passphrase)), nonce: salt);
 
 class DeviceHost extends ConsumerStatefulWidget {
-  const DeviceHost({super.key, required this.child, required this.onCommand});
+  const DeviceHost({
+    super.key,
+    required this.child,
+    required this.onPage,
+    required this.onCommand,
+  });
   final Widget child;
   final ValueChanged<MoneyCommand> onCommand;
+  final ValueChanged<MoneyPage> onPage;
   @override
   ConsumerState<DeviceHost> createState() => _DeviceHostState();
 }
@@ -49,10 +57,16 @@ class _DeviceHostState extends ConsumerState<DeviceHost>
     try {
       final raw = await channel.invokeMethod<String>('take');
       if (raw == null || !mounted || background) return;
-      final command = MoneyCommand.parse(raw);
-      if (command != null) {
+      final page = MoneyPage.values.where((p) => p.path == raw).firstOrNull;
+      final command = page == null ? MoneyCommand.parse(raw) : null;
+      if (page != null || command != null) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted && !background) widget.onCommand(command);
+          if (!mounted || background) return;
+          if (page != null) {
+            widget.onPage(page);
+          } else {
+            widget.onCommand(command!);
+          }
         });
         WidgetsBinding.instance.scheduleFrame();
       }
@@ -141,11 +155,7 @@ class _DeviceHostState extends ConsumerState<DeviceHost>
     } catch (_) {
       // Failure in one recurring plan must not suppress existing debt alarms.
     }
-    try {
-      await updateDeviceSurfaces(store);
-    } catch (_) {
-      // Notifications are optional on this device.
-    }
+    await refreshReminders(store);
     refreshing = false;
   }
 
@@ -208,11 +218,34 @@ Future<bool> requestNotificationPermission() async {
       false;
 }
 
-Future<void> updateDeviceSurfaces(MoneyStore store) async {
-  final accounts = {
-    for (final account in await store.accounts()) rowId(account): account,
-  };
-  final allDetails = await store.items('account_details');
+// A switch change must run after any foreground scan already scheduling alarms.
+final _lastRefresh = Expando<Future<void>>();
+
+Future<void> refreshReminders(MoneyStore store) => _lastRefresh[store] =
+    (_lastRefresh[store] ?? Future<void>.value()).then((_) async {
+      try {
+        await updateDeviceSurfaces(store);
+      } catch (_) {
+        // The save already committed. Retry on the next refresh or daily scan.
+      }
+    });
+
+Future<AndroidScheduleMode> _scheduleMode() async {
+  final android = _notifications
+      .resolvePlatformSpecificImplementation<
+        AndroidFlutterLocalNotificationsPlugin
+      >();
+  try {
+    if (await android?.canScheduleExactNotifications() == true) {
+      return AndroidScheduleMode.exactAllowWhileIdle;
+    }
+  } on PlatformException {
+    // A device that cannot confirm exact access can still deliver reminders.
+  }
+  return AndroidScheduleMode.inexactAllowWhileIdle;
+}
+
+Future<void> updateDeviceSurfaces(MoneyStore store, {DateTime? instant}) async {
   if (await store.setting('notifications') != 'yes') {
     await _initializeNotifications();
     await _notifications.cancelAllPendingNotifications();
@@ -221,26 +254,21 @@ Future<void> updateDeviceSurfaces(MoneyStore store) async {
   await _initializeNotifications();
   final private = await store.setting('notify_show') != 'yes';
   final hcm = tz.getLocation('Asia/Ho_Chi_Minh');
-  final now = tz.TZDateTime.now(hcm);
+  final now = tz.TZDateTime.from(instant ?? DateTime.now(), hcm);
+  final today = businessDate(now);
+  final until = shiftDate(today, 61);
+  var mode = await _scheduleMode();
   final scheduled = <int>{};
   final pending = await _notifications.pendingNotificationRequests();
   final records =
       <
         ({DataRowMap row, String due, String target, bool overdue, bool isDebt})
       >[];
-  for (final detail in allDetails) {
-    final account = accounts[rowId(detail)];
-    if (account == null || !kind(account).isDebt || account['archived'] == 1) {
-      continue;
-    }
-    final periods = await store.debtPeriods(
-      rowId(detail),
-      today,
-      details: detail,
-    );
+  await for (final loan in activeLoans(store, today)) {
+    final detail = loan.detail;
     final reminders = loanReminders(
-      periods: periods
-          .where((period) => period.due.compareTo(shiftDate(today, 61)) <= 0)
+      periods: loan.periods
+          .where((period) => period.due.compareTo(until) <= 0)
           .toList(),
       maturity: detail['due'] as String? ?? '',
       today: today,
@@ -259,8 +287,8 @@ Future<void> updateDeviceSurfaces(MoneyStore store) async {
       ));
     }
   }
-  final manual = await store.setting('manual_due');
-  if (manual != null && validDate(manual) && manual.compareTo(today) >= 0) {
+  final manual = await manualDue(store, today);
+  if (manual != null) {
     records.add((
       row: {'id': 'd3032b32-7e15-48d6-9786-07c1abcbf838', 'name': 'Trả nợ'},
       due: manual,
@@ -269,7 +297,28 @@ Future<void> updateDeviceSurfaces(MoneyStore store) async {
       isDebt: true,
     ));
   }
-  records.sort((a, b) => a.target.compareTo(b.target));
+  for (final rule in await store.items('recurring')) {
+    if (rule['enabled'] == false) continue;
+    final offsets = RecurringNotice.of(rule).offsets;
+    if (offsets.isEmpty) continue;
+    for (final due in occurrenceDates(rule, today, until)) {
+      for (final offset in offsets) {
+        records.add((
+          row: rule,
+          due: due,
+          target: shiftDate(due, -offset),
+          overdue: false,
+          isDebt: false,
+        ));
+      }
+    }
+  }
+  records.sort((a, b) {
+    final target = a.target.compareTo(b.target);
+    if (target != 0) return target;
+    final due = a.due.compareTo(b.due);
+    return due != 0 ? due : rowId(a.row).compareTo(rowId(b.row));
+  });
   const genericDetails = NotificationDetails(
     android: AndroidNotificationDetails(
       'finance_reminders',
@@ -341,15 +390,32 @@ Future<void> updateDeviceSurfaces(MoneyStore store) async {
       continue;
     }
     if (scheduled.length >= 50 || !scheduled.add(id)) continue;
-    if (pending.any((item) => item.id == id)) continue;
-    await _notifications.zonedSchedule(
+    // Replace the same Android alarm when access or the displayed name changes.
+    if (pending.any(
+      (item) => item.id == id && item.payload == mode.name && item.body == body,
+    )) {
+      continue;
+    }
+    Future<void> schedule() => _notifications.zonedSchedule(
       id: id,
       title: 'Nhắc lịch MoneyFlow',
       body: body,
       scheduledDate: at,
-      androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+      androidScheduleMode: mode,
+      payload: mode.name,
       notificationDetails: genericDetails,
     );
+    try {
+      await schedule();
+    } on PlatformException catch (error) {
+      // Access may have been revoked since the check.
+      if (error.code != 'exact_alarms_not_permitted' ||
+          mode != AndroidScheduleMode.exactAllowWhileIdle) {
+        rethrow;
+      }
+      mode = AndroidScheduleMode.inexactAllowWhileIdle;
+      await schedule();
+    }
     if (record.overdue) {
       await store.write('INSERT OR IGNORE INTO settings VALUES (?,?)', [
         'debt_notice_$id',
@@ -363,7 +429,8 @@ Future<void> updateDeviceSurfaces(MoneyStore store) async {
 }
 
 class SettingsPage extends ConsumerWidget {
-  const SettingsPage({super.key});
+  const SettingsPage({super.key, this.reminders = false});
+  final bool reminders;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -439,6 +506,7 @@ class SettingsPage extends ConsumerWidget {
               padding: const EdgeInsets.symmetric(horizontal: 12),
               child: ExpansionTile(
                 tilePadding: EdgeInsets.zero,
+                initiallyExpanded: reminders,
                 leading: const LedgerIcon(Icons.notifications_outlined),
                 title: const Text('Nhắc hạn công nợ'),
                 children: [
@@ -521,6 +589,7 @@ class _ToggleSetting extends StatelessWidget {
       onChanged: (value) async {
         if (!value || beforeEnable == null || await beforeEnable!()) {
           await store.setSetting(keyName, value ? 'yes' : 'no');
+          await refreshReminders(store);
         }
       },
     ),

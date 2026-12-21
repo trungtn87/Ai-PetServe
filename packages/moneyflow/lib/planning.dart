@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'device.dart' show refreshReminders;
 import 'finance.dart';
 import 'main.dart';
 import 'store.dart';
@@ -508,6 +509,21 @@ class DueList extends StatelessWidget {
   }
 }
 
+// The old free-form notice_days field never scheduled a notification.
+enum RecurringNotice {
+  none('Không nhắc', []),
+  sameDay('Đúng ngày', [0]),
+  oneDay('Trước 1 ngày và đúng ngày', [1, 0]),
+  threeDays('Trước 3 ngày và đúng ngày', [3, 0]);
+
+  const RecurringNotice(this.label, this.offsets);
+  final String label;
+  final List<int> offsets;
+
+  static RecurringNotice of(DataRowMap? row) =>
+      values.where((v) => v.name == row?['reminder']).firstOrNull ?? oneDay;
+}
+
 Future<void> editPlan(
   BuildContext context,
   WidgetRef ref,
@@ -537,7 +553,7 @@ Future<void> editPlan(
   );
   String? source = prior?['source'] as String?;
   String? counterpart = prior?['counterpart'] as String?;
-  var notice = prior?['notice_days'] as int? ?? 1;
+  var notice = RecurringNotice.of(prior);
   bool saving = false;
   String? error;
   await showDialog<void>(
@@ -697,11 +713,14 @@ Future<void> editPlan(
                       options: [for (final a in others) (rowId(a), rowName(a))],
                       onChanged: (v) => set(() => counterpart = v),
                     ),
-                  PaddedField(
-                    label: 'Nhắc trước (ngày)',
-                    initial: '$notice',
-                    numeric: true,
-                    onChanged: (v) => notice = int.tryParse(v) ?? 0,
+                  SelectField<RecurringNotice>(
+                    label: 'Nhắc trước',
+                    value: notice,
+                    options: [
+                      for (final option in RecurringNotice.values)
+                        (option, option.label),
+                    ],
+                    onChanged: (value) => set(() => notice = value!),
                   ),
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
@@ -746,17 +765,12 @@ Future<void> editPlan(
                               due.isNotEmpty &&
                               !validDate(due)) ||
                           (type == 'recurring' &&
-                              (notice < 0 ||
-                                  notice > 90 ||
-                                  (automatic &&
-                                      (source == null ||
-                                          (AccountKind.values.any(
-                                                (k) => counterpartMatches(
-                                                  operation,
-                                                  k,
-                                                ),
-                                              ) &&
-                                              counterpart == null)))))) {
+                              automatic &&
+                              (source == null ||
+                                  (AccountKind.values.any(
+                                        (k) => counterpartMatches(operation, k),
+                                      ) &&
+                                      counterpart == null)))) {
                         set(
                           () => error = 'Kiểm tra tên, số tiền, ngày và tài khoản liên kết.',
                         );
@@ -780,11 +794,15 @@ Future<void> editPlan(
                           'operation': operation.name,
                           'automatic': automatic,
                           'enabled': enabled,
-                          'notice_days': notice,
+                          if (type == 'recurring') 'reminder': notice.name,
+                          'notice_days': prior?['notice_days'] ?? 1,
                           'automatic_from': prior?['automatic'] == true
                               ? (prior?['automatic_from'] ?? today)
                               : today,
                         }, id: prior == null ? null : rowId(prior));
+                        // The owner can close the activity before the debounced
+                        // device refresh runs. Schedule before dismissing.
+                        if (type == 'recurring') await refreshReminders(store);
                         if (dialog.mounted) Navigator.pop(dialog);
                       } catch (_) {
                         if (dialog.mounted) {

@@ -1,3 +1,4 @@
+import 'package:moneyflow/deadlines.dart';
 import 'package:moneyflow/store.dart';
 import 'package:moneyflow/finance.dart';
 
@@ -356,14 +357,25 @@ class ActionRunner {
         final today = (await reminders()).where(
           (row) => (row['at'] as int) < tomorrow,
         );
-        s.result = today.isEmpty
-            ? 'Hôm nay bạn không còn việc nào.'
-            : today
-                  .map(
-                    (row) =>
-                        "${row['title']} · ${stamp(DateTime.fromMillisecondsSinceEpoch(row['at'] as int))}",
-                  )
-                  .join('\n');
+        final lines = [
+          for (final row in today)
+            "${row['title']} · ${stamp(DateTime.fromMillisecondsSinceEpoch(row['at'] as int))}",
+        ];
+        try {
+          final agenda = await _money((db) => moneyAgenda(db, now: now));
+          // Only the local action card receives these rows. They are never
+          // task targets or chat messages in the synced conversation.
+          d['moneyDues'] = [
+            for (final due in agenda.dues)
+              {'date': due.date, 'name': due.name, 'page': due.page.path},
+          ];
+          if (lines.isEmpty && agenda.dues.isEmpty) {
+            lines.add('Hôm nay bạn không còn việc nào.');
+          }
+        } catch (_) {
+          lines.add('Chưa đọc được MoneyFlow');
+        }
+        s.result = lines.join('\n');
       case Kind.taskDone:
       case Kind.taskSnooze:
       case Kind.taskStop:

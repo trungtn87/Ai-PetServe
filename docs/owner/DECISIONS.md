@@ -118,3 +118,7 @@ Owner chỉ duyệt vá 5 lỗi sau PR #28, kiểm thử và commit trên nhánh
 ### Điều hướng MoneyFlow 1.4.0+4026 · 18/12/2026
 
 Owner chỉ duyệt sửa bốn lỗi điều hướng sau PR #33, kiểm thử và commit trên nhánh riêng. Mở lạnh MoneyFlow từ Z phải có Trang chủ bên dưới. “Mở app” và báo thức đưa PetServe Z lên trước, giữ phiếu đang nhập. Chọn phương án Quay lại ở Trang chủ đưa cả task về nền khi MoneyFlow ở dưới. Giữ một thẻ gần đây. [Checklist thử máy](V1.4.md) còn chờ nghiệm thu.
+
+### V1.4 · Nhắc MoneyFlow và xem hạn trong Việc · 21/12/2026
+
+Owner duyệt cả giai đoạn theo [checklist V1.4](V1.4.md#nhắc-moneyflow-và-xem-hạn-trong-việc). Quét nền hằng ngày, thêm nhắc từng Lịch tài chính, hẹn chính xác khi được phép và hiện hạn chỉ đọc trong Việc và thẻ trả lời của Z. Giữ công tắc mặc định tắt, cách nhắc vay, ngày thủ công, cảnh báo ngân sách, sao lưu Drive và lịch của Z. Không thêm quyền hay đích gửi dữ liệu. Cho phép code, kiểm thử bằng dữ liệu giả và mở PR nháp. Owner thử trên điện thoại, chưa duyệt merge.

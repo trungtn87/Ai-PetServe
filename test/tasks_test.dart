@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:moneyflow/store.dart';
 import 'package:petserve/features/actions/coordinator.dart';
 import 'package:petserve/features/actions/plan.dart';
 import 'package:petserve/features/alarm/data/alarm_platform.dart';
@@ -197,7 +198,10 @@ void main() {
       });
       addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
 
-      await tester.pumpWidget(const MaterialApp(home: TasksScreen()));
+      final ledger = MoneyStore.memory();
+      addTearDown(ledger.close);
+      await tester.runAsync(() => ledger.books());
+      await tester.pumpWidget(MaterialApp(home: TasksScreen(ledger: ledger)));
       await tester.pumpAndSettle();
       expect(calls, ['loadTasksSnapshot']);
       expect(find.text('Hôm nay'), findsOneWidget);
@@ -239,7 +243,10 @@ void main() {
       return call.method == 'putReminder' ? 'exact' : true;
     });
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
-    await tester.pumpWidget(const MaterialApp(home: TasksScreen()));
+    final ledger = MoneyStore.memory();
+    addTearDown(ledger.close);
+    await tester.runAsync(() => ledger.books());
+    await tester.pumpWidget(MaterialApp(home: TasksScreen(ledger: ledger)));
     await tester.pumpAndSettle();
     return changes;
   }
@@ -497,8 +504,11 @@ void main() {
       final offline = _Offline();
       const channel = MethodChannel('tasks-test');
       final calls = <MethodCall>[];
+      final ledger = MoneyStore.memory();
+      addTearDown(ledger.close);
       final runner = ActionRunner(
         ActionSlot(InMemoryChatRepository()),
+        ledger: ledger,
         platform: AlarmPlatform(channel: channel),
       );
       final now = DateTime.now();

@@ -1,0 +1,63 @@
+{
+  "name": "Lớp giáp đầu tiên",
+  "hpPercent": 120,
+  "restSeconds": 10,
+  "rewards": {
+    "soldier": 2,
+    "runner": 2,
+    "heavy": 6,
+    "swarm": 1,
+    "flying": 3,
+    "breaker": 4
+  },
+  "parts": {
+    "soldier": 1,
+    "runner": 1,
+    "heavy": 5,
+    "swarm": 3,
+    "flying": 2,
+    "breaker": 3
+  },
+  "waves": [
+    [
+      [0, 2, "heavy", 2, 60],
+      [3, 6, "heavy", 2, 60],
+      [8, 2, "soldier", 4, 26],
+      [12, 6, "soldier", 4, 22],
+      [20, 4, "swarm", 1, 0],
+      [30, 1, "soldier", 5, 20],
+      [43, 7, "soldier", 4, 24]
+    ],
+    [
+      [0, 1, "heavy", 3, 48],
+      [0, 7, "heavy", 2, 55],
+      [8, 4, "heavy", 2, 60],
+      [10, 2, "soldier", 6, 18],
+      [15, 5, "swarm", 1, 0],
+      [22, 6, "soldier", 6, 18],
+      [35, 1, "swarm", 1, 0],
+      [46, 3, "soldier", 4, 20]
+    ],
+    [
+      [0, 7, "heavy", 4, 39],
+      [1, 1, "heavy", 3, 43],
+      [6, 4, "heavy", 2, 48],
+      [9, 3, "swarm", 2, 70],
+      [23, 6, "soldier", 8, 18],
+      [28, 2, "soldier", 7, 15],
+      [37, 5, "swarm", 1, 0],
+      [46, 4, "soldier", 4, 21]
+    ],
+    [
+      [0, 1, "heavy", 4, 39],
+      [0, 7, "heavy", 4, 39],
+      [0, 4, "heavy", 3, 48],
+      [6, 6, "swarm", 2, 75],
+      [10, 2, "swarm", 2, 75],
+      [17, 1, "soldier", 10, 15],
+      [19, 7, "soldier", 10, 15],
+      [30, 4, "swarm", 2, 72],
+      [45, 6, "soldier", 6, 15]
+    ]
+  ]
+}

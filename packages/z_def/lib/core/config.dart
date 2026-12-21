@@ -4,6 +4,10 @@ const hz = 30;
 const columns = 7;
 const wallRow = 14;
 const slots = [1, 2, 3, 5, 6, 7];
+// Các ô hàng 14 giữ mã cột giai đoạn 1. Hàng 13 cộng thêm 7.
+int slotColumn(int slot) => (slot - 1) % columns + 1;
+int slotRow(int slot) => slot > columns ? 13 : 14;
+int slotAt(int column, int row) => column + (wallRow - row) * columns;
 const wallHp = 1000;
 const overloadCost = 50;
 const moveCost = 25;
@@ -12,7 +16,9 @@ const splash = 1.2;
 enum TowerType {
   gun('Súng máy', 50, 3, 8, 8, 6),
   cannon('Pháo', 100, 5, 10, 50, 60),
-  ice('Băng', 75, 3, 5, 0, 0);
+  ice('Băng', 75, 3, 5, 0, 0),
+  antiAir('Phòng không', 90, 5, 12, 35, 24),
+  beam('Tia', 125, 1, 13, 20, 1);
 
   const TowerType(
     this.label,
@@ -35,7 +41,18 @@ enum RobotType {
   soldier(60, 7, 5),
   runner(35, 13, 3),
   heavy(400, 4, 15, armor: 5),
-  swarm(15, 8, 2);
+  swarm(15, 8, 2),
+  flying(50, 9, 6),
+  breaker(150, 5, 0);
+
+  String get label => switch (this) {
+    soldier => 'Lính',
+    runner => 'Chạy',
+    heavy => 'Giáp nặng',
+    swarm => 'Đàn',
+    flying => 'Bay',
+    breaker => 'Phá tường',
+  };
 
   const RobotType(this.hp, this.speedTenths, this.dps, {this.armor = 0});
   final int hp, speedTenths, dps, armor;
@@ -46,7 +63,8 @@ enum Priority {
   strongest('Mạnh nhất'),
   weakest('Yếu nhất'),
   danger('Nguy hiểm'),
-  focus('Tập trung');
+  focus('Tập trung'),
+  air('Robot bay');
 
   const Priority(this.label);
   final String label;
@@ -55,7 +73,22 @@ enum Priority {
 typedef Spawn = ({int tick, int column, RobotType type});
 
 class Scenario {
-  const Scenario(this.waves, this.restSeconds, this.rewards);
+  const Scenario(
+    this.waves,
+    this.restSeconds,
+    this.rewards, {
+    this.parts = const {},
+    this.beamStep = 10,
+    this.name = "",
+    this.hpPercent = 100,
+  });
+  final Map<RobotType, int> parts;
+  final int beamStep, hpPercent;
+  final String name;
+  Set<RobotType> get enemies => {
+    for (final w in waves)
+      for (final r in w) r.type,
+  };
 
   final List<List<Spawn>> waves;
   final int restSeconds;
@@ -78,7 +111,8 @@ class Scenario {
           for (var i = 0; i < count; i++) {
             final tick = start * hz + i * gap * hz ~/ 10;
             for (var j = 0; j < (type == RobotType.swarm ? 10 : 1); j++) {
-              wave.add((tick: tick + j * 4, column: col, type: type));
+              final spawn = (tick: tick + j * 4, column: col, type: type);
+              wave.add(spawn);
             }
           }
         } else {
@@ -88,10 +122,21 @@ class Scenario {
       if (wave.isEmpty) throw const FormatException('Đợt trống');
       waves.add(wave);
     }
-    if (waves.length != 4) throw const FormatException('Cần bốn đợt');
-    return Scenario(waves, data['restSeconds'] as int, {
-      for (final type in RobotType.values)
-        type: data['rewards'][type.name] as int,
-    });
+    if (waves.isEmpty) throw const FormatException('Thiếu đợt');
+    return Scenario(
+      waves,
+      data['restSeconds'] as int,
+      {
+        for (final entry in (data['rewards'] as Map).entries)
+          RobotType.values.byName(entry.key as String): entry.value as int,
+      },
+      parts: {
+        for (final e in (data['parts'] as Map? ?? {}).entries)
+          RobotType.values.byName(e.key as String): e.value as int,
+      },
+      beamStep: data['beamStep'] as int? ?? 10,
+      name: data['name'] as String? ?? '',
+      hpPercent: data['hpPercent'] as int? ?? 100,
+    );
   }
 }

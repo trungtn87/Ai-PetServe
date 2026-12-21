@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../core/config.dart';
+import '../core/catalog.dart';
 import '../core/game.dart';
 import 'palette.dart';
 
@@ -64,12 +65,13 @@ class BoardPainter extends CustomPainter {
     }
     final slot = selected;
     if (slot != null) {
-      final type = game.at(slot)?.type ?? preview;
+      final tower = game.at(slot) ?? game.preview(slot, preview);
+      final type = tower.type;
       final color = GcColors.tower(type);
       final area = Rect.fromLTRB(
-        math.max(0, (slot - 1 - type.width ~/ 2) * w),
-        (wallRow - 1 - type.depth) * h,
-        math.min(size.width, (slot + type.width ~/ 2) * w),
+        math.max(0, (slotColumn(slot) - 1 - tower.width ~/ 2) * w),
+        (wallRow - 1 - tower.depth) * h,
+        math.min(size.width, (slotColumn(slot) + tower.width ~/ 2) * w),
         13 * h,
       );
       canvas.drawRect(area, Paint()..color = color.withValues(alpha: .12));
@@ -98,7 +100,9 @@ class BoardPainter extends CustomPainter {
     for (final e in game.shots) {
       final target = Offset((e.column - .5) * w, e.y.clamp(.35, 12.65) * h);
       final age = (game.tick - e.tick) / 10;
-      final color = GcColors.tower(e.type);
+      final module = game.loadout.modules[e.type];
+      final tint = module == null ? null : Module.values.byName(module).color;
+      final color = tint == null ? GcColors.tower(e.type) : Color(tint);
       if (e.type == TowerType.cannon) {
         final radius = cell * splash * (.4 + .6 * age);
         canvas.drawCircle(
@@ -114,9 +118,17 @@ class BoardPainter extends CustomPainter {
             ..strokeWidth = 2
             ..color = color.withValues(alpha: 1 - age),
         );
-      } else if (age < .3) {
+      } else if (e.type == TowerType.beam && age == 0) {
+        final origin = center(slotColumn(e.from), slotRow(e.from));
+        final start = Offset(target.dx, origin.dy - h * .4);
+        final beam = Paint()
+          ..color = color
+          ..strokeWidth = 2.5;
+        canvas.drawLine(origin, start, beam);
+        canvas.drawLine(start, Offset(start.dx, 0), beam);
+      } else if (e.type != TowerType.beam && age < .3) {
         canvas.drawLine(
-          center(e.from, 14),
+          center(slotColumn(e.from), slotRow(e.from)),
           target,
           Paint()
             ..color = color.withValues(alpha: 1 - 3 * age)
@@ -124,7 +136,7 @@ class BoardPainter extends CustomPainter {
         );
       }
     }
-    if (game.strikeRow case final int row) {
+    for (final row in [game.strikeRow, game.secondRow].nonNulls) {
       canvas.drawRect(
         Rect.fromLTWH(0, (row - 1) * h, size.width, h),
         Paint()..color = GcColors.energy.withValues(alpha: .5),
@@ -135,7 +147,12 @@ class BoardPainter extends CustomPainter {
       Paint()..color = GcColors.panelBorder,
     );
     canvas.drawRect(
-      Rect.fromLTWH(0, 13 * h, size.width * game.wall / wallHp, 3),
+      Rect.fromLTWH(
+        0,
+        13 * h,
+        size.width * game.wall / game.maxWall,
+        3 + (game.maxWall - wallHp) / 100,
+      ),
       Paint()..color = GcColors.core,
     );
     final core = center(4, 14);
@@ -144,8 +161,8 @@ class BoardPainter extends CustomPainter {
       Paint()..color = GcColors.core,
     );
     _text(canvas, 'Z', core, cell * .44, GcColors.background, bold: true);
-    for (final c in slots) {
-      final p = center(c, 14);
+    for (final c in game.positions) {
+      final p = center(slotColumn(c), slotRow(c));
       final t = game.at(c);
       if (c == slot) {
         canvas.drawRect(
@@ -177,6 +194,26 @@ class BoardPainter extends CustomPainter {
         }
       } else {
         _tower(canvas, p, cell, t.type, ghost: t.offline > 0);
+        if (t.module case final m?) {
+          final paint = Paint()..color = Color(m.color);
+          canvas.drawCircle(
+            p + Offset(cell * .29, -cell * .29),
+            cell * .078,
+            paint,
+          );
+          if (t.type == TowerType.ice) {
+            paint.color = paint.color.withValues(alpha: .65);
+            for (final r in game.robots.where(
+              (r) => r.chilling == t && r.slowed,
+            )) {
+              canvas.drawCircle(
+                robotCenter(r, size) - Offset(0, cell * .28),
+                cell * .065,
+                paint,
+              );
+            }
+          }
+        }
         if (t.boost > 0 || t.cooldown > 0) {
           final active = t.boost > 0;
           canvas.drawArc(
@@ -247,6 +284,18 @@ class BoardPainter extends CustomPainter {
       ..strokeCap = StrokeCap.round
       ..color = color;
     switch (type) {
+      case TowerType.antiAir:
+        for (final sign in [-1, 1]) {
+          canvas.drawLine(
+            c + Offset(0, cell * .13),
+            c + Offset(sign * cell * .19, -cell * .18),
+            stroke,
+          );
+        }
+        canvas.drawCircle(c, cell * .1, stroke);
+      case TowerType.beam:
+        canvas.drawPath(_polygon(c, cell * .22, 4, 0), stroke);
+        canvas.drawLine(c, c - Offset(0, cell * .28), stroke);
       case TowerType.gun:
         canvas.drawCircle(c + Offset(0, cell * 0.06), cell * 0.12, fill);
         canvas.drawLine(
@@ -292,6 +341,19 @@ class BoardPainter extends CustomPainter {
     final dark = Paint()..color = GcColors.background;
     final light = Paint()..color = GcColors.text;
     switch (robot.type) {
+      case RobotType.flying:
+        canvas.drawPath(
+          Path()
+            ..moveTo(c.dx - 1.8 * r, c.dy - r)
+            ..relativeLineTo(1.8 * r, r * .55)
+            ..relativeLineTo(1.8 * r, -r * .55)
+            ..relativeLineTo(-1.8 * r, 2.1 * r)
+            ..close(),
+          fill,
+        );
+      case RobotType.breaker:
+        canvas.drawPath(_polygon(c, r * 1.4, 6, math.pi / 2), fill);
+        canvas.drawCircle(c + Offset(0, r * .75), r * .26, light);
       case RobotType.swarm:
         canvas.drawPath(_polygon(c, r, 4, 0), fill);
         canvas.drawCircle(c, r * .35, dark);
@@ -345,7 +407,7 @@ class BoardPainter extends CustomPainter {
         canvas.drawCircle(c + Offset(sign * r * .32, 0), r * .14, light);
       }
     }
-    if (robot.type == RobotType.swarm && robot.hp == robot.type.hp) return;
+    if (robot.type == RobotType.swarm && robot.hp == robot.maxHp) return;
     // Thanh máu.
     final w = cell * 0.4;
     final top = c - Offset(w / 2, r + cell * 0.14);
@@ -357,7 +419,7 @@ class BoardPainter extends CustomPainter {
       Rect.fromLTWH(
         top.dx,
         top.dy,
-        w * (robot.hp / robot.type.hp).clamp(0, 1),
+        w * (robot.hp / robot.maxHp).clamp(0, 1),
         cell * 0.05,
       ),
       Paint()..color = GcColors.text,

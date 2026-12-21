@@ -297,14 +297,20 @@ void main() {
     },
   );
 
-  testWidgets('Z def mở thẳng bài thử và chỉ lưu kỷ lục riêng', (tester) async {
+  testWidgets('Z def vào căn cứ, lưu riêng trên máy và không hiện kỷ lục', (
+    tester,
+  ) async {
     const oldKey = 'giu_cong.records.v1';
-    SharedPreferences.setMockInitialValues({oldKey: 'v0.1'});
+    SharedPreferences.setMockInitialValues({
+      oldKey: 'v0.1',
+      'z_def.best.v1': 412,
+    });
     const storage = PrefsZDefStorage();
     expect(await storage.read(), isNull);
-    await storage.saveBest(412);
-    await storage.saveBest(259);
-    expect(await storage.read(), 412);
+    const saved =
+        '{"parts":120,"towers":{},"ammo":{},"skills":{},"modules":{},"passives":{},"stars":{},"won":[]}';
+    await storage.write(saved);
+    expect(await storage.read(), saved);
 
     await _pumpApp(tester);
     expect(find.text('Giữ Cổng'), findsNothing);
@@ -312,8 +318,20 @@ void main() {
     await tester.ensureVisible(tile);
     await tester.tap(tile);
     await tester.pumpAndSettle();
-    expect(find.text('Bắt đầu'), findsOneWidget);
-    expect(find.text('Kỷ lục · 412 máu'), findsOneWidget);
+    expect(find.text('Xưởng vũ khí'), findsOneWidget);
+    expect(find.text('120'), findsOneWidget);
+    expect(find.textContaining('Kỷ lục'), findsNothing);
+    await tester.tap(find.text('Chọn bài'));
+    await tester.pumpAndSettle();
+    expect(find.text('Bài 5 · Nhà máy di động'), findsOneWidget);
+    await tester.tap(find.text('Bài 1 · Tín hiệu lạ'));
+    await tester.pumpAndSettle();
+    expect(find.text('Trinh sát · Bài 1 · 3 đợt'), findsOneWidget);
+    expect(find.text('Băng'), findsNothing);
+    expect(
+      (await SharedPreferences.getInstance()).getInt('z_def.best.v1'),
+      412,
+    );
     expect((await SharedPreferences.getInstance()).getString(oldKey), 'v0.1');
     await tester.pumpWidget(const SizedBox());
   });

@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
+import { once } from 'node:events';
 import { mkdtemp, readFile } from 'node:fs/promises';
+import { createServer, type AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
@@ -20,6 +22,19 @@ async function dir() {
 }
 async function storeAt(now: { t: number }) {
   return new NoticeStore(path.join(await dir(), 'n.json'), () => now.t);
+}
+
+async function freeRemotePorts() {
+  // Giữ cả hai cổng để hệ điều hành cấp hai số khác nhau, rồi đóng trước khi trả về.
+  await using remote = createServer();
+  await using notices = createServer();
+  for (const server of [remote, notices]) {
+    await once(server.listen(0, '127.0.0.1'), 'listening');
+  }
+  return {
+    port: (remote.address() as AddressInfo).port,
+    noticePort: (notices.address() as AddressInfo).port,
+  };
 }
 
 test('tin vào hàng, điện thoại lấy rồi xác nhận thì không lấy lại', async () => {
@@ -172,7 +187,7 @@ test('cổng zdesk notify: chỉ nghe 127.0.0.1, cần mã cục bộ, máy khá
 
 test('sendNotice báo rõ khi Z Desk chưa chạy', async () => {
   const folder = await dir();
-  const remote = { port: 40_001, noticePort: 40_002, stateFile: path.join(folder, 's.json') } as RemoteConfig;
+  const remote = { ...await freeRemotePorts(), stateFile: path.join(folder, 's.json') } as RemoteConfig;
   await assert.rejects(sendNotice(remote, { nguon: 'a', muc: 'thuong', tieuDe: 'x', noiDung: '' }), /chưa chạy/);
 });
 
@@ -180,8 +195,7 @@ test('startRemote: zdesk notify đi hết đường từ cổng nội bộ tới
   const folder = await dir();
   const remote: RemoteConfig = {
     listen: '127.0.0.1',
-    port: 20_000 + Math.floor(Math.random() * 20_000),
-    noticePort: 40_000 + Math.floor(Math.random() * 20_000),
+    ...await freeRemotePorts(),
     stateFile: path.join(folder, 'state.json'),
     provider: 'auto',
     powerDelaySeconds: 60,

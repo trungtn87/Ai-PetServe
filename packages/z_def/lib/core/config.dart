@@ -18,7 +18,9 @@ enum TowerType {
   cannon('Pháo', 100, 5, 10, 50, 60),
   ice('Băng', 75, 3, 5, 0, 0),
   antiAir('Phòng không', 90, 5, 12, 35, 24),
-  beam('Tia', 125, 1, 13, 20, 1);
+  beam('Tia', 125, 1, 13, 20, 1),
+  coil('Cuộn sét', 85, 3, 7, 25, 45),
+  mortar('Súng cối', 110, 7, 7, 120, 90);
 
   const TowerType(
     this.label,
@@ -31,11 +33,24 @@ enum TowerType {
   final String label;
   final int cost, width, depth, damage, period;
 
+  bool get hitsAir => this != cannon && this != mortar && this != ice;
+  int get firstRow => this == mortar ? 1 : wallRow - depth;
+  int get lastRow => this == mortar ? 7 : wallRow - 1;
   bool covers(int slot, int column, int row) =>
-      (column - slot).abs() <= width ~/ 2 &&
-      row >= wallRow - depth &&
-      row < wallRow;
+      (this == mortar || (column - slot).abs() <= width ~/ 2) &&
+      row >= firstRow &&
+      row <= lastRow;
 }
+
+const towerUnlock = {
+  TowerType.gun: 0,
+  TowerType.cannon: 0,
+  TowerType.ice: 1,
+  TowerType.antiAir: 3,
+  TowerType.beam: 4,
+  TowerType.coil: 10,
+  TowerType.mortar: 15,
+};
 
 enum RobotType {
   soldier(60, 7, 5),
@@ -43,7 +58,19 @@ enum RobotType {
   heavy(400, 4, 15, armor: 5),
   swarm(15, 8, 2),
   flying(50, 9, 6),
-  breaker(150, 5, 0);
+  breaker(150, 5, 0),
+  engineer(90, 6, 5),
+  shielder(110, 5, 5),
+  digger(140, 7, 5);
+
+  bool get specialist => this == engineer || this == shielder || this == digger;
+  String get scout => switch (this) {
+    engineer =>
+      'Sửa 8 máu mỗi giây trong 1 ô. Dùng Cháy hoặc ưu tiên Nguy hiểm.',
+    shielder => 'Phát 30 khiên mỗi 6 giây trong 1 ô. Dùng Ion hoặc EMP.',
+    digger => 'Lặn từ hàng 10 tới hàng 3. Chặn sát tường bằng Băng.',
+    _ => '',
+  };
 
   String get label => switch (this) {
     soldier => 'Lính',
@@ -52,6 +79,9 @@ enum RobotType {
     swarm => 'Đàn',
     flying => 'Bay',
     breaker => 'Phá tường',
+    engineer => 'Kỹ sư',
+    shielder => 'Tạo khiên',
+    digger => 'Đào ngầm',
   };
 
   const RobotType(this.hp, this.speedTenths, this.dps, {this.armor = 0});

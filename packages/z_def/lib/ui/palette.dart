@@ -22,6 +22,8 @@ abstract final class GcColors {
 
   static Color tower(TowerType type) => switch (type) {
     TowerType.gun => pulse,
+    TowerType.coil => const Color(0xff8db8ff),
+    TowerType.mortar => const Color(0xffe5ba88),
     TowerType.ice => slow,
     TowerType.cannon => cannon,
     TowerType.antiAir => core,
@@ -32,6 +34,9 @@ abstract final class GcColors {
     RobotType.flying => const Color(0xFFFF94E6),
     RobotType.breaker => const Color(0xFFFF7956),
     RobotType.soldier => enemy,
+    RobotType.engineer => core,
+    RobotType.shielder => const Color(0xff56afff),
+    RobotType.digger => const Color(0xffffbf39),
     RobotType.runner => enemyFast,
     RobotType.heavy => enemyArmored,
     RobotType.swarm => const Color(0xFFFFB86C),

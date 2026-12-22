@@ -70,10 +70,10 @@ class BoardPainter extends CustomPainter {
       final type = tower.type;
       final color = GcColors.tower(type);
       final area = Rect.fromLTRB(
-        math.max(0, (slotColumn(slot) - 1 - tower.width ~/ 2) * w),
-        (wallRow - 1 - tower.depth) * h,
-        math.min(size.width, (slotColumn(slot) + tower.width ~/ 2) * w),
-        13 * h,
+        math.max(0, (tower.left - 1) * w),
+        (tower.top - 1) * h,
+        math.min(size.width, tower.right * w),
+        tower.bottom * h,
       );
       canvas.drawRect(area, Paint()..color = color.withValues(alpha: .12));
       canvas.drawRect(
@@ -104,8 +104,25 @@ class BoardPainter extends CustomPainter {
       final module = game.loadout.modules[e.type];
       final tint = module == null ? null : Module.values.byName(module).color;
       final color = tint == null ? GcColors.tower(e.type) : Color(tint);
-      if (e.type == TowerType.cannon) {
-        final radius = cell * game.splashRadius * (.4 + .6 * age);
+      if (e.type == TowerType.coil) {
+        final from = center(slotColumn(e.from), slotRow(e.from));
+        final bolt = Path()..moveTo(from.dx, from.dy);
+        for (int i = 1; i <= 6; i++) {
+          final p = Offset.lerp(from, target, i / 6)!;
+          bolt.lineTo(
+            p.dx + (i == 6 ? 0 : (i.isOdd ? 1 : -1) * cell * .095),
+            p.dy,
+          );
+        }
+        canvas.drawPath(
+          bolt,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 2
+            ..color = color.withValues(alpha: 1 - age),
+        );
+      } else if (e.type == TowerType.cannon || e.type == TowerType.mortar) {
+        final radius = cell * e.radius * (.4 + .6 * age);
         canvas.drawCircle(
           target,
           radius,
@@ -176,7 +193,7 @@ class BoardPainter extends CustomPainter {
       }
       if (t == null) {
         if (c == slot) {
-          _tower(canvas, p, cell, preview, ghost: true);
+          _tower(canvas, p, cell, game.preview(c, preview), ghost: true);
         } else {
           final plus = Paint()
             ..color = GcColors.textMuted
@@ -194,7 +211,38 @@ class BoardPainter extends CustomPainter {
           );
         }
       } else {
-        _tower(canvas, p, cell, t.type, ghost: t.offline > 0);
+        _tower(canvas, p, cell, t, ghost: t.offline > 0);
+        final bar = Paint()
+          ..strokeWidth = cell * .06
+          ..strokeCap = StrokeCap.round
+          ..color = GcColors.energy;
+        for (int i = 0; i < t.battleLevel; i++) {
+          final start =
+              p +
+              Offset(
+                (i - (t.battleLevel - 1) / 2) * cell * .19 - cell * .06,
+                cell * .31,
+              );
+          canvas.drawLine(start, start + Offset(cell * .12, 0), bar);
+        }
+        if (t.comboUntil > game.tick) {
+          final badge = p - Offset(cell * .31, cell * .31);
+          canvas.drawCircle(
+            badge,
+            cell * .19,
+            Paint()..color = GcColors.background,
+          );
+          for (final sign in [-1, 1]) {
+            canvas.drawCircle(
+              badge + Offset(sign * cell * .055, 0),
+              cell * .083,
+              Paint()
+                ..style = PaintingStyle.stroke
+                ..strokeWidth = 1.6
+                ..color = GcColors.core,
+            );
+          }
+        }
         if (t.module case final m?) {
           final paint = Paint()..color = Color(m.color);
           canvas.drawCircle(
@@ -245,7 +293,11 @@ class BoardPainter extends CustomPainter {
     final icons = <IconData, TextPainter>{};
     // Vẽ dấu sau đạn và hiệu ứng để không bị che ở ×2.
     for (final r in game.robots) {
-      if (r.shield > 0 && game.scenario.rules.contains(Rule.shield)) {
+      if (r.shield > 0 &&
+          (game.scenario.rules.contains(Rule.shield) ||
+              r.type == RobotType.shielder ||
+              r.charged ||
+              r.mutation == null && r is! BossPart)) {
         canvas.drawCircle(
           robotCenter(r, size),
           cell * .39,
@@ -304,9 +356,11 @@ class BoardPainter extends CustomPainter {
     Canvas canvas,
     Offset c,
     double cell,
-    TowerType type, {
+    Tower tower, {
     bool ghost = false,
   }) {
+    final type = tower.type;
+    final tier = tower.appearance;
     final color = GcColors.tower(type).withValues(alpha: ghost ? 0.5 : 1);
     final rect = Rect.fromCenter(
       center: c,
@@ -331,8 +385,67 @@ class BoardPainter extends CustomPainter {
       ..strokeWidth = cell * 0.05
       ..strokeCap = StrokeCap.round
       ..color = color;
+    if (tier == 3) {
+      canvas.drawCircle(c, cell * .29, stroke);
+      for (final side in [-1, 1]) {
+        canvas.drawCircle(
+          c + Offset(side * cell * .29, 0),
+          cell * .045,
+          Paint()..color = GcColors.text,
+        );
+      }
+    }
     switch (type) {
+      case TowerType.coil:
+        for (int i = 0; i <= tier; i++) {
+          final y = c.dy + cell * (.18 - i * .085);
+          canvas.drawLine(
+            Offset(c.dx - cell * .16, y),
+            Offset(c.dx + cell * .16, y),
+            stroke,
+          );
+        }
+        canvas.drawPath(
+          Path()
+            ..moveTo(c.dx + cell * .04, c.dy - cell * .25)
+            ..relativeLineTo(-cell * .13, cell * .17)
+            ..relativeLineTo(cell * .17, 0)
+            ..relativeLineTo(-cell * .12, cell * .19),
+          stroke,
+        );
+      case TowerType.mortar:
+        canvas.drawLine(
+          c + Offset(-cell * .19, cell * .2),
+          c + Offset(cell * .19, cell * .2),
+          stroke,
+        );
+        canvas.drawLine(
+          c + Offset(cell * .07, cell * .19),
+          c - Offset(cell * .06, cell * .09),
+          stroke..strokeWidth = cell * .13,
+        );
+        stroke.strokeWidth = cell * .05;
+        canvas.drawCircle(
+          c - Offset(cell * .08, cell * .13),
+          cell * .11,
+          stroke,
+        );
+        for (int i = 0; i < tier; i++) {
+          canvas.drawCircle(
+            c + Offset(cell * .19, cell * (.09 - i * .1)),
+            cell * .038,
+            fill,
+          );
+        }
       case TowerType.antiAir:
+        if (tier >= 1) canvas.drawLine(c, c - Offset(0, cell * .24), stroke);
+        if (tier >= 2) {
+          canvas.drawLine(
+            c + Offset(-cell * .17, cell * .15),
+            c + Offset(cell * .17, cell * .15),
+            stroke,
+          );
+        }
         for (final sign in [-1, 1]) {
           canvas.drawLine(
             c + Offset(0, cell * .13),
@@ -342,20 +455,47 @@ class BoardPainter extends CustomPainter {
         }
         canvas.drawCircle(c, cell * .1, stroke);
       case TowerType.beam:
+        for (int i = 0; i < tier; i++) {
+          canvas.drawLine(
+            c + Offset((i - 1) * cell * .095, 0),
+            c + Offset((i - 1) * cell * .095, -cell * .20),
+            stroke,
+          );
+        }
         canvas.drawPath(_polygon(c, cell * .22, 4, 0), stroke);
         canvas.drawLine(c, c - Offset(0, cell * .28), stroke);
       case TowerType.gun:
         canvas.drawCircle(c + Offset(0, cell * 0.06), cell * 0.12, fill);
-        canvas.drawLine(
-          c + Offset(0, cell * 0.02),
-          c - Offset(0, cell * 0.2),
-          stroke,
-        );
+        final barrels = math.min(3, 1 + tier);
+        for (int i = 0; i < barrels; i++) {
+          final x = (i - (barrels - 1) / 2) * cell * .09;
+          canvas.drawLine(
+            c + Offset(x, cell * .02),
+            c + Offset(x, -cell * .2),
+            stroke,
+          );
+        }
       case TowerType.ice:
+        for (int i = 0; i < tier * 2; i++) {
+          final a = i * math.pi / tier;
+          canvas.drawLine(
+            c,
+            c + Offset(math.cos(a), math.sin(a)) * cell * .24,
+            stroke,
+          );
+        }
         canvas.drawCircle(c, cell * 0.2, stroke);
         canvas.drawCircle(c, cell * 0.07, fill);
       case TowerType.cannon:
         canvas.drawPath(_polygon(c, cell * 0.2, 6, 0), fill);
+        for (int i = 0; i < tier; i++) {
+          final x = (i - (tier - 1) / 2) * cell * .12;
+          canvas.drawLine(
+            c + Offset(x, -cell * .13),
+            c + Offset(x, -cell * .24),
+            stroke..strokeWidth = cell * .085,
+          );
+        }
         canvas.drawCircle(
           c,
           cell * 0.07,
@@ -457,6 +597,51 @@ class BoardPainter extends CustomPainter {
     final dark = Paint()..color = GcColors.background;
     final light = Paint()..color = GcColors.text;
     switch (robot.type) {
+      case RobotType.engineer:
+        canvas.drawCircle(c, r * 1.36, fill);
+        canvas.drawRect(
+          Rect.fromCenter(center: c, width: 1.85 * r, height: .6 * r),
+          dark,
+        );
+        canvas.drawRect(
+          Rect.fromCenter(center: c, width: .6 * r, height: 1.85 * r),
+          dark,
+        );
+      case RobotType.shielder:
+        canvas.drawPath(
+          Path()
+            ..moveTo(c.dx, c.dy - 1.5 * r)
+            ..relativeLineTo(1.3 * r, .5 * r)
+            ..relativeLineTo(-.2 * r, 1.57 * r)
+            ..lineTo(c.dx, c.dy + 1.65 * r)
+            ..relativeLineTo(-1.1 * r, -1.08 * r)
+            ..relativeLineTo(-.2 * r, -1.57 * r)
+            ..close(),
+          fill,
+        );
+        canvas.drawPath(_polygon(c, r * .8, 4, 0), dark);
+        canvas.drawCircle(c, r * .36, light);
+      case RobotType.digger:
+        if (robot.submerged) {
+          canvas.drawOval(
+            Rect.fromCenter(center: c, width: 3 * r, height: 1.5 * r),
+            dark,
+          );
+        }
+        for (int i = 0; i < 3; i++) {
+          final y = c.dy + (i - 1) * r * .83;
+          final half = (1.3 - i * .31) * r;
+          canvas.drawPath(
+            Path()
+              ..moveTo(c.dx - half, y)
+              ..relativeLineTo(half, r * .55)
+              ..relativeLineTo(half, -r * .55),
+            Paint()
+              ..color = color.withValues(alpha: robot.submerged ? .55 : 1)
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = r * .5,
+          );
+        }
       case RobotType.flying:
         canvas.drawPath(
           Path()
@@ -513,7 +698,7 @@ class BoardPainter extends CustomPainter {
             ..color = const Color(0xFFFFB3C1),
         );
     }
-    if (robot.type != RobotType.swarm) {
+    if (robot.type != RobotType.swarm && !robot.type.specialist) {
       final visor = RRect.fromRectAndRadius(
         Rect.fromCenter(center: c, width: 1.36 * r, height: .66 * r),
         Radius.circular(.3 * r),

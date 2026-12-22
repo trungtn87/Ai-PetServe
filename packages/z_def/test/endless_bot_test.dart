@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:z_def/core/catalog.dart';
 import 'package:z_def/core/chapter_bot.dart';
@@ -100,11 +103,20 @@ void checkWorstDraft(ChapterBot bot, Game g, List<TowerType>? formation) {
   expect(scores[2], 3, reason: 'Bài ${g.level} · $scores');
 }
 
+// Các trận đã tạo bằng bản 4037 phải tiếp tục chơi được với đồ cũ.
+// Dữ liệu mô phỏng từ Chapter.generate cho Chương 2–21 tại 5c5872d.
+final saved = Progress.decode(
+  utf8.decode(
+    gzip.decode(
+      File('${packageRoot()}/test/fixtures/4037.json.gz').readAsBytesSync(),
+    ),
+  ),
+);
+
 void main() {
   test('50 bài liên tiếp · cùng cấp chuẩn, thay đồ theo trinh sát và nâng sau khi thua', () {
     final bot = ChapterBot(catalog);
     final levels = loadChapter();
-    final chapters = loadTemplates();
     // Lấy đúng bộ thắng tốt nhất bài 5 trong 240 bộ và ngân sách chơi lại
     // Chương 1. Giữ mốc cấp chuẩn ở bài thường, trừ chi phí nhánh trùm.
     final chapterOne = ChapterReport(levels);
@@ -145,7 +157,7 @@ void main() {
     );
     for (var n = 6; n <= 55; n++) {
       final c = chapterOf(n);
-      final s = chapters[c - 2].generate(n, levels.last);
+      final s = saved.generated[n]!;
       final kit = pick(c);
       final start = s.boss ? bossProgress(p, c) : p;
       final formation = s.boss ? bossFormation(c) : null;
@@ -232,55 +244,66 @@ void main() {
     expect(gaps, unorderedEquals(List.generate(10, (i) => i + 2)));
   }, timeout: const Timeout(Duration(minutes: 3)));
 
-  test('Chương 12–21 · đủ cấp, đủ công nghệ', () {
-    final chapters = loadTemplates();
-    final economy = loadChapter().last;
-    final bot = ChapterBot(catalog);
-    final p = Progress()..parts = 100000;
-    for (int n = 1; n <= 55; n++) {
-      p.stars[n] = 3;
-    }
-    for (final m in Mutation.values) {
-      p.samples[m] = 100;
-    }
-    for (final u in catalog) {
-      while (u.rank(p) < u.cap) {
-        expect(u.buy(p), isTrue);
-      }
-    }
-    int wins = 0;
-    final rows = StringBuffer('Chương xa | Sao từng bài | Lượt chơi');
-    for (int c = 12; c <= 21; c++) {
-      final results = <int>[], tries = <int>[];
-      for (int n = c * 5 - 4; n <= c * 5; n++) {
-        final s = chapters[c - 12].generate(n, economy);
-        int k = 0;
-        late Game g;
-        for (final kit in [pick(c - 10), pick(4), pick(3)]) {
-          k++;
-          g = bot.play(
-            s,
-            p,
-            kit,
-            number: n,
-            formation: s.boss && k == 1 ? bossFormation(c) : null,
-          );
-          if (g.stars > 0) {
-            wins++;
-            break;
+  for (final archived in [true, false]) {
+    test(
+      'Chương 12–21 · đủ cấp, đủ công nghệ · ${archived ? "4037" : "4038"}',
+      () {
+        final chapters = loadTemplates(), economy = loadChapter().last;
+        final bot = ChapterBot(catalog);
+        final p = Progress()..parts = 100000;
+        for (int n = 1; n <= 55; n++) {
+          p.stars[n] = 3;
+        }
+        for (final m in Mutation.values) {
+          p.samples[m] = 100;
+        }
+        for (final u in catalog) {
+          while (u.rank(p) < u.cap) {
+            expect(u.buy(p), isTrue);
           }
         }
-        if (g.stars == 3) {
-          checkWorstDraft(bot, g, s.boss && k == 1 ? bossFormation(c) : null);
+        int wins = 0;
+        final rows = StringBuffer('Chương xa | Sao từng bài | Lượt chơi');
+        for (int c = 12; c <= 21; c++) {
+          final results = <int>[], tries = <int>[];
+          for (int n = c * 5 - 4; n <= c * 5; n++) {
+            final s = archived
+                ? saved.generated[n]!
+                : chapters[c - 12].generate(n, economy);
+            int k = 0;
+            late Game g;
+            for (final kit in [pick(c - 10), pick(4), pick(3)]) {
+              k++;
+              g = bot.play(
+                s,
+                p,
+                kit,
+                number: n,
+                formation: s.boss && k == 1 ? bossFormation(c) : null,
+              );
+              if (g.stars > 0) {
+                wins++;
+                break;
+              }
+            }
+            if (g.stars == 3) {
+              checkWorstDraft(
+                bot,
+                g,
+                s.boss && k == 1 ? bossFormation(c) : null,
+              );
+            }
+            results.add(g.stars);
+            tries.add(k);
+            if (p.available(n)) settle(p, g);
+          }
+          rows.write('\n$c | $results | $tries');
         }
-        results.add(g.stars);
-        tries.add(k);
-        if (p.available(n)) settle(p, g);
-      }
-      rows.write('\n$c | $results | $tries');
-    }
-    // ignore: avoid_print
-    print('$rows\nThắng $wins/50');
-    expect(wins, greaterThanOrEqualTo(30));
-  }, timeout: const Timeout(Duration(minutes: 3)));
+        // ignore: avoid_print
+        print('$rows\nThắng $wins/50');
+        expect(wins, greaterThanOrEqualTo(30));
+      },
+      timeout: const Timeout(Duration(minutes: 3)),
+    );
+  }
 }

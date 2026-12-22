@@ -2,19 +2,13 @@ import 'config.dart';
 import 'evolution.dart';
 import 'progress.dart';
 
-const towerUnlock = {
-  TowerType.gun: 0,
-  TowerType.cannon: 0,
-  TowerType.ice: 1,
-  TowerType.antiAir: 3,
-  TowerType.beam: 4,
-};
 const skillUnlock = {Skill.strike: 0, Skill.repair: 2, Skill.emp: 5};
 String unlockLabel(int level) => [
   for (final e in towerUnlock.entries)
     if (e.value == level) e.key.label,
   for (final e in skillUnlock.entries)
     if (e.value == level) e.key.label,
+  if (level == towerUnlock[TowerType.mortar]) 'Khe tháp thứ 5',
   if (stageOf(level) == 5) 'Chương ${chapterOf(level) + 1}',
   if (level > 5 && stageOf(level) != 5) 'Bài ${stageOf(level) + 1}',
 ].join(' · ');
@@ -69,6 +63,25 @@ enum Module {
     'Chẻ',
     'Thêm một tia vào cột cạnh với 50 / 65 / 80% sức.',
     0xff67e8f9,
+  ),
+  surge(TowerType.coil, 'Quá áp', 'Giữ chân 0,3 / 0,5 / 0,7 giây.', 0xffabffed),
+  capacitor(
+    TowerType.coil,
+    'Tụ điện',
+    'Mỗi robot hạ được tăng 10 / 15 / 20% sát thương phát sau.',
+    0xffffad43,
+  ),
+  penetrator(
+    TowerType.mortar,
+    'Đạn xuyên',
+    'Bỏ qua 5 / 8 / 12 giáp.',
+    0xffffe9c9,
+  ),
+  smoke(
+    TowerType.mortar,
+    'Bom khói',
+    'Làm chậm 20 / 30 / 40% trong 3 giây.',
+    0xffadbfee,
   );
 
   const Module(this.owner, this.label, this.description, this.color);
@@ -97,8 +110,10 @@ final catalog = <Upgrade>[
       after: towerUnlock[t]!,
       description: switch (t) {
         TowerType.gun || TowerType.ice => 'Thêm 1 hàng tầm bắn mỗi cấp.',
-        TowerType.cannon => 'Giảm 0,1 giây giữa hai phát mỗi cấp.',
-        TowerType.antiAir => 'Giảm 1 nhịp (1/30 giây) giữa hai phát mỗi cấp.',
+        TowerType.cannon ||
+        TowerType.mortar => 'Giảm 0,1 giây giữa hai phát mỗi cấp.',
+        TowerType.antiAir ||
+        TowerType.coil => 'Giảm 1 nhịp (1/30 giây) giữa hai phát mỗi cấp.',
         TowerType.beam => 'Tăng công suất nhanh hơn 10% mỗi cấp.',
       },
     ),

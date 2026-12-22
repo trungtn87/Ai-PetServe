@@ -1,3 +1,84 @@
+# Z def · Giai đoạn 6 · Nâng tháp trong trận · 1.9.0+4038
+
+[Lộ trình](../ROADMAP.md) · [Quyết định](DECISIONS.md) · [Nghiệm thu](VALIDATION.md)
+
+**Đã đo trên Linux với dữ liệu giả. Chờ Owner thử điện thoại.** Khi đã xây kín tường, chạm tháp để nâng bằng điện. Vạch sáng cho biết cấp trong trận. Hình thân tháp thể hiện cấp lâu dài theo mốc 1, 4, 7 và 10. Màu đạn theo module.
+
+## Thử trên điện thoại
+
+- [ ] Cập nhật bản thử từ 4037. So chương, sao, linh kiện, công nghệ, đồ và đội hình robot ở bài đã lưu. Bài tạo mới từ Chương 6 trở đi mới có robot chuyên dụng. Bản cũ đã qua mốc mở sẽ nhận tháp và khe tương ứng.
+- [ ] Thắng lần đầu bài 5 Chương 2 để có Cuộn sét, bài 5 Chương 3 để có Súng cối. Đủ bảy loại thì mang được năm loại. Tường vẫn có sáu ô, Chương 9 dùng bốn trong sáu. Mua thử tháp đến cấp 10, đạn đến 5 và module theo giá 150, 200, 350.
+- [ ] Thử Cuộn sét 85 điện, mỗi 1,5 giây đánh 25 vào từng robot trong 3×3, kể cả Bay. Thử Quá áp và Tụ điện. Súng cối 110 điện bắn 120 mỗi 3 giây, nổ lan 0,8 ô, chỉ đánh mặt đất ở hàng 8–14 tính từ tường. Thử Đạn xuyên và Bom khói.
+- [ ] So với [ảnh chuẩn ×2](../../packages/z_def/test/goldens/linux/phase6.png). Chạm tháp, nâng cấp trận 2 bằng giá đặt, cấp 3 bằng 1,5 lần giá đặt. Mỗi lần nghỉ bắn một giây. Dời giữ cấp, bán hoàn nửa tiền đặt và nâng. Trận mới bắt đầu cấp 1, linh kiện không bị trừ.
+- [ ] Đọc trinh sát. Chương 6 có Đào ngầm lặn ở hàng 10 và trồi ở hàng 3. Chương 7 có Tạo khiên, mang Ion hoặc EMP. Chương 8 có Kỹ sư, thử ưu tiên Nguy hiểm và Cháy. Từ Chương 9 mỗi kịch bản có một loại, kể cả kịch bản đầu khi lặp từ Chương 12. Xưởng MOTHER-01 chỉ thả quân thường.
+- [ ] Thử từng cặp trong bảng dưới. Kiểm tra dấu hai vòng nối khi có tác dụng và sát thương thêm ở màn kết quả. Mở lại game ngoại tuyến, sau đó dùng dữ liệu thử để sao lưu và lấy lại từ Drive. So cấp, đạn, module, số khe và lịch quân.
+
+## Đo 50 bài mới từ Chương 2 đến 11
+
+Chạy `flutter test -r expanded` trong `packages/z_def`. [Bot giai đoạn 6](../../packages/z_def/test/phase6_bot_test.dart) in bảng từng bài, so với cùng bộ khi tắt nâng, rồi phát lại theo seed và lệnh. Một bài được tính là nâng có ích nếu tăng ít nhất 1 sao hoặc giữ thêm ít nhất 15% máu tường tối đa.
+
+| Chương | Giỏi 3★ / 5 | Kém thua / 5 | Nâng có ích / 5 | Dư trên 200 lâu nhất (s) | Trùm (s) |
+|---|---:|---:|---:|---:|---:|
+| 2 | 2 | 4 | 0 | 17,3 | 303,0 |
+| 3 | 0 | 5 | 3 | 0,0 | 316,3 |
+| 4 | 5 | 0 | 2 | 10,0 | 322,7 |
+| 5 | 1 | 1 | 3 | 0,0 | 316,7 |
+| 6 | 2 | 4 | 4 | 0,0 | 312,5 |
+| 7 | 2 | 3 | 3 | 0,0 | 309,8 |
+| 8 | 3 | 1 | 3 | 0,0 | 306,5 |
+| 9 | 2 | 0 | 5 | 0,0 | 304,1 |
+| 10 | 0 | 3 | 3 | 0,0 | 309,7 |
+| 11 | 3 | 0 | 2 | 0,0 | 312,9 |
+| **Tổng** | **20/50** | **21/50** | **28/50** | **17,3** | **303,0–322,7** |
+
+Bot giỏi thắng ngay 50/50, gồm 25/25 ở Chương 2–6. Bot kém qua từng bài sau tối đa 2 lượt, mua bằng số dư và tiền trận thua rồi đổi bộ theo chương. Dư điện tính theo từng nhịp, gồm cả nghỉ giữa đợt và đợt cuối. 220 đợt dài 41,9–69,6 giây. Trận trùm tính nghỉ mặc định, không tính lúc chờ chọn lệnh.
+
+Mốc chuẩn lấy từ lượt chơi lại Chương 1 của giai đoạn 5. Mua tháp cấp 6 và module cấp 1 sau khi mở, đạn cấp 2 từ Chương 6. Nhánh thử mua thêm hai ụ ở Chương 2 và trùm 8, 9, 11, đạn cấp 3 ở trùm 6 và cấp 4 ở Chương 8. Trừ đúng tiền nhưng tách cấp mua riêng để giữ mốc so bài kế. Bot giỏi có đội hình định trước theo chương, ra lệnh mỗi giây và nâng khi xây kín. Bot kém xây từng tháp mỗi bốn giây và không quá tải. Đo này không ước tính thời gian cày linh kiện.
+
+## Bộ đồ tốt nhất trong các bộ đã thử
+
+Đo riêng khi nâng tối đa tháp, đạn, module và kỹ năng đã mở, giữ bị động và biến đổi từng bài. Thử đội hình chiến dịch và từng tập tháp hợp lệ với thứ tự đặt theo seed, chọn module theo trinh sát. Chấm bằng máu tường cuối trận. Không duyệt mọi hoán vị vị trí và module.
+
+| Tháp | Đại diện / 50 | Chia đều / 50 | Số chương có đại diện |
+|---|---:|---:|---:|
+| Súng máy | 34 | 32,95 | 10 |
+| Pháo | 26 | 25,26 | 10 |
+| Băng | 19 | 21,81 | 10 |
+| Phòng không | 33 | 33,28 | 10 |
+| Tia | 20 | 19,36 | 10 |
+| Cuộn sét | 28 | 27,16 | 9 |
+| Súng cối | 18 | 14,34 | 7 |
+
+Mỗi bài tính một phiếu. Cột đại diện dùng seed là số bài toàn chiến dịch để xáo các bộ đứng đầu, nên chạy riêng bài vẫn ra cùng kết quả. Cột chia đều cho mỗi bộ đồng hạng phần phiếu bằng nhau. Kiểm cả hai cột với trần 35/50. **Kết quả phụ thuộc cách xử lý đồng hạng.** Khi dùng một chuỗi rút thăm seed 1 chung cho cả chiến dịch trong lần thử đầu, Súng máy có 38/50. Không suy rộng tỷ lệ đại diện cho mọi cách phá hòa.
+
+## Thử riêng trên tường 1.000 máu
+
+| Cặp | Tắt | Bật | Giữ thêm |
+|---|---:|---:|---:|
+| Băng + Pháo | 523 | 883 | 36% |
+| Băng + Tia | 842 | 942 | 10% |
+| Pháo Cháy + Súng máy | 491 | 739 | 24,8% |
+| Cuộn sét + Tia Ion | 513 | 1000 | 48,7% |
+
+Hai bên dùng cùng lệnh. Bảng kế thay một robot thường bằng một robot chuyên dụng, rồi thử lại với cách trị.
+
+| Robot | Quân thường | Thay một con | Có cách trị |
+|---|---:|---:|---:|
+| Đào ngầm | 650 | 479 | 898 với Điện chuỗi |
+| Tạo khiên | 402 | 176 | 875 với Điện chuỗi và EMP |
+| Kỹ sư | 1000 | 100 | 1000 với Cháy |
+
+## Các số đã chọn và chỉnh
+
+- Giữ giá, chỉ số tháp, module và robot đã duyệt. Đạn Cuộn sét giảm 1 nhịp, Súng cối giảm 3 nhịp mỗi cấp ở 30 nhịp/giây. Quá tải hai tháp mới bắn ngay một loạt. Băng cấp trận 2 cộng 10 điểm phần trăm làm chậm, cấp 3 thêm cột về phía giữa bàn. Mỗi robot chuyên dụng gây 5 sát thương tường/giây, thưởng cơ sở 3 điện và 2 linh kiện. Kỹ sư theo sau quân cùng đường 0,5 giây. Sửa và cấp khiên cho đồng đội trong một ô, không tự nhận.
+- Ngân sách gốc Chương 6 từ 440 xuống 360 (−18,2%), Chương 8 từ 210 xuống 180 (−14,3%), Chương 11 từ 100 xuống 80 (−20%). Giữ các mốc khác. Thêm tối đa 20% ngân sách của các đợt sau đợt đầu, làm tròn xuống theo chục trên tổng phần tăng rồi chia cho các đợt sau. Robot chuyên dụng thay đúng 10% quân mỗi đợt từ Chương 6. Chương 1 giữ năm bài viết tay. Chương 2–5 giữ loại robot cũ.
+- Trận trùm Chương 2 dời Giáp nặng hậu vệ từ giây 44 sang 45. Chương 8 và 9 tách một Bay ở giây 46, Chương 11 ở giây 45 trong bốn đợt đầu nếu có Bay. Các kịch bản lặp dùng lại quy tắc đó.
+- Bài thử riêng giai đoạn 1 thêm 3, 5, 6 Giáp nặng ở đợt 2, 3, 4. Bot giỏi dùng Băng cùng Pháo, còn 447 máu. Đặt ngẫu nhiên thắng 13/200. Giữ ngưỡng cũ. [Hồi quy chiến dịch](../../packages/z_def/test/endless_bot_test.dart) dùng [100 bài mô phỏng từ 4037](../../packages/z_def/test/fixtures/4037.json.gz) để thử lại lịch quân đã lưu với đồ cũ. Chương 12–21 thử cả lịch cũ và mới, đủ cấp và công nghệ thắng 50/50 ở mỗi bộ.
+
+[Luật và chuyển bản lưu](../../packages/z_def/test/phase6_test.dart) · [Drive giả](../../test/z_def_drive_test.dart). Không thêm quyền Android, gửi AI hay kết nối mạng mới. **Hoãn** Gây nhiễu, Vận chuyển, Chỉ huy, trùm riêng, âm thanh, lời Z ngoài câu soạn sẵn, thử thách, phòng thí nghiệm, sinh tồn ngày đêm và Gemini.
+
+**Quay lại** bằng cách revert PR và dùng bản sao dữ liệu trước khi nâng. Giữ riêng bản sao 4038 vì 4037 chưa hiểu tên tháp, module và robot mới.
+
 # Z def · Giai đoạn 5 · MOTHER-01, mệnh lệnh và nghiên cứu ngược · 1.8.0+4037
 
 [Lộ trình](../ROADMAP.md) · [Quyết định](DECISIONS.md) · [Nghiệm thu](VALIDATION.md)

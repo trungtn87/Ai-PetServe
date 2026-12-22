@@ -64,7 +64,7 @@ class Chapter {
   }
 
   // Mỗi ngân sách là số robot thật, kể cả từng con Đàn.
-  static const _budget = [960, 300, 450, 80, 440, 330, 210, 80, 140, 100];
+  static const _budget = [960, 300, 450, 80, 360, 330, 180, 80, 140, 80];
 
   Scenario generate(int level, Scenario economy) {
     final chapter = chapterOf(level), stage = stageOf(level);
@@ -77,6 +77,19 @@ class Chapter {
         4 ~/
         10 *
         10;
+    // Dồn phần tăng vào các đợt sau, không đổi đợt mở màn.
+    final extra = (total * (count - 1) ~/ count ~/ 50) * 10;
+    final specialist = chapter < 6
+        ? null
+        : switch (formation) {
+            Formation.feint ||
+            Formation.airSiege ||
+            Formation.wings => RobotType.digger,
+            Formation.alternate ||
+            Formation.layers ||
+            Formation.wide => RobotType.shielder,
+            _ => RobotType.engineer,
+          };
     final tactics = Formation.values
         .where((f) => f != Formation.rotate)
         .toList();
@@ -84,17 +97,20 @@ class Chapter {
     final waves = <List<Spawn>>[];
     var used = 0;
     for (var i = 0; i < count; i++) {
-      final target = (total * (i + 1) / count / 10).round() * 10;
+      final target =
+          ((total * (i + 1) / count + extra * i / (count - 1)) / 10).round() *
+          10;
       final tactic = formation == Formation.rotate ? tactics[i] : formation;
       waves.add(_wave(rng, tactic, target - used, (level + i).isEven));
+      if (specialist != null) _specialize(waves.last, specialist);
       if (stage == 5) _escort(waves.last, i);
       used = target;
     }
     return Scenario(
       waves,
       special.contains(Rule.noRest) ? 0 : 10,
-      economy.rewards,
-      parts: economy.parts,
+      {...economy.rewards, ?specialist: 3},
+      parts: {...economy.parts, ?specialist: 2},
       beamStep: economy.beamStep,
       name: name,
       hpPercent: campaignHp(level),
@@ -106,14 +122,45 @@ class Chapter {
     );
   }
 
+  // Thay 1/10 quân, ưu tiên quân phụ. Giữ mũi dẫn và hậu vệ.
+  void _specialize(List<Spawn> wave, RobotType specialist) {
+    final quota = wave.length ~/ 10;
+    final choices = [
+      for (int i = 1; i < wave.length - 1; i++)
+        if (formation == Formation.rotate || !main.contains(wave[i].type)) i,
+    ];
+    for (int k = 0; k < quota; k++) {
+      final i = choices[((k + .5) * choices.length / quota).floor()];
+      final original = wave[i];
+      // Kỹ sư theo sau một robot vừa vào cùng đường.
+      if (specialist == RobotType.engineer) {
+        final leader = wave[i - 1];
+        wave[i] = (
+          tick: leader.tick + hz ~/ 2,
+          column: leader.column,
+          type: specialist,
+        );
+      } else {
+        wave[i] = (
+          tick: original.tick,
+          column: original.column,
+          type: specialist,
+        );
+      }
+    }
+    wave.sort((a, b) => a.tick.compareTo(b.tick));
+  }
+
   // Bài trùm có quân hậu vệ để cả trận kéo dài khoảng 5–6 phút ở ×1.
   // Tách từ ngân sách hiện có, không cộng thêm robot vào tỷ lệ chính.
   void _escort(List<Spawn> wave, int index) {
     final (type, second) = switch (formation) {
-      Formation.wide => (RobotType.heavy, 44),
+      Formation.wide => (RobotType.heavy, 45),
       Formation.wings when index < 4 => (RobotType.heavy, 43),
       Formation.siege when index > 0 => (RobotType.heavy, 48),
       Formation.alternate || Formation.layers => (RobotType.flying, 48),
+      Formation.dense || Formation.airSiege => (RobotType.flying, 46),
+      Formation.rotate when index < 4 => (RobotType.flying, 45),
       _ => (null, 0),
     };
     if (type == null) return;
@@ -146,7 +193,9 @@ class Chapter {
       return result;
     }
 
-    final others = RobotType.values.where((t) => !main.contains(t));
+    final others = RobotType.values.where(
+      (t) => !t.specialist && !main.contains(t),
+    );
     final robots = others.isEmpty
         ? fill(main, size)
         : [...fill(main, size * 7 ~/ 10), ...fill(others, size * 3 ~/ 10)];

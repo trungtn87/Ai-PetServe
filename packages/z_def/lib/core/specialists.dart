@@ -1,0 +1,88 @@
+part of 'game.dart';
+
+enum Combo {
+  blast('Băng + Pháo', 'Thêm 30% sát thương nổ lên robot chậm.'),
+  ramp('Băng + Tia', 'Tích công suất nhanh gấp đôi lên robot chậm.'),
+  burn('Pháo Cháy + Súng máy', 'Robot đang cháy mất 3 giáp.'),
+  ion('Cuộn sét + Tia Ion', 'Tia phá khiên trúng sét nhanh gấp đôi.');
+
+  const Combo(this.label, this.detail);
+  final String label, detail;
+  static Set<Combo> available(
+    Set<TowerType> towers,
+    Map<TowerType, String> modules,
+  ) {
+    bool has(TowerType a, TowerType b) =>
+        towers.contains(a) && towers.contains(b);
+    return {
+      if (has(TowerType.ice, TowerType.cannon)) blast,
+      if (has(TowerType.ice, TowerType.beam)) ramp,
+      if (has(TowerType.cannon, TowerType.gun) &&
+          modules[TowerType.cannon] == 'fire')
+        burn,
+      if (has(TowerType.coil, TowerType.beam) &&
+          modules[TowerType.beam] == 'ion')
+        ion,
+    };
+  }
+}
+
+extension SpecialCombat on Game {
+  void _support() {
+    for (final source in robots) {
+      final repair = source.type == RobotType.engineer;
+      if (!repair && source.type != RobotType.shielder) continue;
+      if (source.frozen > 0 || ++source.supportClock < (repair ? hz : 6 * hz)) {
+        continue;
+      }
+      source.supportClock = 0;
+      for (final r in robots) {
+        if (r == source || r.hp <= 0 || r is BossPart || !_near(source, r, 1)) {
+          continue;
+        }
+        if (repair) {
+          if (!r.canRepair) continue;
+          r.hp += 8;
+          if (r.hp > r.maxHp) {
+            r.hp = r.maxHp;
+            r.fraction = 0;
+          }
+        } else {
+          r.shield += 30000;
+        }
+      }
+    }
+  }
+
+  void _lightning(Tower t, Robot target) {
+    final damage = t.type.damage * t.factor * (100 + t.charge) / 100;
+    t.charge = 0;
+    void zap(Robot r) {
+      _trace(t, r);
+      if (r.shield > 0) r.charged = true;
+      _hit(r, damage, t);
+      if (t.module == Module.surge) r.frozen = max(r.frozen, 3 + 6 * t.rank);
+      if (t.module == Module.capacitor && r.hp == 0) t.charge += 5 + 5 * t.rank;
+    }
+
+    bool inside(Robot r) =>
+        (r.column - target.column).abs() <= 1 &&
+        (r.row - target.row).abs() <= 1;
+    for (final r in robots) {
+      if (r.hp > 0 && !r.submerged && inside(r)) zap(r);
+    }
+    if (t.battleLevel < 3) return;
+    final outside = robots
+        .where((r) => r.hp > 0 && !r.submerged && !inside(r))
+        .toList();
+    double distance(Robot r) =>
+        (target.column - r.column).abs() + (target.y - r.y).abs();
+    outside.sort((a, b) {
+      final diff = distance(a).compareTo(distance(b));
+      return diff == 0 ? a.id.compareTo(b.id) : diff;
+    });
+    for (final r in outside.take(2)) {
+      if (r.hp > 0) zap(r);
+    }
+  }
+}

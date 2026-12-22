@@ -115,9 +115,15 @@ void main() {
         expect(c.paced, isTrue);
         expect(c.elapsed, c.best.durations);
       }
-      expect(report.towers, containsAll(TowerType.values));
+      expect(
+        report.towers,
+        containsAll(TowerType.values.where((t) => towerUnlock[t]! <= 5)),
+      );
       expect(report.skills, containsAll(Skill.values));
-      expect(report.modules, containsAll(Module.values));
+      expect(
+        report.modules,
+        containsAll(Module.values.where((m) => towerUnlock[m.owner]! <= 5)),
+      );
     },
     timeout: const Timeout(Duration(minutes: 3)),
   );

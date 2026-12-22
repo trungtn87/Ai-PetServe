@@ -101,6 +101,9 @@ class Progress {
     return migrated || before != generated.length;
   }
 
+  // Bài 15 là mốc cuối trong bảy tháp. Bản lưu cũ cũng nhận đủ khe.
+  int get towerLimit =>
+      towerUnlock.values.every((n) => n == 0 || stars.containsKey(n)) ? 5 : 4;
   int get unlockedChapter => chapterOf(stars.length + 1);
   int get first => (chapter - 1) * 5 + 1;
   int get stage => min(5, stars.length + 2 - first);
@@ -310,7 +313,7 @@ class Loadout {
        skills = Set.unmodifiable(skills),
        modules = Map.unmodifiable(modules) {
     if (this.towers.isEmpty ||
-        this.towers.length > 4 ||
+        this.towers.length > 5 ||
         this.skills.length > 2 ||
         !this.towers.containsAll(modules.keys)) {
       throw ArgumentError('Vượt giới hạn mang theo');
@@ -326,7 +329,8 @@ class Loadout {
 
   bool allowed(Progress p, List<Upgrade> items) {
     final open = items.where((i) => i.unlocked(p));
-    return towers.every(
+    return towers.length <= p.towerLimit &&
+        towers.every(
           (t) =>
               open.any((i) => i.category == Category.tower && i.id == t.name),
         ) &&

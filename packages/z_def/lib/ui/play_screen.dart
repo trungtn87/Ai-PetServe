@@ -17,7 +17,13 @@ import '../core/evolution.dart';
 
 enum _Mode { select, move, strike, focus }
 
-String _number(num value) => value.toStringAsFixed(value % 1 == 0 ? 0 : 1);
+String _number(num value) => value.toStringAsFixed(
+  value % 1 == 0
+      ? 0
+      : value % .5 == .25
+      ? 2
+      : 1,
+);
 
 class PlayScreen extends StatefulWidget {
   const PlayScreen({
@@ -218,7 +224,7 @@ class PlayScreenState extends State<PlayScreen>
             : game.energy < game.overloadPrice
             ? 'Cần 50 điện để quá tải'
             : t.offline > 0
-            ? 'Tháp đang dời'
+            ? 'Tháp đang tạm ngừng'
             : t.type == TowerType.antiAir
             ? 'Chưa có robot bay trong vùng'
             : 'Chưa có robot trong vùng';
@@ -317,6 +323,8 @@ class PlayScreenState extends State<PlayScreen>
       final tower = game.preview(selected!, preview);
       final damage = _number(preview.damage * tower.factor);
       return '${preview.label} · ${tower.width} × ${tower.depth} · ${switch (preview) {
+        TowerType.coil => '$damage mỗi ${_number(tower.period / hz)} giây · 3 × 3, cả Bay',
+        TowerType.mortar => '$damage lan 0,8 ô · hàng 8–14, chỉ mặt đất',
         TowerType.gun => '$damage sát thương × 5 phát/giây',
         TowerType.cannon => '$damage lan ${_number(game.splashRadius)} ô mỗi ${_number(tower.period / hz)} giây',
         TowerType.ice => 'Làm chậm ${game.slow}%',
@@ -333,6 +341,7 @@ class PlayScreenState extends State<PlayScreen>
       return '${t.type.label} · Hồi quá tải ${(t.cooldown / hz).ceil()} giây';
     }
     return 'Giữ ${t.type.label} để quá tải · ${game.overloadPrice} điện · ${switch (t.type) {
+      TowerType.coil || TowerType.mortar => 'Bắn ngay 1 loạt',
       TowerType.gun => '×2 trong 6 giây',
       TowerType.cannon => '3 quả',
       TowerType.ice => 'Đóng băng 2 giây',
@@ -669,6 +678,7 @@ class PlayScreenState extends State<PlayScreen>
     Color? accent,
     bool active = false,
     bool primary = false,
+    String? tooltip,
   }) {
     final color = accent ?? GcColors.text;
     return Expanded(
@@ -695,11 +705,14 @@ class PlayScreenState extends State<PlayScreen>
                   _notice = null;
                   action();
                 }),
-          child: _fit(
-            Text(
-              label,
-              textAlign: TextAlign.center,
-              style: const TextStyle(fontWeight: FontWeight.w600),
+          child: Tooltip(
+            message: tooltip ?? label,
+            child: _fit(
+              Text(
+                label,
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
             ),
           ),
         ),
@@ -742,6 +755,40 @@ class PlayScreenState extends State<PlayScreen>
             game.towers.length < game.positions.length);
     return Row(
       children: [
+        _button(
+          t.upgradeCost == null
+              ? 'Cấp trận\n3 / 3'
+              : 'Nâng ${t.battleLevel + 1}\n${_number(t.upgradeCost!)} điện',
+          t.upgradeCost != null &&
+                  t.offline == 0 &&
+                  game.energy >= t.upgradeCost!
+              ? () {
+                  if (game.upgrade(t.slot)) {
+                    _notice = 'Cấp trận ${t.battleLevel} · Ngừng bắn 1 giây';
+                  }
+                }
+              : null,
+          accent: GcColors.core,
+          tooltip: t.upgradeCost == null
+              ? null
+              : '${t.nextEffect} · Ngừng bắn 1 giây',
+        ),
+        if (game.fighting)
+          _button(
+            'Quá tải\n${game.overloadPrice} điện',
+            t.cooldown == 0 &&
+                    t.offline == 0 &&
+                    game.energy >= game.overloadPrice
+                ? () {
+                    if (game.overload(t.slot)) {
+                      _onPhaseChange(Phase.battle);
+                    } else {
+                      _notice = 'Chưa có mục tiêu phù hợp';
+                    }
+                  }
+                : null,
+            accent: GcColors.energy,
+          ),
         if (t.type != TowerType.ice)
           _button(
             '${t.priority.label} ↻',
@@ -752,7 +799,7 @@ class PlayScreenState extends State<PlayScreen>
           game.fighting ? 'Dời · ${game.movePrice}' : 'Dời / đổi',
           canMove ? () => _mode = _Mode.move : null,
         ),
-        _button('Bán +${_number(t.type.cost / 2)}', () {
+        _button('Bán +${_number(t.refund)}', () {
           game.sell(t.slot);
           _clear();
         }, accent: GcColors.enemyFast),
@@ -857,8 +904,15 @@ class PlayScreenState extends State<PlayScreen>
               ),
               const SizedBox(height: 12),
               Text('Robot hạ ${game.killed}  ·  Chạm tường ${game.touched}'),
-              Text('Điện dùng ${game.spent}  ·  Dư ${_number(game.energy)}'),
+              Text(
+                'Điện dùng ${_number(game.spent)}  ·  Dư ${_number(game.energy)}',
+              ),
               Text('Quá tải ${game.overloads} lần'),
+              for (final pair in game.combos)
+                Text(
+                  '${pair.label} thêm ${((game.bonus[pair] ?? 0) / 1000).round()} ${pair == Combo.ion ? "sát thương khiên" : "sát thương"}',
+                  style: const TextStyle(color: GcColors.core),
+                ),
             ],
           ),
         ),

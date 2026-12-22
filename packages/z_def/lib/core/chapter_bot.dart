@@ -17,6 +17,8 @@ class ChapterBot {
     Progress progress,
     Loadout kit, {
     bool novice = false,
+    bool upgrades = false,
+    void Function(Game)? onTick,
     int number = 0,
     bool coverFlank = false,
     int? tacticSeed,
@@ -68,6 +70,7 @@ class ChapterBot {
       }
       if (!skipRest && game.phase == Phase.rest) {
         game.step();
+        onTick?.call(game);
         continue;
       }
       if (!game.fighting || game.waveTick % ((novice ? 4 : 1) * hz) == 0) {
@@ -113,7 +116,21 @@ class ChapterBot {
           final best = scores.reduce(max);
           if (best >= 160 || scores[13] > 0) game.strike(scores.indexOf(best));
         }
-        if (!novice && built == buildOrder.length) {
+        if (upgrades && built == buildOrder.length) {
+          // Nâng đều lên cấp 2 rồi hoàn thành từng tháp theo thứ tự đặt.
+          for (final rank in [1, 2]) {
+            for (final t in game.towers) {
+              if (t.battleLevel == rank && game.upgrade(t.slot) && novice) {
+                break;
+              }
+            }
+          }
+        }
+        if (!novice &&
+            built == buildOrder.length &&
+            (!upgrades ||
+                game.towers.every((t) => t.battleLevel == 3) ||
+                game.energy >= 150)) {
           for (final t in game.towers) {
             if (!game.fighting || game.energy < game.overloadPrice) break;
             if (t.cooldown == 0 && game.robots.any(t.covers)) {
@@ -122,7 +139,10 @@ class ChapterBot {
           }
         }
       }
-      if (game.fighting) game.step();
+      if (game.fighting) {
+        game.step();
+        onTick?.call(game);
+      }
     }
     return game;
   }
@@ -282,7 +302,7 @@ class ChapterReport {
     }
     if (replay.stars.length != 5) return;
     final budget = replay.parts;
-    for (final item in catalog) {
+    for (final item in catalog.where((u) => u.unlocked(replay))) {
       final target = switch (item.category) {
         Category.tower => 6,
         Category.module => 1,
@@ -354,8 +374,9 @@ class ChapterReport {
   final comparisons = <Comparison>[];
 
   Iterable<Loadout> _choices() sync* {
-    for (final omit in TowerType.values) {
-      final four = TowerType.values.where((t) => t != omit).toList();
+    final open = TowerType.values.where((t) => towerUnlock[t]! <= 5);
+    for (final omit in open) {
+      final four = open.where((t) => t != omit).toList();
       for (var mask = 0; mask < 16; mask++) {
         final mods = {
           for (int i = 0; i < 4; i++)

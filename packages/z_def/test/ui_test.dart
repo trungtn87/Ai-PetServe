@@ -111,6 +111,82 @@ Future<void> place(WidgetTester tester, int col) async {
 void main() {
   setUpAll(_loadFonts);
 
+  testWidgets(
+    'Giai đoạn 6 · ×2, tháp mới, robot chuyên dụng, phối hợp và nút nâng',
+    (tester) async {
+      tester.view.physicalSize = const Size(412, 915);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final p = Progress()
+        ..towers.addAll({
+          TowerType.coil: 7,
+          TowerType.mortar: 10,
+          TowerType.cannon: 4,
+        })
+        ..modules.addAll({'surge': 2, 'smoke': 1});
+      for (int n = 1; n <= 25; n++) {
+        p.stars[n] = 3;
+      }
+      final screen = PlayScreen(
+        scenario: const Scenario(
+          [
+            [(tick: 60 * hz, column: 1, type: RobotType.heavy)],
+          ],
+          10,
+          {},
+        ),
+        campaign: Campaign(MemorySave(), p),
+        level: 26,
+        loadout: Loadout(
+          towers: [
+            TowerType.coil,
+            TowerType.mortar,
+            TowerType.ice,
+            TowerType.cannon,
+            TowerType.gun,
+          ],
+          skills: [Skill.strike, Skill.repair],
+          modules: {TowerType.coil: 'surge', TowerType.mortar: 'smoke'},
+        ),
+      );
+      await tester.pumpWidget(_app(screen));
+      final play = tester.state<PlayScreenState>(find.byType(PlayScreen));
+      final g = play.game..energy = 800;
+      g.build(1, TowerType.mortar);
+      g.build(2, TowerType.ice);
+      g.build(3, TowerType.cannon);
+      g.build(6, TowerType.coil);
+      await tap(tester, 'Bắt đầu');
+      play.speed = 2;
+      for (final (i, type) in [
+        RobotType.engineer,
+        RobotType.shielder,
+        RobotType.digger,
+        RobotType.heavy,
+        RobotType.flying,
+      ].indexed) {
+        g.robots.add(
+          Robot(i + 10, type, [1, 4, 6, 2, 7][i], hpPercent: 400)
+            ..distance = [3, 5, 7, 10, 9][i] * units,
+        );
+      }
+      play.advance(50000);
+      await tester.tapAt(cell(tester, 6, 14));
+      await tester.pump();
+      expect(g.bonus[Combo.blast], 19500);
+      expect(find.textContaining('Quá tải\n'), findsOneWidget);
+      await expectLater(
+        find.byType(PlayScreen),
+        matchesGoldenFile(_golden('phase6')),
+      );
+      await tap(tester, 'Nâng 2\n85 điện');
+      expect(g.at(6)!.battleLevel, 2);
+      expect(g.at(6)!.offline, hz);
+      expect(find.text('Bán +85'), findsOneWidget);
+    },
+    skip: !Platform.isLinux,
+  );
+
   testWidgets('Trùm · thanh máu thân và hai xưởng', (tester) async {
     final play = await open(
       tester,
@@ -795,7 +871,14 @@ void main() {
     await tester.pump();
     expect(Progress.decode(storage.value).stars[1], 1);
     expect(find.text('Chiến thắng'), findsOneWidget);
-    expect(find.textContaining('sát thương'), findsNWidgets(6));
+    expect(find.textContaining('sát thương ·'), findsNWidgets(5));
+    final ice = run.history.singleWhere((t) => t.type == TowerType.ice);
+    expect(ice.slowTicks, greaterThan(0));
+    expect(
+      find.text('${(ice.slowTicks / hz).toStringAsFixed(1)} s làm chậm'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Băng + Pháo thêm'), findsOneWidget);
     expect(find.textContaining('Tường ${run.wall}/1000'), findsOneWidget);
   });
 

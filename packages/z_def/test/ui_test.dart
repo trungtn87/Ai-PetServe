@@ -110,6 +110,63 @@ Future<void> place(WidgetTester tester, int col) async {
 
 void main() {
   setUpAll(_loadFonts);
+
+  testWidgets('Trùm · thanh máu thân và hai xưởng', (tester) async {
+    final play = await open(
+      tester,
+      scenario: const Scenario(
+        [
+          [(tick: 60 * hz, column: 1, type: RobotType.soldier)],
+        ],
+        10,
+        {},
+        boss: true,
+      ),
+    );
+    await place(tester, 2);
+    await tap(tester, 'Bắt đầu');
+    play.advance(14000000);
+    await tester.pump();
+    expect(play.game.mother!.pods, hasLength(2));
+    expect(find.textContaining('MOTHER-01'), findsOneWidget);
+    if (Platform.isLinux) {
+      await expectLater(
+        find.byType(PlayScreen),
+        matchesGoldenFile(_golden('mother')),
+      );
+    }
+  });
+
+  testWidgets('Công nghệ đã giải mã có thể mua trong Phòng nghiên cứu', (
+    tester,
+  ) async {
+    final p = Progress()
+      ..parts = 150
+      ..samples[Mutation.armor] = 100;
+    final storage = MemorySave()..value = p.encode();
+    await tester.pumpWidget(
+      _app(
+        ZDefHome(
+          storage: storage,
+          levels: loadChapter(),
+          chapters: loadTemplates(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tap(tester, 'Phòng nghiên cứu');
+    await tester.pumpAndSettle();
+    final title = find.text('Đạn xuyên giáp cải tiến');
+    await tester.ensureVisible(title);
+    await tester.pumpAndSettle();
+    final button = find.text('Mở · 150').last;
+    await tester.ensureVisible(button);
+    await tester.pumpAndSettle();
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect(Progress.decode(storage.value).rank(Mutation.armor), 1);
+    expect(Progress.decode(storage.value).parts, 0);
+  });
   testWidgets('Thắng bài 5 mở chương mới, lưu sau trận và khi mua nâng cấp', (
     tester,
   ) async {
@@ -341,6 +398,25 @@ void main() {
         state.advance(100000);
       }
       await tester.pump();
+      if (i == 1) {
+        expect(state.game.phase, Phase.choice);
+        if (Platform.isLinux) {
+          await expectLater(
+            find.byType(PlayScreen),
+            matchesGoldenFile(_golden('orders')),
+          );
+        }
+        expect(find.text('Z · Mệnh lệnh chiến thuật'), findsOneWidget);
+        final t = [
+          Tactic.discharge,
+          Tactic.scout,
+          Tactic.refresh,
+          Tactic.power,
+          Tactic.energy,
+        ].firstWhere(state.game.choices.contains);
+        await tap(tester, t.label);
+        if (t == Tactic.scout) await tap(tester, 'Tiếp tục');
+      }
       if (i < 2) await tap(tester, 'Đợt tiếp');
     }
     await tester.pumpAndSettle();
@@ -473,6 +549,7 @@ void main() {
         day: DateTime(2026, 12, 20 + n),
       );
     }
+    p.samples[Mutation.armor] = 37;
     final storage = MemorySave()..value = p.encode();
     await tester.pumpWidget(
       _app(
@@ -487,6 +564,7 @@ void main() {
     await tap(tester, 'Kho dữ liệu');
     await tester.pumpAndSettle();
     expect(find.textContaining('Sau bài 1  ·  21/12/2026'), findsOneWidget);
+    expect(find.textContaining('Đã hạ 37/100'), findsOneWidget);
     for (final d in p.evolution.history) {
       expect(find.text(d.mutation.label), findsOneWidget);
       expect(find.text(d.reason), findsOneWidget);

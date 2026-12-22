@@ -42,7 +42,7 @@ void main() {
         expect(s.rules.first, templates[(c - 2) % 10].rules.first);
       }
     }
-    expect(generate(10000, 5).hpPercent, 160 + 8 * (50000 - 6));
+    expect(generate(10000, 5).hpPercent, 552 + 3 * (50000 - 55));
     expect(() => Chapter.parse('[]'), throwsFormatException);
   });
 

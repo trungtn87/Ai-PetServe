@@ -105,7 +105,7 @@ class BoardPainter extends CustomPainter {
       final tint = module == null ? null : Module.values.byName(module).color;
       final color = tint == null ? GcColors.tower(e.type) : Color(tint);
       if (e.type == TowerType.cannon) {
-        final radius = cell * splash * (.4 + .6 * age);
+        final radius = cell * game.splashRadius * (.4 + .6 * age);
         canvas.drawCircle(
           target,
           radius,
@@ -294,7 +294,9 @@ class BoardPainter extends CustomPainter {
     final spread = r.type == RobotType.swarm ? ((r.id % 3) - 1) * .21 : 0;
     return Offset(
       (r.column - .5 + spread) * size.width / columns,
-      r.y.clamp(.35, 12.65) * size.height / wallRow,
+      r.y.clamp(r is BossPart ? .64 : .35, r is BossPart ? 12.53 : 12.65) *
+          size.height /
+          wallRow,
     );
   }
 
@@ -362,7 +364,73 @@ class BoardPainter extends CustomPainter {
     }
   }
 
+  void _factory(Canvas canvas, double cell, Offset c, BossPart part) {
+    canvas.save();
+    canvas.translate(c.dx, c.dy);
+    canvas.scale(cell);
+    final paint = Paint();
+    final active = part.core && game.mother!.phase == BossPhase.exposed;
+    final accent = active ? GcColors.energy : GcColors.enemy;
+    void panel(double x, double y, double w, double h, Color color) {
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromCenter(center: Offset(x, y), width: w, height: h),
+          const Radius.circular(.04),
+        ),
+        paint..color = color,
+      );
+    }
+
+    panel(0, 0, .86, .7, GcColors.background);
+    panel(0, 0, .76, .64, const Color(0xff475771));
+    panel(0, 0, .55, .55, GcColors.panel);
+    for (final side in [-1, 1]) {
+      for (var i = -2; i <= 2; i++) {
+        panel(side * .345, i * .116, .11, .078, GcColors.textMuted);
+      }
+    }
+    if (part.core) {
+      canvas.drawCircle(Offset.zero, .245, paint..color = accent);
+      canvas.drawCircle(Offset.zero, .18, paint..color = GcColors.background);
+      canvas.drawCircle(
+        Offset.zero,
+        active ? .15 : .085,
+        paint..color = accent,
+      );
+      if (part.shield > 0) {
+        canvas.drawCircle(
+          Offset.zero,
+          .46,
+          Paint()
+            ..color = GcColors.pulse
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = .045,
+        );
+      }
+    } else {
+      for (var i = -1; i <= 1; i++) {
+        panel(0, i * .13, .38, .055, GcColors.cannon);
+      }
+      panel(0, .29, .38, .13, GcColors.background);
+      panel(0, .32, .28, .04, GcColors.enemy);
+    }
+    panel(0, -.52, .88, .13, GcColors.background);
+    final health = .8 * part.hp / part.maxHp;
+    panel(
+      -.4 + health / 2,
+      -.52,
+      health,
+      .07,
+      part.core ? accent : GcColors.cannon,
+    );
+    canvas.restore();
+  }
+
   void _robot(Canvas canvas, double cell, Offset c, Robot robot) {
+    if (robot is BossPart) {
+      _factory(canvas, cell, c, robot);
+      return;
+    }
     final color = robot.mutation != null
         ? GcColors.mutation
         : robot.frozen > 0

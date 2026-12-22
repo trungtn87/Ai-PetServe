@@ -55,6 +55,10 @@ class Payout {
 
 class Progress {
   final evolution = Evolution();
+  final samples = <Mutation, int>{};
+  final tech = <Mutation, int>{};
+  int rank(Mutation m) => tech[m] ?? 0;
+  bool decoded(Mutation m) => (samples[m] ?? 0) >= 100;
   int parts = 0;
   final towers = <TowerType, int>{};
   final ammo = <TowerType, int>{};
@@ -66,13 +70,35 @@ class Progress {
   int chapter = 1;
   final generated = <int, Scenario>{};
   bool prepare(List<Chapter> chapters, Scenario economy) {
-    if (chapter == 1) return false;
+    var migrated = false;
+    for (final n in generated.keys.toList()) {
+      final old = generated[n]!;
+      final boss = stageOf(n) == 5;
+      if (old.boss == boss && old.hpPercent == campaignHp(n)) continue;
+      final template = chapters[(chapterOf(n) - 2) % chapters.length];
+      generated[n] = Scenario(
+        old.waves,
+        old.restSeconds,
+        old.rewards,
+        parts: old.parts,
+        beamStep: old.beamStep,
+        name: old.name,
+        chapterName: old.chapterName,
+        story: old.story,
+        rules: old.rules,
+        hpPercent: campaignHp(n),
+        boss: boss,
+        production: boss ? template.main.first : null,
+      );
+      migrated = true;
+    }
+    if (chapter == 1) return migrated;
     final template = chapters[(chapter - 2) % chapters.length];
     final before = generated.length;
     for (int n = first; n < first + 5; n++) {
       generated.putIfAbsent(n, () => template.generate(n, economy));
     }
-    return before != generated.length;
+    return migrated || before != generated.length;
   }
 
   int get unlockedChapter => chapterOf(stars.length + 1);
@@ -108,6 +134,11 @@ class Progress {
         (earnedStars > 0 ? 50 : 0) +
         30 * gained;
     parts += reward;
+    if (stats != null) {
+      for (final e in stats.samples.entries) {
+        samples[e.key] = (samples[e.key] ?? 0) + e.value;
+      }
+    }
     return Payout(
       reward,
       earnedStars,
@@ -126,6 +157,10 @@ class Progress {
         for (final e in generated.entries)
           e.key.toString(): freezeScenario(e.value),
       },
+    if (samples.isNotEmpty)
+      'samples': {for (final e in samples.entries) e.key.name: e.value},
+    if (tech.isNotEmpty)
+      'tech': {for (final e in tech.entries) e.key.name: e.value},
     'evolution': evolution,
     'parts': parts,
     'towers': {for (final e in towers.entries) e.key.name: e.value},
@@ -163,6 +198,15 @@ class Progress {
       throw const FormatException('Sai cấp bị động');
     }
     read('modules', p.modules, (s) => s, 3);
+    if (data.containsKey('samples')) {
+      read('samples', p.samples, Mutation.values.byName, 0x7fffffffffffffff);
+    }
+    if (data.containsKey('tech')) {
+      read('tech', p.tech, Mutation.values.byName, 3);
+    }
+    if (!p.tech.keys.every(p.decoded)) {
+      throw const FormatException('Chưa giải mã');
+    }
     read('stars', p.stars, int.parse, 3);
     final won = (data['won'] as List).cast<int>();
     if (won.length != p.stars.length ||
@@ -194,7 +238,7 @@ class Progress {
 }
 
 /// Chỉ nhận những món đã mở. Cấp 0 của module là chưa nghiên cứu.
-enum Category { tower, ammo, module, active, passive }
+enum Category { tower, ammo, module, active, passive, tech }
 
 class Upgrade {
   const Upgrade(
@@ -214,18 +258,21 @@ class Upgrade {
   int rank(Progress p) => switch (category) {
     Category.tower => p.towers[TowerType.values.byName(id)] ?? 1,
     Category.ammo => p.ammo[TowerType.values.byName(id)] ?? 1,
+    Category.tech => p.rank(Mutation.values.byName(id)),
     Category.module => p.modules[id] ?? 0,
     Category.active => p.skills[Skill.values.byName(id)] ?? 1,
     Category.passive => p.passives[Passive.values.byName(id)] ?? 0,
   };
 
-  bool unlocked(Progress p) => after == 0 || p.stars.containsKey(after);
+  bool unlocked(Progress p) => category == Category.tech
+      ? p.decoded(Mutation.values.byName(id))
+      : after == 0 || p.stars.containsKey(after);
 
   int? cost(Progress p) {
     final n = rank(p);
     if (!unlocked(p) || n >= cap) return null;
     return switch (category) {
-      Category.module => research[n],
+      Category.module || Category.tech => research[n],
       Category.passive => prices[n],
       _ => prices[n - 1],
     };
@@ -240,6 +287,8 @@ class Upgrade {
         p.towers[TowerType.values.byName(id)] = value;
       case Category.ammo:
         p.ammo[TowerType.values.byName(id)] = value;
+      case Category.tech:
+        p.tech[Mutation.values.byName(id)] = value;
       case Category.module:
         p.modules[id] = value;
       case Category.active:

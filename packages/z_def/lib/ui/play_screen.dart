@@ -50,7 +50,7 @@ class PlayScreenState extends State<PlayScreen>
   Duration _last = Duration.zero;
   int _units = 0;
   int speed = 1;
-  bool paused = false;
+  bool paused = false, _forecastOpen = false;
   Payout? payout;
   Discovery? discovery;
   String? _notice;
@@ -90,6 +90,7 @@ class PlayScreenState extends State<PlayScreen>
       loadout: widget.loadout,
     );
     _units = 0;
+    _forecastOpen = false;
     speed = 1;
     paused = false;
     preview = game.loadout.towers.first;
@@ -134,7 +135,10 @@ class PlayScreenState extends State<PlayScreen>
 
   void _run() {
     paused = false;
-    if (!_ticker.isActive && game.phase != Phase.prepare) {
+    if (!_ticker.isActive &&
+        game.phase != Phase.prepare &&
+        game.phase != Phase.choice &&
+        !_forecastOpen) {
       _last = Duration.zero;
       _ticker.start();
     }
@@ -147,11 +151,17 @@ class PlayScreenState extends State<PlayScreen>
   }
 
   void advance(int micros) {
-    if (paused || game.over || game.phase == Phase.prepare) return;
+    if (paused ||
+        game.over ||
+        game.phase == Phase.prepare ||
+        game.phase == Phase.choice ||
+        _forecastOpen) {
+      return;
+    }
     _units += micros * hz * speed;
     if (_units < 1000000) return;
     final before = game.phase;
-    while (_units >= 1000000 && !game.over) {
+    while (_units >= 1000000 && !game.over && game.phase != Phase.choice) {
       _units -= 1000000;
       game.step();
     }
@@ -162,6 +172,10 @@ class PlayScreenState extends State<PlayScreen>
   void _onPhaseChange(Phase before) {
     if (before == game.phase) return;
     _clear();
+    if (game.phase == Phase.choice) {
+      _ticker.stop();
+      _units = 0;
+    }
     if (game.over) {
       _ticker.stop();
       payout = widget.campaign.progress.finish(
@@ -201,7 +215,7 @@ class PlayScreenState extends State<PlayScreen>
       } else {
         _notice = t.cooldown > 0
             ? null
-            : game.energy < overloadCost
+            : game.energy < game.overloadPrice
             ? 'Cần 50 điện để quá tải'
             : t.offline > 0
             ? 'Tháp đang dời'
@@ -284,7 +298,16 @@ class PlayScreenState extends State<PlayScreen>
     if (t == null) {
       if (selected == null) {
         if (game.phase == Phase.rest && game.freeMove) {
-          return 'Chạm tháp để dời hoặc đổi chỗ miễn phí 1 lần';
+          return 'Chạm tháp để dời hoặc đổi chỗ miễn phí ${game.movesLeft} lần';
+        }
+        if (game.mother case final m? when m.core.hp > 0) {
+          final stage = switch (m.phase) {
+            BossPhase.factory => 'Phá xưởng ở cột 3 và 5',
+            BossPhase.shield =>
+              'Khiên ${(m.core.shield / 1000).ceil()} · Chặn hai cánh',
+            BossPhase.exposed => 'Lõi lộ · Tập trung vào cột 4',
+          };
+          return '${m.core.hp}/${m.core.maxHp} · $stage';
         }
         if (game.towers.length == game.positions.length) {
           return 'Chạm tháp để đổi ưu tiên · Giữ để quá tải';
@@ -295,7 +318,7 @@ class PlayScreenState extends State<PlayScreen>
       final damage = _number(preview.damage * tower.factor);
       return '${preview.label} · ${tower.width} × ${tower.depth} · ${switch (preview) {
         TowerType.gun => '$damage sát thương × 5 phát/giây',
-        TowerType.cannon => '$damage lan 1,2 ô mỗi ${_number(tower.period / hz)} giây',
+        TowerType.cannon => '$damage lan ${_number(game.splashRadius)} ô mỗi ${_number(tower.period / hz)} giây',
         TowerType.ice => 'Làm chậm ${game.slow}%',
         TowerType.antiAir => '$damage mỗi ${(tower.period / hz).toStringAsFixed(2)} giây · đất 30%',
         TowerType.beam => 'Xuyên cột · $damage–${_number(60 * tower.factor)} mỗi giây',
@@ -303,13 +326,13 @@ class PlayScreenState extends State<PlayScreen>
     }
     if (game.phase == Phase.rest) {
       return game.freeMove
-          ? 'Dời hoặc đổi chỗ miễn phí 1 lần'
+          ? 'Dời hoặc đổi chỗ miễn phí ${game.movesLeft} lần'
           : 'Đã dùng lượt dời miễn phí';
     }
     if (t.cooldown > 0) {
       return '${t.type.label} · Hồi quá tải ${(t.cooldown / hz).ceil()} giây';
     }
-    return 'Giữ ${t.type.label} để quá tải · 50 điện · ${switch (t.type) {
+    return 'Giữ ${t.type.label} để quá tải · ${game.overloadPrice} điện · ${switch (t.type) {
       TowerType.gun => '×2 trong 6 giây',
       TowerType.cannon => '3 quả',
       TowerType.ice => 'Đóng băng 2 giây',
@@ -345,6 +368,10 @@ class PlayScreenState extends State<PlayScreen>
                         ),
                       ],
                     )
+                  : game.phase == Phase.choice
+                  ? _orders()
+                  : _forecastOpen
+                  ? _forecast()
                   : _play(),
             ),
           ),
@@ -372,12 +399,106 @@ class PlayScreenState extends State<PlayScreen>
     ],
   );
 
+  Widget _orders() => ListView(
+    shrinkWrap: true,
+    padding: const EdgeInsets.all(20),
+    children: [
+      const Icon(Icons.bolt, size: 42, color: GcColors.energy),
+      const Text(
+        'Z · Mệnh lệnh chiến thuật',
+        textAlign: TextAlign.center,
+        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 21),
+      ),
+      const SizedBox(height: 8),
+      Text(
+        'Đã xong đợt 2 · Tường ${game.wall}/${game.maxWall} · ${_number(game.energy)} điện',
+        textAlign: TextAlign.center,
+      ),
+      const Text(
+        'Chọn một lệnh cho trận này',
+        textAlign: TextAlign.center,
+        style: TextStyle(color: GcColors.textMuted),
+      ),
+      const SizedBox(height: 16),
+      for (final t in game.choices)
+        Card(
+          child: ListTile(
+            contentPadding: const EdgeInsets.all(14),
+            title: Text(
+              t.label,
+              style: const TextStyle(
+                fontWeight: FontWeight.bold,
+                color: GcColors.pulse,
+              ),
+            ),
+            subtitle: Text(game.explain(t)),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => setState(() {
+              if (!game.choose(t)) return;
+              _forecastOpen = t == Tactic.scout;
+              _run();
+            }),
+          ),
+        ),
+    ],
+  );
+
+  Widget _forecast() {
+    final groups = <(int, RobotType), List<int>>{};
+    for (final r in game.forecast) {
+      (groups[(r.tick ~/ hz, r.type)] ??= []).add(r.column);
+    }
+    final rows = groups.entries.toList();
+    return Padding(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        children: [
+          const Text(
+            'Trinh sát sâu · Đợt 3',
+            style: TextStyle(
+              color: GcColors.pulse,
+              fontWeight: FontWeight.bold,
+              fontSize: 20,
+            ),
+          ),
+          const Text('Giây xuất hiện · Loại và số lượng · Cột'),
+          const Divider(),
+          Expanded(
+            child: ListView.builder(
+              itemCount: rows.length,
+              itemBuilder: (_, i) {
+                final row = rows[i];
+                final columns = row.value.toSet().toList()..sort();
+                return ListTile(
+                  leading: Text('${row.key.$1} s', style: gcNumbers),
+                  title: Text('${row.key.$2.label} × ${row.value.length}'),
+                  subtitle: Text('Cột ${columns.join(", ")}'),
+                );
+              },
+            ),
+          ),
+          FilledButton(
+            onPressed: () => setState(() {
+              _forecastOpen = false;
+              _run();
+            }),
+            child: const Text('Tiếp tục'),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _play() {
     final prepare = game.phase == Phase.prepare;
     final status = prepare
         ? 'Chuẩn bị'
         : game.fighting
-        ? 'Đợt ${game.wave}/${game.scenario.waves.length} · ${game.wave == game.scenario.waves.length ? "Tổng tấn công" : "Giao chiến"}'
+        ? 'Đợt ${game.wave}/${game.scenario.waves.length} · ${game.mother != null
+              ? "MOTHER-01"
+              : game.wave == game.scenario.waves.length
+              ? "Tổng tấn công"
+              : "Giao chiến"}'
         : 'Nghỉ · ${(game.rest / hz).ceil()} giây';
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 10),
@@ -421,7 +542,7 @@ class PlayScreenState extends State<PlayScreen>
                   size: 18,
                 ),
                 Text(
-                  ' ${game.wall}   ',
+                  ' ${game.wall}${game.barrier > 0 ? " +${game.barrier}" : ""}   ',
                   style: gcNumbers.copyWith(
                     color: GcColors.core,
                     fontWeight: FontWeight.bold,
@@ -617,7 +738,7 @@ class PlayScreenState extends State<PlayScreen>
         game.freeMove ||
         (game.fighting &&
             t.offline == 0 &&
-            game.energy >= moveCost &&
+            game.energy >= game.movePrice &&
             game.towers.length < game.positions.length);
     return Row(
       children: [
@@ -628,7 +749,7 @@ class PlayScreenState extends State<PlayScreen>
             accent: GcColors.tower(t.type),
           ),
         _button(
-          game.fighting ? 'Dời · 25' : 'Dời / đổi',
+          game.fighting ? 'Dời · ${game.movePrice}' : 'Dời / đổi',
           canMove ? () => _mode = _Mode.move : null,
         ),
         _button('Bán +${_number(t.type.cost / 2)}', () {

@@ -8,6 +8,7 @@ import 'progress.dart';
 /// Bản ghi nằm trong bộ nhớ, gồm cả lúc bỏ qua nghỉ và lệnh giữa hai nhịp.
 String record(Game game) => jsonEncode({
   'seed': game.seed,
+  'tacticSeed': game.tacticSeed,
   'level': game.level,
   'mutations': game.mutations.map((m) => m.name).toList(),
   'progress': game.progress.encode(),
@@ -23,6 +24,7 @@ Game replay(Scenario scenario, String source) {
   final data = jsonDecode(source) as Map<String, dynamic>;
   final game = Game(
     scenario,
+    tacticSeed: data['tacticSeed'] as int?,
     seed: data['seed'] as int,
     level: data['level'] as int? ?? 0,
     mutations: (data['mutations'] as List?)
@@ -35,7 +37,10 @@ Game replay(Scenario scenario, String source) {
         : Loadout.fromJson(data['loadout'] as Map<String, dynamic>),
   );
   void advance(int until) {
-    while (game.tick < until && game.phase != Phase.prepare && !game.over) {
+    while (game.tick < until &&
+        game.phase != Phase.prepare &&
+        game.phase != Phase.choice &&
+        !game.over) {
       game.step();
     }
     if (game.tick != until) throw const FormatException('Sai nhịp');

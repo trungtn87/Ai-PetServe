@@ -150,7 +150,7 @@ class Game {
        loadout = loadout ?? Loadout.trial,
        progress = progress == null
            ? Progress()
-           : Progress.decode(progress.encode());
+           : Progress.decode(progress.encode(includeLevels: false));
 
   final int level;
   final List<Mutation> mutations;
@@ -199,9 +199,14 @@ class Game {
     );
   }
 
-  late final int maxWall = wallHp + 100 * progress.passive(Passive.wall);
+  late final int maxWall =
+      (wallHp + 100 * progress.passive(Passive.wall)) *
+      (scenario.rules.contains(Rule.weakWall) ? 90 : 100) ~/
+      100;
   late final int slow = progress.slow;
-  double get income => 4 + .5 * progress.passive(Passive.generator);
+  double get income =>
+      (scenario.rules.contains(Rule.lowIncome) ? 3 : 4) +
+      .5 * progress.passive(Passive.generator);
   final cooldowns = <Skill, int>{};
   int cooldown(Skill skill) => cooldowns[skill] ?? 0;
   int get airCooldown => cooldown(Skill.strike);
@@ -228,7 +233,7 @@ class Game {
   }
 
   late final List<int> positions = List.unmodifiable(<int>[
-    ...slots,
+    if (scenario.rules.contains(Rule.fourSlots)) ...[2, 3, 5, 6] else ...slots,
     for (final c in const [2, 6].take(progress.passives[Passive.turret] ?? 0))
       slotAt(c, 13),
   ]);
@@ -299,13 +304,22 @@ class Game {
 
   final _pending =
       <
-        ({int tick, int column, RobotType type, int group, Mutation? mutation})
+        ({
+          int tick,
+          int column,
+          RobotType type,
+          int group,
+          bool shield,
+          Mutation? mutation,
+        })
       >[];
   int _next = 0, _robotId = 0;
   late int _health = maxWall * hz;
   int tick = 0, waveTick = 0, wave = 0, rest = 0;
   int? strikeRow;
-  late double energy = 150.0 + 25 * progress.passive(Passive.battery);
+  late double energy =
+      (scenario.rules.contains(Rule.lowStart) ? 100.0 : 150.0) +
+      25 * progress.passive(Passive.battery);
   bool freeMove = false;
   Phase phase = Phase.prepare;
 
@@ -468,6 +482,7 @@ class Game {
     for (final (i, spawn) in scenario.waves[wave++].indexed) {
       _pending.add((
         // Trước khi xáo nhịp, mỗi cụm Đàn là 10 con liên tiếp.
+        shield: scenario.rules.contains(Rule.shield) && i % 5 == 0,
         mutation: plan.waves[wave - 1][i],
         group: spawn.type == RobotType.swarm ? swarmIndex++ ~/ 10 : 0,
         tick: spawn.tick + _rng.nextInt(4),
@@ -569,13 +584,16 @@ class Game {
           switch (spawn.mutation) {
             Mutation.scatter => _scatterColumn(spawn.column),
             Mutation.flank => _weakColumn(),
-            _ => spawn.type == RobotType.runner ? _weakColumn() : spawn.column,
+            _ =>
+              scenario.chapterName.isEmpty && spawn.type == RobotType.runner
+                  ? _weakColumn()
+                  : spawn.column,
           },
           mutation: spawn.mutation,
           born: tick,
           group: spawn.group,
           hpPercent: scenario.hpPercent,
-        ),
+        )..shield += spawn.shield ? 40000 : 0,
       );
     }
     for (final t in towers) {
@@ -610,13 +628,16 @@ class Game {
         _health -= r.type.dps;
         continue;
       }
-      // Phần dư theo 1/200 để giữ chính xác nửa mức chậm cả ở cấp lẻ.
+      // Phần dư theo 1/2000 để giữ chính xác nửa mức chậm cả ở cấp lẻ.
       final reduction = r.mutation == Mutation.resist ? slow : slow * 2;
       final movement =
-          r.type.speedTenths * 5 * (r.slowed ? 200 - reduction : 200) +
+          r.type.speedTenths *
+              5 *
+              (r.slowed ? 200 - reduction : 200) *
+              (scenario.rules.contains(Rule.fast) ? 11 : 10) +
           r.movementRemainder;
-      r.distance = min(end, r.distance + movement ~/ 200);
-      r.movementRemainder = movement % 200;
+      r.distance = min(end, r.distance + movement ~/ 2000);
+      r.movementRemainder = movement % 2000;
       if (r.distance == end) _touchWall(r);
     }
     tick++;
@@ -847,6 +868,8 @@ class Game {
       durations.add(waveTick);
       if (wave == scenario.waves.length) {
         phase = Phase.won;
+      } else if (scenario.rules.contains(Rule.noRest)) {
+        _begin();
       } else {
         phase = Phase.rest;
         rest = scenario.restSeconds * hz;

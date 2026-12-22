@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'progress.dart';
+import 'backup.dart';
 
 abstract interface class ZDefStorage {
   Future<String?> read();
@@ -12,6 +13,8 @@ abstract interface class ZDefStorage {
 class Campaign {
   Campaign(this.storage, this._progress, {this.corrupt = false});
   final ZDefStorage storage;
+  ZDefBackup? backup;
+  bool empty = false;
   Progress _progress;
   Progress get progress => _progress;
   bool corrupt;
@@ -25,7 +28,7 @@ class Campaign {
     } on Object {
       return Campaign(storage, Progress(), corrupt: true);
     }
-    final campaign = Campaign(storage, progress);
+    final campaign = Campaign(storage, progress)..empty = raw == null;
     if (raw != null && !(jsonDecode(raw) as Map).containsKey('evolution')) {
       // Chỉ ghi sau khi kiểm tra đủ tiến trình v1. Lỗi ghi cho phép mở lại.
       await campaign.save();
@@ -33,14 +36,34 @@ class Campaign {
     return campaign;
   }
 
-  Future<void> save() {
+  Future<void> save({bool upload = true}) {
     final raw = progress.encode();
-    return _enqueue(() => storage.write(raw));
+    return _enqueue(() async {
+      await storage.write(raw);
+      empty = false;
+      if (upload) await backup?.changed();
+    });
   }
+
+  Future<void> leave() async {
+    await _pending;
+    await backup?.flush();
+  }
+
+  Future<void> restore(DriveCopy copy) => _enqueue(() async {
+    final validated = Progress.decode(copy.raw);
+    await backup!.restore(copy, () async {
+      await storage.write(copy.raw);
+      _progress = validated;
+      empty = false;
+    });
+  });
 
   Future<void> reset() => _enqueue(() async {
     await storage.deleteSave();
     _progress = Progress();
+    empty = true;
+    await backup?.reset();
   });
 
   Future<void> _enqueue(Future<void> Function() operation) {

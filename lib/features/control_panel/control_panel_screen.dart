@@ -6,6 +6,7 @@ import '../tasks/tasks_screen.dart';
 import '../tasks/lunar.dart';
 import '../chat_log/chat_history_screen.dart';
 import '../z_def/prefs_storage.dart';
+import '../z_def/drive_backup.dart';
 import 'app_log.dart';
 import 'widgets/feature_grid.dart';
 import 'widgets/log_section.dart';
@@ -643,7 +644,12 @@ class ControlPanelScreenState extends State<ControlPanelScreen>
         id: 'z_def',
         label: 'Z def',
         icon: Icons.shield_outlined,
-        onTap: () => _push(() => const ZDefHome(storage: PrefsZDefStorage())),
+        onTap: () => _push(
+          () => ZDefHome(
+            storage: const PrefsZDefStorage(),
+            backup: ZDefDrive.shared,
+          ),
+        ),
       ),
     ];
   }

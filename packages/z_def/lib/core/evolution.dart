@@ -163,6 +163,13 @@ class Evolution {
       .map((e) => e.mutation)
       .toList();
 
+  bool _atLimit(int level, Mutation m) =>
+      history.reversed
+          .takeWhile((h) => chapterOf(h.level) == chapterOf(level))
+          .where((h) => h.mutation == m)
+          .length >=
+      2;
+
   Discovery? observe(
     Progress p,
     int level,
@@ -172,12 +179,12 @@ class Evolution {
   ) {
     recent.add(stats);
     if (recent.length > 3) recent.removeAt(0);
-    if (!firstWin || level >= 5) return null;
+    if (!firstWin) return null;
     final active = at(level);
     for (final e in _candidates().entries) {
       if (active.contains(e.key) ||
           !e.key.canCounter(p) ||
-          history.where((h) => h.mutation == e.key).length >= 2) {
+          _atLimit(level, e.key)) {
         continue;
       }
       final discovery = Discovery(
@@ -238,7 +245,7 @@ class Evolution {
       final level = row['level'] as int;
       final m = Mutation.values.byName(row['mutation'] as String);
       if (level < 1 ||
-          level >= 5 ||
+          _atLimit(level, m) ||
           !p.stars.containsKey(level) ||
           history.isNotEmpty && history.last.level >= level ||
           at(level).contains(m) ||

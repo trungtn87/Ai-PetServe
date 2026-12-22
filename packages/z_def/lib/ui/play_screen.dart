@@ -28,9 +28,11 @@ class PlayScreen extends StatefulWidget {
     required this.loadout,
     this.seed = 1,
     this.next,
+    this.prepareChapter,
   });
   final Scenario scenario;
   final Scenario? next;
+  final VoidCallback? prepareChapter;
   final Campaign campaign;
   final int level;
   final Loadout loadout;
@@ -169,6 +171,9 @@ class PlayScreenState extends State<PlayScreen>
         waves: game.durations.length,
         stats: game.matchStats,
       );
+      if (payout!.firstWin && stageOf(widget.level) == 5) {
+        widget.prepareChapter?.call();
+      }
       if (widget.next != null) discovery = payout!.discovery;
       unawaited(_save());
     }
@@ -423,7 +428,9 @@ class PlayScreenState extends State<PlayScreen>
                   ),
                 ),
                 Text(
-                  status,
+                  !game.fighting && game.scenario.direction(game.wave) != null
+                      ? '$status · Hướng ${game.scenario.direction(game.wave)}'
+                      : status,
                   style: const TextStyle(fontWeight: FontWeight.w600),
                 ),
                 const SizedBox(width: 14),
@@ -652,7 +659,9 @@ class PlayScreenState extends State<PlayScreen>
     child: Column(
       children: [
         Text(
-          'BÀI ${widget.level}',
+          widget.level <= 5
+              ? 'BÀI ${widget.level}'
+              : 'CHƯƠNG ${chapterOf(widget.level)} · BÀI ${stageOf(widget.level)}',
           style: const TextStyle(color: GcColors.textMuted, letterSpacing: 2),
         ),
         const SizedBox(height: 8),

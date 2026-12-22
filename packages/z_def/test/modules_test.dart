@@ -60,7 +60,8 @@ void main() {
       }
     }
     expect(Module.values.map((m) => m.color).toSet(), hasLength(10));
-    expect(p.available(6), isFalse);
+    expect(p.available(6), isTrue);
+    expect(p.available(7), isFalse);
   });
   test('Xuyên giáp, Điện chuỗi theo cấp, khiên và các đích riêng biệt', () {
     for (final n in [1, 2, 3]) {

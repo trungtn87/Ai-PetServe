@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'config.dart';
+import 'chapters.dart';
 import 'evolution.dart';
 
 enum Skill {
@@ -62,8 +63,23 @@ class Progress {
   final passives = <Passive, int>{};
   final stars = <int, int>{};
 
+  int chapter = 1;
+  final generated = <int, Scenario>{};
+  bool prepare(List<Chapter> chapters, Scenario economy) {
+    if (chapter == 1) return false;
+    final template = chapters[(chapter - 2) % chapters.length];
+    final before = generated.length;
+    for (int n = first; n < first + 5; n++) {
+      generated.putIfAbsent(n, () => template.generate(n, economy));
+    }
+    return before != generated.length;
+  }
+
+  int get unlockedChapter => chapterOf(stars.length + 1);
+  int get first => (chapter - 1) * 5 + 1;
+  int get stage => min(5, stars.length + 2 - first);
   bool available(int level) =>
-      level >= 1 && level <= 5 && (level == 1 || stars.containsKey(level - 1));
+      level >= 1 && (level == 1 || stars.containsKey(level - 1));
 
   Payout finish({
     required int level,
@@ -83,6 +99,7 @@ class Progress {
     final previous = stars[level] ?? 0;
     final first = previous == 0 && earnedStars > 0;
     final gained = max(0, earnedStars - previous);
+    if (first && stageOf(level) == 5) chapter = chapterOf(level + 1);
     if (gained > 0) stars[level] = earnedStars;
     // Chia một lần trên tổng cả trận, kể cả khi thua.
     final reward =
@@ -102,7 +119,13 @@ class Progress {
     );
   }
 
-  String encode() => jsonEncode({
+  String encode({bool includeLevels = true}) => jsonEncode({
+    if (chapter != 1 || unlockedChapter > 1) 'chapter': chapter,
+    if (includeLevels && generated.isNotEmpty)
+      'generated': {
+        for (final e in generated.entries)
+          e.key.toString(): freezeScenario(e.value),
+      },
     'evolution': evolution,
     'parts': parts,
     'towers': {for (final e in towers.entries) e.key.name: e.value},
@@ -146,6 +169,20 @@ class Progress {
         !won.toSet().containsAll(p.stars.keys) ||
         !p.stars.keys.every(p.available)) {
       throw const FormatException('Sai bài đã thắng');
+    }
+    p.chapter =
+        data['chapter'] as int? ??
+        (data.containsKey('generated') ? 1 : p.unlockedChapter);
+    if (p.chapter < 1 || p.chapter > p.unlockedChapter) {
+      throw const FormatException('Sai chương');
+    }
+    for (final e
+        in (data['generated'] as Map<String, dynamic>? ?? {}).entries) {
+      final n = int.parse(e.key);
+      if (n <= 5 || chapterOf(n) > p.unlockedChapter) {
+        throw const FormatException('Sai bài tạo sẵn');
+      }
+      p.generated[n] = thawScenario(e.value as Map<String, dynamic>);
     }
     if (data.containsKey("evolution")) {
       p.evolution.restore(data["evolution"] as Map<String, dynamic>, p);

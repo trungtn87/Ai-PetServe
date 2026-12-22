@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:z_def/core/config.dart';
+import 'package:z_def/core/chapters.dart';
 import 'package:z_def/core/game.dart';
 
 String packageRoot() =>
@@ -29,3 +30,7 @@ List<Scenario> loadChapter() => [
       File('${packageRoot()}/assets/levels/bai_$i.json').readAsStringSync(),
     ),
 ];
+
+List<Chapter> loadTemplates() => Chapter.parse(
+  File('${packageRoot()}/assets/chapters.json').readAsStringSync(),
+);

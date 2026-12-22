@@ -35,8 +35,8 @@ class ChapterBot {
       6,
       3,
       5,
-      1,
-      7,
+      if (game.positions.contains(1)) 1,
+      if (game.positions.contains(7)) 7,
       ...game.positions.where((s) => slotRow(s) == 13),
     ];
     final types = kit.towers.toList();

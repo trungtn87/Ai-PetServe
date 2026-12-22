@@ -1,3 +1,47 @@
+# Z def · Giai đoạn 4 · Chương vô tận và sao lưu Drive · 1.7.0+4036
+
+[Lộ trình](../ROADMAP.md) · [Quyết định](DECISIONS.md) · [Nghiệm thu](VALIDATION.md)
+
+**Chờ Owner thử điện thoại.** Thắng bài 5 mở chương kế tiếp. Chương 1 giữ năm bài soạn tay. Từ Chương 2, máy lưu lịch từng robot của cả năm bài khi mở chương. Trinh sát và chơi lại dùng chính lịch đó. Biến đổi chỉ xuất hiện sau lần thắng đầu, tối đa hai biến đổi đang có và tối đa hai lần phát hiện mỗi loại trong một chương. Không cấp bù tiến hóa cho bài đã thắng trước khi cập nhật.
+
+## Thử giai đoạn 4 trên máy
+
+- [ ] Cập nhật tại chỗ bằng bản cùng chữ ký từ 1.6.0+4035. Tắt mạng, mở **Trang chủ → Z def**. So linh kiện, cấp, module, sao và Kho dữ liệu. Nếu đã qua bài 5, kiểm tra mở thẳng Chương 2. Nếu chưa, thử thắng bài 5 để thấy [thông báo mở chương](../../packages/z_def/test/goldens/linux/chapter_unlocked.png). Ảnh dùng một trận rút ngắn với dữ liệu giả.
+- [ ] Vào [Chọn bài](../../packages/z_def/test/goldens/linux/chapter_open.png) và [trinh sát](../../packages/z_def/test/goldens/linux/chapter_scout.png). Kiểm tra Bầy sắt, bối cảnh, tốc độ +10%, hướng mở đợt và các biến đổi. Chọn chương cũ bằng mũi tên, mở lại app và so chương đang xem. Chơi lại bài đã thắng, kiểm tra cùng lịch robot, không thêm phát hiện.
+- [ ] Thử Chương 3 bắt đầu với 100 điện trước cộng Kho điện, Chương 4 tường giảm 10%, Chương 5 qua đợt ngay, Chương 6 không báo hướng, Chương 7 khiên 40, Chương 8 tăng 3 điện/giây trước cộng Máy phát, Chương 9 khóa hai ô ngoài hàng cuối. Hai Ụ súng mua thêm giữ nguyên. Chương 10 có hai luật cố định, Chương 11 đổi đội hình mỗi đợt và có hai luật theo seed. Chương 12 trở lại Bầy sắt với luật thứ hai khác luật chính.
+- [ ] Dùng tài khoản Google đã kết nối trong Z và tiến trình thử. Chơi một trận, mua hai nâng cấp trong 5 phút, kiểm tra dòng giờ lưu ở [căn cứ](../../packages/z_def/test/goldens/linux/drive_restore.png). Rời Z def để đẩy phần còn chờ. Trong **PetServe Z → Z def**, so `current.json` với bản ngày và tháng trong `backups`. Giữ 7 ngày và 12 tháng theo giờ Việt Nam.
+- [ ] Tắt mạng, chơi và nâng cấp. Mở lại ngoại tuyến, đối chiếu số dư. Bật mạng và mở lại game hoặc chờ lần thử lại. Nếu tài khoản hay thư mục bị thay, kiểm tra cảnh báo và không có tệp ghi lẫn. Trở về đúng liên kết cũ để lưu tiếp.
+- [ ] Bấm **Lấy tiến trình từ Drive**, so chương, bài, linh kiện, ngày. Chọn **Hủy** và kiểm tra máy giữ nguyên. Với bản thử có thể thay, bấm **Lấy lại**, kiểm tra `backups/before-restore.json` giữ bản trên máy trước đó. Nếu mất mạng khi ghi bản dự phòng, kiểm tra máy vẫn như cũ. Trên máy thử chưa có bản lưu, kiểm tra game tự đề nghị và vẫn đợi xác nhận.
+- [ ] Chỉ với dữ liệu thử, vào **Kho dữ liệu → Chơi lại Chương 1 từ đầu**. Hủy trước, sau đó xác nhận xóa trên máy. Kiểm tra Drive giữ bản cũ, kể cả bản ngày sau khi chơi lại cùng ngày. Không gỡ app hoặc xóa dữ liệu PetServe Z.
+
+## Đo 50 bài từ Chương 2 đến 11
+
+- [x] [Luật, chuyển bản lưu và tính tất định](../../packages/z_def/test/endless_test.dart), [giao diện](../../packages/z_def/test/ui_test.dart), [Drive giả](../../test/z_def_drive_test.dart) và các kiểm trước. Hai kỳ vọng cũ đổi theo duyệt mới ở bài 5 gồm mở bài 6 và tiếp tục tiến hóa.
+- [x] [Bot](../../packages/z_def/test/endless_bot_test.dart) in bảng từng bài trong CI với `flutter test -r expanded` tại `packages/z_def`. Bot giỏi thắng ngay 50/50, đạt ba sao 20/50. Bot kém thua lần đầu 34/50 và qua mọi bài trong hai lượt. Cả 220 đợt của bot giỏi dài 42,0–67,1 giây ở ×1, bỏ nghỉ.
+
+Dùng mức chơi lại Chương 1 trị giá 3.415 linh kiện. Các tháp cấp 6, module cấp 1, Kho điện cấp 3, Tường dày và Máy phát cấp 2. Bot giỏi giữ cấp, giữ tiền và tiến hóa xuyên suốt 50 bài. Bộ đối chứng là bộ đứng đầu bài 5 trong 240 bộ Chương 1. Bot giỏi đổi sang Điện chuỗi, Chùm, Tên lửa đôi, Không kích và Sửa tường. Đặt Phòng không trước ở chương 4, 7, 9, Pháo trước ở chương 3, 8, còn lại đặt Súng máy trước.
+
+Để đo cùng cấp, bot kém bắt đầu **mỗi bài trên bản sao trước trận của bot giỏi**, đặt tháp mỗi 4 giây, không quá tải. Lượt đầu dùng Xuyên giáp, Tên lửa đôi, Cháy, Không kích và Sửa tường. Nếu thua, dùng số dư và thưởng thua để nâng rồi đổi sang bộ theo chương. Các nâng cấp thử lại không chuyển sang phép đo bài kế. Cột cuối liệt kê bài hơn bộ đối chứng ít nhất 1 sao hoặc 25% máu tường tối đa tại cùng mức nâng và biến đổi.
+
+| Chương | Sao giỏi từng bài | Kém thua lượt đầu | Lượt qua tối đa | Giây/đợt | Bài đổi đồ đạt |
+|---|---|---:|---:|---|---|
+| 2 · Bầy sắt | 3 3 3 2 2 | 5 | 2 | 46,6–55,0 | 2, 3, 4 |
+| 3 · Thành trì di động | 3 2 2 3 2 | 5 | 2 | 45,5–56,0 | 1, 5 |
+| 4 · Trời đen | 3 3 3 2 2 | 0 | 1 | 45,4–59,3 | 1–5 |
+| 5 · Kẻ phá tường | 3 3 3 3 1 | 2 | 2 | 44,2–65,5 | 1, 3, 4 |
+| 6 · Hai mũi giáp công | 3 3 2 2 1 | 5 | 2 | 51,9–64,0 | 1, 2, 5 |
+| 7 · Lá chắn xanh | 2 3 2 2 2 | 5 | 2 | 46,0–63,4 | 2–5 |
+| 8 · Cạn năng lượng | 2 2 3 1 2 | 5 | 2 | 46,9–67,1 | 2–5 |
+| 9 · Tường nứt | 2 3 3 2 1 | 4 | 2 | 47,5–67,1 | 1–5 |
+| 10 · Bão thép | 3 2 2 1 1 | 3 | 2 | 42,0–60,2 | 1, 3 |
+| 11 · Tổng hành dinh | 2 3 2 2 1 | 0 | 1 | 42,4–65,2 | 2, 3, 5 |
+
+**Thông số.** Giữ toàn bộ số đã duyệt. Máu 160% rồi tăng 8 điểm phần trăm mỗi bài. Ba bài đầu có 4 đợt, hai bài cuối có 5. Ngân sách mới cho bài đầu từng chương lần lượt là 940, 300, 460, 70, 400, 330, 220, 90, 120, 100 robot, tính từng con Đàn. Trong chương, cộng 10 mỗi bài rồi nhân số đợt chia 4 và làm tròn xuống bội 10. Mỗi đợt có 70% robot chính, riêng Tổng hành dinh có cả sáu loại chính. Vòng sau dùng lại kịch bản theo thứ tự và hai luật khác nhau, giữ luật đầu nếu kịch bản đã có luật cố định.
+
+**Dữ liệu và quay lại.** Máy là bản chính. Mở rộng `z_def.save.v2` bằng chương và lịch đã tạo, vẫn đọc v1. Chỉ sao lưu tiến trình qua Drive của Z, không dùng Hub, trí nhớ trò chuyện hoặc AI. Nếu cần quay lại, giữ bản sao và dùng build cao hơn có trình đọc tiến trình mới. Bản 4035 không hiểu bài sau Chương 1. Chưa thử trên thiết bị hay Drive thật.
+
+**Hoãn** Gemini soạn chương, các trùm kể cả MOTHER-01, lời ngoài câu soạn sẵn, mệnh lệnh chiến thuật, nghiên cứu ngược, tháp và robot mới, âm thanh.
+
 # Z def · Giai đoạn 3 · Robot tiến hóa · 1.6.0+4035
 
 [Lộ trình](../ROADMAP.md) · [Quyết định](DECISIONS.md) · [Nghiệm thu](VALIDATION.md)

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:petserve/features/z_def/prefs_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:z_def/core/progress.dart';
 import 'package:z_def/core/storage.dart';
 
 void main() {
@@ -33,6 +34,27 @@ void main() {
     await c.save();
     expect((await Campaign.open(storage)).progress.parts, 144);
   });
+
+  test(
+    'Chơi lại chỉ xóa hai bản lưu, mở lại không chuyển v1 lần nữa',
+    () async {
+      const other = {
+        'z_def.best.v1': 412,
+        'giu_cong.records.v1': 'v0.1',
+        'petserve.settings': true,
+      };
+      SharedPreferences.setMockInitialValues({...other, v1: jsonEncode(old)});
+      final c = await Campaign.open(storage);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getKeys(), containsAll([v1, v2]));
+      await c.reset();
+      await prefs.reload();
+      final reopened = await Campaign.open(storage);
+      expect(reopened.progress.encode(), Progress().encode());
+      expect(reopened.corrupt, isFalse);
+      expect({for (final k in prefs.getKeys()) k: prefs.get(k)}, other);
+    },
+  );
 
   test('Bản hỏng không bị ghi đè lúc mở, không quay ngược về v1', () async {
     for (final raw in [

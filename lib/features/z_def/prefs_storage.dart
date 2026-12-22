@@ -20,4 +20,13 @@ class PrefsZDefStorage implements ZDefStorage {
       throw StateError('Không lưu được tiến trình');
     }
   }
+
+  @override
+  Future<void> deleteSave() async {
+    final prefs = await SharedPreferences.getInstance();
+    // Xóa v1 trước để nếu bị gián đoạn, lần mở sau không nạp lại bản cũ.
+    if (!await prefs.remove(legacyKey) || !await prefs.remove(key)) {
+      throw StateError('Không xóa được tiến trình Z def');
+    }
+  }
 }

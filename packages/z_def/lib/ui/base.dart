@@ -114,6 +114,7 @@ class _BaseState extends State<Base> {
   Facility? facility;
   int? level;
   bool selecting = false, saveError = false;
+  bool resetting = false;
   final towers = <TowerType>{};
   final skills = <Skill>{};
   final modules = <TowerType, String>{};
@@ -189,8 +190,66 @@ class _BaseState extends State<Base> {
     }
   }
 
+  Future<void> confirmReset(BuildContext buttonContext) async {
+    final confirmed = await showDialog<bool>(
+      context: buttonContext,
+      builder: (dialog) => AlertDialog(
+        backgroundColor: GcColors.panel,
+        scrollable: true,
+        title: const Text('Chơi lại Chương 1?'),
+        content: const Text(
+          'Z def sẽ xóa toàn bộ linh kiện, cấp tháp và đạn, module, kỹ năng, '
+          'nâng cấp bị động, sao, các bài đã thắng, thống kê và lịch sử tiến hóa.\n\n'
+          'Bạn không thể hoàn tác. Dữ liệu khác của PetServe Z vẫn được giữ nguyên.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog, false),
+            child: const Text('Hủy'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: GcColors.enemy,
+              foregroundColor: GcColors.background,
+            ),
+            onPressed: () => Navigator.pop(dialog, true),
+            child: const Text('Xóa và chơi lại'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || confirmed != true) return;
+    setState(() => resetting = true);
+    try {
+      await widget.campaign.reset();
+      if (!mounted) return;
+      setState(() {
+        facility = null;
+        saveError = false;
+        resetting = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => resetting = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Không xóa được tiến trình Z def. Hãy thử lại.'),
+        ),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    if (resetting) {
+      return const PopScope(
+        canPop: false,
+        child: Scaffold(
+          backgroundColor: GcColors.background,
+          body: Center(child: CircularProgressIndicator()),
+        ),
+      );
+    }
     final title =
         facility?.label ??
         (level != null
@@ -449,6 +508,14 @@ class _BaseState extends State<Base> {
                 ],
               ),
             ),
+          const SizedBox(height: 20),
+          Builder(
+            builder: (context) => OutlinedButton.icon(
+              onPressed: () => confirmReset(context),
+              icon: const Icon(Icons.restart_alt),
+              label: const Text('Chơi lại Chương 1 từ đầu'),
+            ),
+          ),
         ],
       );
     }

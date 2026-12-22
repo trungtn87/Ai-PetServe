@@ -5,13 +5,15 @@ import 'progress.dart';
 abstract interface class ZDefStorage {
   Future<String?> read();
   Future<void> write(String data);
+  Future<void> deleteSave();
 }
 
 /// Tách lỗi đọc kho khỏi lỗi JSON. Không tự ghi đè bản hỏng khi mở.
 class Campaign {
-  Campaign(this.storage, this.progress, {this.corrupt = false});
+  Campaign(this.storage, this._progress, {this.corrupt = false});
   final ZDefStorage storage;
-  final Progress progress;
+  Progress _progress;
+  Progress get progress => _progress;
   bool corrupt;
   Future<void> _pending = Future.value();
 
@@ -33,9 +35,18 @@ class Campaign {
 
   Future<void> save() {
     final raw = progress.encode();
-    final write = _pending.then((_) => storage.write(raw));
-    _pending = write.catchError((Object _) {});
-    return write.then((_) {
+    return _enqueue(() => storage.write(raw));
+  }
+
+  Future<void> reset() => _enqueue(() async {
+    await storage.deleteSave();
+    _progress = Progress();
+  });
+
+  Future<void> _enqueue(Future<void> Function() operation) {
+    final result = _pending.then((_) => operation());
+    _pending = result.catchError((Object _) {});
+    return result.then((_) {
       corrupt = false;
     });
   }

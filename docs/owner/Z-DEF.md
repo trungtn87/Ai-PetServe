@@ -6,7 +6,9 @@
 
 ## Thử giai đoạn 3 trên máy
 
-- [ ] Cập nhật tại chỗ từ 1.5.0 bằng bản cùng chữ ký. Mở **Trang chủ → Z def** ngoại tuyến. So linh kiện, cấp tháp, đạn, module, kỹ năng, bị động, sao và bài mở trước và sau khi mở lại app. Bài đã thắng ở bản cũ không được cấp biến đổi hồi tố. Nếu đã qua bài 5, dùng máy thử có tiến trình mới cho các bước sau, giữ nguyên dữ liệu máy chính.
+- [ ] Cập nhật tại chỗ từ 1.5.0 bằng bản cùng chữ ký. Mở **Trang chủ → Z def** ngoại tuyến. So linh kiện, cấp tháp, đạn, module, kỹ năng, bị động, sao và bài mở trước và sau khi mở lại app. Bài đã thắng ở bản cũ không được cấp biến đổi hồi tố.
+- [ ] Vào **Căn cứ → Kho dữ liệu**, cuộn xuống cuối và bấm **Chơi lại Chương 1 từ đầu**. Đọc [hộp xác nhận](../../packages/z_def/test/goldens/linux/reset_confirmation.png), chọn **Hủy** rồi mở lại Z def. Kiểm tra tiến trình và lịch sử vẫn như cũ.
+- [ ] **Chỉ thử trên tiến trình có thể bỏ.** Bấm lại nút trên và chọn **Xóa và chơi lại**. Thao tác này không thể hoàn tác. Kiểm tra căn cứ có 0 linh kiện, 0 sao, chỉ mở bài 1, đồ về mặc định và Kho dữ liệu trống. Thoát hẳn app rồi mở lại, kiểm tra tiến trình cũ không trở lại và dữ liệu khác của PetServe Z vẫn còn.
 - [ ] Trên tiến trình mới, vào bài 1 với đồ mặc định. Đặt Súng máy cột 2, Pháo cột 6. Chỉ bấm **Bắt đầu** và **Đợt tiếp**. [Phát hiện tiến hóa](../../packages/z_def/test/goldens/linux/discovery.png) báo **Tản hàng** vì Pháo gây 68% sát thương tháp. Kiểm tra **Xem robot** và **Tiếp tục** để thấy 2 sao, 222 linh kiện và Băng. Có thể thử **Đến Xưởng** trên lần phát hiện sau.
 - [ ] Trên tiến trình mới khác, dùng toàn Súng máy, đặt đều hai cánh. Khi thắng, kiểm tra **Giáp +3**. Vào bài 2, xem trinh sát trước khi chọn đồ, so bộ cũ với Pháo hoặc Xuyên giáp. Quan sát [màu tím và dấu riêng ở ×2](../../packages/z_def/test/goldens/linux/evolved_battle.png).
 - [ ] Thua một lần, chơi lại bài đã thắng, kiểm tra trinh sát và [Kho dữ liệu](../../packages/z_def/test/goldens/linux/archive.png). Lịch sử không tăng. Thắng bài mới, kiểm tra ngày, lý do và cách trị. Mở lại app rồi kiểm tra bài cũ. Bài 5 không sinh biến đổi mới.
@@ -46,7 +48,7 @@ So có và không có biến đổi trên 20 seed, mỗi nhóm 12 robot ở mứ
 | Tản hàng | 31,25% | Súng máy | 3★ 1.500 |
 | Dồn vào cánh yếu | 33,33% | Đổi tháp giữa hai đợt | 2★ 988 |
 
-**Dữ liệu và quay lại.** Chỉ lưu trên máy, không thêm quyền, gọi mạng, gửi AI hay lên Drive. Hoàn tác PR bằng build tương thích có số cao hơn. Bản cũ đọc mốc v1 trước khi chuyển, không đọc tiến trình phát sinh trong v2. Không gỡ app hay xóa dữ liệu.
+**Dữ liệu và quay lại.** Chỉ lưu trên máy, không thêm quyền, gọi mạng, gửi AI hay lên Drive. **Xóa và chơi lại** chỉ xóa `z_def.save.v1` và `z_def.save.v2`. Hoàn tác PR bằng build tương thích có số cao hơn. Bản cũ chỉ đọc được mốc v1 nếu mốc đó vẫn còn. Hoàn tác PR không khôi phục tiến trình đã xóa. Không gỡ app hay xóa dữ liệu ứng dụng.
 
 **Hoãn** đội hình đặt tên, lời Z ngoài câu soạn sẵn, mệnh lệnh chiến thuật, MOTHER-01, nghiên cứu ngược, phối hợp tháp, âm thanh, Gemini và sao lưu Drive.
 

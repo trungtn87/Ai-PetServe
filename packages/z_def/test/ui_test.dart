@@ -60,6 +60,9 @@ class MemorySave implements ZDefStorage {
   Future<void> write(String hp) async {
     value = hp;
   }
+
+  @override
+  Future<void> deleteSave() async => value = null;
 }
 
 Future<PlayScreenState> open(
@@ -335,6 +338,64 @@ void main() {
         matchesGoldenFile(_golden('archive')),
       );
     }
+  });
+
+  testWidgets('Chơi lại Chương 1 chỉ xóa tiến trình khi xác nhận', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final p = Progress();
+    p.finish(
+      level: 1,
+      earnedStars: 2,
+      killsReward: 0,
+      waves: 3,
+      stats: MatchStats()..damage[TowerType.gun] = 100,
+      day: DateTime(2026, 12, 21),
+    );
+    p.towers[TowerType.gun] = 2;
+    p.ammo[TowerType.gun] = 2;
+    p.modules['pierce'] = 1;
+    p.skills[Skill.strike] = 2;
+    p.passives[Passive.wall] = 1;
+    final original = p.encode();
+    final storage = MemorySave()..value = original;
+    await tester.pumpWidget(
+      _app(ZDefHome(storage: storage, levels: loadChapter())),
+    );
+    await tester.pumpAndSettle();
+    final campaign = tester.widget<Base>(find.byType(Base)).campaign;
+    await tap(tester, 'Kho dữ liệu');
+    const reset = 'Chơi lại Chương 1 từ đầu';
+    await tap(tester, reset);
+    await tester.pumpAndSettle();
+    expect(storage.value, original);
+    if (Platform.isLinux) {
+      await expectLater(
+        find.byType(MaterialApp),
+        matchesGoldenFile(_golden('reset_confirmation')),
+      );
+    }
+    await tap(tester, 'Hủy');
+    await tester.pumpAndSettle();
+    expect(find.text('Giáp +3'), findsOneWidget);
+    expect(campaign.progress.encode(), original);
+    expect(storage.value, original);
+
+    await tap(tester, reset);
+    await tester.pumpAndSettle();
+    await tap(tester, 'Xóa và chơi lại');
+    await tester.pumpAndSettle();
+    expect(storage.value, isNull);
+    expect(campaign.progress.encode(), Progress().encode());
+    expect(find.text('0'), findsOneWidget);
+    await tap(tester, 'Chọn bài');
+    await tap(tester, 'Bài 2 · Lớp giáp đầu tiên');
+    expect(find.text('Mang theo'), findsNothing);
+    await tap(tester, 'Bài 1 · Tín hiệu lạ');
+    expect(find.text('Mang theo'), findsOneWidget);
   });
 
   testWidgets('Bản hỏng không làm sập và chưa bị ghi đè', (tester) async {

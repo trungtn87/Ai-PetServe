@@ -34,14 +34,22 @@ enum Mutation {
     return switch (this) {
       armor =>
         module(Module.pierce) ||
+            module(Module.penetrator) ||
             tower(TowerType.cannon) ||
             tower(TowerType.beam),
       shield =>
         module(Module.chain) ||
             module(Module.ion) ||
             open(skillUnlock[Skill.emp]!),
-      resist => tower(TowerType.cannon),
-      divide => module(Module.cluster) || tower(TowerType.ice),
+      resist =>
+        tower(TowerType.cannon) ||
+            tower(TowerType.mortar) ||
+            module(Module.surge),
+      divide =>
+        tower(TowerType.coil) ||
+            module(Module.smoke) ||
+            module(Module.cluster) ||
+            tower(TowerType.ice),
       scatter => tower(TowerType.gun) || module(Module.split),
       flank => true,
     };
@@ -232,7 +240,11 @@ class Evolution {
     if (leader == TowerType.beam || leader == TowerType.antiAir) {
       options[Mutation.divide] = reason;
     }
-    if (leader == TowerType.cannon) options[Mutation.scatter] = reason;
+    if (leader == TowerType.cannon ||
+        leader == TowerType.mortar ||
+        leader == TowerType.coil) {
+      options[Mutation.scatter] = reason;
+    }
     return options;
   }
 

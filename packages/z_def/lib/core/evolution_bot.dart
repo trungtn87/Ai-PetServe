@@ -125,6 +125,7 @@ class EvolutionReport {
         _kit(5, [m]),
         mutations: [m],
         coverFlank: m == Mutation.flank,
+        upgrades: true,
       );
       duels.add((
         mutation: m,

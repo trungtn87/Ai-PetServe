@@ -22,12 +22,12 @@ class BalanceBot {
   static const trialTowers = [TowerType.gun, TowerType.cannon, TowerType.ice];
   static const swaps = [(2, 3), (6, 5), (2, 3)];
   static const plan = [
-    (2, TowerType.gun),
-    (6, TowerType.gun),
-    (3, TowerType.cannon),
     (1, TowerType.cannon),
     (7, TowerType.cannon),
-    (5, TowerType.cannon),
+    (6, TowerType.gun),
+    (2, TowerType.cannon),
+    (3, TowerType.cannon),
+    (5, TowerType.ice),
   ];
 
   Run play({bool overload = true, bool tactics = true, SeededRng? random}) {

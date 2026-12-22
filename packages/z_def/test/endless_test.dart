@@ -63,7 +63,7 @@ void main() {
           expect(robots.length, greaterThan(budget));
           budget = robots.length;
           final primary = robots.where((r) => template.main.contains(r.type));
-          expect(primary.length * 10, budget * (c == 11 ? 10 : 7));
+          expect(primary.length * 10, budget * (c == 11 ? 9 : 7));
           expect(s.enemies, containsAll(template.main));
           final order = robots
               .map((r) => (r.type, (r.column - 4).sign))

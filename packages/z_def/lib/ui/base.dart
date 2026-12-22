@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../core/backup.dart';
 import '../core/chapters.dart';
 import '../core/config.dart';
+import '../core/game.dart' show Combo;
 import '../core/catalog.dart';
 import '../core/progress.dart';
 import '../core/storage.dart';
@@ -270,7 +271,7 @@ class _BaseState extends State<Base> {
       modules.clear();
       skills.clear();
       for (final i in widget.items.where((u) => u.unlocked(p))) {
-        if (i.category == Category.tower && towers.length < 4) {
+        if (i.category == Category.tower && towers.length < p.towerLimit) {
           final type = TowerType.values.byName(i.id);
           towers.add(type);
           final available = Module.values.where(
@@ -723,6 +724,8 @@ class _BaseState extends State<Base> {
                   Text(
                     item.category == Category.tech
                         ? 'Cần hạ 100 robot · ${Mutation.values.byName(item.id).label}'
+                        : item.after > 5
+                        ? 'Mở khi thắng bài ${stageOf(item.after)} Chương ${chapterOf(item.after)}'
                         : 'Mở khi thắng bài ${item.after}',
                   )
                 else
@@ -886,6 +889,16 @@ class _BaseState extends State<Base> {
                 const Divider(),
               ],
               Text(scenario.enemies.map((r) => r.label).join(' · ')),
+              for (final r in scenario.enemies.where((r) => r.specialist))
+                Text(
+                  '${r.label} · ${r.scout}',
+                  style: const TextStyle(color: GcColors.energy),
+                ),
+              for (final combo in Combo.available(towers, modules))
+                Text(
+                  '${combo.label} · ${combo.detail}',
+                  style: const TextStyle(color: GcColors.core),
+                ),
               if (scenario.direction(0) != null)
                 Text(
                   'Hướng mở đợt · ${[for (var i = 0; i < scenario.waves.length; i++) scenario.direction(i)].join(" · ")}',
@@ -905,7 +918,7 @@ class _BaseState extends State<Base> {
             ],
           ),
         ),
-        _heading('Tháp', towers.length, 4),
+        _heading('Tháp', towers.length, p.towerLimit),
         if (open.any((u) => u.category == Category.module && u.rank(p) > 0))
           const Padding(
             padding: EdgeInsets.only(bottom: 10),
@@ -975,7 +988,7 @@ class _BaseState extends State<Base> {
               'Cấp ${u.rank(p)} · Đạn ${p.rounds(t)} · ${t.cost} điện',
             ),
             value: selected,
-            onChanged: !selected && towers.length >= 4
+            onChanged: !selected && towers.length >= p.towerLimit
                 ? null
                 : (v) => setState(() {
                     if (selected) {

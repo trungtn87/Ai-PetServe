@@ -9,6 +9,7 @@ import 'package:petserve/features/z_def/drive_backup.dart';
 import 'package:petserve/features/z_def/prefs_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:z_def/core/progress.dart';
+import 'package:z_def/core/config.dart';
 import 'package:z_def/core/evolution.dart';
 import 'package:z_def/core/storage.dart';
 import 'package:z_def/z_def.dart';
@@ -56,6 +57,26 @@ void main() {
     await campaign.save();
     await backup.resume();
   }
+
+  test('Drive khôi phục cả hai tháp, đạn, module và khe thứ năm', () async {
+    final p = campaign.progress;
+    for (int n = 1; n <= 15; n++) {
+      p.stars[n] = 2;
+    }
+    p.towers.addAll({TowerType.coil: 7, TowerType.mortar: 10});
+    p.ammo[TowerType.mortar] = 4;
+    p.modules.addAll({'surge': 2, 'capacitor': 1, 'smoke': 3, 'penetrator': 2});
+    await save(47);
+    final expected = p.encode();
+    final copy = (await backup.preview())!;
+    p.modules.clear();
+    p.towers.clear();
+    await save(0);
+    await campaign.restore(copy);
+    final restored = Progress.decode(await local.read());
+    expect(restored.encode(), expected);
+    expect(restored.towerLimit, 5);
+  });
 
   test('Tự lưu, gộp 5 phút và đẩy bản mới nhất khi rời game', () async {
     await save(100);

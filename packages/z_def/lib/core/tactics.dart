@@ -32,7 +32,7 @@ extension TacticalChoice on Game {
           loadout.towers.any(
             (tower) =>
                 tower != TowerType.ice &&
-                (tower != TowerType.cannon || r.type != RobotType.flying),
+                (tower.hitsAir || r.type != RobotType.flying),
           );
       if (!hittable) continue;
       counts[r.type] = (counts[r.type] ?? 0) + 1;
@@ -58,7 +58,7 @@ extension TacticalChoice on Game {
     };
     final canOverload = loadout.towers.any(
       (tower) => switch (tower) {
-        TowerType.gun || TowerType.beam => true,
+        TowerType.gun || TowerType.beam || TowerType.coil => true,
         TowerType.antiAir => futureTypes.contains(RobotType.flying),
         _ => futureTypes.any((type) => type != RobotType.flying),
       },

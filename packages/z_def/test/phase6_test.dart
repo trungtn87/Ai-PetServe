@@ -15,7 +15,14 @@ void main() {
   test(
     'Thắng lần đầu 2.5 và 3.5, mở tháp và khe theo tiến trình kể cả bản cũ',
     () {
-      final p = Progress()..parts = 100000;
+      final p = Progress()
+        ..parts = 100000
+        ..towers.addAll({
+          TowerType.gun: 3,
+          TowerType.cannon: 5,
+          TowerType.ice: 3,
+          TowerType.beam: 4,
+        });
       final five = Loadout(towers: TowerType.values.take(5), skills: []);
       for (int n = 1; n <= 15; n++) {
         p.finish(level: n, earnedStars: 0, killsReward: 0, waves: 0);
@@ -26,7 +33,10 @@ void main() {
           final items = catalog.where((u) => u.owner == t || u.id == t.name);
           expect(items, hasLength(4));
           for (final u in items) {
-            expect(u.unlocked(p), n >= (t == TowerType.coil ? 10 : 15));
+            expect(
+              u.unlocked(p),
+              n >= (t == TowerType.coil ? 10 : 15) && p.level(t) >= u.body,
+            );
             if (n != 15) continue;
             final module = u.category == Category.module;
             expect(

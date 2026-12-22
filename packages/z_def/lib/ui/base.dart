@@ -11,13 +11,18 @@ import '../core/catalog.dart';
 import '../core/progress.dart';
 import '../core/storage.dart';
 import 'palette.dart';
+import 'tree.dart';
 import 'evolution_view.dart';
 import '../core/evolution.dart';
 import 'play_screen.dart';
 
 enum Facility {
-  weapons('Xưởng vũ khí', 'Tháp và đạn chính', Icons.gps_fixed, GcColors.pulse),
-  lab('Phòng nghiên cứu', 'Module', Icons.science_outlined, GcColors.slow),
+  tree(
+    'Cây tiến hóa',
+    'Tháp · Đạn · Module · Giải mã',
+    Icons.account_tree_outlined,
+    GcColors.pulse,
+  ),
   command(
     'Trung tâm chỉ huy',
     'Kỹ năng chủ động',
@@ -37,16 +42,6 @@ enum Facility {
   final String label, subtitle;
   final IconData icon;
   final Color color;
-
-  bool includes(Upgrade u) => switch (u.category) {
-    Category.tower || Category.ammo => this == weapons,
-    Category.module || Category.tech => this == lab,
-    Category.active => this == command,
-    Category.passive =>
-      [Passive.wall.name, Passive.turret.name].contains(u.id)
-          ? this == mechanics
-          : this == power,
-  };
 }
 
 class ZDefHome extends StatefulWidget {
@@ -270,9 +265,11 @@ class _BaseState extends State<Base> {
       towers.clear();
       modules.clear();
       skills.clear();
+      final suggested = suggestion(scenario(n));
       for (final i in widget.items.where((u) => u.unlocked(p))) {
         if (i.category == Category.tower && towers.length < p.towerLimit) {
           final type = TowerType.values.byName(i.id);
+          if (suggested != null && !suggested.contains(type)) continue;
           towers.add(type);
           final available = Module.values.where(
             (m) => m.owner == type && p.modules.containsKey(m.name),
@@ -286,10 +283,19 @@ class _BaseState extends State<Base> {
     });
   }
 
+  Set<TowerType>? suggestion(Scenario s) => s.limit?.suggest(
+    p.opened,
+    p.towerLimit,
+    air: s.enemies.contains(RobotType.flying),
+  );
+
   Future<void> play() async {
     final n = level!;
     final loadout = Loadout(towers: towers, skills: skills, modules: modules);
-    if (!p.available(n) || !loadout.allowed(p, widget.items)) return;
+    if (!p.available(n) ||
+        !loadout.allowed(p, widget.items, scenario(n).limit)) {
+      return;
+    }
     final workshop = await Navigator.of(context).push(
       MaterialPageRoute<bool>(
         builder: (_) => PlayScreen(
@@ -306,7 +312,7 @@ class _BaseState extends State<Base> {
       setState(() {
         level = null;
         selecting = false;
-        if (workshop == true) facility = Facility.weapons;
+        if (workshop == true) facility = Facility.tree;
       });
     }
   }
@@ -384,7 +390,9 @@ class _BaseState extends State<Base> {
       );
     }
     final title =
-        facility?.label ??
+        (facility != null && facility != Facility.data
+            ? Facility.tree.label
+            : facility?.label) ??
         (level != null
             ? 'Mang theo'
             : selecting
@@ -454,17 +462,32 @@ class _BaseState extends State<Base> {
                     else if (widget.campaign.corrupt)
                       const Text('Bản lưu hỏng. Đang dùng tiến trình mới.'),
                     Expanded(
-                      child: SingleChildScrollView(
-                        key: ValueKey((title, level)),
-                        padding: const EdgeInsets.all(16),
-                        child: facility != null
-                            ? _shop(facility!)
-                            : level != null
-                            ? _loadout(level!)
-                            : selecting
-                            ? _levels()
-                            : _circuit(),
-                      ),
+                      child: facility != null && facility != Facility.data
+                          ? EvolutionTree(
+                              progress: p,
+                              items: widget.items,
+                              start: switch (facility) {
+                                Facility.command => Skill.strike.name,
+                                Facility.power => Passive.generator.name,
+                                Facility.mechanics => Passive.wall.name,
+                                _ => null,
+                              },
+                              onChanged: () {
+                                setState(() {});
+                                unawaited(save());
+                              },
+                            )
+                          : SingleChildScrollView(
+                              key: ValueKey((title, level)),
+                              padding: const EdgeInsets.all(16),
+                              child: facility != null
+                                  ? _archive()
+                                  : level != null
+                                  ? _loadout(level!)
+                                  : selecting
+                                  ? _levels()
+                                  : _circuit(),
+                            ),
                     ),
                     if (atBase || level != null)
                       Padding(
@@ -551,8 +574,9 @@ class _BaseState extends State<Base> {
         ),
         child: Column(
           children: [
-            for (var i = 0; i < 6; i += 2) ...[
-              if (i != 0) const SizedBox(height: 32),
+            SizedBox(width: double.infinity, child: _tile(Facility.tree)),
+            for (var i = 1; i < Facility.values.length; i += 2) ...[
+              const SizedBox(height: 32),
               IntrinsicHeight(
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -637,128 +661,58 @@ class _BaseState extends State<Base> {
     ),
   );
 
-  Widget _shop(Facility f) {
-    if (f == Facility.data) {
-      final history = p.evolution.history;
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _heading('Giải mã', Mutation.values.where(p.decoded).length, 6),
-          for (final m in Mutation.values)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    '${m.label} · ${p.decoded(m) ? "Đã giải mã" : "Đã hạ ${p.samples[m] ?? 0}/100"}',
-                  ),
-                  const SizedBox(height: 4),
-                  LinearProgressIndicator(
-                    value: ((p.samples[m] ?? 0) / 100).clamp(0, 1),
-                    color: GcColors.mutation,
-                  ),
-                ],
-              ),
-            ),
-          const Text(
-            'Hạ đủ 100 robot cùng biến đổi để mở công nghệ trong Phòng nghiên cứu.',
-          ),
-          _heading('Lịch sử tiến hóa', history.length, 4),
-          if (history.isEmpty)
-            const Text(
-              'Chưa phát hiện biến đổi. Thắng bài mới để xem robot thích nghi với cách bạn chơi.',
-            ),
-          for (final d in history.reversed)
-            _card(
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    '${d.level > 5 ? 'Chương ${chapterOf(d.level)} · ' : ''}Sau bài ${stageOf(d.level)}  ·  ${d.date.day}/${d.date.month}/${d.date.year}',
-                    style: const TextStyle(color: GcColors.textMuted),
-                  ),
-                  MutationInfo(d.mutation, reason: d.reason),
-                ],
-              ),
-            ),
-          const SizedBox(height: 20),
-          Builder(
-            builder: (context) => OutlinedButton.icon(
-              onPressed: () => confirmReset(context),
-              icon: const Icon(Icons.restart_alt),
-              label: const Text('Chơi lại Chương 1 từ đầu'),
-            ),
-          ),
-        ],
-      );
-    }
-    final items = widget.items.where(f.includes);
+  Widget _archive() {
+    final history = p.evolution.history;
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (f == Facility.lab)
-          const Padding(
-            padding: EdgeInsets.only(bottom: 12),
-            child: Text(
-              'Mở module rồi chọn khi mang theo. Mỗi tháp dùng một module trong trận.',
+        _heading('Giải mã', Mutation.values.where(p.decoded).length, 6),
+        for (final m in Mutation.values)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '${m.label} · ${p.decoded(m) ? "Đã giải mã" : "Đã hạ ${p.samples[m] ?? 0}/100"}',
+                ),
+                const SizedBox(height: 4),
+                LinearProgressIndicator(
+                  value: ((p.samples[m] ?? 0) / 100).clamp(0, 1),
+                  color: GcColors.mutation,
+                ),
+              ],
             ),
           ),
-        for (final item in items) ...[
-          if (item.category == Category.tech &&
-              item.id == Mutation.values.first.name)
-            _heading('Công nghệ', Mutation.values.where(p.decoded).length, 6),
+        const Text(
+          'Hạ đủ 100 robot cùng biến đổi để mở công nghệ trên Cây tiến hóa.',
+        ),
+        _heading('Lịch sử tiến hóa', history.length, 4),
+        if (history.isEmpty)
+          const Text(
+            'Chưa phát hiện biến đổi. Thắng bài mới để xem robot thích nghi với cách bạn chơi.',
+          ),
+        for (final d in history.reversed)
           _card(
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  item.label,
-                  style: TextStyle(
-                    fontWeight: FontWeight.w700,
-                    color: f.color,
-                    fontSize: 16,
-                  ),
+                  '${d.level > 5 ? 'Chương ${chapterOf(d.level)} · ' : ''}Sau bài ${stageOf(d.level)}  ·  ${d.date.day}/${d.date.month}/${d.date.year}',
+                  style: const TextStyle(color: GcColors.textMuted),
                 ),
-                if (item.description.isNotEmpty) Text(item.description),
-                if (!item.unlocked(p))
-                  Text(
-                    item.category == Category.tech
-                        ? 'Cần hạ 100 robot · ${Mutation.values.byName(item.id).label}'
-                        : item.after > 5
-                        ? 'Mở khi thắng bài ${stageOf(item.after)} Chương ${chapterOf(item.after)}'
-                        : 'Mở khi thắng bài ${item.after}',
-                  )
-                else
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          item.rank(p) == 0
-                              ? 'Chưa mở'
-                              : 'Cấp ${item.rank(p)}/${item.cap}',
-                        ),
-                      ),
-                      if (item.cost(p) case final price?)
-                        OutlinedButton(
-                          onPressed: p.parts < price
-                              ? null
-                              : () async {
-                                  if (!item.buy(p)) return;
-                                  setState(() {});
-                                  await save();
-                                },
-                          child: Text(
-                            '${item.rank(p) == 0 ? "Mở" : "Nâng"} · $price',
-                          ),
-                        )
-                      else
-                        const Text('Tối đa'),
-                    ],
-                  ),
+                MutationInfo(d.mutation, reason: d.reason),
               ],
             ),
           ),
-        ],
+        const SizedBox(height: 20),
+        Builder(
+          builder: (context) => OutlinedButton.icon(
+            onPressed: () => confirmReset(context),
+            icon: const Icon(Icons.restart_alt),
+            label: const Text('Chơi lại Chương 1 từ đầu'),
+          ),
+        ),
       ],
     );
   }
@@ -794,6 +748,11 @@ class _BaseState extends State<Base> {
           'Luật · ${rule.label}',
           style: const TextStyle(color: GcColors.energy),
         ),
+      for (final v in s.variants)
+        Text(
+          'Biến thể · ${s.variantLabel(v)}',
+          style: const TextStyle(color: GcColors.enemy),
+        ),
     ],
   );
 
@@ -826,10 +785,28 @@ class _BaseState extends State<Base> {
           ListTile(
             contentPadding: EdgeInsets.zero,
             title: Text('Bài ${stageOf(n)} · ${scenario(n).name}'),
-            subtitle: Text(
-              p.available(n)
-                  ? '${scenario(n).waves.length} đợt${scenario(n).boss ? " · MOTHER-01" : ""}${p.evolution.at(n).isEmpty ? "" : " · ${p.evolution.at(n).map((m) => m.label).join(" · ")}"}'
-                  : 'Thắng bài ${stageOf(n) - 1} để mở',
+            subtitle: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  p.available(n)
+                      ? '${scenario(n).waves.length} đợt${scenario(n).boss ? " · MOTHER-01" : ""}${p.evolution.at(n).isEmpty ? "" : " · ${p.evolution.at(n).map((m) => m.label).join(" · ")}"}'
+                      : 'Thắng bài ${stageOf(n) - 1} để mở',
+                ),
+                if (scenario(n).limit case final rule?)
+                  if (!scenario(n).has(Variant.ban))
+                    Text(
+                      rule.label,
+                      style: const TextStyle(color: GcColors.energy),
+                    ),
+                if (scenario(n).variants.isNotEmpty)
+                  Text(
+                    scenario(n).variants
+                        .map(scenario(n).variantLabel)
+                        .join(' · '),
+                    style: const TextStyle(color: GcColors.enemy),
+                  ),
+              ],
             ),
             trailing: p.available(n)
                 ? Row(
@@ -854,7 +831,10 @@ class _BaseState extends State<Base> {
 
   Widget _loadout(int n) {
     final scenario = this.scenario(n);
-    final open = widget.items.where((u) => u.unlocked(p));
+    final open = widget.items.where(
+      (u) => u.unlocked(p) || u.category == Category.module && u.rank(p) > 0,
+    );
+    final rule = scenario.limit;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -872,6 +852,13 @@ class _BaseState extends State<Base> {
                 ),
               ),
               const SizedBox(height: 6),
+              if (rule != null && !scenario.has(Variant.ban))
+                Text(
+                  'Giới hạn · ${rule.label}',
+                  style: const TextStyle(color: GcColors.energy),
+                ),
+              for (final t in towers)
+                if (p.apex[t] case final a?) Text('${t.label} · ${a.label}'),
               if (scenario.boss) ...[
                 const Text(
                   'Đợt cuối · MOTHER-01',
@@ -881,7 +868,7 @@ class _BaseState extends State<Base> {
                   ),
                 ),
                 Text(
-                  'Cột 4 · ${30 * scenario.hpPercent} máu · Thả ${scenario.production?.label ?? "Lính, Bay rồi Chạy"}.',
+                  'Cột 4 · ${30 * scenario.robotHp} máu · Thả ${scenario.production?.label ?? "Lính, Bay rồi Chạy"}.',
                 ),
                 const Text(
                   'Dùng Tập trung phá hai xưởng bên hông. Trùm bật khiên ở 70% máu, lộ lõi dưới 35%.',
@@ -911,14 +898,24 @@ class _BaseState extends State<Base> {
               if (!p.stars.containsKey(n)) ...[
                 const SizedBox(height: 8),
                 Text(
-                  'Thắng mở ${unlockLabel(n)}',
+                  'Thắng mở ${unlockLabel(n, p)}',
                   style: const TextStyle(color: GcColors.energy),
                 ),
               ],
             ],
           ),
         ),
-        _heading('Tháp', towers.length, p.towerLimit),
+        if (rule != null) ...[
+          Text(rule.label, style: const TextStyle(color: GcColors.energy)),
+          Text(
+            'Gợi ý · ${suggestion(scenario)!.map((t) => t.label).join(" · ")}',
+          ),
+        ],
+        _heading(
+          'Tháp',
+          towers.length,
+          rule?.cap(p.towerLimit) ?? p.towerLimit,
+        ),
         if (open.any((u) => u.category == Category.module && u.rank(p) > 0))
           const Padding(
             padding: EdgeInsets.only(bottom: 10),
@@ -965,6 +962,8 @@ class _BaseState extends State<Base> {
   Widget _tower(Upgrade u, Iterable<Upgrade> open) {
     final t = TowerType.values.byName(u.id);
     final selected = towers.contains(t);
+    final rule = scenario(level!).limit;
+    final blocked = !(rule?.allows({...towers, t}) ?? true);
     final options = open.where(
       (i) => i.category == Category.module && i.owner == t && i.rank(p) > 0,
     );
@@ -985,10 +984,10 @@ class _BaseState extends State<Base> {
               ),
             ),
             subtitle: Text(
-              'Cấp ${u.rank(p)} · Đạn ${p.rounds(t)} · ${t.cost} điện',
+              'Cấp ${u.rank(p)} · Đạn ${p.rounds(t)} · ${t.cost} điện${p.apex[t] == null ? "" : " · ${p.apex[t]!.label}"}${rule?.banned == t ? " · Cấm" : ""}',
             ),
             value: selected,
-            onChanged: !selected && towers.length >= p.towerLimit
+            onChanged: !selected && (blocked || towers.length >= p.towerLimit)
                 ? null
                 : (v) => setState(() {
                     if (selected) {

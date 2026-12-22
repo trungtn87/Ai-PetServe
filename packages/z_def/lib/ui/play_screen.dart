@@ -870,7 +870,7 @@ class PlayScreenState extends State<PlayScreen>
           ),
           if (result.firstWin)
             Text(
-              'Đã mở ${unlockLabel(widget.level)}',
+              'Đã mở ${unlockLabel(widget.level, widget.campaign.progress, result: true)}',
               style: const TextStyle(
                 color: GcColors.energy,
                 fontWeight: FontWeight.bold,

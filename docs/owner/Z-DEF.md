@@ -1,3 +1,73 @@
+# Z def · Giai đoạn 7 · Cây tiến hóa · 2.0.0+4039
+
+[Lộ trình](../ROADMAP.md) · [Quyết định](DECISIONS.md) · [Nghiệm thu](VALIDATION.md)
+
+**Đã kiểm tra trên Linux với dữ liệu giả. Chờ Owner thử trên điện thoại.** Từ căn cứ, chạm Cây tiến hóa để tìm món mua được gần gốc nhất. Trung tâm chỉ huy mở nhánh Kỹ năng. Nhà máy điện và Xưởng cơ khí mở nhánh Căn cứ. Công nghệ nghiên cứu ngược nằm ở Giải mã.
+
+## Thử trên điện thoại
+
+- [ ] Giữ bản sao trước khi nâng từ 4038. So chương, sao, linh kiện, cấp tháp, đạn, module và bài đã tạo. Tháp đã mở vẫn dùng được dù thiếu cấp nhánh cha. Module cũ dưới mốc vẫn lắp được, nâng tiếp khi thân đủ cấp.
+- [ ] So [cây ban đầu](../../packages/z_def/test/goldens/linux/tree_start.png) và [cây giữa game](../../packages/z_def/test/goldens/linux/tree_mid.png). Kéo, chụm hai ngón, chọn nhanh từng nhánh. Bật Giảm hiệu ứng rồi mở lại. Viền ngừng nhấp nháy, chấm vàng vẫn báo món mua được.
+- [ ] Chạm nút xám và nút sáng, so [thẻ nâng cấp](../../packages/z_def/test/goldens/linux/tree_card.png). Đạn mở ở thân 2, hai module ở 4 và 6. Khi thân 10, đạn 5, thử [chọn đỉnh](../../packages/z_def/test/goldens/linux/tree_apex.png) với 600 linh kiện. Đổi hướng tốn 300, giữ bậc tinh luyện. Đối chiếu hướng ở trinh sát và Mang theo.
+- [ ] Tinh luyện tháp sau khi chọn đỉnh, tinh luyện Tường sau khi Tường dày đạt 5. Mở lại khi ngoại tuyến. Với dữ liệu thử, kiểm tra khôi phục bản sao Drive có hướng, bậc tháp, bậc Tường và luật của bài đã lưu.
+- [ ] So [trinh sát có luật](../../packages/z_def/test/goldens/linux/limited_scout.png) với Chọn bài và Mang theo. Kiểm tra bộ gợi ý, bỏ tháp cấm, giới hạn ba tháp và giới hạn một nhóm cộng một tháp tùy chọn. Bài trùm và bài đã tạo trước 4039 không thêm luật.
+
+## Điều kiện và số liệu
+
+Súng máy và Pháo có từ đầu. Băng cần thắng bài 1 và Pháo 2. Phòng không cần thắng bài 3 và Súng máy 3. Tia cần thắng bài 4 và Băng 3. Cuộn sét cần thắng trùm Chương 2 và Tia 4. Súng cối cần thắng trùm Chương 3 và Pháo 5. Khi đọc bản cũ, trò chơi ghi nhận những tháp đã mở theo bài thắng để giữ quyền dùng riêng cho các tháp đó.
+
+Giữ giá thân, đạn và module. Mỗi bậc thêm 3% sát thương hoặc 2% máu Tường sau Tường dày. Riêng Băng thêm 1 điểm phần trăm chậm đến 75%, sau đó thêm 0,1 giây mỗi bậc. Băng lâu giữ chậm tổng cộng 2 giây trước phần tinh luyện. Tia quét đánh một lần bằng một giây sát thương cơ bản ở một cột cạnh mỗi 3 giây. Tên lửa trong mô phỏng đánh trực tiếp vào mục tiêu nên vẫn trúng robot nhanh, hướng Tên lửa dò thêm 20% sát thương.
+
+Giá sau n bậc đã mua bằng 500 × (28/25)ⁿ, dùng số nguyên lớn và làm tròn một lần. Từ n = 129, giá ghi trên thẻ và giá trừ cùng dừng ở 999.999.999 linh kiện. Vẫn nâng tiếp được, đã thử ở bậc một tỷ. Tổng thưởng mỗi trận nhân thêm 2% cho mỗi chương kể từ Chương 12, bỏ phần lẻ sau khi tính tổng. Chương 12 nhận 102%, Chương 60 nhận 198%.
+
+Bài 3 từ Chương 4 luôn rút luật. Từ Chương 12, bài 2 có xác suất 1/2 theo seed. Luồng rút độc lập với lịch robot. Khi có đủ lựa chọn an toàn, trọng số cấm một tháp, mang tối đa ba tháp và một nhóm cộng một là **1 / 1 / 5**. Thử chia đều trước đó chỉ đổi bộ ở 52/89 bài. Không cấm tháp duy nhất khắc chế chủ lực, luôn giữ Phòng không nếu Bay là chủ lực. Không chỉnh các giá và chỉ số chiến đấu Owner giao.
+
+## Biến thể chương xa (bổ sung ngày 22/12)
+
+Owner chọn làm khó chương xa bằng biến thể thay vì tăng máu thêm. Mỗi bài từ Chương 12 rút theo seed riêng 1 biến thể, từ Chương 22 là 2, từ Chương 32 là 3, từ Chương 42 là 4. Bài đã có luật giới hạn tháp chỉ thêm 1 biến thể. Từ Chương 52, mỗi vòng 10 chương các biến thể mạnh thêm một bậc.
+
+Tám biến thể: cấm 1 loại tháp (không ở bài trùm, không chồng với luật giới hạn, không cấm cách trị duy nhất), chỉ 4 ô tháp, máu robot +15%, sát thương tháp −10%, robot nhanh +10%, 25% robot có khiên 40, điện sinh −20%, tường −15%. Mỗi bậc thêm 5 điểm phần trăm (khiên thêm 10), có trần 40–60%. Mỗi biến thể cộng 15% linh kiện của bài.
+
+Robot tiến hóa giữ tối đa 3 biến đổi từ Chương 22 và 4 từ Chương 42. Từ Chương 22, mỗi vòng 10 chương Giáp thêm 1, Khiên thêm 10, Miễn chậm giữ thêm 10 điểm phần trăm (tối đa 80%). Máu robot vẫn +3% mỗi bài từ Chương 12. Bài đã tạo trước bản này giữ nguyên, không thêm biến thể.
+
+Bot chơi đều Chương 12–60 thắng lần đầu 147/245, ★★★ lần đầu 91/245, qua mọi bài trong 3 lượt. Bot giỏi cùng tiến trình vẫn đạt ★★★ lần đầu 236/245. Bot giỏi luôn giữ tường gần 100% hoặc thua hẳn, nên biến thể không kéo được mốc 60% mà phiếu đặt ra. Thử tăng máu robot chương xa thêm 40% và 80% thì bot giỏi còn 215 và 179/245, còn bot chơi đều chỉ thắng lần đầu 123 và 92/245, và 8 rồi 33 bài không qua được trong 3 lượt. Mốc 60% vì vậy chưa áp, chờ Owner chơi thật để quyết.
+
+## Bot và giới hạn phép đo
+
+Chạy `flutter test -r expanded` trong `packages/z_def`. Bước Z def tests của CI in từng bài, từng chương và bảng tổng. [So bộ đồ](../../packages/z_def/test/phase7_tournament_test.dart) thử mọi tập từ một tháp tới giới hạn khe đã mở, với hai cấu hình đảo hướng của cả bộ theo seed. Cố định module, kỹ năng và cách đặt cho mỗi phép so. Dùng cấp tối đa và cùng bậc tinh luyện cho hai phía, tăng một bậc mỗi ba chương sau Chương 11. Bỏ 1.811/37.274 lượt chưa kết thúc sau 420 giây mô phỏng. Kết quả chỉ xếp hạng các cấu hình đã thử.
+
+| Tháp | Hướng thứ nhất · bài / chương | Hướng thứ hai · bài / chương | Tỷ lệ cao nhất theo bài |
+|---|---|---|---:|
+| Súng máy | Liên thanh 21 / 15 | Nòng xuyên 33 / 17 | 61,1% |
+| Pháo | Pháo nặng 21 / 13 | Song pháo 18 / 14 | 53,8% |
+| Băng | Băng lâu 19 / 15 | Băng vỡ 18 / 13 | 51,4% |
+| Phòng không | Tên lửa dò 20 / 15 | Lưới chặn 27 / 14 | 57,4% |
+| Tia | Hội tụ 30 / 17 | Tia quét 24 / 15 | 55,6% |
+| Cuộn sét | Bão sét 24 / 15 | Sét xích 29 / 16 | 54,7% |
+| Súng cối | Cối xa 23 / 15 | Cối cháy 12 / 7 | 65,7% |
+
+Trên 100 bài Chương 2–21, tính tỷ lệ theo số bài có tháp trong bộ đứng đầu. Xếp theo máu tường còn lại, chọn một bộ đồng hạng bằng seed của bài. Giữ bộ này khi vẫn hợp luật. Trong 89 bài giới hạn tới Chương 60 có 11 lần cấm, 15 lần giới hạn ba tháp, 63 lần giới hạn nhóm. Bộ đứng đầu đổi **63/89 bài (70,79%)**. Nếu chia đều trọng số các bộ đồng hạng, trung bình 74,84% bị loại. Cả 89 bài đều có phương án hợp lệ giữ được cùng mức máu tường tốt nhất. Tỷ lệ đổi bộ đo sự thay đổi lựa chọn, chưa chứng minh bài khó hơn.
+
+[Bot chơi liên tục](../../packages/z_def/test/phase7_campaign_test.dart) lấy tiến trình sau bài 5 Chương 1 của bot giỏi, mua bằng thưởng thật đến khi không mua được nữa, ưu tiên nâng đều bảy tháp và Tường khi đủ bảy đỉnh. Chương 2–11 dùng đội hình theo trinh sát. Từ Chương 12, lượt đầu xoay tối đa bốn tháp và module theo seed, mang Không kích và EMP, thao tác mỗi bốn giây. Khi thua, chuyển sang đội hình theo trinh sát và Sửa tường. Bot giỏi thử độc lập trên cùng tiến trình, không nhận thêm thưởng. Các trận thắng trong hành trình đều được phát lại để so lệnh, máu tường, điện và thống kê.
+
+| Phép đo | Kết quả |
+|---|---:|
+| Giỏi, các bài giới hạn Chương 4–60 | 89/89 qua trong tối đa 2 lượt |
+| Chơi đều, Chương 12–60 | 245/245 qua trong tối đa 3 lượt |
+| Thắng lần đầu | 160/245 · 65,31% |
+| ★★★ lần đầu | 102/245 · 41,63% |
+| Đối chứng giỏi ngay lượt đầu | 238/245 thắng · 233/245 đạt ★★★ |
+
+Kết quả nhạy với chiến thuật. Người chơi dùng đội hình tối ưu ngay từ đầu có thể thấy phần cuối dễ. Ở cuối Chương 60, Súng máy bậc 17, Tường bậc 16. Đối chứng Chương 1–11 giữ ngưỡng giai đoạn 1–6, đổi thứ tự mua theo mốc thân mới. Đối chứng bài 4038 bỏ luật giới hạn, bot giỏi qua 50/50, 20 bài đạt ★★★, nâng trong trận có ích ở 28 bài. Bài mới có luật được đo riêng ở cả hai bảng trên.
+
+## Kiểm tra và quay lại
+
+Đã kiểm tra [luật và tác dụng 14 hướng](../../packages/z_def/test/phase7_test.dart), [giao diện và ảnh chuẩn](../../packages/z_def/test/ui_test.dart), [lưu máy](../../test/z_def_storage_test.dart) và [Drive giả](../../test/z_def_drive_test.dart). Chưa kiểm tra APK, điện thoại hay Drive thật. Không thêm quyền, đích mạng hoặc gửi dữ liệu cho AI.
+
+Trước khi merge có thể giữ nguyên 4038 trên main. Nếu cần quay lại sau khi thử, giữ riêng bản sao 4039 và dùng bản sao trước khi nâng với mã 4038. Bản cũ không biết hướng đỉnh, bậc tinh luyện và luật mới nên lưu đè có thể mất phần này. Không gỡ ứng dụng hoặc xóa tiến trình để thử.
+
+Hoãn tháp mới và ghép tháp đến giai đoạn 8. Giao diện các màn khác và viết lại câu chữ để giai đoạn 9. Chưa làm Gây nhiễu, Vận chuyển, Chỉ huy, trùm riêng từng kịch bản, âm thanh hoặc Gemini.
+
 # Z def · Giai đoạn 6 · Nâng tháp trong trận · 1.9.0+4038
 
 [Lộ trình](../ROADMAP.md) · [Quyết định](DECISIONS.md) · [Nghiệm thu](VALIDATION.md)

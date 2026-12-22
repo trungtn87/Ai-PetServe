@@ -3,14 +3,32 @@ import 'evolution.dart';
 import 'progress.dart';
 
 const skillUnlock = {Skill.strike: 0, Skill.repair: 2, Skill.emp: 5};
-String unlockLabel(int level) => [
+String unlockLabel(int level, Progress p, {bool result = false}) => [
   for (final e in towerUnlock.entries)
-    if (e.value == level) e.key.label,
+    if (e.value == level && (!result || p.owns(e.key)))
+      if (parents[e.key] case (final t, final rank)
+          when !result && p.level(t) < rank)
+        '${e.key.label} (cần ${t.label} cấp $rank)'
+      else
+        e.key.label,
   for (final e in skillUnlock.entries)
     if (e.value == level) e.key.label,
-  if (level == towerUnlock[TowerType.mortar]) 'Khe tháp thứ 5',
+  if (level == towerUnlock[TowerType.mortar] &&
+      (result
+          ? p.towerLimit == 5
+          : TowerType.values
+                    .where((t) => t != TowerType.mortar)
+                    .every(p.owns) &&
+                p.level(TowerType.cannon) >= 5))
+    'Khe tháp thứ 5',
   if (stageOf(level) == 5) 'Chương ${chapterOf(level) + 1}',
-  if (level > 5 && stageOf(level) != 5) 'Bài ${stageOf(level) + 1}',
+  if ((level > 5 ||
+          result &&
+              towerUnlock.entries.any(
+                (e) => e.value == level && !p.owns(e.key),
+              )) &&
+      stageOf(level) != 5)
+    'Bài ${stageOf(level) + 1}',
 ].join(' · ');
 
 enum Module {
@@ -107,6 +125,7 @@ final catalog = <Upgrade>[
       t.name,
       'Đạn chính · ${t.label}',
       cap: 5,
+      body: 2,
       after: towerUnlock[t]!,
       description: switch (t) {
         TowerType.gun || TowerType.ice => 'Thêm 1 hàng tầm bắn mỗi cấp.',
@@ -126,6 +145,7 @@ final catalog = <Upgrade>[
       cap: 3,
       after: towerUnlock[m.owner]!,
       owner: m.owner,
+      body: m.index.isEven ? 4 : 6,
       description: '${m.owner.label} · ${m.description}',
     ),
   for (final s in Skill.values)

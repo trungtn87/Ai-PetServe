@@ -55,7 +55,7 @@ List<TowerType> bossFormation(int c) => switch ((c - 2) % 10 + 2) {
 // Chỉ mua ụ nếu cần thêm hỏa lực. Chương 8 và 9 cần đạn tầm xa.
 Progress bossProgress(Progress p, int c) {
   final copy = Progress.decode(p.encode());
-  for (final u in catalog) {
+  for (final u in catalog.where((u) => u.unlocked(copy))) {
     final goal = switch (u.category) {
       Category.passive when u.id == 'turret' && c != 2 && c != 4 => 2,
       Category.ammo when c == 8 => 5,
@@ -269,7 +269,7 @@ void main() {
           for (int n = c * 5 - 4; n <= c * 5; n++) {
             final s = archived
                 ? saved.generated[n]!
-                : chapters[c - 12].generate(n, economy);
+                : chapters[c - 12].generate(n, economy).withoutLimit();
             int k = 0;
             late Game g;
             for (final kit in [pick(c - 10), pick(4), pick(3)]) {

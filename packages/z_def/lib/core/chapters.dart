@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math';
 
 import 'config.dart';
 import 'rng.dart';
@@ -66,8 +67,13 @@ class Chapter {
   // Mỗi ngân sách là số robot thật, kể cả từng con Đàn.
   static const _budget = [960, 300, 450, 80, 360, 330, 180, 80, 140, 80];
 
-  Scenario generate(int level, Scenario economy) {
+  Scenario generate(int level, Scenario economy, {Set<TowerType>? opened}) {
     final chapter = chapterOf(level), stage = stageOf(level);
+    final open =
+        opened ??
+        TowerType.values.where((t) => towerUnlock[t]! < level).toSet();
+    final limit = drawLimit(level, open);
+    final (variants, ban) = drawVariants(level, open, limit);
     final rng = SeededRng(level);
     final special = rulesFor(chapter);
     final count = stage <= 3 ? 4 : 5;
@@ -119,7 +125,92 @@ class Chapter {
       chapterName: name,
       story: story,
       rules: special,
+      limit: limit ?? ban,
+      variants: variants,
+      surge: Variant.surgeFor(chapter),
+      step: chapter >= 22 ? (chapter - 12) ~/ 10 : 0,
     );
+  }
+
+  // Luồng rút riêng, không dịch lịch robot, hai luật chương hay luật giới hạn.
+  (List<Variant>, TowerLimit?) drawVariants(
+    int level,
+    Set<TowerType> opened,
+    TowerLimit? limit,
+  ) {
+    final chapter = chapterOf(level), stage = stageOf(level);
+    // Bài đã có luật giới hạn tháp chỉ thêm một biến thể.
+    final count = limit != null
+        ? min(1, Variant.countFor(chapter))
+        : Variant.countFor(chapter);
+    if (count <= 0) return (const [], null);
+    final rng = SeededRng(level * 104729 + 17);
+    final pool = [...Variant.values];
+    rng.shuffle(pool);
+    final safe = _safeBans(opened);
+    final banned = safe.isEmpty
+        ? null
+        : safe.elementAt(rng.nextInt(safe.length));
+    final result = <Variant>[];
+    for (final v in pool) {
+      if (result.length == count) break;
+      final skip = switch (v) {
+        // Không chồng hai giới hạn tháp. Bài trùm không cấm tháp.
+        Variant.ban =>
+          banned == null || limit != null || stage == 5 || opened.length < 3,
+        Variant.slots => rules.contains(Rule.fourSlots) || limit != null,
+        _ => false,
+      };
+      if (!skip) result.add(v);
+    }
+    return (
+      List<Variant>.unmodifiable(result),
+      result.contains(Variant.ban) ? TowerLimit.ban(banned!) : null,
+    );
+  }
+
+  static const _counters = {
+    RobotType.flying: [TowerType.antiAir, TowerType.coil],
+    RobotType.heavy: [TowerType.cannon, TowerType.mortar, TowerType.beam],
+    RobotType.swarm: [TowerType.cannon, TowerType.coil, TowerType.mortar],
+    RobotType.runner: [TowerType.gun, TowerType.ice, TowerType.coil],
+    RobotType.breaker: [TowerType.gun, TowerType.beam, TowerType.cannon],
+    RobotType.soldier: [TowerType.gun, TowerType.cannon, TowerType.beam],
+  };
+
+  // Tháp được phép cấm: không phải cách trị duy nhất của robot chính.
+  Set<TowerType> _safeBans(Set<TowerType> opened) {
+    final safe = TowerType.values.where(opened.contains).toSet();
+    for (final robot in main) {
+      final strong = _counters[robot]!.where(opened.contains).toList();
+      if (strong.length == 1) safe.remove(strong.single);
+    }
+    // Luôn giữ Phòng không ở chương có Bay làm chủ lực.
+    if (main.contains(RobotType.flying)) safe.remove(TowerType.antiAir);
+    return safe;
+  }
+
+  // Luồng rút độc lập, không dịch lịch robot hay hai luật chương.
+  TowerLimit? drawLimit(int level, Set<TowerType> opened) {
+    final c = chapterOf(level), stage = stageOf(level);
+    final rng = SeededRng(level * 7919);
+    if (c < 4 ||
+        (stage != 3 && !(c >= 12 && stage == 2 && rng.nextInt(2) == 0))) {
+      return null;
+    }
+    final safe = _safeBans(opened);
+    final groups = TowerGroup.values
+        .where((g) => g.members.any(opened.contains))
+        .toList();
+    if (opened.isEmpty) return null;
+    // Rút nhóm và tháp trước khi rút luật, độc lập với lịch quân.
+    final group = groups[rng.nextInt(groups.length)];
+    final ban = safe.isEmpty ? null : safe.elementAt(rng.nextInt(safe.length));
+    return switch (rng.nextInt(7)) {
+      0 => const TowerLimit.three(),
+      2 when ban != null && opened.length > 1 => TowerLimit.ban(ban),
+      _ => TowerLimit.only(group),
+    };
   }
 
   // Thay 1/10 quân, ưu tiên quân phụ. Giữ mũi dẫn và hậu vệ.
@@ -278,6 +369,10 @@ Map<String, dynamic> freezeScenario(Scenario s) => {
   'story': s.story,
   'hp': s.hpPercent,
   if (s.boss) 'production': s.production?.name,
+  if (s.limit != null) 'limit': s.limit!.code,
+  if (s.variants.isNotEmpty) 'variants': [for (final v in s.variants) v.name],
+  if (s.surge > 0) 'surge': s.surge,
+  if (s.step > 0) 'step': s.step,
   'rules': [for (final r in s.rules) r.name],
   'rest': s.restSeconds,
   'beam': s.beamStep,
@@ -329,9 +424,19 @@ Scenario thawScenario(Map<String, dynamic> data) {
     production: data['production'] == null
         ? null
         : RobotType.values.byName(data['production'] as String),
+    limit: data['limit'] == null
+        ? null
+        : TowerLimit.parse(data['limit'] as String),
     rules: (data['rules'] as List)
         .cast<String>()
         .map(Rule.values.byName)
         .toList(),
+    variants: List.unmodifiable(
+      ((data['variants'] as List?) ?? const []).cast<String>().map(
+        Variant.values.byName,
+      ),
+    ),
+    surge: data['surge'] as int? ?? 0,
+    step: data['step'] as int? ?? 0,
   );
 }

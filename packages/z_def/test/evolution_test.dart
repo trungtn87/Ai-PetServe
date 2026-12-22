@@ -66,6 +66,7 @@ void main() {
   test('Chọn theo tháp dẫn đầu, Băng, cánh và cách trị đã mở', () {
     Discovery? pick(MatchStats stats, {bool chain = false}) {
       final p = Progress();
+      p.towers[TowerType.cannon] = 2;
       if (chain) p.modules[Module.chain.name] = 1;
       return finish(p, 1, stats).discovery;
     }
@@ -159,6 +160,7 @@ void main() {
     final p = Progress();
     finish(p, 1, damage(TowerType.gun));
     finish(p, 2, damage(TowerType.cannon, 300));
+    p.towers[TowerType.cannon] = 2;
     final level = loadChapter()[2];
     final g = ChapterBot(catalog).play(level, p, Loadout.trial, number: 3);
     final copy = replay(level, record(g));

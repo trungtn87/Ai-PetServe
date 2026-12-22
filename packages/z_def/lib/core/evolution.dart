@@ -29,7 +29,7 @@ enum Mutation {
 
   bool canCounter(Progress p) {
     bool open(int after) => after == 0 || p.stars.containsKey(after);
-    bool tower(TowerType t) => open(towerUnlock[t]!);
+    bool tower(TowerType t) => p.owns(t);
     bool module(Module m) => tower(m.owner) && (p.modules[m.name] ?? 0) > 0;
     return switch (this) {
       armor =>
@@ -167,11 +167,21 @@ class Evolution {
   }
 
   // Chương tuyến tính. Chỉ lấy hai lần phát hiện cuối TRƯỚC khi mở bài.
-  List<Mutation> at(int level) => history.reversed
-      .where((e) => e.level < level)
-      .take(2)
-      .map((e) => e.mutation)
-      .toList();
+  // Từ Chương 22 giữ tối đa 3 biến đổi, từ Chương 42 tối đa 4.
+  static int cap(int level) => chapterOf(level) >= 42
+      ? 4
+      : chapterOf(level) >= 22
+      ? 3
+      : 2;
+  List<Mutation> at(int level) {
+    final result = <Mutation>[];
+    for (final e in history.reversed) {
+      if (e.level >= level || result.contains(e.mutation)) continue;
+      result.add(e.mutation);
+      if (result.length == cap(level)) break;
+    }
+    return result;
+  }
 
   bool _atLimit(int level, Mutation m) =>
       history.reversed
@@ -282,8 +292,8 @@ class Evolution {
 /// dùng cùng danh sách. Tách con không làm đổi các lượt xuất hiện sau.
 class MutationPlan {
   MutationPlan(Scenario scenario, List<Mutation> active) {
-    if (active.length > 2 || active.toSet().length != active.length) {
-      throw ArgumentError('Chỉ dùng tối đa hai biến đổi khác nhau');
+    if (active.length > 4 || active.toSet().length != active.length) {
+      throw ArgumentError('Chỉ dùng tối đa bốn biến đổi khác nhau');
     }
     for (final wave in scenario.waves) {
       final row = List<Mutation?>.filled(wave.length, null);

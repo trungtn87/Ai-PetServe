@@ -108,8 +108,170 @@ Future<void> place(WidgetTester tester, int col) async {
   await tap(tester, 'Đặt · 50');
 }
 
+Future<void> node(WidgetTester tester, String id) async {
+  await tester.tap(find.byKey(ValueKey('tree-$id')));
+  await tester.pump();
+}
+
 void main() {
   setUpAll(_loadFonts);
+  testWidgets('Cây mới, giữa game, thẻ nút, chọn hướng và giảm hiệu ứng', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final storage = MemorySave();
+    Future<void> openTree(Progress p) async {
+      storage.value = p.encode();
+      await tester.pumpWidget(
+        _app(
+          ZDefHome(
+            key: UniqueKey(),
+            storage: storage,
+            levels: loadChapter(),
+            chapters: loadTemplates(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tap(tester, 'Cây tiến hóa');
+      await tester.pump();
+    }
+
+    Future<void> shot(String name) async {
+      if (Platform.isLinux) {
+        await expectLater(
+          find.byType(ZDefHome),
+          matchesGoldenFile(_golden(name)),
+        );
+      }
+    }
+
+    await openTree(Progress());
+    await shot('tree_start');
+    await tester.tap(find.byType(Switch));
+    await tester.pumpAndSettle();
+    expect(Progress.decode(storage.value).reduced, isTrue);
+    final mid = Progress()
+      ..parts = 860
+      ..reduced = true
+      ..towers[TowerType.gun] = 6
+      ..ammo[TowerType.gun] = 3
+      ..modules['pierce'] = 2;
+    await openTree(mid);
+    await shot('tree_mid');
+    await node(tester, 'module-chain');
+    await tester.pumpAndSettle();
+    await shot('tree_card');
+    await tap(tester, 'Nâng · 150');
+    await tester.pumpAndSettle();
+    expect(Progress.decode(storage.value).modules['chain'], 1);
+    mid.towers[TowerType.gun] = 10;
+    mid.ammo[TowerType.gun] = 5;
+    await openTree(mid);
+    await tester.tap(find.byTooltip('Đến nhánh'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Động năng · Súng máy').last);
+    await tester.pumpAndSettle();
+    await node(tester, 'rapid');
+    await tester.pumpAndSettle();
+    await shot('tree_apex');
+    await tap(tester, 'Nâng · 600');
+    await tester.pumpAndSettle();
+    expect(Progress.decode(storage.value).apex[TowerType.gun], Apex.rapid);
+    await node(tester, 'through');
+    expect(find.text('Đổi hướng · 300'), findsOneWidget);
+    expect(find.text('Thiếu 40 linh kiện'), findsOneWidget);
+  });
+  testWidgets('Cây tìm thân mua được gần gốc và mở đúng nhánh từ công trình', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 760);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final p = Progress()
+      ..parts = 600
+      ..towers[TowerType.gun] = 10
+      ..reduced = true;
+    for (final (building, id) in [
+      ('Cây tiến hóa', 'tower-cannon'),
+      ('Trung tâm chỉ huy', 'active-strike'),
+      ('Nhà máy điện', 'passive-generator'),
+      ('Xưởng cơ khí', 'passive-wall'),
+    ]) {
+      await tester.pumpWidget(
+        _app(
+          ZDefHome(
+            key: UniqueKey(),
+            storage: MemorySave()..value = p.encode(),
+            levels: loadChapter(),
+            chapters: loadTemplates(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text(building));
+      await tap(tester, building);
+      await tester.pumpAndSettle();
+      final button = find.byKey(ValueKey('tree-$id'));
+      expect(button.hitTestable(), findsOneWidget, reason: building);
+      final before = tester.getCenter(button);
+      await tester.drag(find.byType(InteractiveViewer), const Offset(-70, 0));
+      await tester.pumpAndSettle();
+      expect(tester.getCenter(button).dx, lessThan(before.dx));
+    }
+  });
+
+  testWidgets('Chọn bài, trinh sát và mang theo bỏ tháp cấm', (tester) async {
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final p = Progress()..chapter = 11;
+    for (int i = 1; i <= 52; i++) {
+      p.stars[i] = 3;
+    }
+    for (final t in TowerType.values) {
+      p.towers[t] = 10;
+      p.ammo[t] = 5;
+    }
+    p.apex[TowerType.antiAir] = Apex.homing;
+    p.prepare(loadTemplates(), loadChapter().last);
+    final s = p.generated[53]!;
+    final banned = s.limit!.banned!;
+    final storage = MemorySave()..value = p.encode();
+    await tester.pumpWidget(
+      _app(
+        ZDefHome(
+          storage: storage,
+          levels: loadChapter(),
+          chapters: loadTemplates(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tap(tester, 'Chọn bài');
+    expect(find.text(s.limit!.label), findsOneWidget);
+    await tap(tester, 'Bài 3 · ${s.name}');
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Tên lửa dò'), findsNWidgets(2));
+    final tile = tester.widget<CheckboxListTile>(
+      find.widgetWithText(CheckboxListTile, banned.label),
+    );
+    expect(tile.value, isFalse);
+    expect(tile.onChanged, isNull);
+    if (Platform.isLinux) {
+      await expectLater(
+        find.byType(ZDefHome),
+        matchesGoldenFile(_golden('limited_scout')),
+      );
+    }
+    await tap(tester, 'Vào trận');
+    await tester.pumpAndSettle();
+    final game = tester.state<PlayScreenState>(find.byType(PlayScreen)).game;
+    expect(game.loadout.towers, isNot(contains(banned)));
+    expect(s.limit!.allows(game.loadout.towers), isTrue);
+  });
 
   testWidgets(
     'Giai đoạn 6 · ×2, tháp mới, robot chuyên dụng, phối hợp và nút nâng',
@@ -213,10 +375,11 @@ void main() {
     }
   });
 
-  testWidgets('Công nghệ đã giải mã có thể mua trong Phòng nghiên cứu', (
+  testWidgets('Công nghệ đã giải mã có thể mua trong Cây tiến hóa', (
     tester,
   ) async {
     final p = Progress()
+      ..reduced = true
       ..parts = 150
       ..samples[Mutation.armor] = 100;
     final storage = MemorySave()..value = p.encode();
@@ -230,15 +393,16 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tap(tester, 'Phòng nghiên cứu');
+    await tap(tester, 'Cây tiến hóa');
+    await tester.tap(find.byTooltip('Đến nhánh'));
     await tester.pumpAndSettle();
-    final title = find.text('Đạn xuyên giáp cải tiến');
-    await tester.ensureVisible(title);
+    final decode = find.widgetWithText(PopupMenuItem<int>, 'Giải mã');
+    await tester.ensureVisible(decode);
     await tester.pumpAndSettle();
-    final button = find.text('Mở · 150').last;
-    await tester.ensureVisible(button);
+    await tester.tap(decode);
     await tester.pumpAndSettle();
-    await tester.tap(button);
+    await node(tester, 'tech-armor');
+    await tap(tester, 'Nâng · 150');
     await tester.pumpAndSettle();
     expect(Progress.decode(storage.value).rank(Mutation.armor), 1);
     expect(Progress.decode(storage.value).parts, 0);
@@ -259,7 +423,9 @@ void main() {
       parts: levels.last.parts,
       name: 'Bài thử',
     );
-    final p = Progress()..stars.addAll({1: 2, 2: 2, 3: 2, 4: 2});
+    final p = Progress()
+      ..reduced = true
+      ..stars.addAll({1: 2, 2: 2, 3: 2, 4: 2});
     final storage = MemorySave()..value = p.encode();
     final drive = FakeBackup();
     await tester.pumpWidget(
@@ -299,7 +465,8 @@ void main() {
     await tester.ensureVisible(find.text('Căn cứ'));
     await tap(tester, 'Căn cứ');
     await tester.pumpAndSettle();
-    await tap(tester, 'Xưởng vũ khí');
+    await tap(tester, 'Cây tiến hóa');
+    await node(tester, 'tower-gun');
     await tester.tap(find.text('Nâng · 30').first);
     await tester.pumpAndSettle();
     expect(drive.changes, 2);
@@ -385,7 +552,9 @@ void main() {
     tester.view.physicalSize = const Size(412, 915);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    final initial = Progress()..parts = 250;
+    final initial = Progress()
+      ..reduced = true
+      ..parts = 250;
     initial.modules['pierce'] = 1;
     final storage = MemorySave()..value = initial.encode();
     final game = _app(
@@ -408,7 +577,8 @@ void main() {
     await tester.tap(find.byTooltip('Quay lại'));
     await tester.pumpAndSettle();
     expect(find.text('Chọn bài'), findsOneWidget);
-    await tap(tester, 'Xưởng vũ khí');
+    await tap(tester, 'Cây tiến hóa');
+    await node(tester, 'tower-gun');
     await tester.tap(find.text('Nâng · 30').first);
     await tester.pumpAndSettle();
     await tester.pumpWidget(const SizedBox());
@@ -448,7 +618,12 @@ void main() {
     tester.view.physicalSize = const Size(412, 915);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    final storage = MemorySave();
+    final storage = MemorySave()
+      ..value =
+          (Progress()
+                ..reduced = true
+                ..parts = 161)
+              .encode();
     final app = _app(
       ZDefHome(
         chapters: loadTemplates(),
@@ -510,7 +685,7 @@ void main() {
     expect(find.textContaining('máu gốc'), findsWidgets);
     await tap(tester, 'Tiếp tục');
     await tester.pumpAndSettle();
-    expect(find.text('Đã mở Băng'), findsOneWidget);
+    expect(find.text('Đã mở Bài 2'), findsOneWidget);
     expect(find.text('+222 linh kiện'), findsOneWidget);
     expect(find.text('2 sao mới +60'), findsOneWidget);
     expect(find.textContaining('Thắng lần đầu ×2'), findsNothing);
@@ -522,8 +697,19 @@ void main() {
     }
     await tap(tester, 'Căn cứ');
     await tester.pumpAndSettle();
-    await tap(tester, 'Phòng nghiên cứu');
-    await tester.tap(find.text('Mở · 150').first);
+    await tap(tester, 'Cây tiến hóa');
+    await node(tester, 'tower-gun');
+    for (final price in [30, 42, 59]) {
+      await tap(tester, 'Nâng · $price');
+    }
+    await node(tester, 'module-pierce');
+    await tap(tester, 'Nâng · 150');
+    await tester.tap(find.byTooltip('Đến nhánh'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Nổ · Pháo').last);
+    await tester.pumpAndSettle();
+    await node(tester, 'tower-cannon');
+    await tap(tester, 'Nâng · 30');
     await tester.pumpAndSettle();
     await tester.pumpWidget(const SizedBox());
     await tester.pumpWidget(app);
@@ -556,53 +742,55 @@ void main() {
     }
   });
 
-  testWidgets('Đến Xưởng từ phát hiện, quay lại và thắng lại không tiến hóa', (
-    tester,
-  ) async {
-    final storage = MemorySave();
-    final short = Scenario(
-      [
-        [(tick: 0, column: 2, type: RobotType.soldier)],
-      ],
-      0,
-      {},
-    );
-    await tester.pumpWidget(
-      _app(
-        ZDefHome(
-          chapters: loadTemplates(),
-          storage: storage,
-          levels: [short, loadChapter()[1]],
+  testWidgets(
+    'Đến Cây tiến hóa từ phát hiện, quay lại và thắng lại không tiến hóa',
+    (tester) async {
+      final storage = MemorySave();
+      final short = Scenario(
+        [
+          [(tick: 0, column: 2, type: RobotType.soldier)],
+        ],
+        0,
+        {},
+      );
+      await tester.pumpWidget(
+        _app(
+          ZDefHome(
+            chapters: loadTemplates(),
+            storage: storage,
+            levels: [short, loadChapter()[1]],
+          ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    for (final first in [true, false]) {
-      await tap(tester, 'Chọn bài');
-      await tester.tap(find.textContaining('Bài 1 ·'));
-      await tester.pump();
-      await tap(tester, 'Vào trận');
+      );
       await tester.pumpAndSettle();
-      await place(tester, 2);
-      await tap(tester, 'Bắt đầu');
-      final state = tester.state<PlayScreenState>(find.byType(PlayScreen));
-      state.advance(20000000);
-      await tester.pumpAndSettle();
-      expect(Progress.decode(storage.value).evolution.history, hasLength(1));
-      if (first) {
-        expect(find.text('Giáp +3'), findsOneWidget);
-        await tester.ensureVisible(find.text('Đến Xưởng'));
-        await tap(tester, 'Đến Xưởng');
+      for (final first in [true, false]) {
+        await tap(tester, 'Chọn bài');
+        await tester.tap(find.textContaining('Bài 1 ·'));
+        await tester.pump();
+        await tap(tester, 'Vào trận');
         await tester.pumpAndSettle();
-        expect(find.text('Xưởng vũ khí'), findsOneWidget);
-        await tester.tap(find.byTooltip('Quay lại'));
+        await place(tester, 2);
+        await tap(tester, 'Bắt đầu');
+        final state = tester.state<PlayScreenState>(find.byType(PlayScreen));
+        state.advance(20000000);
         await tester.pumpAndSettle();
-      } else {
-        expect(find.text('Phát hiện tiến hóa'), findsNothing);
-        expect(find.text('Chiến thắng'), findsOneWidget);
+        expect(Progress.decode(storage.value).evolution.history, hasLength(1));
+        if (first) {
+          expect(find.text('Giáp +3'), findsOneWidget);
+          await tester.ensureVisible(find.text('Đến Cây tiến hóa'));
+          await tap(tester, 'Đến Cây tiến hóa');
+          await tester.pump(const Duration(milliseconds: 500));
+          await tester.pump();
+          expect(find.text('Cây tiến hóa'), findsOneWidget);
+          await tester.tap(find.byTooltip('Quay lại'));
+          await tester.pumpAndSettle();
+        } else {
+          expect(find.text('Phát hiện tiến hóa'), findsNothing);
+          expect(find.text('Chiến thắng'), findsOneWidget);
+        }
       }
-    }
-  });
+    },
+  );
   testWidgets('Kho dữ liệu giữ ngày và cách trị sau khi mở lại', (
     tester,
   ) async {

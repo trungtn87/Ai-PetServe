@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math';
 
 const hz = 30;
 const columns = 7;
@@ -119,6 +120,48 @@ enum Rule {
   final String label;
 }
 
+/// Biến thể chương xa, từ Chương 12. Bậc mạnh tăng mỗi vòng từ Chương 52.
+enum Variant {
+  ban,
+  slots,
+  health,
+  damage,
+  speed,
+  shield,
+  power,
+  wall;
+
+  static int countFor(int chapter) => chapter < 12
+      ? 0
+      : chapter < 22
+      ? 1
+      : chapter < 32
+      ? 2
+      : chapter < 42
+      ? 3
+      : 4;
+  static int surgeFor(int chapter) => chapter < 52 ? 0 : (chapter - 42) ~/ 10;
+
+  int healthBonus(int surge) => 15 + 5 * surge;
+  int damageCut(int surge) => min(50, 10 + 5 * surge);
+  int speedBonus(int surge) => min(40, 10 + 5 * surge);
+  int shieldShare(int surge) => min(60, 25 + 5 * surge);
+  int shieldAmount(int surge) => 40 + 10 * surge;
+  int powerCut(int surge) => min(50, 20 + 5 * surge);
+  int wallCut(int surge) => min(50, 15 + 5 * surge);
+
+  String label(int surge, {TowerType? banned}) => switch (this) {
+    ban => 'Cấm ${banned?.label ?? '1 loại tháp'}',
+    slots => 'Chỉ 4 ô tháp',
+    health => 'Máu robot +${healthBonus(surge)}%',
+    damage => 'Sát thương tháp −${damageCut(surge)}%',
+    speed => 'Robot nhanh +${speedBonus(surge)}%',
+    shield => '${shieldShare(surge)}% robot có khiên ${shieldAmount(surge)}',
+    power => 'Điện sinh −${powerCut(surge)}%',
+    wall => 'Tường −${wallCut(surge)}%',
+  };
+}
+
 class Scenario {
   const Scenario(
     this.waves,
@@ -133,7 +176,43 @@ class Scenario {
     this.rules = const [],
     this.boss = false,
     this.production,
+    this.limit,
+    this.variants = const [],
+    this.surge = 0,
+    this.step = 0,
   });
+  final TowerLimit? limit;
+  final List<Variant> variants;
+  // surge: bậc mạnh của biến thể. step: bậc mạnh của biến đổi robot.
+  final int surge, step;
+  bool has(Variant v) => variants.contains(v);
+  int get robotHp => has(Variant.health)
+      ? hpPercent * (100 + Variant.health.healthBonus(surge)) ~/ 100
+      : hpPercent;
+  double get damageScale =>
+      has(Variant.damage) ? (100 - Variant.damage.damageCut(surge)) / 100 : 1;
+  double get speedTenths =>
+      (rules.contains(Rule.fast) ? 11 : 10) *
+      (has(Variant.speed) ? (100 + Variant.speed.speedBonus(surge)) / 100 : 1);
+  bool get fourSlots => rules.contains(Rule.fourSlots) || has(Variant.slots);
+  String variantLabel(Variant v) => v.label(surge, banned: limit?.banned);
+  Scenario withoutLimit() => Scenario(
+    waves,
+    restSeconds,
+    rewards,
+    parts: parts,
+    beamStep: beamStep,
+    name: name,
+    hpPercent: hpPercent,
+    chapterName: chapterName,
+    story: story,
+    rules: rules,
+    boss: boss,
+    production: production,
+    variants: variants,
+    surge: surge,
+    step: step,
+  );
   final bool boss;
   final RobotType? production;
   final String chapterName, story;
@@ -205,5 +284,73 @@ class Scenario {
       boss: data['boss'] == true,
       hpPercent: data['hpPercent'] as int? ?? 100,
     );
+  }
+}
+
+enum TowerGroup {
+  kinetic('Động năng', [TowerType.gun, TowerType.antiAir]),
+  explosive('Nổ', [TowerType.cannon, TowerType.mortar]),
+  energy('Năng lượng', [TowerType.ice, TowerType.beam, TowerType.coil]);
+
+  const TowerGroup(this.label, this.members);
+  final String label;
+  final List<TowerType> members;
+}
+
+class TowerLimit {
+  const TowerLimit.ban(TowerType type) : banned = type, group = null;
+  const TowerLimit.only(TowerGroup value) : group = value, banned = null;
+  const TowerLimit.three() : group = null, banned = null;
+  final TowerType? banned;
+  final TowerGroup? group;
+  String get label => banned != null
+      ? 'Cấm ${banned!.label}'
+      : group != null
+      ? 'Chỉ ${group!.label} + 1 tháp tự chọn'
+      : 'Chỉ mang 3 tháp';
+  int cap(int normal) {
+    final allowed = group == null
+        ? (banned == null ? 3 : normal)
+        : group!.members.length + 1;
+    return normal < allowed ? normal : allowed;
+  }
+
+  bool allows(Iterable<TowerType> towers) =>
+      towers.isNotEmpty &&
+      !towers.contains(banned) &&
+      towers.length <= cap(5) &&
+      (group == null ||
+          towers.where((t) => !group!.members.contains(t)).length <= 1);
+
+  Set<TowerType> suggest(
+    Iterable<TowerType> opened,
+    int slots, {
+    bool air = false,
+  }) {
+    final result = <TowerType>{};
+    for (final t in [
+      if (air) TowerType.antiAir,
+      TowerType.gun,
+      TowerType.cannon,
+      TowerType.coil,
+      TowerType.antiAir,
+      ...opened,
+    ]) {
+      if (result.length < slots &&
+          opened.contains(t) &&
+          allows({...result, t})) {
+        result.add(t);
+      }
+    }
+    return result;
+  }
+
+  String get code => banned?.name ?? group?.name ?? 'three';
+  factory TowerLimit.parse(String code) {
+    if (code == 'three') return const TowerLimit.three();
+    for (final g in TowerGroup.values) {
+      if (g.name == code) return TowerLimit.only(g);
+    }
+    return TowerLimit.ban(TowerType.values.byName(code));
   }
 }

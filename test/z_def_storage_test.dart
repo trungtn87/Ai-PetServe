@@ -27,6 +27,7 @@ void main() {
     expect(prefs.getString(v1), jsonEncode(old));
     final saved = jsonDecode(prefs.getString(v2)!) as Map;
     expect(saved.remove('evolution'), {'recent': [], 'history': []});
+    expect(saved.remove('legacy'), ['ice']);
     expect(saved, old);
     expect(c.progress.available(3), isTrue);
     expect(c.progress.evolution.at(3), isEmpty);

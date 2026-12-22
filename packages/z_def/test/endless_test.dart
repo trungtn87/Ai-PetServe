@@ -176,6 +176,7 @@ void main() {
     'Biến đổi tiếp tục sau bài 5, tối đa hai lần mỗi chương, luôn có cách trị',
     () {
       final p = Progress();
+      p.towers[TowerType.cannon] = 2;
       for (int i = 1; i <= 20; i++) {
         final stats = MatchStats();
         stats.damage[switch (i % 3) {

@@ -63,7 +63,19 @@ void main() {
     for (int n = 1; n <= 15; n++) {
       p.stars[n] = 2;
     }
-    p.towers.addAll({TowerType.coil: 7, TowerType.mortar: 10});
+    p.towers.addAll({
+      TowerType.coil: 7,
+      TowerType.mortar: 10,
+      TowerType.cannon: 5,
+      TowerType.gun: 10,
+      TowerType.ice: 3,
+      TowerType.beam: 4,
+    });
+    p.ammo[TowerType.gun] = 5;
+    p.apex[TowerType.gun] = Apex.through;
+    p.refined[TowerType.gun] = 111;
+    p.passives[Passive.wall] = 5;
+    p.wallRank = 12;
     p.ammo[TowerType.mortar] = 4;
     p.modules.addAll({'surge': 2, 'capacitor': 1, 'smoke': 3, 'penetrator': 2});
     await save(47);
@@ -71,6 +83,9 @@ void main() {
     final copy = (await backup.preview())!;
     p.modules.clear();
     p.towers.clear();
+    p.apex.clear();
+    p.refined.clear();
+    p.wallRank = 0;
     await save(0);
     await campaign.restore(copy);
     final restored = Progress.decode(await local.read());

@@ -36,7 +36,8 @@ Game equipped(Module m, {int rank = 1, int level = 1, int ammo = 1}) {
 
 void main() {
   test('Đúng thứ tự mở tháp, kỹ năng và hai module của mỗi tháp', () {
-    final p = Progress();
+    final p = Progress()
+      ..towers.addAll({for (final t in TowerType.values) t: 6});
     for (var i = 0; i <= 5; i++) {
       final open = catalog.where((e) => e.unlocked(p));
       final towers = open
@@ -199,7 +200,8 @@ void main() {
     expect(group.partsFromKills, 3);
   });
   test('Phát lại ván thật với module, kỹ năng và thưởng hạ theo nhóm', () {
-    final p = Progress();
+    final p = Progress()
+      ..towers.addAll({TowerType.gun: 3, TowerType.cannon: 2});
     for (var i = 1; i <= 5; i++) {
       p.stars[i] = 2;
     }

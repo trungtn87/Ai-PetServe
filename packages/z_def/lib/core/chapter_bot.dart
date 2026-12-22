@@ -22,13 +22,16 @@ class ChapterBot {
     int number = 0,
     bool coverFlank = false,
     int? tacticSeed,
+    int? tickLimit,
     Tactic? preferred,
     List<TowerType>? formation,
     bool? podsFirst,
     bool skipRest = true,
     List<Mutation>? mutations,
   }) {
-    if (!kit.allowed(progress, items)) throw ArgumentError('Món chưa mở');
+    if (!kit.allowed(progress, items, level.limit)) {
+      throw ArgumentError('Món chưa mở');
+    }
     final game = Game(
       level,
       seed: seed,
@@ -50,6 +53,7 @@ class ChapterBot {
     final types = kit.towers.toList();
     var built = 0;
     while (!game.over) {
+      if (tickLimit != null && game.tick >= tickLimit) break;
       if (game.tick > level.waves.length * hz * 300) {
         throw StateError('Không kết thúc được trận');
       }
@@ -267,14 +271,13 @@ class ChapterReport {
     final bot = ChapterBot(catalog);
     final plan = [
       for (final id in [
-        'fire',
-        'pierce',
-        'gun',
-        'cannon',
-        'antiAir',
-        'wall',
         'battery',
+        'wall',
+        'gun',
+        'antiAir',
         'twin',
+        'pierce',
+        'cannon',
       ])
         catalog.firstWhere((u) => u.id == id && u.category != Category.ammo),
     ];
@@ -346,9 +349,9 @@ class ChapterReport {
   // Bot giỏi chốt trước kế hoạch, không thử các bộ rồi chọn ván thắng.
   static int _standard(int level, Progress p) {
     const targets = [
-      {'pierce': 1, 'gun': 3},
-      {'fire': 1, 'cannon': 3, 'gun': 5},
-      {'twin': 1, 'antiAir': 3, 'battery': 2, 'wall': 2, 'generator': 2},
+      {'gun': 4, 'cannon': 3},
+      {'pierce': 1, 'gun': 5, 'cannon': 4},
+      {'antiAir': 4, 'twin': 1, 'battery': 2, 'wall': 2, 'generator': 2},
       {'gun': 6, 'cannon': 5, 'antiAir': 5, 'wall': 4},
     ];
     var count = 0;

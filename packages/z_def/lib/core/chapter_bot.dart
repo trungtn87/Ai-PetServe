@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'config.dart';
+import 'evolution.dart';
 import 'catalog.dart';
 import 'game.dart';
 import 'progress.dart';
@@ -16,9 +17,19 @@ class ChapterBot {
     Progress progress,
     Loadout kit, {
     bool novice = false,
+    int number = 0,
+    bool coverFlank = false,
+    List<Mutation>? mutations,
   }) {
     if (!kit.allowed(progress, items)) throw ArgumentError('Món chưa mở');
-    final game = Game(level, seed: seed, progress: progress, loadout: kit);
+    final game = Game(
+      level,
+      seed: seed,
+      progress: progress,
+      loadout: kit,
+      level: number,
+      mutations: mutations,
+    );
     final buildOrder = [
       2,
       6,
@@ -35,6 +46,10 @@ class ChapterBot {
         throw StateError('Không kết thúc được trận');
       }
       if (!game.fighting || game.waveTick % ((novice ? 4 : 1) * hz) == 0) {
+        if (coverFlank && game.phase == Phase.rest && game.freeMove) {
+          // Đổi cánh cho Súng máy và Phòng không khi nghỉ.
+          game.move(2, 6);
+        }
         while (built < buildOrder.length) {
           // Hai ô ngoài cùng bổ sung tháp cánh đối diện.
           final type = types.length == 4

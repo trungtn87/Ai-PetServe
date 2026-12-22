@@ -12,6 +12,8 @@ import '../core/catalog.dart';
 import '../core/game.dart';
 import 'board_painter.dart';
 import 'palette.dart';
+import 'evolution_view.dart';
+import '../core/evolution.dart';
 
 enum _Mode { select, move, strike, focus }
 
@@ -25,8 +27,10 @@ class PlayScreen extends StatefulWidget {
     required this.level,
     required this.loadout,
     this.seed = 1,
+    this.next,
   });
   final Scenario scenario;
+  final Scenario? next;
   final Campaign campaign;
   final int level;
   final Loadout loadout;
@@ -46,6 +50,7 @@ class PlayScreenState extends State<PlayScreen>
   int speed = 1;
   bool paused = false;
   Payout? payout;
+  Discovery? discovery;
   String? _notice;
   bool _storageError = false;
   int? selected;
@@ -73,9 +78,11 @@ class PlayScreenState extends State<PlayScreen>
 
   void _reset() {
     payout = null;
+    discovery = null;
     game = Game(
       widget.scenario,
       seed: widget.seed,
+      level: widget.level,
       effects: true,
       progress: widget.campaign.progress,
       loadout: widget.loadout,
@@ -160,7 +167,9 @@ class PlayScreenState extends State<PlayScreen>
         earnedStars: game.stars,
         killsReward: game.partsFromKills,
         waves: game.durations.length,
+        stats: game.matchStats,
       );
+      if (widget.next != null) discovery = payout!.discovery;
       unawaited(_save());
     }
   }
@@ -319,7 +328,7 @@ class PlayScreenState extends State<PlayScreen>
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 520),
               child: game.over
-                  ? _result()
+                  ? _afterBattle()
                   : paused
                   ? Stack(
                       fit: StackFit.expand,
@@ -620,6 +629,21 @@ class PlayScreenState extends State<PlayScreen>
           _clear();
         }, accent: GcColors.enemyFast),
       ],
+    );
+  }
+
+  Widget _afterBattle() {
+    final d = discovery;
+    if (d == null) return _result();
+    final plan = MutationPlan(
+      widget.next!,
+      widget.campaign.progress.evolution.at(widget.level + 1),
+    );
+    return DiscoveryView(
+      discovery: d,
+      robots: plan.affected[d.mutation] ?? {},
+      onWorkshop: () => Navigator.pop(context, true),
+      onContinue: () => setState(() => discovery = null),
     );
   }
 

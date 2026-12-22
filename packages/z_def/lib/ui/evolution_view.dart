@@ -1,0 +1,165 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../core/config.dart';
+import '../core/evolution.dart';
+import 'palette.dart';
+
+extension MutationIcon on Mutation {
+  IconData get icon => switch (this) {
+    Mutation.armor => Icons.security,
+    Mutation.shield => Icons.bubble_chart,
+    Mutation.resist => Icons.ac_unit,
+    Mutation.divide => Icons.call_split,
+    Mutation.scatter => Icons.open_in_full,
+    Mutation.flank => Icons.double_arrow,
+  };
+}
+
+class MutationInfo extends StatelessWidget {
+  const MutationInfo(this.mutation, {super.key, this.reason, this.robots});
+  final Mutation mutation;
+  final String? reason;
+  final Iterable<RobotType>? robots;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      const SizedBox(height: 12),
+      Row(
+        children: [
+          Icon(mutation.icon, color: GcColors.mutation),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              mutation.label,
+              style: const TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.bold,
+                color: GcColors.mutation,
+              ),
+            ),
+          ),
+        ],
+      ),
+      if (reason != null)
+        Padding(padding: const EdgeInsets.only(top: 10), child: Text(reason!)),
+      if (robots != null)
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Text(
+            robots!.map((r) => r.label).join(' · '),
+            style: const TextStyle(color: GcColors.pulse),
+          ),
+        ),
+      const SizedBox(height: 8),
+      Text(
+        mutation.hint,
+        style: const TextStyle(color: GcColors.core, height: 1.5),
+      ),
+    ],
+  );
+}
+
+class DiscoveryView extends StatefulWidget {
+  const DiscoveryView({
+    super.key,
+    required this.discovery,
+    required this.robots,
+    required this.onWorkshop,
+    required this.onContinue,
+  });
+  final Discovery discovery;
+  final Set<RobotType> robots;
+  final VoidCallback onWorkshop, onContinue;
+  @override
+  State<DiscoveryView> createState() => _DiscoveryViewState();
+}
+
+class _DiscoveryViewState extends State<DiscoveryView> {
+  bool details = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final d = widget.discovery;
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const SizedBox(height: 28),
+          Center(
+            child: Container(
+              padding: const EdgeInsets.all(22),
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: const Color(0xff30204f),
+                border: Border.all(color: GcColors.mutation, width: 2),
+              ),
+              child: Icon(d.mutation.icon, size: 56, color: GcColors.mutation),
+            ),
+          ),
+          const SizedBox(height: 24),
+          const Text(
+            'Phát hiện tiến hóa',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontWeight: FontWeight.w800, fontSize: 26),
+          ),
+          const SizedBox(height: 24),
+          Container(
+            decoration: BoxDecoration(
+              color: GcColors.panel,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: GcColors.panelBorder),
+            ),
+            padding: const EdgeInsets.all(18),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'TỪ BÀI ${d.level + 1}',
+                  style: const TextStyle(
+                    color: GcColors.textMuted,
+                    letterSpacing: 2,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                MutationInfo(
+                  d.mutation,
+                  reason: d.reason,
+                  robots: widget.robots,
+                ),
+                if (details) ...[
+                  const Divider(height: 28),
+                  for (final r in widget.robots)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      child: Text(
+                        '${r.label} · ${r.hp} máu gốc · ${r.speedTenths / 10} ô/giây',
+                      ),
+                    ),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(height: 20),
+          OutlinedButton.icon(
+            onPressed: () => setState(() => details = !details),
+            icon: Icon(details ? Icons.expand_less : Icons.expand_more),
+            label: Text(details ? 'Thu gọn' : 'Xem robot'),
+          ),
+          const SizedBox(height: 8),
+          OutlinedButton(
+            onPressed: widget.onWorkshop,
+            child: const Text('Đến Xưởng'),
+          ),
+          const SizedBox(height: 8),
+          FilledButton(
+            onPressed: widget.onContinue,
+            child: const Text('Tiếp tục'),
+          ),
+        ],
+      ),
+    );
+  }
+}

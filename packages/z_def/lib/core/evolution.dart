@@ -1,0 +1,295 @@
+import 'dart:math';
+
+import 'catalog.dart';
+import 'config.dart';
+import 'progress.dart';
+
+enum Mutation {
+  armor('Giáp +3', 'Dùng Pháo hoặc gắn Xuyên giáp cho Súng máy.'),
+  shield('Khiên 60', 'Dùng Điện chuỗi, Ion hoặc Xung EMP để phá khiên.'),
+  resist(
+    'Miễn chậm 50%',
+    'Mang Pháo thay Băng để hạ robot trước khi tới tường.',
+  ),
+  divide(
+    'Chia đôi khi chết',
+    'Dùng Băng giữ chân robot con hoặc Pháo Chùm để hạ cả đôi.',
+  ),
+  scatter(
+    'Tản hàng',
+    'Dùng Súng máy hoặc Tia Chẻ để bắn các cột cách xa nhau.',
+  ),
+  flank(
+    'Dồn vào cánh yếu',
+    'Dời tháp sang cánh yếu giữa đợt để bịt khoảng trống.',
+  );
+
+  const Mutation(this.label, this.hint);
+  final String label, hint;
+
+  bool canCounter(Progress p) {
+    bool open(int after) => after == 0 || p.stars.containsKey(after);
+    bool tower(TowerType t) => open(towerUnlock[t]!);
+    bool module(Module m) => tower(m.owner) && (p.modules[m.name] ?? 0) > 0;
+    return switch (this) {
+      armor =>
+        module(Module.pierce) ||
+            tower(TowerType.cannon) ||
+            tower(TowerType.beam),
+      shield =>
+        module(Module.chain) ||
+            module(Module.ion) ||
+            open(skillUnlock[Skill.emp]!),
+      resist => tower(TowerType.cannon),
+      divide => module(Module.cluster) || tower(TowerType.ice),
+      scatter => tower(TowerType.gun) || module(Module.split),
+      flank => true,
+    };
+  }
+}
+
+int _sum(Iterable<int> values) => values.fold(0, (a, b) => a + b);
+
+/// Lưu số gốc để tính tỷ lệ theo tổng sát thương, không lấy trung bình các %.
+class MatchStats {
+  MatchStats({this.slowTicks = 0, this.overloads = 0});
+  final int slowTicks, overloads;
+  final damage = <TowerType, int>{}; // phần nghìn máu
+  final built = <TowerType, int>{};
+  final placements = <int, int>{};
+  final casts = <Skill, int>{};
+  final killTicks = <RobotType, int>{}, kills = <RobotType, int>{};
+
+  double share(TowerType t) => (damage[t] ?? 0) / max(1, _sum(damage.values));
+  Skill? get favorite => casts.keys.isEmpty
+      ? null
+      : casts.keys.reduce((a, b) => casts[a]! >= casts[b]! ? a : b);
+  RobotType? get fastest => kills.keys.isEmpty
+      ? null
+      : kills.keys.reduce(
+          (a, b) =>
+              killTicks[a]! / kills[a]! <= killTicks[b]! / kills[b]! ? a : b,
+        );
+
+  Map<String, dynamic> toJson() => {
+    'slow': slowTicks,
+    'overloads': overloads,
+    'damage': {for (final e in damage.entries) e.key.name: e.value},
+    'built': {for (final e in built.entries) e.key.name: e.value},
+    'placements': {
+      for (final e in placements.entries) e.key.toString(): e.value,
+    },
+    'casts': {for (final e in casts.entries) e.key.name: e.value},
+    'killTicks': {for (final e in killTicks.entries) e.key.name: e.value},
+    'kills': {for (final e in kills.entries) e.key.name: e.value},
+  };
+
+  factory MatchStats.read(Map<String, dynamic> json) {
+    int count(dynamic n) {
+      if (n is! int || n < 0) throw const FormatException('Sai thống kê');
+      return n;
+    }
+
+    final s = MatchStats(
+      slowTicks: count(json['slow']),
+      overloads: count(json['overloads']),
+    );
+    void read<K>(String key, Map<K, int> target, K Function(String) parse) {
+      for (final e in (json[key] as Map<String, dynamic>).entries) {
+        target[parse(e.key)] = count(e.value);
+      }
+    }
+
+    read('damage', s.damage, TowerType.values.byName);
+    read('built', s.built, TowerType.values.byName);
+    read('placements', s.placements, int.parse);
+    read('casts', s.casts, Skill.values.byName);
+    read('killTicks', s.killTicks, RobotType.values.byName);
+    read('kills', s.kills, RobotType.values.byName);
+    if (s.placements.keys.any((c) => c < 1 || c > columns) ||
+        s.kills.entries.any(
+          (e) => e.value == 0 || !s.killTicks.containsKey(e.key),
+        )) {
+      throw const FormatException('Sai cột hoặc robot');
+    }
+    return s;
+  }
+}
+
+class Discovery {
+  const Discovery(this.level, this.date, this.mutation, this.reason);
+  final int level;
+  final DateTime date;
+  final Mutation mutation;
+  final String reason;
+  Map<String, dynamic> toJson() => {
+    'level': level,
+    'date': date.toIso8601String(),
+    'mutation': mutation.name,
+    'reason': reason,
+  };
+}
+
+class Evolution {
+  final recent = <MatchStats>[];
+  final history = <Discovery>[];
+
+  MatchStats get totals {
+    final result = MatchStats(
+      slowTicks: _sum(recent.map((s) => s.slowTicks)),
+      overloads: _sum(recent.map((s) => s.overloads)),
+    );
+    void add<K>(Map<K, int> to, Map<K, int> from) {
+      for (final e in from.entries) {
+        to[e.key] = (to[e.key] ?? 0) + e.value;
+      }
+    }
+
+    for (final s in recent) {
+      add(result.placements, s.placements);
+      add(result.damage, s.damage);
+      add(result.built, s.built);
+      add(result.casts, s.casts);
+      add(result.killTicks, s.killTicks);
+      add(result.kills, s.kills);
+    }
+    return result;
+  }
+
+  // Chương tuyến tính. Chỉ lấy hai lần phát hiện cuối TRƯỚC khi mở bài.
+  List<Mutation> at(int level) => history.reversed
+      .where((e) => e.level < level)
+      .take(2)
+      .map((e) => e.mutation)
+      .toList();
+
+  Discovery? observe(
+    Progress p,
+    int level,
+    MatchStats stats,
+    bool firstWin,
+    DateTime day,
+  ) {
+    recent.add(stats);
+    if (recent.length > 3) recent.removeAt(0);
+    if (!firstWin || level >= 5) return null;
+    final active = at(level);
+    for (final e in _candidates().entries) {
+      if (active.contains(e.key) ||
+          !e.key.canCounter(p) ||
+          history.where((h) => h.mutation == e.key).length >= 2) {
+        continue;
+      }
+      final discovery = Discovery(
+        level,
+        DateTime(day.year, day.month, day.day),
+        e.key,
+        e.value,
+      );
+      history.add(discovery);
+      return discovery;
+    }
+    return null;
+  }
+
+  Map<Mutation, String> _candidates() {
+    final options = <Mutation, String>{};
+    final window = '${recent.length} trận gần nhất';
+    final stats = totals;
+    final left = _sum(
+      stats.placements.entries.where((e) => e.key < 4).map((e) => e.value),
+    );
+    final total = _sum(stats.placements.values);
+    final side = max(left, total - left);
+    if (total >= 2 && side * 4 >= total * 3) {
+      options[Mutation.flank] =
+          '$side/$total tháp trong $window đặt ở cánh ${left == side ? "trái" : "phải"}.';
+    }
+    final slow = stats.slowTicks;
+    if (slow >= 30 * hz * recent.length) {
+      options[Mutation.resist] =
+          'Robot bị làm chậm tổng cộng ${slow ~/ hz} giây trong $window.';
+    }
+    final leader = TowerType.values.reduce(
+      (a, b) => (stats.damage[a] ?? 0) >= (stats.damage[b] ?? 0) ? a : b,
+    );
+    if ((stats.damage[leader] ?? 0) == 0) return options;
+    final reason =
+        '${(100 * stats.share(leader)).round()}% sát thương tháp trong $window đến từ ${leader.label}.';
+    if (leader == TowerType.gun) options[Mutation.armor] = reason;
+    if (leader == TowerType.gun || leader == TowerType.beam) {
+      options[Mutation.shield] = reason;
+    }
+    if (leader == TowerType.beam || leader == TowerType.antiAir) {
+      options[Mutation.divide] = reason;
+    }
+    if (leader == TowerType.cannon) options[Mutation.scatter] = reason;
+    return options;
+  }
+
+  Map<String, dynamic> toJson() => {'recent': recent, 'history': history};
+
+  void restore(Map<String, dynamic> json, Progress p) {
+    for (final row in json['recent'] as List) {
+      recent.add(MatchStats.read(row as Map<String, dynamic>));
+    }
+    if (recent.length > 3) throw const FormatException('Quá 3 trận');
+    for (final row in (json['history'] as List).cast<Map<String, dynamic>>()) {
+      final level = row['level'] as int;
+      final m = Mutation.values.byName(row['mutation'] as String);
+      if (level < 1 ||
+          level >= 5 ||
+          !p.stars.containsKey(level) ||
+          history.isNotEmpty && history.last.level >= level ||
+          at(level).contains(m) ||
+          !m.canCounter(p)) {
+        throw const FormatException('Sai lịch sử tiến hóa');
+      }
+      history.add(
+        Discovery(
+          level,
+          DateTime.parse(row['date'] as String),
+          m,
+          row['reason'] as String,
+        ),
+      );
+    }
+  }
+}
+
+/// Phân theo thứ tự trong tệp bài, trước khi xáo nhịp. Trinh sát và trận
+/// dùng cùng danh sách. Tách con không làm đổi các lượt xuất hiện sau.
+class MutationPlan {
+  MutationPlan(Scenario scenario, List<Mutation> active) {
+    if (active.length > 2 || active.toSet().length != active.length) {
+      throw ArgumentError('Chỉ dùng tối đa hai biến đổi khác nhau');
+    }
+    for (final wave in scenario.waves) {
+      final row = List<Mutation?>.filled(wave.length, null);
+      waves.add(row);
+      if (active.isEmpty) continue;
+      final count = min((wave.length / 3).ceil(), wave.length * 35 ~/ 100);
+      // Chia đều vị trí, ưu tiên phân Miễn chậm cho mục tiêu mặt đất.
+      for (final m in active) {
+        final quota =
+            count ~/ active.length +
+            (active.indexOf(m) < count % active.length ? 1 : 0);
+        final candidates = [
+          for (final (i, r) in wave.indexed)
+            if (row[i] == null &&
+                !(m == Mutation.resist && r.type == RobotType.flying) &&
+                !(m == Mutation.flank && r.type == RobotType.runner))
+              i,
+        ];
+        final slots = min(quota, candidates.length);
+        for (var k = 0; k < slots; k++) {
+          final i = candidates[((k + .5) * candidates.length / slots).floor()];
+          row[i] = m;
+          (affected[m] ??= {}).add(wave[i].type);
+        }
+      }
+    }
+  }
+  final waves = <List<Mutation?>>[];
+  final affected = <Mutation, Set<RobotType>>{};
+}

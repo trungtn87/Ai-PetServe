@@ -1,8 +1,60 @@
-# Z def · Giai đoạn 2 · Vòng chơi · 1.5.0+4034
+# Z def · Giai đoạn 3 · Robot tiến hóa · 1.6.0+4035
 
 [Lộ trình](../ROADMAP.md) · [Quyết định](DECISIONS.md) · [Nghiệm thu](VALIDATION.md)
 
-**Đã kiểm tra bằng Flutter và bot, chờ thử trên điện thoại.** Từ Trang chủ mở **Z def** vào căn cứ. Chọn bài, xem trinh sát, mang theo đồ rồi chiến đấu. Thắng hay thua đều có thể về căn cứ dùng linh kiện ngay. Kho dữ liệu vẫn khóa. Bài thử cũ chỉ dành cho kiểm thử.
+**Đã kiểm tra bằng Flutter và bot, chờ Owner thử điện thoại.** Mỗi lần thắng lần đầu bài 1–4 có thể làm robot ở bài kế tiếp thay đổi. Nếu không còn biến đổi phù hợp mà người chơi có cách trị, lịch sử giữ nguyên. Bài đã mở giữ cấu hình cũ, kể cả khi chơi lại để kiếm linh kiện.
+
+## Thử giai đoạn 3 trên máy
+
+- [ ] Cập nhật tại chỗ từ 1.5.0 bằng bản cùng chữ ký. Mở **Trang chủ → Z def** ngoại tuyến. So linh kiện, cấp tháp, đạn, module, kỹ năng, bị động, sao và bài mở trước và sau khi mở lại app. Bài đã thắng ở bản cũ không được cấp biến đổi hồi tố. Nếu đã qua bài 5, dùng máy thử có tiến trình mới cho các bước sau, giữ nguyên dữ liệu máy chính.
+- [ ] Trên tiến trình mới, vào bài 1 với đồ mặc định. Đặt Súng máy cột 2, Pháo cột 6. Chỉ bấm **Bắt đầu** và **Đợt tiếp**. [Phát hiện tiến hóa](../../packages/z_def/test/goldens/linux/discovery.png) báo **Tản hàng** vì Pháo gây 68% sát thương tháp. Kiểm tra **Xem robot** và **Tiếp tục** để thấy 2 sao, 222 linh kiện và Băng. Có thể thử **Đến Xưởng** trên lần phát hiện sau.
+- [ ] Trên tiến trình mới khác, dùng toàn Súng máy, đặt đều hai cánh. Khi thắng, kiểm tra **Giáp +3**. Vào bài 2, xem trinh sát trước khi chọn đồ, so bộ cũ với Pháo hoặc Xuyên giáp. Quan sát [màu tím và dấu riêng ở ×2](../../packages/z_def/test/goldens/linux/evolved_battle.png).
+- [ ] Thua một lần, chơi lại bài đã thắng, kiểm tra trinh sát và [Kho dữ liệu](../../packages/z_def/test/goldens/linux/archive.png). Lịch sử không tăng. Thắng bài mới, kiểm tra ngày, lý do và cách trị. Mở lại app rồi kiểm tra bài cũ. Bài 5 không sinh biến đổi mới.
+- [ ] Thử đưa app xuống nền và chen báo thức mẫu. Kiểm tra game dừng tới khi bấm **Chơi tiếp** và dấu tím vẫn dễ phân biệt trên máy.
+
+## Luật và bằng chứng
+
+- [x] [Thống kê, chọn và phát lại](../../packages/z_def/test/evolution_test.dart) tính cả thua và chơi lại trong 3 trận kết thúc gần nhất. Cộng sát thương theo loại tháp rồi tính phần trăm. Ghi nhịp làm chậm, lượt xây theo loại và cột, quá tải, lượt dùng từng kỹ năng, thời gian trung bình từ xuất hiện đến bị hạ theo loại robot.
+- [x] Khi nhiều điều kiện cùng đúng, xét cánh có ít nhất 75% lượt đặt trong tối thiểu 2 lượt, rồi thời gian chậm trung bình từ 30 giây robot mỗi trận, rồi loại tháp dẫn đầu. Bỏ qua biến đổi đang hoạt động, đã xuất hiện hai lần hoặc thiếu cách trị đã mở. Hai lần phát hiện gần nhất trước bài quyết định cấu hình. Mỗi đợt phân khoảng một phần ba robot gốc, giới hạn 20–35%, mỗi con một dấu. Hai robot con mỗi con có 25% máu tối đa của mẹ làm tròn lên, không tách tiếp, không cho thêm điện hay linh kiện. Giáp +3 vẫn nhận ít nhất 1 sát thương mỗi phát.
+- [x] [Giao diện và ảnh chuẩn](../../packages/z_def/test/ui_test.dart) bao gồm mở Kho, trinh sát, ba nút phát hiện, chơi lại và bàn đấu ×2. [Chuyển khóa lưu](../../test/z_def_storage_test.dart) kiểm tra cả bản hỏng. Khi mở Z def lần đầu, kiểm tra v1 rồi ghi `z_def.save.v2`, giữ nguyên `z_def.save.v1`. Bản hỏng có cảnh báo, chưa ghi đè khi mở.
+- [x] [Bot giai đoạn 3](../../packages/z_def/test/evolution_bot_test.dart) chạy cùng các kiểm giai đoạn 1 và 2. Trong `packages/z_def` chạy `flutter test -r expanded` như CI hoặc `dart tool/balance.dart` để xem bảng. Giữ nguyên thông số đã duyệt và năm tệp bài.
+
+### Bot kém đổi đồ theo trinh sát
+
+Khởi đầu từ 0 linh kiện. Bot đặt một tháp mỗi 4 giây, không quá tải hay dời. Bộ cố định là Súng máy, Pháo, Không kích. So ở cùng lượt thắng của bot đổi đồ, cùng cấp nâng, seed và cấu hình. Bot đổi đồ dùng Súng máy gắn Xuyên giáp khi gặp Tản hàng ở bài 2, thêm lại Pháo và Sửa tường từ bài 3, bổ sung Phòng không từ bài 4.
+
+| Bài | Biến đổi đã có | Lượt thắng | Cố định | Đổi đồ | Tường tối đa |
+|---|---|---:|---:|---:|---:|
+| 1 | Chưa có | 1 | 3★ 1.000 | 3★ 1.000 | 1.000 |
+| 2 | Tản hàng | 1 | 1★ 102 | 3★ 1.000 | 1.000 |
+| 3 | Giáp +3, Tản hàng | 1 | 3★ 1.000 | 3★ 1.000 | 1.000 |
+| 4 | Giáp +3, Tản hàng | 2 | 0★ 0 | 2★ 600 | 1.000 |
+| 5 | Giáp +3, Tản hàng | 2 | 0★ 0 | 1★ 229 | 1.500 |
+
+Hai lần phát hiện khác nhau, sau bài 1 và 2. Bài 4 và 5 chênh lần lượt 2 và 1 sao. Trường hợp thay cũ và xuất hiện lại lần hai được thử riêng bằng thống kê giả.
+
+### Đo riêng từng biến đổi
+
+So có và không có biến đổi trên 20 seed, mỗi nhóm 12 robot ở mức 120% máu. Đo số robot gốc dọn được mỗi phát, kể cả công dọn con, với Súng máy cấp 1 hoặc Phòng không cấp 6 đánh Bay. Với Băng đo quãng đường giữ lại sau 17 giây, Pháo đo sát thương phát đầu vào cụm, cánh yếu đo sát thương Súng máy tới giây 32 hoặc hết trận. Đây là phép thử cô lập. Cột cuối là trận bài 5 riêng cho từng biến đổi với bot giỏi dùng đồ mua từ số linh kiện bot kém đã kiếm trong chương.
+
+| Biến đổi | Hiệu suất giảm | Cách trị đã thử | Tường trên 1.500 |
+|---|---:|---|---:|
+| Giáp +3 | 18,18% | Xuyên giáp | 2★ 1.333 |
+| Khiên 60 | 22,86% | Điện chuỗi | 2★ 1.012 |
+| Miễn chậm 50% | 16,67% | Pháo | 3★ 1.500 |
+| Chia đôi khi chết | 25,00% | Pháo Chùm | 3★ 1.428 |
+| Tản hàng | 31,25% | Súng máy | 3★ 1.500 |
+| Dồn vào cánh yếu | 33,33% | Đổi tháp giữa hai đợt | 2★ 988 |
+
+**Dữ liệu và quay lại.** Chỉ lưu trên máy, không thêm quyền, gọi mạng, gửi AI hay lên Drive. Hoàn tác PR bằng build tương thích có số cao hơn. Bản cũ đọc mốc v1 trước khi chuyển, không đọc tiến trình phát sinh trong v2. Không gỡ app hay xóa dữ liệu.
+
+**Hoãn** đội hình đặt tên, lời Z ngoài câu soạn sẵn, mệnh lệnh chiến thuật, MOTHER-01, nghiên cứu ngược, phối hợp tháp, âm thanh, Gemini và sao lưu Drive.
+
+## Giai đoạn 2 · Vòng chơi · 1.5.0+4034
+
+[Lộ trình](../ROADMAP.md) · [Quyết định](DECISIONS.md) · [Nghiệm thu](VALIDATION.md)
+
+**Ghi nhận của bản 4034.** Từ Trang chủ mở **Z def** vào căn cứ. Chọn bài, xem trinh sát, mang theo đồ rồi chiến đấu. Thắng hay thua đều có thể về căn cứ dùng linh kiện ngay. Kho dữ liệu vẫn khóa. Bài thử cũ chỉ dành cho kiểm thử.
 
 ## Cách thử trên máy
 

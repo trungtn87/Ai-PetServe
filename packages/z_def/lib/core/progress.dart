@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'config.dart';
+import 'evolution.dart';
 
 enum Skill {
   strike('Không kích'),
@@ -39,12 +40,20 @@ int starsFor(int wall, int maximum) => switch (wall * 100) {
 };
 
 class Payout {
-  const Payout(this.parts, this.stars, this.firstWin, this.newStars);
+  const Payout(
+    this.parts,
+    this.stars,
+    this.firstWin,
+    this.newStars, [
+    this.discovery,
+  ]);
+  final Discovery? discovery;
   final int parts, stars, newStars;
   final bool firstWin;
 }
 
 class Progress {
+  final evolution = Evolution();
   int parts = 0;
   final towers = <TowerType, int>{};
   final ammo = <TowerType, int>{};
@@ -61,6 +70,8 @@ class Progress {
     required int earnedStars,
     required int killsReward,
     required int waves,
+    MatchStats? stats,
+    DateTime? day,
   }) {
     if (!available(level) ||
         earnedStars < 0 ||
@@ -80,10 +91,19 @@ class Progress {
         (earnedStars > 0 ? 50 : 0) +
         30 * gained;
     parts += reward;
-    return Payout(reward, earnedStars, first, gained);
+    return Payout(
+      reward,
+      earnedStars,
+      first,
+      gained,
+      stats == null
+          ? null
+          : evolution.observe(this, level, stats, first, day ?? DateTime.now()),
+    );
   }
 
   String encode() => jsonEncode({
+    'evolution': evolution,
     'parts': parts,
     'towers': {for (final e in towers.entries) e.key.name: e.value},
     'ammo': {for (final e in ammo.entries) e.key.name: e.value},
@@ -126,6 +146,9 @@ class Progress {
         !won.toSet().containsAll(p.stars.keys) ||
         !p.stars.keys.every(p.available)) {
       throw const FormatException('Sai bài đã thắng');
+    }
+    if (data.containsKey("evolution")) {
+      p.evolution.restore(data["evolution"] as Map<String, dynamic>, p);
     }
     return p;
   }

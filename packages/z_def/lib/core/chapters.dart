@@ -66,7 +66,7 @@ class Chapter {
   // Mỗi ngân sách là số robot thật, kể cả từng con Đàn.
   static const _budget = [960, 300, 450, 80, 360, 330, 180, 80, 140, 80];
 
-  Scenario generate(int level, Scenario economy) {
+  Scenario generate(int level, Scenario economy, {Set<TowerType>? opened}) {
     final chapter = chapterOf(level), stage = stageOf(level);
     final rng = SeededRng(level);
     final special = rulesFor(chapter);
@@ -119,7 +119,49 @@ class Chapter {
       chapterName: name,
       story: story,
       rules: special,
+      limit: drawLimit(
+        level,
+        opened ??
+            TowerType.values.where((t) => towerUnlock[t]! < level).toSet(),
+      ),
     );
+  }
+
+  // Luồng rút độc lập, không dịch lịch robot hay hai luật chương.
+  TowerLimit? drawLimit(int level, Set<TowerType> opened) {
+    final c = chapterOf(level), stage = stageOf(level);
+    final rng = SeededRng(level * 7919);
+    if (c < 4 ||
+        (stage != 3 && !(c >= 12 && stage == 2 && rng.nextInt(2) == 0))) {
+      return null;
+    }
+    const counters = {
+      RobotType.flying: [TowerType.antiAir, TowerType.coil],
+      RobotType.heavy: [TowerType.cannon, TowerType.mortar, TowerType.beam],
+      RobotType.swarm: [TowerType.cannon, TowerType.coil, TowerType.mortar],
+      RobotType.runner: [TowerType.gun, TowerType.ice, TowerType.coil],
+      RobotType.breaker: [TowerType.gun, TowerType.beam, TowerType.cannon],
+      RobotType.soldier: [TowerType.gun, TowerType.cannon, TowerType.beam],
+    };
+    final safe = TowerType.values.where(opened.contains).toSet();
+    for (final robot in main) {
+      final strong = counters[robot]!.where(opened.contains).toList();
+      if (strong.length == 1) safe.remove(strong.single);
+    }
+    // Luôn giữ Phòng không ở chương có Bay làm chủ lực.
+    if (main.contains(RobotType.flying)) safe.remove(TowerType.antiAir);
+    final groups = TowerGroup.values
+        .where((g) => g.members.any(opened.contains))
+        .toList();
+    if (opened.isEmpty) return null;
+    // Rút nhóm và tháp trước khi rút luật, độc lập với lịch quân.
+    final group = groups[rng.nextInt(groups.length)];
+    final ban = safe.isEmpty ? null : safe.elementAt(rng.nextInt(safe.length));
+    return switch (rng.nextInt(7)) {
+      0 => const TowerLimit.three(),
+      2 when ban != null && opened.length > 1 => TowerLimit.ban(ban),
+      _ => TowerLimit.only(group),
+    };
   }
 
   // Thay 1/10 quân, ưu tiên quân phụ. Giữ mũi dẫn và hậu vệ.
@@ -278,6 +320,7 @@ Map<String, dynamic> freezeScenario(Scenario s) => {
   'story': s.story,
   'hp': s.hpPercent,
   if (s.boss) 'production': s.production?.name,
+  if (s.limit != null) 'limit': s.limit!.code,
   'rules': [for (final r in s.rules) r.name],
   'rest': s.restSeconds,
   'beam': s.beamStep,
@@ -329,6 +372,9 @@ Scenario thawScenario(Map<String, dynamic> data) {
     production: data['production'] == null
         ? null
         : RobotType.values.byName(data['production'] as String),
+    limit: data['limit'] == null
+        ? null
+        : TowerLimit.parse(data['limit'] as String),
     rules: (data['rules'] as List)
         .cast<String>()
         .map(Rule.values.byName)

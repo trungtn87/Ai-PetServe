@@ -318,7 +318,7 @@ void main() {
     await tester.ensureVisible(tile);
     await tester.tap(tile);
     await tester.pumpAndSettle();
-    expect(find.text('Xưởng vũ khí'), findsOneWidget);
+    expect(find.text('Cây tiến hóa'), findsOneWidget);
     expect(find.text('120'), findsOneWidget);
     expect(find.textContaining('Kỷ lục'), findsNothing);
     await tester.tap(find.text('Chọn bài'));

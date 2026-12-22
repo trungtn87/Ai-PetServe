@@ -153,7 +153,7 @@ class _DiscoveryViewState extends State<DiscoveryView> {
           const SizedBox(height: 8),
           OutlinedButton(
             onPressed: widget.onWorkshop,
-            child: const Text('Đến Xưởng'),
+            child: const Text('Đến Cây tiến hóa'),
           ),
           const SizedBox(height: 8),
           FilledButton(

@@ -29,7 +29,7 @@ enum Mutation {
 
   bool canCounter(Progress p) {
     bool open(int after) => after == 0 || p.stars.containsKey(after);
-    bool tower(TowerType t) => open(towerUnlock[t]!);
+    bool tower(TowerType t) => p.owns(t);
     bool module(Module m) => tower(m.owner) && (p.modules[m.name] ?? 0) > 0;
     return switch (this) {
       armor =>

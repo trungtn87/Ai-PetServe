@@ -5,6 +5,8 @@ import 'config.dart';
 import 'chapters.dart';
 import 'evolution.dart';
 
+part 'growth.dart';
+
 enum Skill {
   strike('Không kích'),
   repair('Sửa tường'),
@@ -59,6 +61,11 @@ class Progress {
   final tech = <Mutation, int>{};
   int rank(Mutation m) => tech[m] ?? 0;
   bool decoded(Mutation m) => (samples[m] ?? 0) >= 100;
+  final legacy = <TowerType>{};
+  final apex = <TowerType, Apex>{};
+  final refined = <TowerType, int>{};
+  int wallRank = 0;
+  bool reduced = false;
   int parts = 0;
   final towers = <TowerType, int>{};
   final ammo = <TowerType, int>{};
@@ -86,6 +93,7 @@ class Progress {
         chapterName: old.chapterName,
         story: old.story,
         rules: old.rules,
+        limit: old.limit,
         hpPercent: campaignHp(n),
         boss: boss,
         production: boss ? template.main.first : null,
@@ -96,14 +104,16 @@ class Progress {
     final template = chapters[(chapter - 2) % chapters.length];
     final before = generated.length;
     for (int n = first; n < first + 5; n++) {
-      generated.putIfAbsent(n, () => template.generate(n, economy));
+      generated.putIfAbsent(
+        n,
+        () => template.generate(n, economy, opened: opened),
+      );
     }
     return migrated || before != generated.length;
   }
 
   // Bài 15 là mốc cuối trong bảy tháp. Bản lưu cũ cũng nhận đủ khe.
-  int get towerLimit =>
-      towerUnlock.values.every((n) => n == 0 || stars.containsKey(n)) ? 5 : 4;
+  int get towerLimit => TowerType.values.every(owns) ? 5 : 4;
   int get unlockedChapter => chapterOf(stars.length + 1);
   int get first => (chapter - 1) * 5 + 1;
   int get stage => min(5, stars.length + 2 - first);
@@ -131,11 +141,12 @@ class Progress {
     if (first && stageOf(level) == 5) chapter = chapterOf(level + 1);
     if (gained > 0) stars[level] = earnedStars;
     // Chia một lần trên tổng cả trận, kể cả khi thua.
-    final reward =
+    final base =
         killsReward ~/ 2 +
         20 * waves +
         (earnedStars > 0 ? 50 : 0) +
         30 * gained;
+    final reward = base * (100 + max(0, chapterOf(level) - 11) * 2) ~/ 100;
     parts += reward;
     if (stats != null) {
       for (final e in stats.samples.entries) {
@@ -164,6 +175,13 @@ class Progress {
       'samples': {for (final e in samples.entries) e.key.name: e.value},
     if (tech.isNotEmpty)
       'tech': {for (final e in tech.entries) e.key.name: e.value},
+    'legacy': legacy.map((t) => t.name).toList(),
+    if (reduced) 'reduced': true,
+    if (apex.isNotEmpty)
+      'apex': {for (final e in apex.entries) e.key.name: e.value.name},
+    if (refined.isNotEmpty)
+      'refined': {for (final e in refined.entries) e.key.name: e.value},
+    if (wallRank > 0) 'wallRank': wallRank,
     'evolution': evolution,
     'parts': parts,
     'towers': {for (final e in towers.entries) e.key.name: e.value},
@@ -217,6 +235,39 @@ class Progress {
         !p.stars.keys.every(p.available)) {
       throw const FormatException('Sai bài đã thắng');
     }
+    // 4038 và cũ hơn mở tháp chỉ theo bài thắng. Chốt một lần,
+    // kể cả khi lưu lại với danh sách trống.
+    final old = towerUnlock.entries
+        .where((e) => p.stars.containsKey(e.value))
+        .map((e) => e.key);
+    if (data.containsKey('legacy')) {
+      p.legacy.addAll(
+        (data['legacy'] as List).cast<String>().map(TowerType.values.byName),
+      );
+      if (!old.toSet().containsAll(p.legacy)) {
+        throw const FormatException('Sai tháp cũ');
+      }
+    } else {
+      p.legacy.addAll(old);
+    }
+    p.reduced = data['reduced'] as bool? ?? false;
+    for (final e in (data['apex'] as Map<String, dynamic>? ?? {}).entries) {
+      final t = TowerType.values.byName(e.key),
+          a = Apex.values.byName(e.value as String);
+      if (t != a.owner || p.apexNeeds(t).isNotEmpty) {
+        throw const FormatException('Sai hướng');
+      }
+      p.apex[t] = a;
+    }
+    if (data.containsKey('refined')) {
+      read('refined', p.refined, TowerType.values.byName, 0x7fffffffffffffff);
+    }
+    p.wallRank = data['wallRank'] as int? ?? 0;
+    if (p.wallRank < 0 ||
+        p.wallRank > 0 && !p.canRefine(null) ||
+        !p.refined.keys.every(p.canRefine)) {
+      throw const FormatException('Sai tinh luyện');
+    }
     p.chapter =
         data['chapter'] as int? ??
         (data.containsKey('generated') ? 1 : p.unlockedChapter);
@@ -252,10 +303,11 @@ class Upgrade {
     this.after = 0,
     this.description = '',
     this.owner,
+    this.body = 0,
   });
   final Category category;
   final String id, label, description;
-  final int cap, after;
+  final int cap, after, body;
   final TowerType? owner;
 
   int rank(Progress p) => switch (category) {
@@ -267,13 +319,28 @@ class Upgrade {
     Category.passive => p.passives[Passive.values.byName(id)] ?? 0,
   };
 
-  bool unlocked(Progress p) => category == Category.tech
-      ? p.decoded(Mutation.values.byName(id))
-      : after == 0 || p.stars.containsKey(after);
+  TowerType? get tower => switch (category) {
+    Category.tower || Category.ammo => TowerType.values.byName(id),
+    _ => owner,
+  };
 
-  int? cost(Progress p) {
+  List<String> needs(Progress p) => [
+    if (tower case final t?) ...[
+      ...p.towerNeeds(t),
+      if (p.level(t) < body) 'Thân cấp $body',
+    ],
+    if (after > 0 &&
+        !p.stars.containsKey(after) &&
+        (tower == null || after != towerUnlock[tower]))
+      'Thắng bài $after',
+    if (category == Category.tech && !p.decoded(Mutation.values.byName(id)))
+      'Hạ ${p.samples[Mutation.values.byName(id)] ?? 0}/100 robot · ${Mutation.values.byName(id).label}',
+  ];
+  bool unlocked(Progress p) => needs(p).isEmpty;
+  int? cost(Progress p) => unlocked(p) ? price(p) : null;
+  int? price(Progress p) {
     final n = rank(p);
-    if (!unlocked(p) || n >= cap) return null;
+    if (n >= cap) return null;
     return switch (category) {
       Category.module || Category.tech => research[n],
       Category.passive => prices[n],
@@ -327,9 +394,10 @@ class Loadout {
     skills: [Skill.strike],
   );
 
-  bool allowed(Progress p, List<Upgrade> items) {
+  bool allowed(Progress p, List<Upgrade> items, [TowerLimit? limit]) {
     final open = items.where((i) => i.unlocked(p));
-    return towers.length <= p.towerLimit &&
+    return (limit?.allows(towers) ?? true) &&
+        towers.length <= p.towerLimit &&
         towers.every(
           (t) =>
               open.any((i) => i.category == Category.tower && i.id == t.name),
@@ -339,7 +407,7 @@ class Loadout {
               open.any((i) => i.category == Category.active && i.id == s.name),
         ) &&
         modules.entries.every(
-          (e) => open.any(
+          (e) => items.any(
             (i) =>
                 i.category == Category.module &&
                 i.owner == e.key &&
@@ -372,7 +440,17 @@ extension CombatStats on Progress {
   int passive(Passive s) => passives[s] ?? 0;
   int level(TowerType type) => towers[type] ?? 1;
   int rounds(TowerType type) => ammo[type] ?? 1;
-  int get slow => 40 + ((level(TowerType.ice) - 1) * 20 / 9).round();
+  int get slow => min(
+    75,
+    40 +
+        ((level(TowerType.ice) - 1) * 20 / 9).round() +
+        refinement(TowerType.ice),
+  );
+  int get iceHold =>
+      (apex[TowerType.ice] == Apex.linger
+          ? 2 * hz
+          : (level(TowerType.ice) - 1) * 5) +
+      max(0, refinement(TowerType.ice) - 15) * 3;
 
   ActiveStats stats(Skill skill) {
     final n = (skills[skill] ?? 1) - 1;

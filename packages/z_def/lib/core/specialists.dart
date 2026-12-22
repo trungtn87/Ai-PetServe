@@ -57,26 +57,42 @@ extension SpecialCombat on Game {
   void _lightning(Tower t, Robot target) {
     final damage = t.type.damage * t.factor * (100 + t.charge) / 100;
     t.charge = 0;
-    void zap(Robot r) {
+    void zap(Robot r, [double scale = 1]) {
       _trace(t, r);
       if (r.shield > 0) r.charged = true;
-      _hit(r, damage, t);
+      _hit(r, damage * scale, t);
       if (t.module == Module.surge) r.frozen = max(r.frozen, 3 + 6 * t.rank);
       if (t.module == Module.capacitor && r.hp == 0) t.charge += 5 + 5 * t.rank;
     }
 
+    final radius = t.apex == Apex.storm ? 2 : 1;
     bool inside(Robot r) =>
-        (r.column - target.column).abs() <= 1 &&
-        (r.row - target.row).abs() <= 1;
+        (r.column - target.column).abs() <= radius &&
+        (r.row - target.row).abs() <= radius;
     for (final r in robots) {
       if (r.hp > 0 && !r.submerged && inside(r)) zap(r);
     }
-    if (t.battleLevel < 3) return;
+    if (t.battleLevel < 3 && t.apex != Apex.arc) return;
     final outside = robots
         .where((r) => r.hp > 0 && !r.submerged && !inside(r))
         .toList();
+    var from = target;
     double distance(Robot r) =>
-        (target.column - r.column).abs() + (target.y - r.y).abs();
+        (from.column - r.column).abs() + (from.y - r.y).abs();
+    if (t.apex == Apex.arc) {
+      var scale = 1.0;
+      for (int i = 0; i < 4 && outside.isNotEmpty; i++) {
+        final next = outside.reduce(
+          (a, b) => distance(a) <= distance(b) ? a : b,
+        );
+        outside.remove(next);
+        scale *= .8;
+        zap(next, scale);
+        from = next;
+      }
+      if (t.battleLevel < 3) return;
+      from = target;
+    }
     outside.sort((a, b) {
       final diff = distance(a).compareTo(distance(b));
       return diff == 0 ? a.id.compareTo(b.id) : diff;

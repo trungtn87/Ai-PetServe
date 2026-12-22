@@ -140,7 +140,9 @@ void main() {
     );
     for (int n = 6; n <= 55; n++) {
       final c = chapterOf(n);
-      final s = templates[c - 2].generate(n, levels.last);
+      final s = templates[c - 2]
+          .generate(n, levels.last)
+          .withoutLimit(); // Đối chứng 4038
       final order = formation(c, s.boss), kit = equipment(order);
       buy(
         p,
@@ -322,6 +324,7 @@ Game duel(
   for (int n = 1; n <= 15; n++) {
     p.stars[n] = 1;
   }
+  p.legacy.addAll(towerUnlock.keys.where((t) => towerUnlock[t]! > 0));
   if (module == Module.split) p.ammo[ice] = 5;
   if (module != null) p.modules[module.name] = 1;
   final s = Scenario(

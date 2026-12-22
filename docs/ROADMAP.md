@@ -1,5 +1,7 @@
 # PetServe Z · Lộ trình trợ lý cá nhân
 
+[Z def · Giai đoạn 7 · 2.0.0+4039](owner/Z-DEF.md) · Cây tiến hóa gom nâng cấp, chọn hướng đỉnh và tinh luyện tháp, Tường. Trinh sát báo giới hạn tháp ở bài tạo mới. Giữ bài đã lưu, đồ đã mua và tháp đã mở. Đã đo bot tới Chương 60, kiểm ảnh chuẩn, lưu máy và Drive giả trên Linux. Chờ Owner thử trên điện thoại.
+
 [Z def · Giai đoạn 6 · 1.9.0+4038](owner/Z-DEF.md) · Nâng tháp bằng điện khi đã xây kín tường. Mở Cuộn sét, Súng cối và khe thứ năm. Trinh sát báo robot chuyên dụng và phối hợp tháp. Giữ lịch robot đã lưu trên máy và Drive. Đã kiểm tra 50 bài, 220 đợt, ảnh chuẩn, lưu máy và Drive giả. Chờ Owner thử điện thoại.
 
 [Z def · Giai đoạn 5 · 1.8.0+4037](owner/Z-DEF.md) · MOTHER-01 ở bài 5, chọn mệnh lệnh sau đợt 2, giải mã sáu công nghệ và giảm bước tăng máu từ Chương 12. Đã đo bot Chương 1–21, kiểm chuyển bản lưu, Drive giả và ảnh chuẩn. Chờ Owner thử điện thoại.

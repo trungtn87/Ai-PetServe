@@ -133,7 +133,23 @@ class Scenario {
     this.rules = const [],
     this.boss = false,
     this.production,
+    this.limit,
   });
+  final TowerLimit? limit;
+  Scenario withoutLimit() => Scenario(
+    waves,
+    restSeconds,
+    rewards,
+    parts: parts,
+    beamStep: beamStep,
+    name: name,
+    hpPercent: hpPercent,
+    chapterName: chapterName,
+    story: story,
+    rules: rules,
+    boss: boss,
+    production: production,
+  );
   final bool boss;
   final RobotType? production;
   final String chapterName, story;
@@ -205,5 +221,73 @@ class Scenario {
       boss: data['boss'] == true,
       hpPercent: data['hpPercent'] as int? ?? 100,
     );
+  }
+}
+
+enum TowerGroup {
+  kinetic('Động năng', [TowerType.gun, TowerType.antiAir]),
+  explosive('Nổ', [TowerType.cannon, TowerType.mortar]),
+  energy('Năng lượng', [TowerType.ice, TowerType.beam, TowerType.coil]);
+
+  const TowerGroup(this.label, this.members);
+  final String label;
+  final List<TowerType> members;
+}
+
+class TowerLimit {
+  const TowerLimit.ban(TowerType type) : banned = type, group = null;
+  const TowerLimit.only(TowerGroup value) : group = value, banned = null;
+  const TowerLimit.three() : group = null, banned = null;
+  final TowerType? banned;
+  final TowerGroup? group;
+  String get label => banned != null
+      ? 'Cấm ${banned!.label}'
+      : group != null
+      ? 'Chỉ ${group!.label} + 1 tháp tự chọn'
+      : 'Chỉ mang 3 tháp';
+  int cap(int normal) {
+    final allowed = group == null
+        ? (banned == null ? 3 : normal)
+        : group!.members.length + 1;
+    return normal < allowed ? normal : allowed;
+  }
+
+  bool allows(Iterable<TowerType> towers) =>
+      towers.isNotEmpty &&
+      !towers.contains(banned) &&
+      towers.length <= cap(5) &&
+      (group == null ||
+          towers.where((t) => !group!.members.contains(t)).length <= 1);
+
+  Set<TowerType> suggest(
+    Iterable<TowerType> opened,
+    int slots, {
+    bool air = false,
+  }) {
+    final result = <TowerType>{};
+    for (final t in [
+      if (air) TowerType.antiAir,
+      TowerType.gun,
+      TowerType.cannon,
+      TowerType.coil,
+      TowerType.antiAir,
+      ...opened,
+    ]) {
+      if (result.length < slots &&
+          opened.contains(t) &&
+          allows({...result, t})) {
+        result.add(t);
+      }
+    }
+    return result;
+  }
+
+  String get code => banned?.name ?? group?.name ?? 'three';
+  factory TowerLimit.parse(String code) {
+    if (code == 'three') return const TowerLimit.three();
+    for (final g in TowerGroup.values) {
+      if (g.name == code) return TowerLimit.only(g);
+    }
+    return TowerLimit.ban(TowerType.values.byName(code));
   }
 }

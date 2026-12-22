@@ -37,12 +37,20 @@ void main() {
     // Mỗi lựa chọn bắt đầu từ cùng số dư sau trận thua.
     Game retry(Module m) {
       final copy = Progress.decode(p.encode());
-      expect(
-        catalog
-            .singleWhere((u) => u.category == Category.module && u.id == m.name)
-            .buy(copy),
-        isTrue,
+      final item = catalog.singleWhere(
+        (u) => u.category == Category.module && u.id == m.name,
       );
+      expect(item.buy(copy), isFalse);
+      // Đối chứng 4038 với thân cấp 1. Giá cũ và hiệu lực phải giữ
+      // khi mang module đã mua sang cây mới.
+      final old = Upgrade(
+        item.category,
+        item.id,
+        item.label,
+        cap: item.cap,
+        owner: m.owner,
+      );
+      expect(old.buy(copy), isTrue);
       expect(copy.parts, 18);
       return run(copy, m);
     }

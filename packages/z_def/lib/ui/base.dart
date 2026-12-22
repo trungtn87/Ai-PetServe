@@ -1,6 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:material_ui/material_ui.dart';
 
+import '../core/backup.dart';
+import '../core/chapters.dart';
 import '../core/config.dart';
 import '../core/catalog.dart';
 import '../core/progress.dart';
@@ -45,8 +49,16 @@ enum Facility {
 }
 
 class ZDefHome extends StatefulWidget {
-  const ZDefHome({super.key, required this.storage, this.levels});
+  const ZDefHome({
+    super.key,
+    required this.storage,
+    this.levels,
+    this.backup,
+    this.chapters,
+  });
   final ZDefStorage storage;
+  final ZDefBackup? backup;
+  final List<Chapter>? chapters;
   final List<Scenario>? levels;
 
   @override
@@ -54,6 +66,7 @@ class ZDefHome extends StatefulWidget {
 }
 
 class _HomeState extends State<ZDefHome> {
+  late List<Chapter> chapters;
   Future<(Campaign, List<Scenario>)> _open() async {
     final campaign = await Campaign.open(widget.storage);
     final levels =
@@ -64,6 +77,15 @@ class _HomeState extends State<ZDefHome> {
                 .loadString('packages/z_def/assets/levels/bai_$i.json')
                 .then(Scenario.parse),
         ]);
+    chapters =
+        widget.chapters ??
+        Chapter.parse(
+          await rootBundle.loadString('packages/z_def/assets/chapters.json'),
+        );
+    if (campaign.progress.prepare(chapters, levels.last)) {
+      await campaign.save(upload: false);
+    }
+    campaign.backup = widget.backup;
     return (campaign, levels);
   }
 
@@ -78,6 +100,7 @@ class _HomeState extends State<ZDefHome> {
           campaign: snapshot.requireData.$1,
           levels: snapshot.requireData.$2,
           items: catalog,
+          chapters: chapters,
         );
       }
       return Scaffold(
@@ -101,10 +124,12 @@ class Base extends StatefulWidget {
     required this.campaign,
     required this.levels,
     required this.items,
+    required this.chapters,
   });
   final Campaign campaign;
   final List<Scenario> levels;
   final List<Upgrade> items;
+  final List<Chapter> chapters;
   @override
   State<Base> createState() => _BaseState();
 }
@@ -119,6 +144,109 @@ class _BaseState extends State<Base> {
   final skills = <Skill>{};
   final modules = <TowerType, String>{};
   bool get atBase => facility == null && !selecting;
+
+  ZDefBackup? get backup => widget.campaign.backup;
+  Scenario scenario(int n) => n <= 5 ? widget.levels[n - 1] : p.generated[n]!;
+  Scenario? next(int n) {
+    if (n < widget.levels.length) return scenario(n + 1);
+    if (n < 5) return null;
+    return p.generated[n + 1] ??
+        widget.chapters[(chapterOf(n + 1) - 2) % 10].generate(
+          n + 1,
+          widget.levels.last,
+        );
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    if (backup != null) {
+      unawaited(backup!.resume());
+      if (widget.campaign.empty) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) restore(automatic: true);
+        });
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    unawaited(widget.campaign.leave());
+    super.dispose();
+  }
+
+  bool checking = false;
+  Future<void> restore({bool automatic = false}) async {
+    if (checking) return;
+    setState(() => checking = true);
+    bool confirmed = false;
+    try {
+      final copy = await backup!.preview();
+      if (!mounted || !atBase || (automatic && !widget.campaign.empty)) return;
+      if (copy == null) {
+        if (!automatic) notice('Chưa có tiến trình trên Drive.');
+        return;
+      }
+      final remote = copy.progress;
+      final yes = await showDialog<bool>(
+        context: context,
+        builder: (dialog) => AlertDialog(
+          scrollable: true,
+          title: const Text('Lấy tiến trình từ Drive?'),
+          content: Text(
+            'Chương ${remote.chapter} · Bài ${remote.stage}\n${remote.parts} linh kiện\nNgày lưu ${copy.savedAt.toLocal().toString().substring(0, 16)}\n\nZ def sẽ giữ bản trên máy trong before-restore.json trên Drive trước khi thay thế.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialog, false),
+              child: const Text('Hủy'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialog, true),
+              child: const Text('Lấy lại'),
+            ),
+          ],
+        ),
+      );
+      if (!mounted || yes != true) return;
+      confirmed = true;
+      setState(() => resetting = true);
+      await widget.campaign.restore(copy);
+      if (p.prepare(widget.chapters, widget.levels.last)) {
+        await widget.campaign.save(upload: false);
+      }
+      saveError = false;
+      if (mounted) notice('Đã lấy tiến trình từ Drive.');
+    } catch (e) {
+      if (mounted && (!automatic || confirmed)) {
+        notice(
+          e is DriveChanged
+              ? DriveChanged.message
+              : 'Chưa lấy được tiến trình từ Drive. Hãy thử lại.',
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          checking = false;
+          if (confirmed) resetting = false;
+        });
+      }
+    }
+  }
+
+  void notice(String message) =>
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
+
+  void changeChapter(int chapter) {
+    setState(() {
+      p.chapter = chapter;
+      p.prepare(widget.chapters, widget.levels.last);
+    });
+    unawaited(save(upload: false));
+  }
 
   void back() {
     if (atBase) {
@@ -165,9 +293,10 @@ class _BaseState extends State<Base> {
       MaterialPageRoute<bool>(
         builder: (_) => PlayScreen(
           campaign: widget.campaign,
-          scenario: widget.levels[n - 1],
+          scenario: scenario(n),
           level: n,
-          next: n < widget.levels.length ? widget.levels[n] : null,
+          next: next(n),
+          prepareChapter: () => p.prepare(widget.chapters, widget.levels.last),
           loadout: loadout,
         ),
       ),
@@ -181,9 +310,9 @@ class _BaseState extends State<Base> {
     }
   }
 
-  Future<void> save() async {
+  Future<void> save({bool upload = true}) async {
     try {
-      await widget.campaign.save();
+      await widget.campaign.save(upload: upload);
       if (mounted) setState(() => saveError = false);
     } catch (_) {
       if (mounted) setState(() => saveError = true);
@@ -191,16 +320,19 @@ class _BaseState extends State<Base> {
   }
 
   Future<void> confirmReset(BuildContext buttonContext) async {
+    final resetNote = backup == null
+        ? 'Bạn không thể hoàn tác.'
+        : 'Chỉ xóa trên máy. Bản đã lưu trên Drive vẫn còn trong lịch sử theo ngày.';
     final confirmed = await showDialog<bool>(
       context: buttonContext,
       builder: (dialog) => AlertDialog(
         backgroundColor: GcColors.panel,
         scrollable: true,
         title: const Text('Chơi lại Chương 1?'),
-        content: const Text(
+        content: Text(
           'Z def sẽ xóa toàn bộ linh kiện, cấp tháp và đạn, module, kỹ năng, '
           'nâng cấp bị động, sao, các bài đã thắng, thống kê và lịch sử tiến hóa.\n\n'
-          'Bạn không thể hoàn tác. Dữ liệu khác của PetServe Z vẫn được giữ nguyên.',
+          "$resetNote Dữ liệu khác của PetServe Z vẫn được giữ nguyên.",
         ),
         actions: [
           TextButton(
@@ -255,7 +387,7 @@ class _BaseState extends State<Base> {
         (level != null
             ? 'Mang theo'
             : selecting
-            ? 'Chương 1'
+            ? 'Chương ${p.chapter}'
             : 'Z def');
     return PopScope(
       canPop: atBase,
@@ -390,13 +522,13 @@ class _BaseState extends State<Base> {
       Row(
         children: [
           Text(
-            'Chương 1',
+            'Chương ${p.chapter}',
             style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 24),
           ),
           const Spacer(),
           const Icon(Icons.star_rounded, color: GcColors.energy),
           Text(
-            ' ${p.stars.values.fold(0, (a, b) => a + b)} / 15',
+            ' ${List.generate(5, (i) => p.stars[p.first + i] ?? 0).fold(0, (a, b) => a + b)} / 15',
             style: gcNumbers,
           ),
         ],
@@ -438,6 +570,24 @@ class _BaseState extends State<Base> {
         textAlign: TextAlign.center,
         style: TextStyle(color: GcColors.textMuted),
       ),
+      if (backup case final drive?) ...[
+        const SizedBox(height: 12),
+        ListenableBuilder(
+          listenable: drive,
+          builder: (_, _) => Text(
+            drive.status,
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 12, color: GcColors.textMuted),
+          ),
+        ),
+        TextButton.icon(
+          onPressed: checking ? null : restore,
+          icon: const Icon(Icons.cloud_download_outlined),
+          label: Text(
+            checking ? 'Đang kiểm tra Drive…' : 'Lấy tiến trình từ Drive',
+          ),
+        ),
+      ],
     ],
   );
 
@@ -501,7 +651,7 @@ class _BaseState extends State<Base> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Sau bài ${d.level}  ·  ${d.date.day}/${d.date.month}/${d.date.year}',
+                    '${d.level > 5 ? 'Chương ${chapterOf(d.level)} · ' : ''}Sau bài ${stageOf(d.level)}  ·  ${d.date.day}/${d.date.month}/${d.date.year}',
                     style: const TextStyle(color: GcColors.textMuted),
                   ),
                   MutationInfo(d.mutation, reason: d.reason),
@@ -591,17 +741,61 @@ class _BaseState extends State<Base> {
     child: Material(type: MaterialType.transparency, child: child),
   );
 
+  Widget _brief(Scenario s) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(
+        'Chương ${p.chapter} · ${s.chapterName}',
+        style: const TextStyle(
+          fontSize: 19,
+          fontWeight: FontWeight.bold,
+          color: GcColors.core,
+        ),
+      ),
+      const SizedBox(height: 6),
+      Text(s.story),
+      const SizedBox(height: 8),
+      for (final rule in s.rules)
+        Text(
+          'Luật · ${rule.label}',
+          style: const TextStyle(color: GcColors.energy),
+        ),
+    ],
+  );
+
   Widget _levels() => Column(
     children: [
-      for (var n = 1; n <= widget.levels.length; n++)
+      if (p.unlockedChapter > 1)
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            IconButton(
+              tooltip: 'Chương trước',
+              onPressed: p.chapter == 1
+                  ? null
+                  : () => changeChapter(p.chapter - 1),
+              icon: const Icon(Icons.chevron_left),
+            ),
+            Text('Chương ${p.chapter} / ${p.unlockedChapter}'),
+            IconButton(
+              tooltip: 'Chương sau',
+              onPressed: p.chapter == p.unlockedChapter
+                  ? null
+                  : () => changeChapter(p.chapter + 1),
+              icon: const Icon(Icons.chevron_right),
+            ),
+          ],
+        ),
+      if (p.chapter > 1) _card(_brief(scenario(p.first))),
+      for (var n = p.first; n < p.first + widget.levels.length; n++)
         _card(
           ListTile(
             contentPadding: EdgeInsets.zero,
-            title: Text('Bài $n · ${widget.levels[n - 1].name}'),
+            title: Text('Bài ${stageOf(n)} · ${scenario(n).name}'),
             subtitle: Text(
               p.available(n)
-                  ? '${widget.levels[n - 1].waves.length} đợt${n == 5 ? " · Tổng tấn công" : ""}'
-                  : 'Thắng bài ${n - 1} để mở',
+                  ? '${scenario(n).waves.length} đợt${n == 5 ? " · Tổng tấn công" : ""}${p.evolution.at(n).isEmpty ? "" : " · ${p.evolution.at(n).map((m) => m.label).join(" · ")}"}'
+                  : 'Thắng bài ${stageOf(n) - 1} để mở',
             ),
             trailing: p.available(n)
                 ? Row(
@@ -625,7 +819,7 @@ class _BaseState extends State<Base> {
   );
 
   Widget _loadout(int n) {
-    final scenario = widget.levels[n - 1];
+    final scenario = this.scenario(n);
     final open = widget.items.where((u) => u.unlocked(p));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -634,8 +828,9 @@ class _BaseState extends State<Base> {
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              if (n > 5) ...[_brief(scenario), const Divider(height: 24)],
               Text(
-                'Trinh sát · Bài $n · ${scenario.waves.length} đợt',
+                'Trinh sát · Bài ${stageOf(n)} · ${scenario.waves.length} đợt',
                 style: const TextStyle(
                   color: GcColors.pulse,
                   fontWeight: FontWeight.bold,
@@ -644,6 +839,10 @@ class _BaseState extends State<Base> {
               ),
               const SizedBox(height: 6),
               Text(scenario.enemies.map((r) => r.label).join(' · ')),
+              if (scenario.direction(0) != null)
+                Text(
+                  'Hướng mở đợt · ${[for (var i = 0; i < scenario.waves.length; i++) scenario.direction(i)].join(" · ")}',
+                ),
               for (final e in MutationPlan(
                 scenario,
                 p.evolution.at(n),

@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'package:z_def/core/balance_bot.dart';
 import 'package:z_def/core/config.dart';
+import 'package:z_def/core/backup.dart';
 import 'package:z_def/core/game.dart';
 import 'package:z_def/core/evolution.dart';
 import 'package:z_def/ui/play_screen.dart';
@@ -109,6 +110,141 @@ Future<void> place(WidgetTester tester, int col) async {
 
 void main() {
   setUpAll(_loadFonts);
+  testWidgets('Thắng bài 5 mở chương mới, lưu sau trận và khi mua nâng cấp', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final levels = loadChapter();
+    levels[4] = Scenario(
+      [
+        [(tick: 0, column: 2, type: RobotType.soldier)],
+      ],
+      10,
+      levels.last.rewards,
+      parts: levels.last.parts,
+      name: 'Bài thử',
+    );
+    final p = Progress()..stars.addAll({1: 2, 2: 2, 3: 2, 4: 2});
+    final storage = MemorySave()..value = p.encode();
+    final drive = FakeBackup();
+    await tester.pumpWidget(
+      _app(
+        ZDefHome(
+          chapters: loadTemplates(),
+          storage: storage,
+          levels: levels,
+          backup: drive,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tap(tester, 'Chọn bài');
+    await tap(tester, 'Bài 5 · Bài thử');
+    await tap(tester, 'Vào trận');
+    await tester.pumpAndSettle();
+    await place(tester, 2);
+    await tap(tester, 'Bắt đầu');
+    final play = tester.state<PlayScreenState>(find.byType(PlayScreen));
+    play.advance(30000000);
+    await tester.pumpAndSettle();
+    expect(drive.changes, 1);
+    final saved = Progress.decode(storage.value);
+    expect(saved.chapter, 2);
+    expect(saved.generated, hasLength(5));
+    expect(saved.evolution.history.single.level, 5);
+    await tap(tester, 'Tiếp tục');
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Đã mở Xung EMP · Chương 2'), findsOneWidget);
+    if (Platform.isLinux) {
+      await expectLater(
+        find.byType(PlayScreen),
+        matchesGoldenFile(_golden('chapter_unlocked')),
+      );
+    }
+    await tester.ensureVisible(find.text('Căn cứ'));
+    await tap(tester, 'Căn cứ');
+    await tester.pumpAndSettle();
+    await tap(tester, 'Xưởng vũ khí');
+    await tester.tap(find.text('Nâng · 30').first);
+    await tester.pumpAndSettle();
+    expect(drive.changes, 2);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump();
+    expect(drive.exits, 1);
+  });
+  testWidgets('Mở chương, trinh sát có luật và lấy lại từ Drive', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final p = Progress();
+    for (int n = 1; n <= 5; n++) {
+      p.finish(
+        level: n,
+        earnedStars: 2,
+        killsReward: 0,
+        waves: 4,
+        stats: MatchStats()..damage[TowerType.gun] = 10,
+      );
+    }
+    final storage = MemorySave()..value = p.encode();
+    final drive = FakeBackup();
+    final app = _app(
+      ZDefHome(
+        chapters: loadTemplates(),
+        storage: storage,
+        levels: loadChapter(),
+        backup: drive,
+      ),
+    );
+    await tester.pumpWidget(app);
+    await tester.pumpAndSettle();
+    expect(find.text('Chương 2'), findsOneWidget);
+    expect(Progress.decode(storage.value).generated, hasLength(5));
+    Future<void> golden(String label) async {
+      if (Platform.isLinux) {
+        await expectLater(
+          find.byType(ZDefHome),
+          matchesGoldenFile(_golden(label)),
+        );
+      }
+    }
+
+    await golden('drive_restore');
+    await tap(tester, 'Chọn bài');
+    await tester.pumpAndSettle();
+    await golden('chapter_open');
+    await tap(tester, 'Bài 1 · Bầy sắt');
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Robot nhanh hơn 10%'), findsOneWidget);
+    await golden('chapter_scout');
+    for (int i = 0; i < 2; i++) {
+      await tester.tap(find.byTooltip('Quay lại'));
+      await tester.pumpAndSettle();
+    }
+    await tap(tester, 'Lấy tiến trình từ Drive');
+    await tester.pumpAndSettle();
+    expect(find.textContaining('123 linh kiện'), findsOneWidget);
+    await tap(tester, 'Hủy');
+    await tester.pumpAndSettle();
+    expect(drive.restores, 0);
+    expect(Progress.decode(storage.value).chapter, 2);
+    await tap(tester, 'Lấy tiến trình từ Drive');
+    await tester.pumpAndSettle();
+    await tap(tester, 'Lấy lại');
+    await tester.pumpAndSettle();
+    expect(drive.restores, 1);
+    expect(Progress.decode(storage.value).parts, 123);
+    await tester.pumpWidget(const SizedBox());
+    storage.value = null;
+    await tester.pumpWidget(app);
+    await tester.pumpAndSettle();
+    expect(find.text('Lấy tiến trình từ Drive?'), findsOneWidget);
+    expect(storage.value, isNull);
+  });
 
   testWidgets('Căn cứ, nâng cấp, mở lại, trinh sát và mang theo', (
     tester,
@@ -119,7 +255,13 @@ void main() {
     final initial = Progress()..parts = 250;
     initial.modules['pierce'] = 1;
     final storage = MemorySave()..value = initial.encode();
-    final game = _app(ZDefHome(storage: storage, levels: loadChapter()));
+    final game = _app(
+      ZDefHome(
+        chapters: loadTemplates(),
+        storage: storage,
+        levels: loadChapter(),
+      ),
+    );
     await tester.pumpWidget(game);
     await tester.pumpAndSettle();
     if (Platform.isLinux) {
@@ -174,7 +316,13 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final storage = MemorySave();
-    final app = _app(ZDefHome(storage: storage, levels: loadChapter()));
+    final app = _app(
+      ZDefHome(
+        chapters: loadTemplates(),
+        storage: storage,
+        levels: loadChapter(),
+      ),
+    );
     await tester.pumpWidget(app);
     await tester.pumpAndSettle();
     await tap(tester, 'Chọn bài');
@@ -268,7 +416,13 @@ void main() {
       {},
     );
     await tester.pumpWidget(
-      _app(ZDefHome(storage: storage, levels: [short, loadChapter()[1]])),
+      _app(
+        ZDefHome(
+          chapters: loadTemplates(),
+          storage: storage,
+          levels: [short, loadChapter()[1]],
+        ),
+      ),
     );
     await tester.pumpAndSettle();
     for (final first in [true, false]) {
@@ -321,7 +475,13 @@ void main() {
     }
     final storage = MemorySave()..value = p.encode();
     await tester.pumpWidget(
-      _app(ZDefHome(storage: storage, levels: loadChapter())),
+      _app(
+        ZDefHome(
+          chapters: loadTemplates(),
+          storage: storage,
+          levels: loadChapter(),
+        ),
+      ),
     );
     await tester.pumpAndSettle();
     await tap(tester, 'Kho dữ liệu');
@@ -363,7 +523,13 @@ void main() {
     final original = p.encode();
     final storage = MemorySave()..value = original;
     await tester.pumpWidget(
-      _app(ZDefHome(storage: storage, levels: loadChapter())),
+      _app(
+        ZDefHome(
+          chapters: loadTemplates(),
+          storage: storage,
+          levels: loadChapter(),
+        ),
+      ),
     );
     await tester.pumpAndSettle();
     final campaign = tester.widget<Base>(find.byType(Base)).campaign;
@@ -401,7 +567,13 @@ void main() {
   testWidgets('Bản hỏng không làm sập và chưa bị ghi đè', (tester) async {
     final storage = MemorySave()..value = '{';
     await tester.pumpWidget(
-      _app(ZDefHome(storage: storage, levels: loadChapter())),
+      _app(
+        ZDefHome(
+          chapters: loadTemplates(),
+          storage: storage,
+          levels: loadChapter(),
+        ),
+      ),
     );
     await tester.pumpAndSettle();
     expect(find.textContaining('Bản lưu hỏng'), findsOneWidget);
@@ -569,4 +741,35 @@ void main() {
       matchesGoldenFile(_golden('battle')),
     );
   }, skip: !Platform.isLinux);
+}
+
+class FakeBackup extends ZDefBackup {
+  int restores = 0, changes = 0, exits = 0;
+  @override
+  String get status => 'Chưa lưu được lên Drive';
+  @override
+  Future<void> resume() async {}
+  @override
+  Future<void> changed() async {
+    changes++;
+  }
+
+  @override
+  Future<void> flush() async {
+    exits++;
+  }
+
+  @override
+  Future<void> reset() async {}
+  @override
+  Future<DriveCopy?> preview() async =>
+      DriveCopy((Progress()..parts = 123).encode(), DateTime(2026, 12, 22));
+  @override
+  Future<void> restore(
+    DriveCopy selected,
+    Future<void> Function() replace,
+  ) async {
+    restores++;
+    await replace();
+  }
 }

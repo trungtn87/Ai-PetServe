@@ -96,7 +96,7 @@ void main() {
   });
 
   test(
-    'Thay cũ, giữ bài cũ qua lần mở sau, tối đa hai lần và dừng ở bài 5',
+    'Thay cũ, giữ bài cũ qua lần mở sau, tối đa hai lần và tiếp tục sau bài 5',
     () {
       final p = Progress();
       final snapshots = <int, List<Mutation>>{};
@@ -109,13 +109,14 @@ void main() {
           _ => damage(TowerType.gun, 500 * n),
         };
         final result = finish(p, n, stats);
-        expect(result.discovery != null, n < 5);
+        expect(result.discovery, isNotNull);
       }
       expect(p.evolution.history.map((e) => e.mutation), [
         Mutation.armor,
         Mutation.scatter,
         Mutation.resist,
         Mutation.armor,
+        Mutation.flank,
       ]);
       final copy = Progress.decode(p.encode());
       expect(copy.encode(), p.encode());

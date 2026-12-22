@@ -1,0 +1,193 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:petserve/core/storage/google_drive_storage.dart';
+import 'package:petserve/features/google_drive/drive_api_client.dart';
+import 'package:petserve/features/z_def/archive.dart';
+import 'package:petserve/features/z_def/drive_backup.dart';
+import 'package:petserve/features/z_def/prefs_storage.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:z_def/core/progress.dart';
+import 'package:z_def/core/storage.dart';
+import 'package:z_def/z_def.dart';
+
+import 'fakes/fake_google.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  const local = PrefsZDefStorage();
+  late MemoryGoogleDriveStorage account;
+  late FakeDrive drive;
+  late ZDefDrive backup;
+  late DateTime now;
+  late Campaign campaign;
+  late String parent;
+  FakeNode file(String name) =>
+      drive.nodes.values.singleWhere((n) => n.name == name && !n.trashed);
+  int parts(String name) =>
+      (jsonDecode(file(name).content)['progress']['parts'] as int);
+  ZDefDrive create() => ZDefDrive(
+    clock: () => now,
+    connect: () => ZDefArchive.connect(
+      storage: account,
+      client: DriveApiClient(
+        tokens: FakeTokens(),
+        email: () async => drive.email,
+        httpClient: drive.client,
+      ),
+    ),
+  );
+  setUp(() async {
+    SharedPreferences.setMockInitialValues({});
+    now = DateTime.utc(2026, 1, 1, 18);
+    drive = FakeDrive();
+    parent = drive.add('PetServe Z', 'root', folder: true).id;
+    account = MemoryGoogleDriveStorage(
+      GoogleDriveAccount(email: drive.email, folderId: parent),
+    );
+    backup = create();
+    campaign = (await Campaign.open(local))..backup = backup;
+  });
+  tearDown(() => backup.dispose());
+  Future<void> save(int value) async {
+    campaign.progress.parts = value;
+    await campaign.save();
+    await backup.resume();
+  }
+
+  test('Tự lưu, gộp 5 phút và đẩy bản mới nhất khi rời game', () async {
+    await save(100);
+    expect(file('Z def').parents, [parent]);
+    expect(file('current.json').parents, [file('Z def').id]);
+    expect(parts('2026-01-02.json'), 100);
+    expect(parts('2026-01.json'), 100);
+    expect(backup.status, startsWith('Đã lưu lên Drive lúc'));
+    final requests = drive.requests.length;
+    now = now.add(const Duration(minutes: 4, seconds: 59));
+    await save(90);
+    await save(80);
+    expect(drive.requests, hasLength(requests));
+    now = now.add(const Duration(seconds: 1));
+    await backup.resume();
+    expect(parts('current.json'), 80);
+    await save(10);
+    await backup.flush();
+    expect(parts('current.json'), 10);
+    await campaign.reset();
+    await backup.flush();
+    expect(await local.read(), isNull);
+    expect(parts('current.json'), 10);
+    await save(5);
+    expect(parts('2026-01-02.json'), 10);
+  });
+
+  test('Giữ 7 ngày, 12 tháng và không động tệp ngoài Z def', () async {
+    for (int i = 1; i <= 14; i++) {
+      now = DateTime.utc(2025, i, 1);
+      await save(i);
+      if (i == 1) drive.add('2000-01.json', file('backups').id);
+    }
+    final names = drive.filesIn(file('backups').id).map((n) => n.name);
+    expect(names.where((s) => s.length == 15), hasLength(7));
+    expect(names.where((s) => s.length == 12), hasLength(13));
+    expect(
+      names,
+      containsAll(['2000-01.json', '2026-02.json', '2026-02-01.json']),
+    );
+    expect(names, isNot(contains('2025-02.json')));
+  });
+
+  test('Ngoại tuyến, chưa kết nối, mở lại và ghi khi có mạng', () async {
+    final original = await account.read();
+    await account.clear();
+    await save(12);
+    expect(drive.requests, isEmpty);
+    await account.save(original);
+    drive.extra = (_) async => throw const SocketException('offline');
+    await save(13);
+    expect(backup.status, ZDefDrive.unavailable);
+    expect(Progress.decode(await local.read()).parts, 13);
+    backup.dispose();
+    backup = create();
+    drive.extra = null;
+    await backup.resume();
+    expect(parts('current.json'), 13);
+  });
+
+  test('Xác nhận mới thay máy, phải đọc lại đúng before-restore', () async {
+    await save(21);
+    await save(42);
+    final copy = (await backup.preview())!;
+    expect(copy.progress.parts, 21);
+    expect(copy.savedAt, now);
+    expect(Progress.decode(await local.read()).parts, 42);
+    drive.extra = (r) async {
+      if (r.url.path.startsWith('/upload/')) {
+        throw const SocketException('offline');
+      }
+      return null;
+    };
+    await expectLater(campaign.restore(copy), throwsA(anything));
+    expect(Progress.decode(await local.read()).parts, 42);
+    drive.extra = null;
+    await campaign.restore(copy);
+    expect(file('before-restore.json').parents, [file('backups').id]);
+    expect(parts('before-restore.json'), 42);
+    expect(Progress.decode(await local.read()).parts, 21);
+    expect(campaign.progress.parts, 21);
+    await backup.flush();
+    expect(parts('current.json'), 21);
+    file('current.json').content = '{}';
+    await expectLater(campaign.restore(copy), throwsFormatException);
+    expect(campaign.progress.parts, 21);
+  });
+
+  test('Bản hỏng trên máy vẫn được giữ trước khi lấy lại', () async {
+    await save(98);
+    final copy = (await backup.preview())!;
+    await local.write('{');
+    final damaged = (await Campaign.open(local))..backup = backup;
+    expect(damaged.corrupt, isTrue);
+    await damaged.restore(copy);
+    expect(file('before-restore.json').content, '{');
+    expect(damaged.progress.parts, 98);
+  });
+
+  test('Đổi tài khoản hay thư mục sau lần lưu, kể cả mở lại', () async {
+    await save(22);
+    final original = await account.read();
+    final other = drive.add('PetServe Z', 'root', folder: true);
+    now = now.add(ZDefDrive.interval);
+    for (final changed in [
+      original.copyWith(email: 'other@example.invalid'),
+      original.copyWith(folderId: other.id),
+    ]) {
+      await account.save(changed);
+      backup.dispose();
+      campaign.backup = backup = create();
+      await save(50);
+      expect(backup.status, DriveChanged.message);
+      expect(parts('current.json'), 22);
+      expect(drive.filesIn(other.id), isEmpty);
+    }
+    await account.save(original);
+    file('Z def').trashed = true;
+    await backup.resume();
+    expect(backup.status, DriveChanged.message);
+    expect(parts('current.json'), 22);
+  });
+
+  test('Đổi tài khoản ngay sau ghi ngày thì dừng trước bản tháng', () async {
+    await save(1);
+    now = now.add(ZDefDrive.interval);
+    drive.extra = (r) async {
+      if (r.url.path.startsWith('/upload/')) await account.clear();
+      return null;
+    };
+    await save(2);
+    expect(backup.status, DriveChanged.message);
+    expect(parts('2026-01.json'), 1);
+    expect(parts('current.json'), 1);
+  });
+}

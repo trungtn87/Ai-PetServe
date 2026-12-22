@@ -117,7 +117,9 @@ class _DiscoveryViewState extends State<DiscoveryView> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'TỪ BÀI ${d.level + 1}',
+                  d.level < 5
+                      ? 'TỪ BÀI ${d.level + 1}'
+                      : 'CHƯƠNG ${chapterOf(d.level + 1)} · BÀI ${stageOf(d.level + 1)}',
                   style: const TextStyle(
                     color: GcColors.textMuted,
                     letterSpacing: 2,

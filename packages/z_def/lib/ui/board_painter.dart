@@ -245,6 +245,16 @@ class BoardPainter extends CustomPainter {
     final icons = <IconData, TextPainter>{};
     // Vẽ dấu sau đạn và hiệu ứng để không bị che ở ×2.
     for (final r in game.robots) {
+      if (r.shield > 0 && game.scenario.rules.contains(Rule.shield)) {
+        canvas.drawCircle(
+          robotCenter(r, size),
+          cell * .39,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 2
+            ..color = GcColors.pulse,
+        );
+      }
       if (r.mutation case final m?) {
         final center = robotCenter(r, size) + Offset(cell * .21, cell * .1);
         canvas.drawCircle(

@@ -14,7 +14,8 @@ String unlockLabel(int level) => [
     if (e.value == level) e.key.label,
   for (final e in skillUnlock.entries)
     if (e.value == level) e.key.label,
-  if (level == 5) 'Chương 2',
+  if (stageOf(level) == 5) 'Chương ${chapterOf(level) + 1}',
+  if (level > 5 && stageOf(level) != 5) 'Bài ${stageOf(level) + 1}',
 ].join(' · ');
 
 enum Module {

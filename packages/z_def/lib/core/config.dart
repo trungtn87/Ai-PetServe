@@ -72,6 +72,23 @@ enum Priority {
 
 typedef Spawn = ({int tick, int column, RobotType type});
 
+int chapterOf(int level) => (level - 1) ~/ 5 + 1;
+int stageOf(int level) => (level - 1) % 5 + 1;
+
+enum Rule {
+  fast('Robot nhanh hơn 10%'),
+  lowStart('Đầu trận 100 điện'),
+  weakWall('Tường yếu hơn 10%'),
+  noRest('Không nghỉ giữa đợt'),
+  hidden('Không báo trước hướng tấn công'),
+  shield('20% robot có khiên 40'),
+  lowIncome('Điện tăng 3 mỗi giây'),
+  fourSlots('Dùng được 4 trong 6 ô tháp');
+
+  const Rule(this.label);
+  final String label;
+}
+
 class Scenario {
   const Scenario(
     this.waves,
@@ -81,7 +98,22 @@ class Scenario {
     this.beamStep = 10,
     this.name = "",
     this.hpPercent = 100,
+    this.chapterName = '',
+    this.story = '',
+    this.rules = const [],
   });
+  final String chapterName, story;
+  final List<Rule> rules;
+  String? direction(int index) {
+    if (chapterName.isEmpty || rules.contains(Rule.hidden)) return null;
+    final first = waves[index].first.column;
+    return first < 4
+        ? 'trái'
+        : first > 4
+        ? 'phải'
+        : 'giữa';
+  }
+
   final Map<RobotType, int> parts;
   final int beamStep, hpPercent;
   final String name;

@@ -1,0 +1,52 @@
+[
+  {
+    "name": "Bầy sắt",
+    "story": "Bảy đường ray cùng rung lên khi bầy robot nhỏ tràn khỏi xưởng đúc.",
+    "main": ["swarm", "runner"], "formation": "wide", "rules": ["fast"]
+  },
+  {
+    "name": "Thành trì di động",
+    "story": "Lính hộ tống núp sau những tấm giáp thép đang lăn qua cửa bắc.",
+    "main": ["heavy", "soldier"], "formation": "escort", "rules": ["lowStart"]
+  },
+  {
+    "name": "Trời đen",
+    "story": "Bóng máy bay phủ kín hai sườn khi đoàn quân dưới đất ép vào trung tâm.",
+    "main": ["flying", "runner"], "formation": "wings", "rules": ["weakWall"]
+  },
+  {
+    "name": "Kẻ phá tường",
+    "story": "Sau lớp giáp dày là những khối thuốc nổ đang chạy thẳng tới chân tường.",
+    "main": ["breaker", "heavy"], "formation": "siege", "rules": ["noRest"]
+  },
+  {
+    "name": "Hai mũi giáp công",
+    "story": "Tiếng chân dồn dập bên này che lấp tiếng động cơ tăng tốc ở bên kia.",
+    "main": ["soldier", "runner", "breaker"], "formation": "feint", "rules": ["hidden"]
+  },
+  {
+    "name": "Lá chắn xanh",
+    "story": "Ánh xanh chớp lên giữa các hàng quân luân phiên trên không và mặt đất.",
+    "main": ["soldier", "flying"], "formation": "alternate", "rules": ["shield"]
+  },
+  {
+    "name": "Cạn năng lượng",
+    "story": "Trạm điện mất một tổ máy đúng lúc từng lớp thép nối đuôi nhau vượt đèo.",
+    "main": ["heavy", "swarm"], "formation": "dense", "rules": ["lowIncome"]
+  },
+  {
+    "name": "Tường nứt",
+    "story": "Hai bệ súng sụp xuống khi đội phá tường gọi yểm trợ từ trên cao.",
+    "main": ["breaker", "flying"], "formation": "airSiege", "rules": ["fourSlots"]
+  },
+  {
+    "name": "Bão thép",
+    "story": "Qua màn bụi, ba lớp quân lần lượt hiện ra trên đường vào căn cứ.",
+    "main": ["swarm", "heavy", "flying"], "formation": "layers", "rules": ["fast", "lowStart"]
+  },
+  {
+    "name": "Tổng hành dinh",
+    "story": "Trung tâm chỉ huy đối phương đổi đội hình sau mỗi lần chạm trán.",
+    "main": ["soldier", "runner", "heavy", "swarm", "flying", "breaker"], "formation": "rotate", "rules": []
+  }
+]

@@ -1,0 +1,260 @@
+import 'dart:convert';
+
+import 'config.dart';
+import 'rng.dart';
+
+enum Formation {
+  wide,
+  escort,
+  wings,
+  siege,
+  feint,
+  alternate,
+  dense,
+  airSiege,
+  layers,
+  rotate,
+}
+
+class Chapter {
+  Chapter._(Map<String, dynamic> data)
+    : name = data['name'] as String,
+      story = data['story'] as String,
+      main = (data['main'] as List)
+          .cast<String>()
+          .map(RobotType.values.byName)
+          .toList(),
+      formation = Formation.values.byName(data['formation'] as String),
+      rules = (data['rules'] as List)
+          .cast<String>()
+          .map(Rule.values.byName)
+          .toList();
+
+  final String name, story;
+  final List<RobotType> main;
+  final List<Rule> rules;
+  final Formation formation;
+
+  static List<Chapter> parse(String source) {
+    final chapters = (jsonDecode(source) as List)
+        .cast<Map<String, dynamic>>()
+        .map(Chapter._)
+        .toList();
+    if (chapters.length != 10 ||
+        chapters.any(
+          (c) =>
+              c.main.isEmpty ||
+              c.rules.length > 2 ||
+              c.rules.toSet().length != c.rules.length,
+        )) {
+      throw const FormatException('Sai kịch bản chương');
+    }
+    return chapters;
+  }
+
+  List<Rule> rulesFor(int chapter) {
+    final pool = Rule.values.where((r) => !rules.contains(r)).toList();
+    SeededRng(chapter).shuffle(pool);
+    if (rules.isEmpty) return pool.take(2).toList();
+    if (chapter < 12) return rules;
+    return [rules.first, pool.first];
+  }
+
+  // Mỗi ngân sách là số robot thật, kể cả từng con Đàn.
+  static const _budget = [940, 300, 460, 70, 400, 330, 220, 90, 120, 100];
+
+  Scenario generate(int level, Scenario economy) {
+    final chapter = chapterOf(level), stage = stageOf(level);
+    final rng = SeededRng(level);
+    final special = rulesFor(chapter);
+    final count = stage <= 3 ? 4 : 5;
+    final total =
+        (_budget[(chapter - 2) % 10] + (stage - 1) * 10) *
+        count ~/
+        4 ~/
+        10 *
+        10;
+    final tactics = Formation.values
+        .where((f) => f != Formation.rotate)
+        .toList();
+    rng.shuffle(tactics);
+    final waves = <List<Spawn>>[];
+    var used = 0;
+    for (var i = 0; i < count; i++) {
+      final target = (total * (i + 1) / count / 10).round() * 10;
+      final tactic = formation == Formation.rotate ? tactics[i] : formation;
+      waves.add(_wave(rng, tactic, target - used, (level + i).isEven));
+      used = target;
+    }
+    return Scenario(
+      waves,
+      special.contains(Rule.noRest) ? 0 : 10,
+      economy.rewards,
+      parts: economy.parts,
+      beamStep: economy.beamStep,
+      name: name,
+      hpPercent: 160 + 8 * (level - 6),
+      chapterName: name,
+      story: story,
+      rules: special,
+    );
+  }
+
+  List<Spawn> _wave(SeededRng rng, Formation tactic, int size, bool left) {
+    const heavy = RobotType.heavy,
+        air = RobotType.flying,
+        runner = RobotType.runner,
+        breaker = RobotType.breaker,
+        swarm = RobotType.swarm,
+        soldier = RobotType.soldier;
+    // Giáp nặng chiếm nhiều máu hơn. Phân bổ theo trọng số trước khi xáo.
+    const weights = {
+      heavy: 1,
+      breaker: 3,
+      soldier: 6,
+      runner: 6,
+      air: 6,
+      swarm: 10,
+    };
+    List<RobotType> fill(Iterable<RobotType> types, int n) {
+      final bag = [for (final t in types) ...List.filled(weights[t]!, t)];
+      final result = [for (var i = 0; i < n; i++) bag[i * bag.length ~/ n]];
+      rng.shuffle(result);
+      return result;
+    }
+
+    final others = RobotType.values.where((t) => !main.contains(t));
+    final robots = others.isEmpty
+        ? fill(main, size)
+        : [...fill(main, size * 7 ~/ 10), ...fill(others, size * 3 ~/ 10)];
+    if ((tactic == Formation.airSiege ||
+            tactic == Formation.siege ||
+            tactic == Formation.escort) &&
+        !robots.contains(heavy)) {
+      robots[robots.length - 1] = heavy;
+    }
+    rng.shuffle(robots);
+    final result = <Spawn>[];
+    final seen = <RobotType, int>{};
+    var decoys = 0;
+    final tanks = robots.where((r) => r == heavy).length;
+    int side(bool near) {
+      final offset = rng.nextInt(3);
+      return left == near ? 1 + offset : 7 - offset;
+    }
+
+    int lane(int i) => side(i % 5 < 3);
+    for (final (i, t) in robots.indexed) {
+      final k = seen.update(t, (v) => v + 1, ifAbsent: () => 0);
+      var column = lane(i);
+      var second = i * 39 / size;
+      switch (tactic) {
+        case Formation.wide:
+          column = left ? i % 7 + 1 : 7 - i % 7;
+        case Formation.escort:
+        case Formation.siege:
+        case Formation.airSiege:
+          if (t == heavy) {
+            second = k * 18 / tanks;
+          } else {
+            second = 6 + second * .85;
+          }
+          if (t == air && tactic == Formation.airSiege) column = side(k.isEven);
+        case Formation.wings:
+          column = t == air ? side(k.isEven) : 3 + rng.nextInt(3);
+        case Formation.feint:
+          final late = t == runner || t == breaker;
+          column = side(!late);
+          final j = late ? k : decoys++;
+          second = (late ? 8 : 0) + (j % 4) * 10 + j / size * 2;
+        case Formation.alternate:
+          second = (i % 5) * 8 + (t == air ? 4 : 0) + i / size * 3;
+        case Formation.dense:
+          second = (i % 4) * 12 + i / size * 2;
+        case Formation.layers:
+          second =
+              (t == heavy
+                      ? 0
+                      : t == air
+                      ? 2
+                      : 1) *
+                  13 +
+              i / size * 12;
+        case Formation.rotate:
+          throw StateError('Chưa chọn đội hình');
+      }
+      if (t == heavy && second > 21) second *= .5;
+      result.add((tick: (second * hz).round(), column: column, type: t));
+    }
+    result.sort((a, b) => a.tick.compareTo(b.tick));
+    // Giữ một tốp nhanh cuối đợt để nhịp chiến đấu không phụ thuộc vào nghỉ.
+    final tail = result.lastIndexWhere(
+      (r) => r.type == runner || r.type == air || r.type == swarm,
+    );
+    if (tail >= 0) {
+      final last = result.removeAt(tail);
+      result.add((tick: 40 * hz, column: last.column, type: last.type));
+    }
+    return result;
+  }
+}
+
+// Lưu lịch ra quân đã chốt, không sinh lại theo phiên bản của bộ tạo bài.
+Map<String, dynamic> freezeScenario(Scenario s) => {
+  'name': s.name,
+  'chapter': s.chapterName,
+  'story': s.story,
+  'hp': s.hpPercent,
+  'rules': [for (final r in s.rules) r.name],
+  'rest': s.restSeconds,
+  'beam': s.beamStep,
+  'rewards': {for (final e in s.rewards.entries) e.key.name: e.value},
+  'parts': {for (final e in s.parts.entries) e.key.name: e.value},
+  'waves': [
+    for (final wave in s.waves)
+      [
+        for (final r in wave) [r.tick, r.column, r.type.name],
+      ],
+  ],
+};
+
+Scenario thawScenario(Map<String, dynamic> data) {
+  Map<RobotType, int> amounts(String key) => (data[key] as Map<String, dynamic>)
+      .map((k, v) => MapEntry(RobotType.values.byName(k), v as int));
+  final waves = <List<Spawn>>[];
+  for (final wave in data['waves'] as List) {
+    final row = <Spawn>[];
+    for (final spawn in wave as List) {
+      if (spawn case [int tick, int column, String type]
+          when tick >= 0 && column >= 1 && column <= columns) {
+        row.add((
+          tick: tick,
+          column: column,
+          type: RobotType.values.byName(type),
+        ));
+      } else {
+        throw const FormatException('Sai robot');
+      }
+    }
+    if (row.isEmpty) throw const FormatException('Đợt trống');
+    waves.add(row);
+  }
+  if (waves.length < 4 || waves.length > 5) {
+    throw const FormatException('Sai số đợt');
+  }
+  return Scenario(
+    waves,
+    data['rest'] as int,
+    amounts('rewards'),
+    parts: amounts('parts'),
+    beamStep: data['beam'] as int,
+    name: data['name'] as String,
+    chapterName: data['chapter'] as String,
+    story: data['story'] as String,
+    hpPercent: data['hp'] as int,
+    rules: (data['rules'] as List)
+        .cast<String>()
+        .map(Rule.values.byName)
+        .toList(),
+  );
+}

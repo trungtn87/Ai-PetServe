@@ -14,17 +14,31 @@ const overloadCost = 50;
 const moveCost = 25;
 const splash = 1.2;
 
+enum Element {
+  cay('Cây'),
+  dat('Đất'),
+  nuoc('Nước'),
+  gio('Gió'),
+  anhSang('Ánh sáng'),
+  sam('Sấm'),
+  lua('Lửa');
+
+  const Element(this.label);
+  final String label;
+}
+
 enum TowerType {
-  gun('Súng máy', 50, 3, 8, 8, 6),
-  cannon('Pháo', 100, 5, 10, 50, 60),
-  ice('Băng', 75, 3, 5, 0, 0),
-  antiAir('Phòng không', 90, 5, 12, 35, 24),
-  beam('Tia', 125, 1, 13, 20, 1),
-  coil('Cuộn sét', 85, 3, 7, 25, 45),
-  mortar('Súng cối', 110, 7, 7, 120, 90);
+  gun('Gai bắn', Element.cay, 50, 3, 8, 8, 6),
+  cannon('Đá lăn', Element.dat, 100, 5, 10, 50, 60),
+  ice('Sương giá', Element.nuoc, 75, 3, 5, 0, 0),
+  antiAir('Gió lốc', Element.gio, 90, 5, 12, 35, 24),
+  beam('Tia nắng', Element.anhSang, 125, 1, 13, 20, 1),
+  coil('Mây sấm', Element.sam, 85, 3, 7, 25, 45),
+  mortar('Núi lửa', Element.lua, 110, 7, 7, 120, 90);
 
   const TowerType(
     this.label,
+    this.element,
     this.cost,
     this.width,
     this.depth,
@@ -32,6 +46,7 @@ enum TowerType {
     this.period,
   );
   final String label;
+  final Element element;
   final int cost, width, depth, damage, period;
 
   bool get hitsAir => this != cannon && this != mortar && this != ice;
@@ -67,22 +82,23 @@ enum RobotType {
   bool get specialist => this == engineer || this == shielder || this == digger;
   String get scout => switch (this) {
     engineer =>
-      'Sửa 8 máu mỗi giây trong 1 ô. Dùng Cháy hoặc ưu tiên Nguy hiểm.',
-    shielder => 'Phát 30 khiên mỗi 6 giây trong 1 ô. Dùng Ion hoặc EMP.',
-    digger => 'Lặn từ hàng 10 tới hàng 3. Chặn sát tường bằng Băng.',
+      'Hồi 8 máu mỗi giây trong 1 ô. Dùng Đá nung hoặc ưu tiên Nguy hiểm.',
+    shielder =>
+      'Tạo 30 khiên mỗi 6 giây trong 1 ô. Dùng Nắng gắt hoặc Khói xua.',
+    digger => 'Đào từ hàng 10 tới hàng 3. Đặt Sương giá sát rào đá.',
     _ => '',
   };
 
   String get label => switch (this) {
-    soldier => 'Lính',
-    runner => 'Chạy',
-    heavy => 'Giáp nặng',
-    swarm => 'Đàn',
-    flying => 'Bay',
-    breaker => 'Phá tường',
-    engineer => 'Kỹ sư',
-    shielder => 'Tạo khiên',
-    digger => 'Đào ngầm',
+    soldier => 'Kiến lính',
+    runner => 'Gián chạy',
+    heavy => 'Bọ hung giáp',
+    swarm => 'Đàn muỗi',
+    flying => 'Ong vò vẽ',
+    breaker => 'Mối phá rào',
+    engineer => 'Bọ chữa',
+    shielder => 'Bọ rùa vỏ cứng',
+    digger => 'Dế trũi',
   };
 
   const RobotType(this.hp, this.speedTenths, this.dps, {this.armor = 0});
@@ -95,7 +111,7 @@ enum Priority {
   weakest('Yếu nhất'),
   danger('Nguy hiểm'),
   focus('Tập trung'),
-  air('Robot bay');
+  air('Ong vò vẽ');
 
   const Priority(this.label);
   final String label;
@@ -107,13 +123,13 @@ int chapterOf(int level) => (level - 1) ~/ 5 + 1;
 int stageOf(int level) => (level - 1) % 5 + 1;
 
 enum Rule {
-  fast('Robot nhanh hơn 10%'),
-  lowStart('Đầu trận 100 điện'),
-  weakWall('Tường yếu hơn 10%'),
+  fast('Bọ nhanh hơn 10%'),
+  lowStart('Đầu trận 100 nhựa sống'),
+  weakWall('Rào đá yếu hơn 10%'),
   noRest('Không nghỉ giữa đợt'),
   hidden('Không báo trước hướng tấn công'),
-  shield('20% robot có khiên 40'),
-  lowIncome('Điện tăng 3 mỗi giây'),
+  shield('20% bọ có khiên 40'),
+  lowIncome('Nhận 3 nhựa sống mỗi giây'),
   fourSlots('Dùng được 4 trong 6 ô tháp');
 
   const Rule(this.label);
@@ -153,12 +169,12 @@ enum Variant {
   String label(int surge, {TowerType? banned}) => switch (this) {
     ban => 'Cấm ${banned?.label ?? '1 loại tháp'}',
     slots => 'Chỉ 4 ô tháp',
-    health => 'Máu robot +${healthBonus(surge)}%',
+    health => 'Máu bọ +${healthBonus(surge)}%',
     damage => 'Sát thương tháp −${damageCut(surge)}%',
-    speed => 'Robot nhanh +${speedBonus(surge)}%',
-    shield => '${shieldShare(surge)}% robot có khiên ${shieldAmount(surge)}',
-    power => 'Điện sinh −${powerCut(surge)}%',
-    wall => 'Tường −${wallCut(surge)}%',
+    speed => 'Bọ nhanh +${speedBonus(surge)}%',
+    shield => '${shieldShare(surge)}% bọ có khiên ${shieldAmount(surge)}',
+    power => 'Nhựa sống mỗi giây −${powerCut(surge)}%',
+    wall => 'Rào đá −${wallCut(surge)}%',
   };
 }
 
@@ -261,7 +277,7 @@ class Scenario {
             }
           }
         } else {
-          throw const FormatException('Nhóm robot không hợp lệ');
+          throw const FormatException('Nhóm bọ không hợp lệ');
         }
       }
       if (wave.isEmpty) throw const FormatException('Đợt trống');
@@ -288,9 +304,9 @@ class Scenario {
 }
 
 enum TowerGroup {
-  kinetic('Động năng', [TowerType.gun, TowerType.antiAir]),
-  explosive('Nổ', [TowerType.cannon, TowerType.mortar]),
-  energy('Năng lượng', [TowerType.ice, TowerType.beam, TowerType.coil]);
+  kinetic('Cây gió', [TowerType.gun, TowerType.antiAir]),
+  explosive('Đất lửa', [TowerType.cannon, TowerType.mortar]),
+  energy('Trời', [TowerType.ice, TowerType.beam, TowerType.coil]);
 
   const TowerGroup(this.label, this.members);
   final String label;
@@ -306,8 +322,8 @@ class TowerLimit {
   String get label => banned != null
       ? 'Cấm ${banned!.label}'
       : group != null
-      ? 'Chỉ ${group!.label} + 1 tháp tự chọn'
-      : 'Chỉ mang 3 tháp';
+      ? 'Nhóm ${group!.label} + 1 tháp tự chọn'
+      : 'Mang tối đa 3 tháp';
   int cap(int normal) {
     final allowed = group == null
         ? (banned == null ? 3 : normal)

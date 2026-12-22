@@ -1,14 +1,17 @@
 part of 'game.dart';
 
 enum Tactic {
-  energy('Tiếp năng lượng', 'Nhận ngay 100 điện.'),
-  barrier('Khiên khẩn cấp', 'Thêm 150 khiên cho tường.'),
-  mend('Sửa nhanh', 'Hồi 10% máu tối đa của tường.'),
-  focus('Hỏa lực tập trung', 'nhận thêm 25% sát thương trong đợt 3.'),
-  power('Tăng công suất', 'Nhân đôi điện sinh trong 25 giây chiến đấu.'),
-  discharge('Xả tụ', 'Miễn phí lần quá tải tiếp theo.'),
-  refresh('Tái kích hoạt', 'Hồi ngay'),
-  scout('Trinh sát sâu', 'Biết trước thời điểm và cột robot vào đợt 3.');
+  energy('Tiếp nhựa', 'Nhận ngay 100 nhựa sống.'),
+  barrier('Rào gai khẩn', 'Thêm 150 khiên cho rào đá.'),
+  mend('Mọc nhanh', 'Hồi 10% máu tối đa của rào đá.'),
+  focus('Dồn sức', 'nhận thêm 25% sát thương trong đợt 3.'),
+  power(
+    'Mùa sinh trưởng',
+    'Nhân đôi lượng nhựa sống tạo ra trong 25 giây giao chiến.',
+  ),
+  discharge('Bung nhựa', 'Miễn phí lần Bùng sức tiếp theo.'),
+  refresh('Hồi sinh lực', 'Hồi ngay'),
+  scout('Dò tổ', 'Biết trước thời điểm và cột bọ vào đợt 3.');
 
   const Tactic(this.label, this.detail);
   final String label, detail;

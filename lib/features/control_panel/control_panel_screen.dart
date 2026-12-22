@@ -642,8 +642,8 @@ class ControlPanelScreenState extends State<ControlPanelScreen>
         ),
       HomeFeature(
         id: 'z_def',
-        label: 'Z def',
-        icon: Icons.shield_outlined,
+        label: 'Z def · Giữ vườn',
+        icon: Icons.yard_outlined,
         onTap: () => _push(
           () => ZDefHome(
             storage: const PrefsZDefStorage(),

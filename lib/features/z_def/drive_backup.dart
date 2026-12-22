@@ -22,7 +22,7 @@ class ZDefDrive extends ZDefBackup {
       _last = 'z_def.drive.last',
       _protect = 'z_def.drive.protect';
   static const interval = Duration(minutes: 5);
-  static const unavailable = 'Chưa lưu được lên Drive';
+  static const unavailable = 'Chưa lưu được tiến trình khu vườn lên Drive';
   String _status = unavailable;
   @override
   String get status => _status;
@@ -32,7 +32,7 @@ class ZDefDrive extends ZDefBackup {
   }
 
   void _saved(DateTime time) => _show(
-    'Đã lưu lên Drive lúc ${time.toLocal().toString().substring(0, 16)}',
+    'Đã lưu tiến trình khu vườn lên Drive lúc ${time.toLocal().toString().substring(0, 16)}',
   );
 
   Timer? _timer;
@@ -148,7 +148,7 @@ class ZDefDrive extends ZDefBackup {
           }
           await archive.check();
           if (await local.read() != old) {
-            throw const FormatException('Máy vừa thay đổi');
+            throw const FormatException('Tiến trình khu vườn vừa thay đổi');
           }
           await replace();
           _timer?.cancel();

@@ -5,24 +5,21 @@ import 'config.dart';
 import 'progress.dart';
 
 enum Mutation {
-  armor('Giáp +3', 'Dùng Pháo hoặc gắn Xuyên giáp cho Súng máy.'),
-  shield('Khiên 60', 'Dùng Điện chuỗi, Ion hoặc Xung EMP để phá khiên.'),
+  armor('Vỏ dày +3', 'Dùng Đá lăn hoặc gắn Gai nhọn cho Gai bắn.'),
+  shield('Màng nhầy 60', 'Phá màng bằng Gai nảy, Nắng gắt hoặc Khói xua.'),
   resist(
-    'Miễn chậm 50%',
-    'Mang Pháo thay Băng để hạ robot trước khi tới tường.',
+    'Chân bám',
+    'Bọ giảm 50% hiệu lực làm chậm. Dùng Đá lăn hoặc Sấm rền.',
   ),
   divide(
-    'Chia đôi khi chết',
-    'Dùng Băng giữ chân robot con hoặc Pháo Chùm để hạ cả đôi.',
+    'Tách đôi',
+    'Khi bị hạ, bọ tách làm đôi. Dùng Sương giá hoặc Đá lăn gắn Đá vụn.',
   ),
   scatter(
-    'Tản hàng',
-    'Dùng Súng máy hoặc Tia Chẻ để bắn các cột cách xa nhau.',
+    'Tản đàn',
+    'Dùng Gai bắn hoặc Tia nắng gắn Khúc xạ để đánh nhiều cột.',
   ),
-  flank(
-    'Dồn vào cánh yếu',
-    'Dời tháp sang cánh yếu giữa đợt để bịt khoảng trống.',
-  );
+  flank('Bò sườn', 'Bọ dồn vào cánh yếu. Dời tháp sang đó để chặn đàn.');
 
   const Mutation(this.label, this.hint);
   final String label, hint;
@@ -120,7 +117,7 @@ class MatchStats {
         s.kills.entries.any(
           (e) => e.value == 0 || !s.killTicks.containsKey(e.key),
         )) {
-      throw const FormatException('Sai cột hoặc robot');
+      throw const FormatException('Sai cột hoặc bọ');
     }
     return s;
   }
@@ -132,6 +129,29 @@ class Discovery {
   final DateTime date;
   final Mutation mutation;
   final String reason;
+
+  // Lịch sử cũ lưu cả câu. Chỉ đổi cách đọc, giữ nguyên chuỗi khi ghi lại.
+  String get displayReason {
+    if (reason.startsWith('Robot ')) return 'Bọ ${reason.substring(6)}';
+    for (final entry in const {
+      'Súng máy': TowerType.gun,
+      'Pháo': TowerType.cannon,
+      'Băng': TowerType.ice,
+      'Phòng không': TowerType.antiAir,
+      'Tia': TowerType.beam,
+      'Cuộn sét': TowerType.coil,
+      'Súng cối': TowerType.mortar,
+    }.entries) {
+      if (reason.endsWith('từ ${entry.key}.')) {
+        return reason.replaceFirst(
+          'từ ${entry.key}.',
+          'từ ${entry.value.label}.',
+        );
+      }
+    }
+    return reason;
+  }
+
   Map<String, dynamic> toJson() => {
     'level': level,
     'date': date.toIso8601String(),
@@ -235,7 +255,7 @@ class Evolution {
     final slow = stats.slowTicks;
     if (slow >= 30 * hz * recent.length) {
       options[Mutation.resist] =
-          'Robot bị làm chậm tổng cộng ${slow ~/ hz} giây trong $window.';
+          'Bọ bị làm chậm tổng cộng ${slow ~/ hz} giây trong $window.';
     }
     final leader = TowerType.values.reduce(
       (a, b) => (stats.damage[a] ?? 0) >= (stats.damage[b] ?? 0) ? a : b,
@@ -274,7 +294,7 @@ class Evolution {
           history.isNotEmpty && history.last.level >= level ||
           at(level).contains(m) ||
           !m.canCounter(p)) {
-        throw const FormatException('Sai lịch sử tiến hóa');
+        throw const FormatException('Sai nhật ký tiến hóa của bọ');
       }
       history.add(
         Discovery(
@@ -293,7 +313,7 @@ class Evolution {
 class MutationPlan {
   MutationPlan(Scenario scenario, List<Mutation> active) {
     if (active.length > 4 || active.toSet().length != active.length) {
-      throw ArgumentError('Chỉ dùng tối đa bốn biến đổi khác nhau');
+      throw ArgumentError('Chỉ dùng tối đa bốn đột biến khác nhau');
     }
     for (final wave in scenario.waves) {
       final row = List<Mutation?>.filled(wave.length, null);

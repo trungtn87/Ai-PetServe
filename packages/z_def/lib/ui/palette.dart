@@ -1,47 +1,50 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../core/config.dart';
+import '../core/config.dart' as config show Element;
+import '../core/config.dart' hide Element;
 
-/// Màu theo màn hình mẫu: nền tối kiểu bảng mạch.
 abstract final class GcColors {
-  static const background = Color(0xFF0A0F1C);
-  static const panel = Color(0xFF131B2E);
-  static const panelBorder = Color(0xFF243049);
-  static const grid = Color(0xFF16203A);
-  static const text = Color(0xFFE6EAF2);
-  static const textMuted = Color(0xFF8A94A8);
-  static const pulse = Color(0xFF22D3EE);
-  static const mutation = Color(0xffdaabff);
-  static const slow = Color(0xFFA78BFA);
-  static const cannon = Color(0xFFFB923C);
-  static const enemy = Color(0xFFFF4D6D);
-  static const enemyFast = Color(0xFFFF6FA8);
-  static const enemyArmored = Color(0xFFC2334F);
-  static const core = Color(0xFF34D399);
-  static const energy = Color(0xFFFACC15);
+  static const background = Color(0xff101c19);
+  static const panel = Color(0xff1d3029);
+  static const panelBorder = Color(0xff41594a);
+  static const grid = Color(0xff172720);
+  static const soil = Color(0xff533d30);
+  static const grass = Color(0xff294832);
+  static const stone = Color(0xff796e60);
+  static const text = Color(0xfffff9e9);
+  static const textMuted = Color(0xffbccbbd);
+  static const pulse = Color(0xffacec78);
+  static const mutation = Color(0xffe8b4ff);
+  static const slow = Color(0xff75cfff);
+  static const cannon = Color(0xfff3b175);
+  static const enemy = Color(0xffff8974);
+  static const enemyFast = Color(0xffffaa8e);
+  static const enemyArmored = Color(0xff45405c);
+  static const core = Color(0xff67e8ae);
+  static const energy = Color(0xffffd567);
 
-  static Color tower(TowerType type) => switch (type) {
-    TowerType.gun => pulse,
-    TowerType.coil => const Color(0xff8db8ff),
-    TowerType.mortar => const Color(0xffe5ba88),
-    TowerType.ice => slow,
-    TowerType.cannon => cannon,
-    TowerType.antiAir => core,
-    TowerType.beam => energy,
+  static Color tower(TowerType type) => switch (type.element) {
+    config.Element.cay => pulse,
+    config.Element.dat => cannon,
+    config.Element.nuoc => slow,
+    config.Element.gio => const Color(0xff61f2dd),
+    config.Element.anhSang => energy,
+    config.Element.sam => const Color(0xffc6adff),
+    config.Element.lua => const Color(0xffff805e),
   };
 
   static Color robot(RobotType type) => switch (type) {
-    RobotType.flying => const Color(0xFFFF94E6),
-    RobotType.breaker => const Color(0xFFFF7956),
+    RobotType.flying => energy,
+    RobotType.breaker => const Color(0xffffe6b3),
     RobotType.soldier => enemy,
     RobotType.engineer => core,
-    RobotType.shielder => const Color(0xff56afff),
-    RobotType.digger => const Color(0xffffbf39),
-    RobotType.runner => enemyFast,
+    RobotType.shielder => const Color(0xffff534b),
+    RobotType.digger => const Color(0xffde935f),
+    RobotType.runner => const Color(0xffe7a050),
     RobotType.heavy => enemyArmored,
-    RobotType.swarm => const Color(0xFFFFB86C),
+    RobotType.swarm => const Color(0xffffdeb0),
   };
 }
 
-/// Chữ số đều nhau để số máu, điện không nhảy.
+/// Chữ số đều nhau để số máu, nhựa sống không nhảy.
 const gcNumbers = TextStyle(fontFeatures: [FontFeature.tabularFigures()]);

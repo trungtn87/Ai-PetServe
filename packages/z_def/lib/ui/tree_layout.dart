@@ -34,7 +34,7 @@ class _Node {
     if (apex != null) return p.apexNeeds(tower!);
     return p.canRefine(tower)
         ? []
-        : [tower == null ? 'Tường dày cấp 5' : 'Chọn hướng tiến hóa'];
+        : [tower == null ? 'Rào đá dày cấp 5' : 'Chọn hướng tiến hóa'];
   }
 
   int? cost(Progress p) {
@@ -97,27 +97,27 @@ class _Node {
         );
       case Category.passive:
         return switch (Passive.values.byName(u.id)) {
-          Passive.wall => '+${10 * n}% máu tường',
-          Passive.battery => '+${25 * n} điện',
-          Passive.generator => '+${n * .5} điện/giây',
+          Passive.wall => '+${10 * n}% máu rào đá',
+          Passive.battery => '+${25 * n} nhựa sống',
+          Passive.generator => '+${n * .5} nhựa sống/giây',
           Passive.recovery => 'Giảm ${5 * n}% hồi chiêu',
           Passive.turret => '+$n ô đặt tháp',
         };
       case Category.active:
         return switch (Skill.values.byName(u.id)) {
           Skill.strike => '${70 + n * 10} sát thương · ${n == 5 ? 2 : 1} hàng',
-          Skill.repair => 'Hồi ${10 + 5 * n}% máu tường',
+          Skill.repair => 'Hồi ${10 + 5 * n}% máu rào đá',
           Skill.emp => 'Phá khiên, dừng ${1 + n * .5} giây',
         };
       case Category.tech:
         return switch (Mutation.values.byName(u.id)) {
           Mutation.armor => 'Bỏ qua $n giáp',
           Mutation.shield => '+${40 * n} khiên mỗi đợt',
-          Mutation.resist => '+${10 * n}% chậm lên robot miễn chậm',
-          Mutation.divide => '${15 * n}% chặn chia đôi',
+          Mutation.resist => '+${10 * n}% chậm lên bọ có Chân bám',
+          Mutation.divide => '${15 * n}% chặn tách đôi',
           Mutation.scatter => '+${10 * n}% bán kính nổ',
           Mutation.flank =>
-            '+$n lượt dời${n == 3 ? ", dời giữa đợt 10 điện" : ""}',
+            '+$n lượt dời${n == 3 ? ", dời giữa đợt 10 nhựa sống" : ""}',
         };
     }
   }
@@ -141,7 +141,7 @@ class _Node {
     }
     final n = p.refinement(tower);
     String bonus(int r) {
-      if (tower == null) return '+${r * 2}% máu tường';
+      if (tower == null) return '+${r * 2}% máu rào đá';
       if (tower == TowerType.ice) {
         final extra = math.max(0, r - 15);
         return 'Chậm ${60 + math.min(r, 15)}%${extra > 0 ? " · giữ thêm ${(extra / 10).toStringAsFixed(1)} giây" : ""}';
@@ -170,15 +170,7 @@ class _Layout {
           180,
           101,
           t.label,
-          switch (t) {
-            TowerType.gun => Icons.gps_fixed,
-            TowerType.antiAir => Icons.flight,
-            TowerType.cannon => Icons.adjust,
-            TowerType.mortar => Icons.rocket_launch_outlined,
-            TowerType.ice => Icons.ac_unit,
-            TowerType.beam => Icons.flare,
-            TowerType.coil => Icons.bolt,
-          },
+          Icons.park_outlined,
           color,
           tower: t,
           item: branch.singleWhere((u) => u.category == Category.tower),
@@ -187,7 +179,7 @@ class _Layout {
           i,
           180,
           253,
-          'Đạn chính',
+          'Đòn chính',
           Icons.grain,
           color,
           tower: t,
@@ -202,7 +194,7 @@ class _Layout {
             j == 0 ? 64 : 296,
             253,
             u.label,
-            j == 0 ? Icons.extension_outlined : Icons.memory,
+            j == 0 ? Icons.extension_outlined : Icons.auto_fix_high,
             color,
             tower: t,
             item: u,
@@ -239,12 +231,12 @@ class _Layout {
     for (final (category, title, color, icons) in [
       (
         Category.passive,
-        'Căn cứ',
+        'Khu vườn',
         GcColors.core,
         [
           Icons.shield_outlined,
-          Icons.bolt,
-          Icons.battery_charging_full,
+          Icons.grass,
+          Icons.water_drop_outlined,
           Icons.add_box_outlined,
           Icons.timer_outlined,
         ],
@@ -253,11 +245,11 @@ class _Layout {
         Category.active,
         'Kỹ năng',
         GcColors.cannon,
-        [Icons.flight_takeoff, Icons.build_outlined, Icons.radar],
+        [Icons.grain, Icons.spa, Icons.cloud_outlined],
       ),
       (
         Category.tech,
-        'Giải mã',
+        'Nghiên cứu bọ',
         GcColors.mutation,
         [
           Icons.gps_fixed,
@@ -288,7 +280,7 @@ class _Layout {
             i,
             92,
             628,
-            'Tường tinh luyện',
+            'Rào đá tinh luyện',
             Icons.all_inclusive,
             color,
           );

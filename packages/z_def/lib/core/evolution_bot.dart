@@ -191,13 +191,23 @@ class EvolutionReport {
       )
       .length;
 
+  // Nhãn cố định để đối chiếu báo cáo với CI 2.0.0.
+  static String mutationLabel(Mutation m) => switch (m) {
+    Mutation.armor => 'Giáp +3',
+    Mutation.shield => 'Khiên 60',
+    Mutation.resist => 'Miễn chậm 50%',
+    Mutation.divide => 'Chia đôi khi chết',
+    Mutation.scatter => 'Tản hàng',
+    Mutation.flank => 'Dồn vào cánh yếu',
+  };
+
   String get table => [
     'Bài | Biến đổi | Lượt thắng bot kém | Giữ đồ | Đổi đồ | Tường tối đa',
     for (final r in runs)
-      '${r.level} | ${r.adapted.progress.evolution.at(r.level).map((m) => m.label).join(" + ")} | ${r.tries} | ${r.fixed.stars}★ ${r.fixed.wall} | ${r.adapted.stars}★ ${r.adapted.wall} | ${r.adapted.maxWall}',
+      '${r.level} | ${r.adapted.progress.evolution.at(r.level).map(mutationLabel).join(" + ")} | ${r.tries} | ${r.fixed.stars}★ ${r.fixed.wall} | ${r.adapted.stars}★ ${r.adapted.wall} | ${r.adapted.maxWall}',
     'Sau hai lần tiến hóa có $gaps bài chênh từ 1 sao hoặc 20% tường',
     'Biến đổi | Số lần | Hiệu suất giảm | Cách trị trên bài 5',
     for (final d in duels)
-      '${d.mutation.label} | ${progress.evolution.history.where((e) => e.mutation == d.mutation).length} | ${d.loss.toStringAsFixed(2)}% | ${d.counter.stars}★ ${d.counter.wall}/${d.counter.maxWall}',
+      '${mutationLabel(d.mutation)} | ${progress.evolution.history.where((e) => e.mutation == d.mutation).length} | ${d.loss.toStringAsFixed(2)}% | ${d.counter.stars}★ ${d.counter.wall}/${d.counter.maxWall}',
   ].join('\n');
 }

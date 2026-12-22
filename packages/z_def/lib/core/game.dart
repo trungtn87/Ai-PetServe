@@ -127,12 +127,12 @@ class Tower {
       ? (type == TowerType.ice ? '+10 điểm % làm chậm' : '+25% sát thương')
       : switch (type) {
           TowerType.gun => 'Bắn cùng lúc 2 mục tiêu',
-          TowerType.cannon => 'Nổ rộng thêm 0,4 ô',
+          TowerType.cannon => 'Lan rộng thêm 0,4 ô',
           TowerType.ice => 'Rộng thêm 1 cột',
-          TowerType.antiAir => 'Thêm 1 tên lửa mỗi loạt',
-          TowerType.beam => 'Tích công suất ×1,5',
-          TowerType.coil => 'Nảy thêm 2 robot ngoài vùng',
-          TowerType.mortar => 'Thêm 1 quả mỗi loạt',
+          TowerType.antiAir => 'Thêm 1 lốc mỗi loạt',
+          TowerType.beam => 'Tích nắng ×1,5',
+          TowerType.coil => 'Nảy thêm 2 bọ ngoài vùng',
+          TowerType.mortar => 'Thêm 1 cầu lửa mỗi loạt',
         };
   double? get upgradeCost => switch (battleLevel) {
     1 => type.cost.toDouble(),
@@ -407,35 +407,35 @@ class Game {
   String get lossHint {
     if (contacts.containsKey(RobotType.breaker) &&
         !towers.any((t) => t.priority == Priority.danger)) {
-      return 'Phá tường đã tới đích. Chọn ưu tiên Nguy hiểm để chặn sớm.';
+      return 'Mối phá rào đã tới đích. Chọn ưu tiên Nguy hiểm để chặn sớm.';
     }
     if (contacts.containsKey(RobotType.flying) &&
         !towers.any((t) => t.type == TowerType.antiAir)) {
-      return 'Robot bay đã áp sát tường. Hãy bổ sung Phòng không.';
+      return 'Ong vò vẽ đã áp sát rào đá. Hãy bổ sung Gió lốc.';
     }
     if (contacts.containsKey(RobotType.heavy) &&
         !towers.any((t) => t.module == Module.pierce)) {
-      return 'Giáp nặng đã tới tường. Hãy tăng hỏa lực xuyên giáp.';
+      return 'Bọ hung giáp đã tới rào đá. Gắn Gai nhọn để xuyên giáp.';
     }
     if (towers.isNotEmpty &&
         (towers.every((t) => t.column < 4) ||
             towers.every((t) => t.column > 4))) {
-      return 'Tháp dồn một cánh. Hãy dời bớt sang cánh còn lại.';
+      return 'Dời bớt tháp sang cánh còn trống.';
     }
     if (towers.isEmpty && energy >= TowerType.gun.cost) {
-      return 'Còn điện chưa dùng. Hãy đặt tháp ở hai cánh trước khi bắt đầu.';
+      return 'Còn nhựa sống chưa dùng. Hãy đặt tháp ở hai cánh trước khi bắt đầu.';
     }
     if (energy >= overloadCost) {
-      return 'Bạn còn đủ điện để quá tải. Giữ tháp khi robot áp sát.';
+      return 'Bạn còn đủ nhựa sống để Bùng sức. Giữ tháp khi bọ áp sát.';
     }
     if (contacts.containsKey(RobotType.flying)) {
-      return 'Phòng không chưa đủ. Hãy tăng vùng bắn vào robot bay.';
+      return 'Đặt thêm Gió lốc để chặn Ong vò vẽ.';
     }
     if (contacts.containsKey(RobotType.heavy)) {
-      return 'Hãy tăng hỏa lực xuyên giáp để chặn Giáp nặng.';
+      return 'Gắn Gai nhọn để xuyên giáp Bọ hung giáp.';
     }
     if (contacts.containsKey(RobotType.breaker)) {
-      return 'Hãy ưu tiên Phá tường ngay khi chúng vào tầm.';
+      return 'Hãy ưu tiên Mối phá rào ngay khi chúng vào tầm.';
     }
     return 'Hãy phân bố tháp đều hai cánh để giảm khoảng trống.';
   }
@@ -458,6 +458,7 @@ class Game {
   final robots = <Robot>[];
   final commands = <Command>[];
   final shots = <Shot>[];
+  final traces = <({int tick, int column, double y})>[];
   final durations = <int>[];
   final kills = <RobotType, int>{};
   final contacts = <RobotType, int>{};
@@ -892,7 +893,10 @@ class Game {
       if (cooldown(s) > 0) cooldowns[s] = cooldown(s) - 1;
     }
     if (_flash > 0 && --_flash == 0) strikeRow = null;
-    if (effects) shots.removeWhere((e) => tick - e.tick > 9);
+    if (effects) {
+      shots.removeWhere((e) => tick - e.tick > 9);
+      traces.removeWhere((e) => tick - e.tick > 8);
+    }
     for (final t in towers) {
       if (t.type != TowerType.ice &&
           t.offline == 0 &&
@@ -1265,6 +1269,7 @@ class Game {
     List<Robot>? children;
     robots.removeWhere((r) {
       if (r.hp > 0) return false;
+      if (effects) traces.add((tick: tick, column: r.column, y: r.y));
       if (r.mutation == Mutation.divide &&
           !(r.touched && r.type == RobotType.breaker) &&
           _researchRng.nextInt(100) >= progress.rank(Mutation.divide) * 15) {
@@ -1294,6 +1299,7 @@ class Game {
     // Một lệnh giữa hai nhịp cũng có thể hạ robot cuối cùng.
     if (_next == _pending.length && robots.isEmpty) {
       shots.clear();
+      traces.clear();
       strikeRow = null;
       durations.add(waveTick);
       if (wave == scenario.waves.length) {

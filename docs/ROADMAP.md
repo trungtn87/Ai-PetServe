@@ -1,5 +1,7 @@
 # PetServe Z · Lộ trình trợ lý cá nhân
 
+[Z def · Giai đoạn 8 · 2.1.0+4040](owner/Z-DEF.md) · Bảy tháp nguyên tố bảo vệ rào đá trước đàn bọ. Nguyên tố chỉ dùng để nhận diện. Giữ luật, cân bằng, lịch bài và bản lưu. Đã đối chiếu bot, phát lại, bản 4039, ảnh chuẩn và Drive giả trên Linux. Chờ Owner thử trên thiết bị. Giai đoạn 9 mới xét tương tác nguyên tố, giai đoạn 10 mới thêm tháp, bọ và thời tiết.
+
 [Z def · Giai đoạn 7 · 2.0.0+4039](owner/Z-DEF.md) · Cây tiến hóa gom nâng cấp, chọn hướng đỉnh và tinh luyện tháp, Tường. Trinh sát báo giới hạn tháp ở bài tạo mới. Giữ bài đã lưu, đồ đã mua và tháp đã mở. Đã đo bot tới Chương 60, kiểm ảnh chuẩn, lưu máy và Drive giả trên Linux. Chờ Owner thử trên điện thoại.
 
 [Z def · Giai đoạn 6 · 1.9.0+4038](owner/Z-DEF.md) · Nâng tháp bằng điện khi đã xây kín tường. Mở Cuộn sét, Súng cối và khe thứ năm. Trinh sát báo robot chuyên dụng và phối hợp tháp. Giữ lịch robot đã lưu trên máy và Drive. Đã kiểm tra 50 bài, 220 đợt, ảnh chuẩn, lưu máy và Drive giả. Chờ Owner thử điện thoại.

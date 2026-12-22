@@ -50,7 +50,7 @@ void main() {
     expect(Variant.countFor(90), 4);
     expect(Variant.surgeFor(51), 0);
     expect(Variant.surgeFor(52), 1);
-    expect(Variant.health.label(1), 'Máu robot +20%');
+    expect(Variant.health.label(1), 'Máu bọ +20%');
     expect(Variant.damage.damageCut(20), 50);
   });
 
@@ -82,7 +82,7 @@ void main() {
     expect(plain.preview(1, TowerType.gun).factor, 1);
   });
 
-  test('Thưởng biến thể và robot tiến hóa mạnh dần', () {
+  test('Thưởng biến thể và bọ tiến hóa mạnh dần', () {
     Progress open() {
       final p = Progress();
       for (int i = 1; i < 60; i++) {

@@ -99,7 +99,7 @@ void main() {
     expect(file('current.json').parents, [file('Z def').id]);
     expect(parts('2026-01-02.json'), 100);
     expect(parts('2026-01.json'), 100);
-    expect(backup.status, startsWith('Đã lưu lên Drive lúc'));
+    expect(backup.status, startsWith('Đã lưu tiến trình khu vườn lên Drive lúc'));
     final requests = drive.requests.length;
     now = now.add(const Duration(minutes: 4, seconds: 59));
     await save(90);

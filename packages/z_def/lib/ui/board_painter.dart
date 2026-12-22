@@ -6,6 +6,7 @@ import '../core/config.dart';
 import '../core/catalog.dart';
 import '../core/game.dart';
 import 'palette.dart';
+import 'evolution_view.dart';
 
 /// Tất cả tọa độ chạm và vẽ dùng chung hình chữ nhật 7 × 14.
 class BoardPainter extends CustomPainter {
@@ -241,6 +242,41 @@ class BoardPainter extends CustomPainter {
         }
       }
     }
+    final icons = <IconData, TextPainter>{};
+    // Vẽ dấu sau đạn và hiệu ứng để không bị che ở ×2.
+    for (final r in game.robots) {
+      if (r.mutation case final m?) {
+        final center = robotCenter(r, size) + Offset(cell * .21, cell * .1);
+        canvas.drawCircle(
+          center,
+          cell * .22,
+          Paint()..color = const Color(0xff7623cc),
+        );
+        canvas.drawCircle(
+          center,
+          cell * .22,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.5
+            ..color = GcColors.mutation,
+        );
+        final glyph = icons[m.icon] ??= TextPainter(
+          text: TextSpan(
+            text: String.fromCharCode(m.icon.codePoint),
+            style: TextStyle(
+              fontFamily: m.icon.fontFamily,
+              fontSize: cell * .33,
+              color: Colors.white,
+            ),
+          ),
+          textDirection: TextDirection.ltr,
+        )..layout();
+        glyph.paint(canvas, center - Offset(glyph.width / 2, glyph.height / 2));
+      }
+    }
+    for (final icon in icons.values) {
+      icon.dispose();
+    }
     canvas.restore();
   }
 
@@ -317,7 +353,9 @@ class BoardPainter extends CustomPainter {
   }
 
   void _robot(Canvas canvas, double cell, Offset c, Robot robot) {
-    final color = robot.frozen > 0
+    final color = robot.mutation != null
+        ? GcColors.mutation
+        : robot.frozen > 0
         ? GcColors.pulse
         : GcColors.robot(robot.type);
     final r =

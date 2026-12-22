@@ -11,6 +11,7 @@ abstract final class GcColors {
   static const text = Color(0xFFE6EAF2);
   static const textMuted = Color(0xFF8A94A8);
   static const pulse = Color(0xFF22D3EE);
+  static const mutation = Color(0xffdaabff);
   static const slow = Color(0xFFA78BFA);
   static const cannon = Color(0xFFFB923C);
   static const enemy = Color(0xFFFF4D6D);

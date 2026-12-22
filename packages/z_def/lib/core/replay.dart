@@ -2,11 +2,14 @@ import 'dart:convert';
 
 import 'config.dart';
 import 'game.dart';
+import 'evolution.dart';
 import 'progress.dart';
 
 /// Bản ghi nằm trong bộ nhớ, gồm cả lúc bỏ qua nghỉ và lệnh giữa hai nhịp.
 String record(Game game) => jsonEncode({
   'seed': game.seed,
+  'level': game.level,
+  'mutations': game.mutations.map((m) => m.name).toList(),
   'progress': game.progress.encode(),
   'loadout': game.loadout.toJson(),
   'ticks': game.tick,
@@ -21,6 +24,11 @@ Game replay(Scenario scenario, String source) {
   final game = Game(
     scenario,
     seed: data['seed'] as int,
+    level: data['level'] as int? ?? 0,
+    mutations: (data['mutations'] as List?)
+        ?.cast<String>()
+        .map(Mutation.values.byName)
+        .toList(),
     progress: Progress.decode(data['progress'] as String?),
     loadout: data['loadout'] == null
         ? null

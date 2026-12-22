@@ -6,6 +6,8 @@ import '../core/catalog.dart';
 import '../core/progress.dart';
 import '../core/storage.dart';
 import 'palette.dart';
+import 'evolution_view.dart';
+import '../core/evolution.dart';
 import 'play_screen.dart';
 
 enum Facility {
@@ -24,7 +26,7 @@ enum Facility {
     Icons.build_outlined,
     GcColors.core,
   ),
-  data('Kho dữ liệu', 'Đang khóa', Icons.lock_outline, GcColors.textMuted);
+  data('Kho dữ liệu', 'Lịch sử tiến hóa', Icons.storage, GcColors.mutation);
 
   const Facility(this.label, this.subtitle, this.icon, this.color);
   final String label, subtitle;
@@ -112,6 +114,7 @@ class _BaseState extends State<Base> {
   Facility? facility;
   int? level;
   bool selecting = false, saveError = false;
+  bool resetting = false;
   final towers = <TowerType>{};
   final skills = <Skill>{};
   final modules = <TowerType, String>{};
@@ -158,12 +161,13 @@ class _BaseState extends State<Base> {
     final n = level!;
     final loadout = Loadout(towers: towers, skills: skills, modules: modules);
     if (!p.available(n) || !loadout.allowed(p, widget.items)) return;
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(
+    final workshop = await Navigator.of(context).push(
+      MaterialPageRoute<bool>(
         builder: (_) => PlayScreen(
           campaign: widget.campaign,
           scenario: widget.levels[n - 1],
           level: n,
+          next: n < widget.levels.length ? widget.levels[n] : null,
           loadout: loadout,
         ),
       ),
@@ -172,6 +176,7 @@ class _BaseState extends State<Base> {
       setState(() {
         level = null;
         selecting = false;
+        if (workshop == true) facility = Facility.weapons;
       });
     }
   }
@@ -185,8 +190,66 @@ class _BaseState extends State<Base> {
     }
   }
 
+  Future<void> confirmReset(BuildContext buttonContext) async {
+    final confirmed = await showDialog<bool>(
+      context: buttonContext,
+      builder: (dialog) => AlertDialog(
+        backgroundColor: GcColors.panel,
+        scrollable: true,
+        title: const Text('Chơi lại Chương 1?'),
+        content: const Text(
+          'Z def sẽ xóa toàn bộ linh kiện, cấp tháp và đạn, module, kỹ năng, '
+          'nâng cấp bị động, sao, các bài đã thắng, thống kê và lịch sử tiến hóa.\n\n'
+          'Bạn không thể hoàn tác. Dữ liệu khác của PetServe Z vẫn được giữ nguyên.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog, false),
+            child: const Text('Hủy'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: GcColors.enemy,
+              foregroundColor: GcColors.background,
+            ),
+            onPressed: () => Navigator.pop(dialog, true),
+            child: const Text('Xóa và chơi lại'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || confirmed != true) return;
+    setState(() => resetting = true);
+    try {
+      await widget.campaign.reset();
+      if (!mounted) return;
+      setState(() {
+        facility = null;
+        saveError = false;
+        resetting = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => resetting = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Không xóa được tiến trình Z def. Hãy thử lại.'),
+        ),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    if (resetting) {
+      return const PopScope(
+        canPop: false,
+        child: Scaffold(
+          backgroundColor: GcColors.background,
+          body: Center(child: CircularProgressIndicator()),
+        ),
+      );
+    }
     final title =
         facility?.label ??
         (level != null
@@ -386,7 +449,7 @@ class _BaseState extends State<Base> {
       side: BorderSide(color: f.color.withValues(alpha: .5)),
     ),
     child: InkWell(
-      onTap: f == Facility.data ? null : () => setState(() => facility = f),
+      onTap: () => setState(() => facility = f),
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 22, horizontal: 7),
         child: Column(
@@ -403,9 +466,9 @@ class _BaseState extends State<Base> {
             const SizedBox(height: 12),
             Text(
               f.label,
-              style: TextStyle(
+              style: const TextStyle(
                 fontWeight: FontWeight.w700,
-                color: f == Facility.data ? GcColors.textMuted : GcColors.text,
+                color: GcColors.text,
               ),
               textAlign: TextAlign.center,
             ),
@@ -422,6 +485,40 @@ class _BaseState extends State<Base> {
   );
 
   Widget _shop(Facility f) {
+    if (f == Facility.data) {
+      final history = p.evolution.history;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _heading('Lịch sử tiến hóa', history.length, 4),
+          if (history.isEmpty)
+            const Text(
+              'Chưa phát hiện biến đổi. Thắng bài mới để xem robot thích nghi với cách bạn chơi.',
+            ),
+          for (final d in history.reversed)
+            _card(
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Sau bài ${d.level}  ·  ${d.date.day}/${d.date.month}/${d.date.year}',
+                    style: const TextStyle(color: GcColors.textMuted),
+                  ),
+                  MutationInfo(d.mutation, reason: d.reason),
+                ],
+              ),
+            ),
+          const SizedBox(height: 20),
+          Builder(
+            builder: (context) => OutlinedButton.icon(
+              onPressed: () => confirmReset(context),
+              icon: const Icon(Icons.restart_alt),
+              label: const Text('Chơi lại Chương 1 từ đầu'),
+            ),
+          ),
+        ],
+      );
+    }
     final items = widget.items.where(f.includes);
     return Column(
       children: [
@@ -547,6 +644,11 @@ class _BaseState extends State<Base> {
               ),
               const SizedBox(height: 6),
               Text(scenario.enemies.map((r) => r.label).join(' · ')),
+              for (final e in MutationPlan(
+                scenario,
+                p.evolution.at(n),
+              ).affected.entries)
+                MutationInfo(e.key, robots: e.value),
               if (!p.stars.containsKey(n)) ...[
                 const SizedBox(height: 8),
                 Text(

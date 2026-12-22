@@ -11,6 +11,8 @@ class Store implements ZDefStorage {
   Future<String?> read() async => data;
   @override
   Future<void> write(String raw) async => data = raw;
+  @override
+  Future<void> deleteSave() async => data = null;
 }
 
 const gun = Upgrade(Category.tower, 'gun', 'Súng máy', cap: 10);
@@ -158,6 +160,15 @@ void main() {
       expect(fresh.progress.parts, 0);
       expect(store.data, bad);
     }
+  });
+
+  test('Chơi lại chờ ghi xong rồi mới xóa bản lưu', () async {
+    final store = Store();
+    final c = await Campaign.open(store);
+    c.progress.parts = 90;
+    await Future.wait([c.save(), c.reset()]);
+    expect(store.data, isNull);
+    expect(c.progress.encode(), Progress().encode());
   });
 
   test('Lưu nối tiếp giữ giá trị mới nhất', () async {

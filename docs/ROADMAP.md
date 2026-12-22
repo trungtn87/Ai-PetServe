@@ -1,5 +1,7 @@
 # PetServe Z · Lộ trình trợ lý cá nhân
 
+[Z def · Giai đoạn 3 · 1.6.0+4035](owner/Z-DEF.md) · Robot tiến hóa theo 3 trận gần nhất trên máy. Đã kiểm tra chuyển bản lưu, trinh sát, Kho dữ liệu, ảnh chuẩn và bot cả ba giai đoạn. Bot kém đổi đồ qua từng bài trong tối đa 2 lượt. Sau hai lần tiến hóa, đổi đồ hơn bộ cố định ở bài 4 và 5. Chờ Owner thử trên điện thoại.
+
 [Z def · Giai đoạn 2 · 1.5.0+4034](owner/Z-DEF.md) · Đã kiểm tra vòng chơi 5 bài, nâng cấp, lưu trên máy, ảnh chuẩn và bot cả hai giai đoạn. Sau chỉnh cân bằng, hai bot nhận 252 và 354 linh kiện khi thắng lần đầu hai bài đầu. Bot kém qua từng bài trong tối đa 4 lượt, bot giỏi thắng ngay cả 5 bài. Chờ Owner thử trên điện thoại.
 
 [Chuyển tệp nền · 1.4.1+4032](owner/V1.4.md#chuyển-tệp-nền) · Đã viết dịch vụ chuyển tệp, tự nhận từ Z Desk và tải nhạc từ Z nổi. Đã đạt 424 test Flutter, 105 test Android của app, station giả và lint release thư viện. Chờ Owner thử máy.

@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:z_def/core/balance_bot.dart';
 import 'package:z_def/core/config.dart';
 import 'package:z_def/core/game.dart';
+import 'package:z_def/core/evolution.dart';
 import 'package:z_def/ui/play_screen.dart';
 
 import 'package:z_def/core/progress.dart';
@@ -59,6 +60,9 @@ class MemorySave implements ZDefStorage {
   Future<void> write(String hp) async {
     value = hp;
   }
+
+  @override
+  Future<void> deleteSave() async => value = null;
 }
 
 Future<PlayScreenState> open(
@@ -125,6 +129,9 @@ void main() {
       );
     }
     await tap(tester, 'Kho dữ liệu');
+    expect(find.textContaining('Chưa phát hiện biến đổi'), findsOneWidget);
+    await tester.tap(find.byTooltip('Quay lại'));
+    await tester.pumpAndSettle();
     expect(find.text('Chọn bài'), findsOneWidget);
     await tap(tester, 'Xưởng vũ khí');
     await tester.tap(find.text('Nâng · 30').first);
@@ -189,6 +196,20 @@ void main() {
       if (i < 2) await tap(tester, 'Đợt tiếp');
     }
     await tester.pumpAndSettle();
+    expect(find.text('Phát hiện tiến hóa'), findsOneWidget);
+    final change = Progress.decode(storage.value).evolution.history.single;
+    expect(find.text(change.mutation.label), findsOneWidget);
+    expect(find.text(change.reason), findsOneWidget);
+    if (Platform.isLinux) {
+      await expectLater(
+        find.byType(PlayScreen),
+        matchesGoldenFile(_golden('discovery')),
+      );
+    }
+    await tap(tester, 'Xem robot');
+    expect(find.textContaining('máu gốc'), findsWidgets);
+    await tap(tester, 'Tiếp tục');
+    await tester.pumpAndSettle();
     expect(find.text('Đã mở Băng'), findsOneWidget);
     expect(find.text('+222 linh kiện'), findsOneWidget);
     expect(find.text('2 sao mới +60'), findsOneWidget);
@@ -210,10 +231,173 @@ void main() {
     expect(find.text('72'), findsOneWidget);
     await tap(tester, 'Chọn bài');
     await tap(tester, 'Bài 2 · Lớp giáp đầu tiên');
+    expect(find.text(change.mutation.label), findsOneWidget);
+    expect(find.text(change.mutation.hint), findsOneWidget);
     expect(find.text('Băng'), findsOneWidget);
     expect(find.text('Xuyên giáp · 1'), findsOneWidget);
     expect(find.text('Phòng không'), findsNothing);
+    await tap(tester, 'Vào trận');
+    await tester.pumpAndSettle();
+    await tap(tester, 'Bắt đầu');
+    await tap(tester, '×1');
+    final second = tester.state<PlayScreenState>(find.byType(PlayScreen));
+    second.advance(6000000);
+    await tester.pump();
+    expect(second.speed, 2);
+    expect(
+      second.game.robots.any((r) => r.mutation == change.mutation),
+      isTrue,
+    );
+    if (Platform.isLinux) {
+      await expectLater(
+        find.byType(PlayScreen),
+        matchesGoldenFile(_golden('evolved_battle')),
+      );
+    }
   });
+
+  testWidgets('Đến Xưởng từ phát hiện, quay lại và thắng lại không tiến hóa', (
+    tester,
+  ) async {
+    final storage = MemorySave();
+    final short = Scenario(
+      [
+        [(tick: 0, column: 2, type: RobotType.soldier)],
+      ],
+      0,
+      {},
+    );
+    await tester.pumpWidget(
+      _app(ZDefHome(storage: storage, levels: [short, loadChapter()[1]])),
+    );
+    await tester.pumpAndSettle();
+    for (final first in [true, false]) {
+      await tap(tester, 'Chọn bài');
+      await tester.tap(find.textContaining('Bài 1 ·'));
+      await tester.pump();
+      await tap(tester, 'Vào trận');
+      await tester.pumpAndSettle();
+      await place(tester, 2);
+      await tap(tester, 'Bắt đầu');
+      final state = tester.state<PlayScreenState>(find.byType(PlayScreen));
+      state.advance(20000000);
+      await tester.pumpAndSettle();
+      expect(Progress.decode(storage.value).evolution.history, hasLength(1));
+      if (first) {
+        expect(find.text('Giáp +3'), findsOneWidget);
+        await tester.ensureVisible(find.text('Đến Xưởng'));
+        await tap(tester, 'Đến Xưởng');
+        await tester.pumpAndSettle();
+        expect(find.text('Xưởng vũ khí'), findsOneWidget);
+        await tester.tap(find.byTooltip('Quay lại'));
+        await tester.pumpAndSettle();
+      } else {
+        expect(find.text('Phát hiện tiến hóa'), findsNothing);
+        expect(find.text('Chiến thắng'), findsOneWidget);
+      }
+    }
+  });
+  testWidgets('Kho dữ liệu giữ ngày và cách trị sau khi mở lại', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final p = Progress();
+    for (final n in [1, 2, 3]) {
+      final stats = MatchStats();
+      stats.damage[TowerType.gun] = 68;
+      stats.damage[TowerType.cannon] = 32;
+      if (n == 2) stats.damage[TowerType.cannon] = 200;
+      if (n == 3) stats.placements.addAll({1: 2, 2: 2, 6: 1});
+      p.finish(
+        level: n,
+        earnedStars: 2,
+        killsReward: 0,
+        waves: 3,
+        stats: stats,
+        day: DateTime(2026, 12, 20 + n),
+      );
+    }
+    final storage = MemorySave()..value = p.encode();
+    await tester.pumpWidget(
+      _app(ZDefHome(storage: storage, levels: loadChapter())),
+    );
+    await tester.pumpAndSettle();
+    await tap(tester, 'Kho dữ liệu');
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Sau bài 1  ·  21/12/2026'), findsOneWidget);
+    for (final d in p.evolution.history) {
+      expect(find.text(d.mutation.label), findsOneWidget);
+      expect(find.text(d.reason), findsOneWidget);
+      expect(find.text(d.mutation.hint), findsOneWidget);
+    }
+    if (Platform.isLinux) {
+      await expectLater(
+        find.byType(ZDefHome),
+        matchesGoldenFile(_golden('archive')),
+      );
+    }
+  });
+
+  testWidgets('Chơi lại Chương 1 chỉ xóa tiến trình khi xác nhận', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final p = Progress();
+    p.finish(
+      level: 1,
+      earnedStars: 2,
+      killsReward: 0,
+      waves: 3,
+      stats: MatchStats()..damage[TowerType.gun] = 100,
+      day: DateTime(2026, 12, 21),
+    );
+    p.towers[TowerType.gun] = 2;
+    p.ammo[TowerType.gun] = 2;
+    p.modules['pierce'] = 1;
+    p.skills[Skill.strike] = 2;
+    p.passives[Passive.wall] = 1;
+    final original = p.encode();
+    final storage = MemorySave()..value = original;
+    await tester.pumpWidget(
+      _app(ZDefHome(storage: storage, levels: loadChapter())),
+    );
+    await tester.pumpAndSettle();
+    final campaign = tester.widget<Base>(find.byType(Base)).campaign;
+    await tap(tester, 'Kho dữ liệu');
+    const reset = 'Chơi lại Chương 1 từ đầu';
+    await tap(tester, reset);
+    await tester.pumpAndSettle();
+    expect(storage.value, original);
+    if (Platform.isLinux) {
+      await expectLater(
+        find.byType(MaterialApp),
+        matchesGoldenFile(_golden('reset_confirmation')),
+      );
+    }
+    await tap(tester, 'Hủy');
+    await tester.pumpAndSettle();
+    expect(find.text('Giáp +3'), findsOneWidget);
+    expect(campaign.progress.encode(), original);
+    expect(storage.value, original);
+
+    await tap(tester, reset);
+    await tester.pumpAndSettle();
+    await tap(tester, 'Xóa và chơi lại');
+    await tester.pumpAndSettle();
+    expect(storage.value, isNull);
+    expect(campaign.progress.encode(), Progress().encode());
+    expect(find.text('0'), findsOneWidget);
+    await tap(tester, 'Chọn bài');
+    await tap(tester, 'Bài 2 · Lớp giáp đầu tiên');
+    expect(find.text('Mang theo'), findsNothing);
+    await tap(tester, 'Bài 1 · Tín hiệu lạ');
+    expect(find.text('Mang theo'), findsOneWidget);
+  });
+
   testWidgets('Bản hỏng không làm sập và chưa bị ghi đè', (tester) async {
     final storage = MemorySave()..value = '{';
     await tester.pumpWidget(

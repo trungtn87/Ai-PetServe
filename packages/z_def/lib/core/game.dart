@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'config.dart';
+import 'evolution.dart';
 import 'catalog.dart';
 import 'rng.dart';
 import 'progress.dart';
@@ -23,12 +24,26 @@ const units = hz * 10 * 5;
 const end = (wallRow - 1) * units;
 
 class Robot {
-  Robot(this.id, this.type, this.column, {this.group = 0, int hpPercent = 100})
-    : maxHp = (type.hp * hpPercent / 100).round(),
-      hp = (type.hp * hpPercent / 100).round();
+  Robot(
+    this.id,
+    this.type,
+    this.column, {
+    this.group = 0,
+    this.born = 0,
+    this.mutation,
+    this.child = false,
+    int? health,
+    int hpPercent = 100,
+  }) : maxHp = health ?? (type.hp * hpPercent / 100).round(),
+       hp = health ?? (type.hp * hpPercent / 100).round(),
+       shield = mutation == Mutation.shield ? 60000 : 0;
+  final Mutation? mutation;
+  final bool child;
+  final int born;
+  int get armor => type.armor + (mutation == Mutation.armor ? 3 : 0);
   final int maxHp, group;
   // Cùng đơn vị phần nghìn máu với sát thương tích lũy.
-  int shield = 0;
+  int shield;
   int burnTicks = 0, burnClock = 0, vulnerability = 0, slowLeft = 0;
   Tower? burning, chilling;
   bool get canRepair => burnTicks == 0;
@@ -124,13 +139,49 @@ class Game {
     this.scenario, {
     required this.seed,
     this.effects = false,
+    this.level = 0,
+    List<Mutation>? mutations,
     Loadout? loadout,
     Progress? progress,
-  }) : _rng = SeededRng(seed),
+  }) : mutations = List.unmodifiable(
+         mutations ?? progress?.evolution.at(level) ?? const <Mutation>[],
+       ),
+       _rng = SeededRng(seed),
        loadout = loadout ?? Loadout.trial,
        progress = progress == null
            ? Progress()
            : Progress.decode(progress.encode());
+
+  final int level;
+  final List<Mutation> mutations;
+  late final plan = MutationPlan(scenario, mutations);
+  final _killTicks = <RobotType, int>{};
+
+  MatchStats get matchStats {
+    final result = MatchStats(
+      slowTicks: history.fold<int>(0, (sum, t) => sum + t.slowTicks),
+      overloads: overloads,
+    );
+    for (final t in history) {
+      result.damage[t.type] =
+          (result.damage[t.type] ?? 0) + t.damage * 1000 + t.damageFraction;
+      result.built[t.type] = (result.built[t.type] ?? 0) + 1;
+    }
+    for (final c in commands) {
+      if (c.order == Order.build) {
+        final col = slotColumn(c.column);
+        result.placements[col] = (result.placements[col] ?? 0) + 1;
+      }
+      for (final skill in Skill.values) {
+        if (skill.name == c.order.name) {
+          result.casts[skill] = (result.casts[skill] ?? 0) + 1;
+        }
+      }
+    }
+    result.kills.addAll(kills);
+    result.killTicks.addAll(_killTicks);
+    return result;
+  }
 
   final Progress progress;
   final Loadout loadout;
@@ -246,7 +297,10 @@ class Game {
     spent += cost;
   }
 
-  final _pending = <({int tick, int column, RobotType type, int group})>[];
+  final _pending =
+      <
+        ({int tick, int column, RobotType type, int group, Mutation? mutation})
+      >[];
   int _next = 0, _robotId = 0;
   late int _health = maxWall * hz;
   int tick = 0, waveTick = 0, wave = 0, rest = 0;
@@ -411,9 +465,10 @@ class Game {
     _pending.clear();
     _swarmKills.clear();
     var swarmIndex = 0;
-    for (final spawn in scenario.waves[wave++]) {
+    for (final (i, spawn) in scenario.waves[wave++].indexed) {
       _pending.add((
         // Trước khi xáo nhịp, mỗi cụm Đàn là 10 con liên tiếp.
+        mutation: plan.waves[wave - 1][i],
         group: spawn.type == RobotType.swarm ? swarmIndex++ ~/ 10 : 0,
         tick: spawn.tick + _rng.nextInt(4),
         column: spawn.column,
@@ -426,6 +481,17 @@ class Game {
       final lane = a.column.compareTo(b.column);
       return lane != 0 ? lane : a.type.index.compareTo(b.type.index);
     });
+  }
+
+  int _scatterColumn(int original) {
+    // Tránh cột trong bán kính nổ của robot vừa vào bàn.
+    int crowd(int c) =>
+        robots.where((r) => r.y <= splash && (c - r.column).abs() <= 1).length;
+    var best = original;
+    for (var c = 1; c <= columns; c++) {
+      if (crowd(c) < crowd(best)) best = c;
+    }
+    return best;
   }
 
   int _weakColumn() {
@@ -500,7 +566,13 @@ class Game {
         Robot(
           _robotId++,
           spawn.type,
-          spawn.type == RobotType.runner ? _weakColumn() : spawn.column,
+          switch (spawn.mutation) {
+            Mutation.scatter => _scatterColumn(spawn.column),
+            Mutation.flank => _weakColumn(),
+            _ => spawn.type == RobotType.runner ? _weakColumn() : spawn.column,
+          },
+          mutation: spawn.mutation,
+          born: tick,
           group: spawn.group,
           hpPercent: scenario.hpPercent,
         ),
@@ -538,11 +610,13 @@ class Game {
         _health -= r.type.dps;
         continue;
       }
+      // Phần dư theo 1/200 để giữ chính xác nửa mức chậm cả ở cấp lẻ.
+      final reduction = r.mutation == Mutation.resist ? slow : slow * 2;
       final movement =
-          r.type.speedTenths * 5 * (r.slowed ? 100 - slow : 100) +
+          r.type.speedTenths * 5 * (r.slowed ? 200 - reduction : 200) +
           r.movementRemainder;
-      r.distance = min(end, r.distance + movement ~/ 100);
-      r.movementRemainder = movement % 100;
+      r.distance = min(end, r.distance + movement ~/ 200);
+      r.movementRemainder = movement % 200;
       if (r.distance == end) _touchWall(r);
     }
     tick++;
@@ -683,10 +757,7 @@ class Game {
       final seconds = (elapsed - 1) * (9 + t.ammo) ~/ (10 * hz);
       final dps = t.boost > 0 ? 60 : min(60, 20 + seconds * scenario.beamStep);
       final ratio = r.column == t.column ? 1 : [0, .5, .65, .8][t.rank];
-      final rate = max(
-        0,
-        (dps * t.factor * ratio - r.type.armor) * 1000,
-      ).round();
+      final rate = max(0, (dps * t.factor * ratio - r.armor) * 1000).round();
       final n = (elapsed - 1) % hz;
       _apply(r, rate * (n + 1) ~/ hz - rate * n ~/ hz, t);
     }
@@ -698,7 +769,11 @@ class Game {
     final pierce = t?.module == Module.pierce ? [0, 4, 7, 10][t!.rank] : 0;
     _apply(
       r,
-      max(0, ((damage - max(0, r.type.armor - pierce)) * 1000).round()),
+      // Giáp +3 không được chặn hết đạn Súng máy cấp 1.
+      max(
+        r.mutation == Mutation.armor ? 1000 : 0,
+        ((damage - max(0, r.armor - pierce)) * 1000).round(),
+      ),
       t,
     );
   }
@@ -726,8 +801,10 @@ class Game {
       t.damageFraction %= 1000;
     }
     if (r.hp == 0) {
-      energy += scenario.rewards[r.type] ?? 0;
+      _killTicks[r.type] = (_killTicks[r.type] ?? 0) + tick - r.born;
+      if (!r.child) energy += scenario.rewards[r.type] ?? 0;
       kills.update(r.type, (n) => n + 1, ifAbsent: () => 1);
+      if (r.child) return;
       if (r.type != RobotType.swarm ||
           _swarmKills.update(r.group, (n) => n + 1, ifAbsent: () => 1) == 10) {
         partsFromKills += scenario.parts[r.type] ?? 0;
@@ -736,7 +813,27 @@ class Game {
   }
 
   void _resolveDefeats() {
-    robots.removeWhere((r) => r.hp <= 0);
+    List<Robot>? children;
+    robots.removeWhere((r) {
+      if (r.hp > 0) return false;
+      if (r.mutation == Mutation.divide &&
+          !(r.touched && r.type == RobotType.breaker)) {
+        for (var i = 0; i < 2; i++) {
+          (children ??= <Robot>[]).add(
+            Robot(
+              _robotId++,
+              RobotType.swarm,
+              r.column,
+              child: true,
+              born: tick,
+              health: (r.maxHp / 4).ceil(),
+            )..distance = r.distance,
+          );
+        }
+      }
+      return true;
+    });
+    if (children != null) robots.addAll(children!);
     for (final tower in towers) {
       if (tower.focus != null && !robots.any((r) => r.id == tower.focus)) {
         tower.focus = null;

@@ -748,6 +748,11 @@ class _BaseState extends State<Base> {
           'Luật · ${rule.label}',
           style: const TextStyle(color: GcColors.energy),
         ),
+      for (final v in s.variants)
+        Text(
+          'Biến thể · ${s.variantLabel(v)}',
+          style: const TextStyle(color: GcColors.enemy),
+        ),
     ],
   );
 
@@ -789,9 +794,17 @@ class _BaseState extends State<Base> {
                       : 'Thắng bài ${stageOf(n) - 1} để mở',
                 ),
                 if (scenario(n).limit case final rule?)
+                  if (!scenario(n).has(Variant.ban))
+                    Text(
+                      rule.label,
+                      style: const TextStyle(color: GcColors.energy),
+                    ),
+                if (scenario(n).variants.isNotEmpty)
                   Text(
-                    rule.label,
-                    style: const TextStyle(color: GcColors.energy),
+                    scenario(n).variants
+                        .map(scenario(n).variantLabel)
+                        .join(' · '),
+                    style: const TextStyle(color: GcColors.enemy),
                   ),
               ],
             ),
@@ -839,7 +852,7 @@ class _BaseState extends State<Base> {
                 ),
               ),
               const SizedBox(height: 6),
-              if (rule != null)
+              if (rule != null && !scenario.has(Variant.ban))
                 Text(
                   'Giới hạn · ${rule.label}',
                   style: const TextStyle(color: GcColors.energy),
@@ -855,7 +868,7 @@ class _BaseState extends State<Base> {
                   ),
                 ),
                 Text(
-                  'Cột 4 · ${30 * scenario.hpPercent} máu · Thả ${scenario.production?.label ?? "Lính, Bay rồi Chạy"}.',
+                  'Cột 4 · ${30 * scenario.robotHp} máu · Thả ${scenario.production?.label ?? "Lính, Bay rồi Chạy"}.',
                 ),
                 const Text(
                   'Dùng Tập trung phá hai xưởng bên hông. Trùm bật khiên ở 70% máu, lộ lõi dưới 35%.',

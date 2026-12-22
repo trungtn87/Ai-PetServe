@@ -22,6 +22,16 @@ Giá sau n bậc đã mua bằng 500 × (28/25)ⁿ, dùng số nguyên lớn và
 
 Bài 3 từ Chương 4 luôn rút luật. Từ Chương 12, bài 2 có xác suất 1/2 theo seed. Luồng rút độc lập với lịch robot. Khi có đủ lựa chọn an toàn, trọng số cấm một tháp, mang tối đa ba tháp và một nhóm cộng một là **1 / 1 / 5**. Thử chia đều trước đó chỉ đổi bộ ở 52/89 bài. Không cấm tháp duy nhất khắc chế chủ lực, luôn giữ Phòng không nếu Bay là chủ lực. Không chỉnh các giá và chỉ số chiến đấu Owner giao.
 
+## Biến thể chương xa (bổ sung ngày 22/12)
+
+Owner chọn làm khó chương xa bằng biến thể thay vì tăng máu thêm. Mỗi bài từ Chương 12 rút theo seed riêng 1 biến thể, từ Chương 22 là 2, từ Chương 32 là 3, từ Chương 42 là 4. Bài đã có luật giới hạn tháp chỉ thêm 1 biến thể. Từ Chương 52, mỗi vòng 10 chương các biến thể mạnh thêm một bậc.
+
+Tám biến thể: cấm 1 loại tháp (không ở bài trùm, không chồng với luật giới hạn, không cấm cách trị duy nhất), chỉ 4 ô tháp, máu robot +15%, sát thương tháp −10%, robot nhanh +10%, 25% robot có khiên 40, điện sinh −20%, tường −15%. Mỗi bậc thêm 5 điểm phần trăm (khiên thêm 10), có trần 40–60%. Mỗi biến thể cộng 15% linh kiện của bài.
+
+Robot tiến hóa giữ tối đa 3 biến đổi từ Chương 22 và 4 từ Chương 42. Từ Chương 22, mỗi vòng 10 chương Giáp thêm 1, Khiên thêm 10, Miễn chậm giữ thêm 10 điểm phần trăm (tối đa 80%). Máu robot vẫn +3% mỗi bài từ Chương 12. Bài đã tạo trước bản này giữ nguyên, không thêm biến thể.
+
+Bot chơi đều Chương 12–60 thắng lần đầu 147/245, ★★★ lần đầu 91/245, qua mọi bài trong 3 lượt. Bot giỏi cùng tiến trình vẫn đạt ★★★ lần đầu 236/245. Bot giỏi luôn giữ tường gần 100% hoặc thua hẳn, nên biến thể không kéo được mốc 60% mà phiếu đặt ra. Thử tăng máu robot chương xa thêm 40% và 80% thì bot giỏi còn 215 và 179/245, còn bot chơi đều chỉ thắng lần đầu 123 và 92/245, và 8 rồi 33 bài không qua được trong 3 lượt. Mốc 60% vì vậy chưa áp, chờ Owner chơi thật để quyết.
+
 ## Bot và giới hạn phép đo
 
 Chạy `flutter test -r expanded` trong `packages/z_def`. Bước Z def tests của CI in từng bài, từng chương và bảng tổng. [So bộ đồ](../../packages/z_def/test/phase7_tournament_test.dart) thử mọi tập từ một tháp tới giới hạn khe đã mở, với hai cấu hình đảo hướng của cả bộ theo seed. Cố định module, kỹ năng và cách đặt cho mỗi phép so. Dùng cấp tối đa và cùng bậc tinh luyện cho hai phía, tăng một bậc mỗi ba chương sau Chương 11. Bỏ 1.811/37.274 lượt chưa kết thúc sau 420 giây mô phỏng. Kết quả chỉ xếp hạng các cấu hình đã thử.

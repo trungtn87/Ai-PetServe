@@ -94,6 +94,9 @@ class Progress {
         story: old.story,
         rules: old.rules,
         limit: old.limit,
+        variants: old.variants,
+        surge: old.surge,
+        step: old.step,
         hpPercent: campaignHp(n),
         boss: boss,
         production: boss ? template.main.first : null,
@@ -146,7 +149,14 @@ class Progress {
         20 * waves +
         (earnedStars > 0 ? 50 : 0) +
         30 * gained;
-    final reward = base * (100 + max(0, chapterOf(level) - 11) * 2) ~/ 100;
+    // Mỗi biến thể chương xa cộng thêm 15% linh kiện của bài.
+    final variants = generated[level]?.variants.length ?? 0;
+    final reward =
+        base *
+        (100 + max(0, chapterOf(level) - 11) * 2) ~/
+        100 *
+        (100 + 15 * variants) ~/
+        100;
     parts += reward;
     if (stats != null) {
       for (final e in stats.samples.entries) {

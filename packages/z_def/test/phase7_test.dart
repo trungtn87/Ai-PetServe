@@ -319,7 +319,8 @@ void main() {
         final c = chapterOf(n), stage = stageOf(n);
         final template = templates[(c - 2) % 10];
         final s = template.generate(n, economy);
-        final rule = s.limit;
+        // Biến thể cấm tháp chương xa dùng chung chỗ giới hạn, kiểm riêng.
+        final rule = s.has(Variant.ban) ? null : s.limit;
         if (c < 4 ||
             stage == 1 ||
             stage == 4 ||
@@ -329,7 +330,7 @@ void main() {
         }
         if (c >= 4 && stage == 3) expect(rule, isNotNull);
         if (c >= 12 && stage == 2) second.add(rule != null);
-        expect(thawScenario(freezeScenario(s)).limit?.code, rule?.code);
+        expect(thawScenario(freezeScenario(s)).limit?.code, s.limit?.code);
         if (rule == null) continue;
         seen.add(rule.code);
         for (final open in [

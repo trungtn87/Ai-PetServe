@@ -38,7 +38,7 @@ typedef _SpawnPlan = ({
   int column,
   RobotType type,
   int group,
-  bool shield,
+  int shield,
   Mutation? mutation,
 });
 typedef Shot = ({
@@ -66,13 +66,16 @@ class Robot {
     this.summoned = false,
     int? health,
     int hpPercent = 100,
+    this.step = 0,
   }) : maxHp = health ?? (type.hp * hpPercent / 100).round(),
        hp = health ?? (type.hp * hpPercent / 100).round(),
-       shield = mutation == Mutation.shield ? 60000 : 0;
+       shield = mutation == Mutation.shield ? 60000 + 10000 * step : 0;
   final Mutation? mutation;
+  // Bậc mạnh của biến đổi ở chương xa, từ Chương 22.
+  final int step;
   final bool child, summoned;
   final int born;
-  int get baseArmor => type.armor + (mutation == Mutation.armor ? 3 : 0);
+  int get baseArmor => type.armor + (mutation == Mutation.armor ? 3 + step : 0);
   int get armor => max(0, baseArmor - (shredded && burnTicks > 0 ? 3 : 0));
   bool shredded = false, charged = false;
   int netHits = 0, groundTicks = 0;
@@ -108,7 +111,10 @@ class Tower {
     this.ammo = 1,
     this.module,
     this.rank = 0,
+    this.scale = 1,
   }) : priority = type == TowerType.antiAir ? Priority.air : Priority.nearest;
+  // Biến thể giảm sát thương tháp. 1 khi bài không có biến thể này.
+  final double scale;
   final Apex? apex;
   final int refinement;
   int rapidRemainder = 0, sweepClock = 0;
@@ -173,7 +179,8 @@ class Tower {
         Apex.heavy => 1.5,
         Apex.homing => 1.2,
         _ => 1.0,
-      };
+      } *
+      scale;
   int slot;
   int get column => slotColumn(slot);
   final TowerType type;
@@ -333,6 +340,7 @@ class Game {
       ammo: progress.rounds(type),
       module: module,
       rank: rank,
+      scale: scenario.damageScale,
     );
   }
 
@@ -341,11 +349,22 @@ class Game {
       (100 + 2 * progress.wallRank) ~/
       100 *
       (scenario.rules.contains(Rule.weakWall) ? 90 : 100) ~/
+      100 *
+      (100 -
+          (scenario.has(Variant.wall)
+              ? Variant.wall.wallCut(scenario.surge)
+              : 0)) ~/
       100;
   late final int slow = progress.slow;
-  double get income =>
-      (scenario.rules.contains(Rule.lowIncome) ? 3 : 4) +
-      .5 * progress.passive(Passive.generator);
+  double get income {
+    final base =
+        (scenario.rules.contains(Rule.lowIncome) ? 3 : 4) +
+        .5 * progress.passive(Passive.generator);
+    return scenario.has(Variant.power)
+        ? base * (100 - Variant.power.powerCut(scenario.surge)) / 100
+        : base;
+  }
+
   final cooldowns = <Skill, int>{};
   int cooldown(Skill skill) => cooldowns[skill] ?? 0;
   int get airCooldown => cooldown(Skill.strike);
@@ -372,7 +391,7 @@ class Game {
   }
 
   late final List<int> positions = List.unmodifiable(<int>[
-    if (scenario.rules.contains(Rule.fourSlots)) ...[2, 3, 5, 6] else ...slots,
+    if (scenario.fourSlots) ...[2, 3, 5, 6] else ...slots,
     for (final c in const [2, 6].take(progress.passives[Passive.turret] ?? 0))
       slotAt(c, 13),
   ]);
@@ -657,7 +676,14 @@ class Game {
     for (final (i, spawn) in scenario.waves[index].indexed) {
       _pending.add((
         // Trước khi xáo nhịp, mỗi cụm Đàn là 10 con liên tiếp.
-        shield: scenario.rules.contains(Rule.shield) && i % 5 == 0,
+        shield: max(
+          scenario.rules.contains(Rule.shield) && i % 5 == 0 ? 40000 : 0,
+          scenario.has(Variant.shield) &&
+                  i * Variant.shield.shieldShare(scenario.surge) % 100 <
+                      Variant.shield.shieldShare(scenario.surge)
+              ? Variant.shield.shieldAmount(scenario.surge) * 1000
+              : 0,
+        ),
         mutation: plan.waves[index][i],
         group: spawn.type == RobotType.swarm ? swarmIndex++ ~/ 10 : 0,
         tick: spawn.tick + _rng.nextInt(4),
@@ -776,8 +802,9 @@ class Game {
           mutation: spawn.mutation,
           born: tick,
           group: spawn.group,
-          hpPercent: scenario.hpPercent,
-        )..shield += spawn.shield ? 40000 : 0,
+          hpPercent: scenario.robotHp,
+          step: scenario.step,
+        )..shield += spawn.shield,
       );
     }
     for (final t in towers) {
@@ -829,8 +856,10 @@ class Game {
       }
       // Phần dư theo 1/2000 để giữ chính xác nửa mức chậm cả ở cấp lẻ.
       final strength = max(chill, smoke);
+      // Miễn chậm giữ 50% sức chậm, ít hơn 10 điểm mỗi bậc, tối thiểu 20%.
       final reduction = r.mutation == Mutation.resist
-          ? strength + (chill > 0 ? 20 * progress.rank(Mutation.resist) : 0)
+          ? strength * 2 * max(2, 5 - r.step) ~/ 10 +
+                (chill > 0 ? 20 * progress.rank(Mutation.resist) : 0)
           : strength * 2;
       final speed = r is BossPart
           ? (mother!.phase == BossPhase.exposed ? 5.0 : 2.5)
@@ -839,7 +868,7 @@ class Game {
           (speed *
                   5 *
                   (r.slowed ? 200 - reduction : 200) *
-                  (scenario.rules.contains(Rule.fast) ? 11 : 10))
+                  scenario.speedTenths)
               .round() +
           r.movementRemainder;
       r.distance = min(end, r.distance + movement ~/ 2000);

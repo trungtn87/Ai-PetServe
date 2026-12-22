@@ -19,7 +19,7 @@ class Mother {
 
 extension FactoryBattle on Game {
   void _deploy() {
-    final hp = 30 * scenario.hpPercent;
+    final hp = 30 * scenario.robotHp;
     final core = BossPart(_robotId++, 4, hp, tick);
     final pods = [
       for (final c in [3, 5]) BossPart(_robotId++, c, hp ~/ 8, tick),
@@ -78,7 +78,7 @@ extension FactoryBattle on Game {
           summoned: true,
           group: -1 - m.produced ~/ 10,
           born: tick,
-          hpPercent: scenario.hpPercent,
+          hpPercent: scenario.robotHp,
         )..distance = wings ? 0 : m.core.distance;
         if (scenario.rules.contains(Rule.shield) && m.produced % 5 == 0) {
           unit.shield = 40000;

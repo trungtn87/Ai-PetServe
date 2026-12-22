@@ -183,6 +183,8 @@ void main() {
         levels.last,
         opened: p.opened,
       );
+      // Thưởng biến thể đọc từ bài đã tạo, như trong game.
+      if (n > 5) p.generated[n] = s;
       spend(p);
       // Đối chứng cùng tiến trình, không cộng thưởng hay cập nhật lịch sử.
       final skilled = play(p, s, n, 2);

@@ -28,7 +28,9 @@ List<Row> evaluate(int worker) {
   for (var n = 6 + worker; n <= 300; n += workers) {
     var timeouts = 0;
     final c = chapterOf(n);
-    final s = templates[(c - 2) % 10].generate(n, levels.last);
+    // Đo luật giới hạn của bài; biến thể cấm tháp chương xa đo ở bot chiến dịch.
+    final drawn = templates[(c - 2) % 10].generate(n, levels.last);
+    final s = drawn.has(Variant.ban) ? drawn.withoutLimit() : drawn;
     if (n > 105 && s.limit == null) continue;
     final p = Progress()..parts = 100000;
     for (int i = 1; i < n; i++) {

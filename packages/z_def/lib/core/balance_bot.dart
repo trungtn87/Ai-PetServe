@@ -43,6 +43,7 @@ class BalanceBot {
     var built = 0, excess = 0, longest = 0;
     while (!game.over) {
       if (game.tick > hz * 600) throw StateError('Ván quá dài');
+      if (game.phase == Phase.choice) game.choose(game.choices.first);
       if (!game.fighting || game.waveTick % hz == 0) {
         while (built < order.length &&
             game.build(order[built].$1, order[built].$2)) {

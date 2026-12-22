@@ -3,6 +3,9 @@ import 'dart:convert';
 import 'config.dart';
 import 'rng.dart';
 
+int campaignHp(int level) =>
+    level <= 55 ? 160 + 8 * (level - 6) : 552 + 3 * (level - 55);
+
 enum Formation {
   wide,
   escort,
@@ -61,7 +64,7 @@ class Chapter {
   }
 
   // Mỗi ngân sách là số robot thật, kể cả từng con Đàn.
-  static const _budget = [940, 300, 460, 70, 400, 330, 220, 90, 120, 100];
+  static const _budget = [960, 300, 450, 80, 440, 330, 210, 80, 140, 100];
 
   Scenario generate(int level, Scenario economy) {
     final chapter = chapterOf(level), stage = stageOf(level);
@@ -84,6 +87,7 @@ class Chapter {
       final target = (total * (i + 1) / count / 10).round() * 10;
       final tactic = formation == Formation.rotate ? tactics[i] : formation;
       waves.add(_wave(rng, tactic, target - used, (level + i).isEven));
+      if (stage == 5) _escort(waves.last, i);
       used = target;
     }
     return Scenario(
@@ -93,11 +97,30 @@ class Chapter {
       parts: economy.parts,
       beamStep: economy.beamStep,
       name: name,
-      hpPercent: 160 + 8 * (level - 6),
+      hpPercent: campaignHp(level),
+      boss: stage == 5,
+      production: stage == 5 ? main.first : null,
       chapterName: name,
       story: story,
       rules: special,
     );
+  }
+
+  // Bài trùm có quân hậu vệ để cả trận kéo dài khoảng 5–6 phút ở ×1.
+  // Tách từ ngân sách hiện có, không cộng thêm robot vào tỷ lệ chính.
+  void _escort(List<Spawn> wave, int index) {
+    final (type, second) = switch (formation) {
+      Formation.wide => (RobotType.heavy, 44),
+      Formation.wings when index < 4 => (RobotType.heavy, 43),
+      Formation.siege when index > 0 => (RobotType.heavy, 48),
+      Formation.alternate || Formation.layers => (RobotType.flying, 48),
+      _ => (null, 0),
+    };
+    if (type == null) return;
+    final i = wave.lastIndexWhere((r) => r.type == type);
+    if (i <= 0) return;
+    final guard = wave.removeAt(i);
+    wave.add((tick: second * hz, column: guard.column, type: guard.type));
   }
 
   List<Spawn> _wave(SeededRng rng, Formation tactic, int size, bool left) {
@@ -205,6 +228,7 @@ Map<String, dynamic> freezeScenario(Scenario s) => {
   'chapter': s.chapterName,
   'story': s.story,
   'hp': s.hpPercent,
+  if (s.boss) 'production': s.production?.name,
   'rules': [for (final r in s.rules) r.name],
   'rest': s.restSeconds,
   'beam': s.beamStep,
@@ -252,6 +276,10 @@ Scenario thawScenario(Map<String, dynamic> data) {
     chapterName: data['chapter'] as String,
     story: data['story'] as String,
     hpPercent: data['hp'] as int,
+    boss: data.containsKey('production'),
+    production: data['production'] == null
+        ? null
+        : RobotType.values.byName(data['production'] as String),
     rules: (data['rules'] as List)
         .cast<String>()
         .map(Rule.values.byName)

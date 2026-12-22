@@ -9,6 +9,7 @@ import 'package:petserve/features/z_def/drive_backup.dart';
 import 'package:petserve/features/z_def/prefs_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:z_def/core/progress.dart';
+import 'package:z_def/core/evolution.dart';
 import 'package:z_def/core/storage.dart';
 import 'package:z_def/z_def.dart';
 
@@ -116,7 +117,10 @@ void main() {
   });
 
   test('Xác nhận mới thay máy, phải đọc lại đúng before-restore', () async {
+    campaign.progress.samples[Mutation.shield] = 137;
+    campaign.progress.tech[Mutation.shield] = 2;
     await save(21);
+    campaign.progress.tech[Mutation.shield] = 3;
     await save(42);
     final copy = (await backup.preview())!;
     expect(copy.progress.parts, 21);
@@ -134,6 +138,14 @@ void main() {
     await campaign.restore(copy);
     expect(file('before-restore.json').parents, [file('backups').id]);
     expect(parts('before-restore.json'), 42);
+    expect(campaign.progress.samples[Mutation.shield], 137);
+    expect(campaign.progress.rank(Mutation.shield), 2);
+    expect(
+      jsonDecode(
+        file('before-restore.json').content,
+      )['progress']['tech']['shield'],
+      3,
+    );
     expect(Progress.decode(await local.read()).parts, 21);
     expect(campaign.progress.parts, 21);
     await backup.flush();

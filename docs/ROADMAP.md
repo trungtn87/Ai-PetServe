@@ -1,5 +1,7 @@
 # PetServe Z · Lộ trình trợ lý cá nhân
 
+[Z def · Giai đoạn 5 · 1.8.0+4037](owner/Z-DEF.md) · MOTHER-01 ở bài 5, chọn mệnh lệnh sau đợt 2, giải mã sáu công nghệ và giảm bước tăng máu từ Chương 12. Đã đo bot Chương 1–21, kiểm chuyển bản lưu, Drive giả và ảnh chuẩn. Chờ Owner thử điện thoại.
+
 [Z def · Giai đoạn 4 · 1.7.0+4036](owner/Z-DEF.md) · Chương vô tận từ bài 5, tiến hóa theo chương, lưu trên máy và sao lưu Drive. Đã kiểm tra 50 bài, 220 đợt, ảnh chuẩn và Drive giả. Chờ Owner thử điện thoại.
 
 [Z def · Giai đoạn 3 · 1.6.0+4035](owner/Z-DEF.md) · Robot tiến hóa theo 3 trận gần nhất trên máy. Đã kiểm tra chuyển bản lưu, trinh sát, Kho dữ liệu, ảnh chuẩn và bot cả ba giai đoạn. Bot kém đổi đồ qua từng bài trong tối đa 2 lượt. Sau hai lần tiến hóa, đổi đồ hơn bộ cố định ở bài 4 và 5. Chờ Owner thử trên điện thoại.

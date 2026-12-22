@@ -39,7 +39,7 @@ enum Facility {
 
   bool includes(Upgrade u) => switch (u.category) {
     Category.tower || Category.ammo => this == weapons,
-    Category.module => this == lab,
+    Category.module || Category.tech => this == lab,
     Category.active => this == command,
     Category.passive =>
       [Passive.wall.name, Passive.turret.name].contains(u.id)
@@ -541,7 +541,9 @@ class _BaseState extends State<Base> {
             (sum, u) =>
                 sum +
                 u.rank(p) -
-                (u.category == Category.passive || u.category == Category.module
+                (u.category == Category.passive ||
+                        u.category == Category.tech ||
+                        u.category == Category.module
                     ? 0
                     : 1),
           ),
@@ -640,6 +642,27 @@ class _BaseState extends State<Base> {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          _heading('Giải mã', Mutation.values.where(p.decoded).length, 6),
+          for (final m in Mutation.values)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '${m.label} · ${p.decoded(m) ? "Đã giải mã" : "Đã hạ ${p.samples[m] ?? 0}/100"}',
+                  ),
+                  const SizedBox(height: 4),
+                  LinearProgressIndicator(
+                    value: ((p.samples[m] ?? 0) / 100).clamp(0, 1),
+                    color: GcColors.mutation,
+                  ),
+                ],
+              ),
+            ),
+          const Text(
+            'Hạ đủ 100 robot cùng biến đổi để mở công nghệ trong Phòng nghiên cứu.',
+          ),
           _heading('Lịch sử tiến hóa', history.length, 4),
           if (history.isEmpty)
             const Text(
@@ -679,7 +702,10 @@ class _BaseState extends State<Base> {
               'Mở module rồi chọn khi mang theo. Mỗi tháp dùng một module trong trận.',
             ),
           ),
-        for (final item in items)
+        for (final item in items) ...[
+          if (item.category == Category.tech &&
+              item.id == Mutation.values.first.name)
+            _heading('Công nghệ', Mutation.values.where(p.decoded).length, 6),
           _card(
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -694,7 +720,11 @@ class _BaseState extends State<Base> {
                 ),
                 if (item.description.isNotEmpty) Text(item.description),
                 if (!item.unlocked(p))
-                  Text('Mở khi thắng bài ${item.after}')
+                  Text(
+                    item.category == Category.tech
+                        ? 'Cần hạ 100 robot · ${Mutation.values.byName(item.id).label}'
+                        : 'Mở khi thắng bài ${item.after}',
+                  )
                 else
                   Row(
                     children: [
@@ -725,6 +755,7 @@ class _BaseState extends State<Base> {
               ],
             ),
           ),
+        ],
       ],
     );
   }
@@ -794,7 +825,7 @@ class _BaseState extends State<Base> {
             title: Text('Bài ${stageOf(n)} · ${scenario(n).name}'),
             subtitle: Text(
               p.available(n)
-                  ? '${scenario(n).waves.length} đợt${n == 5 ? " · Tổng tấn công" : ""}${p.evolution.at(n).isEmpty ? "" : " · ${p.evolution.at(n).map((m) => m.label).join(" · ")}"}'
+                  ? '${scenario(n).waves.length} đợt${scenario(n).boss ? " · MOTHER-01" : ""}${p.evolution.at(n).isEmpty ? "" : " · ${p.evolution.at(n).map((m) => m.label).join(" · ")}"}'
                   : 'Thắng bài ${stageOf(n) - 1} để mở',
             ),
             trailing: p.available(n)
@@ -838,6 +869,22 @@ class _BaseState extends State<Base> {
                 ),
               ),
               const SizedBox(height: 6),
+              if (scenario.boss) ...[
+                const Text(
+                  'Đợt cuối · MOTHER-01',
+                  style: TextStyle(
+                    color: GcColors.enemy,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                Text(
+                  'Cột 4 · ${30 * scenario.hpPercent} máu · Thả ${scenario.production?.label ?? "Lính, Bay rồi Chạy"}.',
+                ),
+                const Text(
+                  'Dùng Tập trung phá hai xưởng bên hông. Trùm bật khiên ở 70% máu, lộ lõi dưới 35%.',
+                ),
+                const Divider(),
+              ],
               Text(scenario.enemies.map((r) => r.label).join(' · ')),
               if (scenario.direction(0) != null)
                 Text(

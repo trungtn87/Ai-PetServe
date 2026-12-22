@@ -1,0 +1,122 @@
+part of 'game.dart';
+
+enum Tactic {
+  energy('Tiếp năng lượng', 'Nhận ngay 100 điện.'),
+  barrier('Khiên khẩn cấp', 'Thêm 150 khiên cho tường.'),
+  mend('Sửa nhanh', 'Hồi 10% máu tối đa của tường.'),
+  focus('Hỏa lực tập trung', 'nhận thêm 25% sát thương trong đợt 3.'),
+  power('Tăng công suất', 'Nhân đôi điện sinh trong 25 giây chiến đấu.'),
+  discharge('Xả tụ', 'Miễn phí lần quá tải tiếp theo.'),
+  refresh('Tái kích hoạt', 'Hồi ngay'),
+  scout('Trinh sát sâu', 'Biết trước thời điểm và cột robot vào đợt 3.');
+
+  const Tactic(this.label, this.detail);
+  final String label, detail;
+}
+
+extension TacticalChoice on Game {
+  String explain(Tactic t) => switch (t) {
+    Tactic.focus => '${focusType.label} ${t.detail}',
+    Tactic.refresh => '${t.detail} ${refreshSkill!.label}.',
+    _ => t.detail,
+  };
+
+  bool choose(Tactic tactic) => issue(Order.tactic, 0, tactic.index);
+
+  void _offer() {
+    phase = Phase.choice;
+    final counts = <RobotType, int>{};
+    for (final r in scenario.waves[wave]) {
+      final hittable =
+          loadout.skills.contains(Skill.strike) ||
+          loadout.towers.any(
+            (tower) =>
+                tower != TowerType.ice &&
+                (tower != TowerType.cannon || r.type != RobotType.flying),
+          );
+      if (!hittable) continue;
+      counts[r.type] = (counts[r.type] ?? 0) + 1;
+    }
+    if (counts.isNotEmpty) {
+      focusType = counts.keys.reduce(
+        (a, b) => counts[a]! >= counts[b]! ? a : b,
+      );
+    }
+    final cooling = loadout.skills.where(
+      (s) => cooldown(s) > 0 && (s != Skill.repair || _health < maxWall * hz),
+    );
+    refreshSkill = cooling.isEmpty
+        ? null
+        : cooling.reduce((a, b) => cooldown(a) >= cooldown(b) ? a : b);
+    final futureTypes = {
+      for (final group in scenario.waves.skip(wave))
+        for (final spawn in group) spawn.type,
+      if (scenario.boss) ...[
+        RobotType.soldier, // Thân trùm là mục tiêu mặt đất.
+        scenario.production ?? RobotType.flying,
+      ],
+    };
+    final canOverload = loadout.towers.any(
+      (tower) => switch (tower) {
+        TowerType.gun || TowerType.beam => true,
+        TowerType.antiAir => futureTypes.contains(RobotType.flying),
+        _ => futureTypes.any((type) => type != RobotType.flying),
+      },
+    );
+    final pool = Tactic.values
+        .where(
+          (t) => switch (t) {
+            Tactic.focus => counts.isNotEmpty,
+            Tactic.mend => _health < maxWall * hz,
+            Tactic.refresh => refreshSkill != null,
+            Tactic.discharge => canOverload,
+            _ => true,
+          },
+        )
+        .toList();
+    eligible = List.unmodifiable(pool);
+    draw(pool, tacticSeed ?? seed, level);
+    choices = List.unmodifiable(pool.take(3));
+  }
+
+  static void draw(List<Tactic> pool, int seed, int level) {
+    SeededRng(seed ^ (level * 7919)).shuffle(pool);
+  }
+
+  void _select(Tactic selected) {
+    tactic = selected;
+    switch (selected) {
+      case Tactic.energy:
+        energy += 100;
+      case Tactic.barrier:
+        _barrier += 150 * hz;
+      case Tactic.mend:
+        _health = min(maxWall * hz, _health + maxWall * hz ~/ 10);
+      case Tactic.focus:
+        break;
+      case Tactic.power:
+        _powerSeconds = 25;
+      case Tactic.discharge:
+        _freeOverload = true;
+      case Tactic.refresh:
+        cooldowns[refreshSkill!] = 0;
+      case Tactic.scout:
+        _prepareWave(wave);
+        // Khóa cánh đã dự báo, kể cả khi người chơi dời tháp sau đó.
+        final preview = <Spawn>[];
+        for (final s in _pending) {
+          final column = s.mutation == Mutation.scatter
+              ? _spread(
+                  s.column,
+                  preview.reversed
+                      .takeWhile((r) => s.tick - r.tick <= hz * 2)
+                      .map((r) => r.column),
+                )
+              : _entry(s);
+          preview.add((tick: s.tick, column: column, type: s.type));
+        }
+        forecast = List.unmodifiable(preview);
+    }
+    _intermission();
+  }
+}

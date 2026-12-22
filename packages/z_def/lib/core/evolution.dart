@@ -54,6 +54,8 @@ int _sum(Iterable<int> values) => values.fold(0, (a, b) => a + b);
 class MatchStats {
   MatchStats({this.slowTicks = 0, this.overloads = 0});
   final int slowTicks, overloads;
+  // Chỉ cộng một lần khi chốt trận, tách khỏi lịch sử hành vi.
+  final samples = <Mutation, int>{};
   final damage = <TowerType, int>{}; // phần nghìn máu
   final built = <TowerType, int>{};
   final placements = <int, int>{};

@@ -1,4 +1,5 @@
 import 'config.dart';
+import 'evolution.dart';
 import 'progress.dart';
 
 const towerUnlock = {
@@ -124,6 +125,28 @@ final catalog = <Upgrade>[
           '80 sát thương, thêm 10 mỗi cấp. Cấp 5 trúng 2 hàng. Hồi 40 giây.',
         Skill.repair => 'Hồi 15–35% máu tường. Hồi chiêu 60 giây.',
         Skill.emp => 'Phá mọi khiên và dừng robot 1,5–3,5 giây. Hồi 50 giây.',
+      },
+    ),
+  for (final m in Mutation.values)
+    Upgrade(
+      Category.tech,
+      m.name,
+      switch (m) {
+        Mutation.armor => 'Đạn xuyên giáp cải tiến',
+        Mutation.shield => 'Khiên cho tường',
+        Mutation.resist => 'Băng sâu',
+        Mutation.divide => 'Hủy lõi',
+        Mutation.scatter => 'Đạn chùm rộng',
+        Mutation.flank => 'Bệ trượt',
+      },
+      cap: 3,
+      description: switch (m) {
+        Mutation.armor => 'Súng máy bỏ qua thêm 1 giáp mỗi cấp.',
+        Mutation.shield => 'Đầu mỗi đợt thêm 40 khiên tường mỗi cấp.',
+        Mutation.resist => 'Băng làm chậm robot miễn chậm thêm 10% mỗi cấp.',
+        Mutation.divide => 'Mỗi cấp thêm 15% cơ hội chặn chia đôi.',
+        Mutation.scatter => 'Pháo tăng bán kính nổ 10% mỗi cấp.',
+        Mutation.flank => 'Mỗi cấp thêm 1 lần dời miễn phí lúc nghỉ. Cấp 3 dời giữa đợt chỉ 10 điện.',
       },
     ),
   for (final s in Passive.values)

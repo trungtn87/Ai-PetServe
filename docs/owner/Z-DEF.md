@@ -1,3 +1,48 @@
+# Z def · Giai đoạn 5 · MOTHER-01, mệnh lệnh và nghiên cứu ngược · 1.8.0+4037
+
+[Lộ trình](../ROADMAP.md) · [Quyết định](DECISIONS.md) · [Nghiệm thu](VALIDATION.md)
+
+**Đã kiểm bằng mô phỏng, ảnh chuẩn và Drive giả. Chờ Owner thử điện thoại.** Bốn bài đầu giữ lịch cũ. Bài 5 của mỗi chương có MOTHER-01. Từ Chương 12, mỗi bài cộng 3 điểm phần trăm máu. Cuối Chương 11 là 552%, đầu Chương 12 là 555% và cuối Chương 20 là 687%.
+
+## Thử trên điện thoại
+
+- [ ] Cập nhật trên máy thử có tiến trình 4036, mở **Trang chủ → Z def**. So chương, sao, linh kiện và đồ đã mua. Chọn lại bài 5 đã tạo. Trinh sát phải báo MOTHER-01, cột 4, máu và quân sẽ thả. Bản cũ giữ lịch hộ tống đã lưu, thêm trùm và cập nhật máu chương xa. Các bộ đếm giải mã bắt đầu từ 0 vì bản cũ chưa đếm từng robot biến đổi.
+- [ ] Chơi một trận, qua đợt 2 và xem [ba lệnh của Z](../../packages/z_def/test/goldens/linux/orders.png). Đợi một lúc để kiểm tra đồng hồ đứng yên. Chọn một lệnh, thử lại ở Chương 5 có luật không nghỉ. **Trinh sát sâu** hiện giây, loại, số lượng và cột đợt 3 trước khi bấm Tiếp tục. Kiểm tra hiệu lực lệnh kết thúc khi chơi lại.
+- [ ] Tới đợt cuối bài 5 Chương 1. Xem [thân và hai xưởng](../../packages/z_def/test/goldens/linux/mother.png). Chạm tháp, chọn **Tập trung**, rồi chạm xưởng cột 3 hoặc 5. Xưởng vỡ thì bên đó ngừng thả Lính. Ở 70% máu, trùm dừng, bật khiên và Bay ra hai cánh. Dưới 35%, lõi lộ, trùm tăng tốc và xưởng còn lại thả Chạy. Sang Chương 4, mang Phòng không để chặn Bay ở cả ba giai đoạn.
+- [ ] Mở [Kho dữ liệu](../../packages/z_def/test/goldens/linux/archive.png), so tiến độ trước và sau khi hạ robot cùng biến đổi, kể cả khi thua hoặc chơi lại. Đủ 100, xuống phần **Công nghệ** trong **Phòng nghiên cứu**. Mua từng cấp, đóng và mở lại. Cấp đã mua tự có hiệu lực. Kiểm tra Bệ trượt cấp 3 cho 4 lượt dời lúc nghỉ, giữa đợt tốn 10 điện.
+- [ ] Với tài khoản và dữ liệu thử, chơi ngoại tuyến, mua công nghệ, nối lại mạng rồi rời Z def. Xem trước bằng **Lấy tiến trình từ Drive**. Xác nhận và so lại cấp cùng số đã hạ. Quy tắc lưu và trước khi lấy lại giữ như giai đoạn 4. Không thêm quyền Android, không gửi AI, chỉ dùng sao lưu Drive hiện có.
+
+## Bot và giới hạn phép đo
+
+Chạy `flutter test -r expanded` trong `packages/z_def`. [Bot chiến dịch](../../packages/z_def/test/endless_bot_test.dart) in đủ từng bài. [Bài thử riêng](../../packages/z_def/test/phase5_bot_test.dart) dùng cùng lõi, lệnh và seed giao chiến, thay từng yếu tố. [Luật và chuyển bản lưu](../../packages/z_def/test/phase5_test.dart) cùng [Drive giả](../../test/z_def_drive_test.dart) kiểm dữ liệu khi mở lại.
+
+| Chương | Giây ×1 | Đồ theo chương · sao và tường | Đồ tốt nhất Chương 1 · sao và tường |
+|---|---:|---:|---:|
+| 1 | 309,4 | 2★ 1247/1400 | Bot kém thắng lượt 2 sau nâng cấp |
+| 2 | 314,1 | 3★ 1111/1200 | 2★ 1074 |
+| 3 | 310,0 | 3★ 1200/1200 | 2★ 955 |
+| 4 | 307,3 | 3★ 1080/1080 | 2★ 900 |
+| 5 | 304,4 | 2★ 1038/1200 | 1★ 538 |
+| 6 | 318,2 | 2★ 712/1200 | 0★ 0 |
+| 7 | 307,5 | 2★ 1005/1200 | 1★ 470 |
+| 8 | 304,9 | 2★ 779/1200 | 1★ 238 |
+| 9 | 302,6 | 2★ 668/1200 | 1★ 509 |
+| 10 | 306,2 | 2★ 754/1200 | 0★ 0 |
+| 11 | 304,1 | 2★ 875/1200 | 0★ 0 |
+
+- [x] Bài 5 Chương 1 đo từ tiến trình mới, bỏ qua nghỉ như trước. Nếu để nghỉ đủ, cộng 40 giây. Chương 2–11 tính cả thời gian nghỉ mặc định ở bài trùm, trừ lúc chờ chọn lệnh. Các trận thường bỏ qua nghỉ. Thử riêng với bốn Súng máy và hai Phòng không, đổi ưu tiên từ thân sang xưởng giữ 1200 thay vì 798 trên 1200 máu tường, tăng 33,5%.
+- [x] Chương 2–11, bot giỏi chưa có công nghệ thắng ngay 50/50, trong đó 20 bài ba sao. Bot kém thua lần đầu 38/50 và qua tất cả trong tối đa 2 lượt. 220 đợt dài 42,4–69,7 giây. Đối chứng lấy bộ đứng đầu bài 5 trong 240 bộ của Chương 1. Mỗi bài so cùng cấp, cùng biến đổi. Dùng mốc chuẩn của giai đoạn 4 cho bài thường. Ở nhánh đo trùm, cả hai bên dùng số dư kiếm được để mua hai ụ trừ Chương 2 và 4, đạn cấp 5 ở Chương 8 và cấp 3 ở Chương 9. Trừ chi phí vào số dư, tách cấp nâng thử khỏi bài kế để giữ mốc so sánh.
+- [x] Chương 12–21 dùng tiến trình thử đã đủ mọi cấp, qua 50/50 ngay lượt đầu và đều ba sao. Đây là phép đo khi đã nâng tối đa, chưa đo thời gian cày đủ linh kiện. Ở mọi bài bot giỏi đạt ba sao trong các bảng, thử riêng từng lệnh hợp lệ. Xếp từ ít sao đến nhiều, lệnh thứ ba vẫn giữ ba sao. Cùng seed, tiến trình và lệnh cho cùng kết quả khi phát lại.
+- [x] Ở các tình huống thử riêng, số máu tường giữ thêm trên 1000 lần lượt là Tiếp năng lượng 107, Khiên khẩn cấp 107, Sửa nhanh 100, Hỏa lực tập trung 139, Tăng công suất 107, Xả tụ 100, Tái kích hoạt 107, Trinh sát sâu 107. Bot đọc cột dự báo để dời Pháo. Công nghệ cấp 3 so với cấp 0 trên bài có biến đổi tương ứng giữ thêm 140, 120, 130, 152, 106 và 400 máu cho Đạn xuyên giáp cải tiến, Khiên cho tường, Băng sâu, Hủy lõi, Đạn chùm rộng và Bệ trượt.
+
+## Thông số đã chọn và đã chỉnh
+
+Giữ 3000 máu gốc, tốc độ 0,25 ô/giây, 60 sát thương tường/giây, chu kỳ 8 giây, mốc 70% và 35%, thưởng 50 linh kiện. Mỗi xưởng có 1/8 máu thân, sát thương xưởng truyền vào thân. Khiên bằng 5% máu thân, dừng 6 giây. Lõi lộ nhận gấp đôi sát thương và đi 0,5 ô/giây. Các chương sau thả loại đầu trong danh sách chính, Đàn theo cụm 10. Quân thả cho tối đa 20 linh kiện thực nhận. Mỗi công nghệ dùng giá nghiên cứu có sẵn 150, 200, 350. Giữ nguyên các mức hiệu lực trong phiếu duyệt.
+
+Bài 5 Chương 1 dời nhóm cuối của bốn đợt đầu thêm 3 giây và thay tổng tấn công bằng trùm có hộ tống. Ngân sách gốc của bài mới đổi ở Chương 2 từ 940 lên 960, Chương 4 từ 460 xuống 450, Chương 5 từ 70 lên 80, Chương 6 từ 400 lên 440, Chương 8 từ 220 xuống 210, Chương 9 từ 90 xuống 80, Chương 10 từ 120 lên 140. Mức đổi lớn nhất 16,7%. Ở bài trùm, dành một robot làm hậu vệ tại giây 43–48 cho Bầy sắt, Trời đen, Kẻ phá tường, Lá chắn xanh và Bão thép. Không sinh lại đội hình cũ. Bot đo tiến hóa ưu tiên mua Chùm và Điện chuỗi sau khi qua trùm để đủ bộ thử sáu cách trị.
+
+**Hoãn** tháp hoặc robot mới, trùm riêng từng chương, âm thanh, lời Z tự sinh, phối hợp tháp mới và Gemini. Để quay lại mã cũ, revert PR. Bản 4036 không hiểu các trường nghiên cứu mới nên cần giữ bản sao 4037 trước khi mở dữ liệu bằng bản cũ.
+
 # Z def · Giai đoạn 4 · Chương vô tận và sao lưu Drive · 1.7.0+4036
 
 [Lộ trình](../ROADMAP.md) · [Quyết định](DECISIONS.md) · [Nghiệm thu](VALIDATION.md)

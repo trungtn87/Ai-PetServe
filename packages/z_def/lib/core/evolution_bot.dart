@@ -135,7 +135,10 @@ class EvolutionReport {
   }
 
   void _shop() {
-    for (final id in const [
+    // Sau khi thắng trùm, dành thưởng mở hai module trị biến đổi
+    // trước khi tiêu phần còn lại vào các cấp bị động.
+    for (final id in [
+      if (progress.stars.containsKey(5)) ...['cluster', 'chain'],
       'pierce',
       'gun',
       'fire',
@@ -146,8 +149,6 @@ class EvolutionReport {
       'wall',
       'generator',
       'turret',
-      'cluster',
-      'chain',
     ]) {
       final u = catalog.singleWhere(
         (u) => u.id == id && u.category != Category.ammo,

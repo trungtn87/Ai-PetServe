@@ -19,12 +19,18 @@ class ChapterBot {
     bool novice = false,
     int number = 0,
     bool coverFlank = false,
+    int? tacticSeed,
+    Tactic? preferred,
+    List<TowerType>? formation,
+    bool? podsFirst,
+    bool skipRest = true,
     List<Mutation>? mutations,
   }) {
     if (!kit.allowed(progress, items)) throw ArgumentError('Món chưa mở');
     final game = Game(
       level,
       seed: seed,
+      tacticSeed: tacticSeed,
       progress: progress,
       loadout: kit,
       level: number,
@@ -45,6 +51,25 @@ class ChapterBot {
       if (game.tick > level.waves.length * hz * 300) {
         throw StateError('Không kết thúc được trận');
       }
+      if (game.phase == Phase.choice) {
+        game.choose(
+          [
+            ?preferred,
+            Tactic.energy,
+            Tactic.power,
+            Tactic.discharge,
+            Tactic.refresh,
+            Tactic.scout,
+            Tactic.focus,
+            Tactic.barrier,
+            Tactic.mend,
+          ].firstWhere(game.choices.contains),
+        );
+      }
+      if (!skipRest && game.phase == Phase.rest) {
+        game.step();
+        continue;
+      }
       if (!game.fighting || game.waveTick % ((novice ? 4 : 1) * hz) == 0) {
         if (coverFlank && game.phase == Phase.rest && game.freeMove) {
           // Đổi cánh cho Súng máy và Phòng không khi nghỉ.
@@ -52,7 +77,9 @@ class ChapterBot {
         }
         while (built < buildOrder.length) {
           // Hai ô ngoài cùng bổ sung tháp cánh đối diện.
-          final type = types.length == 4
+          final type = formation != null
+              ? formation[built]
+              : types.length == 4
               ? types[const [0, 1, 2, 3, 1, 0, 0, 1][built]]
               : types[built % types.length];
           final slot = buildOrder[built];
@@ -62,6 +89,15 @@ class ChapterBot {
           if (novice) break;
         }
         if (!game.fighting) game.start();
+        if (game.mother case final m? when podsFirst != null) {
+          for (final t in game.towers) {
+            final targets = [if (podsFirst) ...m.pods, m.core];
+            final r = targets.where((r) => r.hp > 0 && t.covers(r)).firstOrNull;
+            if (r != null && t.focus != r.id) {
+              game.aim(t.slot, Priority.focus, r.id);
+            }
+          }
+        }
         if (kit.skills.contains(Skill.repair) && game.wall < game.maxWall) {
           game.cast(Skill.repair);
         }
@@ -79,7 +115,7 @@ class ChapterBot {
         }
         if (!novice && built == buildOrder.length) {
           for (final t in game.towers) {
-            if (!game.fighting || game.energy < overloadCost) break;
+            if (!game.fighting || game.energy < game.overloadPrice) break;
             if (t.cooldown == 0 && game.robots.any(t.covers)) {
               game.overload(t.slot);
             }
@@ -121,7 +157,13 @@ class ChapterBot {
     final attempts = <Attempt>[];
     for (var level = 1; level <= levels.length; level++) {
       for (var i = 1; i <= limit; i++) {
-        final game = play(levels[level - 1], p, pick(level, p), novice: novice);
+        final game = play(
+          levels[level - 1],
+          p,
+          pick(level, p),
+          novice: novice,
+          number: level,
+        );
         final result = p.finish(
           level: level,
           earnedStars: game.stars,

@@ -101,7 +101,11 @@ class Scenario {
     this.chapterName = '',
     this.story = '',
     this.rules = const [],
+    this.boss = false,
+    this.production,
   });
+  final bool boss;
+  final RobotType? production;
   final String chapterName, story;
   final List<Rule> rules;
   String? direction(int index) {
@@ -168,6 +172,7 @@ class Scenario {
       },
       beamStep: data['beamStep'] as int? ?? 10,
       name: data['name'] as String? ?? '',
+      boss: data['boss'] == true,
       hpPercent: data['hpPercent'] as int? ?? 100,
     );
   }

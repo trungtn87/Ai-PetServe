@@ -9,7 +9,7 @@ import '../core/progress.dart';
 import 'palette.dart';
 import 'board_painter.dart' show TowerIcon;
 
-part 'tree_layout.dart';
+import '../core/game.dart' show Tower;
 
 class EvolutionTree extends StatefulWidget {
   const EvolutionTree({
@@ -30,68 +30,59 @@ class EvolutionTree extends StatefulWidget {
 
 class _TreeState extends State<EvolutionTree>
     with SingleTickerProviderStateMixin {
-  final transform = TransformationController();
-  late final pulse = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1600),
-  );
   Progress get p => widget.progress;
-  late final graph = _Layout(widget.items);
-  _Node? selected;
-  late _Node focus;
-  Size viewport = Size.zero;
-
-  @override
-  void initState() {
-    super.initState();
-    final available = graph.nodes.where((n) => n.ready(p));
-    final first = available.isEmpty
-        ? graph.nodes.first
-        : available.reduce((a, b) => a.point.dy <= b.point.dy ? a : b);
-    focus =
-        graph.nodes
-            .where((n) => n.item?.id == widget.start && widget.start != null)
-            .firstOrNull ??
-        first;
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _animate();
-  }
-
-  void _animate() {
-    if (p.reduced || MediaQuery.disableAnimationsOf(context)) {
-      pulse.stop();
-      pulse.value = .5;
-    } else if (!pulse.isAnimating) {
-      pulse.repeat(reverse: true);
+  static final labels = [
+    for (final t in TowerType.values) t.label,
+    'Khu vườn',
+    'Kỹ năng',
+    'Nghiên cứu bọ',
+  ];
+  static const icons = [
+    Icons.eco,
+    Icons.terrain,
+    Icons.ac_unit,
+    Icons.air,
+    Icons.wb_sunny,
+    Icons.bolt,
+    Icons.local_fire_department,
+    Icons.yard,
+    Icons.auto_awesome,
+    Icons.bug_report,
+  ];
+  late final tabs = TabController(
+    length: labels.length,
+    vsync: this,
+    initialIndex: initialTab(),
+  );
+  int tabOf(Upgrade u) =>
+      u.tower?.index ??
+      switch (u.category) {
+        Category.passive => 7,
+        Category.active => 8,
+        _ => 9,
+      };
+  Iterable<Upgrade> items(int i) => widget.items.where((u) => tabOf(u) == i);
+  bool ready(int i) {
+    if (items(i).any((u) => u.cost(p) != null && u.cost(p)! <= p.parts)) {
+      return true;
     }
+    final t = TowerType.values.elementAtOrNull(i);
+    if (t != null && p.apexNeeds(t).isEmpty && p.parts >= p.apexPrice(t)) {
+      return true;
+    }
+    return i <= 7 && p.canRefine(t) && p.parts >= refinePrice(p.refinement(t));
+  }
+
+  int initialTab() {
+    final start = widget.items.where((u) => u.id == widget.start).firstOrNull;
+    if (start != null) return tabOf(start);
+    return labels.indexed.map((e) => e.$1).where(ready).firstOrNull ?? 0;
   }
 
   @override
   void dispose() {
-    transform.dispose();
-    pulse.dispose();
+    tabs.dispose();
     super.dispose();
-  }
-
-  void center(_Node node, {bool reset = false}) {
-    focus = node;
-    final zoom = reset ? 1.0 : transform.value.getMaxScaleOnAxis();
-    final x = viewport.width >= _span * zoom
-        ? (node.branch + .5) * _span
-        : node.point.dx;
-    final y = math.min(node.point.dy * zoom + 6, viewport.height - 105);
-    transform.value = Matrix4.identity()
-      ..translateByDouble(
-        viewport.width / 2 - x * zoom,
-        y - node.point.dy * zoom,
-        0,
-        1,
-      )
-      ..scaleByDouble(zoom, zoom, 1, 1);
   }
 
   void change() {
@@ -99,285 +90,378 @@ class _TreeState extends State<EvolutionTree>
     widget.onChanged();
   }
 
+  Color color(int i) => i < 7
+      ? (p.owns(TowerType.values[i])
+            ? GcColors.tower(TowerType.values[i])
+            : GcColors.textMuted)
+      : [GcColors.core, GcColors.energy, GcColors.mutation][i - 7];
   @override
   Widget build(BuildContext context) => Column(
     children: [
-      Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        child: Row(
-          children: [
-            Expanded(
-              child: PopupMenuButton<int>(
-                tooltip: 'Đến nhánh',
-                initialValue: focus.branch,
-                onSelected: (i) => setState(() {
-                  selected = null;
-                  center(
-                    graph.nodes.firstWhere((n) => n.branch == i),
-                    reset: true,
-                  );
-                }),
-                itemBuilder: (_) => [
-                  for (final (i, title) in graph.titles.indexed)
-                    PopupMenuItem(value: i, child: Text(title)),
-                ],
-                child: Container(
-                  height: 48,
-                  alignment: Alignment.centerLeft,
-                  child: Row(
-                    children: [
-                      const Icon(
-                        Icons.park_outlined,
-                        size: 19,
-                        color: GcColors.pulse,
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          graph.titles[focus.branch],
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontWeight: FontWeight.bold),
-                        ),
-                      ),
-                      const Icon(Icons.expand_more),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(width: 8),
-            Tooltip(
-              message: 'Giảm hiệu ứng',
+      TabBar(
+        controller: tabs,
+        isScrollable: true,
+        tabAlignment: TabAlignment.start,
+        indicatorColor: GcColors.pulse,
+        labelPadding: const EdgeInsets.symmetric(horizontal: 12),
+        tabs: [
+          for (final (i, label) in labels.indexed)
+            Tab(
               child: Row(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Text(
-                    'Giảm hiệu ứng',
-                    style: TextStyle(fontSize: 11, color: GcColors.textMuted),
-                  ),
-                  Switch(
-                    value: p.reduced,
-                    onChanged: (value) {
-                      p.reduced = value;
-                      _animate();
-                      change();
-                    },
-                  ),
+                  Icon(icons[i], size: 18, color: color(i)),
+                  const SizedBox(width: 6),
+                  Text(label, style: TextStyle(color: color(i))),
+                  if (ready(i))
+                    const Padding(
+                      padding: EdgeInsets.only(left: 5),
+                      child: Icon(
+                        Icons.circle,
+                        semanticLabel: 'Có thể nâng',
+                        size: 9,
+                        color: GcColors.energy,
+                      ),
+                    ),
                 ],
               ),
             ),
-          ],
-        ),
+        ],
       ),
       Expanded(
-        child: LayoutBuilder(
-          builder: (context, box) {
-            if (viewport != box.biggest) {
-              viewport = box.biggest;
-              center(focus);
-            }
-            return InteractiveViewer(
-              transformationController: transform,
-              constrained: false,
-              minScale: .45,
-              maxScale: 2.5,
-              boundaryMargin: const EdgeInsets.all(1200),
-              onInteractionEnd: (_) {
-                final middle = transform.toScene(viewport.center(Offset.zero));
-                final closest = graph.nodes.reduce(
-                  (a, b) =>
-                      (a.point - middle).distanceSquared <
-                          (b.point - middle).distanceSquared
-                      ? a
-                      : b,
-                );
-                if (closest.branch != focus.branch) {
-                  setState(() => focus = closest);
-                }
-              },
-              child: CustomPaint(
-                painter: _Circuit(graph, p, selected, pulse),
-                child: SizedBox(
-                  width: graph.width,
-                  height: 700,
-                  child: Stack(
-                    children: [
-                      for (final (i, title) in graph.titles.indexed)
-                        Positioned(
-                          left: i * _span,
-                          top: 10,
-                          width: _span,
-                          child: Text(
-                            title,
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              color: graph.nodes
-                                  .firstWhere((n) => n.branch == i)
-                                  .color,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: .4,
-                              fontSize: 17,
-                            ),
-                          ),
-                        ),
-                      for (final node in graph.nodes) _button(node),
-                    ],
-                  ),
-                ),
-              ),
-            );
-          },
+        child: TabBarView(
+          controller: tabs,
+          children: [for (int i = 0; i < labels.length; i++) page(i)],
         ),
       ),
-      if (selected case final n?)
-        _card(n)
-      else
-        const Padding(
-          padding: EdgeInsets.all(12),
-          child: Text(
-            'Kéo để di chuyển · Chụm để thu nhỏ · Chạm nút để nâng',
-            textAlign: TextAlign.center,
-            style: TextStyle(color: GcColors.textMuted, fontSize: 12),
-          ),
-        ),
     ],
   );
-
-  Widget _button(_Node n) {
-    final locked = n.needs(p).isNotEmpty;
-    final color = locked ? GcColors.textMuted : n.color;
-    final width = n.branch < 7 ? 110.0 : 160.0;
-    return Positioned(
-      left: n.point.dx - width / 2,
-      top: n.point.dy - 32,
-      width: width,
-      child: Semantics(
-        button: true,
-        selected: selected == n,
-        label: n.ready(p) ? 'Có thể nâng' : '',
-        child: GestureDetector(
-          key: ValueKey('tree-${n.key}'),
-          behavior: HitTestBehavior.opaque,
-          onTap: () => setState(() {
-            selected = n;
-            center(n);
-          }),
-          child: Column(
-            children: [
-              SizedBox(
-                height: 64,
-                child: n.item?.category == Category.tower
-                    ? TowerIcon(n.tower!, size: 39)
-                    : Icon(
-                        n.icon,
-                        color: n.filled(p) ? GcColors.background : color,
-                        size: 26,
-                      ),
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 3),
-                color: GcColors.background,
-                child: Column(
-                  children: [
-                    Text(
-                      n.name,
-                      textAlign: TextAlign.center,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: locked ? color : GcColors.text,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    if (n.item?.category == Category.tower)
-                      Text(
-                        n.tower!.element.label,
-                        style: TextStyle(color: color, fontSize: 12),
-                      ),
-                    Text(
-                      n.status(p),
-                      style: TextStyle(color: color, fontSize: 12),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
+  Widget page(int i) {
+    final t = TowerType.values.elementAtOrNull(i);
+    final accent = color(i);
+    return ListView(
+      key: PageStorageKey(i),
+      padding: const EdgeInsets.all(12),
+      children: [
+        if (t != null) header(t, accent),
+        for (final u in items(i)) upgrade(u, accent),
+        if (i <= 7) refine(t, accent),
+        if (t != null) apex(t, accent),
+      ],
     );
   }
 
-  Widget _card(_Node n) {
-    final price = n.cost(p);
-    final needs = n.needs(p);
-    final current = n.apex == null ? null : p.apex[n.tower];
-    return Container(
-      width: double.infinity,
-      constraints: BoxConstraints(
-        maxHeight: MediaQuery.sizeOf(context).height * .37,
+  Widget panel(
+    Color color,
+    List<Widget> children, {
+    List<String> needs = const [],
+    Key? key,
+  }) => Container(
+    key: key,
+    margin: const EdgeInsets.only(bottom: 10),
+    padding: const EdgeInsets.all(14),
+    decoration: BoxDecoration(
+      color: GcColors.panel,
+      border: Border.all(
+        color: needs.isEmpty
+            ? color.withValues(alpha: .35)
+            : GcColors.panelBorder,
       ),
-      decoration: BoxDecoration(
-        color: GcColors.panel,
-        border: Border(top: BorderSide(color: n.color)),
-      ),
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(18, 0, 12, 12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
+      borderRadius: BorderRadius.circular(18),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Opacity(
+          opacity: needs.isEmpty ? 1 : .62,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: children,
+          ),
+        ),
+        if (needs.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              'Cần ${needs.join(" · ")}',
+              style: const TextStyle(color: GcColors.energy),
+            ),
+          ),
+      ],
+    ),
+  );
+  Widget title(String text, Color color) => Text(
+    text,
+    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: color),
+  );
+  Widget header(TowerType t, Color accent) {
+    final tower = Tower(
+      4,
+      t,
+      level: p.level(t),
+      ammo: p.rounds(t),
+      apex: p.apex[t],
+      refinement: p.refinement(t),
+    );
+    final speed = tower.period <= 1
+        ? 'Liên tục'
+        : '${(hz * (tower.apex == Apex.rapid ? 1.4 : 1) / tower.period).toStringAsFixed(2)} phát/s';
+    final damage = t == TowerType.ice
+        ? 'Chậm ${p.slow}%'
+        : '${(t.damage * tower.factor).toStringAsFixed(1)} sát thương${t == TowerType.beam ? "/s" : ""}';
+    return panel(accent, [
+      Row(
+        children: [
+          TowerIcon(t, size: 82, tier: tower.appearance),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Expanded(
-                  child: Text(
-                    n.title,
-                    style: TextStyle(
-                      color: n.color,
-                      fontSize: 17,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
-                IconButton(
-                  tooltip: 'Đóng',
-                  onPressed: () => setState(() => selected = null),
-                  icon: const Icon(Icons.close),
+                title('${t.label} · ${t.element.label}', accent),
+                Text(damage),
+                Text(speed),
+                Text(
+                  'Tầm ${tower.width} cột × ${tower.bottom - tower.top + 1} hàng',
                 ),
               ],
             ),
-            if (n.tower case final t?)
-              Text(
-                'Nguyên tố · ${t.element.label}',
-                style: TextStyle(color: n.color),
-              ),
-            Text(n.effect(p)),
-            if (needs.isNotEmpty)
-              Text(
-                'Cần ${needs.join(" · ")}',
-                style: const TextStyle(color: GcColors.energy),
-              ),
-            if (price != null && p.parts < price)
-              Text(
-                'Thiếu ${price - p.parts} hạt giống',
-                style: const TextStyle(color: GcColors.energy),
-              ),
-            const SizedBox(height: 8),
-            FilledButton(
-              onPressed: n.ready(p)
-                  ? () {
-                      if (n.buy(p)) change();
-                    }
-                  : null,
-              child: Text(
-                price == null
-                    ? (current == null ? 'Tối đa' : 'Đã chọn')
-                    : '${current == null ? "Nâng" : "Đổi hướng"} · $price',
+          ),
+        ],
+      ),
+    ], needs: p.towerNeeds(t));
+  }
+
+  Widget upgrade(Upgrade u, Color accent) {
+    final n = u.rank(p);
+    final name = switch (u.category) {
+      Category.tower => 'Thân',
+      Category.ammo => 'Đòn chính',
+      Category.module =>
+        'Module ${1 + Module.values.byName(u.id).index % 2} · ${u.label}',
+      _ => u.label,
+    };
+    return levelCard(
+      name,
+      accent,
+      n,
+      u.cap,
+      value(u, n),
+      n == u.cap ? null : value(u, n + 1),
+      u.needs(p),
+      u.price(p),
+      '${u.category.name}-${u.id}',
+      () => u.buy(p),
+    );
+  }
+
+  Widget refine(TowerType? t, Color accent) {
+    final n = p.refinement(t);
+    return levelCard(
+      t == null ? 'Tinh luyện rào đá' : 'Tinh luyện',
+      accent,
+      n,
+      null,
+      bonus(t, n),
+      bonus(t, n + 1),
+      p.canRefine(t)
+          ? []
+          : [t == null ? 'Rào đá dày cấp 5' : 'Chọn hướng đỉnh'],
+      refinePrice(n),
+      'refine-${t?.name ?? "wall"}',
+      () => p.refine(t),
+    );
+  }
+
+  Widget levelCard(
+    String name,
+    Color accent,
+    int n,
+    int? cap,
+    String current,
+    String? next,
+    List<String> needs,
+    int? cost,
+    String id,
+    bool Function() buy,
+  ) => panel(accent, [
+    Row(
+      children: [
+        Expanded(child: title(name, accent)),
+        Text(cap == null ? 'Bậc $n' : '$n / $cap', style: gcNumbers),
+      ],
+    ),
+    const SizedBox(height: 8),
+    LinearProgressIndicator(
+      value: cap == null ? math.min(1, p.parts / cost!) : n / cap,
+      color: accent,
+      backgroundColor: GcColors.background,
+      borderRadius: BorderRadius.circular(8),
+    ),
+    const SizedBox(height: 10),
+    Text.rich(
+      TextSpan(
+        children: [
+          TextSpan(
+            text: current,
+            style: const TextStyle(color: GcColors.textMuted),
+          ),
+          if (next != null) ...[
+            const WidgetSpan(
+              alignment: PlaceholderAlignment.middle,
+              child: Padding(
+                padding: EdgeInsets.symmetric(horizontal: 6),
+                child: Icon(
+                  Icons.arrow_forward,
+                  size: 16,
+                  color: GcColors.pulse,
+                ),
               ),
             ),
+            TextSpan(text: next),
+          ],
+        ],
+      ),
+    ),
+    if (cost != null)
+      Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: Row(
+          children: [
+            const Icon(Icons.grass, color: GcColors.energy, size: 17),
+            const SizedBox(width: 5),
+            Expanded(
+              child: Text(
+                '$cost',
+                style: const TextStyle(color: GcColors.energy),
+              ),
+            ),
+            if (needs.isEmpty)
+              FilledButton(
+                key: ValueKey('tree-$id'),
+                onPressed: p.parts < cost
+                    ? null
+                    : () {
+                        if (buy()) change();
+                      },
+                child: const Text('Nâng'),
+              ),
           ],
         ),
       ),
-    );
+  ], needs: needs);
+  Widget apex(TowerType t, Color accent) {
+    final needs = p.apexNeeds(t), chosen = p.apex[t], price = p.apexPrice(t);
+    return panel(accent, [
+      title('Đỉnh · $price hạt giống', accent),
+      const SizedBox(height: 12),
+      Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (final a in Apex.of(t))
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                child: Column(
+                  children: [
+                    Opacity(
+                      opacity: chosen == null || chosen == a ? 1 : .6,
+                      child: Column(
+                        children: [
+                          title(a.label, GcColors.text),
+                          Text(a.effect, textAlign: TextAlign.center),
+                        ],
+                      ),
+                    ),
+                    if (chosen == a)
+                      const Text(
+                        'Đã chọn',
+                        style: TextStyle(color: GcColors.pulse),
+                      )
+                    else if (needs.isEmpty)
+                      FilledButton(
+                        key: ValueKey('tree-${a.name}'),
+                        style: FilledButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                        ),
+                        onPressed: p.parts < price
+                            ? null
+                            : () {
+                                if (p.choose(a)) change();
+                              },
+                        child: Text(
+                          chosen == null ? 'Chọn' : 'Đổi hướng · $price',
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
+      if (needs.isEmpty && p.parts < price)
+        Text('Thiếu ${price - p.parts} hạt giống'),
+    ], needs: needs);
+  }
+
+  String value(Upgrade u, int n) {
+    final tower = u.tower;
+    if (n == 0) return 'Chưa mở';
+    switch (u.category) {
+      case Category.tower:
+        if (tower == TowerType.ice) {
+          return 'chậm ${40 + ((n - 1) * 20 / 9).round()}%, ${n >= 6 ? 5 : 3} cột';
+        }
+        return '${100 + (n - 1) * 10}% sát thương gốc';
+      case Category.ammo:
+        final t = tower!;
+        return switch (t) {
+          TowerType.gun || TowerType.ice => '${t.depth + n - 1} hàng',
+          TowerType.beam => '${100 + 10 * (n - 1)}% tốc độ tích',
+          _ =>
+            '${t.period - (n - 1) * (t == TowerType.cannon || t == TowerType.mortar ? 3 : 1)} nhịp/phát',
+        };
+      case Category.module:
+        final m = Module.values.byName(u.id);
+        // Bảng ba cấp trong catalog cũng là nguồn số cho thẻ.
+        return m.description.replaceFirstMapped(
+          RegExp(r'(\d+(?:,\d+)?) / (\d+(?:,\d+)?) / (\d+(?:,\d+)?)'),
+          (match) => match[n]!,
+        );
+      case Category.passive:
+        return switch (Passive.values.byName(u.id)) {
+          Passive.wall => '+${10 * n}% máu rào đá',
+          Passive.battery => '+${25 * n} nhựa sống',
+          Passive.generator => '+${n * .5} nhựa sống/giây',
+          Passive.recovery => 'Giảm ${5 * n}% hồi chiêu',
+          Passive.turret => '+$n ô đặt tháp',
+        };
+      case Category.active:
+        return switch (Skill.values.byName(u.id)) {
+          Skill.strike => '${70 + n * 10} sát thương · ${n == 5 ? 2 : 1} hàng',
+          Skill.repair => 'Hồi ${10 + 5 * n}% máu rào đá',
+          Skill.emp => 'Phá khiên, dừng ${1 + n * .5} giây',
+        };
+      case Category.tech:
+        return switch (Mutation.values.byName(u.id)) {
+          Mutation.armor => 'Bỏ qua $n giáp',
+          Mutation.shield => '+${40 * n} khiên mỗi đợt',
+          Mutation.resist => '+${10 * n}% chậm lên bọ có Chân bám',
+          Mutation.divide => '${15 * n}% chặn tách đôi',
+          Mutation.scatter => '+${10 * n}% bán kính nổ',
+          Mutation.flank =>
+            '+$n lượt dời${n == 3 ? ", dời giữa đợt 10 nhựa sống" : ""}',
+        };
+    }
+  }
+
+  String bonus(TowerType? tower, int r) {
+    if (tower == null) return '+${r * 2}% máu rào đá';
+    if (tower == TowerType.ice) {
+      final extra = math.max(0, r - 15);
+      return 'Chậm ${60 + math.min(r, 15)}%${extra > 0 ? " · giữ thêm ${(extra / 10).toStringAsFixed(1)} giây" : ""}';
+    }
+    return '+${r * 3}% sát thương';
   }
 }

@@ -145,6 +145,40 @@ class _BaseState extends State<Base> {
   final towers = <TowerType>{};
   final skills = <Skill>{};
   final modules = <TowerType, String>{};
+  void settings() {
+    showModalBottomSheet<void>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, refresh) {
+          void update(VoidCallback apply) {
+            refresh(apply);
+            unawaited(save());
+          }
+
+          return SafeArea(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SwitchListTile(
+                  title: const Text('Giảm rung và nhấp nháy'),
+                  value: p.reduced,
+                  onChanged: (v) => update(() => p.reduced = v),
+                ),
+                SwitchListTile(
+                  title: const Text('Hiện số sát thương'),
+                  value: p.showDamage && !p.reduced,
+                  onChanged: p.reduced
+                      ? null
+                      : (v) => update(() => p.showDamage = v),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   bool get atBase => facility == null && !selecting;
 
   ZDefBackup? get backup => widget.campaign.backup;
@@ -442,6 +476,15 @@ class _BaseState extends State<Base> {
                               ),
                             ),
                           ),
+                          if (atBase)
+                            IconButton(
+                              tooltip: 'Hiệu ứng trận đấu',
+                              icon: const Icon(
+                                Icons.settings_outlined,
+                                size: 20,
+                              ),
+                              onPressed: settings,
+                            ),
                           const Icon(
                             Icons.grass,
                             color: GcColors.energy,

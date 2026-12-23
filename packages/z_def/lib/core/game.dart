@@ -41,7 +41,16 @@ typedef _SpawnPlan = ({
   int shield,
   Mutation? mutation,
 });
+
+class DamageLabel {
+  DamageLabel(this.target, this.tick, this.amount);
+  final Robot target;
+  final int tick;
+  int amount;
+}
+
 typedef Shot = ({
+  double intensity,
   int tick,
   int from,
   int column,
@@ -93,6 +102,7 @@ class Robot {
   bool get canRepair => burnTicks == 0;
   final int id, column;
   final RobotType type;
+  int flashUntil = 0;
   int hp, distance = 0, frozen = 0;
   // Phần sát thương lẻ giữ theo phần nghìn máu.
   int fraction = 0, movementRemainder = 0;
@@ -150,6 +160,7 @@ class Tower {
   int get right => left + width - 1;
   int get top => type == TowerType.mortar ? 1 : wallRow - depth;
   int get bottom => apex == Apex.range ? 10 : type.lastRow;
+  int firedAt = -100;
   int comboUntil = 0;
   int get depth =>
       type.depth +
@@ -457,6 +468,9 @@ class Game {
   final towers = <Tower>[], history = <Tower>[];
   final robots = <Robot>[];
   final commands = <Command>[];
+  final numbers = <DamageLabel>[];
+  Iterable<(int, int)> get fireCells =>
+      _fires.entries.where((e) => e.value.until > tick).map((e) => e.key);
   final shots = <Shot>[];
   final traces = <({int tick, int column, double y})>[];
   final durations = <int>[];
@@ -767,6 +781,7 @@ class Game {
       }
     }
     if (source != null) {
+      if (effects) _trace(source, r);
       r.chilling = source;
       r.slowLeft = progress.iceHold;
     } else if (r.slowLeft > 0) {
@@ -894,7 +909,8 @@ class Game {
     }
     if (_flash > 0 && --_flash == 0) strikeRow = null;
     if (effects) {
-      shots.removeWhere((e) => tick - e.tick > 9);
+      shots.removeWhere((e) => tick - e.tick >= 15);
+      numbers.removeWhere((n) => tick - n.tick >= 20);
       traces.removeWhere((e) => tick - e.tick > 8);
     }
     for (final t in towers) {
@@ -914,12 +930,30 @@ class Game {
 
   void _trace(Tower t, Robot r) {
     if (effects) {
+      final continuous = t.type == TowerType.beam || t.type == TowerType.ice;
+      if (continuous) {
+        final index = shots.indexWhere(
+          (e) => e.from == t.slot && e.column == r.column && e.type == t.type,
+        );
+        if (index >= 0) {
+          if (shots[index].tick == tick && shots[index].y <= r.y) return;
+          shots.removeAt(index);
+        }
+      }
+      if (!continuous || tick - t.firedAt > 15) t.firedAt = tick;
+      if (shots.length >= 48) shots.removeAt(0);
       shots.add((
+        intensity: t.boost > 0
+            ? 1
+            : (((t.exposure[r.id]?.power ?? 0) ~/ (20 * hz)) *
+                      scenario.beamStep /
+                      40)
+                  .clamp(0.0, 1.0),
         tick: tick,
         from: t.slot,
         radius: radius(t),
         column: r.column,
-        y: t.type == TowerType.beam ? 0 : r.y,
+        y: r.y,
         type: t.type,
       ));
     }
@@ -1103,13 +1137,7 @@ class Game {
           r.column != t.column && r.column != adjacent) {
         continue;
       }
-      // Một vệt mỗi cột, dù có nhiều robot xếp chồng.
-      if (effects &&
-          !shots.any(
-            (e) => e.tick == tick && e.from == t.slot && e.column == r.column,
-          )) {
-        _trace(t, r);
-      }
+      if (effects) _trace(t, r);
       active.add(r.id);
       final prev = t.exposure[r.id] ?? (ticks: 0, power: 0, normal: 0);
       final step =
@@ -1204,6 +1232,20 @@ class Game {
       amount -= (absorbed + multiplier - 1) ~/ multiplier;
     }
     final dealt = min(r.hp * 1000 - r.fraction, amount);
+    if (effects && !progress.reduced && dealt > 0) {
+      if (tick >= r.flashUntil + 2) r.flashUntil = tick + 3;
+      if (progress.showDamage) {
+        final old = numbers.reversed
+            .where((n) => n.target == r && tick - n.tick < 5)
+            .firstOrNull;
+        if (old != null) {
+          old.amount += dealt;
+        } else {
+          if (numbers.length >= 24) numbers.removeAt(0);
+          numbers.add(DamageLabel(r, tick, dealt));
+        }
+      }
+    }
     r.fraction += dealt;
     r.hp -= r.fraction ~/ 1000;
     r.fraction %= 1000;
@@ -1269,7 +1311,9 @@ class Game {
     List<Robot>? children;
     robots.removeWhere((r) {
       if (r.hp > 0) return false;
-      if (effects) traces.add((tick: tick, column: r.column, y: r.y));
+      if (effects && !progress.reduced && traces.length < 24) {
+        traces.add((tick: tick, column: r.column, y: r.y));
+      }
       if (r.mutation == Mutation.divide &&
           !(r.touched && r.type == RobotType.breaker) &&
           _researchRng.nextInt(100) >= progress.rank(Mutation.divide) * 15) {
@@ -1299,6 +1343,7 @@ class Game {
     // Một lệnh giữa hai nhịp cũng có thể hạ robot cuối cùng.
     if (_next == _pending.length && robots.isEmpty) {
       shots.clear();
+      numbers.clear();
       traces.clear();
       strikeRow = null;
       durations.add(waveTick);

@@ -65,7 +65,7 @@ class Progress {
   final apex = <TowerType, Apex>{};
   final refined = <TowerType, int>{};
   int wallRank = 0;
-  bool reduced = false;
+  bool reduced = false, showDamage = true;
   int parts = 0;
   final towers = <TowerType, int>{};
   final ammo = <TowerType, int>{};
@@ -186,6 +186,7 @@ class Progress {
     if (tech.isNotEmpty)
       'tech': {for (final e in tech.entries) e.key.name: e.value},
     'legacy': legacy.map((t) => t.name).toList(),
+    if (!showDamage) 'showDamage': false,
     if (reduced) 'reduced': true,
     if (apex.isNotEmpty)
       'apex': {for (final e in apex.entries) e.key.name: e.value.name},
@@ -260,6 +261,7 @@ class Progress {
     } else {
       p.legacy.addAll(old);
     }
+    p.showDamage = data['showDamage'] as bool? ?? true;
     p.reduced = data['reduced'] as bool? ?? false;
     for (final e in (data['apex'] as Map<String, dynamic>? ?? {}).entries) {
       final t = TowerType.values.byName(e.key),

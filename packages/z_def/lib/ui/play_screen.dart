@@ -91,7 +91,7 @@ class PlayScreenState extends State<PlayScreen>
       widget.scenario,
       seed: widget.seed,
       level: widget.level,
-      effects: !widget.campaign.progress.reduced,
+      effects: true,
       progress: widget.campaign.progress,
       loadout: widget.loadout,
     );

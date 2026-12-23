@@ -1,7 +1,16 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:petserve/features/remote_desktop/file_transfers.dart';
 import 'package:petserve/features/remote_desktop/remote_desktop_screen.dart';
 import 'package:petserve/features/remote_desktop/remote_desktop_store.dart';
+
+class _BrokenStore extends InMemoryRemoteDesktopStore {
+  @override
+  Future<RemoteDesktopState> load() async => throw StateError('khóa hỏng');
+}
+
+RemoteDesktopState _paired() => RemoteDesktopState.fresh()
+  ..desk = const PairedPeer(name: 'May nha', host: '127.0.0.1', port: 9, peerKey: 'x');
 
 void main() {
   testWidgets('chưa ghép thì mời quét mã máy tính', (tester) async {
@@ -75,4 +84,62 @@ void main() {
     expect(find.byType(SegmentedButton<RemoteRole>), findsNothing);
     expect(find.text('Trạm ở nhà đã chuyển sang app Z mini'), findsNothing);
   });
+
+  for (final (name, store) in [
+    ('chưa ghép máy tính', InMemoryRemoteDesktopStore()),
+    ('đã ghép máy tính', InMemoryRemoteDesktopStore(_paired())),
+    ('không đọc được kho khóa', _BrokenStore()),
+  ]) {
+    testWidgets('thẻ Chuyển tệp mở được khi $name', (tester) async {
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(DeskTransfers.native, (_) async => null);
+      addTearDown(() => messenger.setMockMethodCallHandler(DeskTransfers.native, null));
+      await tester.pumpWidget(MaterialApp(home: RemoteDesktopScreen(store: store)));
+      await tester.pumpAndSettle();
+      if (store is _BrokenStore) {
+        expect(find.textContaining('Không đọc được kho khóa'), findsOneWidget);
+      }
+      final card = find.byKey(const Key('desk-files'));
+      expect(find.descendant(of: card, matching: find.text('Gửi, nhận tệp và tải nhạc')), findsOneWidget);
+      await tester.ensureVisible(card);
+      await tester.tap(card);
+      await tester.pumpAndSettle();
+      expect(find.text('Chọn tệp gửi tới PC'), findsOneWidget);
+    });
+  }
+
+  testWidgets('thẻ Chuyển tệp nằm dưới thẻ máy tính và đếm việc còn lại', (tester) async {
+    final transfers = DeskTransfers.instance;
+    final oldKey = transfers.peerKey;
+    addTearDown(() {
+      transfers.items.clear();
+      transfers.peerKey = oldKey;
+    });
+    await tester.pumpWidget(MaterialApp(home: RemoteDesktopScreen(store: InMemoryRemoteDesktopStore(_paired()))));
+    await tester.pumpAndSettle();
+    final card = find.byKey(const Key('desk-files'));
+    expect(tester.getTopLeft(card).dy, greaterThan(tester.getTopLeft(find.text('Tắt máy')).dy));
+    expect(tester.getTopLeft(card).dy, lessThan(tester.getTopLeft(find.text('Chưa ghép trạm ở nhà')).dy));
+
+    transfers.peerKey = 'x';
+    transfers.items.addAll({
+      'a': {'id': 'a', 'peer': 'x', 'name': 'a.bin', 'state': 'receive'},
+      'b': {'id': 'b', 'peer': 'x', 'name': 'b.bin', 'state': 'request'},
+      'c': {'id': 'c', 'peer': 'x', 'name': 'c.bin', 'state': 'done'},
+    });
+    transfers.notifyListeners();
+    await tester.pump();
+    expect(find.text('Còn 2 việc'), findsOneWidget);
+  });
+
+  testWidgets(
+    'ngoài Android không có thẻ Chuyển tệp',
+    (tester) async {
+      await tester.pumpWidget(MaterialApp(home: RemoteDesktopScreen(store: InMemoryRemoteDesktopStore())));
+      await tester.pumpAndSettle();
+      expect(find.text('Quét mã máy tính'), findsOneWidget);
+      expect(find.byKey(const Key('desk-files')), findsNothing);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.windows),
+  );
 }

@@ -4,7 +4,6 @@ import '../pet_overlay/pet_menu_settings.dart';
 import '../money.dart';
 import '../tasks/tasks_screen.dart';
 import '../tasks/lunar.dart';
-import '../chat_log/chat_history_screen.dart';
 import '../z_def/prefs_storage.dart';
 import '../z_def/drive_backup.dart';
 import 'app_log.dart';
@@ -34,7 +33,6 @@ import '../ai_brain/ai_config.dart';
 import '../drive_hub/drive_hub_service.dart';
 import '../memory/memory_repository.dart';
 import '../music/local_music_screen.dart';
-import '../remote_desktop/transfer_screen.dart';
 import '../memory/conversation_events.dart';
 import '../pet_overlay/renderer/animated_pet_renderer.dart';
 import '../pet_overlay/state/pet_state.dart';
@@ -477,7 +475,10 @@ class ControlPanelScreenState extends State<ControlPanelScreen>
       bridge: widget.bridge,
     );
     await _refreshChatCount();
-    _log('Đã làm mới cuộc trò chuyện. Tin cũ vẫn còn trong Lịch sử chat.');
+    _log(
+      'Đã làm mới cuộc trò chuyện. Tin cũ vẫn còn trong Lịch sử chat '
+      '(Cài đặt → Google Drive và bộ nhớ).',
+    );
   }
 
   Future<void> _onChatLogChanged(bool currentChatChanged) async {
@@ -573,19 +574,14 @@ class ControlPanelScreenState extends State<ControlPanelScreen>
     final android = !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
     final mobile =
         android || (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS);
-    final chatLog = _chatLog;
     return <HomeFeature>[
       HomeFeature(
         id: 'chat',
         label: 'Chat',
         icon: Icons.forum_rounded,
         onTap: _openQuickChatSheet,
-      ),
-      HomeFeature(
-        id: 'voice',
-        label: 'Nói',
-        icon: Icons.mic_none_rounded,
-        onTap: () => _openQuickChatSheet(mic: true),
+        onLongPress: () => _openQuickChatSheet(mic: true),
+        longPressHint: 'nói với Z',
       ),
       HomeFeature(
         id: 'desk',
@@ -620,29 +616,9 @@ class ControlPanelScreenState extends State<ControlPanelScreen>
         icon: Icons.checklist_rounded,
         onTap: () => _push(() => const TasksScreen()),
       ),
-      if (android)
-        HomeFeature(
-          id: 'files',
-          label: 'Chuyển tệp',
-          icon: Icons.swap_horiz_rounded,
-          onTap: () => _push(() => const TransferScreen()),
-        ),
-      if (chatLog != null)
-        HomeFeature(
-          id: 'history',
-          label: 'Lịch sử chat',
-          icon: Icons.history_rounded,
-          onTap: () => _push(
-            () => ChatHistoryScreen(
-              store: chatLog,
-              sync: widget.chatLogSync,
-              onChanged: _onChatLogChanged,
-            ),
-          ),
-        ),
       HomeFeature(
         id: 'z_def',
-        label: 'Z def · Giữ vườn',
+        label: 'Z def',
         icon: Icons.yard_outlined,
         onTap: () => _push(
           () => ZDefHome(

@@ -13,14 +13,17 @@ import 'package:petserve/core/storage/drive_hub_storage.dart';
 import 'package:petserve/core/storage/secure_key_storage.dart';
 import 'package:petserve/core/theme/app_theme.dart';
 import 'package:petserve/features/chat_log/app_secrets.dart';
+import 'package:petserve/features/chat_log/chat_log_store.dart';
 import 'package:petserve/features/chat_log/secret_redactor.dart';
 import 'package:petserve/features/control_panel/app_log.dart';
+import 'package:petserve/features/control_panel/widgets/feature_grid.dart';
 import 'package:petserve/features/control_panel/widgets/log_section.dart';
 import 'package:petserve/features/ai_brain/mock_ai_brain_provider.dart';
 import 'package:petserve/features/drive_hub/drive_hub_service.dart';
 import 'package:petserve/features/memory/memory_repository.dart';
 import 'package:petserve/features/memory/conversation_events.dart';
 import 'package:petserve/features/memory/models/chat_message.dart';
+import 'package:petserve/features/pet_overlay/widgets/mini_chat_panel.dart';
 import 'package:petserve/features/z_def/prefs_storage.dart';
 import 'package:petserve/main.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -29,6 +32,43 @@ class _LongLog extends AppLog {
   @override
   Future<List<String>> lines() async =>
       List.generate(1000, (i) => '2026-12-17 dòng $i');
+}
+
+/// Bộ nhớ thử có nhật ký chat, như kho SQLite thật.
+class _LogRepository extends InMemoryChatRepository implements ChatLogStore {
+  @override
+  Future<ChatLogLease?> tryAcquireSyncLease() async => null;
+
+  @override
+  Future<List<ChatLogEntry>> pendingEntries({int limit = 50}) async => [];
+
+  @override
+  Future<List<ChatLogDelete>> pendingDeletes() async => [];
+
+  @override
+  Future<ChatLogCounts> counts() async =>
+      const ChatLogCounts(pending: 0, deletes: 0);
+
+  @override
+  Future<List<ChatLogSession>> sessions({
+    String query = '',
+    int limit = 200,
+  }) async => const [
+    ChatLogSession(
+      id: 'mau',
+      startedAt: 0,
+      endedAt: 0,
+      count: 2,
+      preview: 'Phiên mẫu',
+      pending: 0,
+    ),
+  ];
+
+  @override
+  Future<List<ChatLogEntry>> entries(String session) async => [];
+
+  @override
+  Future<bool> deleteSession(String session) async => false;
 }
 
 class _FakeOverlayBridge implements OverlayBridge {
@@ -315,7 +355,7 @@ void main() {
     await _pumpApp(tester);
     expect(find.text('Giữ Cổng'), findsNothing);
     final tile = find.byKey(const Key('feature-z_def'));
-    expect(find.text('Z def · Giữ vườn'), findsOneWidget);
+    expect(find.text('Z def'), findsOneWidget);
     await tester.ensureVisible(tile);
     await tester.tap(tile);
     await tester.pumpAndSettle();
@@ -350,26 +390,116 @@ void main() {
     expect(find.byKey(const Key('toggle_pet')), findsOneWidget);
     // Chưa cấp quyền nổi nên có cảnh báo.
     expect(find.byKey(const Key('permission-warning')), findsOneWidget);
-    for (final id in <String>[
-      'chat',
-      'voice',
-      'desk',
-      'money',
-      'music',
-      'alarm',
-      'tasks',
-      'files',
-      'z_def',
-    ]) {
-      expect(find.byKey(Key('feature-$id')), findsOneWidget, reason: id);
+    expect(
+      tester
+          .widget<FeatureGrid>(find.byType(FeatureGrid))
+          .features
+          .map((feature) => feature.id),
+      <String>['chat', 'desk', 'money', 'music', 'alarm', 'tasks', 'z_def'],
+    );
+    for (final label in <String>['Nói', 'Chuyển tệp', 'Lịch sử chat']) {
+      expect(find.text(label), findsNothing, reason: label);
     }
-    // Bộ nhớ thử không phải ChatLogStore nên không có ô Lịch sử chat.
-    expect(find.byKey(const Key('feature-history')), findsNothing);
     expect(find.text('Tin nhắn đã lưu'), findsOneWidget);
     expect(find.text('Trang chủ'), findsOneWidget);
     expect(find.text('Cài đặt'), findsOneWidget);
     expect(find.text('Nhật ký'), findsNothing);
     expect(find.text('Tổng quan'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('có nhật ký chat: Trang chủ không có ô, Cài đặt vẫn mở được', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    await _pumpApp(tester, memory: _LogRepository());
+    expect(find.byKey(const Key('feature-history')), findsNothing);
+    expect(find.text('Lịch sử chat'), findsNothing);
+
+    await tester.tap(find.text('Cài đặt'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('settings-drive')));
+    await tester.pumpAndSettle();
+    final open = find.byKey(const Key('open_chat_history'));
+    await tester.ensureVisible(open);
+    await tester.pumpAndSettle();
+    await tester.tap(open);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('chat_history_search')), findsOneWidget);
+    expect(find.text('Phiên mẫu'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('chạm ô Chat thì mic tắt, giữ ô Chat thì nghe luôn', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    const voice = MethodChannel('petserve/voice');
+    final calls = <String>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(voice, (
+      call,
+    ) async {
+      calls.add(call.method);
+      return null;
+    });
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        voice,
+        null,
+      ),
+    );
+    Future<void> settle() async {
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+    }
+
+    await _pumpApp(tester);
+    final tile = find.byKey(const Key('feature-chat'));
+    await tester.ensureVisible(tile);
+    await tester.pumpAndSettle();
+
+    await tester.tap(tile);
+    await settle();
+    var panel = tester.widget<MiniChatPanel>(find.byType(MiniChatPanel));
+    expect(panel.startWithMic, isFalse);
+    expect(calls, isNot(contains('listen')));
+    panel.onClose();
+    await settle();
+    expect(find.byType(MiniChatPanel), findsNothing);
+
+    await tester.longPress(tile);
+    await settle();
+    panel = tester.widget<MiniChatPanel>(find.byType(MiniChatPanel));
+    expect(panel.startWithMic, isTrue);
+    expect(calls, contains('listen'));
+    panel.onClose();
+    await settle();
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('chạm thông báo chuyển tệp vẫn mở thẳng màn Chuyển tệp', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    const alarm = MethodChannel('com.petserve/alarm');
+    const transfers = MethodChannel('petserve/transfers');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    String? route = 'transfers';
+    messenger.setMockMethodCallHandler(alarm, (call) async {
+      if (call.method != 'takeTasksRoute') throw MissingPluginException();
+      final taken = route;
+      route = null;
+      return taken;
+    });
+    messenger.setMockMethodCallHandler(transfers, (_) async => null);
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(alarm, null);
+      messenger.setMockMethodCallHandler(transfers, null);
+    });
+    await _pumpApp(tester);
+    expect(route, isNull);
+    expect(find.text('Chọn tệp gửi tới PC'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -484,7 +614,7 @@ void main() {
 
       await _pumpApp(tester);
       expect(find.text('PetServe Z'), findsOneWidget);
-      expect(find.byKey(const Key('feature-files')), findsOneWidget);
+      expect(find.byKey(const Key('feature-z_def')), findsOneWidget);
 
       await tester.tap(find.text('Cài đặt'));
       await tester.pumpAndSettle();

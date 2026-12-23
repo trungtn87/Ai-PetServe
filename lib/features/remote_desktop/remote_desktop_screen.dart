@@ -2,12 +2,14 @@ import 'file_transfers.dart';
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import 'notices_screen.dart';
 import 'qr_scan_screen.dart';
 import 'remote_desktop_store.dart';
 import 'screen_control_screen.dart';
+import 'transfer_screen.dart';
 import 'wake_on_lan.dart';
 import 'watch_monitor.dart';
 import 'watch_widgets.dart';
@@ -281,7 +283,16 @@ class _RemoteDesktopScreenState extends State<RemoteDesktopScreen> {
       appBar: AppBar(title: const Text('Máy tính')),
       body: SafeArea(
         child: state == null
-            ? Center(child: _error == null ? const CircularProgressIndicator() : Text(_error!))
+            ? (_error == null
+                ? const Center(child: CircularProgressIndicator())
+                : ListView(
+                    padding: const EdgeInsets.all(16),
+                    children: <Widget>[
+                      Text(_error!, textAlign: TextAlign.center),
+                      const SizedBox(height: 16),
+                      ..._filesCard(),
+                    ],
+                  ))
             : ListView(
                 padding: const EdgeInsets.all(16),
                 children: <Widget>[
@@ -306,6 +317,32 @@ class _RemoteDesktopScreenState extends State<RemoteDesktopScreen> {
               ),
       ),
     );
+  }
+
+  /// Lối vào Chuyển tệp. Hiện cả khi chưa ghép máy tính, vì danh sách cũ vẫn cần để lưu bản sao hay phát nhạc.
+  List<Widget> _filesCard() {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return const <Widget>[];
+    final transfers = DeskTransfers.instance;
+    return <Widget>[
+      Card(
+        clipBehavior: Clip.antiAlias,
+        child: ListenableBuilder(
+          listenable: transfers,
+          builder: (context, _) {
+            final left = transfers.remaining;
+            return ListTile(
+              key: const Key('desk-files'),
+              leading: const Icon(Icons.swap_horiz_rounded),
+              title: const Text('Chuyển tệp'),
+              subtitle: Text(left > 0 ? 'Còn $left việc' : 'Gửi, nhận tệp và tải nhạc'),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () => unawaited(Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const TransferScreen()))),
+            );
+          },
+        ),
+      ),
+      const SizedBox(height: 12),
+    ];
   }
 
   List<Widget> _mainPanel(RemoteDesktopState state) {
@@ -394,6 +431,7 @@ class _RemoteDesktopScreenState extends State<RemoteDesktopScreen> {
         ),
       ),
       const SizedBox(height: 12),
+      ..._filesCard(),
       if (station != null) ...<Widget>[
         WatchStatusCard(
           monitor: _monitor,

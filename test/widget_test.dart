@@ -337,6 +337,33 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('thông báo chuyến đạp mở Sức khỏe một lần, không chồng màn', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    final messenger = tester.binding.defaultBinaryMessenger;
+    const alarm = MethodChannel('com.petserve/alarm');
+    messenger.setMockMethodCallHandler(
+      alarm,
+      (call) async => call.method == 'takeTasksRoute' ? 'health' : null,
+    );
+    addTearDown(() => messenger.setMockMethodCallHandler(alarm, null));
+    await _pumpApp(tester);
+    expect(find.text('Sức khỏe'), findsOneWidget);
+    expect(find.byKey(const Key('feature-health')), findsNothing);
+    // Bấm thông báo lần nữa khi màn đang mở.
+    await messenger.handlePlatformMessage(
+      'petserve/tasks-route',
+      const StandardMethodCodec().encodeMethodCall(const MethodCall('open')),
+      (_) {},
+    );
+    await tester.pumpAndSettle();
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('feature-health')), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('Trang chủ gom thẻ Z, lưới chức năng và tổng quan', (
     WidgetTester tester,
   ) async {

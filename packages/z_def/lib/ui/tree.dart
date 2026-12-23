@@ -7,6 +7,7 @@ import '../core/evolution.dart';
 import '../core/config.dart';
 import '../core/progress.dart';
 import 'palette.dart';
+import 'board_painter.dart' show TowerIcon;
 
 part 'tree_layout.dart';
 
@@ -126,7 +127,7 @@ class _TreeState extends State<EvolutionTree>
                   child: Row(
                     children: [
                       const Icon(
-                        Icons.account_tree_outlined,
+                        Icons.park_outlined,
                         size: 19,
                         color: GcColors.pulse,
                       ),
@@ -265,11 +266,13 @@ class _TreeState extends State<EvolutionTree>
             children: [
               SizedBox(
                 height: 64,
-                child: Icon(
-                  n.icon,
-                  color: n.filled(p) ? GcColors.background : color,
-                  size: 26,
-                ),
+                child: n.item?.category == Category.tower
+                    ? TowerIcon(n.tower!, size: 39)
+                    : Icon(
+                        n.icon,
+                        color: n.filled(p) ? GcColors.background : color,
+                        size: 26,
+                      ),
               ),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 3),
@@ -287,6 +290,11 @@ class _TreeState extends State<EvolutionTree>
                         fontWeight: FontWeight.w700,
                       ),
                     ),
+                    if (n.item?.category == Category.tower)
+                      Text(
+                        n.tower!.element.label,
+                        style: TextStyle(color: color, fontSize: 12),
+                      ),
                     Text(
                       n.status(p),
                       style: TextStyle(color: color, fontSize: 12),
@@ -338,6 +346,11 @@ class _TreeState extends State<EvolutionTree>
                 ),
               ],
             ),
+            if (n.tower case final t?)
+              Text(
+                'Nguyên tố · ${t.element.label}',
+                style: TextStyle(color: n.color),
+              ),
             Text(n.effect(p)),
             if (needs.isNotEmpty)
               Text(
@@ -346,7 +359,7 @@ class _TreeState extends State<EvolutionTree>
               ),
             if (price != null && p.parts < price)
               Text(
-                'Thiếu ${price - p.parts} linh kiện',
+                'Thiếu ${price - p.parts} hạt giống',
                 style: const TextStyle(color: GcColors.energy),
               ),
             const SizedBox(height: 8),

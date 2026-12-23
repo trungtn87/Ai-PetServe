@@ -11,6 +11,7 @@ import '../core/catalog.dart';
 import '../core/progress.dart';
 import '../core/storage.dart';
 import 'palette.dart';
+import 'board_painter.dart' show TowerIcon;
 import 'tree.dart';
 import 'evolution_view.dart';
 import '../core/evolution.dart';
@@ -19,24 +20,29 @@ import 'play_screen.dart';
 enum Facility {
   tree(
     'Cây tiến hóa',
-    'Tháp · Đạn · Module · Giải mã',
-    Icons.account_tree_outlined,
+    'Tháp · Đòn chính · Module · Nghiên cứu bọ',
+    Icons.park_outlined,
     GcColors.pulse,
   ),
   command(
-    'Trung tâm chỉ huy',
+    'Chòi canh',
     'Kỹ năng chủ động',
-    Icons.radar,
+    Icons.cottage_outlined,
     GcColors.cannon,
   ),
-  power('Nhà máy điện', 'Điện và hồi chiêu', Icons.bolt, GcColors.energy),
-  mechanics(
-    'Xưởng cơ khí',
-    'Tường và ụ súng',
-    Icons.build_outlined,
-    GcColors.core,
+  power(
+    'Cây nhựa sống',
+    'Nhựa sống và hồi chiêu',
+    Icons.water_drop_outlined,
+    GcColors.energy,
   ),
-  data('Kho dữ liệu', 'Lịch sử tiến hóa', Icons.storage, GcColors.mutation);
+  mechanics('Vườn ươm', 'Rào đá và ụ đất', Icons.yard_outlined, GcColors.core),
+  data(
+    'Sổ quan sát',
+    'Nhật ký tiến hóa của bọ',
+    Icons.menu_book_outlined,
+    GcColors.mutation,
+  );
 
   const Facility(this.label, this.subtitle, this.icon, this.color);
   final String label, subtitle;
@@ -191,7 +197,7 @@ class _BaseState extends State<Base> {
           scrollable: true,
           title: const Text('Lấy tiến trình từ Drive?'),
           content: Text(
-            'Chương ${remote.chapter} · Bài ${remote.stage}\n${remote.parts} linh kiện\nNgày lưu ${copy.savedAt.toLocal().toString().substring(0, 16)}\n\nZ def sẽ giữ bản trên máy trong before-restore.json trên Drive trước khi thay thế.',
+            'Chương ${remote.chapter} · Bài ${remote.stage}\n${remote.parts} hạt giống\nNgày lưu ${copy.savedAt.toLocal().toString().substring(0, 16)}\n\nZ def sẽ giữ bản trên thiết bị trong before-restore.json trên Drive trước khi thay thế.',
           ),
           actions: [
             TextButton(
@@ -329,7 +335,7 @@ class _BaseState extends State<Base> {
   Future<void> confirmReset(BuildContext buttonContext) async {
     final resetNote = backup == null
         ? 'Bạn không thể hoàn tác.'
-        : 'Chỉ xóa trên máy. Bản đã lưu trên Drive vẫn còn trong lịch sử theo ngày.';
+        : 'Chỉ xóa trên thiết bị. Bản đã lưu trên Drive vẫn còn trong lịch sử theo ngày.';
     final confirmed = await showDialog<bool>(
       context: buttonContext,
       builder: (dialog) => AlertDialog(
@@ -337,8 +343,8 @@ class _BaseState extends State<Base> {
         scrollable: true,
         title: const Text('Chơi lại Chương 1?'),
         content: Text(
-          'Z def sẽ xóa toàn bộ linh kiện, cấp tháp và đạn, module, kỹ năng, '
-          'nâng cấp bị động, sao, các bài đã thắng, thống kê và lịch sử tiến hóa.\n\n'
+          'Z def sẽ xóa toàn bộ hạt giống, cấp tháp và đòn chính, module, kỹ năng, '
+          'nâng cấp bị động, sao, các bài đã thắng, thống kê và nhật ký tiến hóa của bọ.\n\n'
           "$resetNote Dữ liệu khác của PetServe Z vẫn được giữ nguyên.",
         ),
         actions: [
@@ -437,14 +443,14 @@ class _BaseState extends State<Base> {
                             ),
                           ),
                           const Icon(
-                            Icons.settings_outlined,
+                            Icons.grass,
                             color: GcColors.energy,
                             size: 19,
                           ),
                           const SizedBox(width: 5),
                           Text(
                             '${p.parts}',
-                            semanticsLabel: '${p.parts} linh kiện',
+                            semanticsLabel: '${p.parts} hạt giống',
                             style: gcNumbers.copyWith(
                               fontWeight: FontWeight.bold,
                               color: GcColors.energy,
@@ -534,7 +540,7 @@ class _BaseState extends State<Base> {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       const Text(
-        'CĂN CỨ',
+        'KHU VƯỜN',
         style: TextStyle(
           color: GcColors.textMuted,
           fontSize: 12,
@@ -593,7 +599,7 @@ class _BaseState extends State<Base> {
       ),
       const SizedBox(height: 20),
       const Text(
-        'Dùng linh kiện để nâng cấp ngay tại căn cứ.',
+        'Dùng hạt giống để nâng tháp và giữ rào đá.',
         textAlign: TextAlign.center,
         style: TextStyle(color: GcColors.textMuted),
       ),
@@ -666,7 +672,7 @@ class _BaseState extends State<Base> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _heading('Giải mã', Mutation.values.where(p.decoded).length, 6),
+        _heading('Nghiên cứu bọ', Mutation.values.where(p.decoded).length, 6),
         for (final m in Mutation.values)
           Padding(
             padding: const EdgeInsets.only(bottom: 12),
@@ -674,7 +680,7 @@ class _BaseState extends State<Base> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '${m.label} · ${p.decoded(m) ? "Đã giải mã" : "Đã hạ ${p.samples[m] ?? 0}/100"}',
+                  '${m.label} · ${p.decoded(m) ? "Đã nghiên cứu" : "Đã hạ ${p.samples[m] ?? 0}/100"}',
                 ),
                 const SizedBox(height: 4),
                 LinearProgressIndicator(
@@ -685,12 +691,12 @@ class _BaseState extends State<Base> {
             ),
           ),
         const Text(
-          'Hạ đủ 100 robot cùng biến đổi để mở công nghệ trên Cây tiến hóa.',
+          'Hạ đủ 100 bọ cùng đột biến để mở công nghệ trên Cây tiến hóa.',
         ),
-        _heading('Lịch sử tiến hóa', history.length, 4),
+        _heading('Nhật ký tiến hóa của bọ', history.length, 4),
         if (history.isEmpty)
           const Text(
-            'Chưa phát hiện biến đổi. Thắng bài mới để xem robot thích nghi với cách bạn chơi.',
+            'Chưa phát hiện đột biến. Thắng bài mới để xem bọ thích nghi với cách bạn đánh.',
           ),
         for (final d in history.reversed)
           _card(
@@ -701,7 +707,7 @@ class _BaseState extends State<Base> {
                   '${d.level > 5 ? 'Chương ${chapterOf(d.level)} · ' : ''}Sau bài ${stageOf(d.level)}  ·  ${d.date.day}/${d.date.month}/${d.date.year}',
                   style: const TextStyle(color: GcColors.textMuted),
                 ),
-                MutationInfo(d.mutation, reason: d.reason),
+                MutationInfo(d.mutation, reason: d.displayReason),
               ],
             ),
           ),
@@ -729,11 +735,15 @@ class _BaseState extends State<Base> {
     child: Material(type: MaterialType.transparency, child: child),
   );
 
+  // Bài đã lưu giữ lịch và luật cũ. Luôn đọc lời dẫn từ bộ chương hiện tại.
+  Chapter get _chapter =>
+      widget.chapters[(p.chapter - 2) % widget.chapters.length];
+
   Widget _brief(Scenario s) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       Text(
-        'Chương ${p.chapter} · ${s.chapterName}',
+        'Chương ${p.chapter} · ${_chapter.name}',
         style: const TextStyle(
           fontSize: 19,
           fontWeight: FontWeight.bold,
@@ -741,7 +751,7 @@ class _BaseState extends State<Base> {
         ),
       ),
       const SizedBox(height: 6),
-      Text(s.story),
+      Text(_chapter.story),
       const SizedBox(height: 8),
       for (final rule in s.rules)
         Text(
@@ -784,13 +794,15 @@ class _BaseState extends State<Base> {
         _card(
           ListTile(
             contentPadding: EdgeInsets.zero,
-            title: Text('Bài ${stageOf(n)} · ${scenario(n).name}'),
+            title: Text(
+              'Bài ${stageOf(n)} · ${n <= 5 ? scenario(n).name : _chapter.name}',
+            ),
             subtitle: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   p.available(n)
-                      ? '${scenario(n).waves.length} đợt${scenario(n).boss ? " · MOTHER-01" : ""}${p.evolution.at(n).isEmpty ? "" : " · ${p.evolution.at(n).map((m) => m.label).join(" · ")}"}'
+                      ? '${scenario(n).waves.length} đợt${scenario(n).boss ? " · Kiến chúa" : ""}${p.evolution.at(n).isEmpty ? "" : " · ${p.evolution.at(n).map((m) => m.label).join(" · ")}"}'
                       : 'Thắng bài ${stageOf(n) - 1} để mở',
                 ),
                 if (scenario(n).limit case final rule?)
@@ -831,6 +843,7 @@ class _BaseState extends State<Base> {
 
   Widget _loadout(int n) {
     final scenario = this.scenario(n);
+    final bossHp = 30 * scenario.robotHp;
     final open = widget.items.where(
       (u) => u.unlocked(p) || u.category == Category.module && u.rank(p) > 0,
     );
@@ -861,17 +874,17 @@ class _BaseState extends State<Base> {
                 if (p.apex[t] case final a?) Text('${t.label} · ${a.label}'),
               if (scenario.boss) ...[
                 const Text(
-                  'Đợt cuối · MOTHER-01',
+                  'Đợt cuối · Kiến chúa',
                   style: TextStyle(
                     color: GcColors.enemy,
                     fontWeight: FontWeight.bold,
                   ),
                 ),
                 Text(
-                  'Cột 4 · ${30 * scenario.robotHp} máu · Thả ${scenario.production?.label ?? "Lính, Bay rồi Chạy"}.',
+                  'Cột 4 · $bossHp máu · Gọi ${scenario.production?.label ?? "Kiến lính, Ong vò vẽ rồi Gián chạy"}.',
                 ),
                 const Text(
-                  'Dùng Tập trung phá hai xưởng bên hông. Trùm bật khiên ở 70% máu, lộ lõi dưới 35%.',
+                  'Dùng Tập trung phá hai túi trứng. Kiến chúa có khiên khi còn 70% máu và lộ bụng dưới 35%.',
                 ),
                 const Divider(),
               ],
@@ -974,17 +987,28 @@ class _BaseState extends State<Base> {
           CheckboxListTile(
             contentPadding: EdgeInsets.zero,
             dense: true,
+            secondary: TowerIcon(t),
             activeColor: GcColors.tower(t),
-            title: Text(
-              t.label,
-              style: TextStyle(
-                fontWeight: FontWeight.bold,
-                color: GcColors.tower(t),
-                fontSize: 16,
-              ),
+            title: Wrap(
+              spacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(
+                  t.label,
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    color: GcColors.tower(t),
+                    fontSize: 16,
+                  ),
+                ),
+                Text(
+                  t.element.label,
+                  style: const TextStyle(color: GcColors.textMuted),
+                ),
+              ],
             ),
             subtitle: Text(
-              'Cấp ${u.rank(p)} · Đạn ${p.rounds(t)} · ${t.cost} điện${p.apex[t] == null ? "" : " · ${p.apex[t]!.label}"}${rule?.banned == t ? " · Cấm" : ""}',
+              'Cấp ${u.rank(p)} · Đòn chính ${p.rounds(t)} · ${t.cost} nhựa sống${p.apex[t] == null ? "" : " · ${p.apex[t]!.label}"}${rule?.banned == t ? " · Cấm" : ""}',
             ),
             value: selected,
             onChanged: !selected && (blocked || towers.length >= p.towerLimit)
@@ -1033,30 +1057,42 @@ class _Traces extends CustomPainter {
         alpha: .38 + .6 * upgrades / (upgrades + 10),
       )
       ..strokeWidth = 1.6;
-    canvas.drawLine(
-      Offset(center, size.height / 6),
-      Offset(center, size.height * 5 / 6),
-      trace,
-    );
-    for (final i in [1, 3, 5]) {
+    final stem = Path()..moveTo(center, 40);
+    for (int i = 1; i < 6; i++) {
       final y = size.height * i / 6;
-      canvas.drawLine(Offset(8, y), Offset(size.width - 8, y), trace);
-      canvas.drawCircle(Offset(center, y), 4, trace);
-      canvas.drawCircle(
-        Offset(center, y),
-        2,
-        Paint()..color = GcColors.background,
-      );
-    }
-    for (final i in [1, 2]) {
-      for (final x in [center - 70, center + 70]) {
-        final y = size.height * i / 3;
-        for (final d in [-4, 4]) {
-          canvas.drawLine(Offset(x + d, y - 50), Offset(x + d, y + 50), trace);
-          canvas.drawCircle(Offset(x + d, y), 2.5, trace);
+      stem.quadraticBezierTo(center + (i.isEven ? 14 : -14), y - 35, center, y);
+      for (final side in [-1.0, 1.0]) {
+        if (i.isOdd) {
+          stem.moveTo(center, y);
+          stem.quadraticBezierTo(
+            center + side * 55,
+            y - 36,
+            center + side * 120,
+            y,
+          );
+        } else {
+          canvas.drawPath(
+            Path()
+              ..moveTo(center, y)
+              ..quadraticBezierTo(
+                center + side * 2,
+                y - 14,
+                center + side * 16,
+                y - 12,
+              )
+              ..quadraticBezierTo(center + side * 13, y + 1, center, y),
+            trace,
+          );
         }
       }
+      stem.moveTo(center, y);
     }
+    canvas.drawPath(
+      stem,
+      trace
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.5,
+    );
   }
 
   @override

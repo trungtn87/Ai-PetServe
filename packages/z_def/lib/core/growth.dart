@@ -9,35 +9,27 @@ const parents = {
 };
 
 enum Apex {
-  rapid(TowerType.gun, 'Liên thanh', 'Tốc bắn +40%.'),
-  through(TowerType.gun, 'Nòng xuyên', 'Xuyên thêm 1 robot cùng cột.'),
-  heavy(TowerType.cannon, 'Pháo nặng', 'Sát thương +50%, tốc bắn −20%.'),
-  doubleShot(TowerType.cannon, 'Song pháo', 'Bắn 2 quả vào 2 mục tiêu.'),
-  linger(TowerType.ice, 'Băng lâu', 'Giữ chậm 2 giây khi rời vùng.'),
-  shatter(
-    TowerType.ice,
-    'Băng vỡ',
-    'Robot đang chậm bị hạ làm chậm quanh 1 ô.',
-  ),
-  homing(
-    TowerType.antiAir,
-    'Tên lửa dò',
-    'Bám mục tiêu nhanh, sát thương +20%.',
-  ),
+  rapid(TowerType.gun, 'Gai liên hồi', 'Tốc bắn +40%.'),
+  through(TowerType.gun, 'Gai xuyên', 'Xuyên thêm 1 bọ cùng cột.'),
+  heavy(TowerType.cannon, 'Tảng đá', 'Sát thương +50%, tốc bắn −20%.'),
+  doubleShot(TowerType.cannon, 'Đá đôi', 'Ném 2 đá vào 2 mục tiêu.'),
+  linger(TowerType.ice, 'Giá lâu', 'Giữ chậm 2 giây khi rời vùng.'),
+  shatter(TowerType.ice, 'Băng vỡ', 'Bọ đang chậm bị hạ làm chậm quanh 1 ô.'),
+  homing(TowerType.antiAir, 'Gió dò', 'Bám mục tiêu nhanh, sát thương +20%.'),
   net(
     TowerType.antiAir,
-    'Lưới chặn',
-    'Trúng 3 lần, Bay xuống đất trong 3 giây.',
+    'Gió quật',
+    'Ong vò vẽ rơi xuống đất 3 giây sau 3 lần trúng đòn.',
   ),
-  focus(TowerType.beam, 'Hội tụ', 'Tích công suất nhanh gấp đôi.'),
-  sweep(TowerType.beam, 'Tia quét', 'Mỗi 3 giây quét thêm 1 cột cạnh.'),
-  storm(TowerType.coil, 'Bão sét', 'Đánh vùng 5 × 5.'),
+  focus(TowerType.beam, 'Nắng hội tụ', 'Tích nắng nhanh gấp đôi.'),
+  sweep(TowerType.beam, 'Nắng quét', 'Mỗi 3 giây quét thêm 1 cột cạnh.'),
+  storm(TowerType.coil, 'Bão sấm', 'Đánh vùng 5 × 5.'),
   arc(TowerType.coil, 'Sét xích', 'Nảy 4 lần, mỗi lần giảm 20% sát thương.'),
-  range(TowerType.mortar, 'Cối xa', 'Bắn hàng 5–14 tính từ tường.'),
+  range(TowerType.mortar, 'Phun xa', 'Bắn hàng 5–14 tính từ rào đá.'),
   flame(
     TowerType.mortar,
-    'Cối cháy',
-    'Ô trúng đạn cháy 4 giây, 10 sát thương/giây.',
+    'Dung nham',
+    'Ô trúng cầu lửa cháy 4 giây, 10 sát thương/giây.',
   );
 
   const Apex(this.owner, this.label, this.effect);
@@ -76,7 +68,7 @@ extension Growth on Progress {
   List<String> apexNeeds(TowerType t) => [
     ...towerNeeds(t),
     if (level(t) < 10) 'Thân cấp 10',
-    if (rounds(t) < 5) 'Đạn chính cấp 5',
+    if (rounds(t) < 5) 'Đòn chính cấp 5',
   ];
   int apexPrice(TowerType t) =>
       apex.containsKey(t) ? Apex.price ~/ 2 : Apex.price;

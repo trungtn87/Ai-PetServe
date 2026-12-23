@@ -1,6 +1,9 @@
 import 'dart:isolate';
 
 import 'package:flutter_test/flutter_test.dart';
+
+import 'bot_labels.dart';
+
 import 'package:z_def/core/config.dart';
 import 'package:z_def/core/catalog.dart';
 import 'package:z_def/core/progress.dart';
@@ -108,7 +111,7 @@ List<Row> evaluate(int worker) {
         g.loadout.towers.map((t) => g.progress.apex[t]!).toList();
     result.add((
       n: n,
-      rule: limit?.label,
+      rule: limit?.botLabel,
       wall: win.wall,
       freeWall: free.wall,
       win: build(win),
@@ -154,14 +157,15 @@ void main() {
           (chapters[a] ??= <int>{}).add(chapterOf(n));
         }
       }
-      String names(List<Apex> peaks) => peaks.map((a) => a.label).join(' · ');
+      String names(List<Apex> peaks) =>
+          peaks.map((a) => a.botLabel).join(' · ');
       log.write(
         '\n${chapterOf(n)}.${stageOf(n)} | ${r.rule ?? "—"} | ${r.freeWall}/${r.wall} | ${r.tied} | ${names(r.free)} | ${names(r.win)}',
       );
     }
     for (final a in Apex.values) {
       log.write(
-        '\n${a.label} | ${counts[a] ?? 0} bài | ${chapters[a]?.length ?? 0} chương',
+        '\n${a.botLabel} | ${counts[a] ?? 0} bài | ${chapters[a]?.length ?? 0} chương',
       );
     }
     // ignore: avoid_print

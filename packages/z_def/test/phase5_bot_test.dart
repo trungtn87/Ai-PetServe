@@ -1,4 +1,8 @@
+import 'package:z_def/core/evolution_bot.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import 'bot_labels.dart';
+
 import 'package:z_def/core/catalog.dart';
 import 'package:z_def/core/chapter_bot.dart';
 import 'package:z_def/core/replay.dart';
@@ -165,7 +169,7 @@ void main() {
       expect(copy.durations, b.durations);
       expect(record(copy), record(b));
       // ignore: avoid_print
-      print('${t.label} | ${a.wall} → ${b.wall} / ${b.maxWall}');
+      print('${t.botLabel} | ${a.wall} → ${b.wall} / ${b.maxWall}');
     }
   });
   test('Công nghệ · bài thử từng biến đổi, cấp 0 và 3', () {
@@ -196,7 +200,9 @@ void main() {
         reason: m.label,
       );
       // ignore: avoid_print
-      print('${m.label} | ${a.wall} → ${b.wall} / ${b.maxWall}');
+      print(
+        '${EvolutionReport.mutationLabel(m)} | ${a.wall} → ${b.wall} / ${b.maxWall}',
+      );
     }
   });
   test('MOTHER-01 · cùng bốn Súng máy, hai Phòng không, chỉ đổi mục tiêu', () {

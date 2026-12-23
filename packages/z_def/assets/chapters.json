@@ -1,52 +1,52 @@
 [
   {
-    "name": "Bầy sắt",
-    "story": "Bảy đường ray cùng rung lên khi bầy robot nhỏ tràn khỏi xưởng đúc.",
+    "name": "Bầy muỗi",
+    "story": "Đàn muỗi kéo qua bảy luống rau khi gián chạy dọc mép vườn.",
     "main": ["swarm", "runner"], "formation": "wide", "rules": ["fast"]
   },
   {
-    "name": "Thành trì di động",
-    "story": "Lính hộ tống núp sau những tấm giáp thép đang lăn qua cửa bắc.",
+    "name": "Đoàn bọ giáp",
+    "story": "Kiến lính nấp sau đoàn bọ hung giáp đang tiến qua cổng vườn.",
     "main": ["heavy", "soldier"], "formation": "escort", "rules": ["lowStart"]
   },
   {
     "name": "Trời đen",
-    "story": "Bóng máy bay phủ kín hai sườn khi đoàn quân dưới đất ép vào trung tâm.",
+    "story": "Ong vò vẽ che kín bầu trời trên khu vườn, còn gián len qua từng luống cây.",
     "main": ["flying", "runner"], "formation": "wings", "rules": ["weakWall"]
   },
   {
-    "name": "Kẻ phá tường",
-    "story": "Sau lớp giáp dày là những khối thuốc nổ đang chạy thẳng tới chân tường.",
+    "name": "Mối phá rào",
+    "story": "Mối theo chân bọ hung đến gặm chân rào đá quanh vườn.",
     "main": ["breaker", "heavy"], "formation": "siege", "rules": ["noRest"]
   },
   {
-    "name": "Hai mũi giáp công",
-    "story": "Tiếng chân dồn dập bên này che lấp tiếng động cơ tăng tốc ở bên kia.",
+    "name": "Hai mũi bò tới",
+    "story": "Kiến lính kéo vào một bên vườn trong khi gián và mối bò tới từ phía kia.",
     "main": ["soldier", "runner", "breaker"], "formation": "feint", "rules": ["hidden"]
   },
   {
-    "name": "Lá chắn xanh",
-    "story": "Ánh xanh chớp lên giữa các hàng quân luân phiên trên không và mặt đất.",
+    "name": "Màng nhầy xanh",
+    "story": "Một lớp màng xanh bao quanh đàn kiến và ong đang tràn qua vườn.",
     "main": ["soldier", "flying"], "formation": "alternate", "rules": ["shield"]
   },
   {
-    "name": "Cạn năng lượng",
-    "story": "Trạm điện mất một tổ máy đúng lúc từng lớp thép nối đuôi nhau vượt đèo.",
+    "name": "Hạn hán",
+    "story": "Đất vườn khô nẻ, cây cạn nhựa khi bọ hung và muỗi kéo đến.",
     "main": ["heavy", "swarm"], "formation": "dense", "rules": ["lowIncome"]
   },
   {
-    "name": "Tường nứt",
-    "story": "Hai bệ súng sụp xuống khi đội phá tường gọi yểm trợ từ trên cao.",
+    "name": "Rào nứt",
+    "story": "Mối khoét rộng vết nứt trên rào đá trong lúc ong lượn quanh vườn.",
     "main": ["breaker", "flying"], "formation": "airSiege", "rules": ["fourSlots"]
   },
   {
-    "name": "Bão thép",
-    "story": "Qua màn bụi, ba lớp quân lần lượt hiện ra trên đường vào căn cứ.",
+    "name": "Bão cánh",
+    "story": "Muỗi và ong quạt cánh cuốn bụi vườn che kín đoàn bọ hung.",
     "main": ["swarm", "heavy", "flying"], "formation": "layers", "rules": ["fast", "lowStart"]
   },
   {
-    "name": "Tổng hành dinh",
-    "story": "Trung tâm chỉ huy đối phương đổi đội hình sau mỗi lần chạm trán.",
+    "name": "Tổ chúa",
+    "story": "Từ tổ dưới gốc cây, Kiến chúa gọi từng đàn bọ tràn vào vườn.",
     "main": ["soldier", "runner", "heavy", "swarm", "flying", "breaker"], "formation": "rotate", "rules": []
   }
 ]

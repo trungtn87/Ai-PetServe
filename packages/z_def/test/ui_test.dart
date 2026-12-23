@@ -164,6 +164,7 @@ void main() {
     await node(tester, 'module-chain');
     await tester.pumpAndSettle();
     await shot('tree_card');
+    expect(find.text('Nguyên tố · Cây'), findsOneWidget);
     await tap(tester, 'Nâng · 150');
     await tester.pumpAndSettle();
     expect(Progress.decode(storage.value).modules['chain'], 1);
@@ -172,7 +173,7 @@ void main() {
     await openTree(mid);
     await tester.tap(find.byTooltip('Đến nhánh'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Động năng · Súng máy').last);
+    await tester.tap(find.text('Cây gió · Gai bắn').last);
     await tester.pumpAndSettle();
     await node(tester, 'rapid');
     await tester.pumpAndSettle();
@@ -182,7 +183,7 @@ void main() {
     expect(Progress.decode(storage.value).apex[TowerType.gun], Apex.rapid);
     await node(tester, 'through');
     expect(find.text('Đổi hướng · 300'), findsOneWidget);
-    expect(find.text('Thiếu 40 linh kiện'), findsOneWidget);
+    expect(find.text('Thiếu 40 hạt giống'), findsOneWidget);
   });
   testWidgets('Cây tìm thân mua được gần gốc và mở đúng nhánh từ công trình', (
     tester,
@@ -196,9 +197,9 @@ void main() {
       ..reduced = true;
     for (final (building, id) in [
       ('Cây tiến hóa', 'tower-cannon'),
-      ('Trung tâm chỉ huy', 'active-strike'),
-      ('Nhà máy điện', 'passive-generator'),
-      ('Xưởng cơ khí', 'passive-wall'),
+      ('Chòi canh', 'active-strike'),
+      ('Cây nhựa sống', 'passive-generator'),
+      ('Vườn ươm', 'passive-wall'),
     ]) {
       await tester.pumpWidget(
         _app(
@@ -254,7 +255,14 @@ void main() {
     expect(find.text(s.limit!.label), findsOneWidget);
     await tap(tester, 'Bài 3 · ${s.name}');
     await tester.pumpAndSettle();
-    expect(find.textContaining('Tên lửa dò'), findsNWidgets(2));
+    expect(find.textContaining('Gió dò'), findsNWidgets(2));
+    for (final t in TowerType.values) {
+      final card = find.widgetWithText(CheckboxListTile, t.label);
+      expect(
+        find.descendant(of: card, matching: find.text(t.element.label)),
+        findsOneWidget,
+      );
+    }
     final tile = tester.widget<CheckboxListTile>(
       find.widgetWithText(CheckboxListTile, banned.label),
     );
@@ -274,7 +282,7 @@ void main() {
   });
 
   testWidgets(
-    'Giai đoạn 6 · ×2, tháp mới, robot chuyên dụng, phối hợp và nút nâng',
+    'Giai đoạn 6 · ×2, tháp mới, bọ chuyên dụng, phối hợp và nút nâng',
     (tester) async {
       tester.view.physicalSize = const Size(412, 915);
       tester.view.devicePixelRatio = 1;
@@ -336,12 +344,12 @@ void main() {
       await tester.tapAt(cell(tester, 6, 14));
       await tester.pump();
       expect(g.bonus[Combo.blast], 19500);
-      expect(find.textContaining('Quá tải\n'), findsOneWidget);
+      expect(find.textContaining('Bùng sức\n'), findsOneWidget);
       await expectLater(
         find.byType(PlayScreen),
         matchesGoldenFile(_golden('phase6')),
       );
-      await tap(tester, 'Nâng 2\n85 điện');
+      await tap(tester, 'Nâng 2\n85 nhựa sống');
       expect(g.at(6)!.battleLevel, 2);
       expect(g.at(6)!.offline, hz);
       expect(find.text('Bán +85'), findsOneWidget);
@@ -349,7 +357,7 @@ void main() {
     skip: !Platform.isLinux,
   );
 
-  testWidgets('Trùm · thanh máu thân và hai xưởng', (tester) async {
+  testWidgets('Trùm · thanh máu thân và hai túi trứng', (tester) async {
     final play = await open(
       tester,
       scenario: const Scenario(
@@ -366,7 +374,7 @@ void main() {
     play.advance(14000000);
     await tester.pump();
     expect(play.game.mother!.pods, hasLength(2));
-    expect(find.textContaining('MOTHER-01'), findsOneWidget);
+    expect(find.textContaining('Kiến chúa'), findsOneWidget);
     if (Platform.isLinux) {
       await expectLater(
         find.byType(PlayScreen),
@@ -375,7 +383,7 @@ void main() {
     }
   });
 
-  testWidgets('Công nghệ đã giải mã có thể mua trong Cây tiến hóa', (
+  testWidgets('Công nghệ đã nghiên cứu có thể mua trong Cây tiến hóa', (
     tester,
   ) async {
     final p = Progress()
@@ -396,7 +404,7 @@ void main() {
     await tap(tester, 'Cây tiến hóa');
     await tester.tap(find.byTooltip('Đến nhánh'));
     await tester.pumpAndSettle();
-    final decode = find.widgetWithText(PopupMenuItem<int>, 'Giải mã');
+    final decode = find.widgetWithText(PopupMenuItem<int>, 'Nghiên cứu bọ');
     await tester.ensureVisible(decode);
     await tester.pumpAndSettle();
     await tester.tap(decode);
@@ -455,15 +463,15 @@ void main() {
     expect(saved.evolution.history.single.level, 5);
     await tap(tester, 'Tiếp tục');
     await tester.pumpAndSettle();
-    expect(find.textContaining('Đã mở Xung EMP · Chương 2'), findsOneWidget);
+    expect(find.textContaining('Đã mở Khói xua · Chương 2'), findsOneWidget);
     if (Platform.isLinux) {
       await expectLater(
         find.byType(PlayScreen),
         matchesGoldenFile(_golden('chapter_unlocked')),
       );
     }
-    await tester.ensureVisible(find.text('Căn cứ'));
-    await tap(tester, 'Căn cứ');
+    await tester.ensureVisible(find.text('Khu vườn'));
+    await tap(tester, 'Khu vườn');
     await tester.pumpAndSettle();
     await tap(tester, 'Cây tiến hóa');
     await node(tester, 'tower-gun');
@@ -517,9 +525,9 @@ void main() {
     await tap(tester, 'Chọn bài');
     await tester.pumpAndSettle();
     await golden('chapter_open');
-    await tap(tester, 'Bài 1 · Bầy sắt');
+    await tap(tester, 'Bài 1 · Bầy muỗi');
     await tester.pumpAndSettle();
-    expect(find.textContaining('Robot nhanh hơn 10%'), findsOneWidget);
+    expect(find.textContaining('Bọ nhanh hơn 10%'), findsOneWidget);
     await golden('chapter_scout');
     for (int i = 0; i < 2; i++) {
       await tester.tap(find.byTooltip('Quay lại'));
@@ -527,7 +535,7 @@ void main() {
     }
     await tap(tester, 'Lấy tiến trình từ Drive');
     await tester.pumpAndSettle();
-    expect(find.textContaining('123 linh kiện'), findsOneWidget);
+    expect(find.textContaining('123 hạt giống'), findsOneWidget);
     await tap(tester, 'Hủy');
     await tester.pumpAndSettle();
     expect(drive.restores, 0);
@@ -546,7 +554,7 @@ void main() {
     expect(storage.value, isNull);
   });
 
-  testWidgets('Căn cứ, nâng cấp, mở lại, trinh sát và mang theo', (
+  testWidgets('Khu vườn, nâng cấp, mở lại, trinh sát và mang theo', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(412, 915);
@@ -572,8 +580,8 @@ void main() {
         matchesGoldenFile(_golden('base')),
       );
     }
-    await tap(tester, 'Kho dữ liệu');
-    expect(find.textContaining('Chưa phát hiện biến đổi'), findsOneWidget);
+    await tap(tester, 'Sổ quan sát');
+    expect(find.textContaining('Chưa phát hiện đột biến'), findsOneWidget);
     await tester.tap(find.byTooltip('Quay lại'));
     await tester.pumpAndSettle();
     expect(find.text('Chọn bài'), findsOneWidget);
@@ -586,23 +594,23 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('220'), findsOneWidget);
     await tap(tester, 'Chọn bài');
-    await tap(tester, 'Bài 2 · Lớp giáp đầu tiên');
+    await tap(tester, 'Bài 2 · Lớp vỏ đầu tiên');
     expect(find.text('Mang theo'), findsNothing);
-    await tap(tester, 'Bài 1 · Tín hiệu lạ');
+    await tap(tester, 'Bài 1 · Dấu chân trên lá');
     await tester.pumpAndSettle();
-    expect(find.text('Cấp 2 · Đạn 1 · 50 điện'), findsOneWidget);
+    expect(find.text('Cấp 2 · Đòn chính 1 · 50 nhựa sống'), findsOneWidget);
     if (Platform.isLinux) {
       await expectLater(
         find.byType(ZDefHome),
         matchesGoldenFile(_golden('loadout')),
       );
     }
-    await tap(tester, 'Pháo');
+    await tap(tester, 'Đá lăn');
     await tap(tester, 'Vào trận');
     await tester.pumpAndSettle();
     expect(find.text('Bắt đầu'), findsOneWidget);
-    expect(find.textContaining('Băng'), findsNothing);
-    expect(find.textContaining('Pháo'), findsNothing);
+    expect(find.textContaining('Sương giá'), findsNothing);
+    expect(find.textContaining('Đá lăn'), findsNothing);
     expect(
       tester
           .state<PlayScreenState>(find.byType(PlayScreen))
@@ -612,135 +620,136 @@ void main() {
       'pierce',
     );
   });
-  testWidgets('Từ căn cứ thắng bài 1 thật, mở Băng, mua module và vào lại', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(412, 915);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    final storage = MemorySave()
-      ..value =
-          (Progress()
-                ..reduced = true
-                ..parts = 161)
-              .encode();
-    final app = _app(
-      ZDefHome(
-        chapters: loadTemplates(),
-        storage: storage,
-        levels: loadChapter(),
-      ),
-    );
-    await tester.pumpWidget(app);
-    await tester.pumpAndSettle();
-    await tap(tester, 'Chọn bài');
-    await tap(tester, 'Bài 1 · Tín hiệu lạ');
-    await tap(tester, 'Vào trận');
-    await tester.pumpAndSettle();
-    await place(tester, 2);
-    await tester.tapAt(cell(tester, 6, 14));
-    await tester.pump();
-    await tap(tester, 'Pháo\n100 điện');
-    await tap(tester, 'Đặt · 100');
-    await tap(tester, 'Bắt đầu');
-    final state = tester.state<PlayScreenState>(find.byType(PlayScreen));
-    for (var i = 0; i < 3; i++) {
-      while (state.game.fighting && state.game.waveTick < 100 * hz) {
-        state.advance(100000);
-      }
+  testWidgets(
+    'Từ khu vườn thắng bài 1 thật, mở Sương giá, mua module và vào lại',
+    (tester) async {
+      tester.view.physicalSize = const Size(412, 915);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final storage = MemorySave()
+        ..value =
+            (Progress()
+                  ..reduced = true
+                  ..parts = 161)
+                .encode();
+      final app = _app(
+        ZDefHome(
+          chapters: loadTemplates(),
+          storage: storage,
+          levels: loadChapter(),
+        ),
+      );
+      await tester.pumpWidget(app);
+      await tester.pumpAndSettle();
+      await tap(tester, 'Chọn bài');
+      await tap(tester, 'Bài 1 · Dấu chân trên lá');
+      await tap(tester, 'Vào trận');
+      await tester.pumpAndSettle();
+      await place(tester, 2);
+      await tester.tapAt(cell(tester, 6, 14));
       await tester.pump();
-      if (i == 1) {
-        expect(state.game.phase, Phase.choice);
-        if (Platform.isLinux) {
-          await expectLater(
-            find.byType(PlayScreen),
-            matchesGoldenFile(_golden('orders')),
-          );
+      await tap(tester, 'Đá lăn\nĐất · 100');
+      await tap(tester, 'Đặt · 100');
+      await tap(tester, 'Bắt đầu');
+      final state = tester.state<PlayScreenState>(find.byType(PlayScreen));
+      for (var i = 0; i < 3; i++) {
+        while (state.game.fighting && state.game.waveTick < 100 * hz) {
+          state.advance(100000);
         }
-        expect(find.text('Z · Mệnh lệnh chiến thuật'), findsOneWidget);
-        final t = [
-          Tactic.discharge,
-          Tactic.scout,
-          Tactic.refresh,
-          Tactic.power,
-          Tactic.energy,
-        ].firstWhere(state.game.choices.contains);
-        await tap(tester, t.label);
-        if (t == Tactic.scout) await tap(tester, 'Tiếp tục');
+        await tester.pump();
+        if (i == 1) {
+          expect(state.game.phase, Phase.choice);
+          if (Platform.isLinux) {
+            await expectLater(
+              find.byType(PlayScreen),
+              matchesGoldenFile(_golden('orders')),
+            );
+          }
+          expect(find.text('Z · Mệnh lệnh chiến thuật'), findsOneWidget);
+          final t = [
+            Tactic.discharge,
+            Tactic.scout,
+            Tactic.refresh,
+            Tactic.power,
+            Tactic.energy,
+          ].firstWhere(state.game.choices.contains);
+          await tap(tester, t.label);
+          if (t == Tactic.scout) await tap(tester, 'Tiếp tục');
+        }
+        if (i < 2) await tap(tester, 'Đợt tiếp');
       }
-      if (i < 2) await tap(tester, 'Đợt tiếp');
-    }
-    await tester.pumpAndSettle();
-    expect(find.text('Phát hiện tiến hóa'), findsOneWidget);
-    final change = Progress.decode(storage.value).evolution.history.single;
-    expect(find.text(change.mutation.label), findsOneWidget);
-    expect(find.text(change.reason), findsOneWidget);
-    if (Platform.isLinux) {
-      await expectLater(
-        find.byType(PlayScreen),
-        matchesGoldenFile(_golden('discovery')),
+      await tester.pumpAndSettle();
+      expect(find.text('Bọ vừa tiến hóa'), findsOneWidget);
+      final change = Progress.decode(storage.value).evolution.history.single;
+      expect(find.text(change.mutation.label), findsOneWidget);
+      expect(find.text(change.reason), findsOneWidget);
+      if (Platform.isLinux) {
+        await expectLater(
+          find.byType(PlayScreen),
+          matchesGoldenFile(_golden('discovery')),
+        );
+      }
+      await tap(tester, 'Xem bọ');
+      expect(find.textContaining('máu gốc'), findsWidgets);
+      await tap(tester, 'Tiếp tục');
+      await tester.pumpAndSettle();
+      expect(find.text('Đã mở Bài 2'), findsOneWidget);
+      expect(find.text('+222 hạt giống'), findsOneWidget);
+      expect(find.text('2 sao mới +60'), findsOneWidget);
+      expect(find.textContaining('Thắng lần đầu ×2'), findsNothing);
+      if (Platform.isLinux) {
+        await expectLater(
+          find.byType(PlayScreen),
+          matchesGoldenFile(_golden('result')),
+        );
+      }
+      await tap(tester, 'Khu vườn');
+      await tester.pumpAndSettle();
+      await tap(tester, 'Cây tiến hóa');
+      await node(tester, 'tower-gun');
+      for (final price in [30, 42, 59]) {
+        await tap(tester, 'Nâng · $price');
+      }
+      await node(tester, 'module-pierce');
+      await tap(tester, 'Nâng · 150');
+      await tester.tap(find.byTooltip('Đến nhánh'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Đất lửa · Đá lăn').last);
+      await tester.pumpAndSettle();
+      await node(tester, 'tower-cannon');
+      await tap(tester, 'Nâng · 30');
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(app);
+      await tester.pumpAndSettle();
+      expect(find.text('72'), findsOneWidget);
+      await tap(tester, 'Chọn bài');
+      await tap(tester, 'Bài 2 · Lớp vỏ đầu tiên');
+      expect(find.text(change.mutation.label), findsOneWidget);
+      expect(find.text(change.mutation.hint), findsOneWidget);
+      expect(find.text('Sương giá'), findsOneWidget);
+      expect(find.text('Gai nhọn · 1'), findsOneWidget);
+      expect(find.text('Gió lốc'), findsNothing);
+      await tap(tester, 'Vào trận');
+      await tester.pumpAndSettle();
+      await tap(tester, 'Bắt đầu');
+      await tap(tester, '×1');
+      final second = tester.state<PlayScreenState>(find.byType(PlayScreen));
+      second.advance(6000000);
+      await tester.pump();
+      expect(second.speed, 2);
+      expect(
+        second.game.robots.any((r) => r.mutation == change.mutation),
+        isTrue,
       );
-    }
-    await tap(tester, 'Xem robot');
-    expect(find.textContaining('máu gốc'), findsWidgets);
-    await tap(tester, 'Tiếp tục');
-    await tester.pumpAndSettle();
-    expect(find.text('Đã mở Bài 2'), findsOneWidget);
-    expect(find.text('+222 linh kiện'), findsOneWidget);
-    expect(find.text('2 sao mới +60'), findsOneWidget);
-    expect(find.textContaining('Thắng lần đầu ×2'), findsNothing);
-    if (Platform.isLinux) {
-      await expectLater(
-        find.byType(PlayScreen),
-        matchesGoldenFile(_golden('result')),
-      );
-    }
-    await tap(tester, 'Căn cứ');
-    await tester.pumpAndSettle();
-    await tap(tester, 'Cây tiến hóa');
-    await node(tester, 'tower-gun');
-    for (final price in [30, 42, 59]) {
-      await tap(tester, 'Nâng · $price');
-    }
-    await node(tester, 'module-pierce');
-    await tap(tester, 'Nâng · 150');
-    await tester.tap(find.byTooltip('Đến nhánh'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Nổ · Pháo').last);
-    await tester.pumpAndSettle();
-    await node(tester, 'tower-cannon');
-    await tap(tester, 'Nâng · 30');
-    await tester.pumpAndSettle();
-    await tester.pumpWidget(const SizedBox());
-    await tester.pumpWidget(app);
-    await tester.pumpAndSettle();
-    expect(find.text('72'), findsOneWidget);
-    await tap(tester, 'Chọn bài');
-    await tap(tester, 'Bài 2 · Lớp giáp đầu tiên');
-    expect(find.text(change.mutation.label), findsOneWidget);
-    expect(find.text(change.mutation.hint), findsOneWidget);
-    expect(find.text('Băng'), findsOneWidget);
-    expect(find.text('Xuyên giáp · 1'), findsOneWidget);
-    expect(find.text('Phòng không'), findsNothing);
-    await tap(tester, 'Vào trận');
-    await tester.pumpAndSettle();
-    await tap(tester, 'Bắt đầu');
-    await tap(tester, '×1');
-    final second = tester.state<PlayScreenState>(find.byType(PlayScreen));
-    second.advance(6000000);
-    await tester.pump();
-    expect(second.speed, 2);
-    expect(
-      second.game.robots.any((r) => r.mutation == change.mutation),
-      isTrue,
-    );
-    if (Platform.isLinux) {
-      await expectLater(
-        find.byType(PlayScreen),
-        matchesGoldenFile(_golden('evolved_battle')),
-      );
-    }
-  });
+      if (Platform.isLinux) {
+        await expectLater(
+          find.byType(PlayScreen),
+          matchesGoldenFile(_golden('evolved_battle')),
+        );
+      }
+    },
+  );
 
   testWidgets(
     'Đến Cây tiến hóa từ phát hiện, quay lại và thắng lại không tiến hóa',
@@ -776,7 +785,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(Progress.decode(storage.value).evolution.history, hasLength(1));
         if (first) {
-          expect(find.text('Giáp +3'), findsOneWidget);
+          expect(find.text('Vỏ dày +3'), findsOneWidget);
           await tester.ensureVisible(find.text('Đến Cây tiến hóa'));
           await tap(tester, 'Đến Cây tiến hóa');
           await tester.pump(const Duration(milliseconds: 500));
@@ -785,13 +794,13 @@ void main() {
           await tester.tap(find.byTooltip('Quay lại'));
           await tester.pumpAndSettle();
         } else {
-          expect(find.text('Phát hiện tiến hóa'), findsNothing);
+          expect(find.text('Bọ vừa tiến hóa'), findsNothing);
           expect(find.text('Chiến thắng'), findsOneWidget);
         }
       }
     },
   );
-  testWidgets('Kho dữ liệu giữ ngày và cách trị sau khi mở lại', (
+  testWidgets('Sổ quan sát giữ ngày và cách trị sau khi mở lại', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(412, 915);
@@ -825,7 +834,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tap(tester, 'Kho dữ liệu');
+    await tap(tester, 'Sổ quan sát');
     await tester.pumpAndSettle();
     expect(find.textContaining('Sau bài 1  ·  21/12/2026'), findsOneWidget);
     expect(find.textContaining('Đã hạ 37/100'), findsOneWidget);
@@ -875,7 +884,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     final campaign = tester.widget<Base>(find.byType(Base)).campaign;
-    await tap(tester, 'Kho dữ liệu');
+    await tap(tester, 'Sổ quan sát');
     const reset = 'Chơi lại Chương 1 từ đầu';
     await tap(tester, reset);
     await tester.pumpAndSettle();
@@ -888,7 +897,7 @@ void main() {
     }
     await tap(tester, 'Hủy');
     await tester.pumpAndSettle();
-    expect(find.text('Giáp +3'), findsOneWidget);
+    expect(find.text('Vỏ dày +3'), findsOneWidget);
     expect(campaign.progress.encode(), original);
     expect(storage.value, original);
 
@@ -900,9 +909,9 @@ void main() {
     expect(campaign.progress.encode(), Progress().encode());
     expect(find.text('0'), findsOneWidget);
     await tap(tester, 'Chọn bài');
-    await tap(tester, 'Bài 2 · Lớp giáp đầu tiên');
+    await tap(tester, 'Bài 2 · Lớp vỏ đầu tiên');
     expect(find.text('Mang theo'), findsNothing);
-    await tap(tester, 'Bài 1 · Tín hiệu lạ');
+    await tap(tester, 'Bài 1 · Dấu chân trên lá');
     expect(find.text('Mang theo'), findsOneWidget);
   });
 
@@ -922,12 +931,13 @@ void main() {
     expect(storage.value, '{');
   });
 
-  testWidgets('Chuẩn bị không hết giờ, đổi ưu tiên, giữ quá tải và dời tháp', (
+  testWidgets('Chuẩn bị không hết giờ, đổi ưu tiên, giữ Bùng sức và dời tháp', (
     tester,
   ) async {
     final play = await open(tester, size: const Size(320, 568));
     await tester.pump(const Duration(minutes: 2));
     expect(play.game.tick, 0);
+    expect(find.text('Gai bắn\nCây · 50'), findsOneWidget);
     await place(tester, 2);
     await tap(tester, 'Bắt đầu');
     await tester.tapAt(cell(tester, 2, 14));
@@ -941,7 +951,7 @@ void main() {
     await tester.tapAt(cell(tester, 5, 14));
     await tester.pump();
     expect(play.game.at(5)!.offline, 60);
-    await tap(tester, 'Không kích');
+    await tap(tester, 'Mưa đá');
     await tester.tapAt(cell(tester, 3, 2));
     await tester.pump();
     expect(play.game.strikeRow, 2);
@@ -994,7 +1004,7 @@ void main() {
     expect(find.textContaining('Kỷ lục'), findsNothing);
   });
 
-  testWidgets('Chỉ định robot bằng chạm, bán và hoàn đúng điện', (
+  testWidgets('Chỉ định bọ bằng chạm, bán và hoàn đúng nhựa sống', (
     tester,
   ) async {
     final play = await open(tester);
@@ -1006,7 +1016,7 @@ void main() {
       await tester.tapAt(cell(tester, 2, 14));
       await tester.pump();
     }
-    expect(find.text('Chạm robot cần tập trung bắn'), findsOneWidget);
+    expect(find.text('Chạm vào bọ cần tập trung đánh'), findsOneWidget);
     await tester.tapAt(cell(tester, 2, 2));
     await tester.pump();
     expect(play.game.at(2)!.focus, play.game.robots.first.id);
@@ -1016,9 +1026,7 @@ void main() {
     expect(play.game.towers, isEmpty);
   });
 
-  testWidgets('Không kích hạ robot cuối thì hiện kết quả và lưu ngay', (
-    tester,
-  ) async {
+  testWidgets('Mưa đá hạ bọ cuối thì hiện kết quả và lưu ngay', (tester) async {
     final storage = MemorySave();
     final play = await open(
       tester,
@@ -1034,14 +1042,14 @@ void main() {
     }
     play.advance(1000000);
     await tester.pump();
-    await tap(tester, 'Không kích');
+    await tap(tester, 'Mưa đá');
     await tester.tapAt(cell(tester, 2, 1));
     await tester.pump();
     expect(find.text('Chiến thắng'), findsOneWidget);
     expect(Progress.decode(storage.value).stars[1], 3);
   });
 
-  testWidgets('Quá tải Pháo kết thúc ván, hiện thống kê và lưu sao', (
+  testWidgets('Bùng sức Đá lăn kết thúc ván, hiện thống kê và lưu sao', (
     tester,
   ) async {
     final storage = MemorySave();
@@ -1066,8 +1074,8 @@ void main() {
       find.text('${(ice.slowTicks / hz).toStringAsFixed(1)} s làm chậm'),
       findsOneWidget,
     );
-    expect(find.textContaining('Băng + Pháo thêm'), findsOneWidget);
-    expect(find.textContaining('Tường ${run.wall}/1000'), findsOneWidget);
+    expect(find.textContaining('Sương giá + Đá lăn thêm'), findsOneWidget);
+    expect(find.textContaining('Rào đá ${run.wall}/1000'), findsOneWidget);
   });
 
   testWidgets('Ảnh chuẩn chuẩn bị, vùng bắn và giao chiến', (tester) async {

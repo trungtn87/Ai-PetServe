@@ -36,7 +36,7 @@ void main() {
     expect(d.mutation, Mutation.armor);
     expect(d.reason, contains('68%'));
     expect(d.reason, contains('3 trận'));
-    expect(d.reason, contains('Súng máy'));
+    expect(d.reason, contains('Gai bắn'));
     expect(p.evolution.recent, hasLength(3));
     expect(finish(p, 1, damage(TowerType.cannon), stars: 3).discovery, isNull);
     expect(finish(p, 2, damage(TowerType.cannon), stars: 0).discovery, isNull);
@@ -63,7 +63,7 @@ void main() {
     },
   );
 
-  test('Chọn theo tháp dẫn đầu, Băng, cánh và cách trị đã mở', () {
+  test('Chọn theo tháp dẫn đầu, Sương giá, cánh và cách trị đã mở', () {
     Discovery? pick(MatchStats stats, {bool chain = false}) {
       final p = Progress();
       p.towers[TowerType.cannon] = 2;
@@ -156,7 +156,7 @@ void main() {
     }
   });
 
-  test('Bản ghi lệnh có biến đổi phát lại đúng cả thống kê trận', () {
+  test('Bản ghi lệnh có đột biến phát lại đúng cả thống kê trận', () {
     final p = Progress();
     finish(p, 1, damage(TowerType.gun));
     finish(p, 2, damage(TowerType.cannon, 300));
@@ -195,56 +195,56 @@ void main() {
     return Game(scenario, seed: 1, mutations: [m]);
   }
 
-  test(
-    'Chia đôi tại chỗ, không nhân điện hay linh kiện, đợi con chết mới thắng',
-    () {
-      final g = group(Mutation.divide)
-        ..build(2, TowerType.gun)
-        ..start()
-        ..steps(5);
-      final parent = g.robots.singleWhere((r) => r.mutation != null);
-      expect(g.strike(1), isTrue);
-      expect(g.fighting, isTrue);
-      expect(g.robots, hasLength(2));
-      for (final child in g.robots) {
-        expect(child.distance, parent.distance);
-        expect(child.hp, 15);
-        expect(child.mutation, isNull);
-      }
-      g.steps(hz * 30);
-      expect(g.phase, Phase.won);
-      expect(g.partsFromKills, 12);
-      expect(g.energy, 100 + 6 + g.tick ~/ hz * 4);
-    },
-  );
-
-  test('Không chặn hết Súng máy cấp 1, Khiên 60 và Miễn chậm đúng một nửa', () {
-    final heavy = group(Mutation.armor, type: RobotType.heavy)
+  test('Chia đôi tại chỗ, không nhân nhựa sống hay hạt giống, đợi con chết mới thắng', () {
+    final g = group(Mutation.divide)
       ..build(2, TowerType.gun)
       ..start()
       ..steps(5);
-    final target = heavy.robots.singleWhere((r) => r.mutation != null);
-    expect(target.armor, 8);
-    heavy.aim(2, Priority.focus, target.id);
-    heavy.steps(14 * hz);
-    expect(target.hp, lessThan(target.maxHp));
-    final shield = group(Mutation.shield)
-      ..start()
-      ..steps(5);
-    final robot = shield.robots.singleWhere((r) => r.mutation != null);
-    expect(robot.shield, 60000);
-    shield.strike(1);
-    expect(robot.hp, 40);
-    final ice = group(Mutation.resist)
-      ..build(2, TowerType.ice)
-      ..start()
-      ..steps(5);
-    for (final r in ice.robots) {
-      r.distance = 9 * units;
+    final parent = g.robots.singleWhere((r) => r.mutation != null);
+    expect(g.strike(1), isTrue);
+    expect(g.fighting, isTrue);
+    expect(g.robots, hasLength(2));
+    for (final child in g.robots) {
+      expect(child.distance, parent.distance);
+      expect(child.hp, 15);
+      expect(child.mutation, isNull);
     }
-    ice.steps(10);
-    for (final r in ice.robots) {
-      expect(r.distance - 9 * units, r.mutation == null ? 210 : 280);
-    }
+    g.steps(hz * 30);
+    expect(g.phase, Phase.won);
+    expect(g.partsFromKills, 12);
+    expect(g.energy, 100 + 6 + g.tick ~/ hz * 4);
   });
+
+  test(
+    'Không chặn hết Gai bắn cấp 1, Màng nhầy 60 và Miễn chậm đúng một nửa',
+    () {
+      final heavy = group(Mutation.armor, type: RobotType.heavy)
+        ..build(2, TowerType.gun)
+        ..start()
+        ..steps(5);
+      final target = heavy.robots.singleWhere((r) => r.mutation != null);
+      expect(target.armor, 8);
+      heavy.aim(2, Priority.focus, target.id);
+      heavy.steps(14 * hz);
+      expect(target.hp, lessThan(target.maxHp));
+      final shield = group(Mutation.shield)
+        ..start()
+        ..steps(5);
+      final robot = shield.robots.singleWhere((r) => r.mutation != null);
+      expect(robot.shield, 60000);
+      shield.strike(1);
+      expect(robot.hp, 40);
+      final ice = group(Mutation.resist)
+        ..build(2, TowerType.ice)
+        ..start()
+        ..steps(5);
+      for (final r in ice.robots) {
+        r.distance = 9 * units;
+      }
+      ice.steps(10);
+      for (final r in ice.robots) {
+        expect(r.distance - 9 * units, r.mutation == null ? 210 : 280);
+      }
+    },
+  );
 }

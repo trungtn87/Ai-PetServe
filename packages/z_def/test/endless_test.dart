@@ -17,16 +17,16 @@ void main() {
 
   test('Kịch bản, chu kỳ, luật thứ hai và máu không có trần', () {
     expect(templates.map((c) => c.name), [
-      'Bầy sắt',
-      'Thành trì di động',
+      'Bầy muỗi',
+      'Đoàn bọ giáp',
       'Trời đen',
-      'Kẻ phá tường',
-      'Hai mũi giáp công',
-      'Lá chắn xanh',
-      'Cạn năng lượng',
-      'Tường nứt',
-      'Bão thép',
-      'Tổng hành dinh',
+      'Mối phá rào',
+      'Hai mũi bò tới',
+      'Màng nhầy xanh',
+      'Hạn hán',
+      'Rào nứt',
+      'Bão cánh',
+      'Tổ chúa',
     ]);
     expect(templates.map((c) => c.formation), Formation.values);
     for (final (i, rule) in Rule.values.indexed) {

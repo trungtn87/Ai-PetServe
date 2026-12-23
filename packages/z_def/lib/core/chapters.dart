@@ -401,7 +401,7 @@ Scenario thawScenario(Map<String, dynamic> data) {
           type: RobotType.values.byName(type),
         ));
       } else {
-        throw const FormatException('Sai robot');
+        throw const FormatException('Sai bọ');
       }
     }
     if (row.isEmpty) throw const FormatException('Đợt trống');

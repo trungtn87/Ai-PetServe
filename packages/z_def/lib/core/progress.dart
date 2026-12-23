@@ -8,20 +8,20 @@ import 'evolution.dart';
 part 'growth.dart';
 
 enum Skill {
-  strike('Không kích'),
-  repair('Sửa tường'),
-  emp('Xung EMP');
+  strike('Mưa đá'),
+  repair('Mọc rễ'),
+  emp('Khói xua');
 
   const Skill(this.label);
   final String label;
 }
 
 enum Passive {
-  wall('Tường dày'),
-  generator('Máy phát'),
-  battery('Kho điện'),
-  turret('Ụ súng'),
-  recovery('Hồi nhanh');
+  wall('Rào đá dày'),
+  generator('Rễ hút'),
+  battery('Bình nhựa'),
+  turret('Ụ đất'),
+  recovery('Hồi xanh');
 
   int get cap => switch (this) {
     turret => 2,
@@ -207,7 +207,7 @@ class Progress {
     if (raw == null) return Progress();
     final data = jsonDecode(raw) as Map<String, dynamic>;
     final p = Progress()..parts = data['parts'] as int;
-    if (p.parts < 0) throw const FormatException('Linh kiện âm');
+    if (p.parts < 0) throw const FormatException('Hạt giống âm');
     void read<K>(
       String key,
       Map<K, int> target,
@@ -236,7 +236,7 @@ class Progress {
       read('tech', p.tech, Mutation.values.byName, 3);
     }
     if (!p.tech.keys.every(p.decoded)) {
-      throw const FormatException('Chưa giải mã');
+      throw const FormatException('Chưa nghiên cứu');
     }
     read('stars', p.stars, int.parse, 3);
     final won = (data['won'] as List).cast<int>();
@@ -344,7 +344,7 @@ class Upgrade {
         (tower == null || after != towerUnlock[tower]))
       'Thắng bài $after',
     if (category == Category.tech && !p.decoded(Mutation.values.byName(id)))
-      'Hạ ${p.samples[Mutation.values.byName(id)] ?? 0}/100 robot · ${Mutation.values.byName(id).label}',
+      'Hạ ${p.samples[Mutation.values.byName(id)] ?? 0}/100 bọ · ${Mutation.values.byName(id).label}',
   ];
   bool unlocked(Progress p) => needs(p).isEmpty;
   int? cost(Progress p) => unlocked(p) ? price(p) : null;

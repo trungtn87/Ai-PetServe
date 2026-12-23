@@ -8,10 +8,10 @@ extension MutationIcon on Mutation {
   IconData get icon => switch (this) {
     Mutation.armor => Icons.security,
     Mutation.shield => Icons.bubble_chart,
-    Mutation.resist => Icons.ac_unit,
+    Mutation.resist => Icons.pets,
     Mutation.divide => Icons.call_split,
     Mutation.scatter => Icons.open_in_full,
-    Mutation.flank => Icons.double_arrow,
+    Mutation.flank => Icons.turn_slight_right,
   };
 }
 
@@ -101,7 +101,7 @@ class _DiscoveryViewState extends State<DiscoveryView> {
           ),
           const SizedBox(height: 24),
           const Text(
-            'Phát hiện tiến hóa',
+            'Bọ vừa tiến hóa',
             textAlign: TextAlign.center,
             style: TextStyle(fontWeight: FontWeight.w800, fontSize: 26),
           ),
@@ -128,7 +128,7 @@ class _DiscoveryViewState extends State<DiscoveryView> {
                 ),
                 MutationInfo(
                   d.mutation,
-                  reason: d.reason,
+                  reason: d.displayReason,
                   robots: widget.robots,
                 ),
                 if (details) ...[
@@ -148,7 +148,7 @@ class _DiscoveryViewState extends State<DiscoveryView> {
           OutlinedButton.icon(
             onPressed: () => setState(() => details = !details),
             icon: Icon(details ? Icons.expand_less : Icons.expand_more),
-            label: Text(details ? 'Thu gọn' : 'Xem robot'),
+            label: Text(details ? 'Thu gọn' : 'Xem bọ'),
           ),
           const SizedBox(height: 8),
           OutlinedButton(

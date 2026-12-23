@@ -1,6 +1,9 @@
 import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
+
+import 'bot_labels.dart';
+
 import 'package:z_def/core/catalog.dart';
 import 'package:z_def/core/chapter_bot.dart';
 import 'package:z_def/core/config.dart';
@@ -261,7 +264,7 @@ void main() {
       final off = duel(towers, type, count, hp, module: module, synergy: false);
       final on = duel(towers, type, count, hp, module: module);
       final delta = on.wall - off.wall;
-      rows.writeln('${combo.label} | ${off.wall} | ${on.wall} | $delta');
+      rows.writeln('${combo.botLabel} | ${off.wall} | ${on.wall} | $delta');
       expect(on.commands, off.commands);
       expect(off.bonus, isEmpty);
       expect(on.bonus[combo], greaterThan(0));
@@ -291,7 +294,7 @@ void main() {
         emp: type == RobotType.shielder,
       );
       rows.writeln(
-        '${type.label} | ${regular.wall} | ${challenge.wall} | ${answer.wall}',
+        '${type.botLabel} | ${regular.wall} | ${challenge.wall} | ${answer.wall}',
       );
       expect(
         regular.wall - challenge.wall,
@@ -461,7 +464,7 @@ class Tournament {
       }
     }
     rows.writeln(
-      '$c.${stageOf(n)} | $total | $best | ${tied.length} | ${winner.map((t) => t.label).join(" + ")}',
+      '$c.${stageOf(n)} | $total | $best | ${tied.length} | ${winner.map((t) => t.botLabel).join(" + ")}',
     );
   }
 
@@ -469,7 +472,7 @@ class Tournament {
     rows.writeln('$runs ván | Số bài / 50 | Chia đều đồng hạng | Chương');
     for (final t in TowerType.values) {
       rows.writeln(
-        '${t.label} | ${selected[t] ?? 0} | ${shares[t]?.toStringAsFixed(2)} | ${chapters[t]}',
+        '${t.botLabel} | ${selected[t] ?? 0} | ${shares[t]?.toStringAsFixed(2)} | ${chapters[t]}',
       );
     }
     // ignore: avoid_print

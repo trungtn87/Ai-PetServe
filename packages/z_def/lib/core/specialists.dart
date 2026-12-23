@@ -64,11 +64,19 @@ extension SpecialCombat on Game {
       _trace(t, r);
       if (r.shield > 0) r.charged = true;
       _hit(r, damage * scale, t);
-      if (t.module == Module.surge) r.frozen = max(r.frozen, 3 + 6 * t.rank);
-      if (t.module == Module.capacitor && r.hp == 0) t.charge += 5 + 5 * t.rank;
+      if (t.module == Module.surge) {
+        r.frozen = max(
+          r.frozen,
+          ((3 + 6 * t.rank) * (t.has(Trait.stun) ? 1.1 : 1)).round(),
+        );
+      }
+      if (t.module == Module.capacitor && r.hp == 0) {
+        t.charge += ((5 + 5 * t.rank) * (t.has(Trait.charge) ? 1.1 : 1))
+            .round();
+      }
     }
 
-    final radius = t.apex == Apex.storm ? 2 : 1;
+    final radius = t.apex == Apex.storm || t.fusion == Fusion.rain ? 2 : 1;
     bool inside(Robot r) =>
         (r.column - target.column).abs() <= radius &&
         (r.row - target.row).abs() <= radius;
@@ -84,7 +92,12 @@ extension SpecialCombat on Game {
         (from.column - r.column).abs() + (from.y - r.y).abs();
     if (t.apex == Apex.arc) {
       var scale = 1.0;
-      for (int i = 0; i < 4 && outside.isNotEmpty; i++) {
+      for (
+        int i = 0;
+        i < (t.fusion == Fusion.rain && target.wet ? 6 : 4) &&
+            outside.isNotEmpty;
+        i++
+      ) {
         final next = outside.reduce(
           (a, b) => distance(a) <= distance(b) ? a : b,
         );

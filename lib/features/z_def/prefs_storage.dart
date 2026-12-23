@@ -3,13 +3,15 @@ import 'package:z_def/z_def.dart';
 
 class PrefsZDefStorage implements ZDefStorage {
   const PrefsZDefStorage();
-  static const key = 'z_def.save.v2';
+  static const key = 'z_def.save.v3';
+  static const previousKey = 'z_def.save.v2';
   static const legacyKey = 'z_def.save.v1';
 
   @override
   Future<String?> read() async {
     final prefs = await SharedPreferences.getInstance();
-    final value = prefs.get(key) ?? prefs.get(legacyKey);
+    final value =
+        prefs.get(key) ?? prefs.get(previousKey) ?? prefs.get(legacyKey);
     return value is String? ? value : '';
   }
 
@@ -25,7 +27,9 @@ class PrefsZDefStorage implements ZDefStorage {
   Future<void> deleteSave() async {
     final prefs = await SharedPreferences.getInstance();
     // Xóa v1 trước để nếu bị gián đoạn, lần mở sau không nạp lại bản cũ.
-    if (!await prefs.remove(legacyKey) || !await prefs.remove(key)) {
+    if (!await prefs.remove(legacyKey) ||
+        !await prefs.remove(previousKey) ||
+        !await prefs.remove(key)) {
       throw StateError('Không xóa được tiến trình Z def');
     }
   }

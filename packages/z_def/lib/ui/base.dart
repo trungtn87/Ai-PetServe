@@ -142,6 +142,8 @@ class _BaseState extends State<Base> {
   int? level;
   bool selecting = false, saveError = false;
   bool resetting = false;
+  Fusion? fusion;
+  int get slotsUsed => towers.length + (fusion == null ? 0 : 1);
   final towers = <TowerType>{};
   final skills = <Skill>{};
   final modules = <TowerType, String>{};
@@ -303,6 +305,7 @@ class _BaseState extends State<Base> {
     setState(() {
       level = n;
       towers.clear();
+      fusion = null;
       modules.clear();
       skills.clear();
       final suggested = suggestion(scenario(n));
@@ -331,7 +334,12 @@ class _BaseState extends State<Base> {
 
   Future<void> play() async {
     final n = level!;
-    final loadout = Loadout(towers: towers, skills: skills, modules: modules);
+    final loadout = Loadout(
+      fusion: fusion,
+      towers: towers,
+      skills: skills,
+      modules: modules,
+    );
     if (!p.available(n) ||
         !loadout.allowed(p, widget.items, scenario(n).limit)) {
       return;
@@ -378,7 +386,7 @@ class _BaseState extends State<Base> {
         title: const Text('Chơi lại Chương 1?'),
         content: Text(
           'Z def sẽ xóa toàn bộ hạt giống, cấp tháp và đòn chính, module, kỹ năng, '
-          'nâng cấp bị động, sao, các bài đã thắng, thống kê và nhật ký tiến hóa của bọ.\n\n'
+          'nâng cấp bị động, ngọc, thông thạo, công thức ghép, sao, các bài đã thắng, thống kê, kháng tháp và nhật ký tiến hóa của bọ.\n\n'
           "$resetNote Dữ liệu khác của PetServe Z vẫn được giữ nguyên.",
         ),
         actions: [
@@ -563,7 +571,7 @@ class _BaseState extends State<Base> {
                             ),
                             onPressed: atBase
                                 ? () => setState(() => selecting = true)
-                                : towers.isEmpty
+                                : slotsUsed == 0
                                 ? null
                                 : play,
                           ),
@@ -723,18 +731,18 @@ class _BaseState extends State<Base> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '${m.label} · ${p.decoded(m) ? "Đã nghiên cứu" : "Đã hạ ${p.samples[m] ?? 0}/100"}',
+                  '${m.label} · ${p.decoded(m) ? "Đã nghiên cứu" : "Đã hạ ${p.samples[m] ?? 0}/${p.needed(m)}"}',
                 ),
                 const SizedBox(height: 4),
                 LinearProgressIndicator(
-                  value: ((p.samples[m] ?? 0) / 100).clamp(0, 1),
+                  value: ((p.samples[m] ?? 0) / p.needed(m)).clamp(0, 1),
                   color: GcColors.mutation,
                 ),
               ],
             ),
           ),
         const Text(
-          'Hạ đủ 100 bọ cùng đột biến để mở công nghệ trên Cây tiến hóa.',
+          'Rễ trượt cần 60 mẫu Gián chạy hoặc Bò sườn. Công nghệ khác cần 100 mẫu cùng đột biến.',
         ),
         _heading('Nhật ký tiến hóa của bọ', history.length, 4),
         if (history.isEmpty)
@@ -931,7 +939,24 @@ class _BaseState extends State<Base> {
                 ),
                 const Divider(),
               ],
-              Text(scenario.enemies.map((r) => r.label).join(' · ')),
+              for (final e in p.resistance.entries)
+                Text(
+                  'Bọ đang kháng ${[...TowerType.values.where((t) => t.name == e.key).map((t) => t.label), ...p.recipes.where((t) => t.name == e.key).map((t) => t.label)].single} −${10 * e.value}%',
+                  style: const TextStyle(
+                    color: GcColors.enemy,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              if (scenario.boss) ...[
+                const Text('Kiến chúa · Không sợ hoặc chịu nguyên tố'),
+                for (final move in QueenMove.at(n))
+                  Text(
+                    move.label,
+                    style: const TextStyle(color: GcColors.energy),
+                  ),
+              ],
+              for (final r in scenario.enemies)
+                Text('${r.label} · ${r.counter}'),
               for (final r in scenario.enemies.where((r) => r.specialist))
                 Text(
                   '${r.label} · ${r.scout}',
@@ -967,11 +992,7 @@ class _BaseState extends State<Base> {
             'Gợi ý · ${suggestion(scenario)!.map((t) => t.label).join(" · ")}',
           ),
         ],
-        _heading(
-          'Tháp',
-          towers.length,
-          rule?.cap(p.towerLimit) ?? p.towerLimit,
-        ),
+        _heading('Tháp', slotsUsed, rule?.cap(p.towerLimit) ?? p.towerLimit),
         if (open.any((u) => u.category == Category.module && u.rank(p) > 0))
           const Padding(
             padding: EdgeInsets.only(bottom: 10),
@@ -982,6 +1003,16 @@ class _BaseState extends State<Base> {
           ),
         for (final u in open.where((u) => u.category == Category.tower))
           _tower(u, open),
+        for (final f in p.recipes)
+          CheckboxListTile(
+            value: fusion == f,
+            secondary: TowerIcon(f.base, fusion: f),
+            title: Text(f.label),
+            subtitle: Text('${f.pair} · ${f.cost} nhựa sống'),
+            onChanged: towers.length >= p.towerLimit || !f.allowed(rule, towers)
+                ? null
+                : (v) => setState(() => fusion = v == true ? f : null),
+          ),
         _heading('Kỹ năng chủ động', skills.length, 2),
         Wrap(
           spacing: 10,
@@ -1019,7 +1050,10 @@ class _BaseState extends State<Base> {
     final t = TowerType.values.byName(u.id);
     final selected = towers.contains(t);
     final rule = scenario(level!).limit;
-    final blocked = !(rule?.allows({...towers, t}) ?? true);
+    final blocked =
+        !(fusion?.allowed(rule, {...towers, t}) ??
+            rule?.allows({...towers, t}) ??
+            true);
     final options = open.where(
       (i) => i.category == Category.module && i.owner == t && i.rank(p) > 0,
     );
@@ -1054,7 +1088,7 @@ class _BaseState extends State<Base> {
               'Cấp ${u.rank(p)} · Đòn chính ${p.rounds(t)} · ${t.cost} nhựa sống${p.apex[t] == null ? "" : " · ${p.apex[t]!.label}"}${rule?.banned == t ? " · Cấm" : ""}',
             ),
             value: selected,
-            onChanged: !selected && (blocked || towers.length >= p.towerLimit)
+            onChanged: !selected && (blocked || slotsUsed >= p.towerLimit)
                 ? null
                 : (v) => setState(() {
                     if (selected) {

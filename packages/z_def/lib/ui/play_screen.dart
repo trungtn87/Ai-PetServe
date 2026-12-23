@@ -62,6 +62,7 @@ class PlayScreenState extends State<PlayScreen>
   String? _notice;
   bool _storageError = false;
   int? selected;
+  Fusion? fusion;
   TowerType preview = TowerType.gun;
   _Mode _mode = _Mode.select;
 
@@ -99,7 +100,8 @@ class PlayScreenState extends State<PlayScreen>
     _forecastOpen = false;
     speed = 1;
     paused = false;
-    preview = game.loadout.towers.first;
+    fusion = game.loadout.towers.isEmpty ? game.loadout.fusion : null;
+    preview = fusion?.base ?? game.loadout.towers.first;
     _clear();
   }
 
@@ -320,16 +322,21 @@ class PlayScreenState extends State<PlayScreen>
         }
         return 'Chạm ô + trên rào đá để xem vùng bắn';
       }
+      if (fusion case final f?) {
+        return game.canBuildFusion
+            ? '${f.label} · ${f.effect}'
+            : 'Chỉ đặt được một tháp ghép cùng lúc';
+      }
       final tower = game.preview(selected!, preview);
-      final damage = _number(preview.damage * tower.factor);
-      return '${preview.label} · ${preview.element.label} · ${tower.width} × ${tower.depth} · ${switch (preview) {
-        TowerType.coil => '$damage mỗi ${_number(tower.period / hz)} giây · 3 × 3, cả Ong vò vẽ',
+      final damage = _number(tower.displayDamage);
+      return '${preview.label} · ${preview.element.label} · ${tower.width} × ${_number(tower.reach)} · ${switch (preview) {
+        TowerType.coil => '$damage mỗi ${_number(1 / tower.rate)} giây · 3 × 3, cả Ong vò vẽ',
         TowerType.mortar => '$damage lan 0,8 ô · hàng 8–14, chỉ mặt đất',
-        TowerType.gun => '$damage sát thương × 5 phát/giây',
-        TowerType.cannon => '$damage lan ${_number(game.splashRadius)} ô mỗi ${_number(tower.period / hz)} giây',
+        TowerType.gun => '$damage sát thương × ${_number(tower.rate)} phát/giây',
+        TowerType.cannon => '$damage lan ${_number(game.splashRadius)} ô mỗi ${_number(1 / tower.rate)} giây',
         TowerType.ice => 'Làm chậm ${game.slow}%',
-        TowerType.antiAir => '$damage mỗi ${(tower.period / hz).toStringAsFixed(2)} giây · đất 30%',
-        TowerType.beam => 'Xuyên cột · $damage–${_number(60 * tower.factor)} mỗi giây',
+        TowerType.antiAir => '$damage mỗi ${(1 / tower.rate).toStringAsFixed(2)} giây · đất 30%',
+        TowerType.beam => 'Xuyên cột · $damage–${_number(60 * tower.factor * tower.speedFactor)} mỗi giây',
       }}';
     }
     if (game.phase == Phase.rest) {
@@ -338,9 +345,9 @@ class PlayScreenState extends State<PlayScreen>
           : 'Đã dùng lượt dời miễn phí';
     }
     if (t.cooldown > 0) {
-      return '${t.type.label} · Hồi Bùng sức ${(t.cooldown / hz).ceil()} giây';
+      return '${t.label} · Hồi Bùng sức ${(t.cooldown / hz).ceil()} giây';
     }
-    return 'Giữ ${t.type.label} để Bùng sức · ${game.overloadPrice} nhựa sống · ${switch (t.type) {
+    return 'Giữ ${t.label} để Bùng sức · ${game.overloadPrice} nhựa sống · ${switch (t.type) {
       TowerType.coil || TowerType.mortar => 'Bắn ngay 1 loạt',
       TowerType.gun => '×2 trong 6 giây',
       TowerType.cannon => '3 quả',
@@ -597,6 +604,7 @@ class PlayScreenState extends State<PlayScreen>
                       selected,
                       preview,
                       DefaultTextStyle.of(context).style,
+                      fusion: fusion,
                     ),
                   ),
                 );
@@ -618,9 +626,18 @@ class PlayScreenState extends State<PlayScreen>
                 if (_mode == _Mode.select && selected != null && _tower == null)
                   _button(
                     'Đặt · ${preview.cost}',
-                    game.energy >= preview.cost
+                    game.energy >= preview.cost &&
+                            (fusion == null || game.canBuildFusion)
                         ? () {
-                            game.build(selected!, preview);
+                            if (fusion != null) {
+                              if (game.buildFusion(selected!) &&
+                                  game.loadout.towers.isNotEmpty) {
+                                fusion = null;
+                                preview = game.loadout.towers.first;
+                              }
+                            } else {
+                              game.build(selected!, preview);
+                            }
                           }
                         : null,
                     accent: GcColors.tower(preview),
@@ -744,9 +761,24 @@ class PlayScreenState extends State<PlayScreen>
           for (final type in game.loadout.towers)
             _button(
               '${type.label}\n${type.element.label} · ${type.cost}',
-              () => preview = type,
+              () {
+                preview = type;
+                fusion = null;
+              },
               accent: GcColors.tower(type),
-              active: type == preview,
+              active: fusion == null && type == preview,
+            ),
+          if (game.loadout.fusion case final f?)
+            _button(
+              '${f.label}\n${f.cost}',
+              !game.canBuildFusion
+                  ? null
+                  : () {
+                      fusion = f;
+                      preview = f.base;
+                    },
+              accent: GcColors.tower(f.base),
+              active: fusion == f,
             ),
         ],
       );
@@ -872,6 +904,12 @@ class PlayScreenState extends State<PlayScreen>
               color: GcColors.pulse,
             ),
           ),
+          if (chapterOf(widget.level) >= 12 && stageOf(widget.level) == 5) ...[
+            if (result.firstWin)
+              Text('Ngọc · ${Gem.drop(widget.level, 0).label}'),
+            if (result.stars == 3 && result.newStars > 0)
+              Text('Ngọc 3 sao · ${Gem.drop(widget.level, 1).label}'),
+          ],
           if (result.firstWin)
             Text(
               'Đã mở ${unlockLabel(widget.level, widget.campaign.progress, result: true)}',
@@ -928,7 +966,7 @@ class PlayScreenState extends State<PlayScreen>
               children: [
                 Expanded(
                   child: Text(
-                    '${t.type.label} · ${t.type.element.label} · Cột ${t.column}${t.slot > columns ? " · H13" : ""}${t.sold ? " (đã bán)" : ""}',
+                    '${t.label} · ${t.fusion?.pair ?? t.type.element.label} · Cột ${t.column}${t.slot > columns ? " · H13" : ""}${t.sold ? " (đã bán)" : ""}',
                     style: TextStyle(color: GcColors.tower(t.type)),
                   ),
                 ),

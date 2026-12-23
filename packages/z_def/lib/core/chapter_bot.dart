@@ -8,7 +8,8 @@ import 'progress.dart';
 
 /// Dùng cùng lệnh, đồ mang theo và tiến trình như người chơi.
 class ChapterBot {
-  ChapterBot(this.items, {this.seed = 1});
+  ChapterBot(this.items, {this.seed = 1, this.legacyRules = false});
+  final bool legacyRules;
   final List<Upgrade> items;
   final int seed;
 
@@ -25,6 +26,7 @@ class ChapterBot {
     int? tickLimit,
     Tactic? preferred,
     List<TowerType>? formation,
+    int? fusionIndex,
     bool? podsFirst,
     bool skipRest = true,
     List<Mutation>? mutations,
@@ -35,6 +37,7 @@ class ChapterBot {
     final game = Game(
       level,
       seed: seed,
+      legacyRules: legacyRules,
       tacticSeed: tacticSeed,
       progress: progress,
       loadout: kit,
@@ -90,7 +93,11 @@ class ChapterBot {
               ? types[const [0, 1, 2, 3, 1, 0, 0, 1][built]]
               : types[built % types.length];
           final slot = buildOrder[built];
-          if (!game.build(slot, type)) break;
+          if (fusionIndex == built) {
+            if (!game.buildFusion(slot)) break;
+          } else if (!game.build(slot, type)) {
+            break;
+          }
           if (!novice && type == TowerType.gun) game.aim(slot, Priority.danger);
           built++;
           if (novice) break;
@@ -267,8 +274,12 @@ class Comparison {
 /// Đo lần đầu bằng tiến trình mới, sau đó chơi lại với cùng một ngân sách
 /// để so mọi bộ đủ 4 tháp, mỗi tháp 1 module và 2 kỹ năng.
 class ChapterReport {
-  ChapterReport(List<Scenario> levels) {
-    final bot = ChapterBot(catalog);
+  ChapterReport(
+    List<Scenario> levels, {
+    this.legacyRules = false,
+    bool compare = true,
+  }) {
+    final bot = ChapterBot(catalog, legacyRules: legacyRules);
     final plan = [
       for (final id in [
         'battery',
@@ -293,6 +304,7 @@ class ChapterReport {
       novice: false,
       upgrade: _standard,
     );
+    if (!compare) return;
     final replay = Progress();
     for (final a in attempts) {
       final g = a.game;
@@ -347,7 +359,8 @@ class ChapterReport {
 
   // Cấp mục tiêu sau từng bài, mua bằng đúng số dư trên tiến trình mới.
   // Bot giỏi chốt trước kế hoạch, không thử các bộ rồi chọn ván thắng.
-  static int _standard(int level, Progress p) {
+  final bool legacyRules;
+  int _standard(int level, Progress p) {
     const targets = [
       {'gun': 4, 'cannon': 3},
       {'pierce': 1, 'gun': 5, 'cannon': 4},
@@ -356,6 +369,10 @@ class ChapterReport {
     ];
     var count = 0;
     for (final e in targets[level - 1].entries) {
+      if (!legacyRules && level == 3 && e.key == 'generator' && p.parts < 72) {
+        if (catalog.firstWhere((u) => u.id == e.key).buy(p)) count++;
+        continue;
+      }
       final u = catalog.singleWhere(
         (u) => u.id == e.key && u.category != Category.ammo,
       );

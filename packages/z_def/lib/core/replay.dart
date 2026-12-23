@@ -7,12 +7,13 @@ import 'progress.dart';
 
 /// Bản ghi nằm trong bộ nhớ, gồm cả lúc bỏ qua nghỉ và lệnh giữa hai nhịp.
 String record(Game game) => jsonEncode({
+  if (!game.legacyRules) 'rules': 9,
   'seed': game.seed,
   if (!game.synergies) 'synergies': false,
   'tacticSeed': game.tacticSeed,
   'level': game.level,
   'mutations': game.mutations.map((m) => m.name).toList(),
-  'progress': game.progress.encode(),
+  'progress': game.progress.encode(legacyReplay: game.legacyRules),
   'loadout': game.loadout.toJson(),
   'ticks': game.tick,
   'commands': [
@@ -25,6 +26,7 @@ Game replay(Scenario scenario, String source) {
   final data = jsonDecode(source) as Map<String, dynamic>;
   final game = Game(
     scenario,
+    legacyRules: data['rules'] == null,
     synergies: data['synergies'] != false,
     tacticSeed: data['tacticSeed'] as int?,
     seed: data['seed'] as int,

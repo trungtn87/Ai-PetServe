@@ -4,7 +4,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'package:z_def/core/balance_bot.dart';
 import 'package:z_def/core/config.dart';
 import 'package:z_def/core/backup.dart';
 import 'package:z_def/core/game.dart';
@@ -139,6 +138,121 @@ Future<void> tab(WidgetTester tester, String label) async {
 
 void main() {
   setUpAll(_loadFonts);
+  testWidgets('Ngọc, thông thạo, mở ghép, mang tháp ghép và trinh sát', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final p = Progress()
+      ..chapter = 22
+      ..parts = 2100;
+    for (int i = 1; i <= 105; i++) {
+      p.stars[i] = 2;
+    }
+    for (final t in TowerType.values) {
+      p.towers[t] = 10;
+      p.ammo[t] = 5;
+      p.apex[t] = Apex.of(t).first;
+    }
+    p.mastery[TowerType.gun] = Mastery()..earn(5400000, false);
+    p.gems.addAll([
+      for (final kind in GemKind.values.take(5)) Gem(kind, BigInt.two),
+    ]);
+    p.resistance['gun'] = 2;
+    p.prepare(loadTemplates(), loadChapter().last);
+    final storage = MemorySave()..value = p.encode();
+    await tester.pumpWidget(
+      _app(
+        ZDefHome(
+          storage: storage,
+          levels: loadChapter(),
+          chapters: loadTemplates(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    Future<void> shot(String name) async {
+      if (Platform.isLinux) {
+        await expectLater(
+          find.byType(ZDefHome),
+          matchesGoldenFile(_golden(name)),
+        );
+      }
+    }
+
+    await tap(tester, 'Cây tiến hóa');
+    await tester.pumpAndSettle();
+    Future<void> scroll(String key) async {
+      await tester.scrollUntilVisible(
+        find.byKey(ValueKey(key)),
+        210,
+        scrollable: find
+            .descendant(
+              of: find.byType(ListView),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await tester.pumpAndSettle();
+    }
+
+    await scroll('gems-gun');
+    await tap(tester, 'Gắn ngọc · 5 trong kho');
+    await tester.pumpAndSettle();
+    await tap(tester, p.gems.first.label);
+    await tester.pumpAndSettle();
+    await shot('gems');
+    expect(Progress.decode(storage.value).mounted[TowerType.gun], hasLength(1));
+    await scroll('mastery-gun');
+    await shot('mastery');
+    final choice = find
+        .descendant(
+          of: find.byKey(const ValueKey('mastery-gun')),
+          matching: find.byType(OutlinedButton),
+        )
+        .first;
+    await tester.ensureVisible(choice);
+    await tester.tap(choice);
+    await tester.pumpAndSettle();
+    expect(Progress.decode(storage.value).mastery[TowerType.gun]!.pending, 1);
+    await tab(tester, 'Ghép nguyên tố');
+    await shot('fusion');
+    await tester.tap(find.text('Chọn ngọc để mở').first);
+    await tester.pumpAndSettle();
+    for (final g in p.gems.skip(1).take(3)) {
+      await tap(tester, g.label);
+    }
+    await tap(tester, 'Dùng 3 ngọc và 1500 hạt giống');
+    await tester.pumpAndSettle();
+    expect(Progress.decode(storage.value).recipes, {Fusion.lava});
+    await tester.tap(find.byTooltip('Quay lại'));
+    await tester.pumpAndSettle();
+    await tap(tester, 'Chọn bài');
+    await tester.pumpAndSettle();
+    await tap(tester, 'Bài 1 · ${p.generated[106]!.name}');
+    await tester.pumpAndSettle();
+    expect(find.text('Bọ đang kháng Gai bắn −20%'), findsOneWidget);
+    await shot('scout_elements');
+    final tile = find.widgetWithText(CheckboxListTile, 'Gai bắn');
+    await tester.ensureVisible(tile);
+    await tester.tap(tile);
+    await tester.pumpAndSettle();
+    final fused = find.widgetWithText(CheckboxListTile, 'Dung nham');
+    await tester.ensureVisible(fused);
+    await tester.tap(fused);
+    await tester.pumpAndSettle();
+    await tap(tester, 'Vào trận');
+    await tester.pumpAndSettle();
+    final game = tester.state<PlayScreenState>(find.byType(PlayScreen)).game;
+    expect(game.loadout.fusion, Fusion.lava);
+    await tester.tapAt(cell(tester, 2, 14));
+    await tester.pump();
+    await tap(tester, 'Dung nham\n110');
+    await tap(tester, 'Đặt · 110');
+    expect(game.at(2)!.fusion, Fusion.lava);
+  });
+
   for (final type in TowerType.values) {
     testWidgets('Đường bắn · ${type.label}', (tester) async {
       final game = Game(
@@ -797,8 +911,8 @@ void main() {
       await tap(tester, 'Tiếp tục');
       await tester.pumpAndSettle();
       expect(find.text('Đã mở Bài 2'), findsOneWidget);
-      expect(find.text('+222 hạt giống'), findsOneWidget);
-      expect(find.text('2 sao mới +60'), findsOneWidget);
+      expect(find.text('+252 hạt giống'), findsOneWidget);
+      expect(find.text('3 sao mới +90'), findsOneWidget);
       expect(find.textContaining('Thắng lần đầu ×2'), findsNothing);
       if (Platform.isLinux) {
         await expectLater(
@@ -818,7 +932,7 @@ void main() {
       await tester.pumpWidget(const SizedBox());
       await tester.pumpWidget(app);
       await tester.pumpAndSettle();
-      expect(find.text('72'), findsOneWidget);
+      expect(find.text('102'), findsOneWidget);
       await tap(tester, 'Chọn bài');
       await tap(tester, 'Bài 2 · Lớp vỏ đầu tiên');
       expect(find.text(change.mutation.label), findsOneWidget);
@@ -1149,21 +1263,31 @@ void main() {
     tester,
   ) async {
     final storage = MemorySave();
-    final play = await open(tester, storage: storage);
-    final run = BalanceBot(play.game.scenario).play().game;
-    for (final c in run.commands.take(run.commands.length - 1)) {
-      play.game.steps(c.tick - play.game.tick);
-      expect(play.game.issue(c.order, c.column, c.argument, c.target), isTrue);
+    // Một Bọ hung giáp đi vào vùng chậm và còn vừa đủ máu cho ba đá.
+    final scenario = Scenario(
+      [
+        [(tick: 0, column: 2, type: RobotType.heavy)],
+      ],
+      10,
+      loadScenario().rewards,
+      hpPercent: 125,
+    );
+    final play = await open(tester, storage: storage, scenario: scenario);
+    final run = play.game;
+    expect(run.build(2, TowerType.cannon), isTrue);
+    run.start();
+    run.steps(8 * hz);
+    expect(run.build(3, TowerType.ice), isTrue);
+    while (run.fighting && run.robots.single.hp > 150) {
+      run.step();
     }
-    // Lệnh cuối kết thúc trận ngay giữa hai nhịp. Thực hiện qua cử chỉ thật.
-    final last = run.commands.last;
-    expect(last.order, Order.overload);
-    play.game.steps(last.tick - play.game.tick);
-    await tester.longPressAt(cell(tester, last.column, 14));
+    expect(run.robots.single.slowed, isTrue);
     await tester.pump();
-    expect(Progress.decode(storage.value).stars[1], 1);
+    await tester.longPressAt(cell(tester, 2, 14));
+    await tester.pump();
+    expect(Progress.decode(storage.value).stars[1], 3);
     expect(find.text('Chiến thắng'), findsOneWidget);
-    expect(find.textContaining('sát thương ·'), findsNWidgets(5));
+    expect(find.textContaining('sát thương ·'), findsOneWidget);
     final ice = run.history.singleWhere((t) => t.type == TowerType.ice);
     expect(ice.slowTicks, greaterThan(0));
     expect(

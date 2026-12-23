@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../core/config.dart';
+import '../core/elements.dart';
 import '../core/evolution.dart';
 import 'palette.dart';
 
@@ -137,7 +138,7 @@ class _DiscoveryViewState extends State<DiscoveryView> {
                     Padding(
                       padding: const EdgeInsets.symmetric(vertical: 4),
                       child: Text(
-                        '${r.label} · ${r.hp} máu gốc · ${r.speedTenths / 10} ô/giây',
+                        '${r.label} · ${r.hp} máu gốc · ${r.speedTenths / 10} ô/giây\n${r.counter}',
                       ),
                     ),
                 ],

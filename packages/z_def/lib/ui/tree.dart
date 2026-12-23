@@ -9,7 +9,7 @@ import '../core/progress.dart';
 import 'palette.dart';
 import 'board_painter.dart' show TowerIcon;
 
-import '../core/game.dart' show Tower;
+import '../core/game.dart' show Tower, Enhancements;
 
 class EvolutionTree extends StatefulWidget {
   const EvolutionTree({
@@ -31,11 +31,12 @@ class EvolutionTree extends StatefulWidget {
 class _TreeState extends State<EvolutionTree>
     with SingleTickerProviderStateMixin {
   Progress get p => widget.progress;
-  static final labels = [
+  late final labels = [
     for (final t in TowerType.values) t.label,
     'Khu vườn',
     'Kỹ năng',
     'Nghiên cứu bọ',
+    if (p.unlockedChapter >= 22) 'Ghép nguyên tố',
   ];
   static const icons = [
     Icons.eco,
@@ -48,6 +49,7 @@ class _TreeState extends State<EvolutionTree>
     Icons.yard,
     Icons.auto_awesome,
     Icons.bug_report,
+    Icons.hub,
   ];
   late final tabs = TabController(
     length: labels.length,
@@ -67,6 +69,8 @@ class _TreeState extends State<EvolutionTree>
       return true;
     }
     final t = TowerType.values.elementAtOrNull(i);
+    if (i == 10) return Fusion.values.any(p.canLearn);
+    if ((p.mastery[t]?.pending ?? 0) > 0) return true;
     if (t != null && p.apexNeeds(t).isEmpty && p.parts >= p.apexPrice(t)) {
       return true;
     }
@@ -94,7 +98,8 @@ class _TreeState extends State<EvolutionTree>
       ? (p.owns(TowerType.values[i])
             ? GcColors.tower(TowerType.values[i])
             : GcColors.textMuted)
-      : [GcColors.core, GcColors.energy, GcColors.mutation][i - 7];
+      : [GcColors.core, GcColors.energy, GcColors.mutation, GcColors.core][i -
+            7];
   @override
   Widget build(BuildContext context) => Column(
     children: [
@@ -146,9 +151,226 @@ class _TreeState extends State<EvolutionTree>
         if (t != null) header(t, accent),
         for (final u in items(i)) upgrade(u, accent),
         if (i <= 7) refine(t, accent),
+        if (t != null && p.sockets > 0) ...[
+          sockets(t, accent),
+          mastery(t, accent),
+        ],
         if (t != null) apex(t, accent),
+        if (i == 7 && p.sockets > 0) inventory(accent),
+        if (i == 10)
+          for (final f in Fusion.values) recipe(f, accent),
       ],
     );
+  }
+
+  Widget inventory(Color accent) {
+    final unique = <Gem>[];
+    for (final g in p.gems) {
+      if (!unique.any(g.matches)) unique.add(g);
+    }
+    return panel(accent, [
+      title('Kho ngọc · ${p.gems.length} ngọc trống', accent),
+      const Text(
+        'Ghép 3 ngọc giống nhau để tăng một bậc. Tháo ngọc trên tháp trước khi ghép.',
+      ),
+      for (final g in unique)
+        Builder(
+          builder: (_) {
+            final count = p.gems.where(g.matches).length;
+            return Row(
+              children: [
+                Expanded(child: Text('${g.label} × $count')),
+                TextButton(
+                  onPressed: count < 3
+                      ? null
+                      : () {
+                          if (p.combine(g)) change();
+                        },
+                  child: const Text('Ghép 3'),
+                ),
+              ],
+            );
+          },
+        ),
+    ], key: const Key('inventory'));
+  }
+
+  Future<void> pickGem(TowerType t) async {
+    final sorted = [...p.gems]..sort((a, b) => b.rank.compareTo(a.rank));
+    final g = await showModalBottomSheet<Gem>(
+      context: context,
+      builder: (context) => SafeArea(
+        child: ListView.builder(
+          shrinkWrap: true,
+          itemCount: sorted.length,
+          itemBuilder: (context, i) => ListTile(
+            leading: const Icon(Icons.diamond_outlined),
+            title: Text(sorted[i].label),
+            onTap: () => Navigator.pop(context, sorted[i]),
+          ),
+        ),
+      ),
+    );
+    if (mounted && g != null && p.equip(t, g)) change();
+  }
+
+  Widget sockets(TowerType t, Color accent) {
+    final list = p.mounted[t] ?? [];
+    return panel(
+      accent,
+      [
+        title('Ngọc · ${list.length}/${p.sockets}', accent),
+        for (final g in list)
+          Row(
+            children: [
+              Expanded(child: Text(g.label)),
+              TextButton(
+                onPressed: () {
+                  if (p.detach(t, g)) change();
+                },
+                child: const Text('Tháo'),
+              ),
+            ],
+          ),
+        if (list.length < p.sockets && p.owns(t))
+          OutlinedButton.icon(
+            onPressed: p.gems.isEmpty ? null : () => pickGem(t),
+            icon: const Icon(Icons.diamond_outlined),
+            label: Text(
+              p.gems.isEmpty
+                  ? 'Kho ngọc trống'
+                  : 'Gắn ngọc · ${p.gems.length} trong kho',
+            ),
+          ),
+        if (p.sockets < 3)
+          Text('Ô tiếp theo mở ở chương ${p.sockets == 1 ? 22 : 32}'),
+      ],
+      needs: p.towerNeeds(t),
+      key: ValueKey('gems-${t.name}'),
+    );
+  }
+
+  Widget mastery(TowerType t, Color accent) {
+    final m = p.mastery[t] ?? Mastery();
+    final choices = talents[t]!;
+    return panel(
+      accent,
+      [
+        title('Thông thạo · Cấp ${m.level}', accent),
+        const SizedBox(height: 8),
+        LinearProgressIndicator(value: m.points / m.threshold, color: accent),
+        Text(
+          '${m.points ~/ BigInt.from(1000)} / ${m.threshold ~/ BigInt.from(1000)} sát thương',
+        ),
+        for (final i in m.selected)
+          Text('${choices[i].name} · ${choices[i].trait.effect}'),
+        if (m.level > 6) Text('Thêm ${m.level - 6}% sát thương'),
+        if (m.pending > 0) title('Còn ${m.pending} lượt chọn', GcColors.energy),
+        for (final i in m.offers(t))
+          OutlinedButton(
+            onPressed: () {
+              if (m.choose(t, i)) change();
+            },
+            child: Text(
+              '${choices[i].name} · ${choices[i].trait.effect}',
+              textAlign: TextAlign.center,
+            ),
+          ),
+      ],
+      needs: p.towerNeeds(t),
+      key: ValueKey('mastery-${t.name}'),
+    );
+  }
+
+  Widget recipe(Fusion f, Color accent) {
+    final known = p.recipes.contains(f);
+    return panel(
+      accent,
+      [
+        Row(
+          children: [
+            TowerIcon(f.base, size: 68, fusion: f),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  title(f.label, accent),
+                  Text(f.pair),
+                  Text('${f.cost} nhựa sống'),
+                ],
+              ),
+            ),
+          ],
+        ),
+        Text(f.effect),
+        if (known)
+          const Text(
+            'Đã mở · Chọn ở Mang theo',
+            style: TextStyle(color: GcColors.pulse),
+          )
+        else ...[
+          const Text('3 ngọc bậc 2 trở lên · 1500 hạt giống'),
+          if (p.hasParents(f))
+            FilledButton(
+              onPressed: p.canLearn(f) ? () => pay(f) : null,
+              child: const Text('Chọn ngọc để mở'),
+            ),
+        ],
+      ],
+      needs: [
+        for (final t in [f.base, f.other])
+          if (!p.apex.containsKey(t)) 'Chọn đỉnh ${t.label}',
+      ],
+    );
+  }
+
+  Future<void> pay(Fusion f) async {
+    final bag = p.gems.where((g) => g.rank >= BigInt.two).toList()
+      ..sort((a, b) => a.rank.compareTo(b.rank));
+    final selection = <Gem>{};
+    final ok = await showModalBottomSheet<bool>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, refresh) => SafeArea(
+          child: Column(
+            children: [
+              title('Mở ${f.label} · ${selection.length}/3', GcColors.energy),
+              Expanded(
+                child: ListView.builder(
+                  itemCount: bag.length,
+                  itemBuilder: (context, i) {
+                    final g = bag[i];
+                    return CheckboxListTile(
+                      value: selection.contains(g),
+                      title: Text(g.label),
+                      onChanged: selection.length == 3 && !selection.contains(g)
+                          ? null
+                          : (v) => refresh(() {
+                              if (v == true) {
+                                selection.add(g);
+                              } else {
+                                selection.remove(g);
+                              }
+                            }),
+                    );
+                  },
+                ),
+              ),
+              FilledButton(
+                onPressed: selection.length == 3
+                    ? () => Navigator.pop(context, true)
+                    : null,
+                child: const Text('Dùng 3 ngọc và 1500 hạt giống'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (mounted && ok == true && p.learn(f, using: selection.toList())) {
+      change();
+    }
   }
 
   Widget panel(
@@ -198,6 +420,7 @@ class _TreeState extends State<EvolutionTree>
     final tower = Tower(
       4,
       t,
+      enhancements: p.sockets == 0 ? null : Enhancements(p, t),
       level: p.level(t),
       ammo: p.rounds(t),
       apex: p.apex[t],
@@ -205,10 +428,10 @@ class _TreeState extends State<EvolutionTree>
     );
     final speed = tower.period <= 1
         ? 'Liên tục'
-        : '${(hz * (tower.apex == Apex.rapid ? 1.4 : 1) / tower.period).toStringAsFixed(2)} phát/s';
+        : '${tower.rate.toStringAsFixed(2)} phát/s';
     final damage = t == TowerType.ice
-        ? 'Chậm ${p.slow}%'
-        : '${(t.damage * tower.factor).toStringAsFixed(1)} sát thương${t == TowerType.beam ? "/s" : ""}';
+        ? 'Chậm ${math.min(75, (p.slow * (tower.has(Trait.chill) ? 1.05 : 1)).round())}%'
+        : '${tower.displayDamage.toStringAsFixed(1)} sát thương${t == TowerType.beam ? "/s" : ""}';
     return panel(accent, [
       Row(
         children: [
@@ -222,7 +445,7 @@ class _TreeState extends State<EvolutionTree>
                 Text(damage),
                 Text(speed),
                 Text(
-                  'Tầm ${tower.width} cột × ${tower.bottom - tower.top + 1} hàng',
+                  'Tầm ${tower.width} cột × ${tower.reach.toStringAsFixed(tower.extraRange == 0 ? 0 : 2)} hàng',
                 ),
               ],
             ),

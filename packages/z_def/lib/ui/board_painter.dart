@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../core/config.dart';
+import '../core/elements.dart';
 
 import '../core/game.dart';
 import 'palette.dart';
@@ -10,7 +11,14 @@ import 'evolution_view.dart';
 
 /// Tất cả tọa độ chạm và vẽ dùng chung hình chữ nhật 7 × 14.
 class BoardPainter extends CustomPainter {
-  BoardPainter(this.game, this.selected, this.preview, this.textStyle);
+  BoardPainter(
+    this.game,
+    this.selected,
+    this.preview,
+    this.textStyle, {
+    this.fusion,
+  });
+  final Fusion? fusion;
   final Game game;
   final int? selected;
   final TowerType preview;
@@ -73,7 +81,8 @@ class BoardPainter extends CustomPainter {
     }
     final slot = selected;
     if (slot != null) {
-      final tower = game.at(slot) ?? game.preview(slot, preview);
+      final tower =
+          game.at(slot) ?? game.preview(slot, preview, fusion: fusion);
       final type = tower.type;
       final color = GcColors.tower(type);
       final area = Rect.fromLTRB(
@@ -93,7 +102,11 @@ class BoardPainter extends CustomPainter {
     }
     for (final (c, row) in game.fireCells) {
       final rect = Rect.fromLTWH((c - 1) * w, (row - 1) * h, w, h);
-      canvas.drawRect(rect, Paint()..color = const Color(0x99fa5418));
+      final stone = game.stoneAt(c, row);
+      canvas.drawRect(
+        rect,
+        Paint()..color = stone ? GcColors.stone : const Color(0x99fa5418),
+      );
       for (int j = -1; j <= 1; j++) {
         final base = rect.center + Offset(j * w * .24, h * .25);
         canvas.drawPath(
@@ -102,7 +115,7 @@ class BoardPainter extends CustomPainter {
             ..relativeLineTo(cell * .12, -cell * (j == 0 ? 0.58 : .35))
             ..lineTo(base.dx + cell * .1, base.dy)
             ..close(),
-          Paint()..color = GcColors.energy,
+          Paint()..color = stone ? GcColors.pulse : GcColors.energy,
         );
       }
     }
@@ -122,6 +135,13 @@ class BoardPainter extends CustomPainter {
     }
     for (final r in game.robots) {
       final point = robotCenter(r, size);
+      if (r is BossPart && r.submerged) {
+        canvas.drawOval(
+          Rect.fromCenter(center: point, width: cell * .68, height: cell * .22),
+          Paint()..color = GcColors.soil,
+        );
+        continue;
+      }
       _robot(canvas, cell, point, r);
       if (r.slowed) {
         final frost = _polygon(point, cell * .36, 6, 0);
@@ -222,7 +242,13 @@ class BoardPainter extends CustomPainter {
       }
       if (t == null) {
         if (c == slot) {
-          _tower(canvas, p, cell, game.preview(c, preview), ghost: true);
+          _tower(
+            canvas,
+            p,
+            cell,
+            game.preview(c, preview, fusion: fusion),
+            ghost: true,
+          );
         } else {
           canvas.drawCircle(p, cell * .22, Paint()..color = GcColors.soil);
           final plus = Paint()
@@ -251,6 +277,16 @@ class BoardPainter extends CustomPainter {
           t,
           ghost: t.offline > 0,
         );
+        if (t.venom > 0) {
+          canvas.drawCircle(
+            p,
+            cell * .44,
+            Paint()
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 3
+              ..color = GcColors.mutation,
+          );
+        }
         if (recoil > 0) {
           canvas.drawCircle(
             p - Offset(0, cell * .28),
@@ -389,7 +425,18 @@ class BoardPainter extends CustomPainter {
       final label = n.amount < 1000
           ? (n.amount / 1000).toStringAsFixed(1)
           : '${(n.amount / 1000).round()}';
-      _text(canvas, label, point, cell * .36, GcColors.text, bold: true);
+      _text(
+        canvas,
+        label,
+        point,
+        cell * .36,
+        n.modifier > 0
+            ? GcColors.energy
+            : n.modifier < 0
+            ? Colors.grey
+            : GcColors.text,
+        bold: true,
+      );
     }
     for (final icon in icons.values) {
       icon.dispose();
@@ -473,6 +520,57 @@ class BoardPainter extends CustomPainter {
       Colors.white,
       beam ? 0.55 + .45 * e.intensity : .75,
     );
+    if (e.fusion case final f?) {
+      final second = GcColors.tower(f.other);
+      final middle = point(progress);
+      final ink = Paint()
+        ..color = second.withValues(alpha: opacity)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = cell * .055;
+      switch (f) {
+        case Fusion.rain:
+          stroke(path, .08, second, .8);
+          for (int i = -1; i <= 1; i++) {
+            final p = end + Offset(i * cell * .26, 0);
+            canvas.drawLine(p, p + Offset(-.10 * cell, .45 * cell), ink);
+          }
+        case Fusion.light:
+          for (final sign in [-1, 1]) {
+            stroke(path.shift(Offset(sign * cell * .12, 0)), .04, second, .9);
+          }
+        case Fusion.twister:
+          for (int i = 0; i < 5; i++) {
+            canvas.drawOval(
+              Rect.fromCenter(
+                center: middle + Offset(0, i * cell * .13),
+                width: cell * (.85 - i * .12),
+                height: cell * .20,
+              ),
+              ink,
+            );
+          }
+        case Fusion.snow:
+          for (int i = 0; i < 6; i++) {
+            canvas.drawLine(
+              middle,
+              middle + Offset.fromDirection(i * math.pi / 3 + age, cell * .42),
+              ink,
+            );
+          }
+        case Fusion.grove:
+          for (int i = -1; i <= 1; i++) {
+            final p = middle + Offset(i * cell * .22, 0);
+            canvas.drawPath(_polygon(p, cell * .17, 3, -math.pi / 2), ink);
+          }
+        case Fusion.lava:
+          canvas.drawPath(_polygon(middle, cell * .28, 7, age * 5), ink);
+          canvas.drawCircle(
+            middle,
+            cell * .35,
+            Paint()..color = color.withValues(alpha: .3 * opacity),
+          );
+      }
+    }
     if (beam || bolt || frost) return;
     if (shell && progress == 1) {
       final radius = cell * e.radius * (age - .6) * 2.5;
@@ -544,9 +642,11 @@ class BoardPainter extends CustomPainter {
     double cell,
     Tower tower, {
     bool ghost = false,
-  }) =>
-      _TowerPainter(tower.type)
-          .draw(canvas, c, cell, tier: tower.appearance, ghost: ghost);
+  }) => _TowerPainter(
+    tower.type,
+    0,
+    tower.fusion,
+  ).draw(canvas, c, cell, tier: tower.appearance, ghost: ghost);
 
   void _factory(Canvas canvas, double cell, Offset c, BossPart part) {
     canvas.save();
@@ -824,17 +924,27 @@ class BoardPainter extends CustomPainter {
 
 // Dùng cùng nét vẽ cho ô trên rào, thẻ mang theo và Cây tiến hóa.
 class TowerIcon extends StatelessWidget {
-  const TowerIcon(this.type, {super.key, this.size = 42, this.tier = 0});
+  const TowerIcon(
+    this.type, {
+    super.key,
+    this.size = 42,
+    this.tier = 0,
+    this.fusion,
+  });
+  final Fusion? fusion;
   final TowerType type;
   final int tier;
   final double size;
   @override
-  Widget build(BuildContext context) =>
-      CustomPaint(size: Size.square(size), painter: _TowerPainter(type, tier));
+  Widget build(BuildContext context) => CustomPaint(
+    size: Size.square(size),
+    painter: _TowerPainter(type, tier, fusion),
+  );
 }
 
 class _TowerPainter extends CustomPainter {
-  const _TowerPainter(this.type, [this.tier = 0]);
+  const _TowerPainter(this.type, this.tier, this.fusion);
+  final Fusion? fusion;
   final int tier;
   final TowerType type;
   @override
@@ -1017,6 +1127,35 @@ class _TowerPainter extends CustomPainter {
         }
         a.oval(0, -41, 4, 6, GcColors.energy);
     }
+    if (fusion case final f?) {
+      final second = GcColors.tower(f.other);
+      switch (f) {
+        case Fusion.lava:
+          a.shape([-38, 8, -24, -10, -14, 1, -9, -14, 3, 8], second);
+          a.line([-32, 7, -24, -2, -21, 8], color, 4);
+        case Fusion.grove:
+          for (final x in [-20.0, 0.0, 20.0]) {
+            a.shape([x - 9, 9, x, -32, x + 9, 9], second);
+          }
+        case Fusion.light:
+          for (final d in [-1.0, 1.0]) {
+            a.shape([0, 14, 8 * d, -8, 36 * d, -17, 27 * d, 4], second);
+          }
+        case Fusion.rain:
+          for (int i = -1; i <= 1; i++) {
+            a.line([i * 17.0, -4, i * 17.0 - 7, 10], second, 5);
+          }
+        case Fusion.twister:
+          a.shape([-14, 7, -23, -9, -10, -6, -4, -38, 16, -8, 8, 8], second);
+          a.oval(-4, -3, 7, 10, GcColors.energy);
+        case Fusion.snow:
+          for (int i = 0; i < 6; i++) {
+            final d = Offset.fromDirection(i * math.pi / 3, 25);
+            a.line([0, -10, d.dx, d.dy - 10], second, 5);
+          }
+          a.oval(0, -10, 7, 7, Colors.white);
+      }
+    }
     for (int i = 0; i < tier; i++) {
       a.oval((i - (tier - 1) / 2) * 12, 17, 4, 4, GcColors.text);
     }
@@ -1025,7 +1164,9 @@ class _TowerPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_TowerPainter oldDelegate) =>
-      oldDelegate.type != type || oldDelegate.tier != tier;
+      oldDelegate.fusion != fusion ||
+      oldDelegate.type != type ||
+      oldDelegate.tier != tier;
 }
 
 const _ink = Color(0xff19171c);

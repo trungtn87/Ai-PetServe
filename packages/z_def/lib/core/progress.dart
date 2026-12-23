@@ -5,7 +5,11 @@ import 'config.dart';
 import 'chapters.dart';
 import 'evolution.dart';
 
+import 'elements.dart';
+import 'rng.dart';
+export 'elements.dart';
 part 'growth.dart';
+part 'advancement.dart';
 
 enum Skill {
   strike('Mưa đá'),
@@ -56,11 +60,18 @@ class Payout {
 }
 
 class Progress {
+  final gems = <Gem>[];
+  final mounted = <TowerType, List<Gem>>{};
+  final recipes = <Fusion>{};
+  final mastery = <TowerType, Mastery>{};
+  final victories = <Map<String, int>>[];
+  final resistance = <String, int>{};
   final evolution = Evolution();
   final samples = <Mutation, int>{};
   final tech = <Mutation, int>{};
   int rank(Mutation m) => tech[m] ?? 0;
-  bool decoded(Mutation m) => (samples[m] ?? 0) >= 100;
+  int needed(Mutation m) => m == Mutation.flank ? 60 : 100;
+  bool decoded(Mutation m) => (samples[m] ?? 0) >= needed(m);
   final legacy = <TowerType>{};
   final apex = <TowerType, Apex>{};
   final refined = <TowerType, int>{};
@@ -163,6 +174,14 @@ class Progress {
         samples[e.key] = (samples[e.key] ?? 0) + e.value;
       }
     }
+    final lateGame = chapterOf(level) >= 12;
+    if (earnedStars > 0) {
+      if (lateGame && stageOf(level) == 5) {
+        if (first) gems.add(Gem.drop(level, 0));
+        if (previous < 3 && earnedStars == 3) gems.add(Gem.drop(level, 1));
+      }
+      if (stats != null) wonBattle(stats, earn: lateGame);
+    }
     return Payout(
       reward,
       earnedStars,
@@ -174,39 +193,47 @@ class Progress {
     );
   }
 
-  String encode({bool includeLevels = true}) => jsonEncode({
-    if (chapter != 1 || unlockedChapter > 1) 'chapter': chapter,
-    if (includeLevels && generated.isNotEmpty)
-      'generated': {
-        for (final e in generated.entries)
-          e.key.toString(): freezeScenario(e.value),
-      },
-    if (samples.isNotEmpty)
-      'samples': {for (final e in samples.entries) e.key.name: e.value},
-    if (tech.isNotEmpty)
-      'tech': {for (final e in tech.entries) e.key.name: e.value},
-    'legacy': legacy.map((t) => t.name).toList(),
-    if (!showDamage) 'showDamage': false,
-    if (reduced) 'reduced': true,
-    if (apex.isNotEmpty)
-      'apex': {for (final e in apex.entries) e.key.name: e.value.name},
-    if (refined.isNotEmpty)
-      'refined': {for (final e in refined.entries) e.key.name: e.value},
-    if (wallRank > 0) 'wallRank': wallRank,
-    'evolution': evolution,
-    'parts': parts,
-    'towers': {for (final e in towers.entries) e.key.name: e.value},
-    'ammo': {for (final e in ammo.entries) e.key.name: e.value},
-    'skills': {for (final e in skills.entries) e.key.name: e.value},
-    'passives': {for (final e in passives.entries) e.key.name: e.value},
-    'modules': modules,
-    'stars': {for (final e in stars.entries) e.key.toString(): e.value},
-    'won': stars.keys.toList(),
-  });
+  String encode({bool includeLevels = true, bool legacyReplay = false}) =>
+      jsonEncode({
+        if (!legacyReplay) 'schema': 3,
+        ...advancedSave,
+        if (chapter != 1 || unlockedChapter > 1) 'chapter': chapter,
+        if (includeLevels && generated.isNotEmpty)
+          'generated': {
+            for (final e in generated.entries)
+              e.key.toString(): freezeScenario(e.value),
+          },
+        if (samples.isNotEmpty)
+          'samples': {for (final e in samples.entries) e.key.name: e.value},
+        if (tech.isNotEmpty)
+          'tech': {for (final e in tech.entries) e.key.name: e.value},
+        'legacy': legacy.map((t) => t.name).toList(),
+        if (!showDamage) 'showDamage': false,
+        if (reduced) 'reduced': true,
+        if (apex.isNotEmpty)
+          'apex': {for (final e in apex.entries) e.key.name: e.value.name},
+        if (refined.isNotEmpty)
+          'refined': {for (final e in refined.entries) e.key.name: e.value},
+        if (wallRank > 0) 'wallRank': wallRank,
+        'evolution': evolution,
+        'parts': parts,
+        'towers': {for (final e in towers.entries) e.key.name: e.value},
+        'ammo': {for (final e in ammo.entries) e.key.name: e.value},
+        'skills': {for (final e in skills.entries) e.key.name: e.value},
+        'passives': {for (final e in passives.entries) e.key.name: e.value},
+        'modules': modules,
+        'stars': {for (final e in stars.entries) e.key.toString(): e.value},
+        'won': stars.keys.toList(),
+      });
 
   factory Progress.decode(String? raw) {
     if (raw == null) return Progress();
     final data = jsonDecode(raw) as Map<String, dynamic>;
+    if (data.containsKey('schema') &&
+        data['schema'] != 3 &&
+        data['schema'] != 2) {
+      throw const FormatException('Sai phiên bản');
+    }
     final p = Progress()..parts = data['parts'] as int;
     if (p.parts < 0) throw const FormatException('Hạt giống âm');
     void read<K>(
@@ -294,6 +321,7 @@ class Progress {
       }
       p.generated[n] = thawScenario(e.value as Map<String, dynamic>);
     }
+    p.readAdvanced(data);
     if (data.containsKey("evolution")) {
       p.evolution.restore(data["evolution"] as Map<String, dynamic>, p);
     }
@@ -346,7 +374,7 @@ class Upgrade {
         (tower == null || after != towerUnlock[tower]))
       'Thắng bài $after',
     if (category == Category.tech && !p.decoded(Mutation.values.byName(id)))
-      'Hạ ${p.samples[Mutation.values.byName(id)] ?? 0}/100 bọ · ${Mutation.values.byName(id).label}',
+      'Hạ ${p.samples[Mutation.values.byName(id)] ?? 0}/${p.needed(Mutation.values.byName(id))} bọ · ${Mutation.values.byName(id).label}',
   ];
   bool unlocked(Progress p) => needs(p).isEmpty;
   int? cost(Progress p) => unlocked(p) ? price(p) : null;
@@ -385,19 +413,29 @@ class Upgrade {
 
 class Loadout {
   Loadout({
+    this.fusion,
     required Iterable<TowerType> towers,
     required Iterable<Skill> skills,
     Map<TowerType, String> modules = const {},
   }) : towers = Set.unmodifiable(towers),
        skills = Set.unmodifiable(skills),
        modules = Map.unmodifiable(modules) {
-    if (this.towers.isEmpty ||
-        this.towers.length > 5 ||
+    if (size == 0 ||
+        size > 5 ||
         this.skills.length > 2 ||
         !this.towers.containsAll(modules.keys)) {
       throw ArgumentError('Vượt giới hạn mang theo');
     }
   }
+  final Fusion? fusion;
+  int get size => towers.length + (fusion == null ? 0 : 1);
+  bool legal(Progress p, TowerLimit? limit) =>
+      size <= p.towerLimit &&
+      (fusion == null
+          ? (limit?.allows(towers) ?? true)
+          : p.recipes.contains(fusion) &&
+                p.hasParents(fusion!) &&
+                fusion!.allowed(limit, towers));
   final Set<TowerType> towers;
   final Set<Skill> skills;
   final Map<TowerType, String> modules;
@@ -408,8 +446,7 @@ class Loadout {
 
   bool allowed(Progress p, List<Upgrade> items, [TowerLimit? limit]) {
     final open = items.where((i) => i.unlocked(p));
-    return (limit?.allows(towers) ?? true) &&
-        towers.length <= p.towerLimit &&
+    return legal(p, limit) &&
         towers.every(
           (t) =>
               open.any((i) => i.category == Category.tower && i.id == t.name),
@@ -430,11 +467,15 @@ class Loadout {
   }
 
   Map<String, dynamic> toJson() => {
+    if (fusion != null) 'fusion': fusion!.name,
     'towers': towers.map((t) => t.name).toList(),
     'skills': skills.map((s) => s.name).toList(),
     'modules': {for (final e in modules.entries) e.key.name: e.value},
   };
   factory Loadout.fromJson(Map<String, dynamic> data) => Loadout(
+    fusion: data['fusion'] == null
+        ? null
+        : Fusion.values.byName(data['fusion'] as String),
     towers: (data['towers'] as List).cast<String>().map(
       TowerType.values.byName,
     ),

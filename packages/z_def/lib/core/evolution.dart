@@ -61,6 +61,7 @@ class MatchStats {
   final int slowTicks, overloads;
   // Chỉ cộng một lần khi chốt trận, tách khỏi lịch sử hành vi.
   final samples = <Mutation, int>{};
+  final fused = <String, int>{};
   final damage = <TowerType, int>{}; // phần nghìn máu
   final built = <TowerType, int>{};
   final placements = <int, int>{};
@@ -79,6 +80,7 @@ class MatchStats {
         );
 
   Map<String, dynamic> toJson() => {
+    if (fused.isNotEmpty) 'fused': fused,
     'slow': slowTicks,
     'overloads': overloads,
     'damage': {for (final e in damage.entries) e.key.name: e.value},
@@ -107,6 +109,9 @@ class MatchStats {
       }
     }
 
+    if (json.containsKey('fused')) {
+      read('fused', s.fused, (k) => Fusion.values.byName(k).name);
+    }
     read('damage', s.damage, TowerType.values.byName);
     read('built', s.built, TowerType.values.byName);
     read('placements', s.placements, int.parse);

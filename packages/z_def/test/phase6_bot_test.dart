@@ -91,7 +91,7 @@ void buy(Progress p, int Function(Upgrade) target) {
   }
 }
 
-final bot = ChapterBot(catalog);
+final bot = ChapterBot(catalog, legacyRules: true);
 final levels = loadChapter(), templates = loadTemplates();
 final noviceKit = equipment([gun, aa, cannon], novice: true);
 
@@ -136,7 +136,10 @@ int retry(Game first, Loadout kit) {
 void main() {
   test('Giai đoạn 6 · lần đầu, đối chứng không nâng, bot kém và phát lại 50 bài', () {
     final tournament = Tournament();
-    final p = ChapterReport(levels).comparisons.last.best.progress;
+    final p = ChapterReport(
+      levels,
+      legacyRules: true,
+    ).comparisons.last.best.progress;
     int triples = 0, losses = 0, value = 0, longest = 0, attempts = 0;
     final table = StringBuffer(
       'Chương.Bài | Giỏi ★ tường | Không nâng ★ tường | Kém ★ lượt qua | Dư >200 (s) | Trận (s) | Giây/đợt\n',

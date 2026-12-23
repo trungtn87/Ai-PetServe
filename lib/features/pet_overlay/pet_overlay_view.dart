@@ -156,6 +156,7 @@ class PetOverlayView extends StatefulWidget {
     this.configStore,
     this.appOpener,
     this.moneyOpener = openMoney,
+    this.healthOpener = openHealth,
     this.musicCommand = dispatchMusicCommand,
     this.musicStatus = musicPlaybackContext,
     this.menuItemsReader = _defaultMenuItemsReader,
@@ -181,6 +182,9 @@ class PetOverlayView extends StatefulWidget {
 
   /// Mở MoneyFlow trong app chính (thay được trong test).
   final Future<bool> Function() moneyOpener;
+
+  /// Mở màn Sức khỏe từ menu giữ Z.
+  final Future<bool> Function() healthOpener;
   final OverlayMusicCommand musicCommand;
   final OverlayMusicStatus musicStatus;
 
@@ -522,6 +526,12 @@ class _PetOverlayViewState extends State<PetOverlayView> {
     await widget.moneyOpener().catchError((Object _) => false);
   }
 
+  Future<void> _menuRide() async {
+    if (!_isMenuOpen) return;
+    await _closeMenu();
+    await widget.healthOpener().catchError((Object _) => false);
+  }
+
   /// Từ menu sang Mini Chat: giữ vị trí cũ của Z để đóng chat thì Z về chỗ cũ.
   Future<void> _menuToChat({bool mic = false, bool desk = false}) async {
     if (!_isMenuOpen) return;
@@ -841,6 +851,7 @@ class _PetOverlayViewState extends State<PetOverlayView> {
                       onMusic: (action) => unawaited(_music(action)),
                       onOpenApp: () => unawaited(_menuOpenApp()),
                       onMoney: () => unawaited(_menuMoney()),
+                      onRide: () => unawaited(_menuRide()),
                       onClose: () => unawaited(_closeMenu()),
                     ),
                   ),

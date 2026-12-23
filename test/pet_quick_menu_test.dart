@@ -41,6 +41,7 @@ class _Harness {
   var statusReads = 0;
   var appOpened = 0;
   var moneyOpened = 0;
+  var healthOpened = 0;
   String status = 'đang tạm dừng';
   OverlayPosition position;
   _Harness(this.position);
@@ -98,6 +99,10 @@ Future<_Harness> _pump(
           menuItemsReader: () async => items,
           moneyOpener: () async {
             h.moneyOpened++;
+            return true;
+          },
+          healthOpener: () async {
+            h.healthOpened++;
             return true;
           },
           appOpener: () async {
@@ -434,6 +439,19 @@ void main() {
     expect(find.byKey(const Key('pet-quick-menu')), findsNothing);
   });
 
+  testWidgets('mục Đạp xe đóng menu và mở màn Sức khỏe', (tester) async {
+    final h = await _pump(
+      tester,
+      items: const [PetMenuItem.chat, PetMenuItem.ride],
+    );
+    await _hold(tester);
+    await tester.tap(find.byKey(const Key('pet-menu-ride')));
+    await tester.pumpAndSettle();
+    expect(h.healthOpened, 1);
+    expect(h.appOpened, 0);
+    expect(find.byKey(const Key('pet-quick-menu')), findsNothing);
+  });
+
   testWidgets('chạm khoảng trống cạnh Z thì đóng menu', (tester) async {
     final h = await _pump(tester);
     await _hold(tester);
@@ -609,10 +627,22 @@ void main() {
       ]);
     });
 
+    test('mục Đạp xe mới tắt sẵn và giữ nguyên thứ tự đã xếp', () {
+      expect(PetMenuSetup.standard.shown, isNot(contains(PetMenuItem.ride)));
+      final old = PetMenuSetup.decode('app,chat,-voice,desk,money,-music');
+      expect(old.items, [
+        PetMenuItem.openApp,
+        PetMenuItem.chat,
+        PetMenuItem.desk,
+        PetMenuItem.money,
+      ]);
+      expect(old.order.last, PetMenuItem.ride);
+    });
+
     test('phải giữ ít nhất một mục, lưu và đọc lại thứ tự', () {
       var one = PetMenuSetup(PetMenuSetup.standard.order, {PetMenuItem.chat});
       expect(one.toggle(PetMenuItem.chat, false), isNull);
-      one = one.move(0, 5);
+      one = one.move(0, PetMenuItem.values.length - 1);
       expect(one.order.last, PetMenuItem.chat);
 
       final setup = PetMenuSetup.standard
@@ -642,7 +672,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Đang bật 5/6 mục'), findsOneWidget);
+      expect(find.text('Đang bật 5/7 mục'), findsOneWidget);
       await tester.tap(find.text('Menu giữ Z'));
       await tester.pumpAndSettle();
       expect(find.text('Nhạc (hiện khi đang mở nhạc)'), findsOneWidget);

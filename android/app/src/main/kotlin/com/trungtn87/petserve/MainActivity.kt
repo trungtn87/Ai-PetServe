@@ -9,6 +9,8 @@ import com.trungtn87.petserve.alarm.AlarmForegroundService
 import com.trungtn87.petserve.alarm.Countdown
 import com.trungtn87.petserve.alarm.AlarmMethodHandler
 import com.trungtn87.petserve.alarm.PersonalReminderReceiver
+import com.trungtn87.petserve.health.HealthBridge
+import com.trungtn87.petserve.health.RideService
 import com.trungtn87.petserve.tasks.TaskReminders
 import android.view.KeyEvent
 import android.view.WindowManager
@@ -20,6 +22,7 @@ import com.trungtn87.petserve.station.StationBridge
 class MainActivity : AudioServiceActivity() {
     private val musicFolder by lazy { MusicFolder(this) }
     private val transfers by lazy { TransferFiles(this) }
+    private val health by lazy { HealthBridge(this) }
     private var transferChannel: io.flutter.plugin.common.MethodChannel? = null
     private var flutterHandlesBack = false
     private val alarmBack = AlarmBackGuard(this)
@@ -35,6 +38,7 @@ class MainActivity : AudioServiceActivity() {
 
     private fun receiveTasksRoute(intent: android.content.Intent?) {
         if (intent?.action == TransferService.OPEN) { tasksRoute = "transfers"; return }
+        if (intent?.action == RideService.OPEN) { tasksRoute = "health"; return }
         if (intent?.action == DeskNotices.OPEN) { tasksRoute = "notices"; return }
         if (intent?.action != TaskReminders.OPEN_TASKS) return
         tasksRoute = if (intent.getBooleanExtra("missed", false)) "missed" else "tasks"
@@ -51,6 +55,11 @@ class MainActivity : AudioServiceActivity() {
         super.onActivityResult(requestCode,resultCode,data)
         musicFolder.result(requestCode, resultCode, data)
         transfers.result(requestCode,resultCode,data)
+        health.activityResult(requestCode)
+    }
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        health.permissionResult(requestCode)
     }
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
         super.onCreate(savedInstanceState)
@@ -72,6 +81,7 @@ class MainActivity : AudioServiceActivity() {
         io.flutter.plugin.common.MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "petserve/music-card")
             .setMethodCallHandler(musicCard::method)
         StationBridge.register(flutterEngine.dartExecutor.binaryMessenger, this)
+        health.register(flutterEngine.dartExecutor.binaryMessenger)
         io.flutter.plugin.common.MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "petserve/transfers")
             .also { transferChannel = it; TransferService.ui = java.lang.ref.WeakReference(it) }
             .setMethodCallHandler { call, result -> transfers.method(call,result) }

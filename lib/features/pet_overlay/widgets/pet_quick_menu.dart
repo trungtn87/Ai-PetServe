@@ -15,6 +15,7 @@ class PetQuickMenu extends StatelessWidget {
     required this.onClose,
     this.onOpenApp,
     this.onMoney,
+    this.onRide,
     this.items = PetMenuSetup.defaultShown,
     this.onPause,
     this.onPauseMenu,
@@ -31,6 +32,7 @@ class PetQuickMenu extends StatelessWidget {
   final void Function(String action) onMusic;
   final VoidCallback? onOpenApp;
   final VoidCallback? onMoney;
+  final VoidCallback? onRide;
 
   /// Các mục cần hiện, theo thứ tự (nút chính 4 nút một hàng, cộng hàng nhạc).
   final List<PetMenuItem> items;
@@ -75,6 +77,13 @@ class PetQuickMenu extends StatelessWidget {
       label: item.label,
       tooltip: 'Mở app PetServe Z',
       onTap: onOpenApp,
+    ),
+    PetMenuItem.ride => _MenuButton(
+      key: const Key('pet-menu-ride'),
+      icon: item.icon,
+      label: item.label,
+      tooltip: 'Mở Sức khỏe để ghi chuyến đạp',
+      onTap: onRide,
     ),
     PetMenuItem.music => const SizedBox.shrink(),
   };

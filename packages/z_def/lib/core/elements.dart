@@ -11,6 +11,10 @@ extension Affinity on RobotType {
     RobotType.breaker => (Element.nuoc, Element.anhSang),
     RobotType.engineer => (Element.sam, Element.nuoc),
     RobotType.shielder => (Element.anhSang, Element.lua),
+    RobotType.nest => (Element.lua, Element.nuoc),
+    RobotType.larva => (Element.doc, Element.dat),
+    RobotType.moth => (Element.gio, Element.doc),
+    RobotType.worm => (Element.doc, Element.cay),
     RobotType.digger => (Element.nuoc, Element.lua),
   };
   int modifier(Element e) => affinity.$1 == e
@@ -81,6 +85,24 @@ enum Fusion {
     TowerType.cannon,
     TowerType.gun,
     'Gai đá chặn đường 4 giây, làm chậm 50% và gây sát thương.',
+  ),
+  toxicCloud(
+    'Khí độc',
+    TowerType.spore,
+    TowerType.antiAir,
+    'Mây trôi dọc cột, thêm 2 lớp độc mỗi giây.',
+  ),
+  toxicSwamp(
+    'Đầm độc',
+    TowerType.swamp,
+    TowerType.spore,
+    'Bùn thêm 1 lớp độc mỗi giây.',
+  ),
+  thornPoison(
+    'Gai độc',
+    TowerType.gun,
+    TowerType.spore,
+    'Gai bắn nhanh, mỗi gai thêm 1 lớp độc.',
   );
 
   const Fusion(this.label, this.base, this.other, this.effect);
@@ -119,14 +141,14 @@ class Gem {
   final GemKind kind;
   final BigInt rank;
   final RobotType? prey;
-  static Gem drop(int level, int reward) {
+  static Gem drop(int level, int reward, {bool classic = false}) {
     final rng = SeededRng(level * 7919 + reward * 104729);
     final kind = GemKind.values[rng.nextInt(GemKind.values.length)];
     return Gem(
       kind,
       BigInt.from(((chapterOf(level) - 12) ~/ 10 + 1).clamp(1, 5)),
       kind == GemKind.hunter
-          ? RobotType.values[rng.nextInt(RobotType.values.length)]
+          ? RobotType.values[rng.nextInt(classic ? 9 : RobotType.values.length)]
           : null,
     );
   }
@@ -228,6 +250,30 @@ const talents = <TowerType, List<Talent>>{
     (name: 'Choáng lâu', trait: Trait.stun),
     (name: 'Sấm đàn', trait: Trait.crowd),
     (name: 'Tan màng', trait: Trait.shield),
+  ],
+  TowerType.spore: [
+    (name: 'Nọc tím', trait: Trait.damage),
+    (name: 'Nấm bung', trait: Trait.speed),
+    (name: 'Bụi nhẹ', trait: Trait.reach),
+    (name: 'Mốc vỏ', trait: Trait.armor),
+    (name: 'Nấm ký sinh', trait: Trait.wounded),
+    (name: 'Nấm lạnh', trait: Trait.slow),
+  ],
+  TowerType.vine: [
+    (name: 'Thân gai', trait: Trait.damage),
+    (name: 'Tua cuốn', trait: Trait.speed),
+    (name: 'Dây dài', trait: Trait.reach),
+    (name: 'Siết chúa', trait: Trait.boss),
+    (name: 'Chồi đón', trait: Trait.fresh),
+    (name: 'Gai móc', trait: Trait.armor),
+  ],
+  TowerType.swamp: [
+    (name: 'Bùn nóng', trait: Trait.damage),
+    (name: 'Sủi bọt', trait: Trait.speed),
+    (name: 'Lầy sâu', trait: Trait.chill),
+    (name: 'Cát lún', trait: Trait.slow),
+    (name: 'Lún giáp', trait: Trait.armor),
+    (name: 'Đầm săn', trait: Trait.wounded),
   ],
   TowerType.mortar: [
     (name: 'Lõi nóng', trait: Trait.damage),

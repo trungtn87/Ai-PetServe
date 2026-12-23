@@ -34,8 +34,7 @@ extension TacticalChoice on Game {
           loadout.skills.contains(Skill.strike) ||
           loadout.towers.any(
             (tower) =>
-                tower != TowerType.ice &&
-                (tower.hitsAir || r.type != RobotType.flying),
+                tower != TowerType.ice && (tower.hitsAir || !r.type.flies),
           );
       if (!hittable) continue;
       counts[r.type] = (counts[r.type] ?? 0) + 1;
@@ -62,8 +61,8 @@ extension TacticalChoice on Game {
     final canOverload = loadout.towers.any(
       (tower) => switch (tower) {
         TowerType.gun || TowerType.beam || TowerType.coil => true,
-        TowerType.antiAir => futureTypes.contains(RobotType.flying),
-        _ => futureTypes.any((type) => type != RobotType.flying),
+        TowerType.antiAir => futureTypes.any((t) => t.flies),
+        _ => futureTypes.any((type) => !type.flies),
       },
     );
     final pool = Tactic.values

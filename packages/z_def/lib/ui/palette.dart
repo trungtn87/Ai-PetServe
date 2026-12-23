@@ -30,10 +30,15 @@ abstract final class GcColors {
     config.Element.gio => const Color(0xff61f2dd),
     config.Element.anhSang => energy,
     config.Element.sam => const Color(0xffc6adff),
+    config.Element.doc => const Color(0xffce92ff),
     config.Element.lua => const Color(0xffff805e),
   };
 
   static Color robot(RobotType type) => switch (type) {
+    RobotType.nest => const Color(0xffd28d50),
+    RobotType.larva => const Color(0xfffff6df),
+    RobotType.moth => const Color(0xffb9bac7),
+    RobotType.worm => const Color(0xff86c954),
     RobotType.flying => energy,
     RobotType.breaker => const Color(0xffffe6b3),
     RobotType.soldier => enemy,
@@ -48,3 +53,13 @@ abstract final class GcColors {
 
 /// Chữ số đều nhau để số máu, nhựa sống không nhảy.
 const gcNumbers = TextStyle(fontFeatures: [FontFeature.tabularFigures()]);
+
+extension WeatherIcon on Weather {
+  IconData get icon => switch (this) {
+    Weather.clear => Icons.wb_sunny_outlined,
+    Weather.sun => Icons.wb_sunny,
+    Weather.rain => Icons.water_drop,
+    Weather.wind => Icons.air,
+    Weather.fog => Icons.foggy,
+  };
+}

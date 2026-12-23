@@ -47,7 +47,7 @@ List<Row> evaluate(int worker) {
     }
     // Thử mọi tập tháp. Cùng một thứ tự theo seed cho hai
     // cấu hình đối xứng (đảo hướng tất cả các tháp trong bộ).
-    final open = p.opened.toList();
+    final open = p.opened.where((t) => t.index < 7).toList();
     // Cùng bậc cho hai phía, mỗi 3 chương sau Chương 11 thêm 1 bậc.
     final rank = (c - 11) ~/ 3;
     if (rank > 0) p.wallRank = rank;
@@ -163,7 +163,7 @@ void main() {
         '\n${chapterOf(n)}.${stageOf(n)} | ${r.rule ?? "—"} | ${r.freeWall}/${r.wall} | ${r.tied} | ${names(r.free)} | ${names(r.win)}',
       );
     }
-    for (final a in Apex.values) {
+    for (final a in Apex.values.take(14)) {
       log.write(
         '\n${a.botLabel} | ${counts[a] ?? 0} bài | ${chapters[a]?.length ?? 0} chương',
       );
@@ -173,8 +173,8 @@ void main() {
       '$log\nĐổi bộ $changed/$limited · Chia đều đồng hạng ${(100 * fraction / limited).toStringAsFixed(2)}% · Giảm máu tối đa $lower/$limited · Quá 420 giây $timeouts/$attempts',
     );
     expect(rows.where((r) => r.n <= 105), hasLength(100));
-    expect(chapters.keys, containsAll(Apex.values));
-    for (final t in TowerType.values) {
+    expect(chapters.keys, containsAll(Apex.values.take(14)));
+    for (final t in TowerType.values.take(7)) {
       final pair = Apex.of(t).map((a) => counts[a] ?? 0);
       expect(pair, everyElement(greaterThan(0)));
       expect(

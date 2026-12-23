@@ -138,7 +138,7 @@ class _DiscoveryViewState extends State<DiscoveryView> {
                     Padding(
                       padding: const EdgeInsets.symmetric(vertical: 4),
                       child: Text(
-                        '${r.label} · ${r.hp} máu gốc · ${r.speedTenths / 10} ô/giây\n${r.counter}',
+                        '${r.label} · ${r.hp} máu gốc · ${r.speedTenths / 10} ô/giây\n${r.counter}${r.gardenPest ? '\n${r.scout}' : ''}',
                       ),
                     ),
                 ],

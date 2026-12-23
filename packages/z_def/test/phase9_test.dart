@@ -19,7 +19,7 @@ Progress garden(int chapter) {
   for (final t in TowerType.values) {
     p.towers[t] = 10;
     p.ammo[t] = 5;
-    p.apex[t] = Apex.of(t).first;
+    if (p.owns(t)) p.apex[t] = Apex.of(t).first;
   }
   return p;
 }
@@ -29,7 +29,7 @@ void main() {
     final raw = File('${packageRoot()}/test/fixtures/save_4040.json')
         .readAsStringSync();
     final p = Progress.decode(raw);
-    expect(jsonDecode(p.encode()), {'schema': 3, ...jsonDecode(raw) as Map});
+    expect(jsonDecode(p.encode()), {'schema': 4, ...jsonDecode(raw) as Map});
     expect(p.sockets, 2);
     expect(p.decoded(Mutation.flank), isTrue);
     expect(p.showDamage, isTrue);
@@ -282,10 +282,10 @@ void main() {
       expect(copy.resistance['coil'], 3);
     },
   );
-  test('42 đặc tính, giữ lượt, không lặp, sau cấp 6 mỗi cấp thêm 1%', () {
+  test('60 đặc tính, giữ lượt, không lặp, sau cấp 6 mỗi cấp thêm 1%', () {
     expect(
       talents.values.expand((v) => v).map((t) => t.name).toSet(),
-      hasLength(42),
+      hasLength(60),
     );
     for (final t in TowerType.values) {
       final p = garden(12);
@@ -314,7 +314,7 @@ void main() {
       expect(upgrades.damage, upgrades.skills.contains(Trait.damage) ? 7 : 2);
     }
   });
-  test('Đủ 9 cặp sợ/chịu, trung tính với chúa, ghép lấy hệ số tốt hơn', () {
+  test('Đủ 13 cặp sợ/chịu, trung tính với chúa, ghép lấy hệ số tốt hơn', () {
     const pairs = [
       (Element.dat, Element.gio),
       (Element.cay, Element.nuoc),
@@ -325,6 +325,10 @@ void main() {
       (Element.sam, Element.nuoc),
       (Element.anhSang, Element.lua),
       (Element.nuoc, Element.lua),
+      (Element.lua, Element.nuoc),
+      (Element.doc, Element.dat),
+      (Element.gio, Element.doc),
+      (Element.doc, Element.cay),
     ];
     for (final r in RobotType.values) {
       final (weak, strong) = pairs[r.index];
@@ -423,7 +427,7 @@ void main() {
   });
   for (final f in Fusion.values) {
     test('${f.label} · hiệu ứng, sát thương và phát lại', () {
-      final p = garden(22)..recipes.add(f);
+      final p = garden(24)..recipes.add(f);
       final scenario = Scenario(
         [
           [(tick: 0, column: 2, type: RobotType.heavy)],
@@ -447,9 +451,17 @@ void main() {
         game.step();
       }
       expect(game.shots.first.fusion, f);
+      if (f == Fusion.toxicCloud) game.steps(hz);
       expect(game.matchStats.fused[f.name], greaterThan(0));
       final target = game.robots.single;
       switch (f) {
+        case Fusion.toxicCloud:
+          expect(target.poison, hasLength(4));
+        case Fusion.thornPoison:
+          expect(target.poison, hasLength(1));
+        case Fusion.toxicSwamp:
+          expect(target.poison, hasLength(1));
+          expect(target.slowed, isTrue);
         case Fusion.lava:
           expect(target.cracked, 3);
           expect(game.fireCells.length, greaterThan(1));

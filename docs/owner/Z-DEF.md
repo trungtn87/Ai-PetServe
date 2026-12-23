@@ -1,16 +1,64 @@
-# Z def · Giai đoạn 9b · Sao thứ ba · 2.3.0+4042
+# Z def · Giai đoạn 10 · Độc và thời tiết · 2.4.0+4043
 
 [Lộ trình](../ROADMAP.md) · [Quyết định](DECISIONS.md) · [Nghiệm thu](VALIDATION.md) · [Phiếu và số đo giai đoạn 1–7](https://github.com/trungtn87/Ai-PetServe/blob/1f39136df6ae326182b262dd9f7e98bf6013516e/docs/owner/Z-DEF.md)
 
 [Giai đoạn 8](https://github.com/trungtn87/ai-petserve/blob/c0b66f494d526415b9e5cefed03d4c31fba6428e/docs/owner/Z-DEF.md) · [Bảng bot](#bảng-bot) · [42 đặc tính](#42-đặc-tính)
 
-Owner duyệt giai đoạn 9b lúc 15:12 ngày 23/12/2026. [Giai đoạn 9](https://github.com/trungtn87/ai-petserve/blob/00fcad62968d1f057196254c1fb85ef2f14d1204/docs/owner/Z-DEF.md) đã vào main. Chờ Owner thử bản 4042 trên thiết bị.
+Owner duyệt giai đoạn 10 lúc 19:20 ngày 23/12/2026. Bản 4043 đã đo trên Linux, chờ thử máy. [Bảng 245 bài](#giai-đoạn-10--4043) · [Nghiệm thu và quay lại](#nghiệm-thu-4043) · [Bản 4042](https://github.com/trungtn87/ai-petserve/blob/0f1dbc6/docs/owner/Z-DEF.md)
+
+## Chương xa và thời tiết
+
+Từ Chương 12, xem biểu tượng và tên ở đầu chương, từng bài, Trinh sát và góc bàn. Năm bài dùng chung một lần rút theo seed chương, trọng số Trời đẹp 2, mỗi kiểu khác 1. Khi tạo chương, loại Sương mù nếu bài chỉ còn tháp tầm dưới 6 hàng. Loại Mưa nếu thử thách cần Lửa và Nắng gắt nếu cần Nước. Lưu ngay cùng lịch. Khi thời tiết khác Trời đẹp, nhân hạt giống sau biến thể với 1,10 rồi bỏ phần lẻ. **Giảm rung và nhấp nháy** tắt hiệu ứng, giữ biểu tượng, luật và thưởng.
+
+| Thời tiết | Tác dụng |
+|---|---|
+| Trời đẹp | Giữ nguyên chỉ số. Bài đã tạo trước 4043 mặc định Trời đẹp. |
+| Mưa | Sát thương Lửa −20%, Sấm +20%, bùn rộng thêm một cột. |
+| Nắng gắt | Sát thương Tia nắng +20%, Nước −15%. |
+| Gió mạnh | Gió lốc +20%. Mỗi 5 giây bọ bay có 30% lệch sang cột cạnh theo seed. |
+| Sương mù | Mất một hàng tầm đánh, trừ Tia nắng. |
+
+## Ba tháp và 18 đặc tính
+
+Chỉ số cơ bản dưới đây do nhóm triển khai chọn ở những mục Owner để mở. Không điều chỉnh các tỉ lệ đã duyệt hoặc chỉ số tháp, bọ cũ để đạt mốc bot. Mỗi tháp có Thân 1–10, Đòn chính 1–5, hai module ba cấp, hai hướng đỉnh, tinh luyện, ngọc và thông thạo theo luật cũ.
+
+- [Nấm độc](../../packages/z_def/test/goldens/linux/tree_spore.png) tốn 85 nhựa, chọn một cột trong vùng 5 × 10 mỗi giây. Mỗi lần thêm một chấm độc, tối đa 5. Mỗi lớp gây 9 sát thương/giây trong 4 giây, bỏ qua màng nhầy, trừ giáp từng lớp. Đòn mới làm mới thời gian. Bọ chết khi trúng độc lan 2 lớp sang bọ gần nhất trong 1 ô.
+- [Dây leo](../../packages/z_def/test/goldens/linux/tree_vine.png) tốn 55 nhựa, vùng 5 × 9. Mỗi 4 giây gây 24 sát thương và trói bọ nhanh nhất 1,5 giây. Ưu tiên thân Kiến chúa, trói 0,75 giây, làm tròn 22,5 thành 23 nhịp ở 30 Hz.
+- [Đầm lầy](../../packages/z_def/test/goldens/linux/tree_swamp.png) tốn 75 nhựa. Bùn rộng 3 ô ở hàng 2–4 tính từ rào, chậm 30%, gây 14 sát thương/giây, kéo Dế trũi lên, bỏ qua bọ bay.
+- Mỗi cấp Đòn chính trên cấp 1 giảm 0,1 giây giữa hai đòn của Nấm độc hoặc Dây leo, tăng 10% sát thương bùn của Đầm lầy.
+
+| Tháp | Module cấp 1 / 2 / 3 | Hướng đỉnh |
+|---|---|---|
+| Nấm độc | Mật độc tăng sát thương mỗi lớp 10 / 20 / 30%. Bụi nấm tăng tầm 1 / 2 / 3 hàng. | Mũ tím tăng sát thương độc 35%. Tản nấm cho lan trong 2 ô. |
+| Dây leo | Nút thắt trói lâu hơn 10 / 20 / 30%. Móc gai tăng sát thương 20 / 40 / 60%. | Rễ sâu trói lâu hơn 40%. Roi gai nhân đôi sát thương. |
+| Đầm lầy | Phù sa tăng sát thương bùn 10 / 20 / 30%. Bùn đặc tăng mức chậm 3 / 6 / 9 điểm phần trăm. | Ao rộng thêm 2 cột. Bùn lún tăng mức chậm 15 điểm phần trăm. |
+
+| Hiệu lực | Nấm độc | Dây leo | Đầm lầy |
+|---|---|---|---|
+| Sát thương +5% | Nọc tím | Thân gai | Bùn nóng |
+| Tốc đánh +5% | Nấm bung | Tua cuốn | Sủi bọt |
+| Tầm +5% | Bụi nhẹ | Dây dài | — |
+| Sức làm chậm +5% | — | — | Lầy sâu |
+| Sát thương lên bọ có giáp +8% | Mốc vỏ | Gai móc | Lún giáp |
+| Sát thương khi bọ còn nửa máu +8% | Nấm ký sinh | — | Đầm săn |
+| Sát thương lên bọ chậm +10% | Nấm lạnh | — | Cát lún |
+| Sát thương lên Kiến chúa +8% | — | Siết chúa | — |
+| Sát thương lên bọ đầy máu +8% | — | Chồi đón | — |
+
+## Bốn loài bọ
+
+Mỗi loài thay bọ có cùng máu lúc xếp đợt. Tổ trứng thay Kiến lính, Ấu trùng thay Gián chạy, Bướm đêm thay Ong vò vẽ và toàn bộ năm đốt thay một Bọ hung giáp. Máu phát sinh khi nở hoặc lột xác phụ thuộc diễn biến trận.
+
+- **Chương 14** · Tổ trứng rơi theo seed ở hàng 6–10. Tối đa hai tổ, đứng yên và không đánh rào. Mỗi 6 giây nở 3 Ấu trùng tới khi bị phá. Khi còn chỗ, mỗi lần Kiến chúa Đẻ trứng có 50% gọi một tổ thay Đàn muỗi.
+- **Chương 14** · Ấu trùng sống đủ 8 giây lột xác theo seed, 70% thành Kiến lính, 30% thành Bọ hung giáp, giữ tỉ lệ máu còn lại.
+- **Chương 20** · Bướm đêm bay, mỗi 4 giây rắc phấn trong bán kính 2 ô. Tháp trúng phấn bắn chậm 30% trong 3 giây.
+- **Chương 26** · Sâu khổng lồ đi 0,4 ô/giây. Năm đốt có máu riêng, đốt còn sống kế tiếp thay đầu đã chết. Mỗi đốt ở rào gây 15 sát thương/giây.
 
 ## Giữ rào đá
 
 Mở **Trang chủ → Z def · Giữ vườn → Chọn bài**. Bọ tràn từ trên xuống qua bảy cột. Hạ hết bọ trước khi rào đá ở đáy vườn hết máu.
 
-1. Xem **Trinh sát** để biết loại bọ, hướng vào, đột biến, luật và giới hạn tháp. Mang tối đa 4 tháp, mỗi tháp 1 module và cả bộ 2 kỹ năng. Khi có đủ bảy loại tháp, mở khe thứ 5. Giới hạn riêng của bài vẫn áp dụng.
+1. Xem **Trinh sát** để biết loại bọ, hướng vào, đột biến, luật và giới hạn tháp. Mang tối đa 4 tháp, mỗi tháp 1 module và cả bộ 2 kỹ năng. Khi có đủ bảy tháp đầu, mở khe thứ 5. Giới hạn riêng của bài vẫn áp dụng.
 2. Chạm dấu + để xem vùng đánh. Dùng nhựa sống đặt tháp rồi chọn **Bắt đầu**. Cột 4 ở hàng cuối dành cho dấu Z. Ụ đất mở thêm ô ở hàng 13, lần lượt tại cột 2 và 6.
 3. Chạm tháp để đổi ưu tiên, nâng trong trận, bán hoặc dời. Dời giữa đợt tốn 25 nhựa sống ở mức cơ bản và tháp ngừng 2 giây. Lúc nghỉ được dời hoặc đổi chỗ miễn phí một lần trước khi tính nâng cấp.
 4. Giữ tháp để **Bùng sức**. Mỗi lần thường tốn 50 nhựa sống, hồi sau 20 giây. Dùng **Mưa đá** đánh theo hàng, **Mọc rễ** hồi máu rào, **Khói xua** phá khiên và giữ chân bọ.
@@ -37,7 +85,7 @@ Xem dòng vàng khi chọn bài, trong [Trinh sát](../../packages/z_def/test/go
 | Đánh vào điểm yếu | Gây ít nhất **30%** tổng sát thương thực bằng nguyên tố ghi trên bài. Tính cả tháp đã bán, tháp ghép có nguyên tố đó tính một lần. Mưa đá chỉ cộng vào tổng. |
 | Hạ Kiến chúa trong 60 giây | Chỉ ở bài 5. Tính từ khi xuất hiện đến lúc thân bị hạ theo đồng hồ trận, kể cả khi chơi ×2. |
 
-Mỗi bài tạo từ Chương 4 rút đều một thử thách hợp lệ bằng luồng riêng theo số bài. Bọ chính là loài đầu tiên trong danh sách chủ lực của kịch bản, cũng là loài Kiến chúa gọi. Bỏ các mục đã bị luật tháp loại trừ hoặc đã được thỏa sẵn, bỏ mục chủ lực khi chưa đủ lịch sử. Để lấy điểm yếu Nước cần mở Bão tuyết hoặc Mưa giông và được phép mang vào bài. Sương giá chỉ làm chậm, phần cộng của Giá buốt chưa tới 28% ngay cả khi đạt tối đa. Các biến thể hiện có không cấm kỹ năng.
+Mỗi bài tạo từ Chương 4 rút đều một thử thách hợp lệ bằng luồng riêng theo số bài. Ở bài thường, loài mới có thể thay loài chủ lực cùng máu làm mục tiêu điểm yếu. Ở bài trùm, giữ loài chủ lực đầu tiên mà Kiến chúa gọi. Bỏ các mục đã bị luật tháp loại trừ hoặc đã được thỏa sẵn, bỏ mục chủ lực khi chưa đủ lịch sử. Để lấy điểm yếu Nước cần mở Đầm lầy, Đầm độc, Bão tuyết hoặc Mưa giông và được phép mang vào bài. Sương giá chỉ làm chậm, phần cộng của Giá buốt chưa tới 28% ngay cả khi đạt tối đa. Các biến thể hiện có không cấm kỹ năng.
 
 Bản 4042 giữ schema 3. Khi mở bản 4041, game bổ sung thử thách còn thiếu trên lịch đã lưu, dùng tháp đang mở và lịch sử hiện có. Mục tiêu giữ nguyên khi đổi chủ lực, mở lại hoặc khôi phục. Kỷ lục không giảm, mỗi sao mới khi chơi lại vẫn thêm 30 hạt giống trước hệ số chương và biến thể. Bản phát lại cũ giữ luật sao cũ.
 
@@ -58,6 +106,9 @@ Chòi canh mở tab Kỹ năng. Cây nhựa sống dẫn đến Rễ hút, Bình
 | Trời | Sương giá · Nước | Thắng bài 1 và Đá lăn cấp 2 | Đóng băng, Giá buốt | Giá lâu, Băng vỡ |
 | Trời | Tia nắng · Ánh sáng | Thắng bài 4 và Sương giá cấp 3 | Nắng gắt, Khúc xạ | Nắng hội tụ, Nắng quét |
 | Trời | Mây sấm · Sấm | Thắng trùm Chương 2 và Tia nắng cấp 4 | Sấm rền, Tích sấm | Bão sấm, Sét xích |
+| Đất lửa | Nấm độc · Độc | Thắng trùm Chương 12 và Núi lửa cấp 4 | Mật độc, Bụi nấm | Mũ tím, Tản nấm |
+| Cây gió | Dây leo · Cây | Thắng trùm Chương 17 và Gai bắn cấp 6 | Nút thắt, Móc gai | Rễ sâu, Roi gai |
+| Trời | Đầm lầy · Nước | Thắng trùm Chương 23 và Sương giá cấp 6 | Phù sa, Bùn đặc | Ao rộng, Bùn lún |
 
 Đòn chính mở khi Thân đạt cấp 2. Hai module mở ở cấp 4 và 6. Thân cấp 10 và Đòn chính cấp 5 cho phép chọn đỉnh với 600 hạt giống. Đổi hướng tốn 300 và giữ bậc tinh luyện.
 
@@ -108,6 +159,10 @@ Trinh sát và thẻ bọ cho biết nguyên tố phù hợp. Số vàng báo th
 | Bọ chữa | Sấm | Nước |
 | Bọ rùa vỏ cứng | Ánh sáng | Lửa |
 | Dế trũi | Nước | Lửa |
+| Tổ trứng | Lửa | Nước |
+| Ấu trùng | Độc | Đất |
+| Bướm đêm | Gió | Độc |
+| Sâu khổng lồ | Độc | Cây |
 
 Sau mỗi chiến thắng, tính tỉ lệ từ tổng sát thương của từng loại tháp trong 5 chiến thắng gần nhất, kể cả khi chơi lại. Khi đủ 5 trận, loại chiếm ít nhất 40% tăng 1 bậc kháng, các loại còn lại giảm 1 bậc về tối thiểu 0. Mỗi bậc giảm 10%, tối đa 30%, nhân sau khắc chế. Mỗi công thức ghép có lịch sử riêng. Xem cảnh báo ở [Trinh sát](../../packages/z_def/test/goldens/linux/scout_elements.png) để đổi chủ lực.
 
@@ -133,10 +188,61 @@ Mở [tab Ghép nguyên tố](../../packages/z_def/test/goldens/linux/fusion.png
 | Ánh sáng + Cây → Quang hợp | 125 | Xuyên cột, hạ mỗi bọ hồi 2 máu rào |
 | Gió + Lửa → Lốc lửa | 90 | Xoáy dọc cột, đốt 8 máu mỗi giây trong 4 giây |
 | Cây + Đất → Rừng đá | 100 | Gai đá trong 4 giây, chậm 50% và gây sát thương |
+| Nấm độc + Gió lốc → Khí độc | 85 | Mây trôi dọc cột trong 4 giây, thêm 2 lớp độc mỗi giây |
+| Nấm độc + Đầm lầy → Đầm độc | 75 | Bùn kèm 1 lớp độc mỗi giây |
+| Gai bắn + Nấm độc → Gai độc | 50 | Bắn nhanh, mỗi gai thêm 1 lớp độc |
 
 Lấy hệ số nguyên tố có lợi hơn. Hệ số sát thương cơ bản ×1,6 so với tháp đỉnh tương ứng cùng giá, trước đặc tính riêng của đòn đánh, số mục tiêu, giáp và khắc chế.
 
 ## Bảng bot
+
+### Giai đoạn 10 · 4043
+
+[Đo 245 bài Chương 12–60](../../packages/z_def/test/phase9b_campaign_test.dart) theo 9b. Ba tiến trình tách từ lần thắng bài 5, tính thưởng, kháng, nâng cấp và lịch sử sau từng lượt. Giữ bot thường xoay bộ và đối chứng Mưa đá + Mọc rễ, lượt đầu k=2, lượt gỡ k=3 của đối chứng. Bot giỏi mới đọc thử thách, dùng thêm tháp, ngọc và ghép mới theo bọ, thời tiết và giới hạn. Số trong bảng là số bài đạt.
+
+| Thời tiết | Chương | Thường thắng đầu | Cố định 3★ đầu | Giỏi 3★ ≤3 lượt |
+|---|---:|---:|---:|---:|
+| Trời đẹp | 13 | 38 | 30 | 62 |
+| Mưa | 7 | 14 | 16 | 34 |
+| Nắng gắt | 9 | 28 | 23 | 44 |
+| Gió mạnh | 9 | 33 | 22 | 43 |
+| Sương mù | 11 | 44 | 27 | 55 |
+| **Tổng** | **49** | **157/245 · 64,1%** | **118/245 · 48,2%** | **238/245 · 97,1%** |
+| Mục tiêu | | 40–70% | ≤60% | ≥90% |
+
+| Thử thách | Bài | Cố định 3★ đầu | Giỏi 3★ ≤3 lượt |
+|---|---:|---:|---:|
+| Chỉ mang 3 tháp | 28 | 8 | 28 |
+| Không mang chủ lực | 24 | 2 | 24 |
+| Không dùng Mọc rễ | 40 | 34 | 40 |
+| Không dùng kỹ năng | 30 | 0 | 30 |
+| Không để bọ chạm rào | 27 | 19 | 26 |
+| Không Bùng sức | 25 | 7 | 25 |
+| Không bán hay dời | 35 | 34 | 34 |
+| Đánh vào điểm yếu | 29 | 7 | 24 |
+| Hạ chúa trong 60 giây | 7 | 7 | 7 |
+
+Bot giỏi chưa đạt 3 sao sau ba lượt ở bài 56, 67, 84, 108, 175, 212 và 260. Tính mỗi bài một lần khi đã đặt tháp thường trong trận, loại tháp ghép khỏi số đếm. Cả ba công thức mới đều được dùng.
+
+| Tháp | Bài đã đặt / bài sau mở | Tỉ lệ, cần ≥10% |
+|---|---:|---:|
+| Nấm độc | 95/240 | 39,6% |
+| Dây leo | 33/215 | 15,3% |
+| Đầm lầy | 67/185 | 36,2% |
+
+| Bọ trong lịch đợt | Bài | Lượt tối đa thường | Cố định | Giỏi |
+|---|---:|---:|---:|---:|
+| Tổ trứng | 94 | 2 | 2 | 3 |
+| Ấu trùng | 94 | 2 | 2 | 3 |
+| Bướm đêm | 82 | 2 | 2 | 3 |
+| Sâu khổng lồ | 70 | 3 | 2 | 3 |
+
+### Nghiệm thu 4043
+
+- [x] So [máu từng đợt, thời tiết, độc, bọ và phát lại](../../packages/z_def/test/phase10_test.dart) với lịch cũ. Đối chứng giai đoạn 7 và 9 dùng đúng bảy tháp và lịch cũ. Mốc 4041 giữ 159 / 109 / 144 / 237. Giải đấu 37.274 trận vẫn đổi bộ 69/89 bài.
+- [x] [Ảnh chuẩn Linux](../../packages/z_def/test/goldens/linux) cho ba tab, ba đòn, bốn bọ, năm kiểu thời tiết và [trinh sát](../../packages/z_def/test/goldens/linux/scout_elements.png). Thử lưu máy, Drive giả và phát lại có ghép cũ, ghép mới. Không đổi quyền Android hoặc đường gửi dữ liệu.
+- [ ] Thử máy Android. Mở bản 4042 đã có bài, kiểm tra đợt cũ, sao và Trời đẹp. Tạo chương mới, đối chiếu bốn vị trí hiện thời tiết, bật Giảm rung và nhấp nháy rồi thử lại. Kiểm tra chấm độc, dây trói, đốt sâu và vùng bùn khi chơi ×2. Máy Linux đo bot thiếu Android SDK.
+- [ ] Chờ Owner nghiệm thu. Bản lưu v4 đọc v3, v2, v1. Bài cũ giữ lịch, không đổi chiêu Đẻ trứng. Để quay lại, giữ bản sao 4042 trước khi thử và dùng lại mã 4042 với dữ liệu v3. Khóa v3 trên máy được giữ tới khi xóa tiến trình. Bản 4042 không đọc tiến trình mới v4.
 
 ### Giai đoạn 9b · 4042
 
@@ -304,4 +410,4 @@ Sao lưu Drive giữ kết nối sẵn có, gộp thay đổi trong 5 phút và 
 - [ ] Owner thử trên điện thoại. Trước khi nâng, giữ riêng một bản 4040. So sao, tháp, hướng đỉnh và hạt giống sau khi mở. Thử ngoại tuyến, mở Chòi canh, vuốt tab, bật giảm hiệu ứng và xem đường bắn khi đông bọ. Đánh trùm, gắn ngọc, đổi chủ lực, kiểm tra lượt chọn sau khi mở lại. Thử khôi phục bằng dữ liệu thử.
 - Khi cần quay lại, dùng mã 4040 trong bản cài tương thích có số build cao hơn và bản sao 4040 đã giữ. Tiến trình mới ở v3 không đồng bộ ngược vào v2. Không gỡ ứng dụng hoặc đặt lại để thử.
 
-**Hoãn** tháp và bọ mới, thời tiết tới giai đoạn 10. Chưa làm âm thanh hoặc Gemini.
+**Hoãn** âm thanh, Gemini, nguyên tố thứ chín và chế độ mới.

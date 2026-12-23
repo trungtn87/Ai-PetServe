@@ -10,7 +10,7 @@ import 'package:z_def/core/replay.dart';
 import 'phase7_campaign_test.dart' hide main, bot;
 
 final player = ChapterBot(catalog);
-void prepare(Progress p) {
+void prepare(Progress p, {bool expanded = false}) {
   for (final e in p.mastery.entries) {
     while (e.value.pending > 0) {
       e.value.choose(e.key, e.value.offers(e.key).first);
@@ -27,12 +27,15 @@ void prepare(Progress p) {
     }
     p.gems.sort((a, b) => b.rank.compareTo(a.rank));
     for (int slot = 0; slot < p.sockets; slot++) {
-      for (final t in preferred) {
+      for (final t in [
+        ...preferred,
+        if (expanded) ...TowerType.values.skip(7),
+      ]) {
         if (p.gems.isNotEmpty) p.equip(t, p.gems.first);
       }
     }
   }
-  spend(p);
+  spend(p, expanded: expanded);
 }
 
 int swaps = 0, used = 0, changed = 0;

@@ -5,31 +5,64 @@ import 'package:z_def/core/game.dart';
 import 'package:z_def/core/progress.dart';
 import 'package:z_def/core/replay.dart';
 
+import 'helpers.dart';
 import 'phase7_campaign_test.dart' hide main, bot;
 import 'phase9_campaign_test.dart' as baseline;
 
 Game expert(Progress p, Scenario s, int n, int attempt) {
   final c = s.challenge!;
   final order = build(p, s, attempt == 2 ? 3 : 2, n);
+  const spore = TowerType.spore, vine = TowerType.vine, swamp = TowerType.swamp;
   final weak = TowerType.values
       .where((t) => t.element == c.element)
       .firstOrNull;
   final water = weak == ice;
-  final fusion = water
-      ? p.recipes.firstWhere(
-          (f) => f.other == ice && f.allowed(s.limit, const []),
-        )
-      : null;
+  final enemies = s.enemies;
+  final fusion =
+      (water && attempt == 2 ? p.recipes.toList().reversed : p.recipes)
+          .where(
+            (f) =>
+                f.allowed(s.limit, const []) &&
+                f.name != c.main &&
+                (water
+                    ? f.other == ice || f.base == swamp
+                    : attempt == 1 &&
+                          c.id != ChallengeId.threeTowers &&
+                          weak == null &&
+                          (f == Fusion.toxicSwamp &&
+                                  s.weather == Weather.rain ||
+                              f == Fusion.toxicCloud &&
+                                  enemies.contains(RobotType.moth) ||
+                              f == Fusion.thornPoison &&
+                                  enemies.contains(RobotType.worm))),
+          )
+          .firstOrNull;
+  final counter =
+      [
+            if (water && (attempt > 1 || fusion == null)) swamp,
+            if (attempt == 1 && weak == null) ...[
+              if (s.weather == Weather.rain ||
+                  enemies.contains(RobotType.digger))
+                swamp,
+              if (enemies.contains(RobotType.worm) ||
+                  enemies.contains(RobotType.larva))
+                spore,
+              if (s.boss || enemies.contains(RobotType.runner)) vine,
+            ],
+          ]
+          .where((t) => p.owns(t) && t.name != c.main && t != s.limit?.banned)
+          .firstOrNull;
   final selected = <TowerType>{};
   for (final t in [
     if (!water && weak != null) weak,
+    ?counter,
     if (attempt == 3) coil,
     ...order,
     ...preferred,
   ]) {
     if (!p.owns(t) ||
         t.name == c.main ||
-        selected.length >= p.towerLimit - (water ? 1 : 0) ||
+        selected.length >= p.towerLimit - (fusion != null ? 1 : 0) ||
         c.id == ChallengeId.threeTowers && selected.length >= 3) {
       continue;
     }
@@ -47,6 +80,9 @@ Game expert(Progress p, Scenario s, int n, int attempt) {
     beam,
     mortar,
     ice,
+    spore,
+    vine,
+    swamp,
   ].where(selected.contains).first;
   // Đổi vị trí tháp đánh điểm yếu từ hai cánh vào giữa, rồi dùng cả bốn.
   final weakSlots = switch (attempt) {
@@ -56,7 +92,11 @@ Game expert(Progress p, Scenario s, int n, int attempt) {
   };
   final formation = [
     for (final (i, t) in order.indexed)
-      if (!water && weak != null && weakSlots.contains(i))
+      if ((water ? weakSlots.contains(i) : i == 2) &&
+          counter != null &&
+          selected.contains(counter))
+        counter
+      else if (!water && weak != null && weakSlots.contains(i))
         weak
       else if (attempt == 3 && i >= 2 && i < 4 && selected.contains(coil))
         coil
@@ -83,7 +123,11 @@ Game expert(Progress p, Scenario s, int n, int attempt) {
     number: n,
     upgrades: true,
     formation: formation,
-    fusionIndex: water ? [2, 0, 3][attempt - 1] : null,
+    fusionIndex: fusion == null
+        ? null
+        : water
+        ? [2, 0, 3][attempt - 1]
+        : 3,
     podsFirst: c.id == ChallengeId.queen60 ? attempt == 2 : null,
     // Chế độ thao tác mỗi 4 giây của bot có sẵn không bấm Bùng sức.
     novice: c.id == ChallengeId.noBurst,
@@ -94,6 +138,10 @@ enum Strategy { normal, fixed, skilled }
 
 class Report {
   int firstWins = 0, maxAttempts = 0, hardest = 0;
+  final weather = <Weather, int>{}, successes = <Weather, int>{};
+  final opened = <TowerType, int>{}, picked = <TowerType, int>{};
+  final pests = <RobotType, int>{}, most = <RobotType, int>{};
+  final recipes = <Fusion>{};
   final total = <ChallengeId, int>{};
   final triples = <ChallengeId, int>{};
   int get count => triples.values.fold(0, (sum, v) => sum + v);
@@ -112,19 +160,33 @@ void finish(Progress p, Game g) {
 
 Report campaign(Strategy strategy, Game last) {
   final report = Report();
+  final chapters = loadTemplates();
   final p = Progress.decode(last.progress.encode());
   finish(p, last);
   for (int n = 6; n <= 300; n++) {
-    if (stageOf(n) == 1) p.prepare(templates, levels.last);
+    if (stageOf(n) == 1) p.prepare(chapters, levels.last);
     final s = p.generated[n]!;
     final measured = chapterOf(n) >= 12;
     final id = s.challenge?.id;
+    final pests = s.enemies.where((r) => r.gardenPest);
+    final built = <TowerType>{};
+    if (measured) {
+      if (stageOf(n) == 1) {
+        report.weather.update(s.weather, (v) => v + 1, ifAbsent: () => 1);
+      }
+      for (final t in p.opened.where((t) => t.index >= 7)) {
+        report.opened.update(t, (v) => v + 1, ifAbsent: () => 1);
+      }
+      for (final t in pests) {
+        report.pests.update(t, (v) => v + 1, ifAbsent: () => 1);
+      }
+    }
     if (measured) report.total[id!] = (report.total[id] ?? 0) + 1;
     // Mỗi lượt đều ghi thưởng, kháng và lịch sử thật, kể cả khi thua.
     // Chỉ lượt đầu của hai bot đối chứng được tính vào bảng.
     final attempts = strategy == Strategy.skilled ? 3 : 100;
     for (int attempt = 1; attempt <= attempts; attempt++) {
-      baseline.prepare(p);
+      baseline.prepare(p, expanded: strategy == Strategy.skilled);
       // Đối chứng luôn dùng k=2 ở lượt đo. Khi thua, dùng lượt gỡ k=3
       // có sẵn của giai đoạn 9 để mở bài tiếp theo trên chính tiến trình này.
       final Game game;
@@ -137,6 +199,28 @@ Report campaign(Strategy strategy, Game last) {
         game = expert(p, s, n, attempt);
       }
       finish(p, game);
+      if (measured) {
+        for (final t in game.history) {
+          if (t.fusion != null) {
+            report.recipes.add(t.fusion!);
+          } else if (t.type.index >= 7 && built.add(t.type)) {
+            report.picked.update(t.type, (v) => v + 1, ifAbsent: () => 1);
+          }
+        }
+        for (final t in pests) {
+          report.most.update(
+            t,
+            (v) => attempt > v ? attempt : v,
+            ifAbsent: () => attempt,
+          );
+        }
+        if (strategy == Strategy.normal
+            ? attempt == 1 && game.stars > 0
+            : game.stars == 3 &&
+                  (attempt == 1 || strategy == Strategy.skilled)) {
+          report.successes.update(s.weather, (v) => v + 1, ifAbsent: () => 1);
+        }
+      }
       if (measured && attempt > report.maxAttempts) {
         report.maxAttempts = attempt;
         report.hardest = n;
@@ -163,7 +247,7 @@ Report campaign(Strategy strategy, Game last) {
 }
 
 void main() {
-  test('9b · Ba tiến trình riêng từ bài 5 đến Chương 60', () {
+  test('10 · Ba tiến trình riêng từ bài 5 đến Chương 60', () {
     final last = ChapterReport(levels, compare: false).experts.last.game;
     final fixed = campaign(Strategy.fixed, last);
     final skilled = campaign(Strategy.skilled, last);
@@ -190,6 +274,41 @@ void main() {
       expect(r.total.values.reduce((a, b) => a + b), 245);
       expect(r.total.keys, containsAll(ChallengeId.values));
     }
+    // ignore: avoid_print
+    print(
+      'Thời tiết | Chương (thường / cố định / giỏi) | Thường thắng đầu | Cố định 3★ đầu | Giỏi 3★ ≤3',
+    );
+    for (final w in Weather.values) {
+      // ignore: avoid_print
+      print(
+        '${w.label} | ${normal.weather[w]} / ${fixed.weather[w]} / ${skilled.weather[w]} | ${normal.successes[w] ?? 0} | ${fixed.successes[w] ?? 0} | ${skilled.successes[w] ?? 0}',
+      );
+    }
+    // ignore: avoid_print
+    print('Giỏi · ${skilled.picked} / ${skilled.opened} · ${skilled.recipes}');
+    for (final r in skilled.pests.keys) {
+      // ignore: avoid_print
+      print(
+        '${r.label} | ${skilled.pests[r]} | ${normal.most[r]} / ${fixed.most[r]} / ${skilled.most[r]}',
+      );
+    }
+    for (final report in [normal, fixed, skilled]) {
+      for (final pest in [RobotType.nest, RobotType.worm]) {
+        expect(report.most[pest], lessThanOrEqualTo(3), reason: pest.label);
+      }
+      expect(report.weather.values.reduce((a, b) => a + b), 49);
+    }
+    for (final t in TowerType.values.skip(7)) {
+      expect(
+        (skilled.picked[t] ?? 0) * 10,
+        greaterThanOrEqualTo(skilled.opened[t]!),
+        reason: t.label,
+      );
+    }
+    expect(
+      skilled.recipes,
+      containsAll([Fusion.toxicCloud, Fusion.toxicSwamp, Fusion.thornPoison]),
+    );
     expect(normal.firstWins * 100, inInclusiveRange(40 * 245, 70 * 245));
     expect(fixed.count * 100, lessThanOrEqualTo(60 * 245));
     expect(skilled.count * 100, greaterThanOrEqualTo(90 * 245));

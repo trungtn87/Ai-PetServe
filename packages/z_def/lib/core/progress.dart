@@ -125,6 +125,8 @@ class Progress {
         story: old.story,
         rules: old.rules,
         limit: old.limit,
+        weather: old.weather,
+        gardenRules: old.gardenRules,
         challenge:
             old.challenge ??
             Challenge.draw(
@@ -163,7 +165,7 @@ class Progress {
   }
 
   // Bài 15 là mốc cuối trong bảy tháp. Bản lưu cũ cũng nhận đủ khe.
-  int get towerLimit => TowerType.values.every(owns) ? 5 : 4;
+  int get towerLimit => TowerType.values.take(7).every(owns) ? 5 : 4;
   int get unlockedChapter => chapterOf(stars.length + 1);
   int get first => (chapter - 1) * 5 + 1;
   int get stage => min(5, stars.length + 2 - first);
@@ -198,12 +200,15 @@ class Progress {
         30 * gained;
     // Mỗi biến thể chương xa cộng thêm 15% linh kiện của bài.
     final variants = generated[level]?.variants.length ?? 0;
-    final reward =
+    final beforeWeather =
         base *
         (100 + max(0, chapterOf(level) - 11) * 2) ~/
         100 *
         (100 + 15 * variants) ~/
         100;
+    final reward = (generated[level]?.weather ?? Weather.clear) == Weather.clear
+        ? beforeWeather
+        : beforeWeather * 110 ~/ 100;
     parts += reward;
     if (stats != null) {
       for (final e in stats.samples.entries) {
@@ -213,8 +218,11 @@ class Progress {
     final lateGame = chapterOf(level) >= 12;
     if (earnedStars > 0) {
       if (lateGame && stageOf(level) == 5) {
-        if (first) gems.add(Gem.drop(level, 0));
-        if (previous < 3 && earnedStars == 3) gems.add(Gem.drop(level, 1));
+        final classic = generated[level]?.gardenRules == false;
+        if (first) gems.add(Gem.drop(level, 0, classic: classic));
+        if (previous < 3 && earnedStars == 3) {
+          gems.add(Gem.drop(level, 1, classic: classic));
+        }
       }
       if (stats != null) wonBattle(stats, earn: lateGame);
     }
@@ -231,7 +239,7 @@ class Progress {
 
   String encode({bool includeLevels = true, bool legacyReplay = false}) =>
       jsonEncode({
-        if (!legacyReplay) 'schema': 3,
+        if (!legacyReplay) 'schema': 4,
         ...advancedSave,
         if (chapter != 1 || unlockedChapter > 1) 'chapter': chapter,
         if (includeLevels && generated.isNotEmpty)
@@ -266,6 +274,7 @@ class Progress {
     if (raw == null) return Progress();
     final data = jsonDecode(raw) as Map<String, dynamic>;
     if (data.containsKey('schema') &&
+        data['schema'] != 4 &&
         data['schema'] != 3 &&
         data['schema'] != 2) {
       throw const FormatException('Sai phiên bản');
@@ -312,6 +321,7 @@ class Progress {
     // 4038 và cũ hơn mở tháp chỉ theo bài thắng. Chốt một lần,
     // kể cả khi lưu lại với danh sách trống.
     final old = towerUnlock.entries
+        .take(7)
         .where((e) => p.stars.containsKey(e.value))
         .map((e) => e.key);
     if (data.containsKey('legacy')) {

@@ -66,6 +66,9 @@ Loadout equipment(List<TowerType> types, {bool novice = false}) => Loadout(
         coil => 'capacitor',
         mortar => 'penetrator',
         ice => 'brittle',
+        TowerType.spore => 'toxin',
+        TowerType.vine => 'knot',
+        TowerType.swamp => 'silt',
       },
   },
 );
@@ -330,7 +333,7 @@ Game duel(
   for (int n = 1; n <= 15; n++) {
     p.stars[n] = 1;
   }
-  p.legacy.addAll(towerUnlock.keys.where((t) => towerUnlock[t]! > 0));
+  p.legacy.addAll(towerUnlock.keys.take(7).where((t) => towerUnlock[t]! > 0));
   if (module == Module.split) p.ammo[ice] = 5;
   if (module != null) p.modules[module.name] = 1;
   final s = Scenario(
@@ -443,6 +446,9 @@ class Tournament {
                       ? 'ion'
                       : 'split',
                 ice => 'brittle',
+                TowerType.spore => 'toxin',
+                TowerType.vine => 'knot',
+                TowerType.swamp => 'silt',
                 coil => main.contains(RobotType.swarm) ? 'capacitor' : 'surge',
                 mortar =>
                   main.contains(RobotType.heavy) ? 'penetrator' : 'smoke',

@@ -14,7 +14,7 @@ String fixture(String name) =>
     File('${packageRoot()}/test/fixtures/$name.json').readAsStringSync();
 
 void main() {
-  test('Bảy tháp có nhãn nguyên tố riêng', () {
+  test('Mười tháp có nhãn nguyên tố riêng', () {
     expect(
       {for (final t in TowerType.values) t.label: t.element.label},
       {
@@ -25,6 +25,9 @@ void main() {
         'Tia nắng': 'Ánh sáng',
         'Mây sấm': 'Sấm',
         'Núi lửa': 'Lửa',
+        'Nấm độc': 'Độc',
+        'Dây leo': 'Cây',
+        'Đầm lầy': 'Nước',
       },
     );
   });
@@ -78,8 +81,8 @@ void main() {
   test('Mở và ghi lại bản 2.0.0 mà không thay dữ liệu', () {
     final raw = fixture('save_4039');
     final p = Progress.decode(raw);
-    expect(p.opened, TowerType.values.toSet());
-    for (final t in TowerType.values) {
+    expect(p.opened, TowerType.values.take(7).toSet());
+    for (final t in TowerType.values.take(7)) {
       expect(p.level(t), 10);
       expect(p.rounds(t), 5);
       expect(p.apex[t], Apex.of(t).elementAt(t.index % 2));

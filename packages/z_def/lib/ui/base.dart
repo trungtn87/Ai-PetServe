@@ -329,7 +329,7 @@ class _BaseState extends State<Base> {
   Set<TowerType>? suggestion(Scenario s) => s.limit?.suggest(
     p.opened,
     p.towerLimit,
-    air: s.enemies.contains(RobotType.flying),
+    air: s.enemies.any((r) => r.flies),
   );
 
   Future<void> play() async {
@@ -798,6 +798,23 @@ class _BaseState extends State<Base> {
   Chapter get _chapter =>
       widget.chapters[(p.chapter - 2) % widget.chapters.length];
 
+  Widget _weather(Weather w) => Wrap(
+    crossAxisAlignment: WrapCrossAlignment.center,
+    children: [
+      Icon(w.icon, size: 18, color: GcColors.core),
+      const SizedBox(width: 6),
+      Text(
+        w.label,
+        style: const TextStyle(
+          color: GcColors.core,
+          fontWeight: FontWeight.bold,
+        ),
+      ),
+      if (w != Weather.clear)
+        const Text(' · +10% hạt giống', style: TextStyle(fontSize: 12)),
+    ],
+  );
+
   Widget _brief(Scenario s) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
@@ -810,6 +827,11 @@ class _BaseState extends State<Base> {
         ),
       ),
       const SizedBox(height: 6),
+      if (p.chapter >= 12) ...[
+        _weather(s.weather),
+        Text(s.weather.effect),
+        const SizedBox(height: 6),
+      ],
       Text(_chapter.story),
       const SizedBox(height: 8),
       for (final rule in s.rules)
@@ -882,6 +904,7 @@ class _BaseState extends State<Base> {
                       ? '${scenario(n).waves.length} đợt${scenario(n).boss ? " · Kiến chúa" : ""}${p.evolution.at(n).isEmpty ? "" : " · ${p.evolution.at(n).map((m) => m.label).join(" · ")}"}'
                       : 'Thắng bài ${stageOf(n) - 1} để mở',
                 ),
+                if (chapterOf(n) >= 12) _weather(scenario(n).weather),
                 if (scenario(n).challenge case final c?) _challenge(c),
                 if (scenario(n).limit case final rule?)
                   if (!scenario(n).has(Variant.ban))
@@ -927,6 +950,14 @@ class _BaseState extends State<Base> {
 
   Widget _loadout(int n) {
     final scenario = this.scenario(n);
+    final enemies = {
+      ...scenario.enemies,
+      if (scenario.gardenRules &&
+          chapterOf(n) >= 14 &&
+          QueenMove.at(n).contains(QueenMove.eggs))
+        RobotType.nest,
+    };
+    if (enemies.contains(RobotType.nest)) enemies.add(RobotType.larva);
     final bossHp = 30 * scenario.robotHp;
     final open = widget.items.where(
       (u) => u.unlocked(p) || u.category == Category.module && u.rank(p) > 0,
@@ -989,9 +1020,10 @@ class _BaseState extends State<Base> {
                     style: const TextStyle(color: GcColors.energy),
                   ),
               ],
-              for (final r in scenario.enemies)
-                Text('${r.label} · ${r.counter}'),
-              for (final r in scenario.enemies.where((r) => r.specialist))
+              for (final r in enemies) Text('${r.label} · ${r.counter}'),
+              for (final r in enemies.where(
+                (r) => r.specialist || r.gardenPest,
+              ))
                 Text(
                   '${r.label} · ${r.scout}',
                   style: const TextStyle(color: GcColors.energy),

@@ -85,7 +85,7 @@ class Challenge {
     final allowed = open.where((t) => t != limit?.banned).toSet();
     final fusion = Fusion.values.where((f) => f.name == main).firstOrNull;
     // Sương giá chỉ làm chậm. Kể cả Giá buốt tối đa cũng đóng góp
-    // dưới 28% sát thương. Nước cần một tháp ghép có thể gây sát thương.
+    // dưới 28% sát thương. Nước cần Đầm lầy hoặc tháp ghép gây sát thương.
     final feared = Challenge(ChallengeId.feared, element: weak);
     final canDamage =
         feared.accepts(allowed, null) ||

@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -136,8 +137,112 @@ Future<void> tab(WidgetTester tester, String label) async {
   await tester.pumpAndSettle();
 }
 
+Future<void> boardShot(WidgetTester tester, Game game, [String? name]) async {
+  await tester.pumpWidget(
+    _app(
+      Center(
+        child: RepaintBoundary(
+          key: const Key('garden'),
+          child: CustomPaint(
+            size: const Size(350, 700),
+            painter: BoardPainter(
+              game,
+              null,
+              TowerType.gun,
+              const TextStyle(fontFamily: 'BeVietnamPro'),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+  if (name != null && Platform.isLinux) {
+    await expectLater(
+      find.byKey(const Key('garden')),
+      matchesGoldenFile(_golden(name)),
+    );
+  }
+}
+
 void main() {
   setUpAll(_loadFonts);
+  testWidgets('Giảm rung tắt lớp thời tiết, giữ luật', (tester) async {
+    // Dùng bàn trống không nhãn chương để chỉ so lớp thời tiết.
+    Game reduced(Weather w) => Game(
+      Scenario([[]], 10, {}, weather: w),
+      seed: 42,
+      effects: true,
+      progress: Progress()..reduced = true,
+    );
+    final board = find.byKey(const Key('garden'));
+    await boardShot(tester, reduced(Weather.clear));
+    final reference = await tester.runAsync(
+      () => tester.renderObject<RenderRepaintBoundary>(board).toImage(),
+    );
+    addTearDown(reference!.dispose);
+    for (final w in Weather.values.skip(1)) {
+      final game = reduced(w);
+      await boardShot(tester, game);
+      await expectLater(board, matchesReferenceImage(reference));
+      if (w == Weather.rain) {
+        expect(game.preview(2, TowerType.swamp).width, 4);
+        expect(game.preview(2, TowerType.coil).factor, 1.2);
+      }
+    }
+  });
+  for (final weather in Weather.values) {
+    testWidgets('Bàn chơi · ${weather.label}', (tester) async {
+      final game = Game(
+        Scenario(
+          [
+            [
+              for (var i = 1; i <= 7; i++)
+                (tick: i * 8, column: i, type: RobotType.soldier),
+            ],
+          ],
+          10,
+          {},
+          weather: weather,
+        ),
+        seed: 42,
+        level: 126,
+        effects: true,
+      );
+      game.build(2, TowerType.gun);
+      game.build(6, TowerType.cannon);
+      game.start();
+      game.steps(7 * hz);
+      await boardShot(tester, game, 'weather_${weather.name}');
+    });
+  }
+  for (final type in RobotType.values.where((r) => r.gardenPest)) {
+    testWidgets('Bọ · ${type.label}', (tester) async {
+      final game = Game(
+        Scenario(
+          [
+            [(tick: 0, column: 4, type: type)],
+          ],
+          10,
+          {},
+          hpPercent: 500,
+        ),
+        seed: 12,
+        level: 126,
+        effects: true,
+      );
+      game.start();
+      game.steps(
+        (type == RobotType.worm
+                    ? 18
+                    : type == RobotType.moth
+                    ? 12
+                    : 5) *
+                hz +
+            7,
+      );
+      await boardShot(tester, game, 'pest_${type.name}');
+    });
+  }
   testWidgets('9b · Cảnh báo không chặn vào trận', (tester) async {
     tester.view.physicalSize = const Size(412, 915);
     tester.view.devicePixelRatio = 1;
@@ -270,7 +375,7 @@ void main() {
     for (final t in TowerType.values) {
       p.towers[t] = 10;
       p.ammo[t] = 5;
-      p.apex[t] = Apex.of(t).first;
+      if (p.owns(t)) p.apex[t] = Apex.of(t).first;
     }
     p.mastery[TowerType.gun] = Mastery()..earn(5400000, false);
     p.gems.addAll([
@@ -350,6 +455,7 @@ void main() {
     await tap(tester, 'Bài 1 · ${p.generated[106]!.name}');
     await tester.pumpAndSettle();
     expect(find.text('Bọ đang kháng Gai bắn −20%'), findsOneWidget);
+    expect(find.text(p.generated[106]!.weather.label), findsWidgets);
     await shot('scout_elements');
     final tile = find.widgetWithText(CheckboxListTile, 'Gai bắn');
     await tester.ensureVisible(tile);
@@ -382,7 +488,13 @@ void main() {
       game.start();
       game.robots.add(
         Robot(100, RobotType.heavy, 2)
-          ..distance = (type == TowerType.mortar ? 3 : 9) * units,
+          ..distance =
+              (type == TowerType.mortar
+                  ? 3
+                  : type == TowerType.swamp
+                  ? 11
+                  : 9) *
+              units,
       );
       game.steps(6);
       expect(game.shots, isNotEmpty);
@@ -515,9 +627,23 @@ void main() {
     expect(find.text('Đổi hướng · 300'), findsOneWidget);
     expect(find.text('Thiếu 40 hạt giống'), findsOneWidget);
     for (final t in TowerType.values.skip(1)) {
+      if (t == TowerType.spore) {
+        final late = Progress.decode(mid.encode());
+        for (int n = 1; n <= 115; n++) {
+          late.stars[n] = 3;
+        }
+        late.chapter = 24;
+        late.towers[TowerType.mortar] = 4;
+        late.towers[TowerType.ice] = 6;
+        await openTree(late);
+      }
       await tab(tester, t.label);
+      if (t.index >= 7) {
+        expect(find.text('${t.label} · ${t.element.label}'), findsOneWidget);
+      }
       await shot('tree_${t.name}');
     }
+    await openTree(mid);
     for (final (id, name) in [
       ('garden', 'Khu vườn'),
       ('skills', 'Kỹ năng'),
@@ -599,7 +725,7 @@ void main() {
     await tap(tester, 'Bài 3 · ${s.name}');
     await tester.pumpAndSettle();
     expect(find.textContaining('Gió dò'), findsNWidgets(2));
-    for (final t in TowerType.values) {
+    for (final t in p.opened) {
       final card = find.widgetWithText(CheckboxListTile, t.label);
       expect(
         find.descendant(of: card, matching: find.text(t.element.label)),

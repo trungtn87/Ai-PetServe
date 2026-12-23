@@ -17,7 +17,7 @@ const gun = TowerType.gun,
     coil = TowerType.coil,
     mortar = TowerType.mortar;
 final bot = ChapterBot(catalog);
-final templates = loadTemplates(), levels = loadChapter();
+final templates = loadTemplates(classic: true), levels = loadChapter();
 const preferred = [gun, cannon, aa, coil, ice, beam, mortar];
 const directions = [
   Apex.rapid,
@@ -36,9 +36,17 @@ const mods = {
   ice: 'brittle',
   beam: 'split',
   mortar: 'penetrator',
+  TowerType.spore: 'toxin',
+  TowerType.vine: 'knot',
+  TowerType.swamp: 'silt',
 };
 
-void spend(Progress p) {
+void spend(Progress p, {bool expanded = false}) {
+  final paths = [
+    ...directions,
+    if (expanded) ...[Apex.cap, Apex.bind, Apex.marsh],
+  ];
+  final priority = [...preferred, if (expanded) ...TowerType.values.skip(7)];
   final plan = [
     for (final id in [
       'battery',
@@ -50,18 +58,19 @@ void spend(Progress p) {
       'strike',
     ])
       catalog.firstWhere((u) => u.id == id),
-    for (final t in preferred) ...[
+    for (final t in priority) ...[
       catalog.firstWhere((u) => u.id == mods[t]),
       ...catalog.where((u) => u.id == t.name),
     ],
-    ...catalog,
+    ...catalog.where((u) => expanded || (u.tower?.index ?? 0) < 7),
   ];
   while (true) {
-    for (final a in directions) {
+    for (final a in paths) {
       if (!p.apex.containsKey(a.owner)) p.choose(a);
     }
-    if (p.apex.length == 7) {
-      final options = <TowerType?>[...preferred, null]
+    if (p.apex.length == paths.where((a) => p.owns(a.owner)).length &&
+        p.apex.length >= 7) {
+      final options = <TowerType?>[...priority.where(p.owns), null]
         ..sort((a, b) => p.refinement(a).compareTo(p.refinement(b)));
       if (p.refine(options.first)) continue;
     }

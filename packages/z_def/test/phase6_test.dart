@@ -78,7 +78,11 @@ void main() {
       old.generated[26] = saved;
       final migrated = Progress.decode(old.encode());
       migrated.prepare(templates, loadChapter().last);
-      expect(freezeScenario(migrated.generated[26]!), freezeScenario(saved));
+      expect(migrated.generated[26]!.challenge, isNotNull);
+      expect(
+        freezeScenario(migrated.generated[26]!)..remove('challenge'),
+        freezeScenario(saved),
+      );
       expect(migrated.generated[27]!.enemies, contains(RobotType.digger));
       expect(migrated.parts, p.parts);
       expect(migrated.stars, old.stars);

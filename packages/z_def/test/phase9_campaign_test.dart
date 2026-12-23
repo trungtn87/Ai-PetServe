@@ -100,7 +100,7 @@ Game run(
 }
 
 void main() {
-  test('Chương 12–60 · cùng tiến trình, đổi chủ lực khi bị kháng', () {
+  test('4041 · Chương 12–60 · cùng tiến trình, đổi chủ lực khi bị kháng', () {
     final last = ChapterReport(levels, compare: false).experts.last.game;
     final p = Progress.decode(last.progress.encode());
     p.finish(
@@ -118,7 +118,8 @@ void main() {
     for (int n = 6; n <= 300; n++) {
       final c = chapterOf(n);
       if (stageOf(n) == 1) p.prepare(templates, levels.last);
-      final s = p.generated[n]!;
+      // Đối chứng 4041 dùng mốc sao cũ. Tiến trình 4042 đo riêng ở phase9b.
+      final s = p.generated[n]!.withChallenge(null);
       prepare(p);
       if (c >= 12) {
         // Đo riêng đội hình cố định kèm Mọc rễ của giai đoạn 7.
@@ -189,6 +190,7 @@ void main() {
     print(
       '$table\nThường $normal/245 · Giỏi $skilledWins/245 · 3★ $expert/245 · Đối chứng Mọc rễ $control/245 · Rễ trượt $roots · Đổi $swaps, đổi chủ lực $changed · Ghép $used · 3★ thường $normalStars · Lượt tối đa $most / $maxExpert',
     );
+    expect([normal, normalStars, expert, control], [159, 109, 144, 237]);
     expect(roots, inInclusiveRange(1, 29));
     expect(changed, greaterThan(0));
     expect(used, greaterThan(0));

@@ -39,12 +39,16 @@ enum Passive {
 const prices = [30, 42, 59, 82, 115, 161, 226, 316, 443];
 const research = [150, 200, 350];
 
-int starsFor(int wall, int maximum) => switch (wall * 100) {
-  <= 0 => 0,
-  final n when n >= maximum * 90 => 3,
-  final n when n >= maximum * 50 => 2,
-  _ => 1,
-};
+// Không có thử thách ở Chương 1–3, bài cố định và bản phát lại cũ.
+int starsFor(int wall, int maximum, {bool? challengePassed}) {
+  if (wall <= 0) return 0;
+  if (challengePassed == null) {
+    if (wall * 100 >= maximum * 90) return 3;
+    return wall * 100 >= maximum * 50 ? 2 : 1;
+  }
+  if (wall * 100 < maximum * 60) return 1;
+  return challengePassed ? 3 : 2;
+}
 
 class Payout {
   const Payout(
@@ -87,12 +91,28 @@ class Progress {
 
   int chapter = 1;
   final generated = <int, Scenario>{};
+  String? get mainTower {
+    if (victories.length < 5) return null;
+    final damage = totals;
+    String? leader;
+    for (final e in damage.entries) {
+      if (e.value > (damage[leader] ?? 0)) leader = e.key;
+    }
+    return leader;
+  }
+
   bool prepare(List<Chapter> chapters, Scenario economy) {
     var migrated = false;
+    final leader = mainTower;
+    final open = opened;
     for (final n in generated.keys.toList()) {
       final old = generated[n]!;
       final boss = stageOf(n) == 5;
-      if (old.boss == boss && old.hpPercent == campaignHp(n)) continue;
+      if (old.boss == boss &&
+          old.hpPercent == campaignHp(n) &&
+          (chapterOf(n) < 4 || old.challenge != null)) {
+        continue;
+      }
       final template = chapters[(chapterOf(n) - 2) % chapters.length];
       generated[n] = Scenario(
         old.waves,
@@ -105,12 +125,22 @@ class Progress {
         story: old.story,
         rules: old.rules,
         limit: old.limit,
+        challenge:
+            old.challenge ??
+            Challenge.draw(
+              n,
+              template.main.first,
+              open,
+              old.limit,
+              leader,
+              recipes,
+            ),
         variants: old.variants,
         surge: old.surge,
         step: old.step,
         hpPercent: campaignHp(n),
         boss: boss,
-        production: boss ? template.main.first : null,
+        production: boss ? old.production ?? template.main.first : null,
       );
       migrated = true;
     }
@@ -120,7 +150,13 @@ class Progress {
     for (int n = first; n < first + 5; n++) {
       generated.putIfAbsent(
         n,
-        () => template.generate(n, economy, opened: opened),
+        () => template.generate(
+          n,
+          economy,
+          opened: open,
+          mainTower: leader,
+          recipes: recipes,
+        ),
       );
     }
     return migrated || before != generated.length;

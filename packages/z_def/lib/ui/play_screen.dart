@@ -505,6 +505,37 @@ class PlayScreenState extends State<PlayScreen>
     );
   }
 
+  Widget _challengeLine() {
+    final ok = game.challengeOnTrack;
+    final color = ok ? GcColors.energy : GcColors.enemy;
+    final status = game.challengeProgress;
+    return _fit(
+      Semantics(
+        label: 'Thử thách ${ok ? "✓" : "✗"} $status',
+        excludeSemantics: true,
+        child: DefaultTextStyle(
+          style: Theme.of(context).textTheme.bodySmall!.copyWith(
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+            color: color,
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text('Thử thách '),
+              Icon(
+                ok ? Icons.check_rounded : Icons.close_rounded,
+                color: color,
+                size: 17,
+              ),
+              Text(' $status'),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _play() {
     final prepare = game.phase == Phase.prepare;
     final status = prepare
@@ -548,6 +579,7 @@ class PlayScreenState extends State<PlayScreen>
               ),
             ],
           ),
+          if (game.challenge != null) _challengeLine(),
           _fit(
             Row(
               mainAxisSize: MainAxisSize.min,
@@ -889,6 +921,24 @@ class PlayScreenState extends State<PlayScreen>
                 size: 42,
               ),
           ],
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final (i, reason) in game.starReasons.indexed)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 3),
+                  child: Text(
+                    'Sao ${i + 1} · ${i < game.stars ? "Đạt" : "Trượt"} · $reason',
+                    style: TextStyle(
+                      color: i < game.stars ? GcColors.core : GcColors.enemy,
+                    ),
+                  ),
+                ),
+            ],
+          ),
         ),
         if (game.phase == Phase.lost)
           Padding(

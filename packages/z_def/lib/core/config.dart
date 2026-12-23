@@ -1,6 +1,9 @@
 import 'dart:convert';
 import 'dart:math';
 
+import 'challenge.dart';
+export 'challenge.dart';
+
 const hz = 30;
 const columns = 7;
 const wallRow = 14;
@@ -193,10 +196,12 @@ class Scenario {
     this.boss = false,
     this.production,
     this.limit,
+    this.challenge,
     this.variants = const [],
     this.surge = 0,
     this.step = 0,
   });
+  final Challenge? challenge;
   final TowerLimit? limit;
   final List<Variant> variants;
   // surge: bậc mạnh của biến thể. step: bậc mạnh của biến đổi robot.
@@ -212,7 +217,9 @@ class Scenario {
       (has(Variant.speed) ? (100 + Variant.speed.speedBonus(surge)) / 100 : 1);
   bool get fourSlots => rules.contains(Rule.fourSlots) || has(Variant.slots);
   String variantLabel(Variant v) => v.label(surge, banned: limit?.banned);
-  Scenario withoutLimit() => Scenario(
+  Scenario withoutLimit() => _copy(null, challenge);
+  Scenario withChallenge(Challenge? value) => _copy(limit, value);
+  Scenario _copy(TowerLimit? limit, Challenge? challenge) => Scenario(
     waves,
     restSeconds,
     rewards,
@@ -225,6 +232,8 @@ class Scenario {
     rules: rules,
     boss: boss,
     production: production,
+    limit: limit,
+    challenge: challenge,
     variants: variants,
     surge: surge,
     step: step,

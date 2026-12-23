@@ -7,6 +7,7 @@ import 'rng.dart';
 import 'progress.dart';
 
 part 'element_combat.dart';
+part 'challenge_result.dart';
 part 'mother.dart';
 part 'specialists.dart';
 part 'tactics.dart';
@@ -337,6 +338,16 @@ class Game {
         : !this.loadout.legal(this.progress, scenario.limit)) {
       throw ArgumentError('Sai giới hạn tháp');
     }
+    if (challenge case final c?
+        when !c.accepts(this.loadout.towers, this.loadout.fusion)) {
+      _failure = switch (c.id) {
+        ChallengeId.threeTowers =>
+          'Đã mang ${this.loadout.size} tháp, tối đa 3',
+        ChallengeId.noMain => 'Đã mang ${Challenge.towerLabel(c.main!)}',
+        ChallengeId.feared => 'Thiếu tháp gây sát thương ${c.element!.label}',
+        _ => null,
+      };
+    }
   }
 
   final int level;
@@ -363,10 +374,18 @@ class Game {
       splash * (1 + .1 * progress.rank(Mutation.scatter));
   int get movePrice => progress.rank(Mutation.flank) == 3 ? 10 : moveCost;
 
+  String? _failure;
+  int? _queenKilled;
+  int _skillDamage = 0;
+
   void _hurtWall(int damage) {
     final absorbed = min(damage, _barrier);
     _barrier -= absorbed;
     _health -= damage - absorbed;
+    if (damage > absorbed && challenge?.id == ChallengeId.untouched) {
+      _failure ??=
+          'Bọ gây sát thương lên rào lúc ${ChallengeResult._clock(tick)}';
+    }
   }
 
   final List<Mutation> mutations;
@@ -496,7 +515,13 @@ class Game {
     for (final c in const [2, 6].take(progress.passives[Passive.turret] ?? 0))
       slotAt(c, 13),
   ]);
-  int get stars => phase == Phase.won ? starsFor(_health, maxWall * hz) : 0;
+  int get stars => phase == Phase.won
+      ? starsFor(
+          _health,
+          maxWall * hz,
+          challengePassed: challenge == null ? null : challengeMet,
+        )
+      : 0;
   int partsFromKills = 0;
   final _swarmKills = <int, int>{};
   double get totalDamage =>
@@ -764,6 +789,7 @@ class Game {
         }
         _resolveDefeats();
     }
+    _checkOrder(order);
     commands.add((
       tick: tick,
       order: order,
@@ -1356,6 +1382,7 @@ class Game {
     Robot r,
     int amount,
     Tower? t, {
+    bool transferred = false,
     int ramp = 0,
     int blast = 0,
     int burn = 0,
@@ -1404,6 +1431,7 @@ class Game {
       amount -= (absorbed + multiplier - 1) ~/ multiplier;
     }
     final dealt = min(r.hp * 1000 - r.fraction, amount);
+    if (t == null && !transferred) _skillDamage += dealt;
     if (effects && !progress.reduced && dealt > 0) {
       if (tick >= r.flashUntil + 2) r.flashUntil = tick + 3;
       if (progress.showDamage) {

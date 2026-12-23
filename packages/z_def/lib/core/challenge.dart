@@ -1,0 +1,118 @@
+import 'config.dart';
+import 'elements.dart';
+import 'rng.dart';
+
+enum ChallengeId {
+  threeTowers,
+  noMain,
+  noRoots,
+  noSkills,
+  untouched,
+  noBurst,
+  steady,
+  feared,
+  queen60,
+}
+
+/// Chỉ lưu mục tiêu đã chốt. Lịch sử và danh sách tháp có thể đổi sau đó.
+class Challenge {
+  const Challenge(this.id, {this.main, this.element});
+
+  final ChallengeId id;
+  final String? main;
+  final Element? element;
+  static const target = 30;
+  static const seconds = 60;
+
+  String get label => switch (id) {
+    ChallengeId.threeTowers => 'Chỉ mang 3 tháp',
+    ChallengeId.noMain => 'Không mang ${towerLabel(main!)}',
+    ChallengeId.noRoots => 'Không dùng Mọc rễ',
+    ChallengeId.noSkills => 'Không dùng kỹ năng',
+    ChallengeId.untouched => 'Không để bọ chạm rào',
+    ChallengeId.noBurst => 'Không dùng Bùng sức',
+    ChallengeId.steady => 'Không bán hay dời tháp',
+    ChallengeId.feared => 'Đánh vào điểm yếu · ${element!.label} ≥ $target%',
+    ChallengeId.queen60 => 'Hạ Kiến chúa trong $seconds giây',
+  };
+
+  static String towerLabel(String name) =>
+      TowerType.values.where((t) => t.name == name).firstOrNull?.label ??
+      Fusion.values.byName(name).label;
+
+  bool accepts(Set<TowerType> towers, Fusion? fusion) => switch (id) {
+    ChallengeId.threeTowers => towers.length + (fusion == null ? 0 : 1) <= 3,
+    ChallengeId.noMain =>
+      !towers.any((t) => t.name == main) && fusion?.name != main,
+    ChallengeId.feared =>
+      towers.any((t) => t.damage > 0 && t.element == element) ||
+          fusion?.base.element == element ||
+          fusion?.other.element == element,
+    _ => true,
+  };
+
+  Map<String, dynamic> toJson() => {
+    'id': id.name,
+    if (main != null) 'main': main,
+    if (element != null) 'element': element!.name,
+  };
+
+  factory Challenge.read(Map<String, dynamic> data) {
+    final id = ChallengeId.values.byName(data['id'] as String);
+    if (id == ChallengeId.noMain) {
+      final key = data['main'] as String;
+      towerLabel(key);
+      return Challenge(id, main: key);
+    }
+    return Challenge(
+      id,
+      element: id == ChallengeId.feared
+          ? Element.values.byName(data['element'] as String)
+          : null,
+    );
+  }
+
+  static Challenge? draw(
+    int level,
+    RobotType primary,
+    Set<TowerType> open,
+    TowerLimit? limit,
+    String? main,
+    Set<Fusion> recipes,
+  ) {
+    if (chapterOf(level) < 4) return null;
+    final weak = primary.affinity.$1;
+    final allowed = open.where((t) => t != limit?.banned).toSet();
+    final fusion = Fusion.values.where((f) => f.name == main).firstOrNull;
+    // Sương giá chỉ làm chậm. Kể cả Giá buốt tối đa cũng đóng góp
+    // dưới 28% sát thương. Nước cần một tháp ghép có thể gây sát thương.
+    final feared = Challenge(ChallengeId.feared, element: weak);
+    final canDamage =
+        feared.accepts(allowed, null) ||
+        recipes.any(
+          (f) => f.allowed(limit, const []) && feared.accepts(const {}, f),
+        );
+    final group = limit?.group;
+    final capacity = group == null
+        ? allowed.length
+        : allowed.where(group.members.contains).length +
+              (allowed.any((t) => !group.members.contains(t)) ? 1 : 0);
+    // Các biến thể hiện có chỉ cấm tháp (đã gộp vào limit), không cấm kỹ năng.
+    final pool = [
+      if (capacity > 3 && (limit?.cap(5) ?? 5) > 3)
+        const Challenge(ChallengeId.threeTowers),
+      if (main != null &&
+          (fusion?.allowed(limit, const []) ??
+              allowed.any((t) => t.name == main)))
+        Challenge(ChallengeId.noMain, main: main),
+      const Challenge(ChallengeId.noRoots),
+      const Challenge(ChallengeId.noSkills),
+      const Challenge(ChallengeId.untouched),
+      const Challenge(ChallengeId.noBurst),
+      const Challenge(ChallengeId.steady),
+      if (canDamage) feared,
+      if (stageOf(level) == 5) const Challenge(ChallengeId.queen60),
+    ];
+    return pool[SeededRng(level * 65537 + 31).nextInt(pool.length)];
+  }
+}

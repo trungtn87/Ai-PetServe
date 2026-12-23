@@ -546,6 +546,14 @@ class _BaseState extends State<Base> {
                                   : _circuit(),
                             ),
                     ),
+                    if (level != null && scenario(level!).challenge != null)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        child: _challenge(
+                          scenario(level!).challenge!,
+                          warn: true,
+                        ),
+                      ),
                     if (atBase || level != null)
                       Padding(
                         padding: const EdgeInsets.all(16),
@@ -817,6 +825,24 @@ class _BaseState extends State<Base> {
     ],
   );
 
+  Widget _challenge(Challenge c, {bool warn = false}) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(
+        'Thử thách · ${c.label}',
+        style: const TextStyle(
+          color: GcColors.energy,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+      if (warn && !c.accepts(towers, fusion))
+        const Text(
+          'Bộ này chỉ có thể đạt tối đa 2 sao.',
+          style: TextStyle(color: GcColors.enemy),
+        ),
+    ],
+  );
+
   Widget _levels() => Column(
     children: [
       if (p.unlockedChapter > 1)
@@ -856,6 +882,7 @@ class _BaseState extends State<Base> {
                       ? '${scenario(n).waves.length} đợt${scenario(n).boss ? " · Kiến chúa" : ""}${p.evolution.at(n).isEmpty ? "" : " · ${p.evolution.at(n).map((m) => m.label).join(" · ")}"}'
                       : 'Thắng bài ${stageOf(n) - 1} để mở',
                 ),
+                if (scenario(n).challenge case final c?) _challenge(c),
                 if (scenario(n).limit case final rule?)
                   if (!scenario(n).has(Variant.ban))
                     Text(
@@ -889,6 +916,12 @@ class _BaseState extends State<Base> {
             onTap: p.available(n) ? () => select(n) : null,
           ),
         ),
+      const Text(
+        'Cách lấy sao\nThắng được 1 sao. Chương 1–3 cần giữ 50% máu rào để đạt 2 sao, 90% để đạt 3 sao. '
+        'Từ Chương 4, giữ ít nhất 60% để đạt 2 sao và hoàn thành thử thách để đạt 3 sao. '
+        'Chơi lại vẫn giữ kỷ lục và nhận thêm 30 hạt giống mỗi sao mới.',
+        style: TextStyle(color: GcColors.textMuted),
+      ),
     ],
   );
 
@@ -916,6 +949,7 @@ class _BaseState extends State<Base> {
                 ),
               ),
               const SizedBox(height: 6),
+              if (scenario.challenge case final c?) _challenge(c),
               if (rule != null && !scenario.has(Variant.ban))
                 Text(
                   'Giới hạn · ${rule.label}',

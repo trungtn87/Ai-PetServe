@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'config.dart';
+import 'elements.dart';
 import 'rng.dart';
 
 int campaignHp(int level) =>
@@ -67,7 +68,13 @@ class Chapter {
   // Mỗi ngân sách là số robot thật, kể cả từng con Đàn.
   static const _budget = [960, 300, 450, 80, 360, 330, 180, 80, 140, 80];
 
-  Scenario generate(int level, Scenario economy, {Set<TowerType>? opened}) {
+  Scenario generate(
+    int level,
+    Scenario economy, {
+    Set<TowerType>? opened,
+    String? mainTower,
+    Set<Fusion> recipes = const {},
+  }) {
     final chapter = chapterOf(level), stage = stageOf(level);
     final open =
         opened ??
@@ -126,6 +133,14 @@ class Chapter {
       story: story,
       rules: special,
       limit: limit ?? ban,
+      challenge: Challenge.draw(
+        level,
+        main.first,
+        open,
+        limit ?? ban,
+        mainTower,
+        recipes,
+      ),
       variants: variants,
       surge: Variant.surgeFor(chapter),
       step: chapter >= 22 ? (chapter - 12) ~/ 10 : 0,
@@ -365,6 +380,7 @@ class Chapter {
 // Lưu lịch ra quân đã chốt, không sinh lại theo phiên bản của bộ tạo bài.
 Map<String, dynamic> freezeScenario(Scenario s) => {
   'name': s.name,
+  if (s.challenge != null) 'challenge': s.challenge!.toJson(),
   'chapter': s.chapterName,
   'story': s.story,
   'hp': s.hpPercent,
@@ -417,6 +433,9 @@ Scenario thawScenario(Map<String, dynamic> data) {
     parts: amounts('parts'),
     beamStep: data['beam'] as int,
     name: data['name'] as String,
+    challenge: data['challenge'] == null
+        ? null
+        : Challenge.read(data['challenge'] as Map<String, dynamic>),
     chapterName: data['chapter'] as String,
     story: data['story'] as String,
     hpPercent: data['hp'] as int,

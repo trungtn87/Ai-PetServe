@@ -135,7 +135,8 @@ void main() {
       final templates = loadTemplates(), economy = loadChapter().last;
       final map = jsonDecode(old.encode()) as Map..remove('legacy');
       final saved = freezeScenario(templates[2].generate(18, economy))
-        ..remove('limit');
+        ..remove('limit')
+        ..remove('challenge');
       map['generated'] = {'18': saved};
       final store = Store()..data = jsonEncode(map);
       final c = await Campaign.open(store);
@@ -149,7 +150,8 @@ void main() {
       expect(p.towers, old.towers);
       expect(p.ammo, old.ammo);
       expect(p.modules, old.modules);
-      expect(freezeScenario(p.generated[18]!), saved);
+      expect(p.generated[18]!.challenge, isNotNull);
+      expect(freezeScenario(p.generated[18]!)..remove('challenge'), saved);
       final kit = Loadout(towers: [aa], skills: [], modules: {aa: 'twin'});
       expect(kit.allowed(p, catalog), isTrue);
       expect(

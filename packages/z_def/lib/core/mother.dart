@@ -37,10 +37,11 @@ extension FactoryBattle on Game {
     final core = m.core;
     // Xưởng là một phần thân máy. Phá xưởng cũng làm hỏng thân.
     if (!part.core) {
-      _apply(core, dealt, null);
+      _apply(core, dealt, null, transferred: true);
       return;
     }
     if (core.hp <= 0) {
+      _queenKilled = tick;
       for (final pod in m.pods) {
         pod.hp = 0;
       }

@@ -1,10 +1,10 @@
-# Z def · Giai đoạn 9 · Cây tiến hóa và nguyên tố · 2.2.0+4041
+# Z def · Giai đoạn 9b · Sao thứ ba · 2.3.0+4042
 
 [Lộ trình](../ROADMAP.md) · [Quyết định](DECISIONS.md) · [Nghiệm thu](VALIDATION.md) · [Phiếu và số đo giai đoạn 1–7](https://github.com/trungtn87/Ai-PetServe/blob/1f39136df6ae326182b262dd9f7e98bf6013516e/docs/owner/Z-DEF.md)
 
 [Giai đoạn 8](https://github.com/trungtn87/ai-petserve/blob/c0b66f494d526415b9e5cefed03d4c31fba6428e/docs/owner/Z-DEF.md) · [Bảng bot](#bảng-bot) · [42 đặc tính](#42-đặc-tính)
 
-Owner duyệt hai phần lúc 11:19 ngày 23/12/2026. Đã kiểm tra trên Linux bằng dữ liệu giả. Chờ Owner thử trên thiết bị.
+Owner duyệt giai đoạn 9b lúc 15:12 ngày 23/12/2026. [Giai đoạn 9](https://github.com/trungtn87/ai-petserve/blob/00fcad62968d1f057196254c1fb85ef2f14d1204/docs/owner/Z-DEF.md) đã vào main. Chờ Owner thử bản 4042 trên thiết bị.
 
 ## Giữ rào đá
 
@@ -15,9 +15,31 @@ Mở **Trang chủ → Z def · Giữ vườn → Chọn bài**. Bọ tràn từ
 3. Chạm tháp để đổi ưu tiên, nâng trong trận, bán hoặc dời. Dời giữa đợt tốn 25 nhựa sống ở mức cơ bản và tháp ngừng 2 giây. Lúc nghỉ được dời hoặc đổi chỗ miễn phí một lần trước khi tính nâng cấp.
 4. Giữ tháp để **Bùng sức**. Mỗi lần thường tốn 50 nhựa sống, hồi sau 20 giây. Dùng **Mưa đá** đánh theo hàng, **Mọc rễ** hồi máu rào, **Khói xua** phá khiên và giữ chân bọ.
 5. Sau đợt 2 chọn một trong ba lệnh được đưa ra. Tám lệnh gồm Tiếp nhựa, Rào gai khẩn, Mọc nhanh, Dồn sức, Mùa sinh trưởng, Bung nhựa, Hồi sinh lực và Dò tổ.
-6. Xem **Kết quả** để biết máu rào, nhựa sống, số bọ bị hạ và đóng góp từng tháp. Thắng được một sao, còn ít nhất 50% hoặc 90% máu rào được hai hoặc ba sao.
+6. Xem **Kết quả** để biết máu rào, nhựa sống, số bọ bị hạ và đóng góp từng tháp. Ba dòng sao cho biết từng mốc đạt hay trượt và lý do.
 
 Hạt giống dùng để nâng cấp lâu dài. Thắng hay thua đều nhận nửa tổng thưởng hạ bọ, bỏ phần lẻ, cộng 20 mỗi đợt vượt qua. Thắng thêm 50 và mỗi sao mới thêm 30. Từ Chương 12, thưởng tăng 2 điểm phần trăm mỗi chương. Mỗi biến thể cộng thêm 15% sau khi tính thưởng chương.
+
+## Sao thứ ba
+
+Thắng được 1 sao. Ở Chương 1–3, giữ ít nhất 50% máu rào được 2 sao, ít nhất 90% được 3 sao. Từ Chương 4, giữ ít nhất **60%** máu rào tối đa được 2 sao. Muốn có sao thứ ba, cần đạt cả 2 sao và hoàn thành thử thách trong cùng trận. Máu rào được tính trước khi làm tròn.
+
+Xem dòng vàng khi chọn bài, trong [Trinh sát](../../packages/z_def/test/goldens/linux/limited_scout.png) và [Mang theo](../../packages/z_def/test/goldens/linux/challenge_loadout.png). Cảnh báo vẫn cho vào trận. Dưới thanh trên cùng, [✓](../../packages/z_def/test/goldens/linux/challenge_pass.png) cho biết đang đạt hoặc còn cơ hội, [✗](../../packages/z_def/test/goldens/linux/challenge_fail.png) báo trượt. Tỉ lệ sát thương có thể tăng lại. Xem [lý do từng sao](../../packages/z_def/test/goldens/linux/challenge_result.png) trước khi chọn chơi lại.
+
+| Thử thách | Cách đạt |
+|---|---|
+| Chỉ mang 3 tháp | Mang tối đa 3 loại. Mỗi tháp ghép tính 1 loại. |
+| Không mang … | Bỏ loại gây tổng sát thương cao nhất trong 5 trận thắng gần nhất khi tạo bài. Mỗi tháp ghép có tên riêng. |
+| Không dùng Mọc rễ | Có thể mang theo, tránh dùng trong trận. |
+| Không dùng kỹ năng | Không dùng Mưa đá, Khói xua hoặc Mọc rễ. Vẫn được Bùng sức. |
+| Không để bọ chạm rào | Không mất máu rào do bọ. Khiên đỡ hết vẫn đạt. Hồi máu sau đó không xóa lần trượt. |
+| Không dùng Bùng sức | Không kích hoạt lần nào, kể cả lượt miễn phí. |
+| Không bán hay dời tháp | Được sửa lúc chuẩn bị. Từ khi bắt đầu đợt 1, kể cả lúc nghỉ, tránh bán, dời hoặc đổi chỗ. |
+| Đánh vào điểm yếu | Gây ít nhất **30%** tổng sát thương thực bằng nguyên tố ghi trên bài. Tính cả tháp đã bán, tháp ghép có nguyên tố đó tính một lần. Mưa đá chỉ cộng vào tổng. |
+| Hạ Kiến chúa trong 60 giây | Chỉ ở bài 5. Tính từ khi xuất hiện đến lúc thân bị hạ theo đồng hồ trận, kể cả khi chơi ×2. |
+
+Mỗi bài tạo từ Chương 4 rút đều một thử thách hợp lệ bằng luồng riêng theo số bài. Bọ chính là loài đầu tiên trong danh sách chủ lực của kịch bản, cũng là loài Kiến chúa gọi. Bỏ các mục đã bị luật tháp loại trừ hoặc đã được thỏa sẵn, bỏ mục chủ lực khi chưa đủ lịch sử. Để lấy điểm yếu Nước cần mở Bão tuyết hoặc Mưa giông và được phép mang vào bài. Sương giá chỉ làm chậm, phần cộng của Giá buốt chưa tới 28% ngay cả khi đạt tối đa. Các biến thể hiện có không cấm kỹ năng.
+
+Bản 4042 giữ schema 3. Khi mở bản 4041, game bổ sung thử thách còn thiếu trên lịch đã lưu, dùng tháp đang mở và lịch sử hiện có. Mục tiêu giữ nguyên khi đổi chủ lực, mở lại hoặc khôi phục. Kỷ lục không giảm, mỗi sao mới khi chơi lại vẫn thêm 30 hạt giống trước hệ số chương và biến thể. Bản phát lại cũ giữ luật sao cũ.
 
 ## Khu vườn và Cây tiến hóa
 
@@ -115,6 +137,43 @@ Mở [tab Ghép nguyên tố](../../packages/z_def/test/goldens/linux/fusion.png
 Lấy hệ số nguyên tố có lợi hơn. Hệ số sát thương cơ bản ×1,6 so với tháp đỉnh tương ứng cùng giá, trước đặc tính riêng của đòn đánh, số mục tiêu, giáp và khắc chế.
 
 ## Bảng bot
+
+### Giai đoạn 9b · 4042
+
+[Đo Chương 12–60](../../packages/z_def/test/phase9b_campaign_test.dart) trên 245 bài. Ba bản sao độc lập từ trận thắng bài 5, mỗi lượt tính thưởng, mua nâng cấp, cập nhật ngọc, thông thạo và kháng theo đúng tiến trình. Cùng seed, số bài từng thử thách có thể khác do chủ lực, tháp bị cấm và tháp ghép đang mở khác nhau.
+
+- Bot thường dùng bộ xoay giai đoạn 9, tính thắng ngay lượt đầu. Nếu thua, dùng lại chuỗi lượt 1, 2, 3 để đi tiếp. Bài 215 cần 5 lượt.
+- Đối chứng dùng bộ đồ giai đoạn 7 với Mưa đá và Mọc rễ, gọi đúng `run(k=2, control: true)` của giai đoạn 9 ở **tất cả lượt đầu**, không đọc thử thách. Nếu thua, dùng lượt gỡ `k=3` có sẵn, lặp 2 rồi 3 để mở bài sau. Chỉ tính lượt đầu. Thử riêng `k=2` ở cả các lượt gỡ vẫn chưa vượt bài 159 sau 3.000 lượt, nên bảng dưới chưa xác nhận trường hợp giữ nguyên bộ cả khi thua.
+- Bot giỏi bỏ tháp thừa, thay chủ lực, bỏ kỹ năng bị cấm, tránh Bùng sức khi cần, đổi vị trí tháp đúng nguyên tố và tập trung Kiến chúa. Kể cả khi thắng 1 hoặc 2 sao, bot vẫn thử tiếp đến đủ 3 sao hoặc hết 3 lượt. Không cộng kết quả sau lượt thứ ba.
+
+| Thử thách | Số bài cố định / giỏi | Cố định 3 sao lần đầu | Giỏi 3 sao trong 3 lượt |
+|---|---:|---:|---:|
+| Chỉ mang 3 tháp | 22 / 22 | 5 | 22 |
+| Không mang chủ lực | 23 / 24 | 2 | 24 |
+| Không dùng Mọc rễ | 44 / 43 | 36 | 43 |
+| Không dùng kỹ năng | 28 / 28 | 0 | 28 |
+| Không để bọ chạm rào | 33 / 34 | 26 | 34 |
+| Không dùng Bùng sức | 26 / 26 | 8 | 26 |
+| Không bán hay dời tháp | 31 / 31 | 30 | 31 |
+| Đánh vào điểm yếu | 31 / 30 | 8 | 23 |
+| Hạ Kiến chúa trong 60 giây | 7 / 7 | 7 | 7 |
+| **Tổng** | **245 / 245** | **122 (49,80%)** | **238 (97,14%)** |
+
+Bot thường thắng ngay **157/245 (64,08%)**. Trong cả ba phép đo, luật thắng và chỉ số tháp, bọ giữ nguyên.
+
+**Điều chỉnh duy nhất** · Đánh vào điểm yếu từ 40% xuống 30%. Ở mức 40%, bot giỏi trượt 12/30 bài (40%). Đo lại từ đầu ở 30%, bot trượt 7/30 (23,33%). Các thử thách khác không vượt 25%. Giữ Kiến chúa ở 60 giây.
+
+**Test cũ** · [Đối chứng giai đoạn 9](../../packages/z_def/test/phase9_campaign_test.dart) dùng luật sao 4041 để kiểm lại mốc 159 lần thắng ngay của bot thường, 109 lần 3 sao thường, 144 lần 3 sao giỏi và 237 lần 3 sao có Mọc rễ. Nếu áp luật mới lên cùng phép đo, tiến trình nhận ít hạt giống và ngọc hơn, bot giỏi dùng chung tiến trình trượt bài 215 sau 3 lượt. Bảng 4042 dùng tiến trình độc lập. Giữ nguyên mã bot chuẩn và các ngưỡng cũ.
+
+[Chiến dịch giai đoạn 7](../../packages/z_def/test/phase7_campaign_test.dart) chạy cùng mã test trên `00fcad6` và bản 4042. Thường vẫn thắng ngay 156/245, số bài 3 sao ngay giảm từ 109 xuống 84. Giỏi cùng tiến trình vẫn thắng ngay 241/245, số bài 3 sao ngay giảm từ 235 xuống 139. Luật sao mới làm đổi phần thưởng và thời điểm nâng. Giữ nguyên ngưỡng kiểm tra. Test chuyển bản 4038 ở giai đoạn 6 và 7 kiểm thêm thử thách, đối chiếu nguyên vẹn mọi trường cũ. Ảnh danh sách chương thêm hướng dẫn, ảnh trinh sát thêm mục tiêu, ảnh kết quả thêm ba dòng sao.
+
+### Nghiệm thu 4042
+
+- [x] Linux, Flutter 3.50.4. [Luật, bản lưu giả tạo bằng mã 4041 và phát lại](../../packages/z_def/test/phase9b_test.dart), [giao diện](../../packages/z_def/test/ui_test.dart), [ảnh chuẩn](../../packages/z_def/test/goldens/linux), 449 test ứng dụng gồm lưu máy và Drive giả, hai test Apps Script. Phân tích tĩnh Z def và thư mục lib, test của ứng dụng.
+- [ ] Chưa build APK trên máy Linux này vì thiếu Android SDK. Chờ Owner thử trên điện thoại với bản sao 4041 đã giữ. So kỷ lục cũ, mở Chương 4, thử vào trận dù có cảnh báo, kiểm lý do trượt, chơi lại lấy sao mới rồi mở lại khi ngoại tuyến.
+- Khi cần quay lại, giữ riêng bản sao trước khi nâng, dùng mã 4041 với số build tương thích. Bản cũ không giữ trường thử thách khi ghi lại. Không gỡ ứng dụng hay đặt lại để thử.
+
+### Giai đoạn 9 · 4041
 
 **Phần A** · Trước khi bắt đầu B, đã đối chiếu [139386f](https://github.com/trungtn87/ai-petserve/commit/139386f3816ed65cd10b7b041f5ece4bb84e2a6a) với c0b66f4 trên cùng Flutter 3.50.1. Bỏ dòng tiến độ của trình chạy test, sắp thứ tự các dòng in, giữ cả dòng lặp. Khớp **518/518** dòng, gồm giải đấu 37.274 trận. SHA-256 cùng bằng `daf223ed00399523fa078069ca2d7b94d3313d7bc61a558b4a07a225f45543d6`.
 
@@ -234,7 +293,7 @@ Mỗi chương có 5 bài. Cột thắng đầu tính bot thường. Số ngọc
 | Núi lửa | Miệng núi | Sát thương lên bọ đầy máu +8% |
 | Núi lửa | Nham lạnh | Sát thương lên bọ chậm +10% |
 
-## Bản lưu và nghiệm thu
+## Bản lưu và nghiệm thu giai đoạn 9 · 4041
 
 Máy dùng `z_def.save.v3` với schema 3. Khi chưa có v3, đọc v2 của 2.1.0 hoặc v1, kiểm tra trước khi ghi và giữ khóa cũ cho tới khi đặt lại. Bản hỏng không bị ghi đè khi mở. Ngọc, ô đang dùng, điểm và đặc tính, công thức, sát thương 5 trận, kháng và cài đặt đi cùng tiến trình. Không cấp lại quà đã qua mốc. Bản ghi trận cũ dùng luật cũ, bản mới đánh dấu luật 9.
 

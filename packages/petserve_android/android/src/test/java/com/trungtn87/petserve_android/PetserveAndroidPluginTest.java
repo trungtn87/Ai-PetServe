@@ -90,6 +90,14 @@ public class PetserveAndroidPluginTest {
         return shadowOf(task);
     }
 
+    @Test public void openHealthBringsMainForwardWithItsRoute() {
+        assertEquals(Collections.singletonList(true), messenger.call("openHealth", null));
+        assertEquals("com.trungtn87.petserve.HEALTH", context.single.getAction());
+        assertEquals(main, context.single.getComponent());
+        int flags = FLAG_ACTIVITY_NEW_TASK | FLAG_ACTIVITY_REORDER_TO_FRONT | FLAG_ACTIVITY_SINGLE_TOP;
+        assertEquals(flags, context.single.getFlags());
+    }
+
     @Test public void coldMoneyStartsBothActivitiesInOrderWithCommandOnlyOnMoney() {
         assertEquals(Collections.singletonList(null), messenger.call("openMoney", "sample"));
 

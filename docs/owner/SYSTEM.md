@@ -15,6 +15,7 @@
 | [Cầu Android](../../packages/petserve_android/android/src/main/java/com/trungtn87/petserve_android/PetserveAndroidPlugin.java) và [báo thức](../../android/app/src/main/kotlin/com/trungtn87/petserve/alarm/) | Lịch, phiên, hàng chờ, hạn và chuông do Android nắm giữ | Cùng một đường gọi từ cả hai engine. Chức năng mới không được phụ thuộc vào giao diện Flutter đang mở. |
 | [Kho học](../../lib/features/alarm/data/alarm_storage.dart) và [bản tin](../../lib/features/alarm/data/briefing_repository.dart) | `z_alarm.db` v1 chứa từ đã học, phiên học, cache bản tin | Tách nguồn dữ liệu công việc. Không dùng cache làm nguồn duy nhất cho việc cá nhân. |
 | [DriveHubService](../../lib/features/drive_hub/drive_hub_service.dart) và [Apps Script](../../apps_script/Code.gs) | Đọc cấu hình, nhớ chung, việc ưu tiên và ghi hàng đợi | Hub là kết nối tùy chọn. Việc có trong Sheet chưa chứng minh AI khác đã làm xong. |
+| [Sức khỏe](../../lib/features/health/health_screen.dart) và [phần Android](../../android/app/src/main/kotlin/com/trungtn87/petserve/health/) | `rides.db` v1 do Android nắm giữ. Bước chân chỉ đọc từ Health Connect. [Chi tiết](SUC-KHOE.md) | Dữ liệu không vào ngữ cảnh AI, Drive hay nhật ký. Muốn đổi phải hỏi Owner. |
 
 ## 2. Một đường xử lý cho mọi cách gọi Z
 

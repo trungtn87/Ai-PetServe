@@ -135,6 +135,18 @@ public final class PetserveAndroidPlugin implements FlutterPlugin {
                 }
                 return;
             }
+            if (call.method.equals("openHealth")) {
+                try {
+                    context.startActivity(new Intent("com.trungtn87.petserve.HEALTH")
+                        .setClassName(context, MAIN_ACTIVITY).addFlags(
+                            Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
+                            | Intent.FLAG_ACTIVITY_SINGLE_TOP));
+                    result.success(true);
+                } catch (RuntimeException error) {
+                    result.success(false);
+                }
+                return;
+            }
             if (call.method.equals("shareLogFile") || call.method.equals("shareText")) {
                 // Nhật ký: chỉ mở bảng chia sẻ, Owner tự chọn nơi gửi.
                 try {

@@ -1,5 +1,7 @@
 # PetServe Z · Lộ trình trợ lý cá nhân
 
+[Sức khỏe · Đạp xe có bản đồ và bước chân · 2.5.0+4044](owner/SUC-KHOE.md) · Z ghi chuyến đạp bằng GPS, vẽ đường đi trên OpenStreetMap và đọc bước chân từ Health Connect. Dữ liệu chỉ nằm trên máy. Đã kiểm tra tự động bằng GPS, Health Connect và ảnh bản đồ giả. Chờ Owner thử máy.
+
 [Z def · Giai đoạn 10 · 2.4.0+4043](owner/Z-DEF.md) · Chương 12 trở đi có thời tiết. Thêm Độc, ba tháp, ba cách ghép và bốn loài bọ. Bản lưu 4042 giữ nguyên lịch đã tạo. [Đo 245 bài](owner/Z-DEF.md#giai-đoạn-10--4043) đạt 157 lần thắng đầu của bot thường, 118 lần 3 sao đầu của đội cố định và 238 lần 3 sao trong ba lượt của bot giỏi. Mỗi tháp mới được đặt ít nhất 15,3% sau khi mở. Đã kiểm tra trên Linux, chờ Owner thử máy.
 
 [Z def · Giai đoạn 9b · 2.3.0+4042](owner/Z-DEF.md#sao-thứ-ba) · Từ Chương 4, thắng và giữ 60% máu rào để được 2 sao, hoàn thành thử thách để đạt 3 sao. Giữ kỷ lục cũ. [Đo Chương 12–60](owner/Z-DEF.md#bảng-bot) được 157/245 lần thắng đầu của bot thường, 122/245 lần 3 sao đầu với bộ Mọc rễ và 238/245 lần 3 sao trong 3 lượt của bot giỏi. Đối chứng dùng k=2 ở lượt đầu, có lượt gỡ k=3 sau khi thua. Chờ thử trên thiết bị.

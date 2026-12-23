@@ -89,7 +89,8 @@ void main() {
     expect(p.modules, {'pierce': 3});
     expect(p.stars, {for (int i = 1; i <= 15; i++) i: i % 3 + 1});
     expect(p.evolution.history.single.displayReason, endsWith('từ Gai bắn.'));
-    expect(p.encode(), raw);
+    expect(p.encode(legacyReplay: true), raw);
+    expect(Progress.decode(p.encode()).encode(), p.encode());
   });
 
   for (final (seed, wall, energy, ticks, kills) in [

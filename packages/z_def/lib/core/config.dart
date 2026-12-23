@@ -84,7 +84,7 @@ enum RobotType {
     engineer =>
       'Hồi 8 máu mỗi giây trong 1 ô. Dùng Đá nung hoặc ưu tiên Nguy hiểm.',
     shielder =>
-      'Tạo 30 khiên mỗi 6 giây trong 1 ô. Dùng Nắng gắt hoặc Khói xua.',
+      'Tạo 30 màng nhầy mỗi 6 giây trong 1 ô. Dùng Nắng gắt hoặc Khói xua.',
     digger => 'Đào từ hàng 10 tới hàng 3. Đặt Sương giá sát rào đá.',
     _ => '',
   };
@@ -128,7 +128,7 @@ enum Rule {
   weakWall('Rào đá yếu hơn 10%'),
   noRest('Không nghỉ giữa đợt'),
   hidden('Không báo trước hướng tấn công'),
-  shield('20% bọ có khiên 40'),
+  shield('20% bọ có màng nhầy 40'),
   lowIncome('Nhận 3 nhựa sống mỗi giây'),
   fourSlots('Dùng được 4 trong 6 ô tháp');
 
@@ -172,7 +172,7 @@ enum Variant {
     health => 'Máu bọ +${healthBonus(surge)}%',
     damage => 'Sát thương tháp −${damageCut(surge)}%',
     speed => 'Bọ nhanh +${speedBonus(surge)}%',
-    shield => '${shieldShare(surge)}% bọ có khiên ${shieldAmount(surge)}',
+    shield => '${shieldShare(surge)}% bọ có màng nhầy ${shieldAmount(surge)}',
     power => 'Nhựa sống mỗi giây −${powerCut(surge)}%',
     wall => 'Rào đá −${wallCut(surge)}%',
   };

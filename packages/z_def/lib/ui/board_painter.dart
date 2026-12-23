@@ -3,14 +3,22 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../core/config.dart';
-import '../core/catalog.dart';
+import '../core/elements.dart';
+
 import '../core/game.dart';
 import 'palette.dart';
 import 'evolution_view.dart';
 
 /// Tất cả tọa độ chạm và vẽ dùng chung hình chữ nhật 7 × 14.
 class BoardPainter extends CustomPainter {
-  BoardPainter(this.game, this.selected, this.preview, this.textStyle);
+  BoardPainter(
+    this.game,
+    this.selected,
+    this.preview,
+    this.textStyle, {
+    this.fusion,
+  });
+  final Fusion? fusion;
   final Game game;
   final int? selected;
   final TowerType preview;
@@ -73,7 +81,8 @@ class BoardPainter extends CustomPainter {
     }
     final slot = selected;
     if (slot != null) {
-      final tower = game.at(slot) ?? game.preview(slot, preview);
+      final tower =
+          game.at(slot) ?? game.preview(slot, preview, fusion: fusion);
       final type = tower.type;
       final color = GcColors.tower(type);
       final area = Rect.fromLTRB(
@@ -91,6 +100,25 @@ class BoardPainter extends CustomPainter {
           ..style = PaintingStyle.stroke,
       );
     }
+    for (final (c, row) in game.fireCells) {
+      final rect = Rect.fromLTWH((c - 1) * w, (row - 1) * h, w, h);
+      final stone = game.stoneAt(c, row);
+      canvas.drawRect(
+        rect,
+        Paint()..color = stone ? GcColors.stone : const Color(0x99fa5418),
+      );
+      for (int j = -1; j <= 1; j++) {
+        final base = rect.center + Offset(j * w * .24, h * .25);
+        canvas.drawPath(
+          Path()
+            ..moveTo(base.dx - cell * .1, base.dy)
+            ..relativeLineTo(cell * .12, -cell * (j == 0 ? 0.58 : .35))
+            ..lineTo(base.dx + cell * .1, base.dy)
+            ..close(),
+          Paint()..color = stone ? GcColors.pulse : GcColors.energy,
+        );
+      }
+    }
     for (final mark in game.traces) {
       final fade = 1 - (game.tick - mark.tick) / 9;
       final p = Offset((mark.column - .5) * w, mark.y.clamp(.35, 12.65) * h);
@@ -107,7 +135,32 @@ class BoardPainter extends CustomPainter {
     }
     for (final r in game.robots) {
       final point = robotCenter(r, size);
+      if (r is BossPart && r.submerged) {
+        canvas.drawOval(
+          Rect.fromCenter(center: point, width: cell * .68, height: cell * .22),
+          Paint()..color = GcColors.soil,
+        );
+        continue;
+      }
       _robot(canvas, cell, point, r);
+      if (r.slowed) {
+        final frost = _polygon(point, cell * .36, 6, 0);
+        canvas.drawPath(frost, Paint()..color = const Color(0x556fddff));
+        canvas.drawPath(
+          frost,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.6
+            ..color = GcColors.slow,
+        );
+      }
+      if (r.flashUntil > game.tick) {
+        canvas.drawCircle(
+          point,
+          cell * .31,
+          Paint()..color = const Color(0xcaffffff),
+        );
+      }
       if (slot != null && game.at(slot)?.focus == r.id) {
         canvas.drawCircle(
           point,
@@ -119,107 +172,15 @@ class BoardPainter extends CustomPainter {
         );
       }
     }
-    for (final e in game.shots) {
-      final target = Offset((e.column - .5) * w, e.y.clamp(.35, 12.65) * h);
-      final age = (game.tick - e.tick) / 10;
-      final module = game.loadout.modules[e.type];
-      final tint = module == null ? null : Module.values.byName(module).color;
-      final color = GcColors.tower(e.type);
-      final origin = center(slotColumn(e.from), slotRow(e.from));
-      final trail = tint == null ? color : Color(tint);
-      if (e.type != TowerType.beam && e.type != TowerType.coil) {
-        final p = Offset.lerp(origin, target, math.min(1, age * 1.6))!;
-        canvas.save();
-        canvas.translate(p.dx, p.dy);
-        canvas.rotate((target - origin).direction);
-        canvas.scale(cell / 100);
-        final a = _Art(canvas, 1 - age);
-        a.line([-28, 0, 0, 0], trail, 3);
-        switch (e.type) {
-          case TowerType.gun:
-            a.shape([-11, -6, 17, 0, -11, 6, -5, 0], color);
-          case TowerType.cannon:
-            canvas.drawPath(
-              _polygon(Offset.zero, 12, 7, age * 5),
-              a.fill(GcColors.cannon),
-            );
-            a.oval(-2, -4, 5, 3, GcColors.text);
-          case TowerType.mortar:
-            a.shape([-32, 0, 0, -13, 8, 0, 0, 13], color);
-            a.oval(0, 0, 13, 13, color);
-            a.oval(3, 0, 8, 8, GcColors.energy);
-          case TowerType.antiAir:
-            for (final y in [-9.0, 0.0, 9.0]) {
-              canvas.drawPath(
-                Path()
-                  ..moveTo(-26, y)
-                  ..quadraticBezierTo(18, y + 7, 12, y - 5),
-                a.fill(color)
-                  ..style = PaintingStyle.stroke
-                  ..strokeWidth = 4,
-              );
-            }
-          default:
-            break;
-        }
-        canvas.restore();
-      }
-      if (e.type == TowerType.coil) {
-        final from = origin;
-        final bolt = Path()..moveTo(from.dx, from.dy);
-        for (int i = 1; i <= 6; i++) {
-          final p = Offset.lerp(from, target, i / 6)!;
-          bolt.lineTo(
-            p.dx + (i == 6 ? 0 : (i.isOdd ? 1 : -1) * cell * .095),
-            p.dy,
-          );
-        }
-        canvas.drawPath(
-          bolt,
-          Paint()
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 2
-            ..color = color.withValues(alpha: 1 - age),
-        );
-      } else if (e.type == TowerType.cannon || e.type == TowerType.mortar) {
-        if (age < .5) continue;
-        final radius = cell * e.radius * age;
-        for (int i = 0; i < 6; i++) {
-          final a = math.pi * i / 3;
-          final chip = target + Offset(math.cos(a), math.sin(a)) * radius;
-          canvas.drawPath(
-            _polygon(chip, cell * .07, 5, a),
-            Paint()..color = trail.withValues(alpha: 1 - age),
-          );
-        }
-        canvas.drawCircle(
-          target,
-          radius,
-          Paint()..color = color.withValues(alpha: .3 * (1 - age)),
-        );
-        canvas.drawCircle(
-          target,
-          radius,
-          Paint()
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 2
-            ..color = color.withValues(alpha: 1 - age),
-        );
-      } else if (e.type == TowerType.beam && age == 0) {
-        final start = Offset(target.dx, origin.dy - h * .4);
-        final beam = Paint()
-          ..color = color
-          ..strokeWidth = 2.5;
-        canvas.drawLine(origin, start, beam);
-        canvas.drawLine(start, Offset(start.dx, 0), beam);
-        canvas.drawLine(
-          start,
-          Offset(start.dx, 0),
-          beam
-            ..color = trail.withValues(alpha: .22)
-            ..strokeWidth = 7,
-        );
-      }
+    for (final (i, e) in game.shots.indexed) {
+      _attack(
+        canvas,
+        cell,
+        e,
+        center(slotColumn(e.from), slotRow(e.from)),
+        Offset((e.column - .5) * w, e.y.clamp(.35, 12.65) * h),
+        i < 6,
+      );
     }
     for (final row in [game.strikeRow, game.secondRow].nonNulls) {
       canvas.drawRect(
@@ -281,7 +242,13 @@ class BoardPainter extends CustomPainter {
       }
       if (t == null) {
         if (c == slot) {
-          _tower(canvas, p, cell, game.preview(c, preview), ghost: true);
+          _tower(
+            canvas,
+            p,
+            cell,
+            game.preview(c, preview, fusion: fusion),
+            ghost: true,
+          );
         } else {
           canvas.drawCircle(p, cell * .22, Paint()..color = GcColors.soil);
           final plus = Paint()
@@ -300,7 +267,33 @@ class BoardPainter extends CustomPainter {
           );
         }
       } else {
-        _tower(canvas, p, cell, t, ghost: t.offline > 0);
+        final recoil = game.progress.reduced
+            ? 0.0
+            : math.max(0.0, 1 - (game.tick - t.firedAt) / 4);
+        _tower(
+          canvas,
+          p + Offset(0, cell * .11 * recoil),
+          cell,
+          t,
+          ghost: t.offline > 0,
+        );
+        if (t.venom > 0) {
+          canvas.drawCircle(
+            p,
+            cell * .44,
+            Paint()
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 3
+              ..color = GcColors.mutation,
+          );
+        }
+        if (recoil > 0) {
+          canvas.drawCircle(
+            p - Offset(0, cell * .28),
+            cell * .24 * recoil,
+            Paint()..color = Colors.white.withValues(alpha: recoil * .8),
+          );
+        }
         final bar = Paint()
           ..strokeWidth = cell * .06
           ..strokeCap = StrokeCap.round
@@ -425,8 +418,210 @@ class BoardPainter extends CustomPainter {
         glyph.paint(canvas, center - Offset(glyph.width / 2, glyph.height / 2));
       }
     }
+    for (final n in game.numbers) {
+      final age = game.tick - n.tick;
+      final point =
+          robotCenter(n.target, size) - Offset(0, cell * (.45 + age * .045));
+      final label = n.amount < 1000
+          ? (n.amount / 1000).toStringAsFixed(1)
+          : '${(n.amount / 1000).round()}';
+      _text(
+        canvas,
+        label,
+        point,
+        cell * .36,
+        n.modifier > 0
+            ? GcColors.energy
+            : n.modifier < 0
+            ? Colors.grey
+            : GcColors.text,
+        bold: true,
+      );
+    }
     for (final icon in icons.values) {
       icon.dispose();
+    }
+    canvas.restore();
+  }
+
+  void _attack(
+    Canvas canvas,
+    double cell,
+    Shot e,
+    Offset start,
+    Offset end,
+    bool particles,
+  ) {
+    final age = (game.tick - e.tick) / 15;
+    final color = GcColors.tower(e.type);
+    final opacity = ((1 - age) * 2).clamp(0.0, 1.0);
+    final progress = math.min(1.0, age * 1.6);
+    final shell = e.type == TowerType.cannon || e.type == TowerType.mortar;
+    Offset point(double u) =>
+        Offset.lerp(start, end, u)! -
+        (shell
+            ? Offset(start.dx < end.dx ? 1 : -1, 1) * cell * 3 * u * (1 - u)
+            : Offset.zero);
+    void stroke(Path path, double width, Color tint, double alpha) {
+      canvas.drawPath(
+        path,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeCap = StrokeCap.round
+          ..strokeJoin = StrokeJoin.round
+          ..strokeWidth = cell * width
+          ..color = tint.withValues(alpha: alpha * opacity),
+      );
+    }
+
+    final path = Path()..moveTo(start.dx, start.dy);
+    final beam = e.type == TowerType.beam;
+    final frost = e.type == TowerType.ice;
+    final bolt = e.type == TowerType.coil;
+    if (bolt) {
+      for (int i = 1; i <= 10; i++) {
+        final p = point(i / 10);
+        path.lineTo(
+          p.dx +
+              (i == 10
+                      ? 0
+                      : i.isOdd
+                      ? 0.16
+                      : -.16) *
+                  cell,
+          p.dy,
+        );
+      }
+      if (!game.progress.reduced) {
+        canvas.drawCircle(
+          end,
+          cell * .35 * opacity,
+          Paint()..color = Colors.white.withValues(alpha: .65 * opacity),
+        );
+      }
+    } else if (beam || frost) {
+      path.lineTo(end.dx, end.dy);
+    } else {
+      for (int i = 1; i <= 10; i++) {
+        final p = point(progress * i / 10);
+        path.lineTo(p.dx, p.dy);
+      }
+    }
+    final width = beam
+        ? 0.08 + .10 * e.intensity
+        : frost
+        ? 0.17
+        : .075;
+    stroke(path, width * 2.4, color, frost ? 0.19 : .25);
+    stroke(path, width, color, frost ? 0.45 : .9);
+    stroke(
+      path,
+      width * .36,
+      Colors.white,
+      beam ? 0.55 + .45 * e.intensity : .75,
+    );
+    if (e.fusion case final f?) {
+      final second = GcColors.tower(f.other);
+      final middle = point(progress);
+      final ink = Paint()
+        ..color = second.withValues(alpha: opacity)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = cell * .055;
+      switch (f) {
+        case Fusion.rain:
+          stroke(path, .08, second, .8);
+          for (int i = -1; i <= 1; i++) {
+            final p = end + Offset(i * cell * .26, 0);
+            canvas.drawLine(p, p + Offset(-.10 * cell, .45 * cell), ink);
+          }
+        case Fusion.light:
+          for (final sign in [-1, 1]) {
+            stroke(path.shift(Offset(sign * cell * .12, 0)), .04, second, .9);
+          }
+        case Fusion.twister:
+          for (int i = 0; i < 5; i++) {
+            canvas.drawOval(
+              Rect.fromCenter(
+                center: middle + Offset(0, i * cell * .13),
+                width: cell * (.85 - i * .12),
+                height: cell * .20,
+              ),
+              ink,
+            );
+          }
+        case Fusion.snow:
+          for (int i = 0; i < 6; i++) {
+            canvas.drawLine(
+              middle,
+              middle + Offset.fromDirection(i * math.pi / 3 + age, cell * .42),
+              ink,
+            );
+          }
+        case Fusion.grove:
+          for (int i = -1; i <= 1; i++) {
+            final p = middle + Offset(i * cell * .22, 0);
+            canvas.drawPath(_polygon(p, cell * .17, 3, -math.pi / 2), ink);
+          }
+        case Fusion.lava:
+          canvas.drawPath(_polygon(middle, cell * .28, 7, age * 5), ink);
+          canvas.drawCircle(
+            middle,
+            cell * .35,
+            Paint()..color = color.withValues(alpha: .3 * opacity),
+          );
+      }
+    }
+    if (beam || bolt || frost) return;
+    if (shell && progress == 1) {
+      final radius = cell * e.radius * (age - .6) * 2.5;
+      canvas.drawCircle(
+        end,
+        radius.abs(),
+        Paint()..color = color.withValues(alpha: .3 * opacity),
+      );
+      if (particles && !game.progress.reduced) {
+        for (int i = 0; i < 6; i++) {
+          final a = i * math.pi / 3;
+          canvas.drawPath(
+            _polygon(end + Offset.fromDirection(a, radius), cell * .10, 5, a),
+            Paint()..color = color.withValues(alpha: opacity),
+          );
+        }
+      }
+      return;
+    }
+    final pos = point(progress);
+    canvas.save();
+    canvas.translate(pos.dx, pos.dy);
+    canvas.rotate((end - start).direction);
+    canvas.scale(cell * .015);
+    final art = _Art(canvas, opacity);
+    switch (e.type) {
+      case TowerType.gun:
+        art.shape([-14, -7, 19, 0, -14, 7, -6, 0], color);
+        art.line([-6, 0, 12, 0], GcColors.text, 2);
+      case TowerType.cannon:
+        canvas.drawPath(_polygon(Offset.zero, 13, 7, age * 5), art.fill(color));
+        art.oval(-2, -4, 5, 3, GcColors.text);
+      case TowerType.mortar:
+        art.shape([-34, 0, 0, -13, 8, 0, 0, 13], color);
+        art.oval(0, 0, 13, 13, color);
+        art.oval(3, 0, 8, 8, GcColors.energy);
+      case TowerType.antiAir:
+        canvas.rotate(age * 8);
+        for (int i = 0; i < 3; i++) {
+          canvas.rotate(math.pi * 2 / 3);
+          canvas.drawPath(
+            Path()
+              ..moveTo(0, 0)
+              ..quadraticBezierTo(21, 10, 14, -16),
+            art.fill(color)
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 4,
+          );
+        }
+      default:
+        break;
     }
     canvas.restore();
   }
@@ -447,9 +642,11 @@ class BoardPainter extends CustomPainter {
     double cell,
     Tower tower, {
     bool ghost = false,
-  }) =>
-      _TowerPainter(tower.type)
-          .draw(canvas, c, cell, tier: tower.appearance, ghost: ghost);
+  }) => _TowerPainter(
+    tower.type,
+    0,
+    tower.fusion,
+  ).draw(canvas, c, cell, tier: tower.appearance, ghost: ghost);
 
   void _factory(Canvas canvas, double cell, Offset c, BossPart part) {
     canvas.save();
@@ -718,6 +915,7 @@ class BoardPainter extends CustomPainter {
       canvas,
       center - Offset(painter.width / 2, painter.height / 2),
     );
+    painter.dispose();
   }
 
   @override
@@ -726,20 +924,32 @@ class BoardPainter extends CustomPainter {
 
 // Dùng cùng nét vẽ cho ô trên rào, thẻ mang theo và Cây tiến hóa.
 class TowerIcon extends StatelessWidget {
-  const TowerIcon(this.type, {super.key, this.size = 42});
+  const TowerIcon(
+    this.type, {
+    super.key,
+    this.size = 42,
+    this.tier = 0,
+    this.fusion,
+  });
+  final Fusion? fusion;
   final TowerType type;
+  final int tier;
   final double size;
   @override
-  Widget build(BuildContext context) =>
-      CustomPaint(size: Size.square(size), painter: _TowerPainter(type));
+  Widget build(BuildContext context) => CustomPaint(
+    size: Size.square(size),
+    painter: _TowerPainter(type, tier, fusion),
+  );
 }
 
 class _TowerPainter extends CustomPainter {
-  const _TowerPainter(this.type);
+  const _TowerPainter(this.type, this.tier, this.fusion);
+  final Fusion? fusion;
+  final int tier;
   final TowerType type;
   @override
   void paint(Canvas canvas, Size size) =>
-      draw(canvas, size.center(Offset.zero), size.shortestSide);
+      draw(canvas, size.center(Offset.zero), size.shortestSide, tier: tier);
 
   void draw(
     Canvas canvas,
@@ -917,6 +1127,35 @@ class _TowerPainter extends CustomPainter {
         }
         a.oval(0, -41, 4, 6, GcColors.energy);
     }
+    if (fusion case final f?) {
+      final second = GcColors.tower(f.other);
+      switch (f) {
+        case Fusion.lava:
+          a.shape([-38, 8, -24, -10, -14, 1, -9, -14, 3, 8], second);
+          a.line([-32, 7, -24, -2, -21, 8], color, 4);
+        case Fusion.grove:
+          for (final x in [-20.0, 0.0, 20.0]) {
+            a.shape([x - 9, 9, x, -32, x + 9, 9], second);
+          }
+        case Fusion.light:
+          for (final d in [-1.0, 1.0]) {
+            a.shape([0, 14, 8 * d, -8, 36 * d, -17, 27 * d, 4], second);
+          }
+        case Fusion.rain:
+          for (int i = -1; i <= 1; i++) {
+            a.line([i * 17.0, -4, i * 17.0 - 7, 10], second, 5);
+          }
+        case Fusion.twister:
+          a.shape([-14, 7, -23, -9, -10, -6, -4, -38, 16, -8, 8, 8], second);
+          a.oval(-4, -3, 7, 10, GcColors.energy);
+        case Fusion.snow:
+          for (int i = 0; i < 6; i++) {
+            final d = Offset.fromDirection(i * math.pi / 3, 25);
+            a.line([0, -10, d.dx, d.dy - 10], second, 5);
+          }
+          a.oval(0, -10, 7, 7, Colors.white);
+      }
+    }
     for (int i = 0; i < tier; i++) {
       a.oval((i - (tier - 1) / 2) * 12, 17, 4, 4, GcColors.text);
     }
@@ -924,7 +1163,10 @@ class _TowerPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_TowerPainter oldDelegate) => oldDelegate.type != type;
+  bool shouldRepaint(_TowerPainter oldDelegate) =>
+      oldDelegate.fusion != fusion ||
+      oldDelegate.type != type ||
+      oldDelegate.tier != tier;
 }
 
 const _ink = Color(0xff19171c);

@@ -1,5 +1,7 @@
 # PetServe Z · Lộ trình trợ lý cá nhân
 
+[Z def · Giai đoạn 9 · 2.2.0+4041](owner/Z-DEF.md) · Cây tiến hóa theo tab và đường bắn rõ hơn. Bọ sợ và chịu được từng nguyên tố, thích nghi theo 5 chiến thắng. Ngọc và thông thạo từ Chương 12, ghép nguyên tố từ Chương 22. Phần A trùng 518 dòng với c0b66f4. Phần B đo 245 bài từ Chương 12 đến 60, bot thường thắng ngay 64,90%, bot giỏi cùng bộ tháp xoay đạt 3 sao ngay 58,78%. Đã kiểm tra trên Linux và Drive giả. Chờ Owner thử thiết bị.
+
 [Z def · Giai đoạn 8 · 2.1.0+4040](owner/Z-DEF.md) · Bảy tháp nguyên tố bảo vệ rào đá trước đàn bọ. Nguyên tố chỉ dùng để nhận diện. Giữ luật, cân bằng, lịch bài và bản lưu. Đã đối chiếu bot, phát lại, bản 4039, ảnh chuẩn và Drive giả trên Linux. Chờ Owner thử trên thiết bị. Giai đoạn 9 mới xét tương tác nguyên tố, giai đoạn 10 mới thêm tháp, bọ và thời tiết.
 
 [Z def · Giai đoạn 7 · 2.0.0+4039](owner/Z-DEF.md) · Cây tiến hóa gom nâng cấp, chọn hướng đỉnh và tinh luyện tháp, Tường. Trinh sát báo giới hạn tháp ở bài tạo mới. Giữ bài đã lưu, đồ đã mua và tháp đã mở. Đã đo bot tới Chương 60, kiểm ảnh chuẩn, lưu máy và Drive giả trên Linux. Chờ Owner thử trên điện thoại.

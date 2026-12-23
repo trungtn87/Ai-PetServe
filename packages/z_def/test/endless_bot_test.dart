@@ -115,11 +115,11 @@ final saved = Progress.decode(
 
 void main() {
   test('50 bài liên tiếp · cùng cấp chuẩn, thay đồ theo trinh sát và nâng sau khi thua', () {
-    final bot = ChapterBot(catalog);
+    final bot = ChapterBot(catalog, legacyRules: true);
     final levels = loadChapter();
     // Lấy đúng bộ thắng tốt nhất bài 5 trong 240 bộ và ngân sách chơi lại
     // Chương 1. Giữ mốc cấp chuẩn ở bài thường, trừ chi phí nhánh trùm.
-    final chapterOne = ChapterReport(levels);
+    final chapterOne = ChapterReport(levels, legacyRules: true);
     for (final a in chapterOne.experts) {
       if (a.game.stars == 3) checkWorstDraft(bot, a.game, null);
     }
@@ -249,7 +249,7 @@ void main() {
       'Chương 12–21 · đủ cấp, đủ công nghệ · ${archived ? "4037" : "4038"}',
       () {
         final chapters = loadTemplates(), economy = loadChapter().last;
-        final bot = ChapterBot(catalog);
+        final bot = ChapterBot(catalog, legacyRules: true);
         final p = Progress()..parts = 100000;
         for (int n = 1; n <= 55; n++) {
           p.stars[n] = 3;

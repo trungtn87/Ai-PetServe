@@ -58,6 +58,53 @@ void main() {
     await backup.resume();
   }
 
+  test(
+    'Drive giữ ngọc, đặc tính, lượt chọn, công thức và năm trận thắng',
+    () async {
+      final p = campaign.progress
+        ..chapter = 32
+        ..showDamage = false;
+      for (int i = 1; i <= 155; i++) {
+        p.stars[i] = 2;
+      }
+      for (final t in [TowerType.cannon, TowerType.gun]) {
+        p.towers[t] = 10;
+        p.ammo[t] = 5;
+        p.apex[t] = Apex.of(t).first;
+      }
+      p.recipes.add(Fusion.grove);
+      p.gems.addAll([
+        Gem(GemKind.damage, BigInt.two),
+        Gem(GemKind.hunter, BigInt.one << 96, RobotType.runner),
+      ]);
+      expect(p.equip(TowerType.gun, p.gems.first), isTrue);
+      for (int i = 0; i < 5; i++) {
+        p.wonBattle(
+          MatchStats()
+            ..damage[TowerType.gun] = 2000000
+            ..fused['grove'] = 500000,
+          earn: true,
+        );
+      }
+      final m = p.mastery[TowerType.gun]!;
+      m.choose(TowerType.gun, m.offers(TowerType.gun).first);
+      expect(m.pending, greaterThan(0));
+      expect(p.resistance['gun'], 1);
+      await save(541);
+      final expected = p.encode();
+      final copy = (await backup.preview())!;
+      p.gems.clear();
+      p.mounted.clear();
+      p.mastery.clear();
+      p.victories.clear();
+      p.resistance.clear();
+      p.recipes.clear();
+      await save(0);
+      await campaign.restore(copy);
+      expect((await Campaign.open(local)).progress.encode(), expected);
+    },
+  );
+
   test('Drive khôi phục cả hai tháp, đạn, module và khe thứ năm', () async {
     final p = campaign.progress;
     for (int n = 1; n <= 15; n++) {
@@ -99,7 +146,10 @@ void main() {
     expect(file('current.json').parents, [file('Z def').id]);
     expect(parts('2026-01-02.json'), 100);
     expect(parts('2026-01.json'), 100);
-    expect(backup.status, startsWith('Đã lưu tiến trình khu vườn lên Drive lúc'));
+    expect(
+      backup.status,
+      startsWith('Đã lưu tiến trình khu vườn lên Drive lúc'),
+    );
     final requests = drive.requests.length;
     now = now.add(const Duration(minutes: 4, seconds: 59));
     await save(90);

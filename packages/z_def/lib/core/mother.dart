@@ -6,6 +6,9 @@ enum BossPhase { factory, shield, exposed }
 class BossPart extends Robot {
   BossPart(int id, int column, int health, int tick)
     : super(id, RobotType.soldier, column, health: health, born: tick);
+  int hidden = 0;
+  @override
+  bool get submerged => hidden > 0;
   bool get core => column == 4;
 }
 
@@ -14,6 +17,7 @@ class Mother {
   final BossPart core;
   final List<BossPart> pods;
   BossPhase phase = BossPhase.factory;
+  int abilityClock = 0, abilityIndex = 0;
   int pause = 0, productionTick = 0, produced = 0;
 }
 
@@ -92,6 +96,44 @@ extension FactoryBattle on Game {
   void _factoryStep() {
     final m = mother;
     if (m == null || m.core.hp == 0) return;
+    for (final part in [m.core, ...m.pods]) {
+      if (part.hidden > 0) part.hidden--;
+    }
+    if (queenMoves.isNotEmpty && m.abilityClock++ % (5 * hz) == 0) {
+      final move = queenMoves[m.abilityIndex++ % queenMoves.length];
+      switch (move) {
+        case QueenMove.eggs:
+          for (int i = 0; i < 10; i++) {
+            _reinforcements.add(
+              Robot(
+                _robotId++,
+                RobotType.swarm,
+                4,
+                summoned: true,
+                group: -10000 - m.abilityIndex,
+                born: tick,
+                hpPercent: scenario.robotHp,
+              )..distance = m.core.distance,
+            );
+          }
+        case QueenMove.film:
+          for (final r in robots) {
+            if (_near(m.core, r, 2)) r.shield += 60000;
+          }
+        case QueenMove.dive:
+          for (final part in [m.core, ...m.pods]) {
+            part.hidden = 3 * hz;
+          }
+        case QueenMove.venom:
+          double distance(Tower t) =>
+              pow(t.column - 4, 2).toDouble() +
+              pow(slotRow(t.slot) - m.core.y, 2);
+          if (towers.isNotEmpty) {
+            towers.reduce((a, b) => distance(a) <= distance(b) ? a : b).venom =
+                2 * hz;
+          }
+      }
+    }
     if (++m.productionTick == 8 * hz) {
       m.productionTick = 0;
       _launch(m);

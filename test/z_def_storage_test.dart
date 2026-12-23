@@ -9,7 +9,7 @@ import 'package:z_def/core/storage.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   const storage = PrefsZDefStorage();
-  const v1 = 'z_def.save.v1', v2 = 'z_def.save.v2';
+  const v1 = 'z_def.save.v1', v2 = 'z_def.save.v2', v3 = 'z_def.save.v3';
   final old = {
     'parts': 143,
     'towers': {'gun': 7},
@@ -20,12 +20,13 @@ void main() {
     'stars': {'1': 3, '2': 1},
     'won': [1, 2],
   };
-  test('Mở lần đầu tự chuyển v1, giữ mọi cấp và chỉ dùng v2 từ đó', () async {
+  test('Mở lần đầu tự chuyển v1, giữ mọi cấp và chỉ dùng v3 từ đó', () async {
     SharedPreferences.setMockInitialValues({v1: jsonEncode(old)});
     final c = await Campaign.open(storage);
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getString(v1), jsonEncode(old));
-    final saved = jsonDecode(prefs.getString(v2)!) as Map;
+    final saved = jsonDecode(prefs.getString(v3)!) as Map;
+    expect(saved.remove('schema'), 3);
     expect(saved.remove('evolution'), {'recent': [], 'history': []});
     expect(saved.remove('legacy'), ['ice']);
     expect(saved, old);
@@ -36,8 +37,34 @@ void main() {
     expect((await Campaign.open(storage)).progress.parts, 144);
   });
 
+  test('2.1.0+4040 chuyển từ v2 sang v3, giữ khóa gốc và cài đặt', () async {
+    final source = jsonEncode({
+      ...old,
+      'reduced': true,
+      'legacy': ['ice'],
+      'evolution': {'recent': [], 'history': []},
+    });
+    SharedPreferences.setMockInitialValues({v2: source});
+    final c = await Campaign.open(storage);
+    expect(c.corrupt, isFalse);
+    expect(c.progress.reduced, isTrue);
+    expect(c.progress.showDamage, isTrue);
+    expect(c.progress.gems, isEmpty);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString(v2), source);
+    expect(jsonDecode(prefs.getString(v3)!), {
+      ...jsonDecode(source) as Map,
+      'schema': 3,
+    });
+    c.progress.parts = 222;
+    await c.save();
+    expect((await Campaign.open(storage)).progress.parts, 222);
+    await c.reset();
+    expect(prefs.getKeys(), isEmpty);
+  });
+
   test(
-    'Chơi lại chỉ xóa hai bản lưu, mở lại không chuyển v1 lần nữa',
+    'Chơi lại chỉ xóa các bản lưu, mở lại không chuyển v1 lần nữa',
     () async {
       const other = {
         'z_def.best.v1': 412,
@@ -47,7 +74,7 @@ void main() {
       SharedPreferences.setMockInitialValues({...other, v1: jsonEncode(old)});
       final c = await Campaign.open(storage);
       final prefs = await SharedPreferences.getInstance();
-      expect(prefs.getKeys(), containsAll([v1, v2]));
+      expect(prefs.getKeys(), containsAll([v1, v3]));
       await c.reset();
       await prefs.reload();
       final reopened = await Campaign.open(storage);

@@ -29,8 +29,8 @@ class Campaign {
       return Campaign(storage, Progress(), corrupt: true);
     }
     final campaign = Campaign(storage, progress)..empty = raw == null;
-    if (raw != null && !(jsonDecode(raw) as Map).containsKey('evolution')) {
-      // Chỉ ghi sau khi kiểm tra đủ tiến trình v1. Lỗi ghi cho phép mở lại.
+    if (raw != null && (jsonDecode(raw) as Map)['schema'] != 3) {
+      // Chỉ ghi sau khi kiểm tra đủ tiến trình cũ. Lỗi ghi cho phép mở lại.
       await campaign.save();
     }
     return campaign;
@@ -53,7 +53,7 @@ class Campaign {
   Future<void> restore(DriveCopy copy) => _enqueue(() async {
     final validated = Progress.decode(copy.raw);
     await backup!.restore(copy, () async {
-      await storage.write(copy.raw);
+      await storage.write(validated.encode());
       _progress = validated;
       empty = false;
     });

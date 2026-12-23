@@ -138,6 +138,123 @@ Future<void> tab(WidgetTester tester, String label) async {
 
 void main() {
   setUpAll(_loadFonts);
+  testWidgets('9b · Cảnh báo không chặn vào trận', (tester) async {
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final p = Progress()..chapter = 4;
+    for (int i = 1; i <= 15; i++) {
+      p.stars[i] = 3;
+    }
+    for (final t in TowerType.values) {
+      p.towers[t] = 5;
+    }
+    p.prepare(loadTemplates(), loadChapter().last);
+    p.generated[16] = p.generated[16]!.withChallenge(
+      const Challenge(ChallengeId.threeTowers),
+    );
+    await tester.pumpWidget(
+      _app(
+        ZDefHome(
+          storage: MemorySave()..value = p.encode(),
+          levels: loadChapter(),
+          chapters: loadTemplates(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tap(tester, 'Chọn bài');
+    const title = 'Thử thách · Chỉ mang 3 tháp';
+    expect(find.text(title), findsWidgets);
+    expect(find.textContaining('Từ Chương 4'), findsOneWidget);
+    await tap(tester, 'Bài 1 · ${p.generated[16]!.name}');
+    await tester.pumpAndSettle();
+    expect(find.text(title), findsNWidgets(2));
+    expect(find.textContaining('tối đa 2 sao'), findsOneWidget);
+    if (Platform.isLinux) {
+      await expectLater(
+        find.byType(ZDefHome),
+        matchesGoldenFile(_golden('challenge_loadout')),
+      );
+    }
+    await tap(tester, 'Vào trận');
+    await tester.pumpAndSettle();
+    expect(
+      find.bySemanticsLabel('Thử thách ✗ Chỉ mang 3 tháp'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('9b · Dòng thử thách đổi ngay và lý do từng sao', (tester) async {
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final p = Progress()..chapter = 4;
+    for (int i = 1; i <= 15; i++) {
+      p.stars[i] = 3;
+    }
+    final s = singleSoldierWaves().withChallenge(
+      const Challenge(ChallengeId.noSkills),
+    );
+    await tester.pumpWidget(
+      _app(
+        PlayScreen(
+          scenario: s,
+          campaign: Campaign(MemorySave(), p),
+          level: 16,
+          loadout: Loadout.trial,
+        ),
+      ),
+    );
+    final state = tester.state<PlayScreenState>(find.byType(PlayScreen));
+    Future<void> shot(String name) async {
+      if (Platform.isLinux) {
+        await expectLater(
+          find.byType(PlayScreen),
+          matchesGoldenFile(_golden(name)),
+        );
+      }
+    }
+
+    await place(tester, 2);
+    await tap(tester, 'Bắt đầu');
+    state.advance(1000000);
+    await tester.pump();
+    expect(
+      find.bySemanticsLabel('Thử thách ✓ Không dùng kỹ năng'),
+      findsOneWidget,
+    );
+    await shot('challenge_pass');
+    await tap(tester, 'Mưa đá');
+    await tester.tapAt(cell(tester, 4, 10));
+    await tester.pump();
+    expect(
+      find.bySemanticsLabel('Thử thách ✗ Không dùng kỹ năng'),
+      findsOneWidget,
+    );
+    await shot('challenge_fail');
+    for (int i = 0; i < 4; i++) {
+      while (state.game.fighting && state.game.waveTick < 100 * hz) {
+        state.advance(100000);
+      }
+      await tester.pump();
+      if (state.game.phase == Phase.choice) {
+        await tap(
+          tester,
+          state.game.choices.firstWhere((t) => t != Tactic.scout).label,
+        );
+      }
+      if (i < 3) await tap(tester, 'Đợt tiếp');
+    }
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('Sao 3 · Trượt · Đã dùng Mưa đá lúc 0:01'),
+      findsOneWidget,
+    );
+    expect(p.stars[16], 2);
+    await shot('challenge_result');
+  });
+
   testWidgets('Ngọc, thông thạo, mở ghép, mang tháp ghép và trinh sát', (
     tester,
   ) async {

@@ -360,6 +360,7 @@ void main() {
       'tasks',
       'files',
       'z_def',
+      'health',
     ]) {
       expect(find.byKey(Key('feature-$id')), findsOneWidget, reason: id);
     }

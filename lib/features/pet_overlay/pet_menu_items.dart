@@ -11,7 +11,10 @@ enum PetMenuItem {
   /// Một hàng điều khiển nhạc: bài trước, phát hoặc dừng, bài sau, ngẫu nhiên.
   /// Chỉ hiện khi đang mở nhạc (đang phát hoặc tạm dừng).
   music('music', 'Nhạc', Icons.music_note_outlined),
-  openApp('app', 'Mở app', Icons.open_in_new);
+  openApp('app', 'Mở app', Icons.open_in_new),
+
+  /// Mở màn Sức khỏe để bắt đầu hoặc kết thúc một chuyến đạp.
+  ride('ride', 'Đạp xe', Icons.directions_bike);
 
   const PetMenuItem(this.id, this.label, this.icon);
 
@@ -64,6 +67,7 @@ class PetMenuSetup {
   static final PetMenuSetup standard = PetMenuSetup(const [
     ...defaultShown,
     PetMenuItem.openApp,
+    PetMenuItem.ride,
   ], defaultShown.toSet());
 
   /// Các mục hiện trong menu, theo thứ tự đã xếp.

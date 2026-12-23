@@ -41,6 +41,7 @@ import 'features/ai_brain/gemini_ai_brain_provider.dart';
 import 'features/ai_brain/model_catalog.dart';
 import 'features/control_panel/control_panel_screen.dart';
 import 'features/drive_hub/drive_hub_service.dart';
+import 'features/health/health_screen.dart';
 import 'features/google_drive/google_drive_backend.dart';
 import 'features/memory/memory_repository.dart';
 import 'features/memory/sqlite_memory_repository.dart';
@@ -192,6 +193,18 @@ class _PetserveAppState extends State<PetserveApp> {
       );
       final nav = _navigatorKey.currentState;
       if (!mounted || route == null || nav == null) return;
+      if (route == HealthScreen.routeName) {
+        // Đã mở sẵn thì quay về màn đó, không chồng thêm một màn nữa.
+        if (HealthScreen.isOpen) {
+          nav.popUntil(
+            (page) =>
+                page.isFirst || page.settings.name == HealthScreen.routeName,
+          );
+        } else {
+          unawaited(nav.push<void>(HealthScreen.route()));
+        }
+        return;
+      }
       unawaited(
         nav.push<void>(
           MaterialPageRoute(

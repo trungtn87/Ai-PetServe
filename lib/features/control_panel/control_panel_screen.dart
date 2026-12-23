@@ -32,6 +32,7 @@ import '../../core/theme/app_theme.dart';
 import '../ai_brain/ai_brain_provider.dart';
 import '../ai_brain/ai_config.dart';
 import '../drive_hub/drive_hub_service.dart';
+import '../health/health_screen.dart';
 import '../memory/memory_repository.dart';
 import '../music/local_music_screen.dart';
 import '../remote_desktop/transfer_screen.dart';
@@ -651,6 +652,14 @@ class ControlPanelScreenState extends State<ControlPanelScreen>
           ),
         ),
       ),
+      if (android)
+        HomeFeature(
+          id: 'health',
+          label: 'Sức khỏe',
+          icon: Icons.monitor_heart_outlined,
+          onTap: () =>
+              unawaited(Navigator.of(context).push(HealthScreen.route())),
+        ),
     ];
   }
 

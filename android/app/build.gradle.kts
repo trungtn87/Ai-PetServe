@@ -25,7 +25,8 @@ android {
         applicationId = "com.trungtn87.petserve"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
-        minSdk = flutter.minSdkVersion
+        // Health Connect cần Android 8 trở lên.
+        minSdk = 26
         targetSdk = flutter.targetSdkVersion
         // Uses the version code from pubspec.yaml. When using split APKs, 1000 * ABI_VERSION
         // is added automatically by Flutter. (https://developer.android.com/studio/build/configure-apk-splits#configure-APK-versions)
@@ -74,6 +75,7 @@ val verifyOwnerCertificate = tasks.register("verifyOwnerCertificate") {
 tasks.matching { it.name == "preReleaseBuild" }.configureEach { dependsOn(verifyOwnerCertificate) }
 
 dependencies {
+    implementation("androidx.health.connect:connect-client:1.1.0")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.16.1")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")

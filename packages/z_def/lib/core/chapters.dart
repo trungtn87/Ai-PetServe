@@ -22,7 +22,7 @@ enum Formation {
 }
 
 class Chapter {
-  Chapter._(Map<String, dynamic> data)
+  Chapter._(Map<String, dynamic> data, this.classic)
     : name = data['name'] as String,
       story = data['story'] as String,
       main = (data['main'] as List)
@@ -35,15 +35,17 @@ class Chapter {
           .map(Rule.values.byName)
           .toList();
 
+  // Giữ bộ tạo lịch 4042 cho phép đo hồi quy trên cùng chiến dịch.
+  final bool classic;
   final String name, story;
   final List<RobotType> main;
   final List<Rule> rules;
   final Formation formation;
 
-  static List<Chapter> parse(String source) {
+  static List<Chapter> parse(String source, {bool classic = false}) {
     final chapters = (jsonDecode(source) as List)
         .cast<Map<String, dynamic>>()
-        .map(Chapter._)
+        .map((d) => Chapter._(d, classic))
         .toList();
     if (chapters.length != 10 ||
         chapters.any(
@@ -77,10 +79,42 @@ class Chapter {
   }) {
     final chapter = chapterOf(level), stage = stageOf(level);
     final open =
-        opened ??
-        TowerType.values.where((t) => towerUnlock[t]! < level).toSet();
-    final limit = drawLimit(level, open);
-    final (variants, ban) = drawVariants(level, open, limit);
+        (opened ?? TowerType.values.where((t) => towerUnlock[t]! < level))
+            .where((t) => !classic || t.index < 7)
+            .toSet();
+    // Tính luật của cả năm bài trước khi rút thời tiết. Không tiêu số
+    // từ luồng sinh đợt, kể cả khi một kiểu thời tiết bị loại.
+    final rules =
+        <
+          int,
+          ({TowerLimit? limit, List<Variant> variants, Challenge? challenge})
+        >{};
+    final first = level - stage + 1;
+    for (var n = first; n < first + 5; n++) {
+      final limit = drawLimit(n, open);
+      final (variants, ban) = drawVariants(n, open, limit);
+      final primary = _primary(n);
+      rules[n] = (
+        limit: limit ?? ban,
+        variants: variants,
+        challenge: Challenge.draw(
+          n,
+          primary,
+          open,
+          limit ?? ban,
+          mainTower,
+          recipes,
+        ),
+      );
+    }
+    final rule = rules[level]!;
+    final weather = classic
+        ? Weather.clear
+        : drawWeather(
+            chapter,
+            open,
+            rules.values.map((r) => (r.limit, r.challenge)),
+          );
     final rng = SeededRng(level);
     final special = rulesFor(chapter);
     final count = stage <= 3 ? 4 : 5;
@@ -117,13 +151,24 @@ class Chapter {
       waves.add(_wave(rng, tactic, target - used, (level + i).isEven));
       if (specialist != null) _specialize(waves.last, specialist);
       if (stage == 5) _escort(waves.last, i);
+      if (!classic && chapter >= 14) _replace(waves.last, level, i);
       used = target;
     }
     return Scenario(
       waves,
       special.contains(Rule.noRest) ? 0 : 10,
-      {...economy.rewards, ?specialist: 3},
-      parts: {...economy.parts, ?specialist: 2},
+      {
+        ...economy.rewards,
+        ?specialist: 3,
+        if (!classic && chapter >= 14) ...pestRewards,
+      },
+      weather: weather,
+      gardenRules: !classic,
+      parts: {
+        ...economy.parts,
+        ?specialist: 2,
+        if (!classic && chapter >= 14) ...pestParts,
+      },
       beamStep: economy.beamStep,
       name: name,
       hpPercent: campaignHp(level),
@@ -132,19 +177,89 @@ class Chapter {
       chapterName: name,
       story: story,
       rules: special,
-      limit: limit ?? ban,
-      challenge: Challenge.draw(
-        level,
-        main.first,
-        open,
-        limit ?? ban,
-        mainTower,
-        recipes,
-      ),
-      variants: variants,
+      limit: rule.limit,
+      challenge: rule.challenge,
+      variants: rule.variants,
       surge: Variant.surgeFor(chapter),
       step: chapter >= 22 ? (chapter - 12) ~/ 10 : 0,
     );
+  }
+
+  static const pestRewards = {
+    RobotType.nest: 3,
+    RobotType.larva: 1,
+    RobotType.moth: 3,
+    RobotType.worm: 2,
+  };
+  static const pestParts = {
+    RobotType.nest: 2,
+    RobotType.larva: 1,
+    RobotType.moth: 2,
+    RobotType.worm: 1,
+  };
+
+  // Mỗi loài thay đúng một loài cùng máu cơ bản. Năm đốt chia
+  // chung ngân sách của một Bọ hung, kể cả phần dư do làm tròn.
+  Iterable<RobotType> _pests(int n) sync* {
+    if (classic) return;
+    final chapter = chapterOf(n), stage = stageOf(n);
+    if (chapter >= 14 && (stage == 1 || stage == 5)) yield RobotType.nest;
+    if (chapter >= 14 && (stage == 2 || stage == 1)) yield RobotType.larva;
+    if (chapter >= 20 && (stage == 3 || stage == 5)) yield RobotType.moth;
+    if (chapter >= 26 && (stage == 4 || stage == 5)) yield RobotType.worm;
+  }
+
+  RobotType _primary(int n) {
+    for (final t in _pests(n)) {
+      if (main.any((r) => r.hp == t.hp) && stageOf(n) != 5) return t;
+    }
+    return main.first;
+  }
+
+  void _replace(List<Spawn> wave, int n, int index) {
+    final rng = SeededRng(n * 1009 + index);
+    for (final type in _pests(n)) {
+      final options = [
+        for (final (i, r) in wave.indexed)
+          if (r.type.hp == type.hp) i,
+      ];
+      rng.shuffle(options);
+      final count = type == RobotType.larva || type == RobotType.moth
+          ? max(1, options.length ~/ 6)
+          : 1;
+      for (final i in options.take(count)) {
+        final r = wave[i];
+        wave[i] = (
+          tick: r.tick,
+          column: type == RobotType.nest ? 1 + rng.nextInt(columns) : r.column,
+          type: type,
+        );
+      }
+    }
+  }
+
+  static Weather drawWeather(
+    int chapter,
+    Set<TowerType> open,
+    Iterable<(TowerLimit?, Challenge?)> rules,
+  ) {
+    if (chapter < 12) return Weather.clear;
+    final pool = [Weather.clear, ...Weather.values];
+    final rng = SeededRng(chapter * 15485863 + 101);
+    for (final (limit, goal) in rules) {
+      if (goal?.id == ChallengeId.feared) {
+        if (goal?.element == Element.lua) pool.remove(Weather.rain);
+        if (goal?.element == Element.nuoc) pool.remove(Weather.sun);
+      }
+      if (!open.any((t) => t.depth >= 6 && (limit?.allows([t]) ?? true))) {
+        pool.remove(Weather.fog);
+      }
+    }
+    const weighted = [Weather.clear, ...Weather.values];
+    while (true) {
+      final draw = weighted[rng.nextInt(weighted.length)];
+      if (pool.contains(draw)) return draw;
+    }
   }
 
   // Luồng rút riêng, không dịch lịch robot, hai luật chương hay luật giới hạn.
@@ -162,7 +277,7 @@ class Chapter {
     final rng = SeededRng(level * 104729 + 17);
     final pool = [...Variant.values];
     rng.shuffle(pool);
-    final safe = _safeBans(opened);
+    final safe = _safeBans(opened, level);
     final banned = safe.isEmpty
         ? null
         : safe.elementAt(rng.nextInt(safe.length));
@@ -185,6 +300,10 @@ class Chapter {
   }
 
   static const _counters = {
+    RobotType.nest: [TowerType.mortar, TowerType.spore, TowerType.beam],
+    RobotType.larva: [TowerType.spore, TowerType.vine, TowerType.gun],
+    RobotType.moth: [TowerType.antiAir, TowerType.coil],
+    RobotType.worm: [TowerType.spore, TowerType.swamp, TowerType.cannon],
     RobotType.flying: [TowerType.antiAir, TowerType.coil],
     RobotType.heavy: [TowerType.cannon, TowerType.mortar, TowerType.beam],
     RobotType.swarm: [TowerType.cannon, TowerType.coil, TowerType.mortar],
@@ -194,9 +313,9 @@ class Chapter {
   };
 
   // Tháp được phép cấm: không phải cách trị duy nhất của robot chính.
-  Set<TowerType> _safeBans(Set<TowerType> opened) {
+  Set<TowerType> _safeBans(Set<TowerType> opened, int level) {
     final safe = TowerType.values.where(opened.contains).toSet();
-    for (final robot in main) {
+    for (final robot in [...main, ..._pests(level)]) {
       final strong = _counters[robot]!.where(opened.contains).toList();
       if (strong.length == 1) safe.remove(strong.single);
     }
@@ -213,7 +332,7 @@ class Chapter {
         (stage != 3 && !(c >= 12 && stage == 2 && rng.nextInt(2) == 0))) {
       return null;
     }
-    final safe = _safeBans(opened);
+    final safe = _safeBans(opened, level);
     final groups = TowerGroup.values
         .where((g) => g.members.any(opened.contains))
         .toList();
@@ -224,7 +343,7 @@ class Chapter {
     return switch (rng.nextInt(7)) {
       0 => const TowerLimit.three(),
       2 when ban != null && opened.length > 1 => TowerLimit.ban(ban),
-      _ => TowerLimit.only(group),
+      _ => TowerLimit.only(group, classic: classic),
     };
   }
 
@@ -300,7 +419,7 @@ class Chapter {
     }
 
     final others = RobotType.values.where(
-      (t) => !t.specialist && !main.contains(t),
+      (t) => !t.specialist && !t.gardenPest && !main.contains(t),
     );
     final robots = others.isEmpty
         ? fill(main, size)
@@ -380,6 +499,7 @@ class Chapter {
 // Lưu lịch ra quân đã chốt, không sinh lại theo phiên bản của bộ tạo bài.
 Map<String, dynamic> freezeScenario(Scenario s) => {
   'name': s.name,
+  if (s.gardenRules) 'weather': s.weather.name,
   if (s.challenge != null) 'challenge': s.challenge!.toJson(),
   'chapter': s.chapterName,
   'story': s.story,
@@ -433,6 +553,8 @@ Scenario thawScenario(Map<String, dynamic> data) {
     parts: amounts('parts'),
     beamStep: data['beam'] as int,
     name: data['name'] as String,
+    gardenRules: data.containsKey('weather'),
+    weather: Weather.values.byName(data['weather'] as String? ?? 'clear'),
     challenge: data['challenge'] == null
         ? null
         : Challenge.read(data['challenge'] as Map<String, dynamic>),

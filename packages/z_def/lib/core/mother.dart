@@ -104,6 +104,22 @@ extension FactoryBattle on Game {
       final move = queenMoves[m.abilityIndex++ % queenMoves.length];
       switch (move) {
         case QueenMove.eggs:
+          if (gardenRules &&
+              chapterOf(level) >= 14 &&
+              _gardenRng.nextInt(2) == 0 &&
+              _nestCount < 2) {
+            _enter(
+              Robot(
+                _robotId++,
+                RobotType.nest,
+                1 + _gardenRng.nextInt(columns),
+                born: tick,
+                summoned: true,
+                hpPercent: scenario.robotHp,
+              ),
+            );
+            break;
+          }
           for (int i = 0; i < 10; i++) {
             _reinforcements.add(
               Robot(

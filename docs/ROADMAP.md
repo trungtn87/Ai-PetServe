@@ -1,5 +1,7 @@
 # PetServe Z · Lộ trình trợ lý cá nhân
 
+[Z def · Giai đoạn 10 · 2.4.0+4043](owner/Z-DEF.md) · Chương 12 trở đi có thời tiết. Thêm Độc, ba tháp, ba cách ghép và bốn loài bọ. Bản lưu 4042 giữ nguyên lịch đã tạo. [Đo 245 bài](owner/Z-DEF.md#giai-đoạn-10--4043) đạt 157 lần thắng đầu của bot thường, 118 lần 3 sao đầu của đội cố định và 238 lần 3 sao trong ba lượt của bot giỏi. Mỗi tháp mới được đặt ít nhất 15,3% sau khi mở. Đã kiểm tra trên Linux, chờ Owner thử máy.
+
 [Z def · Giai đoạn 9b · 2.3.0+4042](owner/Z-DEF.md#sao-thứ-ba) · Từ Chương 4, thắng và giữ 60% máu rào để được 2 sao, hoàn thành thử thách để đạt 3 sao. Giữ kỷ lục cũ. [Đo Chương 12–60](owner/Z-DEF.md#bảng-bot) được 157/245 lần thắng đầu của bot thường, 122/245 lần 3 sao đầu với bộ Mọc rễ và 238/245 lần 3 sao trong 3 lượt của bot giỏi. Đối chứng dùng k=2 ở lượt đầu, có lượt gỡ k=3 sau khi thua. Chờ thử trên thiết bị.
 
 [Z def · Giai đoạn 9 · 2.2.0+4041](owner/Z-DEF.md) · Cây tiến hóa theo tab và đường bắn rõ hơn. Bọ sợ và chịu được từng nguyên tố, thích nghi theo 5 chiến thắng. Ngọc và thông thạo từ Chương 12, ghép nguyên tố từ Chương 22. Phần A trùng 518 dòng với c0b66f4. Phần B đo 245 bài từ Chương 12 đến 60, bot thường thắng ngay 64,90%, bot giỏi cùng bộ tháp xoay đạt 3 sao ngay 58,78%. Đã kiểm tra trên Linux và Drive giả. Chờ Owner thử thiết bị.

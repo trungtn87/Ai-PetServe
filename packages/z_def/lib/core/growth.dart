@@ -5,6 +5,9 @@ const parents = {
   TowerType.antiAir: (TowerType.gun, 3),
   TowerType.beam: (TowerType.ice, 3),
   TowerType.coil: (TowerType.beam, 4),
+  TowerType.spore: (TowerType.mortar, 4),
+  TowerType.vine: (TowerType.gun, 6),
+  TowerType.swamp: (TowerType.ice, 6),
   TowerType.mortar: (TowerType.cannon, 5),
 };
 
@@ -30,7 +33,13 @@ enum Apex {
     TowerType.mortar,
     'Dung nham',
     'Ô trúng cầu lửa cháy 4 giây, 10 sát thương/giây.',
-  );
+  ),
+  cap(TowerType.spore, 'Mũ tím', 'Sát thương độc +35%.'),
+  colony(TowerType.spore, 'Tản nấm', 'Độc lan khi hạ bọ trong 2 ô.'),
+  bind(TowerType.vine, 'Rễ sâu', 'Trói lâu hơn 40%.'),
+  whip(TowerType.vine, 'Roi gai', 'Sát thương gấp đôi.'),
+  marsh(TowerType.swamp, 'Ao rộng', 'Bùn rộng thêm 2 cột.'),
+  mire(TowerType.swamp, 'Bùn lún', 'Chậm thêm 15 điểm phần trăm.');
 
   const Apex(this.owner, this.label, this.effect);
   final TowerType owner;

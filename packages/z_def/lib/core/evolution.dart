@@ -333,7 +333,7 @@ class MutationPlan {
         final candidates = [
           for (final (i, r) in wave.indexed)
             if (row[i] == null &&
-                !(m == Mutation.resist && r.type == RobotType.flying) &&
+                !(m == Mutation.resist && r.type.flies) &&
                 !(m == Mutation.flank && r.type == RobotType.runner))
               i,
         ];

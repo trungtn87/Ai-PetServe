@@ -13,6 +13,7 @@ extension TowerTypeReport on TowerType {
     TowerType.beam => 'Tia',
     TowerType.coil => 'Cuộn sét',
     TowerType.mortar => 'Súng cối',
+    _ => label,
   };
 }
 
@@ -49,6 +50,7 @@ extension ApexReport on Apex {
     Apex.storm => 'Bão sét',
     Apex.arc => 'Sét xích',
     Apex.range => 'Cối xa',
+    _ => label,
   };
 }
 

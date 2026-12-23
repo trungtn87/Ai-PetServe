@@ -24,7 +24,8 @@ enum Element {
   gio('Gió'),
   anhSang('Ánh sáng'),
   sam('Sấm'),
-  lua('Lửa');
+  lua('Lửa'),
+  doc('Độc');
 
   const Element(this.label);
   final String label;
@@ -37,7 +38,10 @@ enum TowerType {
   antiAir('Gió lốc', Element.gio, 90, 5, 12, 35, 24),
   beam('Tia nắng', Element.anhSang, 125, 1, 13, 20, 1),
   coil('Mây sấm', Element.sam, 85, 3, 7, 25, 45),
-  mortar('Núi lửa', Element.lua, 110, 7, 7, 120, 90);
+  mortar('Núi lửa', Element.lua, 110, 7, 7, 120, 90),
+  spore('Nấm độc', Element.doc, 85, 5, 10, 9, 30),
+  vine('Dây leo', Element.cay, 55, 5, 9, 24, 120),
+  swamp('Đầm lầy', Element.nuoc, 75, 3, 3, 14, 30);
 
   const TowerType(
     this.label,
@@ -52,8 +56,13 @@ enum TowerType {
   final Element element;
   final int cost, width, depth, damage, period;
 
-  bool get hitsAir => this != cannon && this != mortar && this != ice;
-  int get firstRow => this == mortar ? 1 : wallRow - depth;
+  bool get hitsAir =>
+      this != cannon && this != mortar && this != ice && this != swamp;
+  int get firstRow => this == mortar
+      ? 1
+      : this == swamp
+      ? 11
+      : wallRow - depth;
   int get lastRow => this == mortar ? 7 : wallRow - 1;
   bool covers(int slot, int column, int row) =>
       (this == mortar || (column - slot).abs() <= width ~/ 2) &&
@@ -69,6 +78,9 @@ const towerUnlock = {
   TowerType.beam: 4,
   TowerType.coil: 10,
   TowerType.mortar: 15,
+  TowerType.spore: 60,
+  TowerType.vine: 85,
+  TowerType.swamp: 115,
 };
 
 enum RobotType {
@@ -80,7 +92,14 @@ enum RobotType {
   breaker(150, 5, 0),
   engineer(90, 6, 5),
   shielder(110, 5, 5),
-  digger(140, 7, 5);
+  digger(140, 7, 5),
+  nest(60, 0, 0),
+  larva(35, 9, 3),
+  moth(50, 9, 6),
+  worm(400, 4, 15);
+
+  bool get flies => this == flying || this == moth;
+  bool get gardenPest => index >= nest.index;
 
   bool get specialist => this == engineer || this == shielder || this == digger;
   String get scout => switch (this) {
@@ -89,6 +108,10 @@ enum RobotType {
     shielder =>
       'Tạo 30 màng nhầy mỗi 6 giây trong 1 ô. Dùng Nắng gắt hoặc Khói xua.',
     digger => 'Đào từ hàng 10 tới hàng 3. Đặt Sương giá sát rào đá.',
+    nest => 'Mỗi 6 giây nở 3 Ấu trùng. Dùng Núi lửa phá tổ sớm.',
+    larva => 'Sau 8 giây thành Kiến lính hoặc Bọ hung giáp. Dùng Nấm độc.',
+    moth => 'Phấn làm tháp trong 2 ô đánh chậm 30% trong 3 giây. Dùng Gió lốc.',
+    worm => 'Mỗi đốt trong 5 đốt đều phá rào. Phun độc dọc cột.',
     _ => '',
   };
 
@@ -102,6 +125,10 @@ enum RobotType {
     engineer => 'Bọ chữa',
     shielder => 'Bọ rùa vỏ cứng',
     digger => 'Dế trũi',
+    nest => 'Tổ trứng',
+    larva => 'Ấu trùng',
+    moth => 'Bướm đêm',
+    worm => 'Sâu khổng lồ',
   };
 
   const RobotType(this.hp, this.speedTenths, this.dps, {this.armor = 0});
@@ -181,6 +208,26 @@ enum Variant {
   };
 }
 
+enum Weather {
+  clear('Trời đẹp', 'Không đổi chỉ số.'),
+  rain('Mưa', 'Lửa −20%, Sấm +20%, bùn rộng thêm 1 ô.'),
+  sun('Nắng gắt', 'Tia nắng +20%, Nước −15%.'),
+  wind('Gió mạnh', 'Gió lốc +20%, bọ bay có thể lệch cột.'),
+  fog('Sương mù', 'Giảm 1 hàng tầm đánh, trừ Tia nắng.');
+
+  const Weather(this.label, this.effect);
+  final String label, effect;
+
+  double damage(TowerType t) => switch (this) {
+    rain when t.element == Element.lua => .8,
+    rain when t.element == Element.sam => 1.2,
+    sun when t == TowerType.beam => 1.2,
+    sun when t.element == Element.nuoc => .85,
+    wind when t == TowerType.antiAir => 1.2,
+    _ => 1,
+  };
+}
+
 class Scenario {
   const Scenario(
     this.waves,
@@ -197,10 +244,14 @@ class Scenario {
     this.production,
     this.limit,
     this.challenge,
+    this.weather = Weather.clear,
+    this.gardenRules = true,
     this.variants = const [],
     this.surge = 0,
     this.step = 0,
   });
+  final Weather weather;
+  final bool gardenRules;
   final Challenge? challenge;
   final TowerLimit? limit;
   final List<Variant> variants;
@@ -219,7 +270,18 @@ class Scenario {
   String variantLabel(Variant v) => v.label(surge, banned: limit?.banned);
   Scenario withoutLimit() => _copy(null, challenge);
   Scenario withChallenge(Challenge? value) => _copy(limit, value);
-  Scenario _copy(TowerLimit? limit, Challenge? challenge) => Scenario(
+  Scenario forReplay(String? value) => _copy(
+    limit,
+    challenge,
+    replayWeather: Weather.values.byName(value ?? 'clear'),
+    garden: value != null,
+  );
+  Scenario _copy(
+    TowerLimit? limit,
+    Challenge? challenge, {
+    Weather? replayWeather,
+    bool? garden,
+  }) => Scenario(
     waves,
     restSeconds,
     rewards,
@@ -234,6 +296,8 @@ class Scenario {
     production: production,
     limit: limit,
     challenge: challenge,
+    weather: replayWeather ?? weather,
+    gardenRules: garden ?? gardenRules,
     variants: variants,
     surge: surge,
     step: step,
@@ -313,9 +377,14 @@ class Scenario {
 }
 
 enum TowerGroup {
-  kinetic('Cây gió', [TowerType.gun, TowerType.antiAir]),
-  explosive('Đất lửa', [TowerType.cannon, TowerType.mortar]),
-  energy('Trời', [TowerType.ice, TowerType.beam, TowerType.coil]);
+  kinetic('Cây gió', [TowerType.gun, TowerType.antiAir, TowerType.vine]),
+  explosive('Đất lửa', [TowerType.cannon, TowerType.mortar, TowerType.spore]),
+  energy('Trời', [
+    TowerType.ice,
+    TowerType.beam,
+    TowerType.coil,
+    TowerType.swamp,
+  ]);
 
   const TowerGroup(this.label, this.members);
   final String label;
@@ -323,9 +392,15 @@ enum TowerGroup {
 }
 
 class TowerLimit {
-  const TowerLimit.ban(TowerType type) : banned = type, group = null;
-  const TowerLimit.only(TowerGroup value) : group = value, banned = null;
-  const TowerLimit.three() : group = null, banned = null;
+  const TowerLimit.ban(TowerType type)
+    : banned = type,
+      group = null,
+      classic = false;
+  const TowerLimit.only(TowerGroup value, {this.classic = false})
+    : group = value,
+      banned = null;
+  const TowerLimit.three() : group = null, banned = null, classic = false;
+  final bool classic;
   final TowerType? banned;
   final TowerGroup? group;
   String get label => banned != null
@@ -336,7 +411,7 @@ class TowerLimit {
   int cap(int normal) {
     final allowed = group == null
         ? (banned == null ? 3 : normal)
-        : group!.members.length + 1;
+        : group!.members.length + (classic ? 0 : 1);
     return normal < allowed ? normal : allowed;
   }
 

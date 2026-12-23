@@ -9,6 +9,8 @@ import '../core/game.dart';
 import 'palette.dart';
 import 'evolution_view.dart';
 
+part 'garden_painter.dart';
+
 /// Tất cả tọa độ chạm và vẽ dùng chung hình chữ nhật 7 × 14.
 class BoardPainter extends CustomPainter {
   BoardPainter(
@@ -79,6 +81,7 @@ class BoardPainter extends CustomPainter {
         paint,
       );
     }
+    _garden(canvas, size, w, h, cell);
     final slot = selected;
     if (slot != null) {
       final tower =
@@ -142,6 +145,15 @@ class BoardPainter extends CustomPainter {
         );
         continue;
       }
+      if (r.ahead case final previous?) {
+        canvas.drawLine(
+          point,
+          robotCenter(previous, size),
+          Paint()
+            ..color = const Color(0xff599233)
+            ..strokeWidth = cell * .28,
+        );
+      }
       _robot(canvas, cell, point, r);
       if (r.slowed) {
         final frost = _polygon(point, cell * .36, 6, 0);
@@ -170,6 +182,21 @@ class BoardPainter extends CustomPainter {
             ..strokeWidth = 2
             ..color = GcColors.energy,
         );
+      }
+    }
+    for (final r in game.robots) {
+      if (r.poison.isEmpty && r.bound == 0) continue;
+      final p = robotCenter(r, size);
+      if (r.bound > 0) _wrap(canvas, p, cell);
+      for (int i = 0; i < r.poison.length; i++) {
+        final dot =
+            p + Offset((i - (r.poison.length - 1) / 2) * .115, .33) * cell;
+        canvas.drawCircle(
+          dot,
+          .063 * cell,
+          Paint()..color = const Color(0xff6b3694),
+        );
+        canvas.drawCircle(dot, .04 * cell, Paint()..color = GcColors.pulse);
       }
     }
     for (final (i, e) in game.shots.indexed) {
@@ -438,6 +465,7 @@ class BoardPainter extends CustomPainter {
         bold: true,
       );
     }
+    if (chapterOf(game.level) >= 12) _weatherBadge(canvas, size);
     for (final icon in icons.values) {
       icon.dispose();
     }
@@ -474,6 +502,23 @@ class BoardPainter extends CustomPainter {
       );
     }
 
+    if (e.type == TowerType.swamp) {
+      canvas.drawOval(
+        Rect.fromCenter(
+          center: end,
+          width: cell * (.3 + age),
+          height: cell * age * .5,
+        ),
+        Paint()
+          ..color = GcColors.cannon.withValues(alpha: opacity)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2,
+      );
+      return;
+    }
+    if (e.type == TowerType.spore) {
+      _spores(canvas, point(progress), cell, opacity);
+    }
     final path = Path()..moveTo(start.dx, start.dy);
     final beam = e.type == TowerType.beam;
     final frost = e.type == TowerType.ice;
@@ -528,6 +573,10 @@ class BoardPainter extends CustomPainter {
         ..style = PaintingStyle.stroke
         ..strokeWidth = cell * .055;
       switch (f) {
+        case Fusion.toxicSwamp:
+        case Fusion.toxicCloud:
+        case Fusion.thornPoison:
+          _spores(canvas, middle, cell * .65, opacity);
         case Fusion.rain:
           stroke(path, .08, second, .8);
           for (int i = -1; i <= 1; i++) {
@@ -727,7 +776,10 @@ class BoardPainter extends CustomPainter {
         ..strokeWidth = width,
     );
     if (robot.airborne) a.oval(0, 23, 24, 10, const Color(0x7a141111));
-    if (!tiny && !robot.airborne && !robot.submerged) {
+    if (!tiny &&
+        !robot.airborne &&
+        !robot.submerged &&
+        !robot.type.gardenPest) {
       for (final side in sides) {
         for (final y in [-16.0, 0.0, 16.0]) {
           a.line([side * 7, y * .5, side * 21, y, side * 28, y + 6], _ink, 6);
@@ -743,6 +795,70 @@ class BoardPainter extends CustomPainter {
     }
 
     switch (robot.type) {
+      case RobotType.nest:
+        a.oval(0, 3, 33, 27, _ink);
+        a.oval(0, 2, 30, 24, color);
+        a.oval(0, -4, 27, 19, GcColors.soil);
+        for (final p in const [
+          Offset(-12, -10),
+          Offset(11, -12),
+          Offset(0, 0),
+        ]) {
+          a.oval(p.dx, p.dy, 10, 14, const Color(0xffe6dda9));
+          a.oval(p.dx - 3, p.dy - 4, 4, 6, Colors.white);
+        }
+        a.line([-25, 6, -10, 16, 12, 15, 27, 5], GcColors.cannon, 5);
+        a.line([-20, 14, 7, 21, 21, 13], GcColors.soil, 3);
+      case RobotType.larva:
+        for (var i = 0; i < 4; i++) {
+          final x = math.sin(i * 1.6) * 7, y = -17.0 + i * 11;
+          a.oval(x, y, 11.0 + i, 10, const Color(0xffaeaa89));
+          a.oval(x, y + 2, 10.0 + i, 9, color);
+        }
+        a.oval(0, 16, 15, 11, color);
+        eyes(17, 6);
+      case RobotType.moth:
+        for (final d in sides) {
+          a.shape([0, -7, 42 * d, -26, 32 * d, 8, 14 * d, 18], color);
+          a.shape([
+            0,
+            1,
+            24 * d,
+            8,
+            28 * d,
+            25,
+            6 * d,
+            19,
+          ], const Color(0xff848193));
+          a.line([10 * d, 2, 23 * d, 0, 32 * d, -11], GcColors.text, 3);
+          a.oval(22 * d, -8, 5, 5, _ink);
+          a.line([4 * d, 12, 17 * d, 30], color, 3);
+          for (int i = 0; i < 5; i++) {
+            final drop = game.progress.reduced ? 0 : (game.tick + i * 7) % 30;
+            a.oval(
+              d * (16.0 + i * 5),
+              15 + drop * 1.0,
+              robot.pollenAt + hz > game.tick ? 3 : 1.7,
+              2,
+              GcColors.energy,
+            );
+          }
+        }
+        a.oval(0, 0, 9, 23, const Color(0xff625469));
+        eyes(11, 5);
+      case RobotType.worm:
+        a.oval(0, 0, 29, 32, _ink);
+        a.oval(0, 0, 26, 29, const Color(0xff459343));
+        a.oval(-2, -4, 22, 22, color);
+        a.oval(-10, -10, 6, 7, const Color(0xffd2f98b));
+        if (robot.head) {
+          eyes(8, 10);
+          for (final d in sides) {
+            a.line([16 * d, 16, 10 * d, 32, 5 * d, 23], GcColors.energy, 5);
+          }
+        } else {
+          a.line([-21, 4, 0, 13, 21, 4], const Color(0xff387941), 4);
+        }
       case RobotType.soldier:
         a.oval(0, -17, 12, 13, color);
         a.oval(0, 0, 9, 8, const Color(0xffb74a34));
@@ -967,6 +1083,34 @@ class _TowerPainter extends CustomPainter {
     a.oval(0, 14, 38, 17, _ink);
     a.oval(0, 12, 34, 14, shade);
     switch (type) {
+      case TowerType.spore:
+        a.shape([-16, 14, -8, -22, 8, -22, 16, 14], const Color(0xffede4bd));
+        a.oval(0, -13, 36, 11, GcColors.pulse);
+        a.oval(0, -20, 34, 19, const Color(0xff9454c5));
+        a.oval(-5, -26, 24, 14, color);
+        for (final d in [-1.0, 1.0]) {
+          a.oval(18 * d, -23, 6, 5, GcColors.pulse);
+          a.oval(31 * d, -40, 4, 4, GcColors.pulse);
+          a.oval(23 * d, 4, 13, 7, color);
+        }
+        a.oval(0, -32, 7, 5, GcColors.text);
+      case TowerType.vine:
+        for (final d in [-1.0, 1.0]) {
+          a.line([8 * d, 15, 18 * d, -5, -12 * d, -23, -8 * d, -37], color, 7);
+          a.shape([9 * d, -7, 16 * d, -31, 38 * d, -34, 32 * d, -12], color);
+          a.line([8 * d, -7, 30 * d, -27], shade, 3);
+          a.shape([10 * d, 7, 35 * d, -4, 27 * d, 12], GcColors.core);
+        }
+        a.oval(0, -31, 10, 10, GcColors.energy);
+      case TowerType.swamp:
+        a.oval(0, 2, 39, 22, color);
+        a.oval(0, 0, 35, 17, GcColors.soil);
+        for (final d in [-1.0, 1.0]) {
+          a.line([18 * d, 0, 24 * d, -30], GcColors.pulse, 4);
+          a.oval(24 * d, -29, 5, 12, GcColors.cannon);
+          a.oval(10 * d, 1, 7, 4, color);
+        }
+        a.oval(0, -9, 8, 5, GcColors.core);
       case TowerType.gun:
         for (final side in [-1.0, 1.0]) {
           a.shape([
@@ -1130,6 +1274,13 @@ class _TowerPainter extends CustomPainter {
     if (fusion case final f?) {
       final second = GcColors.tower(f.other);
       switch (f) {
+        case Fusion.toxicCloud:
+        case Fusion.toxicSwamp:
+        case Fusion.thornPoison:
+          for (final d in [-1.0, 0.0, 1.0]) {
+            a.oval(21 * d, -14 - 10 * d * d, 8, 8, second);
+            a.oval(21 * d - 2, -16 - 10 * d * d, 3, 3, GcColors.pulse);
+          }
         case Fusion.lava:
           a.shape([-38, 8, -24, -10, -14, 1, -9, -14, 3, 8], second);
           a.line([-32, 7, -24, -2, -21, 8], color, 4);

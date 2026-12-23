@@ -248,7 +248,8 @@ void main() {
     test(
       'Chương 12–21 · đủ cấp, đủ công nghệ · ${archived ? "4037" : "4038"}',
       () {
-        final chapters = loadTemplates(), economy = loadChapter().last;
+        final chapters = loadTemplates(classic: true),
+            economy = loadChapter().last;
         final bot = ChapterBot(catalog, legacyRules: true);
         final p = Progress()..parts = 100000;
         for (int n = 1; n <= 55; n++) {
@@ -257,7 +258,7 @@ void main() {
         for (final m in Mutation.values) {
           p.samples[m] = 100;
         }
-        for (final u in catalog) {
+        for (final u in catalog.where((u) => u.after <= 55)) {
           while (u.rank(p) < u.cap) {
             expect(u.buy(p), isTrue);
           }

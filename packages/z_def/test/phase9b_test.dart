@@ -261,7 +261,7 @@ void main() {
   });
 
   test('Luồng riêng, lọc theo chương, giới hạn, biến thể, tháp đã mở', () {
-    final templates = loadTemplates(), levels = loadChapter();
+    final templates = loadTemplates(classic: true), levels = loadChapter();
     expect(levels.every((s) => s.challenge == null), isTrue);
     final ids = <ChallengeId>{};
     for (int n = 6; n <= 300; n++) {

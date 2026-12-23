@@ -330,6 +330,9 @@ class PlayScreenState extends State<PlayScreen>
       final tower = game.preview(selected!, preview);
       final damage = _number(tower.displayDamage);
       return '${preview.label} · ${preview.element.label} · ${tower.width} × ${_number(tower.reach)} · ${switch (preview) {
+        TowerType.spore => 'Độc dọc cột · $damage mỗi lớp/giây, tối đa 5 lớp trong 4 giây',
+        TowerType.vine => 'Trói bọ nhanh hoặc chúa · $damage mỗi ${_number(1 / tower.rate)} giây',
+        TowerType.swamp => 'Bùn chậm ${tower.mudStrength}% · $damage mỗi đòn, kéo Dế trũi lên',
         TowerType.coil => '$damage mỗi ${_number(1 / tower.rate)} giây · 3 × 3, cả Ong vò vẽ',
         TowerType.mortar => '$damage lan 0,8 ô · hàng 8–14, chỉ mặt đất',
         TowerType.gun => '$damage sát thương × ${_number(tower.rate)} phát/giây',
@@ -348,7 +351,7 @@ class PlayScreenState extends State<PlayScreen>
       return '${t.label} · Hồi Bùng sức ${(t.cooldown / hz).ceil()} giây';
     }
     return 'Giữ ${t.label} để Bùng sức · ${game.overloadPrice} nhựa sống · ${switch (t.type) {
-      TowerType.coil || TowerType.mortar => 'Bắn ngay 1 loạt',
+      TowerType.spore || TowerType.vine || TowerType.swamp || TowerType.coil || TowerType.mortar => 'Bắn ngay 1 loạt',
       TowerType.gun => '×2 trong 6 giây',
       TowerType.cannon => '3 quả',
       TowerType.ice => 'Đóng băng 2 giây',
@@ -859,7 +862,9 @@ class PlayScreenState extends State<PlayScreen>
           ),
         if (t.type != TowerType.ice)
           _button(
-            '${t.priority.label} ↻',
+            t.type == TowerType.vine && t.priority == Priority.nearest
+                ? 'Nhanh nhất ↻'
+                : '${t.priority.label} ↻',
             _priority,
             accent: GcColors.tower(t.type),
           ),

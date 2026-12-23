@@ -71,6 +71,9 @@ void main() {
       (beam, 4, ice, 3),
       (coil, 10, beam, 4),
       (mortar, 15, cannon, 5),
+      (TowerType.spore, 60, mortar, 4),
+      (TowerType.vine, 85, gun, 6),
+      (TowerType.swamp, 115, ice, 6),
     ]) {
       final p = won(gate - 1)..towers[parent] = need;
       expect(p.owns(t), isFalse);
@@ -81,9 +84,9 @@ void main() {
       expect(Progress.decode(p.encode()).owns(t), isTrue);
     }
   });
-  test('Thân, đạn, hai module, đỉnh và tinh luyện của cả bảy nhánh', () {
+  test('Thân, đạn, hai module, đỉnh và tinh luyện của cả mười nhánh', () {
     for (final t in TowerType.values) {
-      final p = won(15)..parts = 100000;
+      final p = won(115)..parts = 100000;
       for (final parent in TowerType.values) {
         p.towers[parent] = 6;
       }
@@ -145,7 +148,7 @@ void main() {
       await c.save();
       final p = (await Campaign.open(store)).progress;
       expect(p.parts, 1234);
-      expect(p.opened, containsAll(TowerType.values));
+      expect(p.opened, containsAll(TowerType.values.take(7)));
       expect(p.towerLimit, 5);
       expect(p.towers, old.towers);
       expect(p.ammo, old.ammo);

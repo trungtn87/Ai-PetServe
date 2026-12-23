@@ -7,7 +7,8 @@ import 'progress.dart';
 
 /// Bản ghi nằm trong bộ nhớ, gồm cả lúc bỏ qua nghỉ và lệnh giữa hai nhịp.
 String record(Game game) => jsonEncode({
-  if (!game.legacyRules) 'rules': 9,
+  if (!game.legacyRules) 'rules': 10,
+  if (game.gardenRules) 'weather': game.scenario.weather.name,
   if (game.challenge != null) 'challenge': game.challenge!.toJson(),
   'seed': game.seed,
   if (!game.synergies) 'synergies': false,
@@ -26,11 +27,13 @@ String record(Game game) => jsonEncode({
 Game replay(Scenario scenario, String source) {
   final data = jsonDecode(source) as Map<String, dynamic>;
   final game = Game(
-    scenario.withChallenge(
-      data['challenge'] == null
-          ? null
-          : Challenge.read(data['challenge'] as Map<String, dynamic>),
-    ),
+    scenario
+        .forReplay(data['weather'] as String?)
+        .withChallenge(
+          data['challenge'] == null
+              ? null
+              : Challenge.read(data['challenge'] as Map<String, dynamic>),
+        ),
     legacyRules: data['rules'] == null,
     synergies: data['synergies'] != false,
     tacticSeed: data['tacticSeed'] as int?,
@@ -64,7 +67,13 @@ Game replay(Scenario scenario, String source) {
       int? target,
     ]) {
       advance(tick);
-      if (game.issue(Order.values.byName(name), column, argument, target)) {
+      final oldFusion = data['rules'] == 9 && name == 'build' && argument == 7;
+      if (game.issue(
+        Order.values.byName(name),
+        column,
+        oldFusion ? TowerType.values.length : argument,
+        target,
+      )) {
         continue;
       }
     }

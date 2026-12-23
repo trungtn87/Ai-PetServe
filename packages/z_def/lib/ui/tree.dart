@@ -46,6 +46,9 @@ class _TreeState extends State<EvolutionTree>
     Icons.wb_sunny,
     Icons.bolt,
     Icons.local_fire_department,
+    Icons.bubble_chart,
+    Icons.grass,
+    Icons.water,
     Icons.yard,
     Icons.auto_awesome,
     Icons.bug_report,
@@ -56,12 +59,13 @@ class _TreeState extends State<EvolutionTree>
     vsync: this,
     initialIndex: initialTab(),
   );
+  int get garden => TowerType.values.length;
   int tabOf(Upgrade u) =>
       u.tower?.index ??
       switch (u.category) {
-        Category.passive => 7,
-        Category.active => 8,
-        _ => 9,
+        Category.passive => garden,
+        Category.active => garden + 1,
+        _ => garden + 2,
       };
   Iterable<Upgrade> items(int i) => widget.items.where((u) => tabOf(u) == i);
   bool ready(int i) {
@@ -69,12 +73,14 @@ class _TreeState extends State<EvolutionTree>
       return true;
     }
     final t = TowerType.values.elementAtOrNull(i);
-    if (i == 10) return Fusion.values.any(p.canLearn);
+    if (i == garden + 3) return Fusion.values.any(p.canLearn);
     if ((p.mastery[t]?.pending ?? 0) > 0) return true;
     if (t != null && p.apexNeeds(t).isEmpty && p.parts >= p.apexPrice(t)) {
       return true;
     }
-    return i <= 7 && p.canRefine(t) && p.parts >= refinePrice(p.refinement(t));
+    return i <= garden &&
+        p.canRefine(t) &&
+        p.parts >= refinePrice(p.refinement(t));
   }
 
   int initialTab() {
@@ -94,12 +100,12 @@ class _TreeState extends State<EvolutionTree>
     widget.onChanged();
   }
 
-  Color color(int i) => i < 7
+  Color color(int i) => i < garden
       ? (p.owns(TowerType.values[i])
             ? GcColors.tower(TowerType.values[i])
             : GcColors.textMuted)
       : [GcColors.core, GcColors.energy, GcColors.mutation, GcColors.core][i -
-            7];
+            garden];
   @override
   Widget build(BuildContext context) => Column(
     children: [
@@ -150,14 +156,14 @@ class _TreeState extends State<EvolutionTree>
       children: [
         if (t != null) header(t, accent),
         for (final u in items(i)) upgrade(u, accent),
-        if (i <= 7) refine(t, accent),
+        if (i <= garden) refine(t, accent),
         if (t != null && p.sockets > 0) ...[
           sockets(t, accent),
           mastery(t, accent),
         ],
         if (t != null) apex(t, accent),
-        if (i == 7 && p.sockets > 0) inventory(accent),
-        if (i == 10)
+        if (i == garden && p.sockets > 0) inventory(accent),
+        if (i == garden + 3)
           for (final f in Fusion.values) recipe(f, accent),
       ],
     );
@@ -452,6 +458,18 @@ class _TreeState extends State<EvolutionTree>
           ),
         ],
       ),
+      if (t == TowerType.spore)
+        const Text(
+          'Phun dọc một cột. Mỗi lớp gây sát thương mỗi giây trong 4 giây, tối đa 5 lớp. Khi bọ chết, 2 lớp lan sang bọ gần nhất.',
+        ),
+      if (t == TowerType.vine)
+        Text(
+          'Trói bọ nhanh nhất trong ${tower.bindSeconds.toStringAsFixed(2)} giây. Ưu tiên Kiến chúa, thời gian trói còn một nửa.',
+        ),
+      if (t == TowerType.swamp)
+        Text(
+          'Bùn làm chậm ${tower.mudStrength}% và kéo Dế trũi lên mặt đất. Bọ bay không bị ảnh hưởng.',
+        ),
     ], needs: p.towerNeeds(t));
   }
 
@@ -641,9 +659,10 @@ class _TreeState extends State<EvolutionTree>
         final t = tower!;
         return switch (t) {
           TowerType.gun || TowerType.ice => '${t.depth + n - 1} hàng',
+          TowerType.swamp => '${100 + (n - 1) * 10}% sát thương bùn',
           TowerType.beam => '${100 + 10 * (n - 1)}% tốc độ tích',
           _ =>
-            '${t.period - (n - 1) * (t == TowerType.cannon || t == TowerType.mortar ? 3 : 1)} nhịp/phát',
+            '${t.period - (n - 1) * (t == TowerType.cannon || t == TowerType.mortar || t == TowerType.vine || t == TowerType.spore ? 3 : 1)} nhịp/phát',
         };
       case Category.module:
         final m = Module.values.byName(u.id);

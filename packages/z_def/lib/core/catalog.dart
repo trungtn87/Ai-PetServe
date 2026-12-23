@@ -17,6 +17,7 @@ String unlockLabel(int level, Progress p, {bool result = false}) => [
       (result
           ? p.towerLimit == 5
           : TowerType.values
+                    .take(7)
                     .where((t) => t != TowerType.mortar)
                     .every(p.owns) &&
                 p.level(TowerType.cannon) >= 5))
@@ -110,6 +111,22 @@ enum Module {
     'Tro bụi',
     'Làm chậm 20 / 30 / 40% trong 3 giây.',
     0xffadbfee,
+  ),
+  toxin(
+    TowerType.spore,
+    'Mật độc',
+    'Sát thương mỗi lớp +10 / 20 / 30%.',
+    0xffb8ed66,
+  ),
+  spores(TowerType.spore, 'Bụi nấm', 'Tầm phun +1 / 2 / 3 hàng.', 0xffb779ed),
+  knot(TowerType.vine, 'Nút thắt', 'Trói lâu hơn 10 / 20 / 30%.', 0xff81c75a),
+  barb(TowerType.vine, 'Móc gai', 'Sát thương +20 / 40 / 60%.', 0xffd4a65a),
+  silt(TowerType.swamp, 'Phù sa', 'Sát thương bùn +10 / 20 / 30%.', 0xffc6a268),
+  bog(
+    TowerType.swamp,
+    'Bùn đặc',
+    'Chậm thêm 3 / 6 / 9 điểm phần trăm.',
+    0xff81bbb2,
   );
 
   const Module(this.owner, this.label, this.description, this.color);
@@ -143,6 +160,9 @@ final catalog = <Upgrade>[
         TowerType.mortar => 'Giảm 0,1 giây giữa hai phát mỗi cấp.',
         TowerType.antiAir ||
         TowerType.coil => 'Giảm 1 nhịp (1/30 giây) giữa hai phát mỗi cấp.',
+        TowerType.spore ||
+        TowerType.vine => 'Giảm 0,1 giây giữa hai đòn mỗi cấp.',
+        TowerType.swamp => 'Sát thương bùn +10% mỗi cấp.',
         TowerType.beam => 'Tích nắng nhanh hơn 10% mỗi cấp.',
       },
     ),

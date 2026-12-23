@@ -7,6 +7,7 @@ import 'rng.dart';
 import 'progress.dart';
 
 part 'element_combat.dart';
+part 'garden.dart';
 part 'challenge_result.dart';
 part 'mother.dart';
 part 'specialists.dart';
@@ -94,21 +95,30 @@ class Robot {
       max(0, baseArmor - cracked - (shredded && burnTicks > 0 ? 3 : 0));
   bool shredded = false, charged = false;
   int netHits = 0, groundTicks = 0;
-  bool get airborne => type == RobotType.flying && groundTicks == 0;
+  bool get airborne => type.flies && groundTicks == 0;
   bool wet = false;
-  int smoke = 0, smokeTicks = 0, supportClock = 0;
+  int smoke = 0, smokeTicks = 0, mud = 0, supportClock = 0;
   // Hàng tính từ tường. Hàng 14 ở cửa vào, hàng 1 là tường.
   int get wallLane => wallRow - distance ~/ units;
   bool get submerged =>
-      type == RobotType.digger && wallLane <= 10 && wallLane > 3;
-  final int maxHp, group;
+      !surfaced && type == RobotType.digger && wallLane <= 10 && wallLane > 3;
+  int maxHp;
+  final int group;
+  int poisonTicks = 0, poisonClock = 0, bound = 0;
+  late final poison = <Tower>[];
+  bool surfaced = false;
+  Robot? ahead;
+  bool get head => type == RobotType.worm && ahead == null;
+  int age = 0;
+  int pollenAt = -100;
   // Cùng đơn vị phần nghìn máu với sát thương tích lũy.
   int shield;
   int burnTicks = 0, burnClock = 0, vulnerability = 0, slowLeft = 0;
   Tower? burning, chilling;
   bool get canRepair => burnTicks == 0;
-  final int id, column;
-  final RobotType type;
+  final int id;
+  int column;
+  RobotType type;
   int flashUntil = -2;
   int hp, distance = 0, frozen = 0;
   // Phần sát thương lẻ giữ theo phần nghìn máu.
@@ -132,16 +142,20 @@ class Tower {
     this.module,
     this.rank = 0,
     this.scale = 1,
+    this.weather = Weather.clear,
   }) : priority = type == TowerType.antiAir ? Priority.air : Priority.nearest;
   // Biến thể giảm sát thương tháp. 1 khi bài không có biến thể này.
   final double scale;
   final Fusion? fusion;
   final Enhancements? enhancements;
   final int resistance;
-  int venom = 0, speedCarry = 0;
+  final Weather weather;
+  int venom = 0, speedCarry = 0, pollen = 0;
+  bool get fog => weather == Weather.fog && type != TowerType.beam;
   String get label => fusion?.label ?? type.label;
   bool has(Trait trait) => enhancements?.skills.contains(trait) ?? false;
-  bool get skipsAttack => venom > 0 && venom.isEven;
+  bool get skipsAttack =>
+      venom > 0 && venom.isEven || pollen > 0 && pollen % 10 < 3;
   double get speedFactor => 1 + (enhancements?.speed ?? 0) / 100;
   double get rate => period == 0
       ? 0
@@ -181,6 +195,8 @@ class Tower {
           TowerType.beam => 'Tích nắng ×1,5',
           TowerType.coil => 'Nảy thêm 2 bọ ngoài vùng',
           TowerType.mortar => 'Thêm 1 cầu lửa mỗi loạt',
+          TowerType.spore || TowerType.vine => 'Thêm 2 cột tầm đánh',
+          TowerType.swamp => 'Bùn rộng thêm 1 cột',
         };
   double? get upgradeCost => switch (battleLevel) {
     1 => type.cost.toDouble(),
@@ -188,26 +204,54 @@ class Tower {
     _ => null,
   };
   double get refund => type.cost * const <double>[0, .5, 1, 1.75][battleLevel];
+  int get mudStrength {
+    final slow =
+        30 +
+        (module == Module.bog ? 3 * rank : 0) +
+        (apex == Apex.mire ? 15 : 0);
+    return (slow * (has(Trait.chill) ? 1.05 : 1)).round();
+  }
+
+  double get bindSeconds =>
+      1.5 *
+      (module == Module.knot ? 1 + .1 * rank : 1) *
+      (apex == Apex.bind ? 1.4 : 1);
+
   int get width => type == TowerType.ice
       ? (level >= 6 ? 5 : 3) + (battleLevel == 3 ? 1 : 0)
-      : type.width;
+      : type.width +
+            (type == TowerType.swamp
+                ? (weather == Weather.rain ? 1 : 0) +
+                      (apex == Apex.marsh ? 2 : 0) +
+                      (battleLevel == 3 ? 1 : 0)
+                : (type == TowerType.spore || type == TowerType.vine) &&
+                      battleLevel == 3
+                ? 2
+                : 0);
   // Với bề rộng chẵn, ưu tiên thêm cột về phía giữa bàn.
   int get left => type == TowerType.mortar
       ? 1
       : column - (width - (column < 4 ? 1 : 0)) ~/ 2;
   int get right => left + width - 1;
-  int get top => type == TowerType.mortar ? 1 : wallRow - depth;
+  int get top =>
+      max(1, (type == TowerType.mortar ? 1 : wallRow - depth) + (fog ? 1 : 0));
   int get bottom => apex == Apex.range ? 10 : type.lastRow;
   int firedAt = -100;
   int comboUntil = 0;
   int get depth =>
       type.depth +
+      (module == Module.spores ? rank : 0) +
       ((type == TowerType.gun || type == TowerType.ice) ? ammo - 1 : 0);
   int get period => switch (type) {
     TowerType.cannon when apex == Apex.heavy =>
       ((type.period - 3 * (ammo - 1)) * 5 / 4).round(),
-    TowerType.cannon || TowerType.mortar => type.period - 3 * (ammo - 1),
+    TowerType.spore when fusion == Fusion.toxicCloud => 4 * hz,
+    TowerType.cannon ||
+    TowerType.mortar ||
+    TowerType.spore ||
+    TowerType.vine => type.period - 3 * (ammo - 1),
     TowerType.antiAir || TowerType.coil => type.period - (ammo - 1),
+    TowerType.gun when fusion == Fusion.thornPoison => boost > 0 ? 2 : 4,
     TowerType.gun when boost > 0 => type.period ~/ 2,
     _ => type.period,
   };
@@ -237,9 +281,18 @@ class Tower {
       switch (apex) {
         Apex.heavy => 1.5,
         Apex.homing => 1.2,
+        Apex.cap => 1.35,
+        Apex.whip => 2.0,
         _ => 1.0,
       } *
       scale *
+      weather.damage(type) *
+      (type == TowerType.swamp ? 1 + .1 * (ammo - 1) : 1) *
+      switch (module) {
+        Module.toxin || Module.silt => 1 + rank * .1,
+        Module.barb => 1 + rank * .2,
+        _ => 1.0,
+      } *
       (1 + (enhancements?.damage ?? 0) / 100) *
       (fusion == null ? 1 : 1.6);
   int slot;
@@ -260,7 +313,8 @@ class Tower {
   bool sold = false;
 
   bool covers(Robot r) =>
-      !r.submerged &&
+      (!r.submerged || type == TowerType.swamp && r.type == RobotType.digger) &&
+      (type != TowerType.swamp || r.distance < end) &&
       (!r.airborne || type.hitsAir) &&
       r.column >= left &&
       r.column <= right &&
@@ -292,6 +346,11 @@ class Tower {
   }
 
   bool _prefer(Robot a, Robot b) {
+    if (type == TowerType.vine && priority == Priority.nearest) {
+      int urgency(Robot r) =>
+          r is BossPart ? (r.core ? 100 : 0) : r.type.speedTenths;
+      if (urgency(a) != urgency(b)) return urgency(a) > urgency(b);
+    }
     int danger(Robot r) => r is BossPart
         ? (r.core ? 60 : 0)
         : r.type == RobotType.engineer
@@ -303,9 +362,7 @@ class Tower {
       Priority.strongest => a.hp - b.hp,
       Priority.weakest => b.hp - a.hp,
       Priority.danger => danger(a) - danger(b),
-      Priority.air =>
-        (a.type == RobotType.flying ? 1 : 0) -
-            (b.type == RobotType.flying ? 1 : 0),
+      Priority.air => (a.type.flies ? 1 : 0) - (b.type.flies ? 1 : 0),
       _ => 0,
     };
     return rank != 0 ? rank > 0 : a.distance > b.distance;
@@ -352,6 +409,10 @@ class Game {
 
   final int level;
   final bool legacyRules;
+  bool get gardenRules => !legacyRules && scenario.gardenRules;
+  late final _gardenRng = SeededRng(seed ^ (level * 8191) ^ 0xd01);
+  late final _windRng = SeededRng(seed ^ (level * 313) ^ 0x51d);
+  final clouds = <SporeCloud>[];
   bool get elements => level > 0 && !legacyRules;
   late final queenMoves = legacyRules ? <QueenMove>[] : QueenMove.at(level);
 
@@ -436,8 +497,12 @@ class Game {
         ammo: 5,
         refinement: progress.refinement(fusion.base),
         scale: scenario.damageScale,
+        weather: scenario.weather,
         resistance: progress.resistance[fusion.name] ?? 0,
         apex: switch (fusion) {
+          Fusion.toxicCloud => Apex.cap,
+          Fusion.toxicSwamp => Apex.marsh,
+          Fusion.thornPoison => Apex.rapid,
           Fusion.lava => Apex.flame,
           Fusion.grove => Apex.doubleShot,
           Fusion.light => Apex.focus,
@@ -461,6 +526,7 @@ class Game {
       module: module,
       rank: rank,
       scale: scenario.damageScale,
+      weather: scenario.weather,
     );
   }
 
@@ -720,9 +786,7 @@ class Game {
         if (!fighting ||
             tower == null ||
             (tower.type == TowerType.antiAir &&
-                !robots.any(
-                  (r) => r.type == RobotType.flying && tower.covers(r),
-                )) ||
+                !robots.any((r) => r.type.flies && tower.covers(r))) ||
             tower.cooldown > 0 ||
             tower.offline > 0 ||
             energy < overloadPrice) {
@@ -739,7 +803,7 @@ class Game {
           case TowerType.antiAir:
             for (final r
                 in robots
-                    .where((r) => r.type == RobotType.flying && tower.covers(r))
+                    .where((r) => r.type.flies && tower.covers(r))
                     .take(5)) {
               _missile(tower, r);
             }
@@ -749,6 +813,9 @@ class Game {
           case TowerType.gun:
             tower.boost = 6 * hz;
             tower.reload = min(tower.reload, 3);
+          case TowerType.spore:
+          case TowerType.vine:
+          case TowerType.swamp:
           case TowerType.coil:
           case TowerType.mortar:
             _fire(tower);
@@ -801,6 +868,7 @@ class Game {
   }
 
   void _begin() {
+    clouds.clear();
     waveTick = 0;
     rest = 0;
     movesLeft = 0;
@@ -948,7 +1016,7 @@ class Game {
     _support();
     while (_next < _pending.length && _pending[_next].tick <= waveTick) {
       final spawn = _pending[_next++];
-      robots.add(
+      _enter(
         Robot(
           _robotId++,
           spawn.type,
@@ -979,8 +1047,18 @@ class Game {
       }
     }
     if (_fires.isNotEmpty) _burnCells();
+    if (clouds.isNotEmpty) _drift();
+    if (loadout.towers.contains(TowerType.swamp) ||
+        loadout.fusion == Fusion.toxicSwamp) {
+      _mud();
+    }
     for (final r in robots) {
       if (r.hp <= 0) continue;
+      if (r.poisonTicks > 0) _poisonTick(r);
+      if (r.hp <= 0) continue;
+      if (r.type.gardenPest || scenario.weather == Weather.wind && r.airborne) {
+        _age(r);
+      }
       if (r.groundTicks > 0) r.groundTicks--;
       if (r.burnTicks > 0) {
         final t = r.burning!;
@@ -1005,13 +1083,14 @@ class Game {
           continue;
         }
       }
-      final smoke = r.smokeTicks > 0 ? r.smoke : 0;
+      final smoke = max(r.mud, r.smokeTicks > 0 ? r.smoke : 0);
       if (r.smokeTicks > 0) r.smokeTicks--;
       r.wet = false;
       r.slowed = smoke > 0;
       r.vulnerability = 0;
-      if (r.frozen > 0) {
-        r.frozen--;
+      if (r.frozen > 0 || r.bound > 0) {
+        if (r.bound > 0) r.bound--;
+        if (r.frozen > 0) r.frozen--;
         continue;
       }
       final chill = _chill(r);
@@ -1039,6 +1118,14 @@ class Game {
           r.movementRemainder;
       r.distance = min(end, r.distance + movement ~/ 2000);
       r.movementRemainder = movement % 2000;
+      if (r.ahead case final previous?) {
+        r.distance = min(
+          r.distance,
+          previous.distance == end
+              ? end
+              : max(0, previous.distance - units * 3 ~/ 5),
+        );
+      }
       if (r.distance == end) _touchWall(r);
     }
     tick++;
@@ -1066,6 +1153,7 @@ class Game {
     for (final t in towers) {
       final skip = t.skipsAttack;
       if (t.venom > 0) t.venom--;
+      if (t.pollen > 0) t.pollen--;
       if (!skip &&
           t.type != TowerType.ice &&
           t.offline == 0 &&
@@ -1117,7 +1205,11 @@ class Game {
     if (t.type == TowerType.beam) return _beam(t);
     final target = t.target(robots);
     if (target == null) return false;
-    if (t.fusion == Fusion.twister || t.fusion == Fusion.snow) {
+    if (t.type == TowerType.spore ||
+        t.type == TowerType.vine ||
+        t.type == TowerType.swamp) {
+      _gardenAttack(t, target);
+    } else if (t.fusion == Fusion.twister || t.fusion == Fusion.snow) {
       _vortex(t, target);
     } else if (t.type == TowerType.antiAir) {
       _missile(t, target);
@@ -1153,6 +1245,7 @@ class Game {
 
   void _bullet(Tower t, Robot target) {
     _trace(t, target);
+    if (t.fusion == Fusion.thornPoison) _poison(target, t);
     _hit(target, t.type.damage * t.factor, t);
     if (t.apex == Apex.through) {
       Robot? behind;
@@ -1212,7 +1305,9 @@ class Game {
           r.cracked = 3;
         }
         final n = fire.until - tick;
-        _apply(r, 10000 * n ~/ hz - 10000 * (n - 1) ~/ hz, fire.source);
+        final rate = (10000 * scenario.weather.damage(fire.source.type))
+            .round();
+        _apply(r, rate * n ~/ hz - rate * (n - 1) ~/ hz, fire.source);
       }
     }
   }
@@ -1269,7 +1364,7 @@ class Game {
     if (target.hp <= 0) return;
     _trace(t, target);
     // Tên lửa đánh trực tiếp vào robot được chọn, không dự đoán vị trí.
-    final air = target.type == RobotType.flying;
+    final air = target.type.flies;
     if (air && t.apex == Apex.net && ++target.netHits == 3) {
       target.netHits = 0;
       target.groundTicks = 3 * hz;
@@ -1278,7 +1373,7 @@ class Game {
     _hit(target, damage * (air ? 1 : .3), t);
     if (air && t.module == Module.burst) {
       for (final r in robots) {
-        if (r != target && r.type == RobotType.flying && _near(r, target, 1)) {
+        if (r != target && r.type.flies && _near(r, target, 1)) {
           _hit(r, damage * (.25 + .25 * t.rank), t);
         }
       }
@@ -1351,7 +1446,7 @@ class Game {
     return active.isNotEmpty;
   }
 
-  void _hit(Robot r, num damage, [Tower? t]) {
+  void _hit(Robot r, num damage, [Tower? t, bool poison = false]) {
     final pierce =
         (t?.enhancements?.pierce ?? 0) +
         (t?.module == Module.penetrator ? [0, 5, 8, 12][t!.rank] : 0) +
@@ -1373,6 +1468,7 @@ class Game {
       r,
       amount,
       t,
+      poison: poison,
       blast: amount - normal,
       burn: normal - hit(damage, r.baseArmor),
     );
@@ -1383,6 +1479,7 @@ class Game {
     int amount,
     Tower? t, {
     bool transferred = false,
+    bool poison = false,
     int ramp = 0,
     int blast = 0,
     int burn = 0,
@@ -1396,6 +1493,8 @@ class Game {
           t.type == TowerType.cannon ||
           t.type == TowerType.mortar ||
           t.type == TowerType.coil ||
+          t.type == TowerType.swamp ||
+          t.type == TowerType.spore ||
           t.module == Module.burst;
       final extra = buffs == null
           ? 0
@@ -1416,7 +1515,7 @@ class Game {
     } else if (tactic == Tactic.focus && wave == 3 && r.type == focusType) {
       amount = amount * 125 ~/ 100;
     }
-    if (r.shield > 0) {
+    if (!poison && r.shield > 0) {
       final ion =
           t?.module == Module.ion && r.charged && combos.contains(Combo.ion);
       final multiplier = switch (t?.module) {
@@ -1521,6 +1620,12 @@ class Game {
   }
 
   void _resolveDefeats() {
+    for (final r in robots) {
+      if (r.hp <= 0 && r.poisonTicks > 0) _spreadPoison(r);
+      while (r.ahead != null && r.ahead!.hp <= 0) {
+        r.ahead = r.ahead!.ahead;
+      }
+    }
     List<Robot>? children;
     robots.removeWhere((r) {
       if (r.hp > 0) return false;

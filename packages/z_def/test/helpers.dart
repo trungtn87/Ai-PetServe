@@ -31,6 +31,7 @@ List<Scenario> loadChapter() => [
     ),
 ];
 
-List<Chapter> loadTemplates() => Chapter.parse(
+List<Chapter> loadTemplates({bool classic = false}) => Chapter.parse(
   File('${packageRoot()}/assets/chapters.json').readAsStringSync(),
+  classic: classic,
 );

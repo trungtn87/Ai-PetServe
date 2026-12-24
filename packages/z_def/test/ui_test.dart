@@ -11,6 +11,7 @@ import 'package:z_def/core/game.dart';
 import 'package:z_def/core/evolution.dart';
 import 'package:z_def/core/pilot.dart';
 import 'package:z_def/ui/mech_screen.dart';
+import 'package:z_def/ui/siege_screen.dart';
 import 'package:z_def/ui/play_screen.dart';
 import 'package:z_def/ui/squad.dart';
 import 'package:z_def/ui/zones.dart';
@@ -1880,6 +1881,59 @@ void main() {
       matchesGoldenFile(_golden('battle')),
     );
   }, skip: !Platform.isLinux);
+
+  testWidgets('Ảnh chuẩn: sảnh, chọn thẻ và kết quả Sinh tồn', (tester) async {
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final p = Progress()
+      ..parts = 1240
+      ..siege.best = 23;
+    for (var i = 1; i <= 15; i++) {
+      p.stars[i] = 2;
+    }
+    for (final t in p.opened) {
+      p.towers[t] = 7;
+    }
+    final campaign = Campaign(MemorySave(), p);
+    DateTime clock() => DateTime(2026, 12, 25, 9);
+    await tester.pumpWidget(
+      _app(SiegeScreen(campaign: campaign, seed: 1, clock: clock)),
+    );
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(SiegeScreen),
+      matchesGoldenFile(_golden('siege_lobby')),
+    );
+    await tester.pumpWidget(
+      _app(
+        SiegePlay(
+          campaign: campaign,
+          run: SiegeRun.fresh(p, 101),
+          clock: clock,
+        ),
+      ),
+    );
+    await tester.pump();
+    final s = tester.state<SiegePlayState>(find.byType(SiegePlay));
+    Future<void> shot(String name) =>
+        expectLater(find.byType(SiegePlay), matchesGoldenFile(_golden(name)));
+    while (s.pay == null) {
+      s.advance(33334);
+      if (s.run.wave == 9 && s.game.waveTick == 8 * hz) {
+        await tester.pump();
+        await shot('siege_battle');
+      }
+      if (!s.run.choosing) continue;
+      if (s.run.cleared == 10) {
+        await tester.pump();
+        await shot('siege_cards');
+      }
+      s.choose(s.run.suggested);
+    }
+    await tester.pumpAndSettle();
+    await shot('siege_result');
+  });
 
   testWidgets('Ảnh chuẩn: gara, trận và kết quả Lái máy', (tester) async {
     tester.view.physicalSize = const Size(412, 915);

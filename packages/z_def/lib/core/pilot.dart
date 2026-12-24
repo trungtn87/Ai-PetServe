@@ -597,19 +597,33 @@ class PilotRun {
   }
 }
 
-/// Tầng, cấp máy và số ván đã nhận thưởng trong ngày.
-class Hangar {
-  Hangar({this.floor = 1, this.level = 1, this.day = '', this.runs = 0});
-  int floor, level, runs;
-  String day;
-
-  /// Ba ván đầu trong ngày nhận đủ thưởng, sau đó còn một phần ba.
+/// Ba ván đầu trong ngày nhận đủ thưởng, sau đó còn một phần ba.
+mixin DailyRuns {
   static const fullRuns = 3;
+  String day = '';
+  int runs = 0;
 
   static String dayOf(DateTime t) =>
       '${t.year}-${'${t.month}'.padLeft(2, '0')}-${'${t.day}'.padLeft(2, '0')}';
   int left(DateTime now) =>
       day == dayOf(now) ? math.max(0, fullRuns - runs) : fullRuns;
+
+  /// Ghi một ván đã chơi xong. Trả về true khi ván này được thưởng đủ.
+  bool spend(DateTime now) {
+    final full = left(now) > 0, today = dayOf(now);
+    if (day != today) {
+      day = today;
+      runs = 0;
+    }
+    runs++;
+    return full;
+  }
+}
+
+/// Tầng, cấp máy và số ván đã nhận thưởng trong ngày.
+class Hangar with DailyRuns {
+  Hangar({this.floor = 1, this.level = 1});
+  int floor, level;
 
   static int winBonus(int floor) => 40 + 2 * floor;
 

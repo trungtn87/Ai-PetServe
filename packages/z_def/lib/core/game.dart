@@ -10,6 +10,7 @@ part 'element_combat.dart';
 part 'garden.dart';
 part 'challenge_result.dart';
 part 'mother.dart';
+part 'siege.dart';
 part 'specialists.dart';
 part 'tactics.dart';
 

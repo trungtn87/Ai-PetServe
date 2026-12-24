@@ -416,6 +416,33 @@ extension _Effects on BoardPainter {
     }
   }
 
+  /// Cầu lửa của thẻ Mưa sao băng: vệt rơi chéo rồi nổ tại chỗ.
+  void _meteors(Canvas canvas, double w, double h, double cell) {
+    final battle = game;
+    if (battle is! SiegeGame) return;
+    for (final m in battle.meteors) {
+      final age = game.tick - m.tick;
+      if (age < 0 || age > 18) continue;
+      final u = age / 18, c = Offset((m.column - .5) * w, (m.row - .5) * h);
+      canvas.drawCircle(
+        c,
+        cell * (.35 + u * .65),
+        Paint()
+          ..color = const Color(0xffff8a2a).withValues(alpha: (1 - u) * .5),
+      );
+      _flame(canvas, c, cell * (.9 - u * .4), 1 - u);
+      if (age > 6 || game.progress.reduced) continue;
+      canvas.drawLine(
+        c + Offset(cell * 1.4, -cell * 3.2) * (1 - age / 6),
+        c,
+        Paint()
+          ..strokeCap = StrokeCap.round
+          ..strokeWidth = cell * .22
+          ..color = const Color(0xffffd24a).withValues(alpha: .8 - age / 9),
+      );
+    }
+  }
+
   /// Vá tường sáng dọc tường, Xung điện lan từ tường lên hết sàn.
   void _skill(Canvas canvas, Size size, double cell) {
     final f = fx;

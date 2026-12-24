@@ -54,7 +54,8 @@ internal class SleepDatabase private constructor(context: Context) : SQLiteOpenH
 
     /** Ghi giấc máy đoán. Trùng giấc cũ của máy thì gộp, trùng giấc Owner đã sửa hoặc xóa thì bỏ qua. */
     fun record(guess: SleepGuess, offset: Int, now: Long) = change<Unit> { db ->
-        db.delete("sleeps", "deleted = 1 AND MAX(end_at, COALESCE(guess_end, end_at)) < ?", arrayOf("${now - KEEP_DELETED}"))
+        // Tham số "?" là chữ, so với kết quả của MAX sẽ luôn nhỏ hơn. Ghép thẳng số vào câu lệnh.
+        db.delete("sleeps", "deleted = 1 AND MAX(end_at, COALESCE(guess_end, end_at)) < ${now - KEEP_DELETED}", null)
         val length = guess.end - guess.start
         if (length <= 0 || length > DAY || guess.end > now || guess.end <= now - KEEP_DELETED) return@change
         var start = guess.start

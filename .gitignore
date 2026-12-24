@@ -57,6 +57,7 @@ android/key.properties
 **/.gradle/
 **/ephemeral/
 /test/failures/
+/packages/*/test/failures/
 
 # Local credentials and data
 .env

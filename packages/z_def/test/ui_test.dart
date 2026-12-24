@@ -398,6 +398,110 @@ void main() {
     }
   });
   for (final type in RobotType.values.where((r) => r.gardenPest)) {
+    testWidgets('Trinh sát bản đồ nhiều đường và lối thoát khi kẹt', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(412, 1100);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final templates = loadTemplates(paths: true),
+          economy = loadChapter().last;
+      final p = Progress()..chapter = 14;
+      for (int i = 1; i <= 65; i++) {
+        p.stars[i] = 3;
+      }
+      for (final t in TowerType.values) {
+        p.towers[t] = 5;
+      }
+      p.prepare(templates, economy);
+      for (var i = 0; i < 6; i++) {
+        p.finish(level: 66, earnedStars: 0, killsReward: 0, waves: 1);
+      }
+      final s = p.battle(66)!;
+      final save = MemorySave()..value = p.encode();
+      await tester.pumpWidget(
+        _app(
+          ZDefHome(storage: save, levels: loadChapter(), chapters: templates),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tap(tester, 'Chọn bài');
+      expect(
+        find.text('Mỗi bài 1–4 một bản đồ nhiều đường riêng · +10% linh kiện'),
+        findsOneWidget,
+      );
+      await tap(tester, 'Bài 1 · ${s.name}');
+      expect(find.text(s.lanes!.intro), findsOneWidget);
+      if (Platform.isLinux) {
+        await expectLater(
+          find.byType(ZDefHome),
+          matchesGoldenFile(_golden('scout_lanes')),
+        );
+      }
+      expect(find.text('Đã thua 6 lượt'), findsOneWidget);
+      // Kéo nút vào giữa màn để không nằm dưới thanh vào trận.
+      final redraw = find.widgetWithText(OutlinedButton, 'Đổi bản đồ');
+      await Scrollable.ensureVisible(tester.element(redraw), alignment: .5);
+      await tester.pumpAndSettle();
+      await tester.tap(redraw);
+      await tester.pumpAndSettle();
+      final swapped = Progress.decode(save.value).battle(66)!;
+      expect(swapped.lanes!.kind, isNot(s.lanes!.kind));
+      expect(find.text(swapped.lanes!.intro), findsOneWidget);
+      expect(find.widgetWithText(OutlinedButton, 'Đổi bản đồ'), findsNothing);
+      expect(find.textContaining('Thua thêm 4 lượt'), findsOneWidget);
+    });
+
+    testWidgets('Bản đồ nhiều đường trong trận', (tester) async {
+      for (final (kind, level) in const [
+        (LaneKind.snake, 56),
+        (LaneKind.three, 61),
+        (LaneKind.merge, 66),
+        (LaneKind.cross, 71),
+      ]) {
+        final map = laneOf(kind, level);
+        final game = Game(
+          Scenario(
+            [
+              [
+                for (var i = 0; i < 28; i++)
+                  (
+                    tick: i * 14,
+                    column: i % 7 + 1,
+                    type: const [
+                      RobotType.soldier,
+                      RobotType.runner,
+                      RobotType.heavy,
+                      RobotType.flying,
+                    ][i % 4],
+                  ),
+              ],
+            ],
+            0,
+            {},
+            lanes: map,
+            hpPercent: 900,
+          ),
+          seed: 42,
+          level: level,
+          effects: true,
+        );
+        game.energy = 2000;
+        for (final (i, slot) in game.positions.indexed) {
+          expect(
+            game.build(
+              slot,
+              const [TowerType.gun, TowerType.cannon, TowerType.ice][i % 3],
+            ),
+            isTrue,
+          );
+        }
+        game.start();
+        game.steps(13 * hz);
+        await boardShot(tester, game, 'lanes_${kind.name}');
+      }
+    });
+
     testWidgets('Quái · ${type.label}', (tester) async {
       final game = Game(
         Scenario(

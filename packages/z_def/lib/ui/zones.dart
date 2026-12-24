@@ -18,6 +18,15 @@ enum Zone {
   /// Lớp màu phủ lên khối thép, ô tháp và rãnh để hợp với sàn của khu.
   final Color tint;
 
+  /// Khối thép của bản đồ nhiều đường tối hơn sàn để đường đi nổi lên.
+  Color get block => switch (this) {
+    factory => const Color(0xff808a9e),
+    cold => const Color(0xff809ebd),
+    toxic => const Color(0xff709470),
+    forge => const Color(0xffa88070),
+    hive => const Color(0xff946b99),
+  };
+
   static Zone of(int chapter) => switch (chapter) {
     < 4 => factory,
     < 6 => cold,

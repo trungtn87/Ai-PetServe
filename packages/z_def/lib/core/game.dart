@@ -59,6 +59,7 @@ typedef Shot = ({
   int tick,
   int from,
   int column,
+  double x,
   double y,
   double radius,
   TowerType type,
@@ -128,6 +129,66 @@ class Robot {
   double get y => distance / units;
   // Cổng nhận sát thương, chốt lần đầu chạm tường.
   int? gate;
+  // Đường đi trên bản đồ nhiều đường. [travel] cùng đơn vị với [distance],
+  // còn hàng và cột suy ra từ quãng đã đi. Quái bay và bản đồ rộng để null.
+  List<Cell>? path;
+  int travel = 0;
+  // Vị trí ngang để vẽ, null khi quái đi theo cột.
+  double? side;
+  // Quái bay trên bản đồ nhiều đường: cột vào và cột cổng nó nhắm tới.
+  double get x => side ?? column.toDouble();
+  int launch = 0;
+  int? landing;
+
+  /// Bay chéo thẳng về cổng, tới sát tường thì đã ở đúng cột cổng.
+  void glide() {
+    final to = landing!;
+    final part = min(1.0, distance / (end - units));
+    side = launch + (to - launch) * part;
+    column = side!.round();
+  }
+
+  int get goal => path == null ? end : path!.length * units;
+
+  /// Quãng còn lại tới cổng. Trên bản đồ rộng bằng số hàng còn lại.
+  int get remaining =>
+      path == null ? end - distance : path!.length * units - travel;
+
+  void follow(int value) {
+    final cells = path!;
+    travel = min(cells.length * units, value);
+    if (travel < units ~/ 2) {
+      distance = travel;
+      column = cells.first.column;
+      side = column.toDouble();
+      return;
+    }
+    final along = travel - units ~/ 2;
+    final i = min(cells.length - 1, along ~/ units), part = along - i * units;
+    final cell = cells[i];
+    final next = i + 1 < cells.length ? cells[i + 1] : null;
+    final middle = cell.row * units - units ~/ 2;
+    if (next == null || next.row > cell.row) {
+      distance = middle + part;
+      column = cell.column;
+      side = column.toDouble();
+    } else {
+      distance = middle;
+      column = part * 2 < units ? cell.column : next.column;
+      side = cell.column + (next.column - cell.column) * part / units;
+    }
+  }
+
+  /// Bắt đầu ngay chỗ [other] đang đứng, đi tiếp cùng đường.
+  void trail(Robot other) {
+    if (other.path == null) {
+      distance = other.distance;
+      return;
+    }
+    path = other.path;
+    follow(other.travel);
+  }
+
   // Cột cũ và nhịp lúc rẽ, để giao diện vẽ quái trượt sang cột mới.
   int shiftFrom = 0, shiftTick = -100;
 }
@@ -147,7 +208,12 @@ class Tower {
     this.rank = 0,
     this.scale = 1,
     this.weather = Weather.clear,
+    this.open = false,
   }) : priority = type == TowerType.antiAir ? Priority.air : Priority.nearest;
+  // Bản đồ nhiều đường: ô giữa bàn bắn được cả phía dưới ô.
+  final bool open;
+  bool get inner => open && slotRow(slot) < wallRow && type != TowerType.mortar;
+  int get _behind => depth ~/ 3;
   // Biến thể giảm sát thương tháp. 1 khi bài không có biến thể này.
   final double scale;
   final Fusion? fusion;
@@ -244,9 +310,14 @@ class Tower {
       : wallRow - 1 - slotRow(slot);
   int get top => max(
     1,
-    (type == TowerType.mortar ? 1 : wallRow - depth) + (fog ? 1 : 0) - forward,
+    (inner
+            ? slotRow(slot) - depth + 1 + _behind
+            : (type == TowerType.mortar ? 1 : wallRow - depth) - forward) +
+        (fog ? 1 : 0),
   );
-  int get bottom => (apex == Apex.range ? 10 : type.lastRow) - forward;
+  int get bottom => inner
+      ? min(wallRow - 1, slotRow(slot) + _behind)
+      : (apex == Apex.range ? 10 : type.lastRow) - forward;
   int firedAt = -100;
   int comboUntil = 0;
   int get depth =>
@@ -376,7 +447,7 @@ class Tower {
       Priority.air => (a.type.flies ? 1 : 0) - (b.type.flies ? 1 : 0),
       _ => 0,
     };
-    return rank != 0 ? rank > 0 : a.distance > b.distance;
+    return rank != 0 ? rank > 0 : a.remaining < b.remaining;
   }
 }
 
@@ -509,6 +580,7 @@ class Game {
         refinement: progress.refinement(fusion.base),
         scale: scenario.damageScale,
         weather: scenario.weather,
+        open: scenario.lanes != null,
         resistance: progress.resistance[fusion.name] ?? 0,
         apex: switch (fusion) {
           Fusion.toxicCloud => Apex.cap,
@@ -538,6 +610,7 @@ class Game {
       rank: rank,
       scale: scenario.damageScale,
       weather: scenario.weather,
+      open: scenario.lanes != null,
     );
   }
 
@@ -588,17 +661,24 @@ class Game {
   }
 
   late final List<int> positions = List.unmodifiable(<int>[
-    if (scenario.fourSlots) ...[2, 3, 5, 6] else ...slots,
-    for (final c in const [2, 6].take(progress.passives[Passive.turret] ?? 0))
-      slotAt(c, 13),
-    ...scenario.layout.extraSlots,
+    if (scenario.lanes case final m?) ...[
+      ...m.slots.take(scenario.fourSlots ? 4 : 6),
+      ...m.slots.skip(6).take(progress.passives[Passive.turret] ?? 0),
+    ] else ...[
+      if (scenario.fourSlots) ...[2, 3, 5, 6] else ...slots,
+      for (final c in const [2, 6].take(progress.passives[Passive.turret] ?? 0))
+        slotAt(c, 13),
+      ...scenario.layout.extraSlots,
+    ],
   ]);
   int get stars => phase == Phase.won
       ? starsFor(
           _health,
           maxWall * hz,
-          challengePassed: challenge == null ? null : challengeMet,
-        )
+          challengePassed: challenge == null
+              ? null
+              : challengeMet && scenario.eased.isEmpty,
+        ).clamp(0, scenario.eased.isEmpty ? 3 : 2)
       : 0;
   int partsFromKills = 0;
   final _swarmKills = <int, int>{};
@@ -620,6 +700,11 @@ class Game {
     if (contacts.containsKey(RobotType.heavy) &&
         !towers.any((t) => t.module == Module.pierce)) {
       return 'Gã khổng lồ đã tới tường thép. Gắn Đạn xuyên giáp để xuyên giáp.';
+    }
+    if (scenario.lanes != null &&
+        towers.isNotEmpty &&
+        !towers.any((t) => t.inner)) {
+      return 'Đặt tháp vào ô giữa bàn, cạnh khúc cua, để bắn quái được lâu hơn.';
     }
     if (towers.isNotEmpty &&
         (towers.every((t) => t.column < 4) ||
@@ -683,7 +768,7 @@ class Game {
 
   final _pending = <_SpawnPlan>[];
   int _next = 0, _robotId = 0;
-  MapLayout get layout => scenario.layout;
+  BattleMap get layout => scenario.map;
   late final _mapRng = SeededRng(seed ^ (level * 4099) ^ 0x3a9);
   // Máu từng cổng theo phần của bản đồ, cổng cuối nhận phần lẻ.
   late final List<int> gateMax = () {
@@ -989,19 +1074,14 @@ class Game {
   };
 
   int _weakColumn() {
+    if (scenario.lanes case final m?) return _weakLane(m);
     final weakest = <int>[];
     var low = 1 << 30;
     for (var c = 1; c <= columns; c++) {
       var power = 0;
       for (final t in towers) {
         if (t.offline == 0 && t.type.covers(t.column, c, wallRow - 1)) {
-          final dps = switch (t.type) {
-            TowerType.ice => 0,
-            TowerType.beam => t.boost > 0 ? 60 : 20,
-            TowerType.antiAir => t.type.damage * .3 * hz / t.period,
-            _ => t.type.damage * hz / t.period,
-          };
-          power += (dps * t.factor * 100).round();
+          power += (_wallPower(t) * t.factor * 100).round();
         }
       }
       if (power < low) {
@@ -1012,6 +1092,36 @@ class Game {
     }
     return weakest[_rng.nextInt(weakest.length)];
   }
+
+  /// Đường có tháp yếu nhất ở cổng, trả về một cột vào của đường đó.
+  int _weakLane(LaneMap map) {
+    final power = [
+      for (final lane in map.lanes)
+        towers.fold<int>(0, (sum, t) {
+          final c = lane.last.column;
+          if (t.offline > 0 ||
+              c < t.left ||
+              c > t.right ||
+              t.bottom < wallRow - 2) {
+            return sum;
+          }
+          return sum + (_wallPower(t) * t.factor * 100).round();
+        }),
+    ];
+    final low = power.reduce(min);
+    final weakest = [
+      for (final (i, p) in power.indexed)
+        if (p == low) i,
+    ];
+    return map.columnOf(weakest[_rng.nextInt(weakest.length)]);
+  }
+
+  double _wallPower(Tower t) => switch (t.type) {
+    TowerType.ice => 0,
+    TowerType.beam => t.boost > 0 ? 60 : 20,
+    TowerType.antiAir => t.type.damage * .3 * hz / t.period,
+    _ => t.type.damage * hz / t.period,
+  };
 
   void _touchWall(Robot r) {
     if (r.touched) return;
@@ -1178,8 +1288,22 @@ class Game {
                   (moat ? (100 - layout.moatSlow) / 100 : 1))
               .round() +
           r.movementRemainder;
-      r.distance = min(end, r.distance + movement ~/ 2000);
       r.movementRemainder = movement % 2000;
+      if (r.path != null) {
+        var to = r.travel + movement ~/ 2000;
+        if (r.ahead case final previous?) {
+          to = min(
+            to,
+            previous.distance == end
+                ? r.goal
+                : max(0, previous.travel - units * 3 ~/ 5),
+          );
+        }
+        r.follow(to);
+        if (r.distance == end) _touchWall(r);
+        continue;
+      }
+      r.distance = min(end, r.distance + movement ~/ 2000);
       if (r.ahead case final previous?) {
         r.distance = min(
           r.distance,
@@ -1188,6 +1312,7 @@ class Game {
               : max(0, previous.distance - units * 3 ~/ 5),
         );
       }
+      if (r.landing != null) r.glide();
       if (layout != MapLayout.straight) _steer(r);
       if (r.distance == end) _touchWall(r);
     }
@@ -1258,6 +1383,7 @@ class Game {
         from: t.slot,
         radius: radius(t),
         column: r.column,
+        x: r.x,
         y: r.y,
         type: t.type,
       ));
@@ -1316,9 +1442,9 @@ class Game {
         if (r != target &&
             r.hp > 0 &&
             r.column == target.column &&
-            r.distance <= target.distance &&
+            r.remaining >= target.remaining &&
             t.covers(r) &&
-            (behind == null || r.distance > behind.distance)) {
+            (behind == null || r.remaining < behind.remaining)) {
           behind = r;
         }
       }
@@ -1707,13 +1833,20 @@ class Game {
               child: true,
               born: tick,
               health: (r.maxHp / 4).ceil(),
-            )..distance = r.distance,
+            )..trail(r),
           );
         }
       }
       return true;
     });
-    if (children != null) robots.addAll(children!);
+    if (children != null) {
+      if (scenario.lanes case final map?) {
+        for (final r in children!) {
+          if (r.path == null) _land(map, r);
+        }
+      }
+      robots.addAll(children!);
+    }
     _release();
     for (final tower in towers) {
       if (tower.focus != null && !robots.any((r) => r.id == tower.focus)) {

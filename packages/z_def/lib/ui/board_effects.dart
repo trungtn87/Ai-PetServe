@@ -1,5 +1,8 @@
 part of 'board_painter.dart';
 
+(LaneMap, double, double, Zone, bool, int)? _laneKey;
+ui.Picture? _lanePicture;
+
 /// Bản đồ, vùng hiệu ứng, đạn và thời tiết của trận.
 extension _Effects on BoardPainter {
   void _glow(
@@ -75,6 +78,10 @@ extension _Effects on BoardPainter {
 
   /// Khối thép và rãnh axit của bản đồ, vẽ dưới quái và tháp.
   void _map(Canvas canvas, double w, double h, double cell) {
+    if (game.scenario.lanes case final lanes?) {
+      _lanes(canvas, lanes, w, h, cell);
+      return;
+    }
     final layout = game.scenario.layout;
     if (layout == MapLayout.straight) return;
     if (layout == MapLayout.moat) {
@@ -115,6 +122,79 @@ extension _Effects on BoardPainter {
         canvas.drawRRect(
           RRect.fromRectAndRadius(rect.deflate(2), const Radius.circular(8)),
           Paint()..color = GcColors.stone,
+        );
+      }
+    }
+  }
+
+  /// Đường đi và khối thép của bản đồ nhiều đường. Không đổi trong trận nên
+  /// chỉ dựng một lần rồi dùng lại.
+  void _lanes(Canvas canvas, LaneMap map, double w, double h, double cell) {
+    final ready = _art?.picture('base') != null;
+    final key = (map, w, h, zone, ready, game.positions.length);
+    if (_laneKey != key) {
+      final recorder = ui.PictureRecorder();
+      _drawLanes(Canvas(recorder), map, w, h, cell);
+      _lanePicture?.dispose();
+      _lanePicture = recorder.endRecording();
+      _laneKey = key;
+    }
+    canvas.drawPicture(_lanePicture!);
+  }
+
+  void _drawLanes(Canvas canvas, LaneMap map, double w, double h, double cell) {
+    final road = Paint()..color = const Color(0x2ee1e8f5);
+    for (final c in map.cells) {
+      canvas.drawRect(
+        Rect.fromLTWH((c.column - 1) * w, (c.row - 1) * h, w, h),
+        road,
+      );
+    }
+    final many = map.lanes.length;
+    for (final (i, lane) in map.lanes.indexed) {
+      final shift = (i - (many - 1) / 2) * cell * .08;
+      final points = [
+        Offset((lane.first.column - .5) * w, 0),
+        for (final c in lane) Offset((c.column - .5) * w, (c.row - .5) * h),
+        Offset((lane.last.column - .5) * w, 13 * h),
+      ];
+      final path = Path()..moveTo(points.first.dx + shift, points.first.dy);
+      for (final p in points.skip(1)) {
+        path.lineTo(p.dx + shift, p.dy + shift);
+      }
+      final paint = Paint()
+        ..color = laneColors[i].withValues(alpha: .75)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = math.max(1.6, cell * .055)
+        ..strokeCap = StrokeCap.round;
+      for (final m in path.computeMetrics()) {
+        for (var at = 0.0; at < m.length; at += cell * .42) {
+          canvas.drawPath(m.extractPath(at, at + cell * .22), paint);
+        }
+      }
+    }
+    final block = Paint()
+      ..filterQuality = FilterQuality.medium
+      ..colorFilter = ColorFilter.mode(zone.block, BlendMode.modulate);
+    for (var row = 1; row < wallRow; row++) {
+      for (var c = 1; c <= columns; c++) {
+        if (!map.rock(c, row) || game.positions.contains(slotAt(c, row))) {
+          continue;
+        }
+        final rect = Rect.fromLTWH((c - 1) * w, (row - 1) * h, w, h);
+        if (_art?.draw(
+              canvas,
+              'block_0',
+              rect.center - Offset(0, cell * .06),
+              cell * 1.74,
+              paint: block,
+            ) ==
+            true) {
+          continue;
+        }
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(rect.deflate(1), const Radius.circular(6)),
+          Paint()..color = GcColors.deck,
         );
       }
     }

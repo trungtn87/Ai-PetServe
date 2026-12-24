@@ -11,6 +11,8 @@ String record(Game game) => jsonEncode({
   if (game.gardenRules) 'weather': game.scenario.weather.name,
   if (game.scenario.layout != MapLayout.straight)
     'map': game.scenario.layout.name,
+  if (game.scenario.lanes case final m?) 'lanes': m.toJson(),
+  if (game.scenario.eased.isNotEmpty) 'eased': game.scenario.eased,
   if (game.challenge != null) 'challenge': game.challenge!.toJson(),
   'seed': game.seed,
   if (!game.synergies) 'synergies': false,
@@ -28,6 +30,9 @@ String record(Game game) => jsonEncode({
 
 Game replay(Scenario scenario, String source) {
   final data = jsonDecode(source) as Map<String, dynamic>;
+  if (data['lanes'] case final Map<String, dynamic> lanes) {
+    scenario = scenario.withLanes(LaneMap.read(lanes));
+  }
   final game = Game(
     scenario
         .forReplay(data['weather'] as String?, data['map'] as String?)
@@ -35,7 +40,8 @@ Game replay(Scenario scenario, String source) {
           data['challenge'] == null
               ? null
               : Challenge.read(data['challenge'] as Map<String, dynamic>),
-        ),
+        )
+        .ease(((data['eased'] as List?) ?? const []).cast<String>()),
     legacyRules: data['rules'] == null,
     synergies: data['synergies'] != false,
     tacticSeed: data['tacticSeed'] as int?,

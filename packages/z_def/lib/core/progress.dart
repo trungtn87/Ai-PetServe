@@ -10,6 +10,7 @@ import 'rng.dart';
 export 'elements.dart';
 part 'growth.dart';
 part 'advancement.dart';
+part 'relief.dart';
 
 enum Skill {
   strike('Không kích'),
@@ -83,6 +84,9 @@ class Progress {
   bool reduced = false, showDamage = true;
   // Bản đồ đã giới thiệu trước trận, mỗi bản đồ một lần.
   final seenMaps = <MapLayout>{};
+
+  /// Lượt thua của bài đang kẹt, theo số bài.
+  final relief = <int, Relief>{};
   int parts = 0;
   final towers = <TowerType, int>{};
   final ammo = <TowerType, int>{};
@@ -129,6 +133,7 @@ class Progress {
         limit: old.limit,
         weather: old.weather,
         layout: old.layout,
+        lanes: old.lanes,
         gardenRules: old.gardenRules,
         challenge:
             old.challenge ??
@@ -190,12 +195,14 @@ class Progress {
         waves < 0) {
       throw ArgumentError('Kết quả không hợp lệ');
     }
+    final played = battle(level);
     final previous = stars[level] ?? 0;
     final first = previous == 0 && earnedStars > 0;
     final layout = generated[level]?.layout ?? MapLayout.straight;
     if (layout != MapLayout.straight) seenMaps.add(layout);
     final gained = max(0, earnedStars - previous);
     if (first && stageOf(level) == 5) chapter = chapterOf(level + 1);
+    _countLoss(level, earnedStars);
     if (gained > 0) stars[level] = earnedStars;
     // Chia một lần trên tổng cả trận, kể cả khi thua.
     final base =
@@ -204,7 +211,7 @@ class Progress {
         (earnedStars > 0 ? 50 : 0) +
         30 * gained;
     // Mỗi biến thể chương xa cộng thêm 15% linh kiện của bài.
-    final variants = generated[level]?.variants.length ?? 0;
+    final variants = played?.variants.length ?? 0;
     final beforeWeather =
         base *
         (100 + max(0, chapterOf(level) - 11) * 2) ~/
@@ -216,8 +223,7 @@ class Progress {
         ? beforeWeather
         : beforeWeather * 110 ~/ 100;
     // Bản đồ khác Tường thẳng cộng thêm 10%, nhân sau thời tiết.
-    final reward =
-        (generated[level]?.layout ?? MapLayout.straight) == MapLayout.straight
+    final reward = (played?.map ?? MapLayout.straight) == MapLayout.straight
         ? afterWeather
         : afterWeather * 110 ~/ 100;
     parts += reward;
@@ -265,6 +271,10 @@ class Progress {
         'legacy': legacy.map((t) => t.name).toList(),
         if (!showDamage) 'showDamage': false,
         if (reduced) 'reduced': true,
+        if (relief.isNotEmpty)
+          'relief': {
+            for (final e in relief.entries) e.key.toString(): e.value.toJson(),
+          },
         if (seenMaps.isNotEmpty) 'maps': [for (final m in seenMaps) m.name],
         if (apex.isNotEmpty)
           'apex': {for (final e in apex.entries) e.key.name: e.value.name},
@@ -384,6 +394,11 @@ class Progress {
         throw const FormatException('Sai bài tạo sẵn');
       }
       p.generated[n] = thawScenario(e.value as Map<String, dynamic>);
+    }
+    for (final e in (data['relief'] as Map<String, dynamic>? ?? {}).entries) {
+      final n = int.parse(e.key);
+      if (!p.generated.containsKey(n) || p.stars.containsKey(n)) continue;
+      p.relief[n] = Relief.read(e.value as Map<String, dynamic>);
     }
     p.readAdvanced(data);
     if (data.containsKey("evolution")) {

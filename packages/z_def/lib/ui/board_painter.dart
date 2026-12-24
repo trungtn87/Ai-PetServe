@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
 
@@ -103,7 +104,7 @@ class BoardPainter extends CustomPainter {
         cell,
         e,
         center(slotColumn(e.from), slotRow(e.from)) - Offset(0, cell * .5),
-        Offset((e.column - .5) * w, e.y.clamp(.35, _reach) * h),
+        Offset((e.x - .5) * w, e.y.clamp(.35, _reach) * h),
         i < 6,
       );
     }
@@ -174,8 +175,8 @@ class BoardPainter extends CustomPainter {
       final weather = game.scenario.weather;
       _badge(canvas, size, weather.icon, weather.label, right: true);
     }
-    if (game.scenario.layout case final m when m != MapLayout.straight) {
-      _badge(canvas, size, m.icon, m.label);
+    if (game.layout case final m when m != MapLayout.straight) {
+      _badge(canvas, size, mapIcon(m), m.label);
     }
   }
 
@@ -188,9 +189,13 @@ class BoardPainter extends CustomPainter {
     final age = tick == null ? hz : tick - r.shiftTick;
     final column = age >= 0 && age < hz ~/ 2
         ? r.shiftFrom + (r.column - r.shiftFrom) * age / (hz ~/ 2)
-        : r.column.toDouble();
+        : r.x;
+    // Quái cùng đường đi so le để không chồng khít lên nhau.
+    final sway = r.path == null || r.type == RobotType.swarm
+        ? 0.0
+        : ((r.id * 7) % 5 - 2) * .05;
     return Offset(
-      (column - .5 + spread) * size.width / columns,
+      (column - .5 + spread + sway) * size.width / columns,
       r.y.clamp(r is BossPart ? .9 : .35, r is BossPart ? 12.0 : _reach) *
           size.height /
           wallRow,

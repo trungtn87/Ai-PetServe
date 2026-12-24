@@ -1331,6 +1331,18 @@ class PlayScreenState extends State<PlayScreen>
               padding: const EdgeInsets.symmetric(vertical: 10),
               child: Text(game.lossHint, textAlign: TextAlign.center),
             ),
+          if (widget.campaign.progress.relief[widget.level] case final r?
+              when game.phase == Phase.lost)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Text(
+                r.left > 0
+                    ? 'Đã thua ${r.losses} lượt. Về Căn cứ, vào lại bài để bỏ một luật khó hoặc đổi bản đồ.'
+                    : 'Đã thua ${r.losses} lượt. Thua thêm ${r.next} lượt thì được bỏ một luật khó hoặc đổi bản đồ.',
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: GcColors.energy),
+              ),
+            ),
           if (payout case final result?) ...[
             Text(
               '+${result.parts} linh kiện',
@@ -1413,7 +1425,7 @@ class PlayScreenState extends State<PlayScreen>
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      '${t.label} · ${t.fusion?.pair ?? t.type.element.label} · Cột ${t.column}${t.slot > columns ? " · H13" : ""}${t.sold ? " (đã bán)" : ""}',
+                      '${t.label} · ${t.fusion?.pair ?? t.type.element.label} · Cột ${t.column}${t.slot > columns ? " · H${slotRow(t.slot)}" : ""}${t.sold ? " (đã bán)" : ""}',
                       style: TextStyle(color: GcColors.tower(t.type)),
                     ),
                   ),
@@ -1434,7 +1446,9 @@ class PlayScreenState extends State<PlayScreen>
             child: Row(
               children: [
                 _button('Căn cứ', () => Navigator.pop(context)),
-                _button('Chơi lại', _reset, fill: _amber),
+                // Đã thắng thì bài về đủ luật, cần chọn lại đồ mang theo.
+                if (widget.scenario.eased.isEmpty || game.phase == Phase.lost)
+                  _button('Chơi lại', _reset, fill: _amber),
               ],
             ),
           ),

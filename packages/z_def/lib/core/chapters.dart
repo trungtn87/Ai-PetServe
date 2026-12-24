@@ -22,7 +22,7 @@ enum Formation {
 }
 
 class Chapter {
-  Chapter._(Map<String, dynamic> data, this.classic, this.maps)
+  Chapter._(Map<String, dynamic> data, this.classic, this.maps, this.paths)
     : name = data['name'] as String,
       story = data['story'] as String,
       main = (data['main'] as List)
@@ -39,6 +39,8 @@ class Chapter {
   final bool classic;
   // Tắt để đo lại giai đoạn 10 trên cùng chiến dịch không có bản đồ.
   final bool maps;
+  // Tắt để đo lại giai đoạn 11 với sáu bản đồ rộng cho mọi bài.
+  final bool paths;
   final String name, story;
   final List<RobotType> main;
   final List<Rule> rules;
@@ -48,10 +50,18 @@ class Chapter {
     String source, {
     bool classic = false,
     bool maps = true,
+    bool paths = true,
   }) {
     final chapters = (jsonDecode(source) as List)
         .cast<Map<String, dynamic>>()
-        .map((d) => Chapter._(d, classic, maps && !classic))
+        .map(
+          (d) => Chapter._(
+            d,
+            classic,
+            maps && !classic,
+            paths && maps && !classic,
+          ),
+        )
         .toList();
     if (chapters.length != 10 ||
         chapters.any(
@@ -133,6 +143,18 @@ class Chapter {
               ),
           ])
         : MapLayout.straight;
+    final lanes = paths && chapter >= 6 && stage < 5
+        ? LaneMap.draw(
+            level,
+            gates: Scenario.maxLaneGates(
+              fourSlots:
+                  special.contains(Rule.fourSlots) ||
+                  rule.variants.contains(Variant.slots),
+              limit: rule.limit,
+              challenge: rule.challenge,
+            ),
+          )
+        : null;
     final rng = SeededRng(level);
     final count = stage <= 3 ? 4 : 5;
     final total =
@@ -180,7 +202,9 @@ class Chapter {
         if (!classic && chapter >= 14) ...pestRewards,
       },
       weather: weather,
-      layout: layout,
+      // Bài trùm giữ bản đồ rộng vì Nữ chúa to hơn một đường.
+      layout: lanes == null ? layout : MapLayout.straight,
+      lanes: lanes,
       gardenRules: !classic,
       parts: {
         ...economy.parts,
@@ -541,6 +565,7 @@ Map<String, dynamic> freezeScenario(Scenario s) => {
   'name': s.name,
   if (s.gardenRules) 'weather': s.weather.name,
   if (s.layout != MapLayout.straight) 'map': s.layout.name,
+  if (s.lanes case final m?) 'lanes': m.toJson(),
   if (s.challenge != null) 'challenge': s.challenge!.toJson(),
   'chapter': s.chapterName,
   'story': s.story,
@@ -597,6 +622,9 @@ Scenario thawScenario(Map<String, dynamic> data) {
     gardenRules: data.containsKey('weather'),
     weather: Weather.values.byName(data['weather'] as String? ?? 'clear'),
     layout: MapLayout.values.byName(data['map'] as String? ?? 'straight'),
+    lanes: data['lanes'] == null
+        ? null
+        : LaneMap.read(data['lanes'] as Map<String, dynamic>),
     challenge: data['challenge'] == null
         ? null
         : Challenge.read(data['challenge'] as Map<String, dynamic>),

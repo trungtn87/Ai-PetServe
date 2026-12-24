@@ -80,6 +80,13 @@ extension ChallengeResult on Game {
             : 'Hạ Nữ chúa sau ${(queenTicks / hz).ceil()} giây, tối đa ${Challenge.seconds} giây',
       _ => _failure ?? c!.label,
     };
+    if (scenario.eased.isNotEmpty) {
+      return [
+        phase == Phase.won ? 'Thắng trận' : 'Tường thép đã vỡ',
+        health(c == null ? 50 : 60),
+        'Bài đã bỏ luật khó, chơi lại đủ luật để lấy sao này',
+      ];
+    }
     return [
       phase == Phase.won ? 'Thắng trận' : 'Tường thép đã vỡ',
       health(c == null ? 50 : 60),

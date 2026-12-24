@@ -137,8 +137,8 @@ Game expert(Progress p, Scenario s, int n, int attempt) {
 
 enum Strategy { normal, fixed, fixedNew, skilled }
 
-/// Đội cố định có tháp mới: Nấm độc thay Gió lốc (thay Đá lăn khi chương có
-/// bọ bay), Đầm lầy thay hai ô Gai bắn cuối khi đã mở.
+/// Đội cố định có tháp mới: Máy phun độc thay Quạt lốc (thay Đại bác khi chương có
+/// quái bay), Bể axit thay hai ô Súng liên thanh cuối khi đã mở.
 Game fixedNew(Progress p, Scenario s, int n) {
   final order = build(p, s, 2, n);
   final air = templates[(chapterOf(n) - 2) % 10].main.contains(

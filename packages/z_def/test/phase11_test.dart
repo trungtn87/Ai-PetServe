@@ -36,7 +36,7 @@ Game field(
   loadout: Loadout(towers: towers, skills: skills),
 )..start();
 
-/// Chạy tới khi bọ vào hàng hoặc quá số nhịp.
+/// Chạy tới khi quái vào hàng hoặc quá số nhịp.
 void until(Game g, bool Function() done, [int limit = 60 * hz]) {
   for (var i = 0; i < limit && !done(); i++) {
     g.step();
@@ -44,7 +44,7 @@ void until(Game g, bool Function() done, [int limit = 60 * hz]) {
 }
 
 void main() {
-  test('Năm bản đồ · ô đá, cổng, phần máu và ô tháp cạnh hào', () {
+  test('Năm bản đồ · khối thép, cổng, phần máu và ô tháp cạnh hào', () {
     int rocks(MapLayout m) => [
       for (int row = 1; row <= wallRow; row++)
         for (int c = 1; c <= columns; c++)
@@ -73,7 +73,7 @@ void main() {
     expect(two.nearestGates(4), [0, 1]);
     expect(three.nearestGates(3), [0, 1]);
     expect(three.gateName(1), 'Cổng giữa');
-    expect(MapLayout.straight.gateName(0), 'Rào đá');
+    expect(MapLayout.straight.gateName(0), 'Tường thép');
   });
 
   test('Máu cổng theo phần, cổng cuối nhận phần lẻ, tổng bằng máu tường', () {
@@ -87,31 +87,34 @@ void main() {
     expect(field(bend).gateMaxWalls, [210, 790]);
   });
 
-  test('Bọ đi đất rẽ quanh đá theo seed, trượt dần trên giao diện', () {
-    final sides = <int>{};
-    for (int seed = 1; seed <= 20; seed++) {
-      final g = field(two, seed: seed);
-      final r = put(g, RobotType.soldier, 4, y: 6.5);
-      until(g, () => r.row >= 8);
-      expect(r.column, isIn([3, 5]));
-      expect(r.shiftFrom, 4);
-      expect(r.shiftTick, g.tick - 1);
-      sides.add(r.column);
-      final again = field(two, seed: seed);
-      final copy = put(again, RobotType.soldier, 4, y: 6.5);
-      until(again, () => copy.row >= 8);
-      expect(copy.column, r.column);
-    }
-    expect(sides, {3, 5});
-    final f = field(funnel);
-    final outer = [
-      for (final c in [1, 2, 6, 7]) put(f, RobotType.soldier, c, y: 3),
-    ];
-    until(f, () => outer.every((r) => r.row >= 10));
-    expect(outer.map((r) => r.column), [3, 3, 5, 5]);
-  });
+  test(
+    'Quái đi đất rẽ quanh khối thép theo seed, trượt dần trên giao diện',
+    () {
+      final sides = <int>{};
+      for (int seed = 1; seed <= 20; seed++) {
+        final g = field(two, seed: seed);
+        final r = put(g, RobotType.soldier, 4, y: 6.5);
+        until(g, () => r.row >= 8);
+        expect(r.column, isIn([3, 5]));
+        expect(r.shiftFrom, 4);
+        expect(r.shiftTick, g.tick - 1);
+        sides.add(r.column);
+        final again = field(two, seed: seed);
+        final copy = put(again, RobotType.soldier, 4, y: 6.5);
+        until(again, () => copy.row >= 8);
+        expect(copy.column, r.column);
+      }
+      expect(sides, {3, 5});
+      final f = field(funnel);
+      final outer = [
+        for (final c in [1, 2, 6, 7]) put(f, RobotType.soldier, c, y: 3),
+      ];
+      until(f, () => outer.every((r) => r.row >= 10));
+      expect(outer.map((r) => r.column), [3, 3, 5, 5]);
+    },
+  );
 
-  test('Đường rẽ đẩy bọ bên trái sang cổng phải', () {
+  test('Đường rẽ đẩy quái bên trái sang cổng phải', () {
     final g = field(bend);
     final robots = [
       for (final c in [1, 2, 3, 4]) put(g, RobotType.soldier, c, y: 2),
@@ -124,7 +127,7 @@ void main() {
     expect(g.gateWalls[1], lessThan(790));
   });
 
-  test('Bọ bay, Kiến chúa không bị chặn; Dế trũi nổi ở cổng gần nhất', () {
+  test('Quái bay, Nữ chúa không bị chặn; Quái đào đất nổi ở cổng gần nhất', () {
     final g = field(two);
     final air = put(g, RobotType.flying, 4, y: 6);
     final digger = put(g, RobotType.digger, 4, y: 8);
@@ -152,7 +155,7 @@ void main() {
     expect(core.column, column);
   });
 
-  test('Đốt Sâu khổng lồ đi theo đường của đốt đầu', () {
+  test('Đốt Giun khổng lồ đi theo đường của đốt đầu', () {
     for (int seed = 1; seed <= 8; seed++) {
       final g = field(
         two,
@@ -168,7 +171,7 @@ void main() {
     }
   });
 
-  test('Tổ trứng không rơi vào đá hay hào', () {
+  test('Ổ trứng không rơi vào đá hay hào', () {
     for (final m in [two, three, moat, bend, funnel]) {
       for (int seed = 1; seed <= 25; seed++) {
         final g = field(
@@ -188,7 +191,7 @@ void main() {
     }
   });
 
-  test('Hào làm bọ đi đất chậm 40% ở hàng 7–8, ô giữa bàn bắn quanh hào', () {
+  test('Hào làm quái đi đất chậm 40% ở hàng 7–8, ô giữa bàn bắn quanh hào', () {
     int ticks(MapLayout m, RobotType type) {
       final g = field(m);
       final r = put(g, type, 3, y: 5.5);
@@ -271,7 +274,7 @@ void main() {
         );
         expect(freezeScenario(base).containsKey('map'), isFalse);
         expect(thawScenario(freezeScenario(s)).layout, s.layout);
-        // Bản đồ không đổi lịch bọ, luật hay thời tiết của bài.
+        // Bản đồ không đổi lịch quái, luật hay thời tiết của bài.
         expect(
           jsonEncode(freezeScenario(base)),
           jsonEncode({...freezeScenario(s)}..remove('map')),

@@ -13,7 +13,9 @@ extension TowerTypeReport on TowerType {
     TowerType.beam => 'Tia',
     TowerType.coil => 'Cuộn sét',
     TowerType.mortar => 'Súng cối',
-    _ => label,
+    TowerType.spore => 'Nấm độc',
+    TowerType.vine => 'Dây leo',
+    TowerType.swamp => 'Đầm lầy',
   };
 }
 
@@ -30,7 +32,16 @@ extension RobotTypeReport on RobotType {
     RobotType.engineer => 'Kỹ sư',
     RobotType.shielder => 'Tạo khiên',
     RobotType.digger => 'Đào ngầm',
-    _ => label,
+    RobotType.soldier => 'Kiến lính',
+    RobotType.runner => 'Gián chạy',
+    RobotType.heavy => 'Bọ hung giáp',
+    RobotType.swarm => 'Đàn muỗi',
+    RobotType.flying => 'Ong vò vẽ',
+    RobotType.breaker => 'Mối phá rào',
+    RobotType.nest => 'Tổ trứng',
+    RobotType.larva => 'Ấu trùng',
+    RobotType.moth => 'Bướm đêm',
+    RobotType.worm => 'Sâu khổng lồ',
   };
 }
 
@@ -50,7 +61,12 @@ extension ApexReport on Apex {
     Apex.storm => 'Bão sét',
     Apex.arc => 'Sét xích',
     Apex.range => 'Cối xa',
-    _ => label,
+    Apex.cap => 'Mũ tím',
+    Apex.colony => 'Tản nấm',
+    Apex.bind => 'Rễ sâu',
+    Apex.whip => 'Roi gai',
+    Apex.marsh => 'Ao rộng',
+    Apex.mire => 'Bùn lún',
   };
 }
 

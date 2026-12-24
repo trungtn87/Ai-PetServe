@@ -12,20 +12,20 @@ part 'growth.dart';
 part 'advancement.dart';
 
 enum Skill {
-  strike('Mưa đá'),
-  repair('Mọc rễ'),
-  emp('Khói xua');
+  strike('Không kích'),
+  repair('Vá tường'),
+  emp('Xung điện');
 
   const Skill(this.label);
   final String label;
 }
 
 enum Passive {
-  wall('Rào đá dày'),
-  generator('Rễ hút'),
-  battery('Bình nhựa'),
-  turret('Ụ đất'),
-  recovery('Hồi xanh');
+  wall('Tường thép dày'),
+  generator('Máy phát'),
+  battery('Bình ắc quy'),
+  turret('Bệ tháp'),
+  recovery('Tự sửa');
 
   int get cap => switch (this) {
     turret => 2,
@@ -293,7 +293,7 @@ class Progress {
       throw const FormatException('Sai phiên bản');
     }
     final p = Progress()..parts = data['parts'] as int;
-    if (p.parts < 0) throw const FormatException('Hạt giống âm');
+    if (p.parts < 0) throw const FormatException('Linh kiện âm');
     void read<K>(
       String key,
       Map<K, int> target,
@@ -438,7 +438,7 @@ class Upgrade {
         (tower == null || after != towerUnlock[tower]))
       'Thắng bài $after',
     if (category == Category.tech && !p.decoded(Mutation.values.byName(id)))
-      'Hạ ${p.samples[Mutation.values.byName(id)] ?? 0}/${p.needed(Mutation.values.byName(id))} bọ · ${Mutation.values.byName(id).label}',
+      'Hạ ${p.samples[Mutation.values.byName(id)] ?? 0}/${p.needed(Mutation.values.byName(id))} quái · ${Mutation.values.byName(id).label}',
   ];
   bool unlocked(Progress p) => needs(p).isEmpty;
   int? cost(Progress p) => unlocked(p) ? price(p) : null;

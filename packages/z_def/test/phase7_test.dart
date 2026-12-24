@@ -282,7 +282,7 @@ void main() {
     other.step();
     expect(loss(side), 38);
   });
-  test('Bão sét 5×5, Sét xích bốn lần giảm dần', () {
+  test('Bão sét 5×5, Điện xích bốn lần giảm dần', () {
     final g = duel(Apex.storm);
     target(g, 2);
     final near = target(g, 4, y: 8), far = target(g, 5);

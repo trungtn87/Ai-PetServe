@@ -11,6 +11,7 @@ import '../core/catalog.dart';
 import '../core/progress.dart';
 import '../core/storage.dart';
 import 'palette.dart';
+import 'art.dart';
 import 'board_painter.dart' show TowerIcon;
 import 'tree.dart';
 import 'evolution_view.dart';
@@ -20,26 +21,26 @@ import 'play_screen.dart';
 enum Facility {
   tree(
     'Cây tiến hóa',
-    'Tháp · Đòn chính · Module · Nghiên cứu bọ',
-    Icons.park_outlined,
+    'Tháp · Đòn chính · Module · Nghiên cứu quái',
+    Icons.account_tree_outlined,
     GcColors.pulse,
   ),
-  command(
-    'Chòi canh',
-    'Kỹ năng chủ động',
-    Icons.cottage_outlined,
-    GcColors.cannon,
-  ),
+  command('Đài chỉ huy', 'Kỹ năng chủ động', Icons.cell_tower, GcColors.cannon),
   power(
-    'Cây nhựa sống',
-    'Nhựa sống và hồi chiêu',
-    Icons.water_drop_outlined,
+    'Trạm năng lượng',
+    'Năng lượng và hồi chiêu',
+    Icons.bolt,
     GcColors.energy,
   ),
-  mechanics('Vườn ươm', 'Rào đá và ụ đất', Icons.yard_outlined, GcColors.core),
+  mechanics(
+    'Xưởng máy',
+    'Tường thép và bệ tháp',
+    Icons.factory_outlined,
+    GcColors.core,
+  ),
   data(
     'Sổ quan sát',
-    'Nhật ký tiến hóa của bọ',
+    'Nhật ký tiến hóa của quái',
     Icons.menu_book_outlined,
     GcColors.mutation,
   );
@@ -92,6 +93,18 @@ class _HomeState extends State<ZDefHome> {
   }
 
   late var _campaign = _open();
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(ZArt.open());
+  }
+
+  @override
+  void dispose() {
+    ZArt.close();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) => FutureBuilder(
@@ -233,7 +246,7 @@ class _BaseState extends State<Base> {
           scrollable: true,
           title: const Text('Lấy tiến trình từ Drive?'),
           content: Text(
-            'Chương ${remote.chapter} · Bài ${remote.stage}\n${remote.parts} hạt giống\nNgày lưu ${copy.savedAt.toLocal().toString().substring(0, 16)}\n\nZ def sẽ giữ bản trên thiết bị trong before-restore.json trên Drive trước khi thay thế.',
+            'Chương ${remote.chapter} · Bài ${remote.stage}\n${remote.parts} linh kiện\nNgày lưu ${copy.savedAt.toLocal().toString().substring(0, 16)}\n\nZ def sẽ giữ bản trên thiết bị trong before-restore.json trên Drive trước khi thay thế.',
           ),
           actions: [
             TextButton(
@@ -385,8 +398,8 @@ class _BaseState extends State<Base> {
         scrollable: true,
         title: const Text('Chơi lại Chương 1?'),
         content: Text(
-          'Z def sẽ xóa toàn bộ hạt giống, cấp tháp và đòn chính, module, kỹ năng, '
-          'nâng cấp bị động, ngọc, thông thạo, công thức ghép, sao, các bài đã thắng, thống kê, kháng tháp và nhật ký tiến hóa của bọ.\n\n'
+          'Z def sẽ xóa toàn bộ linh kiện, cấp tháp và đòn chính, module, kỹ năng, '
+          'nâng cấp bị động, ngọc, thông thạo, công thức ghép, sao, các bài đã thắng, thống kê, kháng tháp và nhật ký tiến hóa của quái.\n\n'
           "$resetNote Dữ liệu khác của PetServe Z vẫn được giữ nguyên.",
         ),
         actions: [
@@ -455,7 +468,7 @@ class _BaseState extends State<Base> {
         data: ThemeData(
           brightness: Brightness.dark,
           useMaterial3: true,
-          colorSchemeSeed: GcColors.pulse,
+          colorSchemeSeed: GcColors.core,
           fontFamily: Theme.of(context).textTheme.bodyMedium?.fontFamily,
         ),
         child: Scaffold(
@@ -494,14 +507,14 @@ class _BaseState extends State<Base> {
                               onPressed: settings,
                             ),
                           const Icon(
-                            Icons.grass,
+                            Icons.memory,
                             color: GcColors.energy,
                             size: 19,
                           ),
                           const SizedBox(width: 5),
                           Text(
                             '${p.parts}',
-                            semanticsLabel: '${p.parts} hạt giống',
+                            semanticsLabel: '${p.parts} linh kiện',
                             style: gcNumbers.copyWith(
                               fontWeight: FontWeight.bold,
                               color: GcColors.energy,
@@ -599,7 +612,7 @@ class _BaseState extends State<Base> {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       const Text(
-        'KHU VƯỜN',
+        'CĂN CỨ',
         style: TextStyle(
           color: GcColors.textMuted,
           fontSize: 12,
@@ -658,7 +671,7 @@ class _BaseState extends State<Base> {
       ),
       const SizedBox(height: 20),
       const Text(
-        'Dùng hạt giống để nâng tháp và giữ rào đá.',
+        'Dùng linh kiện để nâng tháp và giữ tường thép.',
         textAlign: TextAlign.center,
         style: TextStyle(color: GcColors.textMuted),
       ),
@@ -731,7 +744,7 @@ class _BaseState extends State<Base> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _heading('Nghiên cứu bọ', Mutation.values.where(p.decoded).length, 6),
+        _heading('Nghiên cứu quái', Mutation.values.where(p.decoded).length, 6),
         for (final m in Mutation.values)
           Padding(
             padding: const EdgeInsets.only(bottom: 12),
@@ -750,12 +763,12 @@ class _BaseState extends State<Base> {
             ),
           ),
         const Text(
-          'Rễ trượt cần 60 mẫu Gián chạy hoặc Bò sườn. Công nghệ khác cần 100 mẫu cùng đột biến.',
+          'Ray trượt cần 60 mẫu Kẻ chạy điên hoặc Đánh sườn. Công nghệ khác cần 100 mẫu cùng đột biến.',
         ),
-        _heading('Nhật ký tiến hóa của bọ', history.length, 4),
+        _heading('Nhật ký tiến hóa của quái', history.length, 4),
         if (history.isEmpty)
           const Text(
-            'Chưa phát hiện đột biến. Thắng bài mới để xem bọ thích nghi với cách bạn đánh.',
+            'Chưa phát hiện đột biến. Thắng bài mới để xem quái thích nghi với cách bạn đánh.',
           ),
         for (final d in history.reversed)
           _card(
@@ -811,7 +824,7 @@ class _BaseState extends State<Base> {
         ),
       ),
       if (w != Weather.clear)
-        const Text(' · +10% hạt giống', style: TextStyle(fontSize: 12)),
+        const Text(' · +10% linh kiện', style: TextStyle(fontSize: 12)),
     ],
   );
 
@@ -827,7 +840,7 @@ class _BaseState extends State<Base> {
           fontWeight: FontWeight.bold,
         ),
       ),
-      const Text(' · +10% hạt giống', style: TextStyle(fontSize: 12)),
+      const Text(' · +10% linh kiện', style: TextStyle(fontSize: 12)),
       if (!p.seenMaps.contains(m))
         const Text(
           ' · Bản đồ mới',
@@ -938,7 +951,7 @@ class _BaseState extends State<Base> {
               children: [
                 Text(
                   p.available(n)
-                      ? '${scenario(n).waves.length} đợt${scenario(n).boss ? " · Kiến chúa" : ""}${p.evolution.at(n).isEmpty ? "" : " · ${p.evolution.at(n).map((m) => m.label).join(" · ")}"}'
+                      ? '${scenario(n).waves.length} đợt${scenario(n).boss ? " · Nữ chúa" : ""}${p.evolution.at(n).isEmpty ? "" : " · ${p.evolution.at(n).map((m) => m.label).join(" · ")}"}'
                       : 'Thắng bài ${stageOf(n) - 1} để mở',
                 ),
                 if (chapterOf(n) >= 12) _weather(scenario(n).weather),
@@ -979,9 +992,9 @@ class _BaseState extends State<Base> {
           ),
         ),
       const Text(
-        'Cách lấy sao\nThắng được 1 sao. Chương 1–3 cần giữ 50% máu rào để đạt 2 sao, 90% để đạt 3 sao. '
+        'Cách lấy sao\nThắng được 1 sao. Chương 1–3 cần giữ 50% máu tường để đạt 2 sao, 90% để đạt 3 sao. '
         'Từ Chương 4, giữ ít nhất 60% để đạt 2 sao và hoàn thành thử thách để đạt 3 sao. '
-        'Chơi lại vẫn giữ kỷ lục và nhận thêm 30 hạt giống mỗi sao mới.',
+        'Chơi lại vẫn giữ kỷ lục và nhận thêm 30 linh kiện mỗi sao mới.',
         style: TextStyle(color: GcColors.textMuted),
       ),
     ],
@@ -1029,30 +1042,30 @@ class _BaseState extends State<Base> {
                 if (p.apex[t] case final a?) Text('${t.label} · ${a.label}'),
               if (scenario.boss) ...[
                 const Text(
-                  'Đợt cuối · Kiến chúa',
+                  'Đợt cuối · Nữ chúa đột biến',
                   style: TextStyle(
                     color: GcColors.enemy,
                     fontWeight: FontWeight.bold,
                   ),
                 ),
                 Text(
-                  'Cột 4 · $bossHp máu · Gọi ${scenario.production?.label ?? "Kiến lính, Ong vò vẽ rồi Gián chạy"}.',
+                  'Cột 4 · $bossHp máu · Gọi ${scenario.production?.label ?? "Chó đột biến, Mắt bay rồi Kẻ chạy điên"}.',
                 ),
                 const Text(
-                  'Dùng Tập trung phá hai túi trứng. Kiến chúa có khiên khi còn 70% máu và lộ bụng dưới 35%.',
+                  'Dùng Tập trung phá hai túi trứng. Nữ chúa có màng nhầy khi còn 70% máu và lộ bụng dưới 35%.',
                 ),
                 const Divider(),
               ],
               for (final e in p.resistance.entries)
                 Text(
-                  'Bọ đang kháng ${[...TowerType.values.where((t) => t.name == e.key).map((t) => t.label), ...p.recipes.where((t) => t.name == e.key).map((t) => t.label)].single} −${10 * e.value}%',
+                  'Quái đang kháng ${[...TowerType.values.where((t) => t.name == e.key).map((t) => t.label), ...p.recipes.where((t) => t.name == e.key).map((t) => t.label)].single} −${10 * e.value}%',
                   style: const TextStyle(
                     color: GcColors.enemy,
                     fontWeight: FontWeight.bold,
                   ),
                 ),
               if (scenario.boss) ...[
-                const Text('Kiến chúa · Không sợ hoặc chịu nguyên tố'),
+                const Text('Nữ chúa · Không sợ hoặc chịu nguyên tố'),
                 for (final move in QueenMove.at(n))
                   Text(
                     move.label,
@@ -1113,7 +1126,7 @@ class _BaseState extends State<Base> {
             value: fusion == f,
             secondary: TowerIcon(f.base, fusion: f),
             title: Text(f.label),
-            subtitle: Text('${f.pair} · ${f.cost} nhựa sống'),
+            subtitle: Text('${f.pair} · ${f.cost} năng lượng'),
             onChanged: towers.length >= p.towerLimit || !f.allowed(rule, towers)
                 ? null
                 : (v) => setState(() => fusion = v == true ? f : null),
@@ -1190,7 +1203,7 @@ class _BaseState extends State<Base> {
               ],
             ),
             subtitle: Text(
-              'Cấp ${u.rank(p)} · Đòn chính ${p.rounds(t)} · ${t.cost} nhựa sống${p.apex[t] == null ? "" : " · ${p.apex[t]!.label}"}${rule?.banned == t ? " · Cấm" : ""}',
+              'Cấp ${u.rank(p)} · Đòn chính ${p.rounds(t)} · ${t.cost} năng lượng${p.apex[t] == null ? "" : " · ${p.apex[t]!.label}"}${rule?.banned == t ? " · Cấm" : ""}',
             ),
             value: selected,
             onChanged: !selected && (blocked || slotsUsed >= p.towerLimit)
@@ -1238,50 +1251,37 @@ class _Traces extends CustomPainter {
       ..color = GcColors.core.withValues(
         alpha: .38 + .6 * upgrades / (upgrades + 10),
       )
-      ..strokeWidth = 1.6;
-    final stem = Path()..moveTo(center, 40);
-    for (int i = 1; i < 6; i++) {
-      final y = size.height * i / 6;
-      stem.quadraticBezierTo(center + (i.isEven ? 14 : -14), y - 35, center, y);
-      for (final side in [-1.0, 1.0]) {
-        if (i.isOdd) {
-          stem.moveTo(center, y);
-          stem.quadraticBezierTo(
-            center + side * 55,
-            y - 36,
-            center + side * 120,
-            y,
-          );
-        } else {
-          canvas.drawPath(
-            Path()
-              ..moveTo(center, y)
-              ..quadraticBezierTo(
-                center + side * 2,
-                y - 14,
-                center + side * 16,
-                y - 12,
-              )
-              ..quadraticBezierTo(center + side * 13, y + 1, center, y),
-            trace,
-          );
-        }
-      }
-      stem.moveTo(center, y);
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.5;
+    final dot = Paint()..color = trace.color;
+    // Đường điện từ cây tiến hóa tỏa ra các khu của căn cứ.
+    for (final dx in [-4.0, 4.0]) {
+      canvas.drawLine(
+        Offset(center + dx, 40),
+        Offset(center + dx, size.height * 5 / 6),
+        trace,
+      );
     }
-    canvas.drawPath(
-      stem,
-      trace
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.5,
-    );
+    for (var i = 1; i < 6; i += 2) {
+      final y = size.height * i / 6;
+      for (final side in [-1.0, 1.0]) {
+        canvas.drawPath(
+          Path()
+            ..moveTo(center + side * 4, y - 12)
+            ..lineTo(center + side * 16, y)
+            ..lineTo(center + side * 120, y),
+          trace,
+        );
+        canvas.drawCircle(Offset(center + side * 4, y - 12), 4, dot);
+      }
+    }
   }
 
   @override
   bool shouldRepaint(_Traces oldDelegate) => upgrades != oldDelegate.upgrades;
 }
 
-/// Hình thu nhỏ của bản đồ: đá, hào và các cổng.
+/// Hình thu nhỏ của bản đồ: khối thép, rãnh và các cổng.
 class MapThumb extends StatelessWidget {
   const MapThumb(this.layout, {super.key});
   final MapLayout layout;
@@ -1300,20 +1300,20 @@ class _MapThumbPainter extends CustomPainter {
     final w = size.width / columns, h = size.height / wallRow;
     canvas.drawRRect(
       RRect.fromRectAndRadius(Offset.zero & size, const Radius.circular(4)),
-      Paint()..color = GcColors.grass,
+      Paint()..color = GcColors.floor,
     );
     for (int row = 1; row < wallRow; row++) {
       if (layout.moatRow(row) && row == 7) {
         canvas.drawRect(
           Rect.fromLTWH(0, (row - 1) * h, size.width, h),
-          Paint()..color = const Color(0xff2f6f8f),
+          Paint()..color = const Color(0xff8fd43a),
         );
       }
       for (int c = 1; c <= columns; c++) {
         if (layout.rock(c, row)) {
           canvas.drawRect(
             Rect.fromLTWH((c - 1) * w, (row - 1) * h, w, h).deflate(.5),
-            Paint()..color = const Color(0xff8a8172),
+            Paint()..color = const Color(0xffc3ced9),
           );
         }
       }

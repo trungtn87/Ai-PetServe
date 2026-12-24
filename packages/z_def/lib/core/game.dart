@@ -128,7 +128,7 @@ class Robot {
   double get y => distance / units;
   // Cổng nhận sát thương, chốt lần đầu chạm tường.
   int? gate;
-  // Cột cũ và nhịp lúc rẽ, để giao diện vẽ bọ trượt sang cột mới.
+  // Cột cũ và nhịp lúc rẽ, để giao diện vẽ quái trượt sang cột mới.
   int shiftFrom = 0, shiftTick = -100;
 }
 
@@ -196,11 +196,11 @@ class Tower {
           TowerType.cannon => 'Lan rộng thêm 0,4 ô',
           TowerType.ice => 'Rộng thêm 1 cột',
           TowerType.antiAir => 'Thêm 1 lốc mỗi loạt',
-          TowerType.beam => 'Tích nắng ×1,5',
-          TowerType.coil => 'Nảy thêm 2 bọ ngoài vùng',
+          TowerType.beam => 'Tích nhiệt ×1,5',
+          TowerType.coil => 'Nảy thêm 2 quái ngoài vùng',
           TowerType.mortar => 'Thêm 1 cầu lửa mỗi loạt',
           TowerType.spore || TowerType.vine => 'Thêm 2 cột tầm đánh',
-          TowerType.swamp => 'Bùn rộng thêm 1 cột',
+          TowerType.swamp => 'Axit rộng thêm 1 cột',
         };
   double? get upgradeCost => switch (battleLevel) {
     1 => type.cost.toDouble(),
@@ -237,8 +237,8 @@ class Tower {
       ? 1
       : column - (width - (column < 4 ? 1 : 0)) ~/ 2;
   int get right => left + width - 1;
-  // Ô giữa bàn (Hào nước) dời tầm lên theo hàng của ô, vẫn bắn tới hàng
-  // ngay dưới ô. Núi lửa và các ô trên tường giữ tầm cũ.
+  // Ô giữa bàn (Rãnh axit) dời tầm lên theo hàng của ô, vẫn bắn tới hàng
+  // ngay dưới ô. Súng cối lửa và các ô trên tường giữ tầm cũ.
   int get forward => type == TowerType.mortar || slotRow(slot) >= wallRow - 1
       ? 0
       : wallRow - 1 - slotRow(slot);
@@ -456,7 +456,7 @@ class Game {
     _gates[r == null ? 0 : _gateFor(r)] -= damage - absorbed;
     if (damage > absorbed && challenge?.id == ChallengeId.untouched) {
       _failure ??=
-          'Bọ gây sát thương lên rào lúc ${ChallengeResult._clock(tick)}';
+          'Quái gây sát thương lên tường lúc ${ChallengeResult._clock(tick)}';
     }
   }
 
@@ -611,15 +611,15 @@ class Game {
   String get lossHint {
     if (contacts.containsKey(RobotType.breaker) &&
         !towers.any((t) => t.priority == Priority.danger)) {
-      return 'Mối phá rào đã tới đích. Chọn ưu tiên Nguy hiểm để chặn sớm.';
+      return 'Quái húc tường đã tới đích. Chọn ưu tiên Nguy hiểm để chặn sớm.';
     }
     if (contacts.containsKey(RobotType.flying) &&
         !towers.any((t) => t.type == TowerType.antiAir)) {
-      return 'Ong vò vẽ đã áp sát rào đá. Hãy bổ sung Gió lốc.';
+      return 'Mắt bay đã áp sát tường thép. Hãy bổ sung Quạt lốc.';
     }
     if (contacts.containsKey(RobotType.heavy) &&
         !towers.any((t) => t.module == Module.pierce)) {
-      return 'Bọ hung giáp đã tới rào đá. Gắn Gai nhọn để xuyên giáp.';
+      return 'Gã khổng lồ đã tới tường thép. Gắn Đạn xuyên giáp để xuyên giáp.';
     }
     if (towers.isNotEmpty &&
         (towers.every((t) => t.column < 4) ||
@@ -627,19 +627,19 @@ class Game {
       return 'Dời bớt tháp sang cánh còn trống.';
     }
     if (towers.isEmpty && energy >= TowerType.gun.cost) {
-      return 'Còn nhựa sống chưa dùng. Hãy đặt tháp ở hai cánh trước khi bắt đầu.';
+      return 'Còn năng lượng chưa dùng. Hãy đặt tháp ở hai cánh trước khi bắt đầu.';
     }
     if (energy >= overloadCost) {
-      return 'Bạn còn đủ nhựa sống để Bùng sức. Giữ tháp khi bọ áp sát.';
+      return 'Bạn còn đủ năng lượng để Bùng sức. Giữ tháp khi quái áp sát.';
     }
     if (contacts.containsKey(RobotType.flying)) {
-      return 'Đặt thêm Gió lốc để chặn Ong vò vẽ.';
+      return 'Đặt thêm Quạt lốc để chặn Mắt bay.';
     }
     if (contacts.containsKey(RobotType.heavy)) {
-      return 'Gắn Gai nhọn để xuyên giáp Bọ hung giáp.';
+      return 'Gắn Đạn xuyên giáp để xuyên giáp Gã khổng lồ.';
     }
     if (contacts.containsKey(RobotType.breaker)) {
-      return 'Hãy ưu tiên Mối phá rào ngay khi chúng vào tầm.';
+      return 'Hãy ưu tiên Quái húc tường ngay khi chúng vào tầm.';
     }
     return 'Hãy phân bố tháp đều hai cánh để giảm khoảng trống.';
   }
@@ -1612,7 +1612,7 @@ class Game {
     r.fraction += dealt;
     r.hp -= r.fraction ~/ 1000;
     r.fraction %= 1000;
-    // Ghi phần sát thương tăng thêm từ Giá buốt cho nguồn làm chậm.
+    // Ghi phần sát thương tăng thêm từ Giòn lạnh cho nguồn làm chậm.
     final assist =
         elements && t != null && r.vulnerability > 0 && r.chilling != null
         ? max(0, dealt - (amount * 100 ~/ (100 + r.vulnerability)))

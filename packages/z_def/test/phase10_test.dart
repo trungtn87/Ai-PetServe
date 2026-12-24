@@ -43,7 +43,7 @@ Game arena({
 }
 
 void main() {
-  test('Nấm độc · một cột, cộng lớp qua màng, giáp trừ từng lớp và giữ mốc mỗi giây', () {
+  test('Máy phun độc · một cột, cộng lớp qua màng, giáp trừ từng lớp và giữ mốc mỗi giây', () {
     final g = arena(type: spore);
     final heavy = put(g, RobotType.heavy, 2)..shield = 60000;
     final other = put(g, RobotType.soldier, 1, y: 7);
@@ -68,7 +68,7 @@ void main() {
     expect(heavy.poison, isEmpty);
     expect(heavy.shield, 60000);
   });
-  test('Bọ chết vì độc lan hai lớp sang đúng bọ gần nhất', () {
+  test('Quái chết vì độc lan hai lớp sang đúng quái gần nhất', () {
     final g = arena(type: spore);
     final dead = put(g, RobotType.soldier, 2)..hp = 8;
     g.step();
@@ -80,7 +80,7 @@ void main() {
     expect(far.poison, isEmpty);
     expect(close.poison, hasLength(2));
   });
-  test('Dây leo · nhanh nhất, trùm, thời gian trói và chu kỳ', () {
+  test('Cáp móc · nhanh nhất, trùm, thời gian trói và chu kỳ', () {
     final g = arena(type: vine);
     final slow = put(g, RobotType.heavy, 2);
     final fast = put(g, RobotType.runner, 2, y: 7);
@@ -101,7 +101,7 @@ void main() {
     queen.step();
     expect(queen.mother!.core.bound, 23);
   });
-  test('Đầm lầy · hàng 2–4, chậm 30%, kéo Dế trũi, bỏ qua bọ bay', () {
+  test('Bể axit · hàng 2–4, chậm 30%, kéo Quái đào đất, bỏ qua quái bay', () {
     final g = arena(type: swamp);
     final d = put(g, RobotType.digger, 1);
     final air = put(g, RobotType.moth, 2);
@@ -120,7 +120,7 @@ void main() {
     g.step();
     expect(d.hp, 112);
   });
-  test('Rời bùn vẫn giữ thời gian Tro bụi còn lại', () {
+  test('Rời axit vẫn giữ thời gian Khói mù còn lại', () {
     final g = arena(type: swamp);
     final r = put(g, RobotType.heavy, 2)
       ..smoke = 20
@@ -171,7 +171,7 @@ void main() {
     }
   });
   test(
-    'Tổ trứng · cùng seed, tối đa hai tổ, nở đúng nhịp và dừng khi bị phá',
+    'Ổ trứng · cùng seed, tối đa hai tổ, nở đúng nhịp và dừng khi bị phá',
     () {
       Game nests() => arena(pests: List.filled(3, RobotType.nest))..steps(4);
       final g = nests();
@@ -196,7 +196,7 @@ void main() {
       );
     },
   );
-  test('Ấu trùng lột xác ở giây 8 theo seed, giữ vị trí', () {
+  test('Ấu thể lột xác ở giây 8 theo seed, giữ vị trí', () {
     RobotType molt(int seed) {
       final g = arena(seed: seed);
       final r = put(g, RobotType.larva, 2, y: 0);
@@ -271,7 +271,7 @@ void main() {
       everyElement(isFalse),
     );
   });
-  test('Lịch 12–60 · thời tiết chung, giữ máu từng đợt, mốc bọ và Độc', () {
+  test('Lịch 12–60 · thời tiết chung, giữ máu từng đợt, mốc quái và Độc', () {
     final templates = loadTemplates(maps: false),
         old = loadTemplates(classic: true),
         economy = loadChapter().last;
@@ -427,7 +427,7 @@ void main() {
     expect(again.gardenRules, isFalse);
     expect(again.matchStats.toJson(), g.matchStats.toJson());
   });
-  test('Lưu ngọc, module, ghép và phát lại với gió, bọ mới và Độc', () {
+  test('Lưu ngọc, module, ghép và phát lại với gió, quái mới và Độc', () {
     final p = garden(26)
       ..recipes.add(Fusion.thornPoison)
       ..parts = 10000;

@@ -125,7 +125,7 @@ void main() {
       final s = p.generated[n]!.withChallenge(null);
       prepare(p);
       if (c >= 12) {
-        // Đo riêng đội hình cố định kèm Mọc rễ của giai đoạn 7.
+        // Đo riêng đội hình cố định kèm Vá tường của giai đoạn 7.
         if (run(p, s, n, 2, control: true).stars == 3) {
           control++;
         }
@@ -191,7 +191,7 @@ void main() {
     }
     // ignore: avoid_print
     print(
-      '$table\nThường $normal/245 · Giỏi $skilledWins/245 · 3★ $expert/245 · Đối chứng Mọc rễ $control/245 · Rễ trượt $roots · Đổi $swaps, đổi chủ lực $changed · Ghép $used · 3★ thường $normalStars · Lượt tối đa $most / $maxExpert',
+      '$table\nThường $normal/245 · Giỏi $skilledWins/245 · 3★ $expert/245 · Đối chứng Vá tường $control/245 · Ray trượt $roots · Đổi $swaps, đổi chủ lực $changed · Ghép $used · 3★ thường $normalStars · Lượt tối đa $most / $maxExpert',
     );
     expect([normal, normalStars, expert, control], [159, 109, 144, 237]);
     expect(roots, inInclusiveRange(1, 29));

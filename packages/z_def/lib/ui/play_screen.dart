@@ -10,8 +10,10 @@ import 'package:material_ui/material_ui.dart';
 import '../core/config.dart';
 import '../core/catalog.dart';
 import '../core/game.dart';
+import 'board_fx.dart';
 import 'board_painter.dart';
 import 'palette.dart';
+import 'steel.dart';
 import 'evolution_view.dart';
 import '../core/evolution.dart';
 
@@ -62,6 +64,7 @@ class PlayScreenState extends State<PlayScreen>
   String? _notice;
   bool _storageError = false;
   int? selected;
+  BoardFx _fx = BoardFx();
   Fusion? fusion;
   TowerType preview = TowerType.gun;
   _Mode _mode = _Mode.select;
@@ -96,6 +99,7 @@ class PlayScreenState extends State<PlayScreen>
       progress: widget.campaign.progress,
       loadout: widget.loadout,
     );
+    _fx = BoardFx();
     _units = 0;
     _forecastOpen = false;
     speed = 1;
@@ -130,7 +134,7 @@ class PlayScreenState extends State<PlayScreen>
       brightness: Brightness.dark,
       useMaterial3: true,
       fontFamily: Theme.of(context).textTheme.bodyMedium?.fontFamily,
-      colorSchemeSeed: GcColors.pulse,
+      colorSchemeSeed: GcColors.core,
     );
     // AlarmHost có thể đẩy màn chuông trong cùng Activity.
     if (ModalRoute.isCurrentOf(context) == false && !game.over) _pause();
@@ -173,6 +177,7 @@ class PlayScreenState extends State<PlayScreen>
       _units -= 1000000;
       game.step();
     }
+    _fx.observe(game);
     _onPhaseChange(before);
     setState(() {});
   }
@@ -224,18 +229,19 @@ class PlayScreenState extends State<PlayScreen>
         _notice = t.cooldown > 0
             ? null
             : game.energy < game.overloadPrice
-            ? 'Cần 50 nhựa sống để Bùng sức'
+            ? 'Cần 50 năng lượng để Bùng sức'
             : t.offline > 0
             ? 'Tháp đang tạm ngừng'
             : t.type == TowerType.antiAir
-            ? 'Chưa có ong vò vẽ trong vùng'
-            : 'Chưa có bọ trong vùng';
+            ? 'Chưa có mắt bay trong vùng'
+            : 'Chưa có quái trong vùng';
       }
       return;
     }
     switch (_mode) {
       case _Mode.strike:
         if (game.strike(row)) {
+          _fx.observe(game);
           _clear();
           _onPhaseChange(Phase.battle);
         }
@@ -298,9 +304,9 @@ class PlayScreenState extends State<PlayScreen>
           ? 'Chạm ô trống · ngừng bắn 2 giây'
           : 'Chạm ô trống hoặc tháp cần đổi chỗ';
     }
-    if (_mode == _Mode.focus) return 'Chạm vào bọ cần tập trung đánh';
+    if (_mode == _Mode.focus) return 'Chạm vào quái cần tập trung đánh';
     if (_mode == _Mode.strike) {
-      return 'Chạm ${game.progress.skills[Skill.strike] == 5 ? "hàng đầu (2 hàng)" : "một hàng"} để gọi Mưa đá · ${game.stats(Skill.strike).power} sát thương';
+      return 'Chạm ${game.progress.skills[Skill.strike] == 5 ? "hàng đầu (2 hàng)" : "một hàng"} để gọi Không kích · ${game.stats(Skill.strike).power} sát thương';
     }
     final t = _tower;
     if (t == null) {
@@ -312,7 +318,7 @@ class PlayScreenState extends State<PlayScreen>
           final stage = switch (m.phase) {
             BossPhase.factory => 'Phá túi trứng ở cột 3 và 5',
             BossPhase.shield =>
-              'Khiên ${(m.core.shield / 1000).ceil()} · Chặn hai cánh',
+              'Màng nhầy ${(m.core.shield / 1000).ceil()} · Chặn hai cánh',
             BossPhase.exposed => 'Hở bụng · Tập trung vào cột 4',
           };
           return '${m.core.hp}/${m.core.maxHp} · $stage';
@@ -320,7 +326,7 @@ class PlayScreenState extends State<PlayScreen>
         if (game.towers.length == game.positions.length) {
           return 'Chạm tháp để đổi ưu tiên · Giữ để Bùng sức';
         }
-        return 'Chạm ô + trên rào đá để xem vùng bắn';
+        return 'Chạm ô + trên tường thép để xem vùng bắn';
       }
       if (fusion case final f?) {
         return game.canBuildFusion
@@ -331,9 +337,9 @@ class PlayScreenState extends State<PlayScreen>
       final damage = _number(tower.displayDamage);
       return '${preview.label} · ${preview.element.label} · ${tower.width} × ${_number(tower.reach)} · ${switch (preview) {
         TowerType.spore => 'Độc dọc cột · $damage mỗi lớp/giây, tối đa 5 lớp trong 4 giây',
-        TowerType.vine => 'Trói bọ nhanh hoặc chúa · $damage mỗi ${_number(1 / tower.rate)} giây',
-        TowerType.swamp => 'Bùn chậm ${tower.mudStrength}% · $damage mỗi đòn, kéo Dế trũi lên',
-        TowerType.coil => '$damage mỗi ${_number(1 / tower.rate)} giây · 3 × 3, cả Ong vò vẽ',
+        TowerType.vine => 'Trói quái nhanh hoặc Nữ chúa · $damage mỗi ${_number(1 / tower.rate)} giây',
+        TowerType.swamp => 'Axit chậm ${tower.mudStrength}% · $damage mỗi đòn, kéo Quái đào đất lên',
+        TowerType.coil => '$damage mỗi ${_number(1 / tower.rate)} giây · 3 × 3, cả Mắt bay',
         TowerType.mortar => '$damage lan 0,8 ô · hàng 8–14, chỉ mặt đất',
         TowerType.gun => '$damage sát thương × ${_number(tower.rate)} phát/giây',
         TowerType.cannon => '$damage lan ${_number(game.splashRadius)} ô mỗi ${_number(1 / tower.rate)} giây',
@@ -350,12 +356,12 @@ class PlayScreenState extends State<PlayScreen>
     if (t.cooldown > 0) {
       return '${t.label} · Hồi Bùng sức ${(t.cooldown / hz).ceil()} giây';
     }
-    return 'Giữ ${t.label} để Bùng sức · ${game.overloadPrice} nhựa sống · ${switch (t.type) {
+    return 'Giữ ${t.label} để Bùng sức · ${game.overloadPrice} năng lượng · ${switch (t.type) {
       TowerType.spore || TowerType.vine || TowerType.swamp || TowerType.coil || TowerType.mortar => 'Bắn ngay 1 loạt',
       TowerType.gun => '×2 trong 6 giây',
       TowerType.cannon => '3 quả',
       TowerType.ice => 'Đóng băng 2 giây',
-      TowerType.antiAir => 'Tối đa 5 ong vò vẽ',
+      TowerType.antiAir => 'Tối đa 5 mắt bay',
       TowerType.beam => 'Tối đa trong 6 giây',
     }}';
   }
@@ -422,7 +428,7 @@ class PlayScreenState extends State<PlayScreen>
     shrinkWrap: true,
     padding: const EdgeInsets.all(20),
     children: [
-      const Icon(Icons.water_drop_outlined, size: 42, color: GcColors.energy),
+      const Icon(Icons.bolt, size: 42, color: GcColors.energy),
       const Text(
         'Z · Mệnh lệnh chiến thuật',
         textAlign: TextAlign.center,
@@ -430,7 +436,7 @@ class PlayScreenState extends State<PlayScreen>
       ),
       const SizedBox(height: 8),
       Text(
-        'Đã xong đợt 2 · Rào đá ${game.wall}/${game.maxWall} · ${_number(game.energy)} nhựa sống',
+        'Đã xong đợt 2 · Tường thép ${game.wall}/${game.maxWall} · ${_number(game.energy)} năng lượng',
         textAlign: TextAlign.center,
       ),
       const Text(
@@ -473,7 +479,7 @@ class PlayScreenState extends State<PlayScreen>
       child: Column(
         children: [
           const Text(
-            'Dò tổ · Đợt 3',
+            'Dò hang · Đợt 3',
             style: TextStyle(
               color: GcColors.pulse,
               fontWeight: FontWeight.bold,
@@ -512,8 +518,9 @@ class PlayScreenState extends State<PlayScreen>
     final ok = game.challengeOnTrack;
     final color = ok ? GcColors.energy : GcColors.enemy;
     final status = game.challengeProgress;
-    return _fit(
-      Semantics(
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Semantics(
         label: 'Thử thách ${ok ? "✓" : "✗"} $status',
         excludeSemantics: true,
         child: DefaultTextStyle(
@@ -539,163 +546,345 @@ class PlayScreenState extends State<PlayScreen>
     );
   }
 
-  Widget _play() {
-    final prepare = game.phase == Phase.prepare;
-    final status = prepare
-        ? 'Chuẩn bị'
-        : game.fighting
-        ? 'Đợt ${game.wave}/${game.scenario.waves.length} · ${game.mother != null
-              ? "Kiến chúa"
-              : game.wave == game.scenario.waves.length
-              ? "Tổng tấn công"
-              : "Giao chiến"}'
-        : 'Nghỉ · ${(game.rest / hz).ceil()} giây';
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 10),
-      child: Column(
-        children: [
-          Row(
-            children: [
-              IconButton(
-                tooltip: 'Quay lại',
-                onPressed: () => Navigator.maybePop(context),
-                icon: const Icon(Icons.arrow_back),
-              ),
-              const Text(
-                'Z def',
-                style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
-              ),
-              const Spacer(),
-              if (game.fighting)
-                Text(
-                  '${game.waveTick ~/ hz} s',
-                  style: gcNumbers.copyWith(color: GcColors.textMuted),
+  static const _sheet = BoardPainter.sheet;
+  static const _grid = BoardPainter.grid;
+
+  /// Sàn trận phủ hết chiều ngang; lưới chạm nằm lọt giữa hai dãy ống thép.
+  Widget _stage() => LayoutBuilder(
+    builder: (context, box) {
+      final side = box.maxWidth * _grid.left / _sheet.width;
+      final top = _hudHeight + (game.challenge == null ? 0 : 24);
+      final size = Size(
+        box.maxWidth - side * 2,
+        (box.maxHeight - top).clamp(1, double.infinity),
+      );
+      return ClipRect(
+        child: Stack(
+          children: [
+            Positioned(
+              left: side,
+              top: top,
+              width: size.width,
+              height: size.height,
+              child: GestureDetector(
+                key: const Key('z-board'),
+                behavior: HitTestBehavior.opaque,
+                onTapUp: (e) => setState(() => _touch(e.localPosition, size)),
+                onLongPressStart: (e) =>
+                    setState(() => _touch(e.localPosition, size, hold: true)),
+                child: CustomPaint(
+                  size: size,
+                  painter: BoardPainter(
+                    game,
+                    selected,
+                    preview,
+                    DefaultTextStyle.of(context).style,
+                    fusion: fusion,
+                    fx: _fx,
+                  ),
                 ),
-              TextButton(
-                onPressed: () => setState(() => speed = 3 - speed),
-                child: Text('×$speed'),
               ),
-              IconButton(
+            ),
+            Positioned(
+              left: 0,
+              right: 0,
+              top: 0,
+              height: top,
+              child: DecoratedBox(
+                decoration: const BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [GcColors.background, Color(0x00141a22)],
+                    stops: [.35, 1],
+                  ),
+                ),
+                child: Column(
+                  children: [
+                    SizedBox(height: _hudHeight, child: _hud()),
+                    if (game.challenge != null)
+                      Container(
+                        height: 22,
+                        constraints: BoxConstraints(
+                          maxWidth: box.maxWidth - 24,
+                        ),
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        decoration: BoxDecoration(
+                          color: const Color(0xe6141a22),
+                          borderRadius: BorderRadius.circular(11),
+                        ),
+                        child: _challengeLine(),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    },
+  );
+
+  static const _hudHeight = 52.0;
+
+  /// Thanh trên: tường thép, đợt, năng lượng, tốc độ và tạm dừng.
+  Widget _hud() {
+    final prepare = game.phase == Phase.prepare;
+    final direction = game.fighting ? null : game.scenario.direction(game.wave);
+    final (title, detail) = prepare
+        ? ('Chuẩn bị', direction)
+        : game.fighting
+        ? (
+            'Đợt ${game.wave}/${game.scenario.waves.length}',
+            '${game.mother != null
+                ? "Nữ chúa"
+                : game.wave == game.scenario.waves.length
+                ? "Tổng tấn công"
+                : "Giao chiến"} · ${game.waveTick ~/ hz} s',
+          )
+        : ('Nghỉ · ${(game.rest / hz).ceil()} giây', direction);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 4, 6, 4),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(
+            width: 34,
+            child: IconButton(
+              tooltip: 'Quay lại',
+              padding: EdgeInsets.zero,
+              onPressed: () => Navigator.maybePop(context),
+              icon: const Icon(Icons.arrow_back),
+            ),
+          ),
+          const SizedBox(width: 2),
+          Expanded(flex: 11, child: _wallPlate()),
+          const SizedBox(width: 4),
+          Expanded(
+            flex: 11,
+            child: SteelPlate(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+              child: _fit(
+                Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      title,
+                      style: const TextStyle(
+                        fontSize: 16,
+                        height: 1.2,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    if (detail != null)
+                      Text(
+                        game.fighting ? detail : 'Hướng $detail',
+                        style: gcNumbers.copyWith(
+                          fontSize: 11,
+                          height: 1.2,
+                          color: GcColors.textMuted,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 4),
+          Expanded(
+            flex: 8,
+            child: SteelPlate(
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              child: _fit(
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.bolt, color: GcColors.energy, size: 22),
+                    Text(
+                      _number(game.energy),
+                      style: gcNumbers.copyWith(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 4),
+          SizedBox(
+            width: 38,
+            child: SteelPlate(
+              radius: 14,
+              child: TextButton(
+                style: TextButton.styleFrom(
+                  padding: EdgeInsets.zero,
+                  foregroundColor: speed == 2 ? GcColors.energy : GcColors.text,
+                ),
+                onPressed: () => setState(() => speed = 3 - speed),
+                child: Text(
+                  '×$speed',
+                  style: const TextStyle(fontWeight: FontWeight.w800),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 4),
+          SizedBox(
+            width: 38,
+            child: SteelPlate(
+              radius: 14,
+              child: IconButton(
                 tooltip: 'Tạm dừng',
+                padding: EdgeInsets.zero,
                 onPressed: () => setState(_pause),
                 icon: const Icon(Icons.pause_rounded),
               ),
-            ],
-          ),
-          if (game.challenge != null) _challengeLine(),
-          _fit(
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(
-                  Icons.shield_outlined,
-                  color: GcColors.core,
-                  size: 18,
-                ),
-                Text(
-                  ' ${game.gateWalls.length == 1 ? game.wall : game.gateWalls.join(" · ")}${game.barrier > 0 ? " +${game.barrier}" : ""}   ',
-                  style: gcNumbers.copyWith(
-                    color: GcColors.core,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                Text(
-                  !game.fighting && game.scenario.direction(game.wave) != null
-                      ? '$status · Hướng ${game.scenario.direction(game.wave)}'
-                      : status,
-                  style: const TextStyle(fontWeight: FontWeight.w600),
-                ),
-                const SizedBox(width: 14),
-                const Icon(
-                  Icons.water_drop_outlined,
-                  color: GcColors.energy,
-                  size: 20,
-                ),
-                Text(
-                  _number(game.energy),
-                  style: gcNumbers.copyWith(
-                    color: GcColors.energy,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ],
             ),
           ),
-          const SizedBox(height: 8),
-          Expanded(
-            child: LayoutBuilder(
-              builder: (context, box) {
-                final size = box.biggest;
-                return GestureDetector(
-                  key: const Key('z-board'),
-                  behavior: HitTestBehavior.opaque,
-                  onTapUp: (e) => setState(() => _touch(e.localPosition, size)),
-                  onLongPressStart: (e) =>
-                      setState(() => _touch(e.localPosition, size, hold: true)),
-                  child: CustomPaint(
-                    size: size,
-                    painter: BoardPainter(
-                      game,
-                      selected,
-                      preview,
-                      DefaultTextStyle.of(context).style,
-                      fusion: fusion,
-                    ),
-                  ),
-                );
-              },
-            ),
-          ),
-          SizedBox(
-            height: 32,
-            child: _fit(
-              Text(_hint, style: const TextStyle(color: GcColors.text)),
-            ),
-          ),
-          SizedBox(height: 54, child: _actions()),
-          const SizedBox(height: 4),
-          SizedBox(
-            height: 48,
-            child: Row(
-              children: [
-                if (_mode == _Mode.select && selected != null && _tower == null)
-                  _button(
-                    'Đặt · ${preview.cost}',
-                    game.energy >= preview.cost &&
-                            (fusion == null || game.canBuildFusion)
-                        ? () {
-                            if (fusion != null) {
-                              if (game.buildFusion(selected!) &&
-                                  game.loadout.towers.isNotEmpty) {
-                                fusion = null;
-                                preview = game.loadout.towers.first;
-                              }
-                            } else {
-                              game.build(selected!, preview);
-                            }
-                          }
-                        : null,
-                    accent: GcColors.tower(preview),
-                  ),
-                if (prepare && selected == null)
-                  Expanded(child: _fit(Text('Rào đá · ${game.maxWall} máu'))),
-                if (game.fighting)
-                  for (final skill in game.loadout.skills) _skill(skill)
-                else
-                  _button(
-                    prepare ? 'Bắt đầu' : 'Đợt tiếp',
-                    _start,
-                    accent: GcColors.core,
-                    primary: true,
-                  ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 6),
         ],
       ),
     );
   }
+
+  Widget _wallPlate() {
+    final walls = game.gateWalls, maxima = game.gateMaxWalls;
+    return SteelPlate(
+      padding: const EdgeInsets.fromLTRB(7, 3, 9, 3),
+      child: Row(
+        children: [
+          const Icon(Icons.shield, color: Color(0xff58d86b), size: 19),
+          const SizedBox(width: 4),
+          Expanded(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Flexible(
+                  child: _fit(
+                    Text(
+                      '${walls.length == 1 ? game.wall : walls.join(" · ")}${game.barrier > 0 ? " +${game.barrier}" : ""}',
+                      style: gcNumbers.copyWith(
+                        fontSize: 14,
+                        height: 1.2,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Row(
+                  children: [
+                    for (final (i, wall) in walls.indexed) ...[
+                      if (i > 0) const SizedBox(width: 3),
+                      Expanded(
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(4),
+                          child: LinearProgressIndicator(
+                            minHeight: 8,
+                            value: maxima[i] == 0 ? 0 : wall / maxima[i],
+                            backgroundColor: GcColors.edge,
+                            color: wall * 100 < maxima[i] * 35
+                                ? GcColors.enemy
+                                : const Color(0xff6fe04f),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _play() {
+    final prepare = game.phase == Phase.prepare;
+    return Column(
+      children: [
+        Expanded(child: _stage()),
+        DecoratedBox(
+          decoration: const BoxDecoration(
+            border: Border(top: BorderSide(color: GcColors.edge, width: 3)),
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [Color(0xff39434f), Color(0xff20262f)],
+            ),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(7, 0, 7, 6),
+            child: Column(
+              children: [
+                SizedBox(
+                  height: 26,
+                  child: _fit(
+                    Text(
+                      _hint,
+                      style: const TextStyle(
+                        color: GcColors.text,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ),
+                SizedBox(height: 92, child: _actions()),
+                const SizedBox(height: 6),
+                SizedBox(
+                  height: 48,
+                  child: Row(
+                    children: [
+                      if (_mode == _Mode.select &&
+                          selected != null &&
+                          _tower == null)
+                        _button(
+                          'Đặt · ${preview.cost}',
+                          game.energy >= preview.cost &&
+                                  (fusion == null || game.canBuildFusion)
+                              ? () {
+                                  if (fusion != null) {
+                                    if (game.buildFusion(selected!) &&
+                                        game.loadout.towers.isNotEmpty) {
+                                      fusion = null;
+                                      preview = game.loadout.towers.first;
+                                    }
+                                  } else {
+                                    game.build(selected!, preview);
+                                  }
+                                }
+                              : null,
+                          fill: _amber,
+                        ),
+                      if (prepare && selected == null)
+                        Expanded(
+                          child: _fit(Text('Tường thép · ${game.maxWall} máu')),
+                        ),
+                      if (game.fighting)
+                        for (final skill in game.loadout.skills) _skill(skill)
+                      else
+                        _button(
+                          prepare ? 'Bắt đầu' : 'Đợt tiếp',
+                          _start,
+                          fill: _teal,
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  static const _amber = [GcColors.amberTop, GcColors.amberBottom];
+  static const _teal = [GcColors.tealTop, GcColors.tealBottom];
+  static const _blue = [Color(0xff4fb0f0), Color(0xff1f5fa8)];
 
   Widget _skill(Skill skill) {
     final remaining = game.cooldown(skill);
@@ -709,18 +898,26 @@ class PlayScreenState extends State<PlayScreen>
               if (skill == Skill.strike) {
                 _clear();
                 _mode = _Mode.strike;
-              } else if (!game.cast(skill)) {
+              } else if (game.cast(skill)) {
+                _fx.cast(skill, game.tick);
+              } else {
                 _notice = skill == Skill.repair
-                    ? 'Rào đá còn nguyên'
-                    : 'Chưa có bọ';
+                    ? 'Tường thép còn nguyên'
+                    : 'Chưa có quái';
               }
             }
           : null,
-      accent: skill == Skill.emp
-          ? GcColors.slow
-          : skill == Skill.repair
-          ? GcColors.pulse
-          : GcColors.cannon,
+      icon: switch (skill) {
+        Skill.strike => Icons.rocket_launch,
+        Skill.repair => Icons.build,
+        Skill.emp => Icons.wifi_tethering,
+      },
+      fill: switch (skill) {
+        Skill.strike => _amber,
+        Skill.repair => _teal,
+        Skill.emp => _blue,
+      },
+      shade: (remaining / game.stats(skill).cooldownTicks).clamp(0, 1),
     );
   }
 
@@ -732,42 +929,187 @@ class PlayScreenState extends State<PlayScreen>
     String label,
     VoidCallback? action, {
     Color? accent,
-    bool active = false,
-    bool primary = false,
+    List<Color>? fill,
+    IconData? icon,
+    double shade = 0,
+    String? sub,
+    bool cost = false,
     String? tooltip,
   }) {
-    final color = accent ?? GcColors.text;
+    final enabled = action != null;
+    final color = fill != null ? Colors.white : accent ?? GcColors.text;
     return Expanded(
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 3),
-        child: TextButton(
-          style: TextButton.styleFrom(
-            backgroundColor: primary
-                ? color
-                : active
-                ? color.withValues(alpha: .19)
-                : GcColors.panel,
-            foregroundColor: primary ? GcColors.background : color,
-            side: BorderSide(color: active ? color : GcColors.panelBorder),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
+        // Nút đang hồi giữ màu, phần tối thu dần; nút chưa dùng được thì mờ.
+        child: Opacity(
+          opacity: enabled || shade > 0 ? 1 : .5,
+          child: SteelPlate(
+            colors: fill ?? const [GcColors.steelTop, GcColors.steelBottom],
+            radius: fill == null ? 12 : 20,
+            shade: shade,
+            child: SizedBox.expand(
+              child: TextButton(
+                style: TextButton.styleFrom(
+                  foregroundColor: color,
+                  disabledForegroundColor: color,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(fill == null ? 12 : 20),
+                  ),
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                ),
+                onPressed: enabled
+                    ? () => setState(() {
+                        _notice = null;
+                        action();
+                      })
+                    : null,
+                child: Tooltip(
+                  message:
+                      tooltip ??
+                      [label, ?sub, if (cost) 'năng lượng'].join(' '),
+                  child: _fit(
+                    sub != null
+                        ? _stacked(label, sub, cost)
+                        : Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (icon != null) ...[
+                                Icon(icon, size: 20, shadows: _lift),
+                                const SizedBox(width: 6),
+                              ],
+                              Text(
+                                label,
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  fontSize: fill == null ? null : 16,
+                                  fontWeight: FontWeight.w700,
+                                  shadows: fill == null ? null : _lift,
+                                ),
+                              ),
+                            ],
+                          ),
+                  ),
+                ),
+              ),
             ),
-            padding: const EdgeInsets.symmetric(horizontal: 6),
-            minimumSize: const Size(0, 48),
           ),
-          onPressed: action == null
-              ? null
-              : () => setState(() {
-                  _notice = null;
-                  action();
-                }),
-          child: Tooltip(
-            message: tooltip ?? label,
-            child: _fit(
-              Text(
-                label,
-                textAlign: TextAlign.center,
-                style: const TextStyle(fontWeight: FontWeight.w600),
+        ),
+      ),
+    );
+  }
+
+  Widget _stacked(String label, String sub, bool cost) => Column(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Text(
+        label,
+        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+      ),
+      const SizedBox(height: 3),
+      Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (cost) const Icon(Icons.bolt, size: 18, color: GcColors.energy),
+          Text(
+            sub,
+            style: gcNumbers.copyWith(
+              fontSize: cost ? 17 : 14,
+              color: GcColors.text,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ],
+      ),
+    ],
+  );
+
+  static const _lift = [
+    Shadow(color: Color(0x99000000), offset: Offset(0, 1.5)),
+  ];
+
+  /// Thẻ tháp: hình, tên và giá. Thẻ đủ tiền sáng, thiếu tiền thì mờ.
+  Widget _card(TowerType type, {Fusion? fused}) {
+    final label = fused?.label ?? type.label;
+    final cost = fused?.cost ?? type.cost;
+    final active = fused == null
+        ? fusion == null && type == preview
+        : fusion == fused;
+    final locked = fused != null && !game.canBuildFusion;
+    final element = fused?.pair ?? type.element.label;
+    return Expanded(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(4, 2, 4, 0),
+        child: Opacity(
+          opacity: locked || game.energy < cost ? .55 : 1,
+          child: SteelPlate(
+            colors: const [GcColors.cardTop, GcColors.cardBottom],
+            radius: 10,
+            outline: active ? GcColors.energy : null,
+            child: SizedBox.expand(
+              child: TextButton(
+                key: Key('card-${fused?.name ?? type.name}'),
+                style: TextButton.styleFrom(
+                  foregroundColor: GcColors.ink,
+                  disabledForegroundColor: GcColors.ink,
+                  padding: const EdgeInsets.fromLTRB(3, 2, 3, 3),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+                onPressed: locked
+                    ? null
+                    : () => setState(() {
+                        _notice = null;
+                        preview = type;
+                        fusion = fused;
+                      }),
+                child: Tooltip(
+                  message: '$label · $element · $cost năng lượng',
+                  child: Column(
+                    children: [
+                      Expanded(
+                        child: _fit(TowerIcon(type, size: 56, fusion: fused)),
+                      ),
+                      SizedBox(
+                        height: 15,
+                        child: _fit(
+                          Text(
+                            label,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              height: 1.2,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ),
+                      SizedBox(
+                        height: 19,
+                        child: _fit(
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(
+                                Icons.bolt,
+                                size: 17,
+                                color: GcColors.amberBottom,
+                              ),
+                              Text(
+                                '$cost',
+                                style: gcNumbers.copyWith(
+                                  fontSize: 16,
+                                  height: 1.1,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ),
             ),
           ),
@@ -793,28 +1135,8 @@ class PlayScreenState extends State<PlayScreen>
     if (t == null) {
       return Row(
         children: [
-          for (final type in game.loadout.towers)
-            _button(
-              '${type.label}\n${type.element.label} · ${type.cost}',
-              () {
-                preview = type;
-                fusion = null;
-              },
-              accent: GcColors.tower(type),
-              active: fusion == null && type == preview,
-            ),
-          if (game.loadout.fusion case final f?)
-            _button(
-              '${f.label}\n${f.cost}',
-              !game.canBuildFusion
-                  ? null
-                  : () {
-                      fusion = f;
-                      preview = f.base;
-                    },
-              accent: GcColors.tower(f.base),
-              active: fusion == f,
-            ),
+          for (final type in game.loadout.towers) _card(type),
+          if (game.loadout.fusion case final f?) _card(f.base, fused: f),
         ],
       );
     }
@@ -824,15 +1146,12 @@ class PlayScreenState extends State<PlayScreen>
             t.offline == 0 &&
             game.energy >= game.movePrice &&
             game.towers.length < game.positions.length);
+    final upgrade = t.upgradeCost;
     return Row(
       children: [
         _button(
-          t.upgradeCost == null
-              ? 'Cấp trận\n3 / 3'
-              : 'Nâng ${t.battleLevel + 1}\n${_number(t.upgradeCost!)} nhựa sống',
-          t.upgradeCost != null &&
-                  t.offline == 0 &&
-                  game.energy >= t.upgradeCost!
+          upgrade == null ? 'Cấp trận' : 'Nâng ${t.battleLevel + 1}',
+          upgrade != null && t.offline == 0 && game.energy >= upgrade
               ? () {
                   if (game.upgrade(t.slot)) {
                     _notice = 'Cấp trận ${t.battleLevel} · Ngừng bắn 1 giây';
@@ -840,13 +1159,15 @@ class PlayScreenState extends State<PlayScreen>
                 }
               : null,
           accent: GcColors.core,
-          tooltip: t.upgradeCost == null
+          sub: upgrade == null ? '3 / 3' : _number(upgrade),
+          cost: upgrade != null,
+          tooltip: upgrade == null
               ? null
               : '${t.nextEffect} · Ngừng bắn 1 giây',
         ),
         if (game.fighting)
           _button(
-            'Bùng sức\n${game.overloadPrice} nhựa sống',
+            'Bùng sức',
             t.cooldown == 0 &&
                     t.offline == 0 &&
                     game.energy >= game.overloadPrice
@@ -859,23 +1180,37 @@ class PlayScreenState extends State<PlayScreen>
                   }
                 : null,
             accent: GcColors.energy,
+            sub: '${game.overloadPrice}',
+            cost: true,
           ),
         if (t.type != TowerType.ice)
           _button(
-            t.type == TowerType.vine && t.priority == Priority.nearest
-                ? 'Nhanh nhất ↻'
-                : '${t.priority.label} ↻',
+            'Ưu tiên ↻',
             _priority,
             accent: GcColors.tower(t.type),
+            sub: t.type == TowerType.vine && t.priority == Priority.nearest
+                ? 'Nhanh nhất'
+                : t.priority.label,
           ),
+        if (game.fighting)
+          _button(
+            'Dời',
+            canMove ? () => _mode = _Mode.move : null,
+            sub: '${game.movePrice}',
+            cost: true,
+          )
+        else
+          _button('Dời / đổi', canMove ? () => _mode = _Mode.move : null),
         _button(
-          game.fighting ? 'Dời · ${game.movePrice}' : 'Dời / đổi',
-          canMove ? () => _mode = _Mode.move : null,
+          'Bán',
+          () {
+            game.sell(t.slot);
+            _clear();
+          },
+          accent: GcColors.enemyFast,
+          sub: '+${_number(t.refund)}',
+          cost: true,
         ),
-        _button('Bán +${_number(t.refund)}', () {
-          game.sell(t.slot);
-          _clear();
-        }, accent: GcColors.enemyFast),
       ],
     );
   }
@@ -895,159 +1230,190 @@ class PlayScreenState extends State<PlayScreen>
     );
   }
 
-  Widget _result() => SingleChildScrollView(
-    padding: const EdgeInsets.all(24),
-    child: Column(
-      children: [
-        Text(
-          widget.level <= 5
-              ? 'BÀI ${widget.level}'
-              : 'CHƯƠNG ${chapterOf(widget.level)} · BÀI ${stageOf(widget.level)}',
-          style: const TextStyle(color: GcColors.textMuted, letterSpacing: 2),
-        ),
-        const SizedBox(height: 8),
-        Text(
-          game.wall > 0 ? 'Chiến thắng' : 'Thất bại',
-          style: TextStyle(
-            color: game.wall > 0 ? GcColors.core : GcColors.enemy,
-            fontSize: 28,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            for (var i = 0; i < 3; i++)
-              Icon(
-                i < game.stars
-                    ? Icons.star_rounded
-                    : Icons.star_outline_rounded,
-                color: i < game.stars ? GcColors.energy : GcColors.textMuted,
-                size: 42,
-              ),
-          ],
-        ),
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 10),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (final (i, reason) in game.starReasons.indexed)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 3),
-                  child: Text(
-                    'Sao ${i + 1} · ${i < game.stars ? "Đạt" : "Trượt"} · $reason',
-                    style: TextStyle(
-                      color: i < game.stars ? GcColors.core : GcColors.enemy,
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ),
-        if (game.phase == Phase.lost)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 10),
-            child: Text(game.lossHint, textAlign: TextAlign.center),
-          ),
-        if (payout case final result?) ...[
-          Text(
-            '+${result.parts} hạt giống',
-            style: const TextStyle(
-              fontSize: 21,
-              fontWeight: FontWeight.w700,
-              color: GcColors.pulse,
-            ),
-          ),
-          if (chapterOf(widget.level) >= 12 && stageOf(widget.level) == 5) ...[
-            if (result.firstWin)
-              Text('Ngọc · ${Gem.drop(widget.level, 0).label}'),
-            if (result.stars == 3 && result.newStars > 0)
-              Text('Ngọc 3 sao · ${Gem.drop(widget.level, 1).label}'),
-          ],
-          if (result.firstWin)
-            Text(
-              'Đã mở ${unlockLabel(widget.level, widget.campaign.progress, result: true)}',
-              style: const TextStyle(
-                color: GcColors.energy,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-          if (result.newStars > 0)
-            Text('${result.newStars} sao mới +${30 * result.newStars}'),
-        ],
-        if (_storageError)
-          TextButton(
-            onPressed: _save,
-            child: const Text('Lưu thất bại · Thử lại'),
-          ),
-        const SizedBox(height: 18),
-        Container(
-          decoration: BoxDecoration(
-            color: GcColors.panel,
-            borderRadius: BorderRadius.circular(16),
-          ),
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                game.gateWalls.length == 1
-                    ? 'Rào đá ${game.wall}/${game.maxWall} · ${game.tick ~/ hz} giây'
-                    : '${game.layout.gateName(game.weakestGate)} yếu nhất ${game.gateWalls[game.weakestGate]}/${game.gateMaxWalls[game.weakestGate]} · ${game.tick ~/ hz} giây',
-              ),
-              const SizedBox(height: 8),
-              LinearProgressIndicator(
-                value: game.wall / game.maxWall,
-                color: GcColors.core,
-              ),
-              const SizedBox(height: 12),
-              Text('Bọ đã hạ ${game.killed}  ·  Chạm rào đá ${game.touched}'),
-              Text(
-                'Nhựa sống đã dùng ${_number(game.spent)}  ·  Dư ${_number(game.energy)}',
-              ),
-              Text('Bùng sức ${game.overloads} lần'),
-              for (final pair in game.combos)
-                Text(
-                  '${pair.label} thêm ${((game.bonus[pair] ?? 0) / 1000).round()} ${pair == Combo.ion ? "sát thương khiên" : "sát thương"}',
-                  style: const TextStyle(color: GcColors.core),
-                ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 18),
-        for (final t in game.history)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 6),
-            child: Row(
+  Widget _result() {
+    final won = game.phase == Phase.won;
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(20),
+      child: Column(
+        children: [
+          SteelPlate(
+            colors: won
+                ? const [Color(0xff2b5b5c), Color(0xff1b3238)]
+                : const [Color(0xff63363a), Color(0xff31212a)],
+            padding: const EdgeInsets.fromLTRB(12, 14, 12, 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Expanded(
-                  child: Text(
-                    '${t.label} · ${t.fusion?.pair ?? t.type.element.label} · Cột ${t.column}${t.slot > columns ? " · H13" : ""}${t.sold ? " (đã bán)" : ""}',
-                    style: TextStyle(color: GcColors.tower(t.type)),
+                Text(
+                  widget.level <= 5
+                      ? 'BÀI ${widget.level}'
+                      : 'CHƯƠNG ${chapterOf(widget.level)} · BÀI ${stageOf(widget.level)}',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    color: GcColors.textMuted,
+                    letterSpacing: 2,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
-                Flexible(
-                  child: Text(
-                    t.type == TowerType.ice
-                        ? '${(t.slowTicks / hz).toStringAsFixed(1)} s làm chậm'
-                        : '${_number(t.damage + t.damageFraction / 1000)} sát thương · ${game.contribution(t)}%',
-                    textAlign: TextAlign.end,
+                Text(
+                  won ? 'Chiến thắng' : 'Thất bại',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontSize: 32,
+                    fontWeight: FontWeight.w800,
+                    shadows: _lift,
                   ),
+                ),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    for (var i = 0; i < 3; i++)
+                      Icon(
+                        Icons.star_rounded,
+                        color: i < game.stars
+                            ? GcColors.energy
+                            : const Color(0xff4b5a6a),
+                        size: i == 1 ? 76 : 60,
+                        shadows: const [
+                          Shadow(
+                            color: Color(0xff3a2500),
+                            offset: Offset(0, 3),
+                          ),
+                        ],
+                      ),
+                  ],
                 ),
               ],
             ),
           ),
-        const SizedBox(height: 22),
-        FilledButton(
-          onPressed: () => setState(_reset),
-          child: const Text('Chơi lại'),
-        ),
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Khu vườn'),
-        ),
-      ],
-    ),
-  );
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final (i, reason) in game.starReasons.indexed)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 3),
+                    child: Text(
+                      'Sao ${i + 1} · ${i < game.stars ? "Đạt" : "Trượt"} · $reason',
+                      style: TextStyle(
+                        color: i < game.stars ? GcColors.core : GcColors.enemy,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          if (game.phase == Phase.lost)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 10),
+              child: Text(game.lossHint, textAlign: TextAlign.center),
+            ),
+          if (payout case final result?) ...[
+            Text(
+              '+${result.parts} linh kiện',
+              style: const TextStyle(
+                fontSize: 21,
+                fontWeight: FontWeight.w700,
+                color: GcColors.pulse,
+              ),
+            ),
+            if (chapterOf(widget.level) >= 12 &&
+                stageOf(widget.level) == 5) ...[
+              if (result.firstWin)
+                Text('Ngọc · ${Gem.drop(widget.level, 0).label}'),
+              if (result.stars == 3 && result.newStars > 0)
+                Text('Ngọc 3 sao · ${Gem.drop(widget.level, 1).label}'),
+            ],
+            if (result.firstWin)
+              Text(
+                'Đã mở ${unlockLabel(widget.level, widget.campaign.progress, result: true)}',
+                style: const TextStyle(
+                  color: GcColors.energy,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            if (result.newStars > 0)
+              Text('${result.newStars} sao mới +${30 * result.newStars}'),
+          ],
+          if (_storageError)
+            TextButton(
+              onPressed: _save,
+              child: const Text('Lưu thất bại · Thử lại'),
+            ),
+          const SizedBox(height: 18),
+          SteelPlate(
+            radius: 14,
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  game.gateWalls.length == 1
+                      ? 'Tường thép ${game.wall}/${game.maxWall} · ${game.tick ~/ hz} giây'
+                      : '${game.layout.gateName(game.weakestGate)} yếu nhất ${game.gateWalls[game.weakestGate]}/${game.gateMaxWalls[game.weakestGate]} · ${game.tick ~/ hz} giây',
+                ),
+                const SizedBox(height: 8),
+                LinearProgressIndicator(
+                  minHeight: 8,
+                  borderRadius: BorderRadius.circular(4),
+                  value: game.wall / game.maxWall,
+                  color: GcColors.core,
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  'Quái đã hạ ${game.killed}  ·  Chạm tường thép ${game.touched}',
+                ),
+                Text(
+                  'Năng lượng đã dùng ${_number(game.spent)}  ·  Dư ${_number(game.energy)}',
+                ),
+                Text('Bùng sức ${game.overloads} lần'),
+                for (final pair in game.combos)
+                  Text(
+                    '${pair.label} thêm ${((game.bonus[pair] ?? 0) / 1000).round()} ${pair == Combo.ion ? "sát thương màng nhầy" : "sát thương"}',
+                    style: const TextStyle(color: GcColors.core),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 18),
+          for (final t in game.history)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: Row(
+                children: [
+                  TowerIcon(t.type, tier: t.appearance, fusion: t.fusion),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      '${t.label} · ${t.fusion?.pair ?? t.type.element.label} · Cột ${t.column}${t.slot > columns ? " · H13" : ""}${t.sold ? " (đã bán)" : ""}',
+                      style: TextStyle(color: GcColors.tower(t.type)),
+                    ),
+                  ),
+                  Flexible(
+                    child: Text(
+                      t.type == TowerType.ice
+                          ? '${(t.slowTicks / hz).toStringAsFixed(1)} s làm chậm'
+                          : '${_number(t.damage + t.damageFraction / 1000)} sát thương · ${game.contribution(t)}%',
+                      textAlign: TextAlign.end,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          const SizedBox(height: 22),
+          SizedBox(
+            height: 52,
+            child: Row(
+              children: [
+                _button('Căn cứ', () => Navigator.pop(context)),
+                _button('Chơi lại', _reset, fill: _amber),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }

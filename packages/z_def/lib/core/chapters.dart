@@ -217,7 +217,7 @@ class Chapter {
   };
 
   // Mỗi loài thay đúng một loài cùng máu cơ bản. Năm đốt chia
-  // chung ngân sách của một Bọ hung, kể cả phần dư do làm tròn.
+  // chung ngân sách của một Gã khổng lồ, kể cả phần dư do làm tròn.
   Iterable<RobotType> _pests(int n) sync* {
     if (classic) return;
     final chapter = chapterOf(n), stage = stageOf(n);
@@ -578,7 +578,7 @@ Scenario thawScenario(Map<String, dynamic> data) {
           type: RobotType.values.byName(type),
         ));
       } else {
-        throw const FormatException('Sai bọ');
+        throw const FormatException('Sai quái');
       }
     }
     if (row.isEmpty) throw const FormatException('Đợt trống');

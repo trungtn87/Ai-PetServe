@@ -37,7 +37,7 @@ void main() {
     expect(p.resistance, isEmpty);
     expect(p.recipes, isEmpty);
   });
-  test('Thực thi bốn chiêu Kiến chúa và phát lại cả thời gian hiệu lực', () {
+  test('Thực thi bốn chiêu Nữ chúa và phát lại cả thời gian hiệu lực', () {
     for (final move in QueenMove.values) {
       final level = Iterable.generate(
         49,
@@ -160,44 +160,47 @@ void main() {
     }, GemKind.values.toSet());
   });
 
-  test('Ô theo chương, tháo miễn phí, ghép đúng bọ và bậc lớn hơn 64 bit', () {
-    for (final (c, count) in [
-      (11, 0),
-      (12, 1),
-      (21, 1),
-      (22, 2),
-      (31, 2),
-      (32, 3),
-    ]) {
-      final p = garden(c);
-      for (int i = 0; i <= count; i++) {
-        final g = Gem(GemKind.range, BigInt.from(99));
-        p.gems.add(g);
-        expect(p.equip(gun, g), i < count);
+  test(
+    'Ô theo chương, tháo miễn phí, ghép đúng quái và bậc lớn hơn 64 bit',
+    () {
+      for (final (c, count) in [
+        (11, 0),
+        (12, 1),
+        (21, 1),
+        (22, 2),
+        (31, 2),
+        (32, 3),
+      ]) {
+        final p = garden(c);
+        for (int i = 0; i <= count; i++) {
+          final g = Gem(GemKind.range, BigInt.from(99));
+          p.gems.add(g);
+          expect(p.equip(gun, g), i < count);
+        }
+        if (count > 0) {
+          expect(Enhancements(p, gun).range, 10);
+          expect(p.detach(gun, p.mounted[gun]!.first), isTrue);
+          expect(p.parts, 0);
+        }
       }
-      if (count > 0) {
-        expect(Enhancements(p, gun).range, 10);
-        expect(p.detach(gun, p.mounted[gun]!.first), isTrue);
-        expect(p.parts, 0);
-      }
-    }
-    final n = BigInt.one << 128;
-    final p = garden(32);
-    Gem hunter() => Gem(GemKind.hunter, n, RobotType.digger);
-    p.gems.addAll([
-      hunter(),
-      hunter(),
-      Gem(GemKind.hunter, n, RobotType.heavy),
-      Gem(GemKind.hunter, n + BigInt.one, RobotType.digger),
-    ]);
-    expect(p.combine(p.gems.first), isFalse);
-    p.gems.add(hunter());
-    expect(p.combine(p.gems.first), isTrue);
-    expect(p.gems, hasLength(3));
-    final copy = Progress.decode(p.encode());
-    expect(copy.gems.last.rank, n + BigInt.one);
-    expect(copy.gems.last.prey, RobotType.digger);
-  });
+      final n = BigInt.one << 128;
+      final p = garden(32);
+      Gem hunter() => Gem(GemKind.hunter, n, RobotType.digger);
+      p.gems.addAll([
+        hunter(),
+        hunter(),
+        Gem(GemKind.hunter, n, RobotType.heavy),
+        Gem(GemKind.hunter, n + BigInt.one, RobotType.digger),
+      ]);
+      expect(p.combine(p.gems.first), isFalse);
+      p.gems.add(hunter());
+      expect(p.combine(p.gems.first), isTrue);
+      expect(p.gems, hasLength(3));
+      final copy = Progress.decode(p.encode());
+      expect(copy.gems.last.rank, n + BigInt.one);
+      expect(copy.gems.last.prey, RobotType.digger);
+    },
+  );
   test('Đủ sáu tác dụng ngọc và giữ phần lẻ giữa các loạt', () {
     final p = garden(32);
     for (final kind in GemKind.values) {
@@ -499,7 +502,7 @@ void main() {
       for (int i = 60; i <= 300; i += 5) QueenMove.at(i).first,
     }, QueenMove.values.toSet());
   });
-  test('Rễ trượt tính một mẫu mỗi Gián chạy hoặc bọ Bò sườn', () {
+  test('Ray trượt tính một mẫu mỗi Kẻ chạy điên hoặc quái Đánh sườn', () {
     final p = Progress()..samples[Mutation.flank] = 57;
     final game = Game(singleSoldierWaves(), seed: 1, level: 1);
     game.start();

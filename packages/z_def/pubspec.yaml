@@ -1,5 +1,5 @@
 name: z_def
-description: "Z def – tháp nguyên tố giữ vườn trong PetServe Z."
+description: "Z def – tháp máy chống quái đột biến trong PetServe Z."
 publish_to: 'none'
 
 # Nhãn game, tách khỏi số phiên bản của app.
@@ -22,3 +22,4 @@ flutter:
   assets:
     - assets/levels/
     - assets/chapters.json
+    - assets/art/

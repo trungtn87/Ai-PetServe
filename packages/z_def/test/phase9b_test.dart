@@ -85,7 +85,7 @@ void main() {
     p.victories.add({'lava': 600});
     expect(p.mainTower, 'lava');
     final c = Challenge(ChallengeId.noMain, main: p.mainTower);
-    expect(c.label, 'Không mang Dung nham');
+    expect(c.label, 'Không mang Đạn napalm');
     expect(trial(c).challengeMet, isTrue);
     expect(
       trial(
@@ -111,7 +111,7 @@ void main() {
     g.tick = 72 * hz;
     expect(g.cast(Skill.repair), isTrue);
     expect(g.challengeMet, isFalse);
-    expect(g.starReasons.last, contains('Đã dùng Mọc rễ lúc 1:12'));
+    expect(g.starReasons.last, contains('Đã dùng Vá tường lúc 1:12'));
   });
   test('noSkills · Cả ba kỹ năng, không tính Bùng sức', () {
     for (final skill in Skill.values) {

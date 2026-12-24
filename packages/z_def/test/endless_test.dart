@@ -10,7 +10,7 @@ import 'package:z_def/core/progress.dart';
 import 'helpers.dart';
 
 void main() {
-  final templates = loadTemplates();
+  final templates = loadTemplates(maps: false);
   final old = loadChapter().last;
   Scenario generate(int chapter, [int stage = 1]) =>
       templates[(chapter - 2) % 10].generate((chapter - 1) * 5 + stage, old);

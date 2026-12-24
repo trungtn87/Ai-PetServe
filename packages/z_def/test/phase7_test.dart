@@ -135,7 +135,8 @@ void main() {
         ..towers[gun] = 2
         ..ammo[aa] = 4
         ..modules['twin'] = 3;
-      final templates = loadTemplates(), economy = loadChapter().last;
+      final templates = loadTemplates(maps: false),
+          economy = loadChapter().last;
       final map = jsonDecode(old.encode()) as Map..remove('legacy');
       final saved = freezeScenario(templates[2].generate(18, economy))
         ..remove('limit')
@@ -317,7 +318,8 @@ void main() {
   test(
     'Hạn chế theo seed, đúng lịch, không cấm cách trị duy nhất và luôn còn đồ',
     () {
-      final templates = loadTemplates(), economy = loadChapter().last;
+      final templates = loadTemplates(maps: false),
+          economy = loadChapter().last;
       final seen = <String>{};
       final second = <bool>{};
       for (int n = 6; n <= 300; n++) {

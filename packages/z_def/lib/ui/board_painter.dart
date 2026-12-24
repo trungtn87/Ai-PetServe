@@ -81,6 +81,7 @@ class BoardPainter extends CustomPainter {
         paint,
       );
     }
+    _map(canvas, w, h, cell);
     _garden(canvas, size, w, h, cell);
     final slot = selected;
     if (slot != null) {
@@ -137,7 +138,7 @@ class BoardPainter extends CustomPainter {
       }
     }
     for (final r in game.robots) {
-      final point = robotCenter(r, size);
+      final point = robotCenter(r, size, game.tick);
       if (r is BossPart && r.submerged) {
         canvas.drawOval(
           Rect.fromCenter(center: point, width: cell * .68, height: cell * .22),
@@ -148,7 +149,7 @@ class BoardPainter extends CustomPainter {
       if (r.ahead case final previous?) {
         canvas.drawLine(
           point,
-          robotCenter(previous, size),
+          robotCenter(previous, size, game.tick),
           Paint()
             ..color = const Color(0xff599233)
             ..strokeWidth = cell * .28,
@@ -186,7 +187,7 @@ class BoardPainter extends CustomPainter {
     }
     for (final r in game.robots) {
       if (r.poison.isEmpty && r.bound == 0) continue;
-      final p = robotCenter(r, size);
+      final p = robotCenter(r, size, game.tick);
       if (r.bound > 0) _wrap(canvas, p, cell);
       for (int i = 0; i < r.poison.length; i++) {
         final dot =
@@ -240,15 +241,7 @@ class BoardPainter extends CustomPainter {
         );
       }
     }
-    canvas.drawRect(
-      Rect.fromLTWH(
-        0,
-        13 * h,
-        size.width * game.wall / game.maxWall,
-        3 + (game.maxWall - wallHp) / 100,
-      ),
-      Paint()..color = GcColors.core,
-    );
+    _gateBars(canvas, size, w, h);
     final core = center(4, 14);
     canvas.drawPath(
       _polygon(core, cell * .41, 6, math.pi / 2),
@@ -365,7 +358,7 @@ class BoardPainter extends CustomPainter {
               (r) => r.chilling == t && r.slowed,
             )) {
               canvas.drawCircle(
-                robotCenter(r, size) - Offset(0, cell * .28),
+                robotCenter(r, size, game.tick) - Offset(0, cell * .28),
                 cell * .065,
                 paint,
               );
@@ -408,7 +401,7 @@ class BoardPainter extends CustomPainter {
               r.charged ||
               r.mutation == null && r is! BossPart)) {
         canvas.drawCircle(
-          robotCenter(r, size),
+          robotCenter(r, size, game.tick),
           cell * .39,
           Paint()
             ..style = PaintingStyle.stroke
@@ -417,7 +410,8 @@ class BoardPainter extends CustomPainter {
         );
       }
       if (r.mutation case final m?) {
-        final center = robotCenter(r, size) + Offset(cell * .21, cell * .1);
+        final center =
+            robotCenter(r, size, game.tick) + Offset(cell * .21, cell * .1);
         canvas.drawCircle(
           center,
           cell * .22,
@@ -448,7 +442,8 @@ class BoardPainter extends CustomPainter {
     for (final n in game.numbers) {
       final age = game.tick - n.tick;
       final point =
-          robotCenter(n.target, size) - Offset(0, cell * (.45 + age * .045));
+          robotCenter(n.target, size, game.tick) -
+          Offset(0, cell * (.45 + age * .045));
       final label = n.amount < 1000
           ? (n.amount / 1000).toStringAsFixed(1)
           : '${(n.amount / 1000).round()}';
@@ -466,6 +461,7 @@ class BoardPainter extends CustomPainter {
       );
     }
     if (chapterOf(game.level) >= 12) _weatherBadge(canvas, size);
+    if (game.scenario.layout != MapLayout.straight) _mapBadge(canvas, size);
     for (final icon in icons.values) {
       icon.dispose();
     }
@@ -675,10 +671,15 @@ class BoardPainter extends CustomPainter {
     canvas.restore();
   }
 
-  static Offset robotCenter(Robot r, Size size) {
+  static Offset robotCenter(Robot r, Size size, [int? tick]) {
     final spread = r.type == RobotType.swarm ? ((r.id % 3) - 1) * .21 : 0;
+    // Bọ rẽ quanh đá trượt sang cột mới trong nửa giây.
+    final age = tick == null ? hz : tick - r.shiftTick;
+    final column = age >= 0 && age < hz ~/ 2
+        ? r.shiftFrom + (r.column - r.shiftFrom) * age / (hz ~/ 2)
+        : r.column.toDouble();
     return Offset(
-      (r.column - .5 + spread) * size.width / columns,
+      (column - .5 + spread) * size.width / columns,
       r.y.clamp(r is BossPart ? .64 : .35, r is BossPart ? 12.53 : 12.65) *
           size.height /
           wallRow,

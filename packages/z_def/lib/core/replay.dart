@@ -9,6 +9,8 @@ import 'progress.dart';
 String record(Game game) => jsonEncode({
   if (!game.legacyRules) 'rules': 10,
   if (game.gardenRules) 'weather': game.scenario.weather.name,
+  if (game.scenario.layout != MapLayout.straight)
+    'map': game.scenario.layout.name,
   if (game.challenge != null) 'challenge': game.challenge!.toJson(),
   'seed': game.seed,
   if (!game.synergies) 'synergies': false,
@@ -28,7 +30,7 @@ Game replay(Scenario scenario, String source) {
   final data = jsonDecode(source) as Map<String, dynamic>;
   final game = Game(
     scenario
-        .forReplay(data['weather'] as String?)
+        .forReplay(data['weather'] as String?, data['map'] as String?)
         .withChallenge(
           data['challenge'] == null
               ? null

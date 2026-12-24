@@ -63,3 +63,14 @@ extension WeatherIcon on Weather {
     Weather.fog => Icons.foggy,
   };
 }
+
+extension MapIcon on MapLayout {
+  IconData get icon => switch (this) {
+    MapLayout.straight => Icons.horizontal_rule,
+    MapLayout.twoGates => Icons.call_split,
+    MapLayout.funnel => Icons.filter_alt_outlined,
+    MapLayout.threeGates => Icons.view_column_outlined,
+    MapLayout.moat => Icons.water,
+    MapLayout.bend => Icons.turn_right,
+  };
+}

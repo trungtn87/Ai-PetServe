@@ -22,7 +22,7 @@ enum Formation {
 }
 
 class Chapter {
-  Chapter._(Map<String, dynamic> data, this.classic)
+  Chapter._(Map<String, dynamic> data, this.classic, this.maps)
     : name = data['name'] as String,
       story = data['story'] as String,
       main = (data['main'] as List)
@@ -37,15 +37,21 @@ class Chapter {
 
   // Giữ bộ tạo lịch 4042 cho phép đo hồi quy trên cùng chiến dịch.
   final bool classic;
+  // Tắt để đo lại giai đoạn 10 trên cùng chiến dịch không có bản đồ.
+  final bool maps;
   final String name, story;
   final List<RobotType> main;
   final List<Rule> rules;
   final Formation formation;
 
-  static List<Chapter> parse(String source, {bool classic = false}) {
+  static List<Chapter> parse(
+    String source, {
+    bool classic = false,
+    bool maps = true,
+  }) {
     final chapters = (jsonDecode(source) as List)
         .cast<Map<String, dynamic>>()
-        .map((d) => Chapter._(d, classic))
+        .map((d) => Chapter._(d, classic, maps && !classic))
         .toList();
     if (chapters.length != 10 ||
         chapters.any(
@@ -115,8 +121,19 @@ class Chapter {
             open,
             rules.values.map((r) => (r.limit, r.challenge)),
           );
-    final rng = SeededRng(level);
     final special = rulesFor(chapter);
+    final layout = maps
+        ? drawLayout(chapter, [
+            for (final r in rules.values)
+              (
+                four:
+                    special.contains(Rule.fourSlots) ||
+                    r.variants.contains(Variant.slots),
+                challenge: r.challenge,
+              ),
+          ])
+        : MapLayout.straight;
+    final rng = SeededRng(level);
     final count = stage <= 3 ? 4 : 5;
     final total =
         (_budget[(chapter - 2) % 10] + (stage - 1) * 10) *
@@ -163,6 +180,7 @@ class Chapter {
         if (!classic && chapter >= 14) ...pestRewards,
       },
       weather: weather,
+      layout: layout,
       gardenRules: !classic,
       parts: {
         ...economy.parts,
@@ -258,6 +276,28 @@ class Chapter {
     const weighted = [Weather.clear, ...Weather.values];
     while (true) {
       final draw = weighted[rng.nextInt(weighted.length)];
+      if (pool.contains(draw)) return draw;
+    }
+  }
+
+  /// Bản đồ của chương, rút theo seed riêng từ Chương 6. Không rút bản đồ
+  /// có cổng thiếu ô tháp hay Ba cổng nhỏ khi bài chỉ cho mang 3 tháp.
+  static MapLayout drawLayout(
+    int chapter,
+    Iterable<({bool four, Challenge? challenge})> rules,
+  ) {
+    if (chapter < 6) return MapLayout.straight;
+    final pool = [...MapLayout.values];
+    for (final r in rules) {
+      final usable = r.four ? const [2, 3, 5, 6] : slots;
+      pool.removeWhere((m) => !m.covered(usable));
+      if (r.challenge?.id == ChallengeId.threeTowers) {
+        pool.remove(MapLayout.threeGates);
+      }
+    }
+    final rng = SeededRng(chapter * 104723 + 211);
+    while (true) {
+      final draw = MapLayout.values[rng.nextInt(MapLayout.values.length)];
       if (pool.contains(draw)) return draw;
     }
   }
@@ -500,6 +540,7 @@ class Chapter {
 Map<String, dynamic> freezeScenario(Scenario s) => {
   'name': s.name,
   if (s.gardenRules) 'weather': s.weather.name,
+  if (s.layout != MapLayout.straight) 'map': s.layout.name,
   if (s.challenge != null) 'challenge': s.challenge!.toJson(),
   'chapter': s.chapterName,
   'story': s.story,
@@ -555,6 +596,7 @@ Scenario thawScenario(Map<String, dynamic> data) {
     name: data['name'] as String,
     gardenRules: data.containsKey('weather'),
     weather: Weather.values.byName(data['weather'] as String? ?? 'clear'),
+    layout: MapLayout.values.byName(data['map'] as String? ?? 'straight'),
     challenge: data['challenge'] == null
         ? null
         : Challenge.read(data['challenge'] as Map<String, dynamic>),

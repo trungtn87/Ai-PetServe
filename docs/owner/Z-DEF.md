@@ -1,10 +1,31 @@
-# Z def · Giai đoạn 10 · Độc và thời tiết · 2.4.0+4043
+# Z def · Giai đoạn 11 · Nhiều cổng, mỗi chương một bản đồ · 2.6.0+4046
 
 [Lộ trình](../ROADMAP.md) · [Quyết định](DECISIONS.md) · [Nghiệm thu](VALIDATION.md) · [Phiếu và số đo giai đoạn 1–7](https://github.com/trungtn87/Ai-PetServe/blob/1f39136df6ae326182b262dd9f7e98bf6013516e/docs/owner/Z-DEF.md)
 
-[Giai đoạn 8](https://github.com/trungtn87/ai-petserve/blob/c0b66f494d526415b9e5cefed03d4c31fba6428e/docs/owner/Z-DEF.md) · [Bảng bot](#bảng-bot) · [42 đặc tính](#42-đặc-tính)
+[Giai đoạn 8](https://github.com/trungtn87/ai-petserve/blob/c0b66f494d526415b9e5cefed03d4c31fba6428e/docs/owner/Z-DEF.md) · [Bản đồ](#bản-đồ-theo-chương) · [Bảng bot](#bảng-bot) · [42 đặc tính](#42-đặc-tính)
 
-Owner duyệt giai đoạn 10 lúc 19:20 ngày 23/12/2026. Bản 4043 đã đo trên Linux, chờ thử máy. [Bảng 245 bài](#giai-đoạn-10--4043) · [Nghiệm thu và quay lại](#nghiệm-thu-4043) · [Bản 4042](https://github.com/trungtn87/ai-petserve/blob/0f1dbc6/docs/owner/Z-DEF.md)
+Owner duyệt giai đoạn 11 lúc 00:01 ngày 24/12/2026 và giao Claude viết. Bản 4046 đã đo trên Linux, chờ thử máy. [Bảng theo bản đồ](#giai-đoạn-11--4046) · [Nghiệm thu và quay lại](#nghiệm-thu-4046) · [Bản 4043](https://github.com/trungtn87/ai-petserve/blob/1785bb5/docs/owner/Z-DEF.md)
+
+## Bản đồ theo chương
+
+Chương 1–5 giữ Tường thẳng. Từ Chương 6, mỗi chương rút một bản đồ theo seed chương, sáu kiểu ngang nhau, rồi lưu cùng lịch. Năm bài trong chương dùng chung bản đồ. Khi rút, loại bản đồ có cổng không tháp nào trong bài với tới, và loại Ba cổng nhỏ nếu thử thách là Chỉ mang 3 tháp. Bài đã tạo trước 4046 giữ Tường thẳng. Bản đồ khác Tường thẳng nhân hạt giống thêm 1,10 sau thời tiết, rồi bỏ phần lẻ. Lần đầu gặp một bản đồ, Trinh sát ghi Bản đồ mới và vẽ hình thu nhỏ.
+
+Rào chia thành các cổng theo tỉ lệ máu. Thua khi một cổng vỡ. Sao tính theo cổng yếu nhất, tính theo phần trăm máu của cổng đó. Sửa rào, ghép Ánh sáng và chiến thuật Vá rào hồi cho cổng yếu nhất. Bọ đất đi tới cổng gần nhất, hòa thì rút theo seed. Bọ bay, Dế trũi khi chui, Kiến chúa và các phần của Kiến chúa không bị đá cản. Sâu khổng lồ đi theo đốt trước. Ô tháp giữa bàn bắn xa hơn đúng số hàng đã tiến lên, trừ Mưa đá.
+
+| Bản đồ | Đá và nước | Cổng (cột · máu) |
+|---|---|---|
+| Tường thẳng | Không | 1–7 · 100% |
+| Hai cổng | Vách đá cột 4, hàng 8–13 | 1–3 · 50%, 5–7 · 50% |
+| Phễu đá | Đá cột 1, 2, 6, 7, hàng 5–9 | 1–7 · 100% |
+| Ba cổng nhỏ | Đá cột 3 và 5, hàng 9–13 | 1–2 · 40%, 4 · 20%, 6–7 · 40% |
+| Hào nước | Nước hàng 7–8, bọ đất chậm 40%. Thêm hai ô tháp ở cột 2 và 6 hàng 8 | 1–7 · 100% |
+| Đường rẽ | Đá (1,8), (2,9), (3,10), bọ đất dạt sang phải | 1–3 · 21%, 4–7 · 79% |
+
+Đường rẽ khác phiếu. Phiếu ghi đá hàng 6–9 và cổng 30/70. Khi đo, bọ dồn hết sang cổng phải, tháp bên trái không với tới. Bot giỏi kẹt ở bài 260 và bot thường cần 8 lượt ở bài 215. Đổi sang ba khối đá chéo ở hàng 8–10 để bọ về cột 4, rồi chỉnh máu theo lượng bọ thực tế vào từng cổng. Thử 30/70 với đá mới thì bot thường vẫn cần 5 lượt.
+
+Bảng máu từng cổng nằm ở đáy bàn, đổi đỏ khi dưới 60%. Kết quả trận ghi tên cổng yếu nhất. Ảnh chuẩn: [Hai cổng](../../packages/z_def/test/goldens/linux/map_twoGates.png), [Phễu đá](../../packages/z_def/test/goldens/linux/map_funnel.png), [Ba cổng nhỏ](../../packages/z_def/test/goldens/linux/map_threeGates.png), [Hào nước](../../packages/z_def/test/goldens/linux/map_moat.png), [Đường rẽ](../../packages/z_def/test/goldens/linux/map_bend.png), [Trinh sát](../../packages/z_def/test/goldens/linux/scout_map.png).
+
+## Giai đoạn 10 · Độc và thời tiết
 
 ## Chương xa và thời tiết
 
@@ -195,6 +216,30 @@ Mở [tab Ghép nguyên tố](../../packages/z_def/test/goldens/linux/fusion.png
 Lấy hệ số nguyên tố có lợi hơn. Hệ số sát thương cơ bản ×1,6 so với tháp đỉnh tương ứng cùng giá, trước đặc tính riêng của đòn đánh, số mục tiêu, giáp và khắc chế.
 
 ## Bảng bot
+
+### Giai đoạn 11 · 4046
+
+[Đo 245 bài Chương 12–60 có bản đồ](../../packages/z_def/test/phase11_campaign_test.dart) theo cách đo giai đoạn 10, thêm đội cố định có tháp mới: Nấm độc thay Gió lốc (Đá lăn ở chương có bọ bay), Đầm lầy thay hai chỗ Gai bắn cuối. Bot chuẩn không cần luật đặt tháp riêng vì thứ tự ô 2, 6, 3, 5, 1, 7 đã phủ mọi cổng. Số trong bảng là số bài đạt.
+
+| Bản đồ | Chương | Thường thắng đầu | Cố định 3★ đầu | Cố định có tháp mới 3★ đầu | Giỏi 3★ ≤3 lượt |
+|---|---:|---:|---:|---:|---:|
+| Tường thẳng | 9 | 25/45 | 21 | 20 | 43 |
+| Hai cổng | 6 | 21/30 | 18 | 18 | 29 |
+| Phễu đá | 8 | 26/40 | 15 | 15 | 37 |
+| Ba cổng nhỏ | 6 | 14/30 | 17 | 19 | 30 |
+| Hào nước | 8 | 27/40 | 16 | 15 | 40 |
+| Đường rẽ | 12 | 43/60 | 33 | 33 | 58 |
+| **Tổng** | **49** | **156/245 · 63,7%** | **120/245 · 49,0%** | **120/245 · 49,0%** | **237/245 · 96,7%** |
+| Mục tiêu | | 40–70% | ≤60% | ≤60% | ≥90%, mỗi bản đồ ≥85% |
+
+Không bài nào kẹt. Lượt nhiều nhất là 3 với bot thường, đội có tháp mới và bot giỏi. Riêng đội cố định cũ cần 5 lượt ở bài 215, bài chúa trên Đường rẽ. Bot giỏi chưa đạt 3 sao sau ba lượt ở bài 56, 67, 84, 108, 123, 175, 212 và 260. Bảy bài trong số này cũng trượt ở 4043, chỉ bài 123 (Phễu đá) mới. Đối chứng tắt bản đồ vẫn ra 157 / 118 / 238 như 4043.
+
+### Nghiệm thu 4046
+
+- [x] [13 test bản đồ](../../packages/z_def/test/phase11_test.dart): hình học, máu cổng, bọ rẽ, bọ bay, Kiến chúa, Dế trũi, Sâu khổng lồ, tổ trứng, hào, ô giữa bàn, thua một cổng, sao, sửa rào, rút bản đồ, thưởng, bản lưu cũ và phát lại. Test cũ chạy với bản đồ tắt cho số đo không đổi. 228 test và giải đấu đạt.
+- [x] Ảnh chuẩn Linux cho năm bản đồ và Trinh sát. Thử lưu máy v5, giữ khóa v4. Không đổi quyền Android hoặc đường gửi dữ liệu.
+- [ ] Thử máy Android. Mở bản 4043 đã có bài, kiểm tra bài cũ vẫn Tường thẳng. Tạo chương mới từ Chương 6, xem đá, hào, thanh máu từng cổng và bọ rẽ cột khi chơi ×2.
+- [ ] Chờ Owner nghiệm thu. Bản lưu v5 đọc v4, v3, v2. Để quay lại, giữ bản sao 4043 trước khi thử. Khóa v4 trên máy được giữ tới khi xóa tiến trình. Bản 4043 không đọc tiến trình mới v5.
 
 ### Giai đoạn 10 · 4043
 

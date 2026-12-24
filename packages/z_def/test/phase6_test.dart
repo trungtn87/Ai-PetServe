@@ -63,7 +63,7 @@ void main() {
       expect(old.modules, p.modules);
       expect(old.towers, p.towers);
       expect(old.ammo, p.ammo);
-      final templates = loadTemplates();
+      final templates = loadTemplates(maps: false);
       final before = templates.first.generate(6, loadChapter().last);
       final saved = Scenario(
         before.waves,
@@ -89,7 +89,7 @@ void main() {
     },
   );
   test('Giữ ngân sách chuyên dụng 10%, không đổi quân xưởng MOTHER-01', () {
-    final chapters = loadTemplates(), economy = loadChapter().last;
+    final chapters = loadTemplates(maps: false), economy = loadChapter().last;
     for (int c = 2; c <= 21; c++) {
       final template = chapters[(c - 2) % 10];
       for (int i = 0; i < 5; i++) {

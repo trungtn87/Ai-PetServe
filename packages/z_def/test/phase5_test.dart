@@ -13,7 +13,7 @@ import 'helpers.dart';
 
 void main() {
   test('Nâng bản 4036 khi đang xem Chương 1, kể cả bài đã tạo ở chương xa', () {
-    final templates = loadTemplates(), levels = loadChapter();
+    final templates = loadTemplates(maps: false), levels = loadChapter();
     final originalBoss = thawScenario(freezeScenario(levels.last));
     expect(originalBoss.boss, isTrue);
     expect(originalBoss.production, isNull);
@@ -110,7 +110,7 @@ void main() {
 
   test('Mỗi bài trùm dùng loại đầu của kịch bản, giữ luật', () {
     final levels = loadChapter();
-    for (final (i, t) in loadTemplates().indexed) {
+    for (final (i, t) in loadTemplates(maps: false).indexed) {
       final s = t.generate(10 + 5 * i, levels.last);
       expect(s.production, t.main.first);
       final restored = thawScenario(freezeScenario(s));

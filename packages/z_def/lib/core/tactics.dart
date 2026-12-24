@@ -93,7 +93,7 @@ extension TacticalChoice on Game {
       case Tactic.barrier:
         _barrier += 150 * hz;
       case Tactic.mend:
-        _health = min(maxWall * hz, _health + maxWall * hz ~/ 10);
+        _heal(maxWall * hz ~/ 10);
       case Tactic.focus:
         break;
       case Tactic.power:

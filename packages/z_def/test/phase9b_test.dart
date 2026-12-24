@@ -321,7 +321,8 @@ void main() {
       final raw = File('${packageRoot()}/test/fixtures/save_4041.json')
           .readAsStringSync();
       final p = Progress.decode(raw);
-      final templates = loadTemplates(), economy = loadChapter().last;
+      final templates = loadTemplates(maps: false),
+          economy = loadChapter().last;
       final old = jsonDecode(raw) as Map;
       expect(p.prepare(templates, economy), isTrue);
       for (final e in p.generated.entries) {

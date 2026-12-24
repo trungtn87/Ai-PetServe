@@ -29,7 +29,7 @@ void main() {
     final raw = File('${packageRoot()}/test/fixtures/save_4040.json')
         .readAsStringSync();
     final p = Progress.decode(raw);
-    expect(jsonDecode(p.encode()), {'schema': 4, ...jsonDecode(raw) as Map});
+    expect(jsonDecode(p.encode()), {'schema': 5, ...jsonDecode(raw) as Map});
     expect(p.sockets, 2);
     expect(p.decoded(Mutation.flank), isTrue);
     expect(p.showDamage, isTrue);

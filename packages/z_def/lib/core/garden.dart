@@ -14,7 +14,11 @@ extension GardenBattle on Game {
   void _enter(Robot r) {
     if (r.type == RobotType.nest) {
       if (_nestCount >= 2) return;
-      r.distance = (5 + _gardenRng.nextInt(5)) * units;
+      var row = 6 + _gardenRng.nextInt(5);
+      // Tổ trứng không rơi vào hào hay ô đá.
+      if (layout.moatRow(row)) row = row == 7 ? 6 : 9;
+      r.distance = (row - 1) * units;
+      if (layout.rock(r.column, row)) r.column = _freeColumn(r, row);
     }
     robots.add(r);
     if (r.type != RobotType.worm) return;
@@ -179,5 +183,42 @@ extension GardenBattle on Game {
       cloud.y = max(0, cloud.y - 1 / hz);
       if ((tick - cloud.born) % hz == 0) _cloudPulse(cloud);
     }
+  }
+
+  /// Bọ đi đất gặp ô đá thì rẽ sang cột trống gần nhất.
+  void _steer(Robot r) {
+    if (r is BossPart || r.airborne || r.submerged) return;
+    if (r.type == RobotType.nest) return;
+    if (!layout.rock(r.column, r.row)) return;
+    final next = _freeColumn(r, r.row);
+    if (next == r.column) return;
+    r.shiftFrom = r.column;
+    r.shiftTick = tick;
+    r.column = next;
+  }
+
+  int _freeColumn(Robot r, int row) {
+    // Đốt Sâu khổng lồ đi theo đường của đốt trước.
+    if (r.ahead case final a? when !layout.rock(a.column, row)) {
+      return a.column;
+    }
+    if (layout.push case final step?) {
+      var c = r.column;
+      while (c >= 1 && c <= columns && layout.rock(c, row)) {
+        c += step;
+      }
+      if (c >= 1 && c <= columns) return c;
+    }
+    for (var d = 1; d < columns; d++) {
+      final options = [
+        for (final c in [r.column - d, r.column + d])
+          if (c >= 1 && c <= columns && !layout.rock(c, row)) c,
+      ];
+      if (options.isEmpty) continue;
+      return options.length == 1
+          ? options.single
+          : options[_mapRng.nextInt(options.length)];
+    }
+    return r.column;
   }
 }

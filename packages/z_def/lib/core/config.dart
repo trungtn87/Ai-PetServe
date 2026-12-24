@@ -8,9 +8,9 @@ const hz = 30;
 const columns = 7;
 const wallRow = 14;
 const slots = [1, 2, 3, 5, 6, 7];
-// Các ô hàng 14 giữ mã cột giai đoạn 1. Hàng 13 cộng thêm 7.
+// Các ô hàng 14 giữ mã cột giai đoạn 1. Mỗi hàng lên trên cộng thêm 7.
 int slotColumn(int slot) => (slot - 1) % columns + 1;
-int slotRow(int slot) => slot > columns ? 13 : 14;
+int slotRow(int slot) => wallRow - (slot - 1) ~/ columns;
 int slotAt(int column, int row) => column + (wallRow - row) * columns;
 const wallHp = 1000;
 const overloadCost = 50;
@@ -228,6 +228,91 @@ enum Weather {
   };
 }
 
+typedef Gate = ({int left, int right, int share});
+
+/// Bản đồ của chương. Hàng đếm từ 1 ở trên cùng, tường ở hàng 14.
+enum MapLayout {
+  straight('Tường thẳng', 'Một cổng, bọ đi thẳng xuống.'),
+  twoGates('Hai cổng', 'Vách đá giữa chia hai cổng. Mất một cổng là thua.'),
+  funnel('Phễu đá', 'Đá dồn bọ vào ba cột giữa rồi mở lại.'),
+  threeGates(
+    'Ba cổng nhỏ',
+    'Ba cổng. Cổng giữa chỗ Z đứng ít máu nhất và không có ô tháp.',
+  ),
+  moat('Hào nước', 'Hào giữa bàn làm chậm bọ đi đất. Có 2 ô tháp cạnh hào.'),
+  bend('Đường rẽ', 'Vách chéo đẩy bọ bên trái sang cổng phải.');
+
+  const MapLayout(this.label, this.intro);
+  final String label, intro;
+
+  List<Gate> get gates => switch (this) {
+    twoGates => const [
+      (left: 1, right: 3, share: 50),
+      (left: 5, right: 7, share: 50),
+    ],
+    threeGates => const [
+      (left: 1, right: 2, share: 40),
+      (left: 4, right: 4, share: 20),
+      (left: 6, right: 7, share: 40),
+    ],
+    bend => const [
+      (left: 1, right: 3, share: 21),
+      (left: 4, right: 7, share: 79),
+    ],
+    _ => const [(left: 1, right: 7, share: 100)],
+  };
+
+  bool rock(int column, int row) => switch (this) {
+    twoGates => column == 4 && row >= 8 && row < wallRow,
+    funnel => (column <= 2 || column >= 6) && row >= 5 && row <= 9,
+    threeGates => (column == 3 || column == 5) && row >= 9 && row < wallRow,
+    bend => column <= 3 && row == column + 7,
+    _ => false,
+  };
+
+  String gateName(int index) => gates.length == 1
+      ? 'Rào đá'
+      : gates.length == 2
+      ? (index == 0 ? 'Cổng trái' : 'Cổng phải')
+      : const ['Cổng trái', 'Cổng giữa', 'Cổng phải'][index];
+
+  // Hào ở hàng 7, bọ đi đất chậm khi ở hàng 7 và 8.
+  bool moatRow(int row) => this == moat && (row == 7 || row == 8);
+  int get moatSlow => this == moat ? 40 : 0;
+  List<int> get extraSlots =>
+      this == moat ? [slotAt(2, 8), slotAt(6, 8)] : const [];
+  // Đường rẽ luôn đẩy sang phải.
+  int? get push => this == bend ? 1 : null;
+
+  /// Cổng nhận sát thương ở cột này, null khi cột nằm giữa hai cổng.
+  int? gateAt(int column) {
+    for (final (i, g) in gates.indexed) {
+      if (column >= g.left && column <= g.right) return i;
+    }
+    return null;
+  }
+
+  /// Các cổng gần cột nhất, theo khoảng cách tới mép cổng.
+  List<int> nearestGates(int column) {
+    final own = gateAt(column);
+    if (own != null) return [own];
+    int gap(Gate g) => column < g.left ? g.left - column : column - g.right;
+    final best = gates.map(gap).reduce(min);
+    return [
+      for (final (i, g) in gates.indexed)
+        if (gap(g) == best) i,
+    ];
+  }
+
+  /// Mỗi cổng có ít nhất một ô tháp dùng được ở sát cổng.
+  bool covered(List<int> usable) => gates.every(
+    (g) => usable.any((s) {
+      final c = slotColumn(s);
+      return c >= g.left - 1 && c <= g.right + 1;
+    }),
+  );
+}
+
 class Scenario {
   const Scenario(
     this.waves,
@@ -245,12 +330,14 @@ class Scenario {
     this.limit,
     this.challenge,
     this.weather = Weather.clear,
+    this.layout = MapLayout.straight,
     this.gardenRules = true,
     this.variants = const [],
     this.surge = 0,
     this.step = 0,
   });
   final Weather weather;
+  final MapLayout layout;
   final bool gardenRules;
   final Challenge? challenge;
   final TowerLimit? limit;
@@ -270,16 +357,18 @@ class Scenario {
   String variantLabel(Variant v) => v.label(surge, banned: limit?.banned);
   Scenario withoutLimit() => _copy(null, challenge);
   Scenario withChallenge(Challenge? value) => _copy(limit, value);
-  Scenario forReplay(String? value) => _copy(
+  Scenario forReplay(String? value, [String? map]) => _copy(
     limit,
     challenge,
     replayWeather: Weather.values.byName(value ?? 'clear'),
+    replayLayout: MapLayout.values.byName(map ?? 'straight'),
     garden: value != null,
   );
   Scenario _copy(
     TowerLimit? limit,
     Challenge? challenge, {
     Weather? replayWeather,
+    MapLayout? replayLayout,
     bool? garden,
   }) => Scenario(
     waves,
@@ -297,6 +386,7 @@ class Scenario {
     limit: limit,
     challenge: challenge,
     weather: replayWeather ?? weather,
+    layout: replayLayout ?? layout,
     gardenRules: garden ?? gardenRules,
     variants: variants,
     surge: surge,

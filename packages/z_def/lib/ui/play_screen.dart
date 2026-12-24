@@ -10,10 +10,12 @@ import 'package:material_ui/material_ui.dart';
 import '../core/config.dart';
 import '../core/catalog.dart';
 import '../core/game.dart';
+import 'art.dart';
 import 'board_fx.dart';
 import 'board_painter.dart';
 import 'palette.dart';
 import 'steel.dart';
+import 'zones.dart';
 import 'evolution_view.dart';
 import '../core/evolution.dart';
 
@@ -99,6 +101,7 @@ class PlayScreenState extends State<PlayScreen>
       progress: widget.campaign.progress,
       loadout: widget.loadout,
     );
+    ZArt.focus(this, sheetsFor(game));
     _fx = BoardFx();
     _units = 0;
     _forecastOpen = false;
@@ -119,6 +122,7 @@ class PlayScreenState extends State<PlayScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _ticker.dispose();
+    ZArt.release(this);
     super.dispose();
   }
 
@@ -572,15 +576,24 @@ class PlayScreenState extends State<PlayScreen>
                 onTapUp: (e) => setState(() => _touch(e.localPosition, size)),
                 onLongPressStart: (e) =>
                     setState(() => _touch(e.localPosition, size, hold: true)),
-                child: CustomPaint(
-                  size: size,
-                  painter: BoardPainter(
-                    game,
-                    selected,
-                    preview,
-                    DefaultTextStyle.of(context).style,
-                    fusion: fusion,
-                    fx: _fx,
+                // Chờ đủ tranh của trận rồi mới hiện để không nháy hình thay.
+                child: ValueListenableBuilder(
+                  valueListenable: ZArt.current,
+                  builder: (context, art, board) => AnimatedOpacity(
+                    opacity: art?.busy ?? false ? 0 : 1,
+                    duration: const Duration(milliseconds: 150),
+                    child: board,
+                  ),
+                  child: CustomPaint(
+                    size: size,
+                    painter: BoardPainter(
+                      game,
+                      selected,
+                      preview,
+                      DefaultTextStyle.of(context).style,
+                      fusion: fusion,
+                      fx: _fx,
+                    ),
                   ),
                 ),
               ),
@@ -1069,7 +1082,15 @@ class PlayScreenState extends State<PlayScreen>
                   child: Column(
                     children: [
                       Expanded(
-                        child: _fit(TowerIcon(type, size: 56, fusion: fused)),
+                        child: _fit(
+                          TowerIcon(
+                            type,
+                            size: 56,
+                            fusion: fused,
+                            tier: towerTier(game.progress.level(type)),
+                            apex: game.progress.apex[type],
+                          ),
+                        ),
                       ),
                       SizedBox(
                         height: 15,
@@ -1383,7 +1404,12 @@ class PlayScreenState extends State<PlayScreen>
               padding: const EdgeInsets.symmetric(vertical: 6),
               child: Row(
                 children: [
-                  TowerIcon(t.type, tier: t.appearance, fusion: t.fusion),
+                  TowerIcon(
+                    t.type,
+                    tier: t.appearance,
+                    fusion: t.fusion,
+                    apex: t.apex,
+                  ),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(

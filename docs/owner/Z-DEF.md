@@ -1,10 +1,47 @@
-# Z def · Giai đoạn 12A · Máy móc chống quái đột biến · 2.7.0+4047
+# Z def · Giai đoạn 12B · Tháp đổi hình theo cấp, năm khu · 2.8.0+4048
 
 [Lộ trình](../ROADMAP.md) · [Quyết định](DECISIONS.md) · [Nghiệm thu](VALIDATION.md) · [Phiếu và số đo giai đoạn 1–7](https://github.com/trungtn87/Ai-PetServe/blob/1f39136df6ae326182b262dd9f7e98bf6013516e/docs/owner/Z-DEF.md)
 
-[Giai đoạn 8](https://github.com/trungtn87/ai-petserve/blob/c0b66f494d526415b9e5cefed03d4c31fba6428e/docs/owner/Z-DEF.md) · [Hình ảnh 12A](#hình-ảnh-12a) · [Bản đồ](#bản-đồ-theo-chương) · [Bảng bot](#bảng-bot) · [42 đặc tính](#42-đặc-tính)
+[Giai đoạn 8](https://github.com/trungtn87/ai-petserve/blob/c0b66f494d526415b9e5cefed03d4c31fba6428e/docs/owner/Z-DEF.md) · [Hình ảnh 12B](#hình-ảnh-12b) · [Hình ảnh 12A](#hình-ảnh-12a) · [Bản đồ](#bản-đồ-theo-chương) · [Bảng bot](#bảng-bot) · [42 đặc tính](#42-đặc-tính)
 
 Owner duyệt giai đoạn 11 lúc 00:01 ngày 24/12/2026 và giao Claude viết. Bản 4046 đã đo trên Linux, chờ thử máy. [Bảng theo bản đồ](#giai-đoạn-11--4046) · [Nghiệm thu và quay lại](#nghiệm-thu-4046) · [Bản 4043](https://github.com/trungtn87/ai-petserve/blob/1785bb5/docs/owner/Z-DEF.md)
+
+## Hình ảnh 12B
+
+Owner duyệt giai đoạn 12B lúc 11:49 ngày 24/12/2026, giao Claude dựng tranh và viết code, chốt hình 39 tháp lúc 11:58. Chỉ cảnh và hình thay đổi. Luật, chỉ số, giá, sao, bản lưu và phát lại giữ nguyên so với 4047.
+
+| Phần | Bây giờ |
+|---|---|
+| Tháp theo cấp | 10 tháp đổi hình ở cấp 4, 7 và 10, thêm nòng, bệ và viền vàng. Cấp 1–3 giữ hình cũ. Hai nhánh cấp 10 dùng chung hình, phân biệt bằng dấu tam giác hoặc hình thoi trên bệ. |
+| Tháp ghép | 9 hình riêng. |
+| Khu | Nhà máy, Kho lạnh, Khu nhiễm độc, Lò luyện, Hang nữ chúa. Khối thép và ô tháp nhuộm màu theo khu. |
+| Động tác | Quái lấy đà rồi đập tường, Quái húc tường kéo theo bụi khi tới gần, Quái hồi máu phát sáng mỗi nhịp chữa, Quái đào đất chui xuống và ngoi lên, Ấu thể nứt vỏ hóa quái lớn, Nữ chúa gầm gọi bầy. |
+| Thời tiết | Mưa có hạt gần xa và vòng nước, nắng thành luồng, gió cuốn mảnh vụn, sương trôi từng đám. |
+
+| Chương | Khu |
+|---|---|
+| 1–3 | Nhà máy |
+| 4–5 | Kho lạnh |
+| 6–7 | Khu nhiễm độc |
+| 8–10 | Lò luyện |
+| 11 | Hang nữ chúa |
+| 12 trở đi | Lần lượt năm khu, mỗi chương một khu |
+
+Khu tính từ số chương nên không lưu thêm gì. Trang trí của khu nằm sát hai mép, giữa làn chỉ có vết mờ để không lẫn với vùng axit, độc và cháy.
+
+Tranh chia thành tấm nhỏ theo từng tháp, từng loài và từng khu, tổng 3,3 MB so với 1,2 MB ở 4047. Vào trận game chỉ giải nén tấm của khu, quái trong bài và tháp mang theo, rời trận thì trả bộ nhớ. Hỏng tranh tháp cấp cao thì dùng hình tháp gốc kèm vòng sáng, hỏng sàn khu thì dùng sàn Nhà máy. Để quay lại, cài bản 4047, bản lưu không đổi.
+
+Ảnh chuẩn: [Kho lạnh](../../packages/z_def/test/goldens/linux/zone_cold.png), [Khu nhiễm độc](../../packages/z_def/test/goldens/linux/zone_toxic.png), [Lò luyện](../../packages/z_def/test/goldens/linux/zone_forge.png), [Hang nữ chúa](../../packages/z_def/test/goldens/linux/zone_hive.png), [động tác](../../packages/z_def/test/goldens/linux/actions.png).
+
+### Nghiệm thu 4048
+
+- [x] Toàn bộ test gói Z def chạy trên Linux. Phần luật trong `lib/core` không đổi dòng nào, mọi dòng của bảng bot trùng với bản 4047.
+- [x] [Test 12B](../../packages/z_def/test/phase12b_test.dart): khu đúng theo chương, hình tháp đổi đúng cấp, trận chỉ gọi tranh cần dùng, rời trận trả bộ nhớ, trận mới mở trước khi trận cũ đóng vẫn giữ tranh, thiếu tranh tháp, sàn hoặc quái vẫn vẽ được.
+- [x] [Test 12A](../../packages/z_def/test/phase12_test.dart) mở rộng: đủ khung cho 30 hình tháp theo cấp, chín tháp ghép và mười động tác, tổng tranh dưới 4,2 MB.
+- [x] Đã xem ảnh chuẩn của năm khu, năm thời tiết, sáu bản đồ và mọi màn có hình tháp.
+- [x] Ghi lệnh vẽ một khung với 149 quái mất trung bình dưới 5 mili giây khi chạy test trên Linux. Chưa đo trên điện thoại.
+- [ ] Thử máy Android. Chơi trận đông quái ở ×2, so độ mượt với 2.7.0. Nhìn trong trận phân biệt cấp 1, 4, 7, 10 và chín tháp ghép. Đọc rõ trận ở năm khu. Bật Giảm rung và nhấp nháy.
+- [ ] Chờ Owner nghiệm thu.
 
 ## Hình ảnh 12A
 

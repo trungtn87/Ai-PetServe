@@ -441,7 +441,7 @@ class _TreeState extends State<EvolutionTree>
     return panel(accent, [
       Row(
         children: [
-          TowerIcon(t, size: 82, tier: tower.appearance),
+          TowerIcon(t, size: 82, tier: tower.appearance, apex: tower.apex),
           const SizedBox(width: 10),
           Expanded(
             child: Column(

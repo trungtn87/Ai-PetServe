@@ -1,37 +1,58 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-typedef _Frame = ({ui.Image sheet, Rect source, Offset offset, Size size});
+typedef _Frame = ({String sheet, Rect source, Offset offset, Size size});
 
-/// Tranh của trận đánh. Thiếu hoặc hỏng tấm nào thì phần đó tự lùi về hình
-/// vẽ đơn giản, trận không dừng.
+class _Current extends ValueNotifier<ZArt?> {
+  _Current() : super(null);
+  void ping() => notifyListeners();
+}
+
+/// Tranh của trận đánh, chia tấm nhỏ theo từng loài quái, từng tháp và từng
+/// khu. Tấm nào cần mới giải nén, rời trận thì trả bộ nhớ. Thiếu hoặc hỏng
+/// tấm nào thì phần đó tự lùi về hình đơn giản, trận không dừng.
 class ZArt {
-  ZArt._(this._frames, this.board, this.glow, this._sheets);
+  ZArt._(this._bundle, this._frames, this.glow, this._pinned);
 
+  final AssetBundle _bundle;
   final Map<String, _Frame> _frames;
-  final List<ui.Image> _sheets;
-  final ui.Image? board;
+  final _images = <String, ui.Image>{};
+  final _loading = <String, Future<void>>{};
+  final _failed = <String>{};
+  final bool _pinned;
+  bool _closed = false;
 
   /// Đốm sáng trắng mờ dần, nhuộm màu lúc vẽ để không tạo gradient mỗi khung.
   final ui.Image glow;
 
-  static final current = ValueNotifier<ZArt?>(null);
-  static const sheets = ['mobs_a', 'mobs_b', 'towers'];
+  /// Tấm luôn giữ khi còn ở trong Z def: tháp cấp thấp, lõi Z, khối và rãnh.
+  static const base = 'base';
+
+  static final _current = _Current();
+  static ValueListenable<ZArt?> get current => _current;
   static int _users = 0;
   static Future<void>? _opening;
+  static Object? _owner;
+  static Set<String> _focus = const {};
 
-  /// Giải nén tranh khi vào Z def, trả bộ nhớ khi màn cuối cùng đóng lại.
-  static Future<void> open([AssetBundle? bundle]) {
+  /// Mở mục lục và tấm nền tảng khi vào Z def, trả bộ nhớ khi màn cuối đóng.
+  /// [all] nạp sẵn mọi tấm, chỉ dùng cho test chụp ảnh.
+  static Future<void> open({AssetBundle? bundle, bool all = false}) {
     _users++;
-    if (current.value != null) return Future.value();
-    return _opening ??= _load(bundle ?? rootBundle).then((art) {
+    if (_current.value != null) return Future.value();
+    return _opening ??= _load(bundle ?? rootBundle, all).then((art) {
       _opening = null;
       if (_users > 0) {
-        current.value = art;
+        _current.value = art;
+        for (final name in _focus) {
+          unawaited(art._fetch(name));
+        }
       } else {
         art._dispose();
       }
@@ -41,68 +62,115 @@ class ZArt {
   static void close() {
     _users = math.max(0, _users - 1);
     if (_users > 0) return;
-    final art = current.value;
-    current.value = null;
+    final art = _current.value;
+    _current.value = null;
     art?._dispose();
   }
 
-  void _dispose() {
-    for (final s in _sheets) {
-      s.dispose();
+  /// Trận của [owner] cần các tấm này. Tấm khác được trả bộ nhớ.
+  static void focus(Object owner, Set<String> sheets) {
+    _owner = owner;
+    _focus = sheets;
+    _current.value?._keep(sheets);
+  }
+
+  /// Màn trận đóng lại. Trận mới đã nhận chỗ thì giữ nguyên tấm của trận mới.
+  static void release(Object owner) {
+    if (_owner != owner) return;
+    _owner = null;
+    _focus = const {};
+    _current.value?._keep(const {});
+  }
+
+  /// Còn tấm nào của trận đang giải nén không.
+  bool get busy => _focus.any(_loading.containsKey);
+
+  void _keep(Set<String> sheets) {
+    if (_pinned) return;
+    for (final name in [..._images.keys]) {
+      if (name != base && !sheets.contains(name)) {
+        _images.remove(name)!.dispose();
+      }
     }
-    board?.dispose();
+    for (final name in sheets) {
+      unawaited(_fetch(name));
+    }
+  }
+
+  void _dispose() {
+    _closed = true;
+    for (final image in _images.values) {
+      image.dispose();
+    }
+    _images.clear();
     glow.dispose();
   }
 
-  static Future<ZArt> _load(AssetBundle bundle) async {
-    Future<ui.Image?> image(String name) async {
+  static Future<ZArt> _load(AssetBundle bundle, bool all) async {
+    final frames = <String, _Frame>{};
+    final names = <String>{base};
+    try {
+      final index = jsonDecode(
+        await bundle.loadString('packages/z_def/assets/art/index.json'),
+      ) as Map<String, dynamic>;
+      for (final sheet in index.entries) {
+        names.add(sheet.key);
+        for (final e in (sheet.value as Map<String, dynamic>).entries) {
+          final v = [for (final n in e.value as List) (n as num).toDouble()];
+          frames[e.key] = (
+            sheet: sheet.key,
+            source: Rect.fromLTWH(v[0], v[1], v[2], v[3]),
+            offset: Offset(v[4], v[5]),
+            size: Size(v[6], v[7]),
+          );
+        }
+      }
+    } catch (e) {
+      debugPrint('Z def lỗi mục lục tranh: ${e.runtimeType}');
+    }
+    final art = ZArt._(bundle, frames, _glow(), all);
+    await Future.wait([
+      for (final name in all ? names : {base}) art._fetch(name),
+    ]);
+    return art;
+  }
+
+  Future<void> _fetch(String name) {
+    if (_closed || _images.containsKey(name) || _failed.contains(name)) {
+      return Future.value();
+    }
+    return _loading[name] ??= () async {
+      ui.Image? image;
       try {
-        final data = await bundle.load('packages/z_def/assets/art/$name.webp');
+        final data = await _bundle.load('packages/z_def/assets/art/$name.webp');
         final codec = await ui.instantiateImageCodec(
           data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
         );
-        final frame = await codec.getNextFrame();
+        image = (await codec.getNextFrame()).image;
         codec.dispose();
-        return frame.image;
       } catch (e) {
+        _failed.add(name);
         debugPrint('Z def thiếu tranh $name: ${e.runtimeType}');
-        return null;
       }
-    }
-
-    final frames = <String, _Frame>{};
-    final loaded = <ui.Image>[];
-    await Future.wait([
-      for (final name in sheets)
-        () async {
-          final sheet = await image(name);
-          if (sheet == null) return;
-          loaded.add(sheet);
-          try {
-            final index = jsonDecode(
-              await bundle.loadString('packages/z_def/assets/art/$name.json'),
-            ) as Map<String, dynamic>;
-            for (final e in index.entries) {
-              final v = (e.value as List).cast<num>();
-              frames[e.key] = (
-                sheet: sheet,
-                source: Rect.fromLTWH(
-                  v[0].toDouble(),
-                  v[1].toDouble(),
-                  v[2].toDouble(),
-                  v[3].toDouble(),
-                ),
-                offset: Offset(v[4].toDouble(), v[5].toDouble()),
-                size: Size(v[6].toDouble(), v[7].toDouble()),
-              );
-            }
-          } catch (e) {
-            debugPrint('Z def lỗi chỉ mục $name: ${e.runtimeType}');
-          }
-        }(),
-    ]);
-    return ZArt._(frames, await image('board'), _glow(), loaded);
+      unawaited(_loading.remove(name));
+      if (_closed) {
+        image?.dispose();
+        return;
+      }
+      if (image != null) _images[name] = image;
+      if (_current.value == this) _current.ping();
+    }();
   }
+
+  /// Tấm nguyên khổ như sàn của một khu; null khi chưa nạp xong hoặc hỏng.
+  ui.Image? picture(String name) {
+    final image = _images[name];
+    if (image == null) unawaited(_fetch(name));
+    return image;
+  }
+
+  bool failed(String name) => _failed.contains(name);
+  bool loaded(String name) => _images.containsKey(name);
 
   static ui.Image _glow() {
     final recorder = ui.PictureRecorder();
@@ -122,10 +190,17 @@ class ZArt {
     return image;
   }
 
+  Iterable<String> get frames => _frames.keys;
   bool has(String name) => _frames.containsKey(name);
 
+  /// Khung có trong mục lục và tấm của nó đã nạp; chưa nạp thì bắt đầu nạp.
+  bool ready(String name) {
+    final f = _frames[name];
+    return f != null && picture(f.sheet) != null;
+  }
+
   /// Vẽ khung [name] vào ô vuông rộng [width] có tâm [center]. Trả về false
-  /// khi thiếu khung để nơi gọi vẽ hình thay thế.
+  /// khi thiếu khung hoặc tấm chưa nạp xong để nơi gọi vẽ hình thay thế.
   bool draw(
     Canvas canvas,
     String name,
@@ -135,10 +210,12 @@ class ZArt {
   }) {
     final f = _frames[name];
     if (f == null) return false;
+    final sheet = picture(f.sheet);
+    if (sheet == null) return false;
     final k = width / f.size.width;
     final origin = center - Offset(f.size.width, f.size.height) * (k / 2);
     canvas.drawImageRect(
-      f.sheet,
+      sheet,
       f.source,
       (origin + f.offset * k) & (f.source.size * k),
       paint ?? _plain,

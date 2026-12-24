@@ -10,6 +10,12 @@ class BoardFx {
   final deaths = <Death>[];
   var _alive = <int, (double, double, double)>{};
   Skill? skill;
+  // Nhịp quái đào đất chui xuống hoặc ngoi lên, ấu thể hóa quái lớn, và Nữ
+  // chúa gọi bầy.
+  final _under = <int, bool>{}, _young = <int>{};
+  final emerged = <int, int>{}, dived = <int, int>{}, hatched = <int, int>{};
+  int calledAt = -1000;
+  int? _calls;
   int skillAt = -1000, strikeAt = -1000, strikeRow = 0;
   int? strikeSecond;
 
@@ -21,7 +27,39 @@ class BoardFx {
     skillAt = tick;
   }
 
+  static const digTicks = 12, hatchTicks = 14, callTicks = 20;
+
+  void _moves(Game game) {
+    final ids = <int>{};
+    for (final r in game.robots) {
+      ids.add(r.id);
+      if (r.type == RobotType.digger || r is BossPart) {
+        final was = _under[r.id];
+        if (was != null && was != r.submerged) {
+          (r.submerged ? dived : emerged)[r.id] = game.tick;
+          (r.submerged ? emerged : dived).remove(r.id);
+        }
+        _under[r.id] = r.submerged;
+      } else if (r.type == RobotType.larva) {
+        _young.add(r.id);
+      } else if (_young.remove(r.id)) {
+        hatched[r.id] = game.tick;
+      }
+    }
+    for (final m in [_under, emerged, dived, hatched]) {
+      m.removeWhere((id, _) => !ids.contains(id));
+    }
+    _young.removeWhere((id) => !ids.contains(id));
+    final m = game.mother;
+    final calls = m == null ? null : m.produced + m.abilityIndex;
+    if (_calls != null && calls != null && calls > _calls!) {
+      calledAt = game.tick;
+    }
+    _calls = calls;
+  }
+
   void observe(Game game) {
+    _moves(game);
     if (game.strikeRow case final row? when game.tick - strikeAt > hz) {
       strikeAt = game.tick;
       strikeRow = row;

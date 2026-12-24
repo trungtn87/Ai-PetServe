@@ -14,6 +14,7 @@ import 'palette.dart';
 import 'art.dart';
 import 'board_painter.dart' show TowerIcon;
 import 'tree.dart';
+import 'zones.dart';
 import 'evolution_view.dart';
 import '../core/evolution.dart';
 import 'play_screen.dart';
@@ -1182,7 +1183,11 @@ class _BaseState extends State<Base> {
           CheckboxListTile(
             contentPadding: EdgeInsets.zero,
             dense: true,
-            secondary: TowerIcon(t),
+            secondary: TowerIcon(
+              t,
+              tier: towerTier(p.level(t)),
+              apex: p.apex[t],
+            ),
             activeColor: GcColors.tower(t),
             title: Wrap(
               spacing: 8,

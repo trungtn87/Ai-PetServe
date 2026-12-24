@@ -10,10 +10,12 @@ import 'package:z_def/core/backup.dart';
 import 'package:z_def/core/game.dart';
 import 'package:z_def/core/evolution.dart';
 import 'package:z_def/ui/play_screen.dart';
+import 'package:z_def/ui/zones.dart';
 
 import 'package:z_def/core/progress.dart';
 import 'package:z_def/core/storage.dart';
 import 'package:z_def/ui/art.dart';
+import 'package:z_def/ui/board_fx.dart';
 import 'package:z_def/ui/base.dart';
 import 'package:z_def/ui/board_painter.dart';
 
@@ -151,7 +153,12 @@ Future<void> tab(WidgetTester tester, String label) async {
   await tester.pumpAndSettle();
 }
 
-Future<void> boardShot(WidgetTester tester, Game game, [String? name]) async {
+Future<void> boardShot(
+  WidgetTester tester,
+  Game game, [
+  String? name,
+  BoardFx? fx,
+]) async {
   await tester.pumpWidget(
     _app(
       Center(
@@ -164,6 +171,7 @@ Future<void> boardShot(WidgetTester tester, Game game, [String? name]) async {
               null,
               TowerType.gun,
               const TextStyle(fontFamily: 'BeVietnamPro'),
+              fx: fx,
             ),
           ),
         ),
@@ -181,7 +189,7 @@ Future<void> boardShot(WidgetTester tester, Game game, [String? name]) async {
 void main() {
   setUpAll(() async {
     await _loadFonts();
-    await ZArt.open(_ArtFiles());
+    await ZArt.open(bundle: _ArtFiles(), all: true);
   });
   testWidgets('Giảm rung tắt lớp thời tiết, giữ luật', (tester) async {
     // Dùng bàn trống không nhãn chương để chỉ so lớp thời tiết.
@@ -232,6 +240,78 @@ void main() {
       await boardShot(tester, game, 'weather_${weather.name}');
     });
   }
+  for (final (zone, level) in [
+    (Zone.factory, 2),
+    (Zone.cold, 17),
+    (Zone.toxic, 27),
+    (Zone.forge, 37),
+    (Zone.hive, 52),
+  ]) {
+    testWidgets('Khu · ${zone.label} với tháp cấp 1, 4, 7, 10', (tester) async {
+      final types = TowerType.values.skip(zone.index).take(4).toList();
+      final p = Progress();
+      for (final (i, t) in types.indexed) {
+        p.towers[t] = const [1, 4, 7, 10][i];
+      }
+      final fusion = Fusion.values[zone.index];
+      final game = Game(
+        Scenario([[]], 10, {}),
+        seed: 42,
+        level: level,
+        effects: true,
+        progress: p,
+        loadout: Loadout(towers: types, skills: const []),
+      )..energy = 5000;
+      expect(Zone.of(chapterOf(level)), zone);
+      for (final (i, slot) in [1, 2, 3, 5].indexed) {
+        expect(game.build(slot, types[i]), isTrue, reason: types[i].label);
+      }
+      game.towers.add(Tower(6, fusion.base, fusion: fusion));
+      game.start();
+      for (final (i, t) in RobotType.values.indexed) {
+        game.robots.add(
+          Robot(100 + i, t, i % 7 + 1)
+            ..distance = (2 * units + (i ~/ 7) * 4 * units + i % 7 * units ~/ 2)
+            ..flashUntil = -2,
+        );
+      }
+      game.steps(4);
+      await boardShot(tester, game, 'zone_${zone.name}');
+    });
+  }
+  testWidgets('Động tác: đập tường, hồi máu, ngoi lên, hóa lớn, gọi bầy', (
+    tester,
+  ) async {
+    final game = Game(
+      Scenario([[]], 10, {}, boss: true),
+      seed: 42,
+      effects: true,
+    )..start();
+    final fx = BoardFx()..observe(game);
+    for (final (i, t) in [
+      RobotType.soldier,
+      RobotType.heavy,
+      RobotType.breaker,
+      RobotType.runner,
+      RobotType.shielder,
+      RobotType.larva,
+      RobotType.digger,
+    ].indexed) {
+      game.robots.add(Robot(114 + i * 24, t, i + 1)..distance = 13 * units - 1);
+    }
+    final healer = Robot(300, RobotType.engineer, 2)
+      ..distance = 8 * units
+      ..supportClock = 5;
+    final grown = Robot(301, RobotType.soldier, 4)..distance = 8 * units;
+    final mole = Robot(302, RobotType.digger, 6)
+      ..distance = 8 * units
+      ..surfaced = true;
+    game.robots.addAll([healer, grown, mole]);
+    fx.hatched[301] = game.tick - 6;
+    fx.emerged[302] = game.tick - 7;
+    fx.calledAt = game.tick - 8;
+    await boardShot(tester, game, 'actions', fx);
+  });
   for (final m in MapLayout.values.skip(1)) {
     testWidgets('Bản đồ · ${m.label}', (tester) async {
       final game = Game(

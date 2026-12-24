@@ -56,7 +56,7 @@ Mỗi loài thay bọ có cùng máu lúc xếp đợt. Tổ trứng thay Kiến
 
 ## Giữ rào đá
 
-Mở **Trang chủ → Z def · Giữ vườn → Chọn bài**. Bọ tràn từ trên xuống qua bảy cột. Hạ hết bọ trước khi rào đá ở đáy vườn hết máu.
+Mở **Trang chủ → Z def → Chọn bài**. Bọ tràn từ trên xuống qua bảy cột. Hạ hết bọ trước khi rào đá ở đáy vườn hết máu.
 
 1. Xem **Trinh sát** để biết loại bọ, hướng vào, đột biến, luật và giới hạn tháp. Mang tối đa 4 tháp, mỗi tháp 1 module và cả bộ 2 kỹ năng. Khi có đủ bảy tháp đầu, mở khe thứ 5. Giới hạn riêng của bài vẫn áp dụng.
 2. Chạm dấu + để xem vùng đánh. Dùng nhựa sống đặt tháp rồi chọn **Bắt đầu**. Cột 4 ở hàng cuối dành cho dấu Z. Ụ đất mở thêm ô ở hàng 13, lần lượt tại cột 2 và 6.

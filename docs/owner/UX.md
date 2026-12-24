@@ -17,7 +17,7 @@ Mỗi thay đổi bắt đầu từ một việc Owner thường làm. Xem Owner
 |---|---|---|
 | Pet thu gọn | Nhân vật, dấu trạng thái ngắn khi cần | Kéo khỏi nội dung. Chạm đúp mở chat. Ẩn từ menu hoặc Trang chủ. |
 | Mini Chat | Tiêu đề để kéo, menu, thu gọn → tin gần nhất → thẻ hành động nếu có → ô nhập, mic và gửi | Gõ hoặc nói. Thu gọn giữ nháp, trả vị trí cũ và quyền chạm cho app bên dưới. |
-| Trang chủ | Hiện/Ẩn Z, lưới chức năng (Chat, Nói, Máy tính, MoneyFlow, Nhạc, Báo thức, Việc, Chuyển tệp, Lịch sử chat, Z def, Sức khỏe), tổng quan | Một chạm mở chi tiết. Chỉ thêm thẻ khi Owner đã chọn dùng. |
+| Trang chủ | Hiện/Ẩn Z, lưới chức năng (Chat, Máy tính, MoneyFlow, Nhạc, Báo thức, Việc, Z def, Sức khỏe), tổng quan | Một chạm mở chi tiết. Giữ ô Chat để nói luôn. Chuyển tệp nằm trong Máy tính, Lịch sử chat nằm trong Cài đặt › Google Drive và bộ nhớ. Chỉ thêm thẻ khi Owner đã chọn dùng. |
 | Hôm nay | Việc quá hạn → tiếp theo → còn lại → xong, mặc định thu gọn | Xong, hoãn hoặc sửa ngay trên dòng. Xem nguồn và thời điểm đồng bộ. |
 | Cài đặt | Tác vụ thường dùng → quyền tại thời điểm cần → dữ liệu, kết nối → nâng cao | Một công tắc tắt từng khả năng. Nêu rõ dữ liệu còn lại sau khi tắt. |
 | Nhật ký | Thời điểm, loại tác vụ, kết quả, hành động khắc phục | Xem lý do Z làm hoặc không làm việc gì. Không hiện câu riêng, khóa hoặc ảnh. |

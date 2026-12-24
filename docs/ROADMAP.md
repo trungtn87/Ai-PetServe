@@ -1,5 +1,7 @@
 # PetServe Z · Lộ trình trợ lý cá nhân
 
+[Trang chủ gọn · 2.5.1+4045](owner/V1.4.md#trang-chủ-gọn--2514045) · Trang chủ còn 8 ô. Giữ ô Chat để nói, Chuyển tệp nằm trong Máy tính, Lịch sử chat nằm trong Cài đặt. Chờ Owner thử máy.
+
 [Sức khỏe · Đạp xe có bản đồ và bước chân · 2.5.0+4044](owner/SUC-KHOE.md) · Z ghi chuyến đạp bằng GPS, vẽ đường đi trên OpenStreetMap và đọc bước chân từ Health Connect. Dữ liệu chỉ nằm trên máy. Đã kiểm tra tự động bằng GPS, Health Connect và ảnh bản đồ giả. Chờ Owner thử máy.
 
 [Z def · Giai đoạn 10 · 2.4.0+4043](owner/Z-DEF.md) · Chương 12 trở đi có thời tiết. Thêm Độc, ba tháp, ba cách ghép và bốn loài bọ. Bản lưu 4042 giữ nguyên lịch đã tạo. [Đo 245 bài](owner/Z-DEF.md#giai-đoạn-10--4043) đạt 157 lần thắng đầu của bot thường, 118 lần 3 sao đầu của đội cố định và 238 lần 3 sao trong ba lượt của bot giỏi. Mỗi tháp mới được đặt ít nhất 15,3% sau khi mở. Đã kiểm tra trên Linux, chờ Owner thử máy.

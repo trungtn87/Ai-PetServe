@@ -145,3 +145,7 @@ Owner duyệt trọn LA-1 đến LA-5 sau khi PR #83 vào main. Dùng lịch Vi�
 ### 1.4.1+4032 · Chuyển tệp nền · 21/12/2026
 
 Owner duyệt cả giai đoạn sau #83 và #84. Một dịch vụ Android chuyển tệp khi Z đóng, báo tiến độ và cho hủy, tiếp tục sau mất mạng và khởi động lại. Máy chính đã ghép kiểm tra mỗi 15 phút. Tự nhận từ PC, lưu Download/PetServe từ Android 10. Nhạc từ Z nổi vào Music/PetServe. Chỉ thêm FOREGROUND_SERVICE_DATA_SYNC. Giữ nguyên Z Desk trên PC, giao thức ký, khối 1 MiB, SHA-256, chia sẻ vào Z và các chức năng khác. Chỉ mở PR nháp, chưa merge hoặc phát hành.
+
+### 2.5.1 · Trang chủ gọn · 23/12/2026
+
+Owner duyệt cả phiếu và giao Claude viết. Trang chủ từ 10 ô còn 7 ô, cộng ô Sức khỏe vào main trước đó là 8 ô. Gộp Nói vào Chat: chạm để mở chat, giữ để nói luôn. Chuyển tệp thành một thẻ trong Máy tính. Bỏ ô Lịch sử chat ở Trang chủ, giữ màn này trong Cài đặt → Google Drive và bộ nhớ. Nhãn ô game rút thành Z def. Giữ nguyên dữ liệu chat và đồng bộ Drive, thông báo và chia sẻ tệp, khung chat, menu giữ Z, quyền Android và Z Desk trên PC. Cho phép code, test bằng dữ liệu giả và PR nháp, merge chờ Owner nói. Xem [cách thử và quay lại](V1.4.md#trang-chủ-gọn--2514045).

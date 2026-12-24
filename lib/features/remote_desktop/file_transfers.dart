@@ -249,7 +249,7 @@ class DeskTransfers extends ChangeNotifier {
       });
     }
     await refresh();
-    return 'Đã xếp hàng tải nhạc trên Z Desk. Xem tiến độ trong Chuyển tệp.';
+    return 'Đã xếp hàng tải nhạc trên Z Desk. Xem tiến độ ở Máy tính, mục Chuyển tệp.';
   }
 
   Future<void> _outbox(PairedPeer peer) async {

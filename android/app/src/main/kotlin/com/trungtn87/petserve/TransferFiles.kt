@@ -88,7 +88,7 @@ class TransferFiles(private val activity: Activity) {
                     val uri = Uri.parse(link)
                     require(uri.host in setOf("youtube.com","www.youtube.com","m.youtube.com","music.youtube.com","youtu.be"))
                     publish { dir -> File(dir,"youtube").writeText(link) }
-                    toast("Đã thêm link vào Chuyển tệp.")
+                    toast("Đã thêm link vào Máy tính, mục Chuyển tệp.")
                 } catch (_: Exception) { toast("Chỉ nhận link video YouTube.") }
             }
         } else {

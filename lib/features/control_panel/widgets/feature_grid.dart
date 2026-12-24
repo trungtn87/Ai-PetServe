@@ -9,12 +9,20 @@ class HomeFeature {
     required this.label,
     required this.icon,
     required this.onTap,
+    this.onLongPress,
+    this.longPressHint,
   });
 
   final String id;
   final String label;
   final IconData icon;
   final VoidCallback onTap;
+
+  /// Thao tác phụ khi giữ ô.
+  final VoidCallback? onLongPress;
+
+  /// Trình đọc màn hình đọc sau câu "Nhấn đúp và giữ để…".
+  final String? longPressHint;
 }
 
 /// Lưới chức năng, 4 ô một hàng.
@@ -63,6 +71,9 @@ class _FeatureTile extends StatelessWidget {
       button: true,
       label: feature.label,
       excludeSemantics: true,
+      onTap: feature.onTap,
+      onLongPress: feature.onLongPress,
+      onLongPressHint: feature.longPressHint,
       child: Material(
         color: tokens.surfaceMuted,
         borderRadius: BorderRadius.circular(PetServeRadius.md),
@@ -70,6 +81,7 @@ class _FeatureTile extends StatelessWidget {
           key: Key('feature-${feature.id}'),
           borderRadius: BorderRadius.circular(PetServeRadius.md),
           onTap: feature.onTap,
+          onLongPress: feature.onLongPress,
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 4),
             child: Column(

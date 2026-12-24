@@ -203,7 +203,7 @@ extension _Effects on BoardPainter {
   /// Bãi nhầy trên sàn của quái đã chết, mờ dần.
   void _splats(Canvas canvas, double w, double h, double cell) {
     for (final d in fx?.deaths ?? const <Death>[]) {
-      final age = (game.tick - d.tick) / BoardFx.splatTicks;
+      final age = (_now - d.tick) / BoardFx.splatTicks;
       if (age < 0 || age > 1) continue;
       final c = _spot(d, w, h) + Offset(0, cell * .2);
       final spread = math.min(1.0, .5 + age * 4) * d.size * cell;
@@ -234,9 +234,12 @@ extension _Effects on BoardPainter {
   /// Quái nổ thành khói nhầy, tia năng lượng bay về ô năng lượng phía trên.
   void _deaths(Canvas canvas, Size size, double w, double h, double cell) {
     if (game.progress.reduced) return;
-    for (final d in fx?.deaths ?? const <Death>[]) {
-      final age = game.tick - d.tick;
+    final all = fx?.deaths ?? const <Death>[];
+    for (final (i, d) in all.indexed) {
+      final age = _now - d.tick;
       final c = _spot(d, w, h);
+      // Đông quá thì chỉ những vụ mới nhất có tia, để không giật.
+      if (age < 11 && i >= all.length - 12) _shatter(canvas, c, d, age, cell);
       if (age < 14) {
         final u = age / 14, reach = cell * d.size * (.2 + u * .55);
         for (var i = 0; i < 7; i++) {
@@ -256,7 +259,122 @@ extension _Effects on BoardPainter {
         final p =
             Offset.lerp(c, goal, u * u)! -
             Offset(0, math.sin(u * math.pi) * cell * .8);
-        _bolt(canvas, p, cell * .2, 1 - u * .4);
+        _glow(canvas, p, cell * .34, GcColors.energy, .7 * (1 - u * .4));
+        _bolt(canvas, p, cell * .24, 1 - u * .4);
+      }
+    }
+  }
+
+  /// Vụ nổ theo màu của tháp hạ quái: lóe, vòng loang và các tia bắn ra.
+  void _shatter(Canvas canvas, Offset c, Death d, int age, double cell) {
+    final u = age / 11, size = cell * d.size;
+    final color = d.by == null ? GcColors.energy : GcColors.tower(d.by!);
+    final light = Color.lerp(color, Colors.white, .55)!;
+    _glow(canvas, c, size * (.7 + u * .5), color, 1 - u);
+    canvas.drawCircle(
+      c,
+      size * (.25 + u * .65),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = size * .12 * (1 - u)
+        ..color = light.withValues(alpha: 1 - u),
+    );
+    final ray = Paint()
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = size * .09 * (1 - u * .7);
+    for (var i = 0; i < 9; i++) {
+      final a = d.id * 1.3 + i * .698;
+      final reach = size * (i.isEven ? .95 : .7) * math.sqrt(u);
+      final dir = Offset.fromDirection(a);
+      ray.color = (i.isEven ? light : color).withValues(alpha: 1 - u);
+      canvas.drawLine(
+        c + dir * (reach * .55),
+        c + dir * (reach + size * .12),
+        ray,
+      );
+    }
+  }
+
+  /// Chữ đếm số quái vừa hạ liền nhau.
+  void _combo(Canvas canvas, Size size, double cell) {
+    final f = fx;
+    if (f == null || f.combo < BoardFx.comboFrom || game.progress.reduced) {
+      return;
+    }
+    final age = _now - f.comboAt;
+    if (age < 0 || age > BoardFx.comboGap) return;
+    final pop = 1 + math.max(0.0, .25 - age * .06);
+    final alpha = (2 - age * 2 / BoardFx.comboGap).clamp(0.0, 1.0);
+    _text(
+      canvas,
+      'Hạ liền ${f.combo}!',
+      Offset(size.width / 2, size.height * .15),
+      cell * .52 * pop,
+      GcColors.energy.withValues(alpha: alpha),
+      bold: true,
+      outline: true,
+    );
+  }
+
+  /// Chiêu của ba trùm mới.
+  void _bossMoves(Canvas canvas, double w, double h, double cell) {
+    final m = game.mother;
+    if (m == null || m.kind == BossKind.queen) return;
+    final still = game.progress.reduced;
+    Offset at(double column, double y) => Offset((column - .5) * w, y * h);
+    final mouth = at(4, m.core.y + .6);
+    final burst = game.tick - m.burstAt;
+    if (burst >= 0 && burst < 16 && !still) {
+      final u = burst / 16;
+      final c = m.kind == BossKind.giant
+          ? at(m.burstColumn.toDouble(), m.core.y - .4)
+          : at(4, m.core.y);
+      _glow(canvas, c, cell * (1.2 + u * 1.6), m.kind.color, 1 - u);
+      canvas.drawCircle(
+        c,
+        cell * (.5 + u * 2.2),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = cell * .2 * (1 - u)
+          ..color = m.kind.color.withValues(alpha: 1 - u),
+      );
+    }
+    final age = game.tick - m.castAt;
+    if (age < 0 || age >= 18) return;
+    final u = age / 18;
+    for (final target in m.targets) {
+      if (m.kind == BossKind.giant) {
+        final to = Offset(
+          (slotColumn(target) - .5) * w,
+          (slotRow(target) - .5) * h,
+        );
+        final p =
+            Offset.lerp(mouth, to, u)! -
+            Offset(0, math.sin(u * math.pi) * cell * 1.6);
+        _glow(canvas, p, cell * .7, m.kind.color, .9);
+        canvas.drawCircle(p, cell * .24, Paint()..color = m.kind.color);
+      } else {
+        // Luồng lửa từ miệng xuống tường, loe dần.
+        final x = target.toDouble(), top = m.core.y + .7, bottom = 13.0;
+        final head = at(x, math.min(bottom, top + (bottom - top) * u * 2));
+        final from = at(x, top);
+        final fade = (2 - u * 2).clamp(0.0, 1.0);
+        for (final (k, color) in const [
+          (.5, Color(0x99ff5a1a)),
+          (.3, Color(0xccffa030)),
+          (.13, Color(0xfffff0b0)),
+        ]) {
+          canvas.drawPath(
+            Path()
+              ..moveTo(from.dx - cell * k * .4, from.dy)
+              ..lineTo(head.dx - cell * k, head.dy)
+              ..lineTo(head.dx + cell * k, head.dy)
+              ..lineTo(from.dx + cell * k * .4, from.dy)
+              ..close(),
+            Paint()..color = color.withValues(alpha: color.a * fade),
+          );
+        }
+        _glow(canvas, head, cell, const Color(0xffff7a1a), fade);
       }
     }
   }

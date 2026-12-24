@@ -3,12 +3,14 @@ import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../core/bosses.dart';
 import '../core/config.dart';
 import '../core/evolution.dart';
 import '../core/game.dart';
 import '../core/progress.dart';
 import 'art.dart';
 import 'board_fx.dart';
+import 'boss_look.dart';
 import 'evolution_view.dart';
 import 'palette.dart';
 import 'zones.dart';
@@ -47,6 +49,9 @@ class BoardPainter extends CustomPainter {
 
   // Nhịp cho hiệu ứng nền; đứng yên khi Owner bật giảm nhấp nháy.
   int get _calm => game.progress.reduced ? 0 : game.tick;
+
+  // Nhịp của các vụ nổ, chạy tiếp một lúc sau khi trận ngã ngũ.
+  int get _now => game.tick + (fx?.after.round() ?? 0);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -169,9 +174,11 @@ class BoardPainter extends CustomPainter {
     for (final icon in icons.values) {
       icon.dispose();
     }
+    _bossMoves(canvas, w, h, cell);
     _numbers(canvas, size, cell);
     _skill(canvas, size, cell);
     _meteors(canvas, w, h, cell);
+    _combo(canvas, size, cell);
     if (chapterOf(game.level) >= 12) {
       final weather = game.scenario.weather;
       _badge(canvas, size, weather.icon, weather.label, right: true);
@@ -265,6 +272,7 @@ class BoardPainter extends CustomPainter {
 
   void _shadow(Canvas canvas, Offset c, Robot r, double cell) {
     if (r.submerged || _art == null) return;
+    if (r is BossPart && !r.core && r.kind != BossKind.queen) return;
     final k = r is BossPart
         ? (r.core ? 1.7 : .8)
         : switch (r.type) {
@@ -285,7 +293,11 @@ class BoardPainter extends CustomPainter {
 
   // Bề rộng ô vẽ của từng loài, tính theo ô bàn cờ.
   static double _span(Robot r) => r is BossPart
-      ? (r.core ? 2.9 : 1.45)
+      ? (r.kind != BossKind.queen
+            ? (r.core ? 3.5 : 1.2)
+            : r.core
+            ? 2.9
+            : 1.45)
       : switch (r.type) {
           RobotType.heavy => 2.03,
           RobotType.soldier => 1.54,
@@ -419,6 +431,10 @@ class BoardPainter extends CustomPainter {
     final acted =
         action != null &&
         art?.draw(canvas, action, p, width, paint: paint) == true;
+    if (r is BossPart && r.kind != BossKind.queen) {
+      if (r.core) _boss(canvas, p, cell, r, paint, tint);
+      return;
+    }
     if (!acted) {
       // Loài không có tranh đánh riêng thì chồm nhẹ vào tường.
       if (_atWall(r) && r.frozen == 0 && r.bound == 0) {
@@ -453,6 +469,40 @@ class BoardPainter extends CustomPainter {
         _glow(canvas, p + d, cell * .16, GcColors.mutation, .8);
       }
     }
+  }
+
+  /// Ba trùm mới gồm nhiều tranh rời; đầu bên và bình vẽ cùng thân.
+  void _boss(
+    Canvas canvas,
+    Offset p,
+    double cell,
+    BossPart r,
+    Paint paint,
+    Color? tint,
+  ) {
+    final m = game.mother!;
+    bool alive(int column) =>
+        m.pods.any((pod) => pod.column == column && pod.hp > 0);
+    final age = game.tick - m.castAt;
+    final art = _art;
+    final drawn =
+        art != null &&
+        m.kind.paint(
+          canvas,
+          art,
+          p,
+          cell * _span(r),
+          beat: _calm ~/ 4,
+          paint: paint,
+          shut: m.shut,
+          split: m.split,
+          left: alive(3),
+          right: alive(5),
+          roar: age >= 0 && age < 16 && !game.progress.reduced
+              ? (age + 1) / 17
+              : 0,
+        );
+    if (!drawn) _plainRobot(canvas, p, cell, r, tint);
   }
 
   /// Màng nhầy là vòng quanh chân và vành mảnh sau lưng, vẽ trước con quái để

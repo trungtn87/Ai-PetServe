@@ -16,10 +16,10 @@ extension BossBattle on Game {
       BossKind.hound => (hp * 54 ~/ 100, hp * 24 ~/ 100),
       _ => (hp, 0),
     };
-    final core = BossPart(_robotId++, 4, body, tick);
+    final core = BossPart(_robotId++, 4, body, tick, kind);
     final pods = [
       if (side > 0)
-        for (final c in [3, 5]) BossPart(_robotId++, c, side, tick),
+        for (final c in [3, 5]) BossPart(_robotId++, c, side, tick, kind),
     ];
     mother = Mother(core, pods, kind);
     robots.addAll([core, ...pods]);
@@ -140,4 +140,7 @@ extension BossBattle on Game {
   }
 
   static const flame = 8;
+
+  /// Đánh thẳng [damage] máu vào một con, không qua tháp nào. Cho test.
+  void hurt(Robot r, int damage) => _apply(r, damage * 1000, null);
 }

@@ -200,6 +200,9 @@ class PilotRun {
   final sparks = <Spark>[];
   final gifts = <MechGift>[];
   int firedAt = -100, hurtAt = -100;
+
+  /// Số quái hạ liền nhau, chỉ để hiện chữ.
+  int combo = 0, comboAt = -1000;
   int? bossAt;
   int _id = 0;
 
@@ -694,6 +697,8 @@ class PilotRun {
     e.hitAt = tick;
     if (e.hp > 0) return;
     kills++;
+    combo = tick - comboAt < pilotHz ? combo + 1 : 1;
+    comboAt = tick;
     _spark(SparkKind.splat, e.x, e.y, radius: e.radius);
     final big = e.kind.hp > 40;
     if (big && kills % 4 == 0 || kills % 11 == 0) {

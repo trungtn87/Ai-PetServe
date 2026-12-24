@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:math';
 
+import 'bosses.dart';
 import 'config.dart';
 import 'chapters.dart';
 import 'evolution.dart';
@@ -84,7 +85,19 @@ class Progress {
   final apex = <TowerType, Apex>{};
   final refined = <TowerType, int>{};
   int wallRank = 0;
-  bool reduced = false, showDamage = true;
+  bool reduced = false, showDamage = true, buzz = true;
+
+  /// Số lần đã hạ từng trùm.
+  final bosses = <BossKind, int>{};
+  void felled(BossKind kind) => bosses[kind] = beaten(kind) + 1;
+
+  /// Bản lưu cũ chưa đếm nên mỗi bài trùm đã thắng tính một lần hạ Nữ chúa.
+  int beaten(BossKind kind) => max(
+    bosses[kind] ?? 0,
+    kind == BossKind.queen
+        ? stars.keys.where((n) => stageOf(n) == 5).length
+        : 0,
+  );
   // Bản đồ đã giới thiệu trước trận, mỗi bản đồ một lần.
   final seenMaps = <MapLayout>{};
 
@@ -280,6 +293,9 @@ class Progress {
         'legacy': legacy.map((t) => t.name).toList(),
         if (!showDamage) 'showDamage': false,
         if (reduced) 'reduced': true,
+        if (!buzz) 'buzz': false,
+        if (bosses.isNotEmpty)
+          'bosses': {for (final e in bosses.entries) e.key.name: e.value},
         if (relief.isNotEmpty)
           'relief': {
             for (final e in relief.entries) e.key.toString(): e.value.toJson(),
@@ -370,6 +386,13 @@ class Progress {
     }
     p.showDamage = data['showDamage'] as bool? ?? true;
     p.reduced = data['reduced'] as bool? ?? false;
+    p.buzz = data['buzz'] as bool? ?? true;
+    if (data['bosses'] case final Map<String, dynamic> saved) {
+      for (final e in saved.entries) {
+        final kind = BossKind.values.asNameMap()[e.key];
+        if (kind != null) p.bosses[kind] = max(0, e.value as int);
+      }
+    }
     p.seenMaps.addAll(
       ((data['maps'] as List?) ?? const []).cast<String>().map(
         MapLayout.values.byName,

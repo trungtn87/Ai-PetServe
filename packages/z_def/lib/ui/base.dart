@@ -4,6 +4,7 @@ import 'package:flutter/services.dart' show rootBundle;
 import 'package:material_ui/material_ui.dart';
 
 import '../core/backup.dart';
+import '../core/bosses.dart';
 import '../core/chapters.dart';
 import '../core/config.dart';
 import '../core/game.dart' show Combo;
@@ -12,6 +13,7 @@ import '../core/progress.dart';
 import '../core/storage.dart';
 import 'palette.dart';
 import 'art.dart';
+import 'boss_look.dart';
 import 'campaign_view.dart';
 import 'hub.dart';
 import 'mech_screen.dart';
@@ -160,6 +162,11 @@ class _BaseState extends State<Base> {
                   onChanged: p.reduced
                       ? null
                       : (v) => update(() => p.showDamage = v),
+                ),
+                SwitchListTile(
+                  title: const Text('Rung máy khi gặp trùm và khi thắng'),
+                  value: p.buzz && !p.reduced,
+                  onChanged: p.reduced ? null : (v) => update(() => p.buzz = v),
                 ),
               ],
             ),
@@ -759,6 +766,12 @@ class _BaseState extends State<Base> {
         const Text(
           'Ray trượt cần 60 mẫu Kẻ chạy điên hoặc Đánh sườn. Công nghệ khác cần 100 mẫu cùng đột biến.',
         ),
+        _heading(
+          'Trùm đã hạ',
+          BossKind.values.where((b) => p.beaten(b) > 0).length,
+          BossKind.values.length,
+        ),
+        for (final b in BossKind.values) _bossCard(b),
         _heading('Nhật ký tiến hóa của quái', history.length, 4),
         if (history.isEmpty)
           const Text(
@@ -786,6 +799,40 @@ class _BaseState extends State<Base> {
           ),
         ),
       ],
+    );
+  }
+
+  Widget _bossCard(BossKind b) {
+    final n = p.beaten(b);
+    return _card(
+      Row(
+        children: [
+          BossPortrait(b, size: 76, hidden: n == 0),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  b.label,
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                Text(n == 0 ? 'Chưa hạ lần nào' : 'Đã hạ $n lần · ${b.tip}'),
+                Text(
+                  b.home,
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    color: GcColors.textMuted,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 

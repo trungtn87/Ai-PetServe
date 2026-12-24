@@ -4,10 +4,13 @@ import 'dart:math' as math;
 import 'package:flutter/scheduler.dart' show Ticker;
 import 'package:material_ui/material_ui.dart';
 
+import '../core/bosses.dart';
 import '../core/pilot.dart';
 import '../core/progress.dart';
 import '../core/storage.dart';
 import 'art.dart';
+import 'boss_intro.dart';
+import 'boss_look.dart';
 import 'mech_painter.dart';
 import 'palette.dart';
 import 'pieces.dart';
@@ -119,7 +122,8 @@ class MechScreenState extends State<MechScreen>
   PilotPay? _pay;
   bool paused = false, _storageError = false;
   Duration _last = Duration.zero;
-  int _units = 0, _ending = 0;
+  int _units = 0, _ending = 0, _intro = 0;
+  bool _met = false;
 
   Progress get progress => widget.campaign.progress;
   Hangar get hangar => progress.hangar;
@@ -190,8 +194,8 @@ class MechScreenState extends State<MechScreen>
       seed: widget.seed ?? _now.microsecondsSinceEpoch & 0x7fffffff,
     );
     _pay = null;
-    _units = 0;
-    _ending = 0;
+    _units = _ending = _intro = 0;
+    _met = false;
     _stage = _Stage.flying;
     _focus();
     _resume();
@@ -207,6 +211,16 @@ class MechScreenState extends State<MechScreen>
   void advance(int micros) {
     final run = this.run!;
     if (paused || _stage != _Stage.flying) return;
+    if (_intro > 0) {
+      setState(() => _intro = math.max(0, _intro - micros));
+      return;
+    }
+    if (run.bossAt != null && !_met) {
+      _met = true;
+      progress.buzzHard();
+      setState(() => _intro = BossIntro.length);
+      return;
+    }
     _units += micros * pilotHz;
     while (_units >= 1000000) {
       _units -= 1000000;
@@ -229,6 +243,11 @@ class MechScreenState extends State<MechScreen>
 
   /// Thưởng được chốt ngay khi ngã ngũ, thoát app lúc đó cũng không mất.
   void _settle() {
+    if (run!.won) {
+      progress
+        ..felled(run!.bossKind)
+        ..buzzHard();
+    }
     _pay = progress.finishPilot(
       floor: run!.floor,
       kills: run!.kills,
@@ -500,6 +519,14 @@ class MechScreenState extends State<MechScreen>
                 builder: (_, _, _) => _status(run),
               ),
             ),
+            if (_intro > 0)
+              BossIntro(
+                run.bossKind,
+                tip: run.bossKind.dodge,
+                time: 1 - _intro / BossIntro.length,
+                still: progress.reduced,
+                onSkip: () => setState(() => _intro = 0),
+              ),
             if (paused)
               ColoredBox(
                 color: GcColors.background.withValues(alpha: .72),
@@ -592,11 +619,16 @@ class MechScreenState extends State<MechScreen>
                       : run.seconds / bossSecond,
                   boss != null ? const Color(0xffe64ab0) : GcColors.amberTop,
                   boss != null ? 13 : 8,
-                  label: boss != null ? 'Máu Nữ chúa' : 'Đường tới Nữ chúa',
+                  label: boss != null
+                      ? 'Máu ${run.bossKind.label}'
+                      : 'Đường tới ${run.bossKind.label}',
                 ),
               ),
               const SizedBox(width: 4),
-              const ArtIcon('queen_face', size: 26, zoom: 1.3),
+              if (run.bossKind == BossKind.queen)
+                const ArtIcon('queen_face', size: 26, zoom: 1.3)
+              else
+                BossPortrait(run.bossKind, size: 30),
             ],
           ),
         ),
@@ -763,7 +795,7 @@ class MechScreenState extends State<MechScreen>
                       ),
                       if (run.boss case final b?)
                         Text(
-                          'Nữ chúa còn ${(b.hp / b.maxHp * 100).ceil()}% máu',
+                          '${run.bossKind.label} còn ${(b.hp / b.maxHp * 100).ceil()}% máu',
                         ),
                       if (counts.isNotEmpty) ...[
                         const SizedBox(height: 8),

@@ -4,8 +4,14 @@ enum BossPhase { factory, shield, exposed }
 
 /// Các bộ phận dùng chung cơ chế ngắm bắn, không tính như Lính khi hạ.
 class BossPart extends Robot {
-  BossPart(int id, int column, int health, int tick)
-    : super(id, RobotType.soldier, column, health: health, born: tick);
+  BossPart(
+    int id,
+    int column,
+    int health,
+    int tick, [
+    this.kind = BossKind.queen,
+  ]) : super(id, RobotType.soldier, column, health: health, born: tick);
+  final BossKind kind;
   int hidden = 0;
   @override
   bool get submerged => hidden > 0;

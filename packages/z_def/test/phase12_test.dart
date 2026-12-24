@@ -65,7 +65,7 @@ Game _crowd() {
 
 void main() {
   final art = Directory('${packageRoot()}/assets/art');
-  test('Đủ khung cho mọi quái, tháp, bản đồ; tranh dưới 4,2 MB', () {
+  test('Đủ khung cho mọi quái, tháp, bản đồ; tranh dưới 4,4 MB', () {
     final index = jsonDecode(
       File('${art.path}/index.json').readAsStringSync(),
     ) as Map<String, dynamic>;
@@ -127,13 +127,27 @@ void main() {
         'mech${k}_s0',
       ],
       'block_0',
+      // Ba trùm của 16A gồm nhiều tranh rời.
+      for (var i = 0; i < 8; i++) ...['eye_$i', 'giant_$i', 'hound_$i'],
+      for (var i = 0; i < 3; i++) 'eyeshut_$i',
+      for (var i = 0; i < 4; i++) ...[
+        'eyestalk_$i',
+        for (final side in ['l', 'r', 'm']) 'hound${side}_$i',
+      ],
+      for (final side in ['l', 'r', 'm']) 'hound${side}_f',
+      for (final side in ['l', 'r']) ...[
+        'hound${side}_x',
+        'tank$side',
+        'tank${side}_x',
+      ],
     });
     final bytes = art.listSync().whereType<File>().fold(
       0,
       (sum, f) => sum + f.lengthSync(),
     );
-    // Bản 2.7.0 có 1,2 MB, phiếu 12B cho thêm tối đa 3 MB.
-    expect(bytes, lessThan(4.2 * 1024 * 1024));
+    // Bản 2.7.0 có 1,2 MB, phiếu 12B cho thêm tối đa 3 MB, phiếu 16 cho
+    // thêm tối đa 1,5 MB và ba trùm mới dùng chừng 0,33 MB.
+    expect(bytes, lessThan(4.4 * 1024 * 1024));
   });
 
   testWidgets('Tranh hỏng thì vẽ hình thay thế, trận không dừng', (

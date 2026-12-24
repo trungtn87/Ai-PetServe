@@ -111,6 +111,9 @@ class Robot {
   int poisonTicks = 0, poisonClock = 0, bound = 0;
   late final poison = <Tower>[];
   bool surfaced = false;
+
+  /// Tháp hạ con này, chỉ để vẽ vụ nổ đúng màu.
+  TowerType? slayer;
   Robot? ahead;
   bool get head => type == RobotType.worm && ahead == null;
   int age = 0;
@@ -1749,6 +1752,7 @@ class Game {
     r.fraction += dealt;
     r.hp -= r.fraction ~/ 1000;
     r.fraction %= 1000;
+    if (r.hp <= 0) r.slayer = t?.type;
     // Ghi phần sát thương tăng thêm từ Giòn lạnh cho nguồn làm chậm.
     final assist =
         elements && t != null && r.vulnerability > 0 && r.chilling != null

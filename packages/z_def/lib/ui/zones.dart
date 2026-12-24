@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../core/config.dart';
 import '../core/progress.dart';
 import '../core/game.dart';
+import 'boss_look.dart';
 
 /// Khu của chương. Chỉ là cảnh, tính từ số chương nên không cần lưu.
 enum Zone {
@@ -63,7 +64,7 @@ Set<String> sheetsFor(Game game) {
   return {
     Zone.of(chapterOf(game.level)).board,
     for (final m in mobs) 'mob_${m.name}',
-    if (boss) 'mob_queen',
+    if (boss) game.bossKind.sheet,
     for (final t in loadout.towers)
       if (towerTier(game.progress.level(t)) > 0) 'tower_${t.name}',
     if (loadout.fusion case final f?) 'fusion_${f.name}',

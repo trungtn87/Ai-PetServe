@@ -171,6 +171,7 @@ class BoardPainter extends CustomPainter {
     }
     _numbers(canvas, size, cell);
     _skill(canvas, size, cell);
+    _meteors(canvas, w, h, cell);
     if (chapterOf(game.level) >= 12) {
       final weather = game.scenario.weather;
       _badge(canvas, size, weather.icon, weather.label, right: true);

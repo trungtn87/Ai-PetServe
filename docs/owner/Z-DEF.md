@@ -1,16 +1,57 @@
-# Z def · Giai đoạn 15A · Lái máy · 2.11.0+4051
+# Z def · Giai đoạn 15B · Sinh tồn · 2.13.0+4053
 
 [Lộ trình](../ROADMAP.md) · [Quyết định](DECISIONS.md) · [Nghiệm thu](VALIDATION.md) · [Phiếu và số đo giai đoạn 1–7](https://github.com/trungtn87/Ai-PetServe/blob/1f39136df6ae326182b262dd9f7e98bf6013516e/docs/owner/Z-DEF.md)
 
-[Giai đoạn 8](https://github.com/trungtn87/ai-petserve/blob/c0b66f494d526415b9e5cefed03d4c31fba6428e/docs/owner/Z-DEF.md) · [Lái máy](#lái-máy) · [Căn cứ và các màn mới](#căn-cứ-và-các-màn-mới) · [Bản đồ nhiều đường](#bản-đồ-nhiều-đường) · [Hình ảnh 12B](#hình-ảnh-12b) · [Hình ảnh 12A](#hình-ảnh-12a) · [Bản đồ](#bản-đồ-theo-chương) · [Bảng bot](#bảng-bot) · [42 đặc tính](#42-đặc-tính)
+[Giai đoạn 8](https://github.com/trungtn87/ai-petserve/blob/c0b66f494d526415b9e5cefed03d4c31fba6428e/docs/owner/Z-DEF.md) · [Sinh tồn](#sinh-tồn) · [Lái máy](#lái-máy) · [Căn cứ và các màn mới](#căn-cứ-và-các-màn-mới) · [Bản đồ nhiều đường](#bản-đồ-nhiều-đường) · [Hình ảnh 12B](#hình-ảnh-12b) · [Hình ảnh 12A](#hình-ảnh-12a) · [Bản đồ](#bản-đồ-theo-chương) · [Bảng bot](#bảng-bot) · [42 đặc tính](#42-đặc-tính)
 
 Owner duyệt giai đoạn 11 lúc 00:01 ngày 24/12/2026 và giao Claude viết. Bản 4046 đã đo trên Linux, chờ thử máy. [Bảng theo bản đồ](#giai-đoạn-11--4046) · [Nghiệm thu và quay lại](#nghiệm-thu-4046) · [Bản 4043](https://github.com/trungtn87/ai-petserve/blob/1785bb5/docs/owner/Z-DEF.md)
 
+## Sinh tồn
+
+Owner duyệt cả giai đoạn 15 lúc 19:05 ngày 24/12/2026. Lúc 20:24 Owner bảo làm luôn phần 15B, không chờ thử Lái máy.
+
+Máy chỉ huy tự xây, tự đánh. Người chơi chỉ chọn thẻ sau mỗi đợt.
+
+| Phần | Luật |
+|---|---|
+| Đội | Game tự chọn đội mạnh nhất đang có, luôn kèm Quạt lốc khi đã mở. Có công thức ghép thì mang theo một tháp ghép. |
+| Máy chỉ huy | Tự xây, nâng tháp, dùng kỹ năng và Bùng sức bằng đúng các lệnh của người chơi. Chạm hình người máy để tắt, khi đó tự xếp tháp như trận thường, nghỉ 20 giây và dời miễn phí 2 lần giữa đợt. |
+| Thẻ | Hết mỗi đợt chọn một trong ba thẻ. Có 18 thẻ, ba độ hiếm. Hạ Nữ chúa thì chắc chắn có thẻ hiếm. Không chọn thì sau 8 giây máy chọn giúp. Thẻ chỉ có tác dụng trong ván. |
+| Khu | Năm đợt một khu, đợt thứ năm có Nữ chúa. Khu đầu là bàn thẳng, từ khu thứ hai bốn đợt đầu đi theo đường tự sinh, đợt trùm đánh trên bàn rộng. Từ khu thứ ba quái có đột biến. |
+| Độ khó | Máu quái tăng khoảng 20% mỗi đợt và tăng nhanh dần, quái phá tường mạnh thêm 5% mỗi đợt. Ván nào cũng có hồi kết. |
+| Kết thúc | Thua khi vỡ tường. Kỷ lục là số đợt đã qua. |
+| Nghỉ giữa chừng | Lưu ở đầu mỗi đợt và lúc đang chọn thẻ. Mở lại thì chơi tiếp từ đó. Có thể chốt ván dở để nhận thưởng. |
+| Thưởng | 10 linh kiện mỗi đợt, thêm 25 mỗi Nữ chúa. Ba ván đầu trong ngày thưởng đủ, sau đó một phần ba. Lượt này tách riêng với Lái máy. |
+
+### Đo Sinh tồn bằng máy chỉ huy
+
+Mỗi dòng 20 ván, thời gian ở ×2, chưa tính lúc chọn thẻ.
+
+| Tiến trình | Số đợt, ngắn nhất · trung bình · dài nhất | Phút, ngắn nhất · giữa · dài nhất |
+|---|---:|---:|
+| Mới chơi | 11 · 19 · 22 | 2,8 · 4,9 · 5,9 |
+| Chương 3 | 19 · 22 · 24 | 4,6 · 5,4 · 7,3 |
+| Chương 10 | 18 · 23 · 24 | 3,9 · 5,7 · 6,4 |
+| Chương 22 | 24 · 26 · 29 | 4,5 · 6,0 · 9,6 |
+| Chương 45 | 25 · 28 · 29 | 4,6 · 6,2 · 8,1 |
+
+Trận Sinh tồn dùng chung luật tháp và quái với chiến dịch, phần riêng nằm trong `core/siege.dart`. Không thêm tranh, thư viện, quyền, mạng hay AI. Bản lưu có thêm mục `siege`, chỉ ghi khi đã chơi. Cài lại 4051 vẫn đọc được bản lưu. Nếu chơi tiếp ở 4051 thì mất kỷ lục và ván dở, chiến dịch và Lái máy còn nguyên.
+
+Ảnh chuẩn: [sảnh](../../packages/z_def/test/goldens/linux/siege_lobby.png), [trong trận](../../packages/z_def/test/goldens/linux/siege_battle.png), [chọn thẻ](../../packages/z_def/test/goldens/linux/siege_cards.png), [kết quả](../../packages/z_def/test/goldens/linux/siege_result.png).
+
+### Nghiệm thu 4053
+
+- [x] Bảng bot của chiến dịch ra đúng số của 4051.
+- [x] [Test 15B](../../packages/z_def/test/phase15b_test.dart): thời lượng ván, lưu và chơi tiếp ra đúng kết quả, bản lưu hỏng, thưởng, 18 thẻ, đổi khu, đội tự chọn, máy tự chọn thẻ sau 8 giây, tắt và bật máy chỉ huy, tổng kết, chơi lại.
+- [x] Đã xem các màn mới ở 412 × 915, 360 × 640 chữ 1,3 lần, 320 × 568 và chữ 2 lần, có cả Giảm rung và nhấp nháy.
+- [ ] Thử máy Android. Chạy mượt lúc đông quái ở ×2, đọc rõ thẻ, đóng app rồi mở lại chơi tiếp đúng đợt.
+- [ ] Chờ Owner nghiệm thu.
+
 ## Lái máy
 
-Owner duyệt cả giai đoạn 15 lúc 19:05 ngày 24/12/2026, giao Claude viết code. Phần 15A là Lái máy. Phần 15B, Sinh tồn, làm sau khi Owner chơi thử phần này.
+Owner duyệt cả giai đoạn 15 lúc 19:05 ngày 24/12/2026, giao Claude viết code. Phần 15A là Lái máy. Phần 15B là [Sinh tồn](#sinh-tồn).
 
-Ở căn cứ có cửa Lái máy nằm trên nút Đánh tiếp. Mỗi ván hơn 2 phút, chơi bằng một ngón tay.
+Ở căn cứ có cửa Lái máy nằm trên nút Đánh tiếp, cạnh cửa Sinh tồn. Mỗi ván hơn 2 phút, chơi bằng một ngón tay.
 
 | Phần | Luật |
 |---|---|

@@ -15,6 +15,7 @@ import 'art.dart';
 import 'campaign_view.dart';
 import 'hub.dart';
 import 'mech_screen.dart';
+import 'siege_screen.dart';
 import 'pieces.dart';
 import 'squad.dart';
 import 'steel.dart';
@@ -380,15 +381,15 @@ class _BaseState extends State<Base> {
     if (exit == BattleExit.next) advance(n + 1);
   }
 
-  /// Chế độ Lái máy có màn riêng, xong thì về căn cứ.
-  Future<void> fly() async {
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => MechScreen(campaign: widget.campaign),
-      ),
-    );
+  /// Các chế độ chơi phụ có màn riêng, xong thì về căn cứ.
+  Future<void> _visit(Widget screen) async {
+    await Navigator.of(context)
+        .push(MaterialPageRoute<void>(builder: (_) => screen));
     if (mounted) setState(() => _sheets = null);
   }
+
+  Future<void> fly() => _visit(MechScreen(campaign: widget.campaign));
+  Future<void> hold() => _visit(SiegeScreen(campaign: widget.campaign));
 
   Future<void> save({bool upload = true}) async {
     try {
@@ -411,7 +412,7 @@ class _BaseState extends State<Base> {
         title: const Text('Chơi lại Chương 1?'),
         content: Text(
           'Z def sẽ xóa toàn bộ linh kiện, cấp tháp và đòn chính, module, kỹ năng, '
-          'nâng cấp bị động, ngọc, thông thạo, công thức ghép, sao, các bài đã thắng, tầng và cấp máy chiến đấu, thống kê, kháng tháp và nhật ký tiến hóa của quái.\n\n'
+          'nâng cấp bị động, ngọc, thông thạo, công thức ghép, sao, các bài đã thắng, tầng và cấp máy chiến đấu, kỷ lục Sinh tồn, thống kê, kháng tháp và nhật ký tiến hóa của quái.\n\n'
           "$resetNote Dữ liệu khác của PetServe Z vẫn được giữ nguyên.",
         ),
         actions: [
@@ -578,7 +579,16 @@ class _BaseState extends State<Base> {
       return [
         Padding(
           padding: const EdgeInsets.fromLTRB(10, 4, 10, 0),
-          child: MechDoor(hangar: p.hangar, onTap: fly),
+          child: IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(child: ModeDoor.mech(p.hangar, onTap: fly)),
+                const SizedBox(width: 8),
+                Expanded(child: ModeDoor.siege(p.siege, onTap: hold)),
+              ],
+            ),
+          ),
         ),
         pad(
           Row(
@@ -656,7 +666,7 @@ class _BaseState extends State<Base> {
     final sheets = {
       if (atBase) ...{
         ...HubView.sheets,
-        MechDoor.sheet,
+        ModeDoor.mechSheet,
       } else if (level case final n?) ...{
         for (final r in _enemies(n)) 'mob_${r.name}',
         if (scenario(n).boss) HubView.parts,

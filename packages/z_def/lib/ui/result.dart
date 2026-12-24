@@ -28,6 +28,7 @@ class ResultHeader extends StatefulWidget {
     required this.place,
     this.stars = 0,
     this.badge,
+    this.title,
     required this.rewards,
     required this.still,
   });
@@ -37,6 +38,9 @@ class ResultHeader extends StatefulWidget {
 
   /// Hình thay cho hàng sao ở chế độ không chấm sao.
   final Widget? badge;
+
+  /// Dòng lớn thay cho Chiến thắng hoặc Thất bại.
+  final String? title;
   final List<Reward> rewards;
 
   @override
@@ -92,13 +96,15 @@ class _ResultHeaderState extends State<ResultHeader>
           ),
         ),
         Text(
-          widget.won ? 'Chiến thắng' : 'Thất bại',
+          widget.title ?? (widget.won ? 'Chiến thắng' : 'Thất bại'),
           textAlign: TextAlign.center,
           style: TextStyle(
             fontSize: 36,
             height: 1.15,
             fontWeight: FontWeight.w800,
-            color: widget.won ? GcColors.text : GcColors.enemy,
+            color: widget.won || widget.title != null
+                ? GcColors.text
+                : GcColors.enemy,
             shadows: const [
               Shadow(color: Color(0xff080b10), offset: Offset(0, 3)),
             ],

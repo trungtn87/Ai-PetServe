@@ -14,50 +14,79 @@ import 'pieces.dart';
 import 'result.dart';
 import 'steel.dart';
 
-/// Cửa vào chế độ Lái máy ở căn cứ.
-class MechDoor extends StatelessWidget {
-  const MechDoor({super.key, required this.hangar, required this.onTap});
-  final Hangar hangar;
+/// Cửa vào một chế độ chơi phụ, đứng cạnh nhau ở căn cứ.
+class ModeDoor extends StatelessWidget {
+  const ModeDoor({
+    super.key,
+    required this.title,
+    required this.sub,
+    required this.frame,
+    required this.colors,
+    required this.outline,
+    required this.onTap,
+  });
+  ModeDoor.mech(Hangar hangar, {required this.onTap})
+    : title = 'Lái máy',
+      sub = 'Tầng ${hangar.floor}',
+      frame = 'mech${hangar.floor > 1 ? 3 : 1}_0',
+      colors = const [Color(0xff7a4a12), Color(0xff3a2208)],
+      outline = GcColors.amberTop,
+      super(key: const Key('mech-door'));
+  ModeDoor.siege(Siege siege, {required this.onTap})
+    : title = 'Sinh tồn',
+      sub = siege.run != null
+          ? 'Đang chơi dở'
+          : siege.best > 0
+          ? 'Kỷ lục ${siege.best} đợt'
+          : 'Chọn thẻ',
+      frame = 'queen_face',
+      colors = const [Color(0xff54307a), Color(0xff26123f)],
+      outline = const Color(0xffb48cff),
+      super(key: const Key('siege-door'));
+  final String title, sub, frame;
+  final List<Color> colors;
+  final Color outline;
   final VoidCallback onTap;
-  static const sheet = 'mech';
+  static const mechSheet = 'mech';
 
   @override
   Widget build(BuildContext context) => SteelTap(
-    key: const Key('mech-door'),
     onTap: onTap,
     radius: 16,
-    colors: const [Color(0xff7a4a12), Color(0xff3a2208)],
-    outline: GcColors.amberTop,
-    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+    colors: colors,
+    outline: outline,
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
     child: Row(
       children: [
-        ArtIcon(
-          'mech${hangar.floor > 1 ? 3 : 1}_0',
-          size: 54,
-          zoom: 1.25,
-          plain: GcColors.amberTop,
-        ),
-        const SizedBox(width: 10),
-        const Expanded(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Lái máy',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
-              ),
-              Text(
-                'Một ngón tay, ván ngắn',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 12, color: GcColors.textMuted),
-              ),
-            ],
+        ArtIcon(frame, size: 50, zoom: 1.2, plain: outline),
+        const SizedBox(width: 6),
+        Expanded(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                Text(
+                  sub,
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: GcColors.energy,
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
-        const SizedBox(width: 8),
-        Tag('Tầng ${hangar.floor}', GcColors.energy),
       ],
     ),
   );
@@ -278,7 +307,10 @@ class MechScreenState extends State<MechScreen>
               children: [
                 _floorPicker(),
                 const SizedBox(height: 8),
-                _Showcase(floor: floor, stage: hangar.floor > 1 ? 3 : 1),
+                Showcase(
+                  board: zoneOf(floor).board,
+                  frame: 'mech${hangar.floor > 1 ? 3 : 1}_0',
+                ),
                 const SizedBox(height: 8),
                 Text(
                   'Máy chiến đấu cấp $level',
@@ -330,7 +362,7 @@ class MechScreenState extends State<MechScreen>
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  _allowance(left),
+                  dailyAllowance(left),
                   textAlign: TextAlign.center,
                   style: const TextStyle(color: GcColors.energy),
                 ),
@@ -352,10 +384,6 @@ class MechScreenState extends State<MechScreen>
 
   static String _decimal(double v) =>
       v < 100 ? v.toStringAsFixed(1) : '${v.round()}';
-
-  static String _allowance(int left) => left > 0
-      ? 'Hôm nay còn $left ván thưởng đủ'
-      : 'Hết ván thưởng đủ hôm nay, mỗi ván nhận một phần ba';
 
   Widget _floorPicker() {
     void go(int to) => setState(() {
@@ -767,7 +795,7 @@ class MechScreenState extends State<MechScreen>
                     ),
                   ),
                 Text(
-                  _allowance(pay.left),
+                  dailyAllowance(pay.left),
                   textAlign: TextAlign.center,
                   style: const TextStyle(color: GcColors.textMuted),
                 ),
@@ -817,80 +845,4 @@ class MechScreenState extends State<MechScreen>
     final s = seconds.round();
     return s < 60 ? '$s giây' : '${s ~/ 60} phút ${s % 60} giây';
   }
-}
-
-/// Máy đứng trên sàn của khu, có quầng sáng phía sau.
-class _Showcase extends StatelessWidget {
-  const _Showcase({required this.floor, required this.stage});
-  final int floor, stage;
-
-  @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, box) => ClipRRect(
-      borderRadius: BorderRadius.circular(18),
-      child: CustomPaint(
-        size: Size(
-          box.maxWidth,
-          math.min(box.maxWidth * .72, MediaQuery.sizeOf(context).height * .31),
-        ),
-        painter: _ShowcasePainter(zoneOf(floor).board, stage),
-      ),
-    ),
-  );
-}
-
-class _ShowcasePainter extends CustomPainter {
-  _ShowcasePainter(this.board, this.stage) : super(repaint: ZArt.current);
-  final String board;
-  final int stage;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final art = ZArt.current.value, image = art?.picture(board);
-    final room = Offset.zero & size;
-    canvas.drawRect(room, Paint()..color = GcColors.deck);
-    if (image != null) {
-      final w = image.width.toDouble();
-      canvas.drawImageRect(
-        image,
-        Rect.fromLTWH(0, w * .5, w, w * size.height / size.width),
-        room,
-        Paint()..filterQuality = FilterQuality.medium,
-      );
-    }
-    canvas.drawRect(room, Paint()..color = const Color(0x55000814));
-    final c = size.center(Offset.zero);
-    if (art != null) {
-      canvas.drawImageRect(
-        art.glow,
-        const Rect.fromLTWH(0, 0, 64, 64),
-        Rect.fromCircle(center: c, radius: size.height * .75),
-        Paint()
-          ..blendMode = BlendMode.plus
-          ..colorFilter = const ColorFilter.mode(
-            Color(0x99ffa21a),
-            BlendMode.modulate,
-          ),
-      );
-    }
-    canvas.drawOval(
-      Rect.fromCenter(
-        center: c + Offset(0, size.height * .33),
-        width: size.height * .8,
-        height: size.height * .2,
-      ),
-      Paint()..color = const Color(0x77000000),
-    );
-    if (art?.draw(canvas, 'mech${stage}_0', c, size.height * 1.32) != true) {
-      canvas.drawCircle(
-        c,
-        size.height * .3,
-        Paint()..color = GcColors.amberTop,
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(_ShowcasePainter old) =>
-      old.board != board || old.stage != stage;
 }

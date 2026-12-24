@@ -1,10 +1,54 @@
-# Z def · Giai đoạn 14 · Căn cứ và các màn mới · 2.10.0+4050
+# Z def · Giai đoạn 15A · Lái máy · 2.11.0+4051
 
 [Lộ trình](../ROADMAP.md) · [Quyết định](DECISIONS.md) · [Nghiệm thu](VALIDATION.md) · [Phiếu và số đo giai đoạn 1–7](https://github.com/trungtn87/Ai-PetServe/blob/1f39136df6ae326182b262dd9f7e98bf6013516e/docs/owner/Z-DEF.md)
 
-[Giai đoạn 8](https://github.com/trungtn87/ai-petserve/blob/c0b66f494d526415b9e5cefed03d4c31fba6428e/docs/owner/Z-DEF.md) · [Căn cứ và các màn mới](#căn-cứ-và-các-màn-mới) · [Bản đồ nhiều đường](#bản-đồ-nhiều-đường) · [Hình ảnh 12B](#hình-ảnh-12b) · [Hình ảnh 12A](#hình-ảnh-12a) · [Bản đồ](#bản-đồ-theo-chương) · [Bảng bot](#bảng-bot) · [42 đặc tính](#42-đặc-tính)
+[Giai đoạn 8](https://github.com/trungtn87/ai-petserve/blob/c0b66f494d526415b9e5cefed03d4c31fba6428e/docs/owner/Z-DEF.md) · [Lái máy](#lái-máy) · [Căn cứ và các màn mới](#căn-cứ-và-các-màn-mới) · [Bản đồ nhiều đường](#bản-đồ-nhiều-đường) · [Hình ảnh 12B](#hình-ảnh-12b) · [Hình ảnh 12A](#hình-ảnh-12a) · [Bản đồ](#bản-đồ-theo-chương) · [Bảng bot](#bảng-bot) · [42 đặc tính](#42-đặc-tính)
 
 Owner duyệt giai đoạn 11 lúc 00:01 ngày 24/12/2026 và giao Claude viết. Bản 4046 đã đo trên Linux, chờ thử máy. [Bảng theo bản đồ](#giai-đoạn-11--4046) · [Nghiệm thu và quay lại](#nghiệm-thu-4046) · [Bản 4043](https://github.com/trungtn87/ai-petserve/blob/1785bb5/docs/owner/Z-DEF.md)
+
+## Lái máy
+
+Owner duyệt cả giai đoạn 15 lúc 19:05 ngày 24/12/2026, giao Claude viết code. Phần 15A là Lái máy. Phần 15B, Sinh tồn, làm sau khi Owner chơi thử phần này.
+
+Ở căn cứ có cửa Lái máy nằm trên nút Đánh tiếp. Mỗi ván hơn 2 phút, chơi bằng một ngón tay.
+
+| Phần | Luật |
+|---|---|
+| Điều khiển | Kéo ngón tay ở bất kỳ đâu, máy sang trái và sang phải theo. Máy tự bắn. Chỉ có thêm nút tạm dừng. Rời ứng dụng thì ván tự dừng. |
+| Cổng nâng cấp | Khoảng 13 giây có hai cổng, đi qua cổng nào nhận món đó. Mười món: thêm nòng, bắn nhanh, sát thương, tên lửa dò, tia sét, đạn băng, đạn xuyên, máy bay con, vá giáp, khiên. |
+| Bùng sức | Hứng đủ 5 viên pin thì bắn gấp đôi trong 6 giây. |
+| Máy đổi hình | Sau 3 món và 6 món trong ván. |
+| Trùm | Nữ chúa ra ở giây 112, nhả đạn tím phải né. |
+| Tầng | Không giới hạn. Thắng thì mở tầng sau, quái khỏe hơn 18% mỗi tầng. Năm khu thay nhau theo tầng. |
+| Cấp máy | Không giới hạn, nâng ở gara bằng linh kiện. Mỗi cấp thêm 10% sát thương và 8 giáp. Giá cấp đầu là 60, mỗi cấp đắt thêm 8%. |
+| Thưởng | Linh kiện theo số quái đã hạ, thắng tầng mới có thêm thưởng. Ba ván đầu trong ngày thưởng đủ, sau đó một phần ba. Bỏ ván giữa chừng không tính lượt. Bỏ ngày không mất gì. |
+
+Phiếu ghi quái khỏe hơn 16% mỗi tầng. Bản trong game chạy mượt hơn bản chạy thử nên dễ hơn, vì vậy tăng lên 18% và quái đánh đau hơn 10% mỗi tầng.
+
+### Đo bằng người máy
+
+Cấp máy vừa sức là khoảng 1,7 cấp cho mỗi tầng. Mỗi ô 12 ván.
+
+| Tầng, cấp máy | Đứng yên | Tay mơ | Bình thường |
+|---|---:|---:|---:|
+| Tầng 1, cấp 1 | 0% | 100% | 100% |
+| Tầng 3, cấp 4 | 0% | 83% | 100% |
+| Tầng 8, cấp 13 | 0% | 100% | 100% |
+| Tầng 15, cấp 25 | 0% | 100% | 100% |
+
+Ván thắng dài 1 phút 45 đến 2 phút 45. Máy cấp 2 ở Tầng 9 thắng tối đa 2 trong 10 ván, nên phải nâng máy mới đi tiếp.
+
+Nòng súng ngắn, không còn đoạn ống dài, theo góp ý của Owner lúc 20:05. Tranh thêm một tấm, 0,2 MB. Tổng tranh 4 MB. Không thêm thư viện, quyền, mạng hay AI. Bản lưu có thêm mục `mech`, chỉ ghi khi đã chơi Lái máy. Cài lại 4050 vẫn đọc được bản lưu. Nếu chơi tiếp ở 4050 thì mất tầng và cấp máy, chiến dịch còn nguyên.
+
+Ảnh chuẩn: [gara](../../packages/z_def/test/goldens/linux/mech_garage.png), [trong trận](../../packages/z_def/test/goldens/linux/mech_battle.png), [kết quả](../../packages/z_def/test/goldens/linux/mech_result.png).
+
+### Nghiệm thu 4051
+
+- [x] Luật trận của chiến dịch không đổi dòng nào. Các bài bot chạy lại đều đạt mốc cũ.
+- [x] [Test 15](../../packages/z_def/test/phase15_test.dart): luật, mốc thắng thua, thời lượng, bản lưu cũ và mới, ba ván thưởng đủ, giá nâng máy, kéo ngón tay, tạm dừng, bỏ ván, thắng, thua, lưu lỗi rồi thử lại.
+- [x] Đã xem bốn màn mới ở 412 × 915, 360 × 640 chữ 1,3 lần, 320 × 568 và chữ 2 lần, có cả Giảm rung và nhấp nháy.
+- [ ] Thử máy Android. Máy theo ngay ngón tay, không giật lúc đông quái, ván vừa tay.
+- [ ] Chờ Owner nghiệm thu.
 
 ## Căn cứ và các màn mới
 

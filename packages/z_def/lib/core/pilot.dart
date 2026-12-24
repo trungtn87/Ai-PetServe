@@ -1,0 +1,744 @@
+import 'dart:math' as math;
+
+import 'config.dart' show RobotType;
+import 'rng.dart';
+
+/// Trận Lái máy: máy chạy ngang sát tường, tự bắn thẳng lên. Bàn rộng 7 ô,
+/// cao 15,5 ô, tọa độ tính bằng ô, gốc ở góc trên bên trái.
+const pilotHz = 60;
+const pilotWidth = 7.0, pilotHeight = 15.5;
+
+/// Hàng của máy và vạch tường. Quái chạm vạch là mất giáp.
+const mechRow = 12.2, _line = 12.9, _entry = -1.2;
+
+/// Giây trùm vào trận.
+const bossSecond = 112;
+
+enum MechGift {
+  barrel('+1 nòng'),
+  rate('Bắn nhanh +25%'),
+  power('Sát thương +30%'),
+  rocket('Tên lửa dò'),
+  bolt('Tia sét'),
+  frost('Đạn băng'),
+  pierce('Đạn xuyên'),
+  drone('Máy bay con'),
+  heal('Vá giáp 35%'),
+  shield('Khiên 40');
+
+  const MechGift(this.label);
+  final String label;
+}
+
+/// Quái của chế độ này. Dùng lại tranh và tên của trận thường, null là trùm.
+enum Prey {
+  swarm(RobotType.swarm, hp: 14, speed: 1.5, span: .85, damage: 2),
+  soldier(RobotType.soldier, hp: 46, speed: 1.25, span: 1.5, damage: 6),
+  runner(RobotType.runner, hp: 30, speed: 2.3, span: 1.3, damage: 5),
+  flying(RobotType.flying, hp: 42, speed: 1.5, span: 1.45, damage: 5),
+  moth(RobotType.moth, hp: 46, speed: 1.2, span: 1.5, damage: 5),
+  shielder(RobotType.shielder, hp: 95, speed: 1, span: 1.55, damage: 8),
+  breaker(RobotType.breaker, hp: 130, speed: 1.05, span: 1.6, damage: 14),
+  heavy(RobotType.heavy, hp: 360, speed: .72, span: 2.1, damage: 20),
+  queen(null, hp: 5200, speed: .55, span: 4.4, damage: 60);
+
+  const Prey(
+    this.type, {
+    required this.hp,
+    required this.speed,
+    required this.span,
+    required this.damage,
+  });
+  final RobotType? type;
+  final double hp, speed, span, damage;
+  bool get flies => this == flying || this == moth;
+}
+
+class PreyUnit {
+  PreyUnit(this.id, this.kind, this.x, this.y, double health)
+    : hp = health,
+      maxHp = health,
+      lane = x;
+  final int id;
+  final Prey kind;
+  final double maxHp, lane;
+  double x, y, hp;
+  int hitAt = -100, slow = 0;
+  double get radius => kind.span * .34;
+  bool get boss => kind == Prey.queen;
+}
+
+class PilotShot {
+  PilotShot(
+    this.x,
+    this.y,
+    this.vx,
+    this.vy,
+    this.damage, {
+    this.rocket = false,
+    this.pierce = 0,
+  });
+  double x, y, vx, vy, damage;
+  final bool rocket;
+  int pierce;
+  bool gone = false;
+  PreyUnit? aim;
+  // Quái đã trúng viên này, để đạn xuyên không trúng hai lần.
+  late final struck = <int>{};
+}
+
+class Spit {
+  Spit(this.x, this.y, this.vx, this.vy);
+  double x, y;
+  final double vx, vy;
+  bool gone = false;
+}
+
+class PowerCell {
+  PowerCell(this.x, this.y);
+  final double x;
+  double y;
+  bool gone = false;
+}
+
+class GiftGate {
+  GiftGate(this.left, this.right);
+  final MechGift left, right;
+  double y = _entry;
+
+  /// Cổng đã đi qua: 0 bên trái, 1 bên phải.
+  int? taken;
+}
+
+enum SparkKind { blast, splat, bolt, struck, gift, pickup, roar }
+
+typedef Spark = ({
+  SparkKind kind,
+  int tick,
+  double x,
+  double y,
+  double radius,
+  double toX,
+  double toY,
+  MechGift? gift,
+});
+
+/// Sức của máy theo cấp. Cấp nào cũng tăng, không có trần.
+double mechPower(int level) => 11 * math.pow(1.10, level - 1).toDouble();
+int mechArmor(int level) => 100 + 8 * (level - 1);
+
+/// Giá lên cấp kế tiếp, dừng tăng trước khi vượt số linh kiện giữ được.
+int mechPrice(int level) =>
+    math.min(999999999, (60 * math.pow(1.08, level - 1)).round());
+
+/// Mỗi tầng quái khỏe hơn 18% và đánh đau thêm một phần mười sức gốc, nên
+/// phải nâng gần hai cấp máy mới theo kịp một tầng.
+double floorHealth(int floor) => math.pow(1.18, floor - 1).toDouble();
+double floorDamage(int floor) => 1 + .1 * (floor - 1);
+
+class PilotRun {
+  PilotRun({required this.floor, required this.level, required int seed})
+    : _rng = SeededRng(seed ^ (floor * 7919)),
+      maxArmor = mechArmor(level).toDouble(),
+      armor = mechArmor(level).toDouble();
+  final int floor, level;
+  final double maxArmor;
+  final SeededRng _rng;
+
+  int tick = 0, kills = 0, charge = 0, surge = 0, surges = 0;
+  double armor, shield = 0;
+  bool won = false, lost = false;
+
+  double x = pilotWidth / 2, velocity = 0;
+  double _target = pilotWidth / 2;
+  double get target => _target;
+  set target(double value) => _target = value.clamp(_left, _right);
+  static const _left = .75, _right = pilotWidth - .75;
+
+  final prey = <PreyUnit>[];
+  final shots = <PilotShot>[];
+  final spits = <Spit>[];
+  final cells = <PowerCell>[];
+  final gates = <GiftGate>[];
+  final sparks = <Spark>[];
+  final gifts = <MechGift>[];
+  int firedAt = -100, hurtAt = -100;
+  int? bossAt;
+  int _id = 0;
+
+  bool get over => won || lost;
+  double get seconds => tick / pilotHz;
+  int count(MechGift g) => gifts.where((e) => e == g).length;
+
+  /// Hình của máy lớn dần trong ván.
+  int get stage => switch (gifts.length) {
+    < 3 => 1,
+    < 6 => 2,
+    _ => 3,
+  };
+  PreyUnit? get boss => prey.where((e) => e.boss).firstOrNull;
+  double get damage => mechPower(level) * (1 + .3 * count(MechGift.power));
+
+  bool _every(double seconds, [double shift = 0]) {
+    final period = (seconds * pilotHz).round();
+    return tick % period == (shift * pilotHz).round() % period;
+  }
+
+  void _spark(
+    SparkKind kind,
+    double x,
+    double y, {
+    double radius = 1,
+    double toX = 0,
+    double toY = 0,
+    MechGift? gift,
+  }) => sparks.add((
+    kind: kind,
+    tick: tick,
+    x: x,
+    y: y,
+    radius: radius,
+    toX: toX,
+    toY: toY,
+    gift: gift,
+  ));
+
+  void step() {
+    if (over) return;
+    tick++;
+    _drive();
+    _arrive();
+    _advance();
+    _collect();
+    _fire();
+    _fly();
+    sparks.removeWhere((s) => tick - s.tick > sparkTicks);
+    if (armor <= 0) lost = true;
+  }
+
+  /// Sau khi ngã ngũ chỉ còn hiệu ứng chạy nốt, trận không đổi nữa.
+  void settle() {
+    tick++;
+    sparks.removeWhere((s) => tick - s.tick > sparkTicks);
+  }
+
+  /// Số nhịp một hiệu ứng còn được giữ lại để vẽ.
+  static const sparkTicks = 44;
+
+  void _drive() {
+    const top = 14.0;
+    final want = ((_target - x) * 14).clamp(-top, top);
+    velocity += (want - velocity) * .35;
+    x = (x + velocity / pilotHz).clamp(_left, _right);
+  }
+
+  void _spawn(Prey kind, double x, [double behind = 0]) => prey.add(
+    PreyUnit(
+      _id++,
+      kind,
+      x.clamp(.6, pilotWidth - .6),
+      _entry - behind,
+      kind.hp * floorHealth(floor) * (1 + seconds / 95),
+    ),
+  );
+
+  double _column() => .8 + _rng.nextDouble() * 5.4;
+
+  void _arrive() {
+    if (bossAt != null) {
+      if (_every(4)) {
+        for (var i = 0; i < 4; i++) {
+          _spawn(Prey.swarm, _column(), _rng.nextDouble());
+        }
+      }
+      return;
+    }
+    if (tick >= bossSecond * pilotHz) {
+      bossAt = tick;
+      prey.add(
+        PreyUnit(
+          _id++,
+          Prey.queen,
+          pilotWidth / 2,
+          -3,
+          Prey.queen.hp * floorHealth(floor),
+        ),
+      );
+      return;
+    }
+    if (_every(13, 5)) _offer();
+    if (!_every(2) && !(seconds > 45 && _every(2, 1))) return;
+    final pool = [
+      Prey.swarm,
+      Prey.soldier,
+      if (seconds > 14) Prey.runner,
+      if (seconds > 26) Prey.flying,
+      if (seconds > 30) Prey.moth,
+      if (seconds > 38) Prey.shielder,
+      if (seconds > 50) Prey.breaker,
+      if (seconds > 62) Prey.heavy,
+    ];
+    final kind = pool[_rng.nextInt(pool.length)], c = _column();
+    switch (kind) {
+      case Prey.swarm:
+        for (var i = 0; i < 9; i++) {
+          _spawn(
+            kind,
+            c + (_rng.nextDouble() - .5) * 2.2,
+            _rng.nextDouble() * 1.8,
+          );
+        }
+      case Prey.soldier:
+        for (var i = 0; i < (seconds > 50 ? 5 : 3); i++) {
+          _spawn(kind, c + (i - 1) * 1.1, (i % 2) * .7);
+        }
+      case Prey.runner:
+        for (var i = 0; i < 3; i++) {
+          _spawn(kind, _column(), i * 1.1);
+        }
+      case Prey.flying:
+        for (var i = 0; i < 4; i++) {
+          _spawn(kind, 1.1 + i * 1.6, (i - 1.5).abs() * .5);
+        }
+      case Prey.moth:
+        _spawn(kind, 1.6);
+        _spawn(kind, 5.4, .5);
+      case Prey.shielder:
+        _spawn(kind, c);
+        _spawn(kind, pilotWidth - c, .6);
+      case Prey.breaker:
+        _spawn(kind, c);
+        if (seconds > 80) _spawn(kind, pilotWidth - c, .8);
+      case Prey.heavy || Prey.queen:
+        _spawn(kind, c);
+    }
+  }
+
+  void _offer() {
+    final pool = [...MechGift.values];
+    _rng.shuffle(pool);
+    // Không mời thứ gần như vô dụng lúc này.
+    if (armor > maxArmor * .8) pool.remove(MechGift.heal);
+    for (final g in [MechGift.pierce, MechGift.frost]) {
+      if (count(g) >= 2) pool.remove(g);
+    }
+    gates.add(GiftGate(pool[0], pool[1]));
+  }
+
+  void _advance() {
+    for (final e in prey) {
+      var speed = e.kind.speed;
+      if (e.slow > 0) {
+        e.slow--;
+        speed *= .55;
+      }
+      if (e.boss) {
+        speed = _queen(e);
+      } else if (e.kind.flies) {
+        e.x = (e.lane + math.sin(tick / 32 + e.id) * .6).clamp(
+          .5,
+          pilotWidth - .5,
+        );
+      }
+      if (e.kind == Prey.moth &&
+          (tick + e.id * 34) % (3 * pilotHz) == 0 &&
+          e.y > 0 &&
+          e.y < 8) {
+        spits.add(Spit(e.x, e.y + .4, 0, 3.2));
+      }
+      e.y += speed / pilotHz;
+      final dx = e.x - x, dy = e.y - mechRow, reach = e.radius + .42;
+      final wall = e.y > _line;
+      if (!wall && dx * dx + dy * dy >= reach * reach) continue;
+      _hurt(e.kind.damage * (wall ? 1 : 1.2));
+      if (e.boss) {
+        e.y -= 2;
+      } else {
+        e.hp = 0;
+        _spark(SparkKind.splat, e.x, e.y, radius: e.radius);
+      }
+    }
+    prey.removeWhere((e) => e.hp <= 0);
+    for (final s in spits) {
+      s.x += s.vx / pilotHz;
+      s.y += s.vy / pilotHz;
+      final dx = s.x - x, dy = s.y - mechRow;
+      if (dx * dx + dy * dy < .265) {
+        _hurt(11);
+        s.gone = true;
+        _spark(SparkKind.struck, x, mechRow);
+      }
+    }
+    spits.removeWhere(
+      (s) => s.gone || s.y > pilotHeight || s.x < -.5 || s.x > pilotWidth + .5,
+    );
+  }
+
+  double _queen(PreyUnit e) {
+    final since = tick - bossAt!;
+    e.x = pilotWidth / 2 + math.sin(since / 76) * 1.5;
+    if (e.y > 2 && _every(2)) {
+      switch ((tick ~/ (2 * pilotHz)) % 3) {
+        case 0:
+          for (var i = -3; i <= 3; i++) {
+            spits.add(Spit(e.x, e.y + 1.2, i * .75, 3));
+          }
+        case 1:
+          for (var i = -1; i <= 1; i++) {
+            spits.add(Spit(e.x + i * .7, e.y + 1.2, (x - e.x) * .28, 3.4));
+          }
+        default:
+          for (var i = 0; i < 4; i++) {
+            spits.add(
+              Spit(.9 + i * 1.75 + _rng.nextDouble() * .4, e.y + .2, 0, 3),
+            );
+          }
+      }
+      _spark(SparkKind.roar, e.x, e.y);
+    }
+    if (e.y < 2.6) return 1.4;
+    // Quá 38 giây chưa hạ được thì trùm tiến xuống, ván không kéo dài mãi.
+    return since > 38 * pilotHz ? .9 : 0;
+  }
+
+  void _collect() {
+    for (final c in cells) {
+      c.y += 3 / pilotHz;
+      if ((c.x - x).abs() >= .75 || (c.y - 12.1).abs() >= .6) continue;
+      c.gone = true;
+      armor = math.min(maxArmor, armor + 2);
+      _spark(SparkKind.pickup, x, mechRow);
+      if (++charge < 5) continue;
+      charge = 0;
+      surge = 6 * pilotHz;
+      surges++;
+    }
+    cells.removeWhere((c) => c.gone || c.y > pilotHeight);
+    if (surge > 0) surge--;
+    for (final g in gates) {
+      g.y += 2.1 / pilotHz;
+      if (g.taken != null || g.y < 12.1) continue;
+      g.taken = x < pilotWidth / 2 ? 0 : 1;
+      final gift = g.taken == 0 ? g.left : g.right;
+      gifts.add(gift);
+      if (gift == MechGift.heal) {
+        armor = math.min(maxArmor, armor + maxArmor * .35);
+      }
+      if (gift == MechGift.shield) shield += 40;
+      _spark(SparkKind.gift, x, mechRow, gift: gift);
+    }
+    gates.removeWhere((g) => g.y > pilotHeight + 1);
+  }
+
+  // Phần lẻ của nhịp bắn, để cộng tốc bắn không bị làm tròn mất.
+  double _load = 0;
+
+  void _fire() {
+    final power = damage;
+    _load +=
+        8.1 / pilotHz * (1 + .25 * count(MechGift.rate)) * (surge > 0 ? 2 : 1);
+    if (_load >= 1) {
+      _load -= 1;
+      firedAt = tick;
+      final n = 2 + count(MechGift.barrel);
+      final gap = n <= 3 ? .3 : .22, fan = n <= 3 ? .05 : .22;
+      for (var i = 0; i < n; i++) {
+        final o = i - (n - 1) / 2;
+        shots.add(
+          PilotShot(
+            x + o * gap,
+            11.1,
+            o * fan,
+            -15,
+            power * 2 / (n * .45 + 1.1),
+            pierce: count(MechGift.pierce),
+          ),
+        );
+      }
+    }
+    final drones = count(MechGift.drone);
+    if (drones > 0 && _every(7 / 30)) {
+      for (var i = 0; i < math.min(2, drones); i++) {
+        shots.add(
+          PilotShot(
+            x + (i == 0 ? 1.15 : -1.15),
+            11.6,
+            0,
+            -14,
+            power * .55 * (1 + .6 * math.max(0, drones - 2)),
+          ),
+        );
+      }
+    }
+    final rockets = count(MechGift.rocket);
+    if (rockets > 0 && _every(1.5) && prey.any((e) => e.y > 0)) {
+      for (var i = 0; i <= rockets; i++) {
+        final side = i.isEven ? 1 : -1;
+        shots.add(
+          PilotShot(
+            x + side * .5,
+            11.4,
+            side * (2.0 + i),
+            -5,
+            power * 3.2,
+            rocket: true,
+          ),
+        );
+      }
+    }
+    final bolts = count(MechGift.bolt);
+    if (bolts > 0 && _every(2)) {
+      final near = prey.where((e) => e.y > .2).toList()
+        ..sort((a, b) => b.y.compareTo(a.y));
+      var fromX = x, fromY = 11.0;
+      for (final e in near.take(2 + 2 * bolts)) {
+        _spark(SparkKind.bolt, fromX, fromY, toX: e.x, toY: e.y);
+        _hit(e, power * 2.4);
+        fromX = e.x;
+        fromY = e.y;
+      }
+    }
+  }
+
+  void _fly() {
+    final frost = count(MechGift.frost);
+    for (final s in shots) {
+      if (s.rocket) _steer(s);
+      s.x += s.vx / pilotHz;
+      s.y += s.vy / pilotHz;
+      if (s.y < -.6) continue;
+      for (final e in prey) {
+        if (e.hp <= 0 || !s.rocket && s.struck.contains(e.id)) continue;
+        final dx = e.x - s.x, dy = e.y - s.y, reach = e.radius + .12;
+        if (dx * dx + dy * dy >= reach * reach) continue;
+        if (s.rocket) {
+          _spark(SparkKind.blast, s.x, s.y);
+          for (final q in prey) {
+            final qx = q.x - s.x, qy = q.y - s.y;
+            if (qx * qx + qy * qy < 1.5) {
+              _hit(q, s.damage * (q == e ? 1 : .5));
+            }
+          }
+          s.gone = true;
+        } else {
+          _hit(e, s.damage);
+          if (frost > 0) e.slow = 40 + 40 * frost;
+          s.struck.add(e.id);
+          if (s.pierce-- <= 0) {
+            s.gone = true;
+          } else {
+            s.damage *= .7;
+          }
+        }
+        break;
+      }
+    }
+    shots.removeWhere(
+      (s) =>
+          s.gone || s.y < -1 || s.y > 14 || s.x < -.6 || s.x > pilotWidth + .6,
+    );
+    if (prey.any((e) => e.boss && e.hp <= 0)) {
+      won = true;
+      for (final e in prey.where((e) => e.boss)) {
+        for (var i = 0; i < 8; i++) {
+          _spark(
+            SparkKind.blast,
+            e.x + _rng.nextDouble() * 3 - 1.5,
+            e.y + _rng.nextDouble() * 2 - 1,
+            radius: 1.6,
+          );
+        }
+      }
+    }
+    prey.removeWhere((e) => e.hp <= 0);
+  }
+
+  /// Tên lửa tìm con khỏe nhất, bằng nhau thì con gần tường hơn.
+  void _steer(PilotShot s) {
+    if (s.aim == null || s.aim!.hp <= 0) {
+      PreyUnit? best;
+      for (final e in prey) {
+        if (e.hp <= 0 || e.y <= .1) continue;
+        if (best == null ||
+            e.maxHp > best.maxHp ||
+            e.maxHp == best.maxHp && e.y > best.y) {
+          best = e;
+        }
+      }
+      s.aim = best;
+    }
+    final aim = s.aim;
+    if (aim == null) return;
+    final dx = aim.x - s.x, dy = aim.y - s.y;
+    final d = math.sqrt(dx * dx + dy * dy) + .01;
+    s.vx += (dx / d * 12 - s.vx) * .073;
+    s.vy += (dy / d * 12 - s.vy) * .073;
+  }
+
+  void _hit(PreyUnit e, double amount) {
+    if (e.hp <= 0) return;
+    e.hp -= amount;
+    e.hitAt = tick;
+    if (e.hp > 0) return;
+    kills++;
+    _spark(SparkKind.splat, e.x, e.y, radius: e.radius);
+    final big = e.kind.hp > 40;
+    if (big && kills % 4 == 0 || kills % 11 == 0) {
+      cells.add(PowerCell(e.x, e.y));
+    }
+  }
+
+  void _hurt(double base) {
+    hurtAt = tick;
+    final amount = base * floorDamage(floor);
+    final blocked = math.min(shield, amount);
+    shield -= blocked;
+    armor = math.max(0, armor - (amount - blocked));
+  }
+}
+
+/// Tầng, cấp máy và số ván đã nhận thưởng trong ngày.
+class Hangar {
+  Hangar({this.floor = 1, this.level = 1, this.day = '', this.runs = 0});
+  int floor, level, runs;
+  String day;
+
+  /// Ba ván đầu trong ngày nhận đủ thưởng, sau đó còn một phần ba.
+  static const fullRuns = 3;
+
+  static String dayOf(DateTime t) =>
+      '${t.year}-${'${t.month}'.padLeft(2, '0')}-${'${t.day}'.padLeft(2, '0')}';
+  int left(DateTime now) =>
+      day == dayOf(now) ? math.max(0, fullRuns - runs) : fullRuns;
+
+  static int winBonus(int floor) => 40 + 2 * floor;
+
+  static int reward({
+    required int floor,
+    required int kills,
+    required bool first,
+    required bool full,
+  }) {
+    final base =
+        kills * (100 + 6 * (floor - 1)) ~/ 400 + (first ? winBonus(floor) : 0);
+    return full ? base : base ~/ 3;
+  }
+
+  bool get fresh => floor == 1 && level == 1 && runs == 0;
+  Map<String, dynamic> toJson() => {
+    'floor': floor,
+    'level': level,
+    if (runs > 0) ...{'day': day, 'runs': runs},
+  };
+  void read(Map<String, dynamic> data) {
+    floor = data['floor'] as int;
+    level = data['level'] as int;
+    day = data['day'] as String? ?? '';
+    runs = data['runs'] as int? ?? 0;
+    if (floor < 1 || level < 1 || runs < 0) {
+      throw const FormatException('Sai máy chiến đấu');
+    }
+  }
+}
+
+/// Người máy lái để đo độ khó: -1 đứng yên, 0 tay mơ, 1 bình thường, 2 giỏi.
+/// Dùng đúng một thứ như người chơi: chỗ ngón tay đang ở.
+class PilotBot {
+  PilotBot(this.run, this.skill, int seed) : _rng = SeededRng(seed);
+  final PilotRun run;
+  final int skill;
+  final SeededRng _rng;
+
+  static const _rank = [
+    MechGift.barrel,
+    MechGift.power,
+    MechGift.rate,
+    MechGift.rocket,
+    MechGift.drone,
+    MechGift.pierce,
+    MechGift.bolt,
+    MechGift.shield,
+    MechGift.frost,
+    MechGift.heal,
+  ];
+
+  void think() {
+    if (skill < 0 || run.tick % const [30, 16, 6][skill] != 0) return;
+    final goal = _goal();
+    var to = goal == null || goal.y < .3 ? run.x : goal.x;
+    final cell = run.cells.where((c) => c.y > 7).firstOrNull;
+    if (skill > 0 && cell != null && (goal == null || goal.y < 10)) {
+      to = cell.x;
+    }
+    final gate = run.gates
+        .where((g) => g.taken == null && g.y > const [6, 5.5, 7][skill])
+        .firstOrNull;
+    if (gate != null) {
+      final side = _side(gate);
+      if ((to - 3.5) * (side - 3.5) <= 0) to = side;
+    }
+    if (skill > 0 && _danger(to) > 0) {
+      var best = double.infinity;
+      final from = to;
+      for (var c = .8; c <= 6.2; c += .2) {
+        final v =
+            _danger(c) * 4 + (c - from).abs() * .5 + (c - run.x).abs() * .4;
+        if (v < best) {
+          best = v;
+          to = c;
+        }
+      }
+    }
+    run.target = to + (_rng.nextDouble() - .5) * const [1.1, .4, .1][skill];
+  }
+
+  double _side(GiftGate g) {
+    const left = 1.9, right = 5.1;
+    if (skill == 0) return g.left.index.isEven ? left : right;
+    if (run.armor < run.maxArmor * .45) {
+      if (g.left == MechGift.heal) return left;
+      if (g.right == MechGift.heal) return right;
+    }
+    return _rank.indexOf(g.left) < _rank.indexOf(g.right) ? left : right;
+  }
+
+  PreyUnit? _goal() {
+    PreyUnit? best;
+    var score = double.negativeInfinity;
+    for (final e in run.prey) {
+      if (e.y < .3) continue;
+      final far = (e.x - run.x).abs();
+      final v = skill == 0
+          ? -far
+          : e.boss
+          ? .8
+          : e.kind.damage /
+                    ((12.4 - e.y) / e.kind.speed + .8) *
+                    (1 + e.maxHp / 400) -
+                far * .35;
+      if (v > score) {
+        score = v;
+        best = e;
+      }
+    }
+    return best;
+  }
+
+  double _danger(double c) {
+    var v = 0.0;
+    for (final s in run.spits) {
+      final wait = (mechRow - s.y) / s.vy;
+      if (wait < 0 || wait > 1.4) continue;
+      if ((s.x + s.vx * wait - c).abs() < .75) v += 1;
+    }
+    for (final e in run.prey) {
+      if (!e.boss &&
+          e.y > 10.4 &&
+          e.hp > run.damage * 4 &&
+          (e.x - c).abs() < e.radius + .5) {
+        v += 1.2;
+      }
+    }
+    return v;
+  }
+}

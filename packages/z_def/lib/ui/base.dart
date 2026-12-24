@@ -14,6 +14,7 @@ import 'palette.dart';
 import 'art.dart';
 import 'campaign_view.dart';
 import 'hub.dart';
+import 'mech_screen.dart';
 import 'pieces.dart';
 import 'squad.dart';
 import 'steel.dart';
@@ -379,6 +380,16 @@ class _BaseState extends State<Base> {
     if (exit == BattleExit.next) advance(n + 1);
   }
 
+  /// Chế độ Lái máy có màn riêng, xong thì về căn cứ.
+  Future<void> fly() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => MechScreen(campaign: widget.campaign),
+      ),
+    );
+    if (mounted) setState(() => _sheets = null);
+  }
+
   Future<void> save({bool upload = true}) async {
     try {
       await widget.campaign.save(upload: upload);
@@ -400,7 +411,7 @@ class _BaseState extends State<Base> {
         title: const Text('Chơi lại Chương 1?'),
         content: Text(
           'Z def sẽ xóa toàn bộ linh kiện, cấp tháp và đòn chính, module, kỹ năng, '
-          'nâng cấp bị động, ngọc, thông thạo, công thức ghép, sao, các bài đã thắng, thống kê, kháng tháp và nhật ký tiến hóa của quái.\n\n'
+          'nâng cấp bị động, ngọc, thông thạo, công thức ghép, sao, các bài đã thắng, tầng và cấp máy chiến đấu, thống kê, kháng tháp và nhật ký tiến hóa của quái.\n\n'
           "$resetNote Dữ liệu khác của PetServe Z vẫn được giữ nguyên.",
         ),
         actions: [
@@ -565,6 +576,10 @@ class _BaseState extends State<Base> {
     if (atBase) {
       final n = upcoming;
       return [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(10, 4, 10, 0),
+          child: MechDoor(hangar: p.hangar, onTap: fly),
+        ),
         pad(
           Row(
             children: [
@@ -639,9 +654,10 @@ class _BaseState extends State<Base> {
   void _focusArt() {
     if (ModalRoute.of(context)?.isCurrent == false) return;
     final sheets = {
-      if (atBase)
-        ...HubView.sheets
-      else if (level case final n?) ...{
+      if (atBase) ...{
+        ...HubView.sheets,
+        MechDoor.sheet,
+      } else if (level case final n?) ...{
         for (final r in _enemies(n)) 'mob_${r.name}',
         if (scenario(n).boss) HubView.parts,
         ..._towerSheets,

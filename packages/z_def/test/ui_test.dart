@@ -9,6 +9,8 @@ import 'package:z_def/core/config.dart';
 import 'package:z_def/core/backup.dart';
 import 'package:z_def/core/game.dart';
 import 'package:z_def/core/evolution.dart';
+import 'package:z_def/core/pilot.dart';
+import 'package:z_def/ui/mech_screen.dart';
 import 'package:z_def/ui/play_screen.dart';
 import 'package:z_def/ui/squad.dart';
 import 'package:z_def/ui/zones.dart';
@@ -1878,6 +1880,48 @@ void main() {
       matchesGoldenFile(_golden('battle')),
     );
   }, skip: !Platform.isLinux);
+
+  testWidgets('Ảnh chuẩn: gara, trận và kết quả Lái máy', (tester) async {
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final p = Progress()
+      ..parts = 1240
+      ..hangar.floor = 4
+      ..hangar.level = 7;
+    await tester.pumpWidget(
+      _app(
+        MechScreen(
+          campaign: Campaign(MemorySave(), p),
+          seed: 1,
+          clock: () => DateTime(2026, 12, 25, 9),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    Future<void> shot(String name) =>
+        expectLater(find.byType(MechScreen), matchesGoldenFile(_golden(name)));
+    await shot('mech_garage');
+    await tester.tap(find.text('Vào trận'));
+    await tester.pump();
+    final state = tester.state<MechScreenState>(find.byType(MechScreen));
+    final run = state.run!, bot = PilotBot(state.run!, 2, 1);
+    while (run.seconds < 88) {
+      bot.think();
+      state.advance(16667);
+    }
+    await tester.pump();
+    await shot('mech_battle');
+    while (!run.over) {
+      bot.think();
+      state.advance(16667);
+    }
+    for (var i = 0; i < 90; i++) {
+      state.advance(16667);
+    }
+    await tester.pumpAndSettle();
+    await shot('mech_result');
+  });
 }
 
 class FakeBackup extends ZDefBackup {

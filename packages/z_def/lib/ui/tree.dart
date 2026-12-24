@@ -8,8 +8,23 @@ import '../core/config.dart';
 import '../core/progress.dart';
 import 'palette.dart';
 import 'board_painter.dart' show TowerIcon;
+import 'hub.dart';
+import 'pieces.dart';
+import 'zones.dart';
 
 import '../core/game.dart' show Tower, Enhancements;
+
+/// Một nhánh trên cây: vòng tiến độ, chữ giữa vòng và thẻ hiện khi chạm.
+typedef Branch = ({
+  String id,
+  String label,
+  double value,
+  String? mark,
+  IconData? icon,
+  bool ready,
+  bool locked,
+  Widget Function() card,
+});
 
 class EvolutionTree extends StatefulWidget {
   const EvolutionTree({
@@ -68,19 +83,13 @@ class _TreeState extends State<EvolutionTree>
         _ => garden + 2,
       };
   Iterable<Upgrade> items(int i) => widget.items.where((u) => tabOf(u) == i);
+  bool affordable(Upgrade u) => (u.cost(p) ?? p.parts + 1) <= p.parts;
   bool ready(int i) {
-    if (items(i).any((u) => u.cost(p) != null && u.cost(p)! <= p.parts)) {
-      return true;
-    }
-    final t = TowerType.values.elementAtOrNull(i);
+    if (items(i).any(affordable)) return true;
+    if (i == garden) return refinable(p, null);
     if (i == garden + 3) return Fusion.values.any(p.canLearn);
-    if ((p.mastery[t]?.pending ?? 0) > 0) return true;
-    if (t != null && p.apexNeeds(t).isEmpty && p.parts >= p.apexPrice(t)) {
-      return true;
-    }
-    return i <= garden &&
-        p.canRefine(t) &&
-        p.parts >= refinePrice(p.refinement(t));
+    final t = TowerType.values.elementAtOrNull(i);
+    return t != null && extras(p, t) > 0;
   }
 
   int initialTab() {
@@ -106,6 +115,10 @@ class _TreeState extends State<EvolutionTree>
             : GcColors.textMuted)
       : [GcColors.core, GcColors.energy, GcColors.mutation, GcColors.core][i -
             garden];
+
+  /// Nhánh đang xem của từng tab. Chưa chạm thì mở nhánh mua được đầu tiên.
+  final picked = <int, String>{};
+
   @override
   Widget build(BuildContext context) => Column(
     children: [
@@ -114,30 +127,8 @@ class _TreeState extends State<EvolutionTree>
         isScrollable: true,
         tabAlignment: TabAlignment.start,
         indicatorColor: GcColors.pulse,
-        labelPadding: const EdgeInsets.symmetric(horizontal: 12),
-        tabs: [
-          for (final (i, label) in labels.indexed)
-            Tab(
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(icons[i], size: 18, color: color(i)),
-                  const SizedBox(width: 6),
-                  Text(label, style: TextStyle(color: color(i))),
-                  if (ready(i))
-                    const Padding(
-                      padding: EdgeInsets.only(left: 5),
-                      child: Icon(
-                        Icons.circle,
-                        semanticLabel: 'Có thể nâng',
-                        size: 9,
-                        color: GcColors.energy,
-                      ),
-                    ),
-                ],
-              ),
-            ),
-        ],
+        labelPadding: const EdgeInsets.symmetric(horizontal: 5),
+        tabs: [for (final (i, label) in labels.indexed) _tab(i, label)],
       ),
       Expanded(
         child: TabBarView(
@@ -147,21 +138,172 @@ class _TreeState extends State<EvolutionTree>
       ),
     ],
   );
+
+  Widget _tab(int i, String label) {
+    final t = TowerType.values.elementAtOrNull(i);
+    return Tab(
+      height: 68,
+      child: MediaQuery.withClampedTextScaling(
+        maxScaleFactor: 1.2,
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SizedBox.square(
+                  dimension: 44,
+                  child: t == null
+                      ? Icon(icons[i], size: 28, color: color(i))
+                      : Opacity(
+                          opacity: p.owns(t) ? 1 : .45,
+                          child: TowerIcon(
+                            t,
+                            size: 44,
+                            tier: towerTier(p.level(t)),
+                            apex: p.apex[t],
+                          ),
+                        ),
+                ),
+                Text(label, style: TextStyle(fontSize: 11.5, color: color(i))),
+              ],
+            ),
+            if (ready(i))
+              const Positioned(
+                right: 0,
+                top: 0,
+                child: Icon(
+                  Icons.circle,
+                  semanticLabel: 'Có thể nâng',
+                  size: 11,
+                  color: Color(0xffff5a3c),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Branch _level(Upgrade u, Color accent) {
+    final n = u.rank(p);
+    return (
+      id: '${u.category.name}-${u.id}',
+      label: switch (u.category) {
+        Category.tower => 'Thân',
+        Category.ammo => 'Đòn chính',
+        _ => u.label,
+      },
+      value: n / u.cap,
+      mark: '$n',
+      icon: null,
+      ready: affordable(u),
+      locked: u.needs(p).isNotEmpty && u.rank(p) < u.cap,
+      card: () => upgrade(u, accent),
+    );
+  }
+
+  Branch _refine(TowerType? t, Color accent) {
+    final n = p.refinement(t);
+    return (
+      id: 'refine',
+      label: t == null ? 'Gia cố tường thép' : 'Tinh luyện',
+      value: p.canRefine(t) ? math.min(1, p.parts / refinePrice(n)) : 0,
+      mark: '$n',
+      icon: null,
+      ready: refinable(p, t),
+      locked: !p.canRefine(t),
+      card: () => refine(t, accent),
+    );
+  }
+
+  /// Các nhánh xếp theo chiều kim đồng hồ từ đỉnh.
+  List<Branch> branches(int i, Color accent) {
+    final t = TowerType.values.elementAtOrNull(i);
+    final own = [for (final u in items(i)) _level(u, accent)];
+    if (t == null) return [...own, if (i == garden) _refine(null, accent)];
+    final apexNeeds = p.apexNeeds(t);
+    final m = p.mastery[t] ?? Mastery();
+    final gems = p.mounted[t]?.length ?? 0;
+    return [
+      (
+        id: 'apex',
+        label: p.apex[t]?.label ?? 'Đỉnh',
+        value: p.apex[t] == null ? 0 : 1,
+        mark: null,
+        icon: p.apex[t] == null ? Icons.flag_rounded : Icons.check_rounded,
+        ready:
+            p.apex[t] == null && apexNeeds.isEmpty && p.parts >= p.apexPrice(t),
+        locked: apexNeeds.isNotEmpty,
+        card: () => apex(t, accent),
+      ),
+      if (p.sockets > 0) ...[
+        (
+          id: 'gems',
+          label: 'Ngọc',
+          value: gems / p.sockets,
+          mark: '$gems',
+          icon: null,
+          ready: false,
+          locked: !p.owns(t),
+          card: () => sockets(t, accent),
+        ),
+        (
+          id: 'mastery',
+          label: 'Thông thạo',
+          value: m.points / m.threshold,
+          mark: '${m.level}',
+          icon: null,
+          ready: p.owns(t) && m.pending > 0,
+          locked: !p.owns(t),
+          card: () => mastery(t, accent),
+        ),
+      ],
+      _refine(t, accent),
+      ...own,
+    ];
+  }
+
   Widget page(int i) {
     final t = TowerType.values.elementAtOrNull(i);
     final accent = color(i);
+    final list = i == garden + 3 ? const <Branch>[] : branches(i, accent);
+    final start = widget.items.where((u) => u.id == widget.start).firstOrNull;
+    final opened = start != null && tabOf(start) == i
+        ? '${start.category.name}-${start.id}'
+        : null;
+    final id =
+        picked[i] ??
+        opened ??
+        list.where((b) => b.ready).firstOrNull?.id ??
+        list.where((b) => b.id.startsWith('tower-')).firstOrNull?.id ??
+        list.firstOrNull?.id;
     return ListView(
       key: PageStorageKey(i),
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.fromLTRB(10, 8, 10, 12),
       children: [
+        if (list.isNotEmpty)
+          BranchWheel(
+            branches: list,
+            picked: id!,
+            accent: accent,
+            onPick: (id) => setState(() => picked[i] = id),
+            center: t != null
+                ? Opacity(
+                    opacity: p.owns(t) ? 1 : .5,
+                    child: TowerIcon(
+                      t,
+                      size: 170,
+                      tier: towerTier(p.level(t)),
+                      apex: p.apex[t],
+                    ),
+                  )
+                : i == garden
+                ? const ArtIcon('core_0', size: 130, plain: GcColors.core)
+                : Icon(icons[i], size: 76, color: accent),
+          ),
+        for (final b in list.where((b) => b.id == id)) b.card(),
         if (t != null) header(t, accent),
-        for (final u in items(i)) upgrade(u, accent),
-        if (i <= garden) refine(t, accent),
-        if (t != null && p.sockets > 0) ...[
-          sockets(t, accent),
-          mastery(t, accent),
-        ],
-        if (t != null) apex(t, accent),
         if (i == garden && p.sockets > 0) inventory(accent),
         if (i == garden + 3)
           for (final f in Fusion.values) recipe(f, accent),
@@ -439,22 +581,15 @@ class _TreeState extends State<EvolutionTree>
         ? 'Chậm ${math.min(75, (p.slow * (tower.has(Trait.chill) ? 1.05 : 1)).round())}%'
         : '${tower.displayDamage.toStringAsFixed(1)} sát thương${t == TowerType.beam ? "/s" : ""}';
     return panel(accent, [
-      Row(
+      title('${t.label} · ${t.element.label}', accent),
+      const SizedBox(height: 4),
+      Wrap(
+        spacing: 14,
         children: [
-          TowerIcon(t, size: 82, tier: tower.appearance, apex: tower.apex),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                title('${t.label} · ${t.element.label}', accent),
-                Text(damage),
-                Text(speed),
-                Text(
-                  'Tầm ${tower.width} cột × ${tower.reach.toStringAsFixed(tower.extraRange == 0 ? 0 : 2)} hàng',
-                ),
-              ],
-            ),
+          Text(damage),
+          Text(speed),
+          Text(
+            'Tầm ${tower.width} cột × ${tower.reach.toStringAsFixed(tower.extraRange == 0 ? 0 : 2)} hàng',
           ),
         ],
       ),
@@ -706,4 +841,221 @@ class _TreeState extends State<EvolutionTree>
     }
     return '+${r * 3}% sát thương';
   }
+}
+
+/// Tháp đứng giữa, các nhánh vây quanh. Chạm nhánh nào thì thẻ nhánh đó hiện
+/// ngay bên dưới, nên cả cây nằm trong một màn.
+class BranchWheel extends StatelessWidget {
+  const BranchWheel({
+    super.key,
+    required this.branches,
+    required this.picked,
+    required this.accent,
+    required this.onPick,
+    required this.center,
+  });
+  final List<Branch> branches;
+  final String picked;
+  final Color accent;
+  final ValueChanged<String> onPick;
+  final Widget center;
+
+  static const _dot = 54.0;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final width = math.min(box.maxWidth, 420.0);
+      final height = width * .92;
+      final middle = Offset(width / 2, height * .47);
+      Offset at(int i) {
+        final a = -math.pi / 2 + i * 2 * math.pi / branches.length;
+        return middle +
+            Offset(math.cos(a) * width * .37, math.sin(a) * height * .375);
+      }
+
+      return Center(
+        child: SizedBox(
+          width: width,
+          height: height,
+          child: MediaQuery.withClampedTextScaling(
+            maxScaleFactor: 1.15,
+            child: Stack(
+              children: [
+                Positioned.fill(
+                  child: CustomPaint(
+                    painter: _WheelPainter(
+                      middle,
+                      width * .205,
+                      [for (var i = 0; i < branches.length; i++) at(i)],
+                      [for (final b in branches) b.locked],
+                      accent,
+                    ),
+                  ),
+                ),
+                Positioned.fromRect(
+                  rect: Rect.fromCenter(
+                    center: middle,
+                    width: width * .4,
+                    height: width * .4,
+                  ),
+                  child: ExcludeSemantics(child: FittedBox(child: center)),
+                ),
+                for (final (i, b) in branches.indexed) _branch(b, at(i), width),
+              ],
+            ),
+          ),
+        ),
+      );
+    },
+  );
+
+  Widget _branch(Branch b, Offset at, double width) {
+    final on = b.id == picked;
+    // Nhánh sát mép thì thu nhãn lại để chữ không bị cắt.
+    final side = math.min(50.0, math.min(at.dx, width - at.dx));
+    return Positioned(
+      left: at.dx - side,
+      width: side * 2,
+      top: at.dy - _dot / 2,
+      child: Semantics(
+        button: true,
+        selected: on,
+        child: GestureDetector(
+          key: ValueKey('node-${b.id}'),
+          behavior: HitTestBehavior.opaque,
+          onTap: () => onPick(b.id),
+          child: Column(
+            children: [
+              SizedBox.square(
+                dimension: _dot,
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    Positioned.fill(
+                      child: CustomPaint(
+                        painter: RingPainter(
+                          b.value,
+                          b.locked ? GcColors.textMuted : accent,
+                          selected: on,
+                        ),
+                      ),
+                    ),
+                    Center(
+                      child: b.locked
+                          ? const Icon(
+                              Icons.lock_rounded,
+                              size: 21,
+                              semanticLabel: 'Chưa mở',
+                              color: GcColors.textMuted,
+                            )
+                          : b.icon != null
+                          ? Icon(b.icon, size: 25, color: accent)
+                          : Text(
+                              b.mark!,
+                              style: gcNumbers.copyWith(
+                                fontSize: b.mark!.length > 2 ? 14 : 19,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                    ),
+                    if (b.ready)
+                      Positioned(
+                        right: -4,
+                        top: -4,
+                        child: Container(
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: const Color(0xff1c9a4a),
+                            border: Border.all(color: Colors.white, width: 2),
+                          ),
+                          child: const Icon(
+                            Icons.arrow_upward_rounded,
+                            size: 15,
+                            semanticLabel: 'Mua được ngay',
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                b.label,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 12,
+                  height: 1.15,
+                  fontWeight: FontWeight.w700,
+                  color: on ? GcColors.energy : GcColors.text,
+                  shadows: const [Shadow(blurRadius: 4), Shadow(blurRadius: 4)],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _WheelPainter extends CustomPainter {
+  _WheelPainter(this.middle, this.radius, this.ends, this.locked, this.accent);
+  final Offset middle;
+  final double radius;
+  final List<Offset> ends;
+  final List<bool> locked;
+  final Color accent;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    for (final (i, end) in ends.indexed) {
+      canvas.drawLine(
+        middle,
+        end,
+        Paint()
+          ..strokeWidth = 11
+          ..color = GcColors.edge,
+      );
+      canvas.drawLine(
+        middle,
+        end,
+        Paint()
+          ..strokeWidth = 4
+          ..color = locked[i]
+              ? GcColors.panelBorder
+              : accent.withValues(alpha: .8),
+      );
+    }
+    canvas.drawCircle(middle, radius + 4, Paint()..color = GcColors.edge);
+    canvas.drawCircle(
+      middle,
+      radius,
+      Paint()
+        ..shader = RadialGradient(
+          colors: [
+            Color.lerp(GcColors.panel, accent, .3)!,
+            GcColors.background,
+          ],
+        ).createShader(Rect.fromCircle(center: middle, radius: radius)),
+    );
+    canvas.drawCircle(
+      middle,
+      radius,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.5
+        ..color = accent,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_WheelPainter old) =>
+      old.accent != accent ||
+      old.middle != middle ||
+      old.ends.length != ends.length ||
+      old.locked.toString() != locked.toString();
 }

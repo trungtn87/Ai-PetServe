@@ -1,0 +1,237 @@
+import 'package:material_ui/material_ui.dart';
+
+import 'art.dart';
+import 'palette.dart';
+import 'pieces.dart';
+import 'steel.dart';
+import 'zones.dart';
+
+typedef Stage = ({int level, int stars, bool open, bool boss});
+
+/// Đường đi năm bài của một chương trên nền khu, Nữ chúa đứng ở cuối.
+class CampaignMap extends StatelessWidget {
+  const CampaignMap({
+    super.key,
+    required this.zone,
+    required this.stages,
+    required this.current,
+    required this.picked,
+    required this.onPick,
+  });
+  final Zone zone;
+  final List<Stage> stages;
+  final int? current;
+  final int picked;
+  final ValueChanged<int> onPick;
+
+  static const spots = [
+    Offset(.24, .86),
+    Offset(.74, .72),
+    Offset(.28, .55),
+    Offset(.74, .39),
+    Offset(.42, .19),
+  ];
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final width = box.maxWidth, height = width * 1.12;
+      return SizedBox(
+        height: height,
+        child: MediaQuery.withClampedTextScaling(
+          maxScaleFactor: 1.2,
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: CustomPaint(
+                  painter: _RoadPainter(
+                    zone,
+                    stages.where((s) => s.open).length,
+                  ),
+                ),
+              ),
+              for (final (i, s) in stages.indexed) _node(i, s, width, height),
+            ],
+          ),
+        ),
+      );
+    },
+  );
+
+  Widget _node(int i, Stage s, double width, double height) {
+    final size = s.boss ? 92.0 : 62.0;
+    final at = Offset(spots[i].dx * width, spots[i].dy * height);
+    final now = s.level == current;
+    return Positioned(
+      left: at.dx - 60,
+      width: 120,
+      top: at.dy - size / 2,
+      child: Column(
+        children: [
+          SizedBox.square(
+            dimension: size,
+            child: Semantics(
+              button: true,
+              selected: s.level == picked,
+              label: 'Bài ${i + 1}${s.open ? '' : ', chưa mở'}',
+              child: GestureDetector(
+                key: ValueKey('stage-${s.level}'),
+                onTap: () => onPick(s.level),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: now ? GcColors.amber : GcColors.steel,
+                    ),
+                    border: Border.all(
+                      width: s.level == picked ? 4 : 3,
+                      color: s.level == picked
+                          ? GcColors.energy
+                          : GcColors.edge,
+                    ),
+                    boxShadow: [
+                      const BoxShadow(
+                        color: Color(0xff080b10),
+                        offset: Offset(0, 4),
+                      ),
+                      if (now)
+                        const BoxShadow(
+                          color: Color(0x99ffb51f),
+                          blurRadius: 18,
+                          spreadRadius: 3,
+                        ),
+                    ],
+                  ),
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    alignment: Alignment.center,
+                    children: [
+                      if (s.boss)
+                        Opacity(
+                          opacity: s.open ? 1 : .75,
+                          child: const OverflowBox(
+                            maxWidth: 132,
+                            maxHeight: 132,
+                            child: ArtIcon('queen_face', size: 132),
+                          ),
+                        )
+                      else if (s.open)
+                        ExcludeSemantics(
+                          child: Text(
+                            '${i + 1}',
+                            style: const TextStyle(
+                              fontSize: 25,
+                              fontWeight: FontWeight.w800,
+                              color: Colors.white,
+                              shadows: lifted,
+                            ),
+                          ),
+                        ),
+                      if (!s.open)
+                        Align(
+                          alignment: Alignment(0, s.boss ? 1.25 : 0),
+                          child: const Icon(
+                            Icons.lock_rounded,
+                            size: 24,
+                            color: GcColors.text,
+                            shadows: [Shadow(blurRadius: 6)],
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+          if (s.open)
+            Transform.translate(
+              offset: Offset(0, s.boss ? 2 : -5),
+              child: SteelPlate(
+                radius: 9,
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                child: StarRow(s.stars, size: 16),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _RoadPainter extends CustomPainter {
+  _RoadPainter(this.zone, this.open) : super(repaint: ZArt.current);
+  final Zone zone;
+  final int open;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.save();
+    canvas.clipRect(Offset.zero & size);
+    final floor = ZArt.current.value?.picture(zone.board);
+    if (floor == null) {
+      canvas.drawRect(Offset.zero & size, Paint()..color = GcColors.deck);
+    } else {
+      final w = floor.width.toDouble();
+      // Lấy phần giữa của sàn, bỏ cổng và chân tường.
+      final h = w * size.height / size.width;
+      canvas.drawImageRect(
+        floor,
+        Rect.fromLTWH(0, (floor.height - h) * .45, w, h),
+        Offset.zero & size,
+        Paint()..filterQuality = FilterQuality.medium,
+      );
+    }
+    canvas.drawRect(
+      Offset.zero & size,
+      Paint()..color = const Color(0x800d1218),
+    );
+    final at = [
+      for (final s in CampaignMap.spots)
+        Offset(s.dx * size.width, s.dy * size.height),
+    ];
+    Path road(int stages) {
+      final path = Path()..moveTo(at.first.dx, size.height);
+      path.lineTo(at.first.dx, at.first.dy);
+      for (var i = 1; i < stages; i++) {
+        final a = at[i - 1], b = at[i], bend = size.height * .09;
+        path.cubicTo(a.dx, a.dy - bend, b.dx, b.dy + bend, b.dx, b.dy);
+      }
+      return path;
+    }
+
+    final whole = road(at.length);
+    final line = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round;
+    for (final (width, color) in const [
+      (32.0, Color(0xff0b1016)),
+      (25.0, Color(0xff39434f)),
+      (19.0, Color(0xff2a333e)),
+    ]) {
+      canvas.drawPath(
+        whole,
+        line
+          ..strokeWidth = width
+          ..color = color,
+      );
+    }
+    line.strokeWidth = 6;
+    for (final (path, color) in [
+      (whole, GcColors.panelBorder),
+      (road(open), GcColors.core),
+    ]) {
+      line.color = color;
+      for (final m in path.computeMetrics()) {
+        for (var d = 0.0; d < m.length; d += 24) {
+          canvas.drawPath(m.extractPath(d, d + 12), line);
+        }
+      }
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_RoadPainter old) => old.zone != zone || old.open != open;
+}

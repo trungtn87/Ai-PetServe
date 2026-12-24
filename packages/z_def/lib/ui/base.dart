@@ -12,45 +12,16 @@ import '../core/progress.dart';
 import '../core/storage.dart';
 import 'palette.dart';
 import 'art.dart';
-import 'board_painter.dart' show TowerIcon;
+import 'campaign_view.dart';
+import 'hub.dart';
+import 'pieces.dart';
+import 'squad.dart';
+import 'steel.dart';
 import 'tree.dart';
 import 'zones.dart';
 import 'evolution_view.dart';
 import '../core/evolution.dart';
 import 'play_screen.dart';
-
-enum Facility {
-  tree(
-    'Cây tiến hóa',
-    'Tháp · Đòn chính · Module · Nghiên cứu quái',
-    Icons.account_tree_outlined,
-    GcColors.pulse,
-  ),
-  command('Đài chỉ huy', 'Kỹ năng chủ động', Icons.cell_tower, GcColors.cannon),
-  power(
-    'Trạm năng lượng',
-    'Năng lượng và hồi chiêu',
-    Icons.bolt,
-    GcColors.energy,
-  ),
-  mechanics(
-    'Xưởng máy',
-    'Tường thép và bệ tháp',
-    Icons.factory_outlined,
-    GcColors.core,
-  ),
-  data(
-    'Sổ quan sát',
-    'Nhật ký tiến hóa của quái',
-    Icons.menu_book_outlined,
-    GcColors.mutation,
-  );
-
-  const Facility(this.label, this.subtitle, this.icon, this.color);
-  final String label, subtitle;
-  final IconData icon;
-  final Color color;
-}
 
 class ZDefHome extends StatefulWidget {
   const ZDefHome({
@@ -155,6 +126,7 @@ class _BaseState extends State<Base> {
   Facility? facility;
   int? level;
   bool selecting = false, saveError = false;
+  int? picked;
   bool resetting = false;
   Fusion? fusion;
   int get slotsUsed => towers.length + (fusion == null ? 0 : 1);
@@ -225,6 +197,7 @@ class _BaseState extends State<Base> {
   @override
   void dispose() {
     unawaited(widget.campaign.leave());
+    ZArt.release(this);
     super.dispose();
   }
 
@@ -294,6 +267,7 @@ class _BaseState extends State<Base> {
 
   void changeChapter(int chapter) {
     setState(() {
+      picked = null;
       p.chapter = chapter;
       p.prepare(widget.chapters, widget.levels.last);
     });
@@ -313,6 +287,29 @@ class _BaseState extends State<Base> {
       selecting = false;
       facility = null;
     });
+  }
+
+  /// Bài đầu tiên chưa thắng của chương đang mở, hết thì bài cuối chương.
+  int get upcoming {
+    final last = p.first + widget.levels.length - 1;
+    for (var n = p.first; n <= last; n++) {
+      if (p.available(n) && !p.stars.containsKey(n)) return n;
+    }
+    return last;
+  }
+
+  String stageName(int n) => n <= 5 ? scenario(n).name : _chapter.name;
+
+  /// Vào thẳng bước chuẩn bị của bài kế, sang chương mới nếu cần.
+  void advance(int n) {
+    if (!p.available(n)) return;
+    if (chapterOf(n) != p.chapter) changeChapter(chapterOf(n));
+    setState(() {
+      facility = null;
+      selecting = true;
+      picked = n;
+    });
+    select(n);
   }
 
   void select(int n) {
@@ -358,8 +355,8 @@ class _BaseState extends State<Base> {
         !loadout.allowed(p, widget.items, scenario(n).limit)) {
       return;
     }
-    final workshop = await Navigator.of(context).push(
-      MaterialPageRoute<bool>(
+    final exit = await Navigator.of(context).push(
+      MaterialPageRoute<BattleExit>(
         builder: (_) => PlayScreen(
           campaign: widget.campaign,
           scenario: scenario(n),
@@ -370,13 +367,16 @@ class _BaseState extends State<Base> {
         ),
       ),
     );
-    if (mounted) {
-      setState(() {
-        level = null;
-        selecting = false;
-        if (workshop == true) facility = Facility.tree;
-      });
-    }
+    if (!mounted) return;
+    setState(() {
+      level = null;
+      selecting = false;
+      picked = null;
+      // Trận đã trả tranh của màn này, lấy lại từ đầu.
+      _sheets = null;
+      if (exit == BattleExit.workshop) facility = Facility.tree;
+    });
+    if (exit == BattleExit.next) advance(n + 1);
   }
 
   Future<void> save({bool upload = true}) async {
@@ -426,6 +426,7 @@ class _BaseState extends State<Base> {
       if (!mounted) return;
       setState(() {
         facility = null;
+        picked = null;
         saveError = false;
         resetting = false;
       });
@@ -456,10 +457,11 @@ class _BaseState extends State<Base> {
             ? Facility.tree.label
             : facility?.label) ??
         (level != null
-            ? 'Mang theo'
+            ? 'Chuẩn bị · Bài ${stageOf(level!)}'
             : selecting
-            ? 'Chương ${p.chapter}'
-            : 'Z def');
+            ? 'Chiến dịch'
+            : 'Căn cứ');
+    _focusArt();
     return PopScope(
       canPop: atBase,
       onPopInvokedWithResult: (popped, _) {
@@ -480,50 +482,19 @@ class _BaseState extends State<Base> {
                 constraints: const BoxConstraints(maxWidth: 520),
                 child: Column(
                   children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(0, 8, 16, 8),
-                      child: Row(
-                        children: [
-                          IconButton(
-                            tooltip: 'Quay lại',
-                            onPressed: back,
-                            icon: const Icon(Icons.arrow_back),
+                    TopBar(
+                      title: title,
+                      parts: p.parts,
+                      onBack: back,
+                      actions: [
+                        if (atBase)
+                          SteelTap(
+                            tooltip: 'Hiệu ứng trận đấu',
+                            onTap: settings,
+                            padding: const EdgeInsets.all(8),
+                            child: const Icon(Icons.settings, size: 22),
                           ),
-                          Expanded(
-                            child: Text(
-                              title,
-                              style: const TextStyle(
-                                fontSize: 21,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                          ),
-                          if (atBase)
-                            IconButton(
-                              tooltip: 'Hiệu ứng trận đấu',
-                              icon: const Icon(
-                                Icons.settings_outlined,
-                                size: 20,
-                              ),
-                              onPressed: settings,
-                            ),
-                          const Icon(
-                            Icons.memory,
-                            color: GcColors.energy,
-                            size: 19,
-                          ),
-                          const SizedBox(width: 5),
-                          Text(
-                            '${p.parts}',
-                            semanticsLabel: '${p.parts} linh kiện',
-                            style: gcNumbers.copyWith(
-                              fontWeight: FontWeight.bold,
-                              color: GcColors.energy,
-                              fontSize: 17,
-                            ),
-                          ),
-                        ],
-                      ),
+                      ],
                     ),
                     if (saveError)
                       TextButton(
@@ -532,73 +503,8 @@ class _BaseState extends State<Base> {
                       )
                     else if (widget.campaign.corrupt)
                       const Text('Bản lưu hỏng. Đang dùng tiến trình mới.'),
-                    Expanded(
-                      child: facility != null && facility != Facility.data
-                          ? EvolutionTree(
-                              progress: p,
-                              items: widget.items,
-                              start: switch (facility) {
-                                Facility.command => Skill.strike.name,
-                                Facility.power => Passive.generator.name,
-                                Facility.mechanics => Passive.wall.name,
-                                _ => null,
-                              },
-                              onChanged: () {
-                                setState(() {});
-                                unawaited(save());
-                              },
-                            )
-                          : SingleChildScrollView(
-                              key: ValueKey((title, level)),
-                              padding: const EdgeInsets.all(16),
-                              child: facility != null
-                                  ? _archive()
-                                  : level != null
-                                  ? _loadout(level!)
-                                  : selecting
-                                  ? _levels()
-                                  : _circuit(),
-                            ),
-                    ),
-                    if (level != null && scenario(level!).challenge != null)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
-                        child: _challenge(
-                          scenario(level!).challenge!,
-                          warn: true,
-                        ),
-                      ),
-                    if (atBase || level != null)
-                      Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: SizedBox(
-                          width: double.infinity,
-                          height: 54,
-                          child: FilledButton.icon(
-                            style: FilledButton.styleFrom(
-                              backgroundColor: GcColors.core,
-                              foregroundColor: GcColors.background,
-                            ),
-                            icon: Icon(
-                              atBase
-                                  ? Icons.map_outlined
-                                  : Icons.play_arrow_rounded,
-                            ),
-                            label: Text(
-                              atBase ? 'Chọn bài' : 'Vào trận',
-                              style: const TextStyle(
-                                fontSize: 17,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            onPressed: atBase
-                                ? () => setState(() => selecting = true)
-                                : slotsUsed == 0
-                                ? null
-                                : play,
-                          ),
-                        ),
-                      ),
+                    Expanded(child: _body(title)),
+                    ..._bottom(),
                   ],
                 ),
               ),
@@ -609,75 +515,179 @@ class _BaseState extends State<Base> {
     );
   }
 
-  Widget _circuit() => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      const Text(
-        'CĂN CỨ',
-        style: TextStyle(
-          color: GcColors.textMuted,
-          fontSize: 12,
-          fontWeight: FontWeight.w700,
-          letterSpacing: 2,
-        ),
-      ),
-      const SizedBox(height: 10),
-      Row(
-        children: [
-          Text(
-            'Chương ${p.chapter}',
-            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 24),
-          ),
-          const Spacer(),
-          const Icon(Icons.star_rounded, color: GcColors.energy),
-          Text(
-            ' ${List.generate(5, (i) => p.stars[p.first + i] ?? 0).fold(0, (a, b) => a + b)} / 15',
-            style: gcNumbers,
-          ),
-        ],
-      ),
-      const SizedBox(height: 18),
-      CustomPaint(
-        painter: _Traces(
-          widget.items.fold<int>(
-            0,
-            (sum, u) =>
-                sum +
-                u.rank(p) -
-                (u.category == Category.passive ||
-                        u.category == Category.tech ||
-                        u.category == Category.module
-                    ? 0
-                    : 1),
-          ),
-        ),
-        child: Column(
-          children: [
-            SizedBox(width: double.infinity, child: _tile(Facility.tree)),
-            for (var i = 1; i < Facility.values.length; i += 2) ...[
-              const SizedBox(height: 32),
-              IntrinsicHeight(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+  Widget _body(String title) {
+    if (atBase) {
+      return HubView(
+        progress: p,
+        items: widget.items,
+        stars: _chapterStars,
+        onOpen: (f) => setState(() => facility = f),
+        footer: backup == null ? null : _drive(backup!),
+      );
+    }
+    if (facility != null && facility != Facility.data) {
+      return EvolutionTree(
+        progress: p,
+        items: widget.items,
+        start: switch (facility) {
+          Facility.command => Skill.strike.name,
+          Facility.power => Passive.generator.name,
+          Facility.mechanics => Passive.wall.name,
+          _ => null,
+        },
+        onChanged: () {
+          setState(() {});
+          unawaited(save());
+        },
+      );
+    }
+    return SingleChildScrollView(
+      key: ValueKey((title, level, p.chapter)),
+      padding: EdgeInsets.all(facility == null ? 10 : 16),
+      child: facility != null
+          ? _archive()
+          : level != null
+          ? _loadout(level!)
+          : _levels(),
+    );
+  }
+
+  int get _chapterStars =>
+      [for (var i = 0; i < 5; i++) p.stars[p.first + i] ?? 0]
+          .fold(0, (a, b) => a + b);
+
+  /// Nút chính luôn nằm cuối màn, không trôi theo nội dung.
+  List<Widget> _bottom() {
+    Widget pad(Widget child) => Padding(
+      padding: const EdgeInsets.fromLTRB(10, 8, 10, 12),
+      child: child,
+    );
+    if (atBase) {
+      final n = upcoming;
+      return [
+        pad(
+          Row(
+            children: [
+              Expanded(
+                child: MainButton(
+                  'Đánh tiếp',
+                  key: const Key('continue'),
+                  sub: 'Bài ${stageOf(n)} · ${stageName(n)}',
+                  icon: Icons.play_arrow_rounded,
+                  onTap: () => advance(n),
+                ),
+              ),
+              const SizedBox(width: 8),
+              SteelTap(
+                radius: 18,
+                onTap: () => setState(() => selecting = true),
+                child: const Column(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    Expanded(child: _tile(Facility.values[i])),
-                    const SizedBox(width: 26),
-                    Expanded(child: _tile(Facility.values[i + 1])),
+                    Icon(Icons.map_outlined, color: GcColors.core, size: 22),
+                    Text(
+                      'Chiến dịch',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
                   ],
                 ),
               ),
             ],
-          ],
+          ),
         ),
-      ),
-      const SizedBox(height: 20),
-      const Text(
-        'Dùng linh kiện để nâng tháp và giữ tường thép.',
-        textAlign: TextAlign.center,
-        style: TextStyle(color: GcColors.textMuted),
-      ),
-      if (backup case final drive?) ...[
-        const SizedBox(height: 12),
+      ];
+    }
+    if (level case final n?) {
+      return [
+        if (scenario(n).challenge case final c? when !c.accepts(towers, fusion))
+          const Padding(
+            padding: EdgeInsets.only(top: 8),
+            child: Text(
+              'Bộ này chỉ có thể đạt tối đa 2 sao.',
+              style: TextStyle(color: GcColors.enemy),
+            ),
+          ),
+        pad(
+          MainButton(
+            'Vào trận',
+            icon: Icons.play_arrow_rounded,
+            onTap: slotsUsed == 0 ? null : play,
+          ),
+        ),
+      ];
+    }
+    if (selecting) {
+      final n = picked ?? upcoming;
+      return [
+        pad(
+          MainButton(
+            'Trinh sát',
+            onTap: p.available(n) ? () => select(n) : null,
+          ),
+        ),
+      ];
+    }
+    return const [];
+  }
+
+  Set<String>? _sheets;
+
+  /// Giữ đúng các tấm tranh màn này cần, màn khác thì trả bộ nhớ.
+  void _focusArt() {
+    if (ModalRoute.of(context)?.isCurrent == false) return;
+    final sheets = {
+      if (atBase)
+        ...HubView.sheets
+      else if (level case final n?) ...{
+        for (final r in _enemies(n)) 'mob_${r.name}',
+        if (scenario(n).boss) HubView.parts,
+        ..._towerSheets,
+      } else if (selecting) ...{
+        Zone.of(p.chapter).board,
+        HubView.parts,
+        for (final r in _enemies(picked ?? upcoming)) 'mob_${r.name}',
+      } else if (facility != Facility.data) ...{
+        ..._towerSheets,
+        if (p.unlockedChapter >= 22)
+          for (final f in Fusion.values) 'fusion_${f.name}',
+      },
+    };
+    if (_sheets case final old?
+        when old.length == sheets.length && old.containsAll(sheets)) {
+      return;
+    }
+    _sheets = sheets;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _sheets == sheets) ZArt.focus(this, sheets);
+    });
+  }
+
+  Set<String> get _towerSheets => {
+    for (final t in TowerType.values)
+      if (p.owns(t) && towerTier(p.level(t)) > 0) 'tower_${t.name}',
+    for (final f in p.recipes) 'fusion_${f.name}',
+  };
+
+  Set<RobotType> _enemies(int n) {
+    final s = scenario(n);
+    final all = {
+      ...s.enemies,
+      if (s.gardenRules &&
+          chapterOf(n) >= 14 &&
+          QueenMove.at(n).contains(QueenMove.eggs))
+        RobotType.nest,
+    };
+    if (all.contains(RobotType.nest)) all.add(RobotType.larva);
+    return all;
+  }
+
+  Widget _drive(ZDefBackup drive) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 16),
+    child: Column(
+      children: [
         ListenableBuilder(
           listenable: drive,
           builder: (_, _) => Text(
@@ -694,49 +704,6 @@ class _BaseState extends State<Base> {
           ),
         ),
       ],
-    ],
-  );
-
-  Widget _tile(Facility f) => Material(
-    color: GcColors.panel,
-    clipBehavior: Clip.antiAlias,
-    shape: RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(16),
-      side: BorderSide(color: f.color.withValues(alpha: .5)),
-    ),
-    child: InkWell(
-      onTap: () => setState(() => facility = f),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 22, horizontal: 7),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Container(
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: f.color.withValues(alpha: .1),
-                borderRadius: BorderRadius.circular(14),
-              ),
-              child: Icon(f.icon, color: f.color, size: 30),
-            ),
-            const SizedBox(height: 12),
-            Text(
-              f.label,
-              style: const TextStyle(
-                fontWeight: FontWeight.w700,
-                color: GcColors.text,
-              ),
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 4),
-            Text(
-              f.subtitle,
-              textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 12, color: GcColors.textMuted),
-            ),
-          ],
-        ),
-      ),
     ),
   );
 
@@ -863,7 +830,7 @@ class _BaseState extends State<Base> {
         ),
       ),
       const SizedBox(height: 6),
-      if (p.chapter >= 12) ...[
+      if (chapter && p.chapter >= 12) ...[
         _weather(s.weather),
         Text(s.weather.effect),
         const SizedBox(height: 6),
@@ -872,21 +839,6 @@ class _BaseState extends State<Base> {
         const Text(
           'Mỗi bài 1–4 một bản đồ nhiều đường riêng · +10% linh kiện',
           style: TextStyle(color: GcColors.energy),
-        ),
-        const SizedBox(height: 6),
-      ] else if (s.map != MapLayout.straight) ...[
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            MapThumb(s.map, slots: s.lanes?.slots.take(s.fourSlots ? 4 : 6)),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [_map(s.map), Text(s.map.intro)],
-              ),
-            ),
-          ],
         ),
         const SizedBox(height: 6),
       ],
@@ -905,240 +857,270 @@ class _BaseState extends State<Base> {
     ],
   );
 
-  Widget _challenge(Challenge c, {bool warn = false}) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Text(
-        'Thử thách · ${c.label}',
-        style: const TextStyle(
-          color: GcColors.energy,
-          fontWeight: FontWeight.w600,
-        ),
-      ),
-      if (warn && !c.accepts(towers, fusion))
-        const Text(
-          'Bộ này chỉ có thể đạt tối đa 2 sao.',
-          style: TextStyle(color: GcColors.enemy),
-        ),
-    ],
+  Widget _challenge(Challenge c) => Text(
+    'Thử thách · ${c.label}',
+    style: const TextStyle(color: GcColors.energy, fontWeight: FontWeight.w600),
   );
 
-  Widget _levels() => Column(
-    children: [
-      if (p.unlockedChapter > 1)
+  Widget _levels() {
+    final n = picked ?? upcoming;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
         Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            IconButton(
-              tooltip: 'Chương trước',
-              onPressed: p.chapter == 1
-                  ? null
-                  : () => changeChapter(p.chapter - 1),
-              icon: const Icon(Icons.chevron_left),
-            ),
-            Text('Chương ${p.chapter} / ${p.unlockedChapter}'),
-            IconButton(
-              tooltip: 'Chương sau',
-              onPressed: p.chapter == p.unlockedChapter
-                  ? null
-                  : () => changeChapter(p.chapter + 1),
-              icon: const Icon(Icons.chevron_right),
-            ),
-          ],
-        ),
-      if (p.chapter > 1) _card(_brief(scenario(p.first), chapter: true)),
-      for (var n = p.first; n < p.first + widget.levels.length; n++)
-        _card(
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            title: Text(
-              'Bài ${stageOf(n)} · ${n <= 5 ? scenario(n).name : _chapter.name}',
-            ),
-            subtitle: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  p.available(n)
-                      ? '${scenario(n).waves.length} đợt${scenario(n).boss ? " · Nữ chúa" : ""}${p.evolution.at(n).isEmpty ? "" : " · ${p.evolution.at(n).map((m) => m.label).join(" · ")}"}'
-                      : 'Thắng bài ${stageOf(n) - 1} để mở',
-                ),
-                if (chapterOf(n) >= 12) _weather(scenario(n).weather),
-                if (scenario(n).map != MapLayout.straight)
-                  _map(scenario(n).map),
-                if (scenario(n).challenge case final c?) _challenge(c),
-                if (scenario(n).limit case final rule?)
-                  if (!scenario(n).has(Variant.ban))
-                    Text(
-                      rule.label,
-                      style: const TextStyle(color: GcColors.energy),
-                    ),
-                if (scenario(n).variants.isNotEmpty)
+            if (p.unlockedChapter > 1)
+              SteelTap(
+                tooltip: 'Chương trước',
+                padding: const EdgeInsets.all(8),
+                onTap: p.chapter == 1
+                    ? null
+                    : () => changeChapter(p.chapter - 1),
+                child: const Icon(Icons.chevron_left),
+              ),
+            Expanded(
+              child: Column(
+                children: [
                   Text(
-                    scenario(n).variants
-                        .map(scenario(n).variantLabel)
-                        .join(' · '),
-                    style: const TextStyle(color: GcColors.enemy),
+                    p.unlockedChapter > 1
+                        ? 'Chương ${p.chapter} / ${p.unlockedChapter}'
+                        : 'Chương 1',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 17,
+                    ),
                   ),
-              ],
-            ),
-            trailing: p.available(n)
-                ? Row(
+                  Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      for (var k = 0; k < 3; k++)
-                        Icon(
-                          Icons.star_rounded,
-                          color: k < (p.stars[n] ?? 0)
-                              ? GcColors.energy
-                              : GcColors.panelBorder,
+                      const Icon(
+                        Icons.star_rounded,
+                        color: GcColors.energy,
+                        size: 17,
+                      ),
+                      Flexible(
+                        child: Text(
+                          ' $_chapterStars / 15 · ${Zone.of(p.chapter).label}',
+                          style: const TextStyle(color: GcColors.textMuted),
                         ),
-                      const Icon(Icons.chevron_right),
+                      ),
                     ],
-                  )
-                : const Icon(Icons.lock_outline),
-            onTap: p.available(n) ? () => select(n) : null,
+                  ),
+                ],
+              ),
+            ),
+            if (p.unlockedChapter > 1)
+              SteelTap(
+                tooltip: 'Chương sau',
+                padding: const EdgeInsets.all(8),
+                onTap: p.chapter == p.unlockedChapter
+                    ? null
+                    : () => changeChapter(p.chapter + 1),
+                child: const Icon(Icons.chevron_right),
+              ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(18),
+          child: CampaignMap(
+            zone: Zone.of(p.chapter),
+            picked: n,
+            current: p.stars.containsKey(upcoming) ? null : upcoming,
+            stages: [
+              for (var i = p.first; i < p.first + widget.levels.length; i++)
+                (
+                  level: i,
+                  stars: p.stars[i] ?? 0,
+                  open: p.available(i),
+                  boss: stageOf(i) == 5,
+                ),
+            ],
+            // Chạm lần hai vào bài đang chọn thì vào thẳng bước chuẩn bị.
+            onPick: (i) => i == n && picked != null && p.available(i)
+                ? select(i)
+                : setState(() => picked = i),
           ),
         ),
-      const Text(
-        'Cách lấy sao\nThắng được 1 sao. Chương 1–3 cần giữ 50% máu tường để đạt 2 sao, 90% để đạt 3 sao. '
-        'Từ Chương 4, giữ ít nhất 60% để đạt 2 sao và hoàn thành thử thách để đạt 3 sao. '
-        'Chơi lại vẫn giữ kỷ lục và nhận thêm 30 linh kiện mỗi sao mới.',
-        style: TextStyle(color: GcColors.textMuted),
+        const SizedBox(height: 10),
+        _stageCard(n),
+        if (p.chapter > 1) _card(_brief(scenario(p.first), chapter: true)),
+        const Text(
+          'Cách lấy sao\nThắng được 1 sao. Chương 1–3 cần giữ 50% máu tường để đạt 2 sao, 90% để đạt 3 sao. '
+          'Từ Chương 4, giữ ít nhất 60% để đạt 2 sao và hoàn thành thử thách để đạt 3 sao. '
+          'Chơi lại vẫn giữ kỷ lục và nhận thêm 30 linh kiện mỗi sao mới.',
+          style: TextStyle(color: GcColors.textMuted),
+        ),
+      ],
+    );
+  }
+
+  Widget _stageCard(int n) {
+    final s = scenario(n);
+    final changes = p.evolution.at(n);
+    return _card(
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Bài ${stageOf(n)} · ${stageName(n)}',
+                  style: const TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              StarRow(p.stars[n] ?? 0, size: 20),
+            ],
+          ),
+          Text(
+            p.available(n)
+                ? '${s.waves.length} đợt${s.boss ? " · Nữ chúa" : ""}${changes.isEmpty ? "" : " · ${changes.map((m) => m.label).join(" · ")}"}'
+                : 'Thắng bài ${stageOf(n) - 1} để mở',
+            style: const TextStyle(color: GcColors.textMuted),
+          ),
+          const SizedBox(height: 6),
+          Wrap(
+            children: [
+              for (final r in _enemies(n))
+                Tooltip(message: r.label, child: ArtIcon.robot(r, size: 50)),
+            ],
+          ),
+          if (chapterOf(n) >= 12) _weather(s.weather),
+          if (s.map != MapLayout.straight) _map(s.map),
+          if (s.challenge case final c?) _challenge(c),
+          if (s.limit case final rule?)
+            if (!s.has(Variant.ban))
+              Text(rule.label, style: const TextStyle(color: GcColors.energy)),
+          if (s.variants.isNotEmpty)
+            Text(
+              s.variants.map(s.variantLabel).join(' · '),
+              style: const TextStyle(color: GcColors.enemy),
+            ),
+        ],
       ),
-    ],
-  );
+    );
+  }
 
   Widget _loadout(int n) {
     final scenario = this.scenario(n);
-    final enemies = {
-      ...scenario.enemies,
-      if (scenario.gardenRules &&
-          chapterOf(n) >= 14 &&
-          QueenMove.at(n).contains(QueenMove.eggs))
-        RobotType.nest,
-    };
-    if (enemies.contains(RobotType.nest)) enemies.add(RobotType.larva);
-    final bossHp = 30 * scenario.robotHp;
+    final enemies = _enemies(n);
     final open = widget.items.where(
       (u) => u.unlocked(p) || u.category == Category.module && u.rank(p) > 0,
     );
     final rule = scenario.limit;
+    final plan = MutationPlan(scenario, p.evolution.at(n)).affected;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (p.relief[n] case final r?) _card(_rescue(n, r)),
-        _card(
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (n > 5) ...[_brief(scenario), const Divider(height: 24)],
-              Text(
-                'Trinh sát · Bài ${stageOf(n)} · ${scenario.waves.length} đợt',
-                style: const TextStyle(
-                  color: GcColors.pulse,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 17,
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (scenario.map != MapLayout.straight) ...[
+              SteelPlate(
+                radius: 14,
+                padding: const EdgeInsets.all(7),
+                child: MapThumb(
+                  scenario.map,
+                  slots: scenario.lanes?.slots.take(scenario.fourSlots ? 4 : 6),
                 ),
               ),
-              const SizedBox(height: 6),
-              if (scenario.challenge case final c?) _challenge(c),
-              if (rule != null && !scenario.has(Variant.ban))
-                Text(
-                  'Giới hạn · ${rule.label}',
-                  style: const TextStyle(color: GcColors.energy),
-                ),
-              for (final t in towers)
-                if (p.apex[t] case final a?) Text('${t.label} · ${a.label}'),
-              if (scenario.boss) ...[
-                const Text(
-                  'Đợt cuối · Nữ chúa đột biến',
-                  style: TextStyle(
-                    color: GcColors.enemy,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                Text(
-                  'Cột 4 · $bossHp máu · Gọi ${scenario.production?.label ?? "Chó đột biến, Mắt bay rồi Kẻ chạy điên"}.',
-                ),
-                const Text(
-                  'Dùng Tập trung phá hai túi trứng. Nữ chúa có màng nhầy khi còn 70% máu và lộ bụng dưới 35%.',
-                ),
-                const Divider(),
-              ],
-              for (final e in p.resistance.entries)
-                Text(
-                  'Quái đang kháng ${[...TowerType.values.where((t) => t.name == e.key).map((t) => t.label), ...p.recipes.where((t) => t.name == e.key).map((t) => t.label)].single} −${10 * e.value}%',
-                  style: const TextStyle(
-                    color: GcColors.enemy,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              if (scenario.boss) ...[
-                const Text('Nữ chúa · Không sợ hoặc chịu nguyên tố'),
-                for (final move in QueenMove.at(n))
-                  Text(
-                    move.label,
-                    style: const TextStyle(color: GcColors.energy),
-                  ),
-              ],
-              for (final r in enemies) Text('${r.label} · ${r.counter}'),
-              for (final r in enemies.where(
-                (r) => r.specialist || r.gardenPest,
-              ))
-                Text(
-                  '${r.label} · ${r.scout}',
-                  style: const TextStyle(color: GcColors.energy),
-                ),
-              for (final combo in Combo.available(towers, modules))
-                Text(
-                  '${combo.label} · ${combo.detail}',
-                  style: const TextStyle(color: GcColors.core),
-                ),
-              if (scenario.direction(0) != null)
-                Text(
-                  'Hướng mở đợt · ${[for (var i = 0; i < scenario.waves.length; i++) scenario.direction(i)].join(" · ")}',
-                ),
-              for (final e in MutationPlan(
-                scenario,
-                p.evolution.at(n),
-              ).affected.entries)
-                MutationInfo(e.key, robots: e.value),
-              if (!p.stars.containsKey(n)) ...[
-                const SizedBox(height: 8),
-                Text(
-                  'Thắng mở ${unlockLabel(n, p)}',
-                  style: const TextStyle(color: GcColors.energy),
-                ),
-              ],
+              const SizedBox(width: 10),
             ],
-          ),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Trinh sát · Bài ${stageOf(n)} · ${scenario.waves.length} đợt',
+                    style: const TextStyle(
+                      color: GcColors.pulse,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 16,
+                    ),
+                  ),
+                  if (scenario.map != MapLayout.straight) ...[
+                    _map(scenario.map),
+                    Text(scenario.map.intro),
+                  ],
+                  if (chapterOf(n) >= 12) ...[
+                    _weather(scenario.weather),
+                    Text(scenario.weather.effect),
+                  ],
+                  if (scenario.challenge case final c?) _challenge(c),
+                  if (rule != null)
+                    Text(
+                      'Giới hạn · ${rule.label}',
+                      style: const TextStyle(color: GcColors.energy),
+                    ),
+                  for (final e in p.resistance.entries)
+                    Text(
+                      'Quái đang kháng ${[...TowerType.values.where((t) => t.name == e.key).map((t) => t.label), ...p.recipes.where((t) => t.name == e.key).map((t) => t.label)].single} −${10 * e.value}%',
+                      style: const TextStyle(
+                        color: GcColors.enemy,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  if (!p.stars.containsKey(n))
+                    Text(
+                      'Thắng mở ${unlockLabel(n, p)}',
+                      style: const TextStyle(color: GcColors.energy),
+                    ),
+                ],
+              ),
+            ),
+          ],
         ),
-        if (rule != null) ...[
-          Text(rule.label, style: const TextStyle(color: GcColors.energy)),
-          Text(
-            'Gợi ý · ${suggestion(scenario)!.map((t) => t.label).join(" · ")}',
-          ),
-        ],
-        _heading('Tháp', slotsUsed, rule?.cap(p.towerLimit) ?? p.towerLimit),
-        if (open.any((u) => u.category == Category.module && u.rank(p) > 0))
-          const Padding(
-            padding: EdgeInsets.only(bottom: 10),
+        const SizedBox(height: 10),
+        if (scenario.boss) _queen(n, scenario),
+        TileGrid(
+          least: 84,
+          children: [
+            for (final r in enemies)
+              RobotTile(
+                r,
+                mutations: [
+                  for (final e in plan.entries)
+                    if (e.value.contains(r)) e.key,
+                ],
+              ),
+          ],
+        ),
+        SquadCheck(enemies, towers, fusion),
+        if (rule != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
             child: Text(
-              'Chọn tối đa 1 module cho mỗi tháp.',
-              style: TextStyle(color: GcColors.textMuted),
+              'Gợi ý · ${suggestion(scenario)!.map((t) => t.label).join(" · ")}',
             ),
           ),
-        for (final u in open.where((u) => u.category == Category.tower))
-          _tower(u, open),
-        for (final f in p.recipes)
-          CheckboxListTile(
-            value: fusion == f,
-            secondary: TowerIcon(f.base, fusion: f),
-            title: Text(f.label),
-            subtitle: Text('${f.pair} · ${f.cost} năng lượng'),
-            onChanged: towers.length >= p.towerLimit || !f.allowed(rule, towers)
-                ? null
-                : (v) => setState(() => fusion = v == true ? f : null),
+        _heading('Tháp', slotsUsed, rule?.cap(p.towerLimit) ?? p.towerLimit),
+        TileGrid(
+          children: [
+            for (final u in open.where((u) => u.category == Category.tower))
+              _tower(TowerType.values.byName(u.id)),
+            for (final f in p.recipes)
+              TowerTile(
+                f.base,
+                key: ValueKey('pick-${f.name}'),
+                fusion: f,
+                progress: p,
+                selected: fusion == f,
+                onTap: towers.length >= p.towerLimit || !f.allowed(rule, towers)
+                    ? null
+                    : () => setState(() => fusion = fusion == f ? null : f),
+              ),
+          ],
+        ),
+        ..._modules(open),
+        for (final combo in Combo.available(towers, modules))
+          Text(
+            '${combo.label} · ${combo.detail}',
+            style: const TextStyle(color: GcColors.core),
           ),
         _heading('Kỹ năng chủ động', skills.length, 2),
         Wrap(
@@ -1148,9 +1130,87 @@ class _BaseState extends State<Base> {
               _chip(Skill.values.byName(u.id), u.label, skills, 2),
           ],
         ),
+        const SizedBox(height: 8),
+        _details(n, scenario, enemies, plan),
       ],
     );
   }
+
+  Widget _queen(int n, Scenario s) => _card(
+    Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const ArtIcon('queen_face', size: 84),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Đợt cuối · Nữ chúa đột biến',
+                style: TextStyle(
+                  color: GcColors.enemy,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              Text(
+                'Cột 4 · ${30 * s.robotHp} máu · Gọi ${s.production?.label ?? "Chó đột biến, Mắt bay rồi Kẻ chạy điên"}.',
+              ),
+              for (final move in QueenMove.at(n))
+                Text(
+                  move.label,
+                  style: const TextStyle(color: GcColors.energy),
+                ),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
+
+  /// Phần đọc kỹ của trinh sát, đóng sẵn để màn chính gọn.
+  Widget _details(
+    int n,
+    Scenario s,
+    Set<RobotType> enemies,
+    Map<Mutation, Set<RobotType>> plan,
+  ) => Material(
+    color: GcColors.panel,
+    borderRadius: BorderRadius.circular(16),
+    clipBehavior: Clip.antiAlias,
+    child: ExpansionTile(
+      key: const Key('scout-more'),
+      title: const Text(
+        'Xem kỹ quái và luật của bài',
+        style: TextStyle(fontWeight: FontWeight.w700),
+      ),
+      shape: const Border(),
+      childrenPadding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+      expandedCrossAxisAlignment: CrossAxisAlignment.start,
+      expandedAlignment: Alignment.centerLeft,
+      children: [
+        if (n > 5) ...[_brief(s), const Divider(height: 24)],
+        if (s.boss) ...[
+          const Text(
+            'Dùng Tập trung phá hai túi trứng. Nữ chúa có màng nhầy khi còn 70% máu và lộ bụng dưới 35%.',
+          ),
+          const Text('Nữ chúa · Không sợ hoặc chịu nguyên tố'),
+          const SizedBox(height: 8),
+        ],
+        for (final r in enemies) Text('${r.label} · ${r.counter}'),
+        for (final r in enemies.where((r) => r.specialist || r.gardenPest))
+          Text(
+            '${r.label} · ${r.scout}',
+            style: const TextStyle(color: GcColors.energy),
+          ),
+        if (s.direction(0) != null)
+          Text(
+            'Hướng mở đợt · ${[for (var i = 0; i < s.waves.length; i++) s.direction(i)].join(" · ")}',
+          ),
+        for (final e in plan.entries) MutationInfo(e.key, robots: e.value),
+      ],
+    ),
+  );
 
   /// Lối thoát khi thua nhiều lượt: bỏ một luật khó hoặc đổi bản đồ.
   Widget _rescue(int n, Relief r) {
@@ -1230,125 +1290,85 @@ class _BaseState extends State<Base> {
           }),
   );
 
-  Widget _tower(Upgrade u, Iterable<Upgrade> open) {
-    final t = TowerType.values.byName(u.id);
+  Widget _tower(TowerType t) {
     final selected = towers.contains(t);
     final rule = scenario(level!).limit;
     final blocked =
         !(fusion?.allowed(rule, {...towers, t}) ??
             rule?.allows({...towers, t}) ??
             true);
-    final options = open.where(
-      (i) => i.category == Category.module && i.owner == t && i.rank(p) > 0,
+    return TowerTile(
+      t,
+      key: ValueKey('pick-${t.name}'),
+      progress: p,
+      selected: selected,
+      banned: rule?.banned == t,
+      onTap: !selected && (blocked || slotsUsed >= p.towerLimit)
+          ? null
+          : () => setState(() {
+              if (selected) {
+                towers.remove(t);
+                modules.remove(t);
+              } else {
+                towers.add(t);
+              }
+            }),
     );
-    return _card(
-      Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          CheckboxListTile(
-            contentPadding: EdgeInsets.zero,
-            dense: true,
-            secondary: TowerIcon(
-              t,
-              tier: towerTier(p.level(t)),
-              apex: p.apex[t],
+  }
+
+  /// Mỗi tháp đang mang có một dòng chọn module, tháp chưa có module thì ẩn.
+  List<Widget> _modules(Iterable<Upgrade> open) {
+    final rows = [
+      for (final t in towers)
+        (
+          t,
+          [
+            ...open.where(
+              (u) =>
+                  u.category == Category.module &&
+                  u.owner == t &&
+                  u.rank(p) > 0,
             ),
-            activeColor: GcColors.tower(t),
-            title: Wrap(
-              spacing: 8,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                Text(
-                  t.label,
-                  style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                    color: GcColors.tower(t),
-                    fontSize: 16,
-                  ),
-                ),
-                Text(
-                  t.element.label,
-                  style: const TextStyle(color: GcColors.textMuted),
-                ),
-              ],
-            ),
-            subtitle: Text(
-              'Cấp ${u.rank(p)} · Đòn chính ${p.rounds(t)} · ${t.cost} năng lượng${p.apex[t] == null ? "" : " · ${p.apex[t]!.label}"}${rule?.banned == t ? " · Cấm" : ""}',
-            ),
-            value: selected,
-            onChanged: !selected && (blocked || slotsUsed >= p.towerLimit)
-                ? null
-                : (v) => setState(() {
-                    if (selected) {
-                      towers.remove(t);
-                      modules.remove(t);
-                    } else {
-                      towers.add(t);
-                    }
-                  }),
-          ),
-          if (selected && options.isNotEmpty)
-            Wrap(
-              spacing: 8,
-              children: [
-                for (final m in options)
-                  ChoiceChip(
-                    label: Text('${m.label} · ${m.rank(p)}'),
-                    selected: modules[t] == m.id,
-                    onSelected: (v) => setState(() {
-                      if (v) {
-                        modules[t] = m.id;
-                      } else {
-                        modules.remove(t);
-                      }
-                    }),
-                  ),
-              ],
-            ),
-        ],
+          ],
+        ),
+    ].where((r) => r.$2.isNotEmpty);
+    if (rows.isEmpty) return const [];
+    return [
+      const Padding(
+        padding: EdgeInsets.symmetric(vertical: 6),
+        child: Text(
+          'Chọn tối đa 1 module cho mỗi tháp.',
+          style: TextStyle(color: GcColors.textMuted),
+        ),
       ),
-    );
+      for (final (t, options) in rows)
+        Wrap(
+          spacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Text(
+              t.label,
+              style: TextStyle(
+                color: GcColors.tower(t),
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            for (final m in options)
+              ChoiceChip(
+                label: Text('${m.label} · ${m.rank(p)}'),
+                selected: modules[t] == m.id,
+                onSelected: (v) => setState(() {
+                  if (v) {
+                    modules[t] = m.id;
+                  } else {
+                    modules.remove(t);
+                  }
+                }),
+              ),
+          ],
+        ),
+    ];
   }
-}
-
-class _Traces extends CustomPainter {
-  const _Traces(this.upgrades);
-  final int upgrades;
-  @override
-  void paint(Canvas canvas, Size size) {
-    final center = size.width / 2;
-    final trace = Paint()
-      ..color = GcColors.core.withValues(
-        alpha: .38 + .6 * upgrades / (upgrades + 10),
-      )
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.5;
-    final dot = Paint()..color = trace.color;
-    // Đường điện từ cây tiến hóa tỏa ra các khu của căn cứ.
-    for (final dx in [-4.0, 4.0]) {
-      canvas.drawLine(
-        Offset(center + dx, 40),
-        Offset(center + dx, size.height * 5 / 6),
-        trace,
-      );
-    }
-    for (var i = 1; i < 6; i += 2) {
-      final y = size.height * i / 6;
-      for (final side in [-1.0, 1.0]) {
-        canvas.drawPath(
-          Path()
-            ..moveTo(center + side * 4, y - 12)
-            ..lineTo(center + side * 16, y)
-            ..lineTo(center + side * 120, y),
-          trace,
-        );
-        canvas.drawCircle(Offset(center + side * 4, y - 12), 4, dot);
-      }
-    }
-  }
-
-  @override
-  bool shouldRepaint(_Traces oldDelegate) => upgrades != oldDelegate.upgrades;
 }
 
 /// Hình thu nhỏ của bản đồ: khối thép, rãnh, đường đi, ô tháp và các cổng.

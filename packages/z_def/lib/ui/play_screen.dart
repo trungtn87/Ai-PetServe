@@ -14,6 +14,7 @@ import 'art.dart';
 import 'board_fx.dart';
 import 'board_painter.dart';
 import 'palette.dart';
+import 'result.dart';
 import 'steel.dart';
 import 'zones.dart';
 import 'evolution_view.dart';
@@ -28,6 +29,9 @@ String _number(num value) => value.toStringAsFixed(
       ? 2
       : 1,
 );
+
+/// Đi đâu sau trận. Không có gì nghĩa là về căn cứ.
+enum BattleExit { workshop, next }
 
 class PlayScreen extends StatefulWidget {
   const PlayScreen({
@@ -1246,214 +1250,221 @@ class PlayScreenState extends State<PlayScreen>
     return DiscoveryView(
       discovery: d,
       robots: plan.affected[d.mutation] ?? {},
-      onWorkshop: () => Navigator.pop(context, true),
+      onWorkshop: () => Navigator.pop(context, BattleExit.workshop),
       onContinue: () => setState(() => discovery = null),
     );
   }
 
   Widget _result() {
     final won = game.phase == Phase.won;
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(20),
-      child: Column(
-        children: [
-          SteelPlate(
-            colors: won
-                ? const [Color(0xff2b5b5c), Color(0xff1b3238)]
-                : const [Color(0xff63363a), Color(0xff31212a)],
-            padding: const EdgeInsets.fromLTRB(12, 14, 12, 12),
+    final campaign = widget.campaign.progress;
+    final ahead =
+        won && widget.next != null && campaign.available(widget.level + 1);
+    return Column(
+      children: [
+        Expanded(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(14, 4, 14, 14),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text(
-                  widget.level <= 5
-                      ? 'BÀI ${widget.level}'
-                      : 'CHƯƠNG ${chapterOf(widget.level)} · BÀI ${stageOf(widget.level)}',
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    color: GcColors.textMuted,
-                    letterSpacing: 2,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                Text(
-                  won ? 'Chiến thắng' : 'Thất bại',
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    fontSize: 32,
-                    fontWeight: FontWeight.w800,
-                    shadows: _lift,
-                  ),
-                ),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    for (var i = 0; i < 3; i++)
-                      Icon(
-                        Icons.star_rounded,
-                        color: i < game.stars
-                            ? GcColors.energy
-                            : const Color(0xff4b5a6a),
-                        size: i == 1 ? 76 : 60,
-                        shadows: const [
-                          Shadow(
-                            color: Color(0xff3a2500),
-                            offset: Offset(0, 3),
-                          ),
-                        ],
-                      ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 10),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (final (i, reason) in game.starReasons.indexed)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 3),
-                    child: Text(
-                      'Sao ${i + 1} · ${i < game.stars ? "Đạt" : "Trượt"} · $reason',
-                      style: TextStyle(
-                        color: i < game.stars ? GcColors.core : GcColors.enemy,
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-          if (game.phase == Phase.lost)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 10),
-              child: Text(game.lossHint, textAlign: TextAlign.center),
-            ),
-          if (widget.campaign.progress.relief[widget.level] case final r?
-              when game.phase == Phase.lost)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: Text(
-                r.left > 0
-                    ? 'Đã thua ${r.losses} lượt. Về Căn cứ, vào lại bài để bỏ một luật khó hoặc đổi bản đồ.'
-                    : 'Đã thua ${r.losses} lượt. Thua thêm ${r.next} lượt thì được bỏ một luật khó hoặc đổi bản đồ.',
-                textAlign: TextAlign.center,
-                style: const TextStyle(color: GcColors.energy),
-              ),
-            ),
-          if (payout case final result?) ...[
-            Text(
-              '+${result.parts} linh kiện',
-              style: const TextStyle(
-                fontSize: 21,
-                fontWeight: FontWeight.w700,
-                color: GcColors.pulse,
-              ),
-            ),
-            if (chapterOf(widget.level) >= 12 &&
-                stageOf(widget.level) == 5) ...[
-              if (result.firstWin)
-                Text('Ngọc · ${Gem.drop(widget.level, 0).label}'),
-              if (result.stars == 3 && result.newStars > 0)
-                Text('Ngọc 3 sao · ${Gem.drop(widget.level, 1).label}'),
-            ],
-            if (result.firstWin)
-              Text(
-                'Đã mở ${unlockLabel(widget.level, widget.campaign.progress, result: true)}',
-                style: const TextStyle(
-                  color: GcColors.energy,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            if (result.newStars > 0)
-              Text('${result.newStars} sao mới +${30 * result.newStars}'),
-          ],
-          if (_storageError)
-            TextButton(
-              onPressed: _save,
-              child: const Text('Lưu thất bại · Thử lại'),
-            ),
-          const SizedBox(height: 18),
-          SteelPlate(
-            radius: 14,
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  game.gateWalls.length == 1
-                      ? 'Tường thép ${game.wall}/${game.maxWall} · ${game.tick ~/ hz} giây'
-                      : '${game.layout.gateName(game.weakestGate)} yếu nhất ${game.gateWalls[game.weakestGate]}/${game.gateMaxWalls[game.weakestGate]} · ${game.tick ~/ hz} giây',
-                ),
-                const SizedBox(height: 8),
-                LinearProgressIndicator(
-                  minHeight: 8,
-                  borderRadius: BorderRadius.circular(4),
-                  value: game.wall / game.maxWall,
-                  color: GcColors.core,
+                ResultHeader(
+                  won: won,
+                  stars: game.stars,
+                  still: campaign.reduced,
+                  place: widget.level <= 5
+                      ? 'Bài ${widget.level}'
+                      : 'Chương ${chapterOf(widget.level)} · Bài ${stageOf(widget.level)}',
+                  rewards: _rewards(),
                 ),
                 const SizedBox(height: 12),
-                Text(
-                  'Quái đã hạ ${game.killed}  ·  Chạm tường thép ${game.touched}',
-                ),
-                Text(
-                  'Năng lượng đã dùng ${_number(game.spent)}  ·  Dư ${_number(game.energy)}',
-                ),
-                Text('Bùng sức ${game.overloads} lần'),
-                for (final pair in game.combos)
-                  Text(
-                    '${pair.label} thêm ${((game.bonus[pair] ?? 0) / 1000).round()} ${pair == Combo.ion ? "sát thương màng nhầy" : "sát thương"}',
-                    style: const TextStyle(color: GcColors.core),
+                _reasons(),
+                if (game.phase == Phase.lost)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 10),
+                    child: Text(game.lossHint, textAlign: TextAlign.center),
                   ),
+                if (campaign.relief[widget.level] case final r?
+                    when game.phase == Phase.lost)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 10),
+                    child: Text(
+                      r.left > 0
+                          ? 'Đã thua ${r.losses} lượt. Về Căn cứ, vào lại bài để bỏ một luật khó hoặc đổi bản đồ.'
+                          : 'Đã thua ${r.losses} lượt. Thua thêm ${r.next} lượt thì được bỏ một luật khó hoặc đổi bản đồ.',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: GcColors.energy),
+                    ),
+                  ),
+                if (_storageError)
+                  TextButton(
+                    onPressed: _save,
+                    child: const Text('Lưu thất bại · Thử lại'),
+                  ),
+                const SizedBox(height: 10),
+                _shares(),
+                const SizedBox(height: 10),
+                _numbers(),
               ],
             ),
           ),
-          const SizedBox(height: 18),
-          for (final t in game.history)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 6),
-              child: Row(
-                children: [
-                  TowerIcon(
-                    t.type,
-                    tier: t.appearance,
-                    fusion: t.fusion,
-                    apex: t.apex,
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      '${t.label} · ${t.fusion?.pair ?? t.type.element.label} · Cột ${t.column}${t.slot > columns ? " · H${slotRow(t.slot)}" : ""}${t.sold ? " (đã bán)" : ""}',
-                      style: TextStyle(color: GcColors.tower(t.type)),
-                    ),
-                  ),
-                  Flexible(
-                    child: Text(
-                      t.type == TowerType.ice
-                          ? '${(t.slowTicks / hz).toStringAsFixed(1)} s làm chậm'
-                          : '${_number(t.damage + t.damageFraction / 1000)} sát thương · ${game.contribution(t)}%',
-                      textAlign: TextAlign.end,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          const SizedBox(height: 22),
-          SizedBox(
-            height: 52,
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(10, 6, 10, 12),
+          child: SizedBox(
+            height: 54,
             child: Row(
               children: [
                 _button('Căn cứ', () => Navigator.pop(context)),
                 // Đã thắng thì bài về đủ luật, cần chọn lại đồ mang theo.
                 if (widget.scenario.eased.isEmpty || game.phase == Phase.lost)
-                  _button('Chơi lại', _reset, fill: _amber),
+                  _button('Chơi lại', _reset, fill: ahead ? null : _amber),
+                if (ahead)
+                  _button(
+                    'Bài tiếp',
+                    () => Navigator.pop(context, BattleExit.next),
+                    fill: _amber,
+                    icon: Icons.play_arrow_rounded,
+                  ),
               ],
             ),
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
+
+  List<Reward> _rewards() => [
+    if (payout case final result?) ...[
+      (
+        icon: Icons.memory,
+        text: 'linh kiện',
+        label: result.newStars > 0
+            ? '${result.newStars} sao mới +${30 * result.newStars}'
+            : '',
+        color: GcColors.energy,
+        count: result.parts,
+      ),
+      if (chapterOf(widget.level) >= 12 && stageOf(widget.level) == 5) ...[
+        if (result.firstWin)
+          (
+            icon: Icons.diamond,
+            text: 'Ngọc · ${Gem.drop(widget.level, 0).label}',
+            label: '',
+            color: GcColors.mutation,
+            count: null,
+          ),
+        if (result.stars == 3 && result.newStars > 0)
+          (
+            icon: Icons.diamond,
+            text: 'Ngọc 3 sao · ${Gem.drop(widget.level, 1).label}',
+            label: '',
+            color: GcColors.mutation,
+            count: null,
+          ),
+      ],
+      if (result.firstWin)
+        (
+          icon: Icons.lock_open_rounded,
+          text:
+              'Đã mở ${unlockLabel(widget.level, widget.campaign.progress, result: true)}',
+          label: '',
+          color: GcColors.core,
+          count: null,
+        ),
+    ],
+  ];
+
+  Widget _reasons() => SteelPlate(
+    radius: 14,
+    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+    child: Column(
+      children: [
+        for (final (i, reason) in game.starReasons.indexed)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 3),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(
+                  Icons.star_rounded,
+                  size: 20,
+                  color: i < game.stars
+                      ? GcColors.energy
+                      : GcColors.panelBorder,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Sao ${i + 1} · ${i < game.stars ? "Đạt" : "Trượt"} · $reason',
+                    style: TextStyle(
+                      color: i < game.stars ? GcColors.text : GcColors.enemy,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ],
+    ),
+  );
+
+  Widget _shares() => SteelPlate(
+    radius: 14,
+    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+    child: Column(
+      children: [
+        for (final t in game.history)
+          ShareRow((
+            icon: TowerIcon(
+              t.type,
+              size: 54,
+              tier: t.appearance,
+              fusion: t.fusion,
+              apex: t.apex,
+            ),
+            label:
+                '${t.label} · ${t.fusion?.pair ?? t.type.element.label} · Cột ${t.column}${t.slot > columns ? " · H${slotRow(t.slot)}" : ""}${t.sold ? " (đã bán)" : ""}',
+            value: t.type == TowerType.ice
+                ? '${(t.slowTicks / hz).toStringAsFixed(1)} s làm chậm'
+                : '${_number(t.damage + t.damageFraction / 1000)} sát thương · ${game.contribution(t)}%',
+            share: t.type == TowerType.ice ? null : game.contribution(t),
+            color: GcColors.tower(t.type),
+          )),
+      ],
+    ),
+  );
+
+  Widget _numbers() => SteelPlate(
+    radius: 14,
+    padding: const EdgeInsets.all(14),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          game.gateWalls.length == 1
+              ? 'Tường thép ${game.wall}/${game.maxWall} · ${game.tick ~/ hz} giây'
+              : '${game.layout.gateName(game.weakestGate)} yếu nhất ${game.gateWalls[game.weakestGate]}/${game.gateMaxWalls[game.weakestGate]} · ${game.tick ~/ hz} giây',
+        ),
+        const SizedBox(height: 8),
+        LinearProgressIndicator(
+          minHeight: 8,
+          borderRadius: BorderRadius.circular(4),
+          value: game.wall / game.maxWall,
+          color: GcColors.core,
+        ),
+        const SizedBox(height: 10),
+        Text('Quái đã hạ ${game.killed}  ·  Chạm tường thép ${game.touched}'),
+        Text(
+          'Năng lượng đã dùng ${_number(game.spent)}  ·  Dư ${_number(game.energy)}',
+        ),
+        Text('Bùng sức ${game.overloads} lần'),
+        for (final pair in game.combos)
+          Text(
+            '${pair.label} thêm ${((game.bonus[pair] ?? 0) / 1000).round()} ${pair == Combo.ion ? "sát thương màng nhầy" : "sát thương"}',
+            style: const TextStyle(color: GcColors.core),
+          ),
+      ],
+    ),
+  );
 }

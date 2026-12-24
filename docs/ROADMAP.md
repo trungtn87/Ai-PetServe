@@ -1,8 +1,10 @@
 # PetServe Z · Lộ trình trợ lý cá nhân
 
+[Z def · Giai đoạn 14 · 2.10.0+4050](owner/Z-DEF.md#căn-cứ-và-các-màn-mới) · Căn cứ 3D có năm công trình lớn dần theo cấp nâng, đường chiến dịch theo chương, chọn đội bằng hình, cây tiến hóa gọn trong một màn, màn kết quả có sao rơi. Dấu Màng nhầy không còn che quái. Luật, cân bằng, bản lưu và phát lại giữ nguyên. Không làm âm thanh theo lời Owner. Đã kiểm tra trên Linux, chờ Owner duyệt merge.
+
 [Z def · Giai đoạn 13 · 2.9.0+4049](owner/Z-DEF.md#bản-đồ-nhiều-đường) · Từ Chương 6, bài 1–4 có bản đồ tự sinh riêng với 1–4 đường, mười kiểu đi. Hai ô tháp nằm giữa bàn cạnh khúc cua, tháp ưu tiên quái còn ít đường nhất. Thua 5 lượt một bài thì được bỏ một luật khó hoặc đổi bản đồ. Ổ trứng tự vỡ sau 6 lứa. Bài trùm và chương đã mở giữ bản đồ cũ. Đã kiểm tra trên Linux, chờ Owner thử máy.
 
-[Z def · Giai đoạn 12B · 2.8.0+4048](owner/Z-DEF.md#hình-ảnh-12b) · Mười tháp đổi hình ở cấp 4, 7, 10 và chín tháp ghép có hình riêng. Năm khu theo chương, động tác riêng khi đập tường, hồi máu, đào đất, nở và gọi bầy, thời tiết vẽ mới. Mỗi trận chỉ nạp tranh cần dùng. Luật, cân bằng, bản lưu và phát lại giữ nguyên. 12C (màn ngoài trận, âm thanh, nhạc) chờ Owner duyệt riêng. Đã merge, có bản cài, chờ Owner thử máy.
+[Z def · Giai đoạn 12B · 2.8.0+4048](owner/Z-DEF.md#hình-ảnh-12b) · Mười tháp đổi hình ở cấp 4, 7, 10 và chín tháp ghép có hình riêng. Năm khu theo chương, động tác riêng khi đập tường, hồi máu, đào đất, nở và gọi bầy, thời tiết vẽ mới. Mỗi trận chỉ nạp tranh cần dùng. Luật, cân bằng, bản lưu và phát lại giữ nguyên. Các màn ngoài trận làm ở giai đoạn 14. Đã merge, có bản cài, chờ Owner thử máy.
 
 [Z def · Giai đoạn 12A · 2.7.0+4047](owner/Z-DEF.md#hình-ảnh-12a) · Trận đánh dùng tranh 3D có chuyển động: 13 quái đột biến, trùm, 10 tháp máy, sàn thép và mười loại đạn riêng. Thanh trên, thẻ tháp, nút kỹ năng và màn kết quả làm mới. Đổi tên gọi cả game. Luật, cân bằng, bản lưu và phát lại giữ nguyên, bảng bot giống hệt 4046. Đã kiểm tra trên Linux, chờ Owner thử máy.
 

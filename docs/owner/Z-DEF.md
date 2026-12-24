@@ -1,10 +1,35 @@
-# Z def · Giai đoạn 13 · Bản đồ nhiều đường · 2.9.0+4049
+# Z def · Giai đoạn 14 · Căn cứ và các màn mới · 2.10.0+4050
 
 [Lộ trình](../ROADMAP.md) · [Quyết định](DECISIONS.md) · [Nghiệm thu](VALIDATION.md) · [Phiếu và số đo giai đoạn 1–7](https://github.com/trungtn87/Ai-PetServe/blob/1f39136df6ae326182b262dd9f7e98bf6013516e/docs/owner/Z-DEF.md)
 
-[Giai đoạn 8](https://github.com/trungtn87/ai-petserve/blob/c0b66f494d526415b9e5cefed03d4c31fba6428e/docs/owner/Z-DEF.md) · [Bản đồ nhiều đường](#bản-đồ-nhiều-đường) · [Hình ảnh 12B](#hình-ảnh-12b) · [Hình ảnh 12A](#hình-ảnh-12a) · [Bản đồ](#bản-đồ-theo-chương) · [Bảng bot](#bảng-bot) · [42 đặc tính](#42-đặc-tính)
+[Giai đoạn 8](https://github.com/trungtn87/ai-petserve/blob/c0b66f494d526415b9e5cefed03d4c31fba6428e/docs/owner/Z-DEF.md) · [Căn cứ và các màn mới](#căn-cứ-và-các-màn-mới) · [Bản đồ nhiều đường](#bản-đồ-nhiều-đường) · [Hình ảnh 12B](#hình-ảnh-12b) · [Hình ảnh 12A](#hình-ảnh-12a) · [Bản đồ](#bản-đồ-theo-chương) · [Bảng bot](#bảng-bot) · [42 đặc tính](#42-đặc-tính)
 
 Owner duyệt giai đoạn 11 lúc 00:01 ngày 24/12/2026 và giao Claude viết. Bản 4046 đã đo trên Linux, chờ thử máy. [Bảng theo bản đồ](#giai-đoạn-11--4046) · [Nghiệm thu và quay lại](#nghiệm-thu-4046) · [Bản 4043](https://github.com/trungtn87/ai-petserve/blob/1785bb5/docs/owner/Z-DEF.md)
+
+## Căn cứ và các màn mới
+
+Owner bỏ phần âm thanh lúc 16:27 và duyệt giai đoạn 14 lúc 16:29 ngày 24/12/2026, giao Claude dựng tranh và viết code. Chỉ các màn ngoài trận và dấu trên quái thay đổi. Luật, chỉ số, giá, sao, bản đồ, bản lưu và phát lại giữ nguyên so với 4049.
+
+| Màn | Bây giờ |
+|---|---|
+| Căn cứ | Cảnh 3D có năm công trình: Cây tiến hóa, Đài chỉ huy, Trạm năng lượng, Xưởng máy, Sổ quan sát. Chạm công trình để nâng. Số đỏ là số thứ đang mua được. Mỗi công trình có ba hình, đổi theo cấp đã nâng. Nút Đánh tiếp vào thẳng trinh sát của bài đang chơi. |
+| Chiến dịch | Mỗi chương là một đường đi qua năm bài, có sao, bài đang chơi và bài trùm. |
+| Trinh sát | Quái, tháp mang theo và module hiện bằng hình. Game đếm đội đang chọn khắc bao nhiêu loài và kể tên loài còn thiếu. Phần chi tiết quái và luật nằm trong mục Xem kỹ quái và luật của bài. |
+| Cây tiến hóa | Mỗi tháp một tab có hình. Tháp ở giữa, các nhánh quanh nó. Chạm một nhánh thì thẻ trước và sau hiện ngay dưới. |
+| Kết quả | Sao rơi vào chỗ, phần thưởng đếm dần, tỉ lệ sát thương của từng tháp, nút Bài tiếp. Bật Giảm rung và nhấp nháy thì hiện đủ ngay. |
+| Trong trận | Màng nhầy còn một vòng dưới chân và một vành mảnh sau lưng, vẽ sau con quái nên không che nó. |
+
+Tranh thêm hai tấm, 0,4 MB. Tổng tranh 3,8 MB. Không thêm thư viện, quyền, mạng hay AI. Thiếu tranh căn cứ thì nút công trình vẫn bấm được trên nền trơn. Bản lưu không đổi nên cài lại 4049 không mất gì.
+
+Ảnh chuẩn: [căn cứ](../../packages/z_def/test/goldens/linux/base.png), [kết quả](../../packages/z_def/test/goldens/linux/result.png).
+
+### Nghiệm thu 4050
+
+- [x] Phần luật trong `lib/core` không đổi dòng nào. Các bài bot chạy lại đều đạt mốc cũ.
+- [x] [Test 14](../../packages/z_def/test/phase14_test.dart): chạm năm công trình, số đỏ, hình theo cấp, Đánh tiếp, đường chương, đếm loài đội khắc được, cây tiến hóa, kết quả và Bài tiếp.
+- [x] Đã xem các màn mới ở 412 × 915, 360 × 640 chữ 1,3 lần, 320 × 568 và chữ 2 lần. Không tràn, không mất chức năng cũ.
+- [ ] Thử máy Android. Các màn mở mượt, bấm trúng công trình, đọc rõ chữ. Trận đông quái có Màng nhầy vẫn nhìn ra từng con.
+- [ ] Chờ Owner nghiệm thu.
 
 ## Bản đồ nhiều đường
 
@@ -121,7 +146,7 @@ Tranh nằm trong [assets/art](../../packages/z_def/assets/art), tổng 1,2 MB, 
 
 Bài đã tạo từ bản cũ còn lưu tên chương và câu bối cảnh cũ. Game lấy chữ mới theo số chương khi hiển thị, giữ nguyên đợt quái. Nhật ký tiến hóa cũ đọc ra tên mới, chuỗi đã lưu không đổi. Không có công tắc về hình cũ; để quay lại, cài bản 4046, bản lưu v5 vẫn đọc được.
 
-Hình riêng cho tháp cấp cao và tháp ghép, động tác riêng của quái đặc biệt và thời tiết vẽ mới để ở 12B. Căn cứ, chọn bài, trinh sát, cây nâng cấp theo mẫu mới, âm thanh và nhạc để ở 12C.
+Hình riêng cho tháp cấp cao và tháp ghép, động tác riêng của quái đặc biệt và thời tiết vẽ mới để ở 12B. Căn cứ, chọn bài, trinh sát, cây nâng cấp theo mẫu mới để ở giai đoạn 14.
 
 Ảnh chuẩn: [trận](../../packages/z_def/test/goldens/linux/battle.png), [trùm](../../packages/z_def/test/goldens/linux/mother.png), [kết quả](../../packages/z_def/test/goldens/linux/result.png), [nâng tháp](../../packages/z_def/test/goldens/linux/phase6.png).
 

@@ -27,9 +27,13 @@ abstract final class GcColors {
   static const cardTop = Color(0xffeef3f8), cardBottom = Color(0xffc3ced9);
   static const ink = Color(0xff1f2933), edge = Color(0xff10151b);
   static const amberTop = Color(0xffffb51f), amberBottom = Color(0xffd96f0e);
+  static const amber = [amberTop, amberBottom], steel = [steelTop, steelBottom];
+  static const card = [cardTop, cardBottom];
   static const tealTop = Color(0xff2fd0c0), tealBottom = Color(0xff117f80);
 
-  static Color tower(TowerType type) => switch (type.element) {
+  static Color tower(TowerType type) => element(type.element);
+
+  static Color element(config.Element e) => switch (e) {
     config.Element.cay => pulse,
     config.Element.dat => cannon,
     config.Element.nuoc => slow,

@@ -122,6 +122,10 @@ void main() {
       for (var i = 0; i < 6; i++) 'core_$i',
       for (var i = 0; i < 4; i++) 'channel_$i',
       'pad_0',
+      for (var k = 1; k <= 3; k++) ...[
+        for (var i = 0; i < 8; i++) 'mech${k}_$i',
+        'mech${k}_s0',
+      ],
       'block_0',
     });
     final bytes = art.listSync().whereType<File>().fold(

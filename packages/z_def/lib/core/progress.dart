@@ -6,11 +6,14 @@ import 'chapters.dart';
 import 'evolution.dart';
 
 import 'elements.dart';
+import 'pilot.dart';
 import 'rng.dart';
 export 'elements.dart';
+export 'pilot.dart' show Hangar;
 part 'growth.dart';
 part 'advancement.dart';
 part 'relief.dart';
+part 'hangar.dart';
 
 enum Skill {
   strike('Không kích'),
@@ -87,6 +90,9 @@ class Progress {
 
   /// Lượt thua của bài đang kẹt, theo số bài.
   final relief = <int, Relief>{};
+
+  /// Chế độ Lái máy, không ảnh hưởng gì tới chiến dịch ngoài linh kiện.
+  final hangar = Hangar();
   int parts = 0;
   final towers = <TowerType, int>{};
   final ammo = <TowerType, int>{};
@@ -275,6 +281,7 @@ class Progress {
           'relief': {
             for (final e in relief.entries) e.key.toString(): e.value.toJson(),
           },
+        if (!hangar.fresh) 'mech': hangar.toJson(),
         if (seenMaps.isNotEmpty) 'maps': [for (final m in seenMaps) m.name],
         if (apex.isNotEmpty)
           'apex': {for (final e in apex.entries) e.key.name: e.value.name},
@@ -399,6 +406,9 @@ class Progress {
       final n = int.parse(e.key);
       if (!p.generated.containsKey(n) || p.stars.containsKey(n)) continue;
       p.relief[n] = Relief.read(e.value as Map<String, dynamic>);
+    }
+    if (data['mech'] case final Map<String, dynamic> mech) {
+      p.hangar.read(mech);
     }
     p.readAdvanced(data);
     if (data.containsKey("evolution")) {

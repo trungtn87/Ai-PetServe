@@ -1,4 +1,4 @@
-# Z def · Giai đoạn 15B · Sinh tồn · 2.12.0+4052
+# Z def · Giai đoạn 15B · Sinh tồn · 2.13.0+4053
 
 [Lộ trình](../ROADMAP.md) · [Quyết định](DECISIONS.md) · [Nghiệm thu](VALIDATION.md) · [Phiếu và số đo giai đoạn 1–7](https://github.com/trungtn87/Ai-PetServe/blob/1f39136df6ae326182b262dd9f7e98bf6013516e/docs/owner/Z-DEF.md)
 
@@ -39,7 +39,7 @@ Trận Sinh tồn dùng chung luật tháp và quái với chiến dịch, phầ
 
 Ảnh chuẩn: [sảnh](../../packages/z_def/test/goldens/linux/siege_lobby.png), [trong trận](../../packages/z_def/test/goldens/linux/siege_battle.png), [chọn thẻ](../../packages/z_def/test/goldens/linux/siege_cards.png), [kết quả](../../packages/z_def/test/goldens/linux/siege_result.png).
 
-### Nghiệm thu 4052
+### Nghiệm thu 4053
 
 - [x] Bảng bot của chiến dịch ra đúng số của 4051.
 - [x] [Test 15B](../../packages/z_def/test/phase15b_test.dart): thời lượng ván, lưu và chơi tiếp ra đúng kết quả, bản lưu hỏng, thưởng, 18 thẻ, đổi khu, đội tự chọn, máy tự chọn thẻ sau 8 giây, tắt và bật máy chỉ huy, tổng kết, chơi lại.

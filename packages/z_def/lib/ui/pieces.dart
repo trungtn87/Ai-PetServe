@@ -1,0 +1,405 @@
+import 'dart:math' as math;
+
+import 'package:material_ui/material_ui.dart';
+
+import '../core/config.dart' hide Element;
+import '../core/config.dart' as config show Element;
+import 'art.dart';
+import 'palette.dart';
+import 'steel.dart';
+
+/// Chữ đậm có bóng dưới, dùng trên nút màu và tiêu đề lớn.
+const lifted = [Shadow(color: Color(0x99000000), offset: Offset(0, 1.5))];
+
+/// Tấm thép bấm được. Nhận [child] bất kỳ, giữ vùng chạm ít nhất 44 điểm.
+class SteelTap extends StatelessWidget {
+  const SteelTap({
+    super.key,
+    required this.child,
+    required this.onTap,
+    this.colors = GcColors.steel,
+    this.radius = 14,
+    this.outline,
+    this.padding = const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+    this.tooltip,
+    this.selected,
+  });
+  final Widget child;
+  final VoidCallback? onTap;
+  final List<Color> colors;
+  final double radius;
+  final Color? outline;
+  final EdgeInsets padding;
+  final String? tooltip;
+  final bool? selected;
+
+  @override
+  Widget build(BuildContext context) {
+    final body = Semantics(
+      button: true,
+      enabled: onTap != null,
+      selected: selected,
+      child: Opacity(
+        opacity: onTap == null ? .5 : 1,
+        child: SteelPlate(
+          colors: colors,
+          radius: radius,
+          outline: outline,
+          child: Material(
+            type: MaterialType.transparency,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(radius),
+              onTap: onTap,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 44, minWidth: 44),
+                child: Padding(padding: padding, child: child),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    return tooltip == null ? body : Tooltip(message: tooltip, child: body);
+  }
+}
+
+/// Nút chính cuối màn. Chữ dài thì thu lại chứ không tràn.
+class MainButton extends StatelessWidget {
+  const MainButton(
+    this.label, {
+    super.key,
+    required this.onTap,
+    this.sub,
+    this.icon,
+    this.colors = GcColors.amber,
+  });
+  final String label;
+  final String? sub;
+  final IconData? icon;
+  final VoidCallback? onTap;
+  final List<Color> colors;
+
+  @override
+  Widget build(BuildContext context) => SteelTap(
+    onTap: onTap,
+    colors: colors,
+    radius: 18,
+    child: Center(
+      heightFactor: 1,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (icon != null) ...[
+            Icon(icon, size: 26, color: Colors.white, shadows: lifted),
+            const SizedBox(width: 8),
+          ],
+          Flexible(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: sub == null
+                  ? CrossAxisAlignment.center
+                  : CrossAxisAlignment.start,
+              children: [
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    label,
+                    style: const TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w800,
+                      color: Colors.white,
+                      shadows: lifted,
+                    ),
+                  ),
+                ),
+                if (sub case final text?)
+                  Text(
+                    text,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      color: Colors.white,
+                      shadows: lifted,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+/// Thanh trên của mọi màn ngoài trận: quay lại, tên màn, linh kiện.
+class TopBar extends StatelessWidget {
+  const TopBar({
+    super.key,
+    required this.title,
+    required this.parts,
+    required this.onBack,
+    this.actions = const [],
+  });
+  final String title;
+  final int parts;
+  final VoidCallback onBack;
+  final List<Widget> actions;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(10, 8, 10, 6),
+    child: Row(
+      children: [
+        SteelTap(
+          tooltip: 'Quay lại',
+          onTap: onBack,
+          padding: const EdgeInsets.all(8),
+          child: const Icon(Icons.arrow_back_ios_new_rounded, size: 22),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: SteelPlate(
+            radius: 14,
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            child: SizedBox(
+              height: 44,
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    title,
+                    style: const TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        SteelPlate(
+          radius: 14,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: SizedBox(
+            height: 44,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 118),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Row(
+                  children: [
+                    const Icon(Icons.memory, color: GcColors.energy, size: 19),
+                    const SizedBox(width: 5),
+                    Text(
+                      '$parts',
+                      semanticsLabel: '$parts linh kiện',
+                      style: gcNumbers.copyWith(
+                        fontWeight: FontWeight.bold,
+                        color: GcColors.energy,
+                        fontSize: 17,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+        for (final a in actions) ...[const SizedBox(width: 8), a],
+      ],
+    ),
+  );
+}
+
+/// Số đỏ báo có việc làm được ngay.
+class CountBadge extends StatelessWidget {
+  const CountBadge(this.count, {super.key});
+  final int count;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    constraints: const BoxConstraints(minWidth: 22, minHeight: 22),
+    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+    decoration: BoxDecoration(
+      color: const Color(0xffe5391f),
+      borderRadius: BorderRadius.circular(12),
+      border: Border.all(color: Colors.white, width: 2),
+    ),
+    child: Text(
+      count > 9 ? '9+' : '$count',
+      semanticsLabel: '$count nâng cấp mua được',
+      textAlign: TextAlign.center,
+      textScaler: TextScaler.noScaling,
+      style: const TextStyle(
+        fontSize: 11.5,
+        height: 1.25,
+        fontWeight: FontWeight.w800,
+        color: Colors.white,
+      ),
+    ),
+  );
+}
+
+class StarRow extends StatelessWidget {
+  const StarRow(this.count, {super.key, this.size = 17});
+  final int count;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: '$count trên 3 sao',
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (var i = 0; i < 3; i++)
+          Icon(
+            Icons.star_rounded,
+            size: size,
+            color: i < count ? GcColors.energy : GcColors.panelBorder,
+          ),
+      ],
+    ),
+  );
+}
+
+/// Nhãn nhỏ có nền cùng màu chữ.
+class Tag extends StatelessWidget {
+  const Tag(this.text, this.color, {super.key, this.icon});
+  final String text;
+  final Color color;
+  final IconData? icon;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+    decoration: BoxDecoration(
+      color: color.withValues(alpha: .18),
+      borderRadius: BorderRadius.circular(8),
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (icon != null) ...[
+          Icon(icon, size: 13, color: color),
+          const SizedBox(width: 3),
+        ],
+        Flexible(
+          child: Text(
+            text,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w600,
+              color: color,
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+/// Một khung tranh đứng yên. [plain] là màu khối tròn khi thiếu tranh.
+class ArtIcon extends StatelessWidget {
+  const ArtIcon(
+    this.frame, {
+    super.key,
+    this.size = 56,
+    this.zoom = 1,
+    this.plain = GcColors.mutation,
+  });
+  ArtIcon.robot(RobotType type, {super.key, this.size = 56})
+    : frame = '${type.name}_0',
+      zoom = 1.3,
+      plain = GcColors.robot(type);
+  final String frame;
+  final double size, zoom;
+  final Color plain;
+
+  @override
+  Widget build(BuildContext context) => CustomPaint(
+    size: Size.square(size),
+    painter: _ArtPainter(frame, zoom, plain),
+  );
+}
+
+class _ArtPainter extends CustomPainter {
+  _ArtPainter(this.frame, this.zoom, this.plain) : super(repaint: ZArt.current);
+  final String frame;
+  final double zoom;
+  final Color plain;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = size.center(Offset.zero);
+    final done = ZArt.current.value?.draw(
+      canvas,
+      frame,
+      c,
+      size.shortestSide * zoom,
+    );
+    if (done != true) {
+      canvas.drawCircle(c, size.shortestSide * .3, Paint()..color = plain);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_ArtPainter old) =>
+      old.frame != frame || old.zoom != zoom || old.plain != plain;
+}
+
+/// Vòng tiến độ quanh một nút tròn.
+class RingPainter extends CustomPainter {
+  const RingPainter(this.value, this.color, {this.selected = false});
+  final double value;
+  final Color color;
+  final bool selected;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = size.center(Offset.zero), r = size.shortestSide / 2;
+    if (selected) {
+      canvas.drawCircle(
+        c,
+        r + 4,
+        Paint()
+          ..color = GcColors.energy.withValues(alpha: .55)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5),
+      );
+    }
+    canvas.drawCircle(c, r, Paint()..color = GcColors.edge);
+    canvas.drawCircle(
+      c,
+      r - 1.5,
+      Paint()..color = selected ? const Color(0xff5a4a12) : GcColors.panel,
+    );
+    final arc = Rect.fromCircle(center: c, radius: r - 4);
+    final line = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 5
+      ..color = GcColors.edge;
+    canvas.drawCircle(c, r - 4, line);
+    if (value > 0) {
+      canvas.drawArc(
+        arc,
+        -math.pi / 2,
+        2 * math.pi * value.clamp(0, 1),
+        false,
+        line
+          ..color = color
+          ..strokeWidth = 4
+          ..strokeCap = StrokeCap.round,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(RingPainter old) =>
+      old.value != value || old.color != color || old.selected != selected;
+}
+
+Tag fears(config.Element e) => Tag('Sợ ${e.label}', GcColors.element(e));

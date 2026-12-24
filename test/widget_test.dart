@@ -362,10 +362,17 @@ void main() {
     expect(find.text('Cây tiến hóa'), findsOneWidget);
     expect(find.text('120'), findsOneWidget);
     expect(find.textContaining('Kỷ lục'), findsNothing);
-    await tester.tap(find.text('Chọn bài'));
+    await tester.tap(find.text('Chiến dịch'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const ValueKey('stage-5')));
+    await tester.tap(find.byKey(const ValueKey('stage-5')));
     await tester.pumpAndSettle();
     expect(find.text('Bài 5 · Nữ chúa xuất hiện'), findsOneWidget);
-    await tester.tap(find.text('Bài 1 · Dấu chân lạ'));
+    await tester.ensureVisible(find.byKey(const ValueKey('stage-1')));
+    await tester.tap(find.byKey(const ValueKey('stage-1')));
+    await tester.pumpAndSettle();
+    expect(find.text('Bài 1 · Dấu chân lạ'), findsOneWidget);
+    await tester.tap(find.text('Trinh sát'));
     await tester.pumpAndSettle();
     expect(find.text('Trinh sát · Bài 1 · 3 đợt'), findsOneWidget);
     expect(find.text('Súng băng'), findsNothing);
@@ -678,9 +685,9 @@ void main() {
       broken = false;
       log.add('token fake-station-token');
       await log.flush();
-      final lines = (await File('${dir.path}/${AppLog.fileName}').readAsLines())
-          .map((line) => line.substring(11))
-          .toList();
+      final lines = (await File(
+        '${dir.path}/${AppLog.fileName}',
+      ).readAsLines()).map((line) => line.substring(11)).toList();
       expect(lines, [
         AppLog.storeErrorNotice,
         'mở trạm',

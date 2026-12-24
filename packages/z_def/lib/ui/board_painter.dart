@@ -380,6 +380,9 @@ class BoardPainter extends CustomPainter {
         Paint()..color = const Color(0x55080c14),
       );
     }
+    if (r.shield > 0 && !(r is BossPart && r.submerged)) {
+      _film(canvas, c - Offset(0, lift), cell * _span(r) / 1.5);
+    }
     final hit = r.flashUntil > game.tick;
     final tint = hit
         ? const Color(0xa6ffffff)
@@ -451,6 +454,32 @@ class BoardPainter extends CustomPainter {
     }
   }
 
+  /// Màng nhầy là vòng quanh chân và vành mảnh sau lưng, vẽ trước con quái để
+  /// không che nó. Trận đông thì màng vẫn thấy mà quái không chìm trong khối.
+  void _film(Canvas canvas, Offset p, double size) {
+    final line = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2
+      ..color = GcColors.pulse;
+    canvas.drawOval(
+      Rect.fromCenter(
+        center: p + Offset(0, size * .38),
+        width: size * .95,
+        height: size * .36,
+      ),
+      line,
+    );
+    canvas.drawArc(
+      Rect.fromCenter(center: p, width: size, height: size * 1.1),
+      -2.9,
+      2.66,
+      false,
+      line
+        ..strokeWidth = 1.5
+        ..color = GcColors.pulse.withValues(alpha: .55),
+    );
+  }
+
   /// Bụi sau lưng quái húc tường khi nó lao nước rút.
   void _dust(Canvas canvas, Offset c, double cell, Robot r) {
     if (game.progress.reduced || r.frozen > 0 || r.bound > 0) return;
@@ -500,32 +529,6 @@ class BoardPainter extends CustomPainter {
     if (boss && r.submerged) return;
     final k = _span(r) / 1.5;
     final p = c - Offset(0, r.airborne ? cell * .2 : 0);
-    if (r.shield > 0) {
-      final film = Rect.fromCenter(
-        center: p,
-        width: cell * 1.0 * k,
-        height: cell * 1.05 * k,
-      );
-      canvas.drawOval(film, Paint()..color = const Color(0x3d8df06a));
-      canvas.drawOval(
-        film,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 2.5
-          ..color = GcColors.pulse,
-      );
-      canvas.drawArc(
-        film.deflate(cell * .08),
-        -2.6,
-        .9,
-        false,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeCap = StrokeCap.round
-          ..strokeWidth = 2.5
-          ..color = const Color(0xccffffff),
-      );
-    }
     if (r.frozen > 0) {
       for (final (i, d) in const [
         Offset(-.3, .22),
@@ -545,8 +548,8 @@ class BoardPainter extends CustomPainter {
         );
       }
     } else if (r.slowed) {
-      _flake(canvas, p + Offset(-.3, .18) * cell * k, cell * .13);
-      _flake(canvas, p + Offset(.3, .05) * cell * k, cell * .1);
+      // Thân đã nhuộm xanh nên một bông tuyết là đủ.
+      _flake(canvas, p + Offset(-.3, .22) * cell * k, cell * .11);
     }
     if (r.burnTicks > 0) {
       for (final (i, x) in const [-.2, .12].indexed) {

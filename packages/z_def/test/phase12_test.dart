@@ -13,6 +13,7 @@ import 'package:z_def/ui/art.dart';
 import 'package:z_def/ui/base.dart';
 import 'package:z_def/ui/board_fx.dart';
 import 'package:z_def/ui/board_painter.dart';
+import 'package:z_def/ui/hub.dart';
 import 'package:z_def/ui/play_screen.dart';
 import 'package:z_def/ui/zones.dart';
 
@@ -80,6 +81,9 @@ void main() {
       expect(File('${art.path}/${z.board}.webp').existsSync(), isTrue);
     }
     expect(frames, {
+      // Căn cứ: hình công trình cỡ hai, cỡ ba và chân dung Nữ chúa.
+      'queen_face',
+      for (final f in Facility.values) ...['hub_${f.name}2', 'hub_${f.name}3'],
       for (final name in [
         for (final r in RobotType.values) r.name,
         'wormb',
@@ -250,7 +254,7 @@ void main() {
     }
 
     clean();
-    await tester.tap(find.text('Chọn bài'));
+    await tester.tap(find.text('Chiến dịch'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Đoàn khổng lồ'), findsWidgets);
     clean();

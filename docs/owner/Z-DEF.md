@@ -1,10 +1,57 @@
-# Z def · Giai đoạn 15B · Sinh tồn · 2.13.0+4053
+# Z def · Giai đoạn 16A · Ba trùm mới · 2.15.0+4055
 
 [Lộ trình](../ROADMAP.md) · [Quyết định](DECISIONS.md) · [Nghiệm thu](VALIDATION.md) · [Phiếu và số đo giai đoạn 1–7](https://github.com/trungtn87/Ai-PetServe/blob/1f39136df6ae326182b262dd9f7e98bf6013516e/docs/owner/Z-DEF.md)
 
-[Giai đoạn 8](https://github.com/trungtn87/ai-petserve/blob/c0b66f494d526415b9e5cefed03d4c31fba6428e/docs/owner/Z-DEF.md) · [Sinh tồn](#sinh-tồn) · [Lái máy](#lái-máy) · [Căn cứ và các màn mới](#căn-cứ-và-các-màn-mới) · [Bản đồ nhiều đường](#bản-đồ-nhiều-đường) · [Hình ảnh 12B](#hình-ảnh-12b) · [Hình ảnh 12A](#hình-ảnh-12a) · [Bản đồ](#bản-đồ-theo-chương) · [Bảng bot](#bảng-bot) · [42 đặc tính](#42-đặc-tính)
+[Giai đoạn 8](https://github.com/trungtn87/ai-petserve/blob/c0b66f494d526415b9e5cefed03d4c31fba6428e/docs/owner/Z-DEF.md) · [Ba trùm mới](#ba-trùm-mới) · [Sinh tồn](#sinh-tồn) · [Lái máy](#lái-máy) · [Căn cứ và các màn mới](#căn-cứ-và-các-màn-mới) · [Bản đồ nhiều đường](#bản-đồ-nhiều-đường) · [Hình ảnh 12B](#hình-ảnh-12b) · [Hình ảnh 12A](#hình-ảnh-12a) · [Bản đồ](#bản-đồ-theo-chương) · [Bảng bot](#bảng-bot) · [42 đặc tính](#42-đặc-tính)
 
 Owner duyệt giai đoạn 11 lúc 00:01 ngày 24/12/2026 và giao Claude viết. Bản 4046 đã đo trên Linux, chờ thử máy. [Bảng theo bản đồ](#giai-đoạn-11--4046) · [Nghiệm thu và quay lại](#nghiệm-thu-4046) · [Bản 4043](https://github.com/trungtn87/ai-petserve/blob/1785bb5/docs/owner/Z-DEF.md)
+
+## Ba trùm mới
+
+Owner duyệt cả giai đoạn 16 lúc 22:42 ngày 24/12/2026. Phần 16A là trùm mới và hiệu ứng trong trận. Phần 16B là quà chờ, làm sau ở PR riêng.
+
+Trùm đổi theo khu trong Sinh tồn và Lái máy. Chiến dịch vẫn chỉ có Nữ chúa.
+
+| Trùm | Khu | Trong Sinh tồn | Trong Lái máy |
+|---|---|---|---|
+| Nữ chúa | Nhà máy, Hang nữ chúa | Như cũ: phá hai túi trứng trước | Như cũ: né đạn tím |
+| Mắt chúa | Kho lạnh | Mở mắt 5 giây chịu sát thương gấp rưỡi, nhắm 3 giây chỉ chịu một phần tư. Còn nửa máu thì rụng 6 mắt con biết bay | Quét tia sang một bên, né về phía ngược lại |
+| Khổng lồ độc | Khu nhiễm độc | Hai bình độc trên lưng, bình vỡ trừ 60% máu quái đứng gần. Cứ 6 giây ném vũng độc khóa một tháp 4 giây | Đập hai vệt lớn, luôn chừa khe ở giữa |
+| Chó ba đầu | Lò luyện | Hai đầu bên che đầu giữa. Cứ 6 giây mỗi đầu còn sống phun lửa vào tường, hạ đầu nào tắt lửa đầu đó | Ba luồng lửa quét lần lượt |
+
+Chiêu nào trong Lái máy cũng hiện vệt đỏ trước ít nhất 0,9 giây và luôn còn chỗ đứng an toàn. Trùm ra sân có màn giới thiệu 1,5 giây kèm tên và điểm yếu, chạm để bỏ qua, trận đứng yên trong lúc đó.
+
+Máy chỉ huy giữ kỹ năng khi mắt đang nhắm, chờ mắt mở mới đánh. Thẻ "Đánh Nữ chúa mạnh hơn 50%" đổi tên thành "Đánh trùm mạnh hơn 50%", tác dụng không đổi.
+
+### Đánh đã tay
+
+- Quái nổ theo màu của tháp vừa hạ nó, năng lượng bay về ô đếm.
+- Hạ liền từ 8 con, Lái máy từ 10 con, thì hiện chữ "Hạ liền". Chỉ để nhìn, không cộng thưởng.
+- Con cuối trận chậm lại 0,9 giây rồi mới hiện kết quả. Kết quả được lưu ngay, không chờ hiệu ứng.
+- Điện thoại rung nhẹ khi trùm ra, khi hạ trùm và khi thắng. Tắt được ở nút Hiệu ứng trận đấu tại căn cứ. Bật Giảm rung và nhấp nháy thì cũng không rung.
+- Sổ quan sát ghi từng trùm đã hạ mấy lần. Nữ chúa tính cả các bài trùm chiến dịch đã thắng.
+- Thua khi còn dư năng lượng và ô trống thì lời nhắc bảo xây thêm. Trước đây có lúc bảo dời tháp dù chỉ có một tháp.
+
+### Đo trùm mới
+
+Sinh tồn chạy bằng máy chỉ huy, 40 ván mỗi tiến trình, năm tiến trình từ mới chơi tới chương 45: số đợt ở giữa từ 20 tới 28, ván ở giữa 4,7 tới 6,3 phút ở ×2, bản cũ 4,9 tới 6,2 phút. Tỉ lệ thua ở đợt trùm mới lệch không quá 10 điểm so với Nữ chúa.
+
+Lái máy, 60 ván mỗi tầng có trùm mới, máy vừa sức: người chơi thường thắng 98–100%, tay mơ 90–100%, đứng yên gần như không thắng. Ván vẫn khoảng 2 phút.
+
+Màn thấp như 360 × 640 trước đây che gần hết trùm trong Lái máy. Bản này thu bàn lại một chút để thấy cả con. Máy cao như 412 × 915 không đổi.
+
+Tranh trùm tự dựng bằng Blender, thêm 334 KB. Không thêm thư viện, quyền, mạng hay AI. Bản lưu có thêm `bosses` và `buzz`, chỉ ghi khi có dùng. Cài lại 2.14.0 vẫn đọc được bản lưu và ván Sinh tồn đang dở, chỉ mất số lần hạ trùm và nút rung.
+
+Ảnh chuẩn: [màn ra mắt](../../packages/z_def/test/goldens/linux/boss_intro.png), [Sổ quan sát](../../packages/z_def/test/goldens/linux/archive.png).
+
+### Nghiệm thu 4055
+
+- [x] Bảng người máy của chiến dịch ra đúng số của 4053.
+- [x] [Test 16A](../../packages/z_def/test/phase16_test.dart): luật từng trùm, chiêu Lái máy luôn có chỗ né, máy chỉ huy qua đợt 20, màn ra mắt, rung và tắt rung, đếm hạ liền, sổ trùm, bản lưu cũ, bốn cỡ màn.
+- [x] Ván Sinh tồn đang dở ở 4053 mở tiếp được ở 4055 và ngược lại.
+- [x] Đã xem ba trùm ở cả hai chế độ tại 412 × 915, 360 × 640 chữ 1,3 lần, 320 × 568 và chữ 2 lần.
+- [ ] Thử máy Android. Rung vừa tay, chạy mượt lúc trùm ra ở ×2.
+- [ ] Chờ Owner nghiệm thu.
 
 ## Sinh tồn
 

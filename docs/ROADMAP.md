@@ -1,8 +1,10 @@
 # PetServe Z · Lộ trình trợ lý cá nhân
 
+[Z def · Giai đoạn 16A · 2.15.0+4055](owner/Z-DEF.md#ba-trùm-mới) · Ba trùm mới cho Sinh tồn và Lái máy: Mắt chúa, Khổng lồ độc, Chó ba đầu, có màn ra mắt kèm điểm yếu. Quái nổ theo màu tháp, đếm hạ liền, con cuối chậm lại một nhịp, rung nhẹ. Sổ quan sát ghi trùm đã hạ. Chiến dịch giữ nguyên. Đã kiểm tra trên Linux, chờ Owner duyệt merge.
+
 [Sức khỏe · Giờ ngủ · 2.14.0+4054](owner/SUC-KHOE.md#giờ-ngủ-2140) · Màn Sức khỏe có thêm giờ ngủ và giờ dậy do điện thoại đoán, xem 30 đêm, sửa hoặc thêm được từng đêm. Mặc định tắt, dữ liệu chỉ nằm trên máy. Đã kiểm tra tự động bằng dịch vụ giả, chưa biết độ chính xác thật. Chờ Owner thử 3 đêm.
 
-[Z def · Giai đoạn 15B · 2.13.0+4053](owner/Z-DEF.md#sinh-tồn) · Chế độ mới Sinh tồn: máy chỉ huy tự xây và tự đánh, hết mỗi đợt chọn một trong ba thẻ, có 18 thẻ. Năm đợt một khu và một Nữ chúa, trụ tới khi vỡ tường, lưu kỷ lục, đóng app rồi chơi tiếp được. Ván thường 5 đến 6 phút ở ×2. Chiến dịch giữ nguyên. Đã kiểm tra trên Linux, chờ Owner duyệt merge.
+[Z def · Giai đoạn 15B · 2.13.0+4053](owner/Z-DEF.md#sinh-tồn) · Chế độ mới Sinh tồn: máy chỉ huy tự xây và tự đánh, hết mỗi đợt chọn một trong ba thẻ, có 18 thẻ. Năm đợt một khu và một Nữ chúa, trụ tới khi vỡ tường, lưu kỷ lục, đóng app rồi chơi tiếp được. Ván thường 5 đến 6 phút ở ×2. Chiến dịch giữ nguyên. Đã merge, chờ Owner thử máy.
 
 [Z def · Giai đoạn 15A · 2.11.0+4051](owner/Z-DEF.md#lái-máy) · Chế độ mới Lái máy: một ngón tay kéo máy sang trái, sang phải, máy tự bắn, ván hơn 2 phút, trùm cuối ván, tầng và cấp máy không giới hạn. Linh kiện dùng chung với chiến dịch, ba ván đầu trong ngày thưởng đủ. Chiến dịch giữ nguyên luật và cân bằng. Đã merge, chờ Owner thử máy.
 

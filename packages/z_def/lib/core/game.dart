@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'bosses.dart';
 import 'config.dart';
 import 'evolution.dart';
 import 'catalog.dart';
@@ -9,6 +10,7 @@ import 'progress.dart';
 part 'element_combat.dart';
 part 'garden.dart';
 part 'challenge_result.dart';
+part 'boss_battle.dart';
 part 'mother.dart';
 part 'siege.dart';
 part 'specialists.dart';
@@ -109,6 +111,9 @@ class Robot {
   int poisonTicks = 0, poisonClock = 0, bound = 0;
   late final poison = <Tower>[];
   bool surfaced = false;
+
+  /// Tháp hạ con này, chỉ để vẽ vụ nổ đúng màu.
+  TowerType? slayer;
   Robot? ahead;
   bool get head => type == RobotType.worm && ahead == null;
   int age = 0;
@@ -501,6 +506,9 @@ class Game {
 
   final int? tacticSeed;
   Mother? mother;
+
+  /// Trùm của trận. Chiến dịch luôn là Nữ chúa.
+  BossKind get bossKind => BossKind.queen;
   final _reinforcements = <Robot>[];
   int summonParts = 0;
   final samples = <Mutation, int>{};
@@ -707,7 +715,12 @@ class Game {
         !towers.any((t) => t.inner)) {
       return 'Đặt tháp vào ô giữa bàn, cạnh khúc cua, để bắn quái được lâu hơn.';
     }
-    if (towers.isNotEmpty &&
+    if (energy >= 150 &&
+        towers.isNotEmpty &&
+        towers.length < positions.length) {
+      return 'Còn dư ${energy.round()} năng lượng và ${positions.length - towers.length} ô trống. Xây thêm tháp ngay khi đủ năng lượng.';
+    }
+    if (towers.length > 1 &&
         (towers.every((t) => t.column < 4) ||
             towers.every((t) => t.column > 4))) {
       return 'Dời bớt tháp sang cánh còn trống.';
@@ -1701,7 +1714,7 @@ class Game {
     final original = amount;
     amount = amount * (100 + r.vulnerability) ~/ 100;
     if (r is BossPart) {
-      if (r.core && mother!.phase == BossPhase.exposed) amount *= 2;
+      amount = _bossTaken(r, amount);
     } else if (tactic == Tactic.focus && wave == 3 && r.type == focusType) {
       amount = amount * 125 ~/ 100;
     }
@@ -1739,6 +1752,7 @@ class Game {
     r.fraction += dealt;
     r.hp -= r.fraction ~/ 1000;
     r.fraction %= 1000;
+    if (r.hp <= 0) r.slayer = t?.type;
     // Ghi phần sát thương tăng thêm từ Giòn lạnh cho nguồn làm chậm.
     final assist =
         elements && t != null && r.vulnerability > 0 && r.chilling != null

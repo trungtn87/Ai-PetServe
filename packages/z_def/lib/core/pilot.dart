@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'bosses.dart';
 import 'config.dart' show RobotType;
 import 'rng.dart';
 
@@ -94,6 +95,38 @@ class Spit {
   bool gone = false;
 }
 
+/// Vùng nguy hiểm của ba trùm mới: hiện vệt báo trước rồi mới đánh.
+class Hazard {
+  Hazard(
+    this.kind,
+    this.x,
+    this.width, {
+    required this.shown,
+    required this.from,
+    required this.to,
+    this.sweep = 0,
+  });
+  final BossKind kind;
+
+  /// Tâm và bề rộng tính bằng ô; [sweep] là quãng tia quét đi trong lúc đánh.
+  final double x, width, sweep;
+
+  /// Nhịp hiện vệt báo, nhịp bắt đầu đánh và nhịp hết đánh.
+  final int shown, from, to;
+  bool struck = false;
+
+  bool live(int tick) => tick >= from && tick < to;
+  double at(int tick) =>
+      x + sweep * ((tick - from) / (to - from)).clamp(0.0, 1.0);
+
+  /// Còn quét qua cột [c] kể từ nhịp [tick] hay không.
+  bool covers(double c, int tick) {
+    final a = at(tick), b = x + sweep;
+    return c > math.min(a, b) - width / 2 - .4 &&
+        c < math.max(a, b) + width / 2 + .4;
+  }
+}
+
 class PowerCell {
   PowerCell(this.x, this.y);
   final double x;
@@ -142,6 +175,9 @@ class PilotRun {
       maxArmor = mechArmor(level).toDouble(),
       armor = mechArmor(level).toDouble();
   final int floor, level;
+
+  /// Trùm cuối ván, theo khu của tầng.
+  BossKind get bossKind => BossKind.at(floor - 1);
   final double maxArmor;
   final SeededRng _rng;
 
@@ -159,10 +195,14 @@ class PilotRun {
   final shots = <PilotShot>[];
   final spits = <Spit>[];
   final cells = <PowerCell>[];
+  final hazards = <Hazard>[];
   final gates = <GiftGate>[];
   final sparks = <Spark>[];
   final gifts = <MechGift>[];
   int firedAt = -100, hurtAt = -100;
+
+  /// Số quái hạ liền nhau, chỉ để hiện chữ.
+  int combo = 0, comboAt = -1000;
   int? bossAt;
   int _id = 0;
 
@@ -369,6 +409,14 @@ class PilotRun {
         _spark(SparkKind.struck, x, mechRow);
       }
     }
+    for (final h in hazards) {
+      if (h.struck || !h.live(tick)) continue;
+      if ((h.at(tick) - x).abs() >= h.width / 2 + .4) continue;
+      h.struck = true;
+      _hurt(bossKind == BossKind.hound ? 12 : 16);
+      _spark(SparkKind.struck, x, mechRow);
+    }
+    hazards.removeWhere((h) => tick >= h.to);
     spits.removeWhere(
       (s) => s.gone || s.y > pilotHeight || s.x < -.5 || s.x > pilotWidth + .5,
     );
@@ -377,7 +425,9 @@ class PilotRun {
   double _queen(PreyUnit e) {
     final since = tick - bossAt!;
     e.x = pilotWidth / 2 + math.sin(since / 76) * 1.5;
-    if (e.y > 2 && _every(2)) {
+    if (bossKind != BossKind.queen) {
+      if (e.y > 2) _bossMove(e, since);
+    } else if (e.y > 2 && _every(2)) {
       switch ((tick ~/ (2 * pilotHz)) % 3) {
         case 0:
           for (var i = -3; i <= 3; i++) {
@@ -399,6 +449,72 @@ class PilotRun {
     if (e.y < 2.6) return 1.4;
     // Quá 38 giây chưa hạ được thì trùm tiến xuống, ván không kéo dài mãi.
     return since > 38 * pilotHz ? .9 : 0;
+  }
+
+  /// Cứ 4 giây một chiêu lớn có vệt báo, xen giữa là một loạt đạn thưa.
+  void _bossMove(PreyUnit e, int since) {
+    if (_every(4)) {
+      _threaten(e);
+      _spark(SparkKind.roar, e.x, e.y);
+    } else if (_every(4, 2)) {
+      for (var i = -2; i <= 2; i++) {
+        spits.add(Spit(e.x + i * .3, e.y + 1.2, i * .85, 3));
+      }
+      _spark(SparkKind.roar, e.x, e.y);
+    }
+  }
+
+  void _threaten(PreyUnit e) {
+    void add(
+      double x,
+      double width, {
+      required double wait,
+      required double last,
+      double sweep = 0,
+      double delay = 0,
+    }) => hazards.add(
+      Hazard(
+        bossKind,
+        x,
+        width,
+        shown: tick + (delay * pilotHz).round(),
+        from: tick + ((delay + wait) * pilotHz).round(),
+        to: tick + ((delay + wait + last) * pilotHz).round(),
+        sweep: sweep,
+      ),
+    );
+    switch (bossKind) {
+      // Tia quét từ một mép vào quá giữa, chừa phần bàn bên kia.
+      case BossKind.eye:
+        final left = x < pilotWidth / 2;
+        add(
+          left ? .3 : pilotWidth - .3,
+          .9,
+          wait: 1.1,
+          last: 1.2,
+          sweep: left ? 3.7 : -3.7,
+        );
+      // Hai tay đập hai bên, chừa một khe.
+      case BossKind.giant:
+        final gap = 1.3 + _rng.nextDouble() * 4.4;
+        const half = 1.0;
+        add((gap - half) / 2, gap - half, wait: 1.3, last: .25);
+        add(
+          (gap + half + pilotWidth) / 2,
+          pilotWidth - gap - half,
+          wait: 1.3,
+          last: .25,
+        );
+      // Ba luồng lửa rơi lần lượt, luồng nào cũng nhắm gần chỗ máy đứng.
+      case BossKind.hound:
+        final columns = [1.2, 3.5, 5.8];
+        _rng.shuffle(columns);
+        for (final (i, c) in columns.indexed) {
+          add(c, 1.5, wait: .9, last: .4, delay: i * .8);
+        }
+      case BossKind.queen:
+        break;
+    }
   }
 
   void _collect() {
@@ -581,6 +697,8 @@ class PilotRun {
     e.hitAt = tick;
     if (e.hp > 0) return;
     kills++;
+    combo = tick - comboAt < pilotHz ? combo + 1 : 1;
+    comboAt = tick;
     _spark(SparkKind.splat, e.x, e.y, radius: e.radius);
     final big = e.kind.hp > 40;
     if (big && kills % 4 == 0 || kills % 11 == 0) {
@@ -740,6 +858,10 @@ class PilotBot {
 
   double _danger(double c) {
     var v = 0.0;
+    for (final h in run.hazards) {
+      if (run.tick < h.shown || h.struck) continue;
+      if (h.from - run.tick < .8 * pilotHz && h.covers(c, run.tick)) v += 1.5;
+    }
     for (final s in run.spits) {
       final wait = (mechRow - s.y) / s.vy;
       if (wait < 0 || wait > 1.4) continue;

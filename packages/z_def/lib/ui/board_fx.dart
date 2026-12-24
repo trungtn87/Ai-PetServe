@@ -2,13 +2,27 @@ import '../core/config.dart';
 import '../core/game.dart';
 import '../core/progress.dart';
 
-typedef Death = ({int tick, int id, double column, double y, double size});
+typedef Death = ({
+  int tick,
+  int id,
+  double column,
+  double y,
+  double size,
+  TowerType? by,
+});
 
 /// Dấu vết chỉ để nhìn: quái vừa chết, kỹ năng vừa dùng. Đọc trạng thái trận
 /// sau mỗi khung hình, không ghi gì ngược lại nên phát lại vẫn y nguyên.
 class BoardFx {
   final deaths = <Death>[];
-  var _alive = <int, (double, double, double)>{};
+  var _alive = <int, (Robot, double)>{};
+
+  /// Nhịp chạy thêm sau khi trận ngã ngũ, để vụ nổ cuối diễn nốt thật chậm.
+  double after = 0;
+
+  /// Số quái hạ liền nhau, con sau cách con trước không quá một giây.
+  int combo = 0, comboAt = -1000;
+  static const comboFrom = 8, comboGap = hz;
   Skill? skill;
   // Nhịp quái đào đất chui xuống hoặc ngoi lên, ấu thể hóa quái lớn, và Nữ
   // chúa gọi bầy.
@@ -21,6 +35,17 @@ class BoardFx {
 
   static const splatTicks = 40;
   static const _most = 40;
+
+  /// Năng lượng vừa về tới đồng hồ: 1 lúc chạm, về 0 sau vài nhịp.
+  double landing(Game game) {
+    if (game.progress.reduced) return 0;
+    var best = 0.0;
+    for (final d in deaths) {
+      final age = game.tick - d.tick - 22;
+      if (age >= 0 && age < 6) best = best > 1 - age / 6 ? best : 1 - age / 6;
+    }
+    return best;
+  }
 
   void cast(Skill value, int tick) {
     skill = value;
@@ -65,12 +90,11 @@ class BoardFx {
       strikeRow = row;
       strikeSecond = game.secondRow;
     }
-    final now = <int, (double, double, double)>{
+    final now = <int, (Robot, double)>{
       for (final r in game.robots)
         if (r.hp > 0)
           r.id: (
-            r.x,
-            r.y,
+            r,
             r is BossPart
                 ? (r.core ? 2.4 : 1.2)
                 : switch (r.type) {
@@ -83,13 +107,17 @@ class BoardFx {
     };
     for (final e in _alive.entries) {
       if (now.containsKey(e.key)) continue;
+      final (r, size) = e.value;
+      combo = game.tick - comboAt <= comboGap ? combo + 1 : 1;
+      comboAt = game.tick;
       if (deaths.length >= _most) deaths.removeAt(0);
       deaths.add((
         tick: game.tick,
         id: e.key,
-        column: e.value.$1,
-        y: e.value.$2,
-        size: e.value.$3,
+        column: r.x,
+        y: r.y,
+        size: size,
+        by: r.slayer,
       ));
     }
     _alive = now;

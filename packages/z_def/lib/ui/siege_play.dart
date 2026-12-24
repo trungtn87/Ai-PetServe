@@ -89,7 +89,7 @@ class SiegePlayState extends PlayScreenState {
     return {
       ...sheetsFor(game),
       for (final m in mobs) 'mob_${m.name}',
-      'mob_queen',
+      BossKind.at(run.zone).sheet,
     };
   }
 
@@ -105,7 +105,8 @@ class SiegePlayState extends PlayScreenState {
     game = _create();
     if (run.zone != _zone) ZArt.focus(this, _sheets());
     _fx = BoardFx();
-    _units = 0;
+    _units = _intro = _ending = 0;
+    _met = false;
     _clear();
     _commander = SiegeCommander(siege);
     if (auto) {
@@ -148,7 +149,7 @@ class SiegePlayState extends PlayScreenState {
 
   @override
   void advance(int micros) {
-    if (paused || _done) return;
+    if (paused || _linger(micros) || _done) return;
     if (run.choosing) {
       _wait -= micros;
       if (_wait <= 0) {
@@ -158,6 +159,7 @@ class SiegePlayState extends PlayScreenState {
       }
       return;
     }
+    if (_greet(micros)) return;
     if (auto) {
       final before = game.phase;
       _commander.think();
@@ -178,6 +180,10 @@ class SiegePlayState extends PlayScreenState {
     if (!game.over) return;
     _units = 0;
     if (game.phase == Phase.won) {
+      if (game.mother != null) {
+        widget.campaign.progress.felled(game.bossKind);
+        _celebrate();
+      }
       run.close(siege);
       _wait = _patience;
       _keep();
@@ -222,9 +228,9 @@ class SiegePlayState extends PlayScreenState {
   (String, String?) _title() => game.phase == Phase.rest
       ? super._title()
       : (
-          'Đợt ${run.wave}',
+          'Đợt ${_ending > 0 ? run.cleared : run.wave}',
           game.fighting
-              ? (game.mother != null ? 'Nữ chúa' : _place.label)
+              ? (game.mother != null ? game.bossKind.label : _place.label)
               : null,
         );
 
@@ -303,7 +309,7 @@ class SiegePlayState extends PlayScreenState {
       ? _summary()
       : paused
       ? _covered(_paused())
-      : run.choosing
+      : run.choosing && _ending == 0
       ? _covered(_deal())
       : _play();
 
@@ -347,7 +353,9 @@ class SiegePlayState extends PlayScreenState {
             mainAxisSize: MainAxisSize.min,
             children: [
               Text(
-                fresh ? 'Đã hạ Nữ chúa' : 'Hết đợt ${run.cleared}',
+                fresh
+                    ? 'Đã hạ ${BossKind.at(SiegeRun.zoneAt(run.cleared)).label}'
+                    : 'Hết đợt ${run.cleared}',
                 textAlign: TextAlign.center,
                 style: const TextStyle(
                   fontSize: 28,
@@ -527,7 +535,7 @@ class SiegePlayState extends PlayScreenState {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('Đã hạ ${run.kills} quái và ${run.bosses} Nữ chúa'),
+                      Text('Đã hạ ${run.kills} quái và ${run.bosses} trùm'),
                       if (counts.isNotEmpty) ...[
                         const SizedBox(height: 8),
                         Wrap(

@@ -3,8 +3,10 @@ import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../core/bosses.dart';
 import '../core/pilot.dart';
 import 'art.dart';
+import 'boss_look.dart';
 import 'palette.dart';
 import 'zones.dart';
 
@@ -41,7 +43,7 @@ Zone zoneOf(int floor) => Zone.values[(floor - 1) % Zone.values.length];
 Set<String> mechSheets(int floor) => {
   'mech',
   'hub_parts',
-  'mob_queen',
+  BossKind.at(floor - 1).sheet,
   zoneOf(floor).board,
   for (final p in Prey.values)
     if (p.type case final t?) 'mob_${t.name}',
@@ -115,7 +117,7 @@ class MechPainter extends CustomPainter {
 
   /// Cỡ một ô. Màn thấp thì thu lại để vẫn thấy quái từ xa.
   static double cellOf(Size size) =>
-      math.min(size.width / pilotWidth, size.height / 13.6);
+      math.min(size.width / pilotWidth, size.height / 15);
 
   ZArt? get _art => ZArt.current.value;
   static final _smooth = Paint()..filterQuality = FilterQuality.medium;
@@ -142,7 +144,10 @@ class MechPainter extends CustomPainter {
     for (final c in run.cells) {
       _powerCell(canvas, Offset(c.x, c.y) * cell, cell);
     }
-    _prey(canvas, cell);
+    for (final h in run.hazards) {
+      _hazard(canvas, h, cell);
+    }
+    _prey(canvas, cell, size);
     for (final s in run.shots) {
       s.rocket ? _rocket(canvas, s, cell) : _bullet(canvas, s, cell);
     }
@@ -161,6 +166,7 @@ class MechPainter extends CustomPainter {
     for (final s in run.sparks) {
       _spark(canvas, s, cell);
     }
+    _combo(canvas, size, cell);
     canvas.restore();
   }
 
@@ -291,6 +297,89 @@ class MechPainter extends CustomPainter {
       );
   }
 
+  /// Chữ đếm quái hạ liền nhau, ngay dưới thanh trùm.
+  void _combo(Canvas canvas, Size size, double cell) {
+    final age = run.tick - run.comboAt;
+    if (still || run.combo < 10 || age < 0 || age > pilotHz) return;
+    final fade = (2 - age * 2 / pilotHz).clamp(0.0, 1.0);
+    labels.draw(
+      canvas,
+      'Hạ liền ${run.combo ~/ 5 * 5}!',
+      Offset(cell * pilotWidth / 2, cell * pilotHeight - size.height + 118),
+      cell * .5,
+      // Độ mờ chia nấc để không phải dàn lại chữ mỗi khung hình.
+      color: GcColors.energy.withValues(alpha: (fade * 5).ceil() / 5),
+    );
+  }
+
+  /// Vệt báo trước rồi tới đòn thật của ba trùm mới.
+  void _hazard(Canvas canvas, Hazard h, double cell) {
+    if (run.tick < h.shown) return;
+    final color = h.kind.color, live = h.live(run.tick);
+    const top = -2.0;
+    Rect lane(double from, double to) =>
+        Rect.fromLTRB(from * cell, top * cell, to * cell, pilotHeight * cell);
+    final x = live ? h.at(run.tick) : h.x, half = h.width / 2;
+    if (!live) {
+      final u = (run.tick - h.shown) / (h.from - h.shown);
+      final beat = still ? .6 : .45 + .3 * math.sin(run.tick * .45);
+      final area = lane(
+        math.min(h.x, h.x + h.sweep) - half,
+        math.max(h.x, h.x + h.sweep) + half,
+      );
+      canvas.drawRect(
+        area,
+        Paint()..color = const Color(0xffff3b30).withValues(alpha: beat * .34),
+      );
+      // Mép vệt đầy dần tới lúc đánh.
+      canvas.drawRect(
+        Rect.fromLTWH(
+          area.left,
+          cell * (_warnRow + 1.1),
+          area.width * u,
+          cell * .14,
+        ),
+        Paint()..color = const Color(0xffff6a5a),
+      );
+      labels.icon(
+        canvas,
+        h.sweep > 0
+            ? Icons.keyboard_double_arrow_right
+            : h.sweep < 0
+            ? Icons.keyboard_double_arrow_left
+            : Icons.warning_rounded,
+        Offset(area.center.dx, cell * _warnRow),
+        cell * .9,
+        const Color(0xffffd0c8),
+      );
+      return;
+    }
+    final fade = h.kind == BossKind.eye
+        ? 1.0
+        : 1 - (run.tick - h.from) / (h.to - h.from) * .6;
+    // Vùng đập rộng nửa bàn thì không lóe trắng cho đỡ chói.
+    final wide = h.width > 2;
+    for (final (k, tone, a) in [
+      (1.0, color, .35),
+      (.66, color, wide ? .25 : .6),
+      (.3, Colors.white, wide ? .12 : .85),
+    ]) {
+      canvas.drawRect(
+        lane(x - half * k, x + half * k),
+        Paint()..color = tone.withValues(alpha: a * fade),
+      );
+    }
+    _glow(
+      canvas,
+      Offset(x, mechRow) * cell,
+      cell * (half + .8),
+      color,
+      wide ? fade * .5 : fade,
+    );
+  }
+
+  static const _warnRow = 9.6;
+
   void _powerCell(Canvas canvas, Offset p, double cell) {
     _glow(canvas, p, cell * .44, GcColors.energy, .8);
     _bar(
@@ -301,14 +390,17 @@ class MechPainter extends CustomPainter {
     labels.icon(canvas, Icons.bolt, p, cell * .34, const Color(0xff4a2c00));
   }
 
-  void _prey(Canvas canvas, double cell) {
+  void _prey(Canvas canvas, double cell, Size size) {
+    // Màn thấp: vẽ trùm lùi xuống một chút để không khuất sau thanh máu.
+    final sink = math.max(0.0, pilotHeight - size.height / cell + .6);
     final all = [...run.prey]..sort((a, b) => a.y.compareTo(b.y));
     final shade = Paint()..color = const Color(0x55000000);
     for (final e in all) {
       if (e.kind.flies) continue;
       canvas.drawOval(
         Rect.fromCenter(
-          center: Offset(e.x, e.y + e.radius * .75) * cell,
+          center:
+              Offset(e.x, e.y + e.radius * .75 + (e.boss ? sink : 0)) * cell,
           width: e.radius * cell * 2.1,
           height: e.radius * cell * .8,
         ),
@@ -320,7 +412,7 @@ class MechPainter extends CustomPainter {
         .lastOrNull
         ?.tick;
     for (final e in all) {
-      final p = Offset(e.x, e.y) * cell;
+      final p = Offset(e.x, e.y + (e.boss ? sink : 0)) * cell;
       final struck = run.tick - e.hitAt < 4;
       // Trùm trúng đạn liên tục nên chỉ sáng nhẹ, không chớp trắng cả con.
       final tint = struck && !still
@@ -333,6 +425,26 @@ class MechPainter extends CustomPainter {
           : (Paint()
               ..filterQuality = FilterQuality.medium
               ..colorFilter = ColorFilter.mode(tint, BlendMode.srcATop));
+      if (e.boss && run.bossKind != BossKind.queen) {
+        final art = _art, age = run.tick - (roar ?? -100);
+        final hurt = e.hp / e.maxHp;
+        if (art != null &&
+            run.bossKind.paint(
+              canvas,
+              art,
+              p,
+              (e.kind.span + .7) * cell,
+              beat: run.tick ~/ 8,
+              paint: paint,
+              // Bộ phận rụng dần theo máu, chỉ để nhìn.
+              split: hurt < .5,
+              left: hurt > .66,
+              right: hurt > .33,
+              roar: age < 32 ? (age + 1) / 33 : 0,
+            )) {
+          continue;
+        }
+      }
       final frame = switch (e.kind.type) {
         null when roar != null && run.tick - roar < 32 =>
           'queen_c${(run.tick - roar) ~/ 8}',

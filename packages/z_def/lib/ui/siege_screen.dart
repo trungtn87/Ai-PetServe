@@ -170,7 +170,7 @@ class _SiegeScreenState extends State<SiegeScreen> {
         )
       else
         const Text(
-          'Hết mỗi đợt chọn một thẻ. Cứ 5 đợt gặp Nữ chúa rồi sang khu mới. '
+          'Hết mỗi đợt chọn một thẻ. Cứ 5 đợt gặp trùm rồi sang khu mới. '
           'Thua khi vỡ tường.',
           textAlign: TextAlign.center,
           style: TextStyle(color: GcColors.textMuted),

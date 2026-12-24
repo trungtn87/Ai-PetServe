@@ -1145,8 +1145,21 @@ void main() {
     );
     await place(tester, 2);
     await tap(tester, 'Bắt đầu');
+    play
+      ..advance(100000)
+      ..advance(750000);
+    await tester.pump();
+    expect(play.game.tick, 0, reason: 'trận chờ trùm ra mắt xong');
+    if (Platform.isLinux) {
+      await expectLater(
+        find.byType(PlayScreen),
+        matchesGoldenFile(_golden('boss_intro')),
+      );
+    }
+    await tester.tap(find.byKey(const Key('boss-intro')));
     play.advance(14000000);
     await tester.pump();
+    expect(find.byKey(const Key('boss-intro')), findsNothing);
     expect(play.game.mother!.pods, hasLength(2));
     expect(find.textContaining('Nữ chúa'), findsOneWidget);
     if (Platform.isLinux) {
@@ -1651,6 +1664,7 @@ void main() {
     final campaign = tester.widget<Base>(find.byType(Base)).campaign;
     await tap(tester, 'Sổ quan sát');
     const reset = 'Chơi lại Chương 1 từ đầu';
+    await tester.ensureVisible(find.text(reset));
     await tap(tester, reset);
     await tester.pumpAndSettle();
     expect(storage.value, original);
@@ -1666,6 +1680,7 @@ void main() {
     expect(campaign.progress.encode(), original);
     expect(storage.value, original);
 
+    await tester.ensureVisible(find.text(reset));
     await tap(tester, reset);
     await tester.pumpAndSettle();
     await tap(tester, 'Xóa và chơi lại');
@@ -1818,8 +1833,11 @@ void main() {
     await tap(tester, 'Không kích');
     await tester.tapAt(cell(tester, 2, 1));
     await tester.pump();
-    expect(find.text('Chiến thắng'), findsOneWidget);
+    // Lưu ngay, còn vụ nổ cuối diễn nốt gần một giây rồi mới hiện kết quả.
     expect(Progress.decode(storage.value).stars[1], 3);
+    expect(find.text('Chiến thắng'), findsNothing);
+    await tester.pumpAndSettle();
+    expect(find.text('Chiến thắng'), findsOneWidget);
   });
 
   testWidgets('Bùng sức Đại bác kết thúc ván, hiện thống kê và lưu sao', (
@@ -1849,6 +1867,7 @@ void main() {
     await tester.longPressAt(cell(tester, 2, 14));
     await tester.pump();
     expect(Progress.decode(storage.value).stars[1], 3);
+    await tester.pumpAndSettle();
     expect(find.text('Chiến thắng'), findsOneWidget);
     expect(find.textContaining('sát thương ·'), findsOneWidget);
     final ice = run.history.singleWhere((t) => t.type == TowerType.ice);

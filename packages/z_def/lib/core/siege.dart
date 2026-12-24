@@ -30,7 +30,7 @@ enum SiegeCard {
   reload('Hồi chiêu nhanh', 'Kỹ năng hồi nhanh hơn 25%', Rarity.rare, 3),
   bounty('Săn thưởng', 'Hạ quái nhận thêm 50% năng lượng', Rarity.rare, 3),
   barrier('Khiên đầu đợt', 'Mỗi đợt tường có thêm 120 khiên', Rarity.rare, 4),
-  hunter('Khắc trùm', 'Đánh Nữ chúa mạnh hơn 50%', Rarity.rare, 3),
+  hunter('Khắc trùm', 'Đánh trùm mạnh hơn 50%', Rarity.rare, 3),
   slick('Sàn trơn', 'Quái chậm hơn 8%', Rarity.rare, 4),
   spikes('Tường gai', 'Quái chạm tường mất 5% máu mỗi giây', Rarity.epic, 1),
   master('Nâng cấp thần tốc', 'Mọi tháp lên 1 cấp trận', Rarity.epic),
@@ -576,6 +576,8 @@ class SiegeGame extends Game {
   }
 
   final SiegeRun run;
+  @override
+  BossKind get bossKind => BossKind.at(run.zone);
   bool spared;
   int _of(SiegeCard c) => run.count(c);
 
@@ -791,11 +793,16 @@ class SiegeCommander {
     }
   }
 
+  /// Mắt chúa đang nhắm thì để dành đòn mạnh cho lúc nó mở mắt.
+  bool get _wait => game.mother?.shut ?? false;
+
   void _skills() {
     final g = game;
     if (g.wall * 100 < g.maxWall * 75) g.cast(Skill.repair);
     if (g.robots.any((r) => r.row >= 10)) g.cast(Skill.emp);
-    if (g.loadout.skills.contains(Skill.strike) && g.airCooldown == 0) {
+    if (g.loadout.skills.contains(Skill.strike) &&
+        g.airCooldown == 0 &&
+        (!_wait || g.robots.any((r) => r.row >= 11))) {
       final scores = List.filled(wallRow, 0);
       final power = g.stats(Skill.strike).power;
       for (final r in g.robots) {
@@ -824,6 +831,7 @@ class SiegeCommander {
         g.towers.every((t) => t.battleLevel == 3);
     final danger = g.robots.any((r) => r.remaining < units * 3);
     if (!done && !danger && g.energy < 220) return;
+    if (_wait && !danger) return;
     for (final t in [...g.towers]) {
       if (!g.fighting || g.energy < g.overloadPrice) return;
       if (t.cooldown == 0 && g.robots.any(t.covers)) g.overload(t.slot);

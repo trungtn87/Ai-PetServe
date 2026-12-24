@@ -7,12 +7,15 @@ import '../core/storage.dart';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../core/bosses.dart';
 import '../core/config.dart';
 import '../core/catalog.dart';
 import '../core/game.dart';
 import 'art.dart';
 import 'board_fx.dart';
 import 'board_painter.dart';
+import 'boss_intro.dart';
+import 'boss_look.dart';
 import 'palette.dart';
 import 'pieces.dart';
 import 'result.dart';
@@ -68,6 +71,12 @@ class PlayScreenState extends State<PlayScreen>
   int _units = 0;
   int speed = 1;
   bool paused = false, _forecastOpen = false;
+
+  /// Thời gian còn lại của màn trùm ra mắt và của đoạn chậm lúc ngã ngũ,
+  /// tính bằng phần triệu giây. [_met] là trùm của đợt này đã ra mắt.
+  int _intro = 0, _ending = 0;
+  bool _met = false;
+  static const _finale = 900000;
   Payout? payout;
   Discovery? discovery;
   String? _notice;
@@ -114,7 +123,8 @@ class PlayScreenState extends State<PlayScreen>
     game = _create();
     ZArt.focus(this, _sheets());
     _fx = BoardFx();
-    _units = 0;
+    _units = _intro = _ending = 0;
+    _met = false;
     _forecastOpen = false;
     speed = 1;
     paused = false;
@@ -180,7 +190,51 @@ class PlayScreenState extends State<PlayScreen>
     advance(micros);
   }
 
+  /// Trùm vừa vào trận thì dừng lại cho nó ra mắt. Trả về true khi trận
+  /// đang chờ.
+  bool _greet(int micros) {
+    if (game.mother == null || !game.fighting) return false;
+    if (!_met) {
+      _met = true;
+      _intro = BossIntro.length;
+      game.progress.buzzHard();
+    } else if (_intro > 0) {
+      _intro = _intro > micros ? _intro - micros : 0;
+    } else {
+      return false;
+    }
+    setState(() {});
+    return true;
+  }
+
+  /// Trận đã ngã ngũ: chỉ vụ nổ cuối diễn nốt ở nửa tốc độ.
+  bool _linger(int micros) {
+    if (_ending <= 0) return false;
+    _ending = _ending > micros ? _ending - micros : 0;
+    _fx.after += micros * hz / 2000000;
+    if (_ending == 0 && _done) _ticker.stop();
+    setState(() {});
+    return true;
+  }
+
+  /// Thắng thì diễn đoạn cuối rồi mới sang màn sau.
+  void _celebrate() {
+    final p = widget.campaign.progress;
+    if (game.mother != null) {
+      p.buzzHard();
+    } else {
+      p.buzzSoft();
+    }
+    if (p.reduced) return;
+    _ending = _finale;
+    if (_ticker.isActive) return;
+    _last = Duration.zero;
+    _ticker.start();
+  }
+
   void advance(int micros) {
+    if (_linger(micros)) return;
+    if (!paused && _greet(micros)) return;
     if (paused ||
         game.over ||
         game.phase == Phase.prepare ||
@@ -208,7 +262,13 @@ class PlayScreenState extends State<PlayScreen>
       _units = 0;
     }
     if (game.over) {
-      _ticker.stop();
+      if (game.phase == Phase.won) {
+        if (game.mother != null) {
+          widget.campaign.progress.felled(game.bossKind);
+        }
+        _celebrate();
+      }
+      if (_ending == 0) _ticker.stop();
       payout = widget.campaign.progress.finish(
         level: widget.level,
         earnedStars: game.stars,
@@ -315,6 +375,16 @@ class PlayScreenState extends State<PlayScreen>
     }
   }
 
+  static String _weakness(Mother m) => switch (m.kind) {
+    BossKind.eye =>
+      m.shut
+          ? 'Đang nhắm mắt · Để dành đòn mạnh'
+          : 'Mở mắt rồi · Đánh mạnh ngay',
+    BossKind.giant when m.sides > 0 => 'Bắn vỡ bình ở cột 3 và 5',
+    BossKind.hound when m.sides > 0 => 'Hạ đầu bên ở cột 3 và 5 trước',
+    _ => 'Hở rồi · Tập trung vào cột 4',
+  };
+
   String get _hint {
     if (_notice != null) return _notice!;
     if (_mode == _Mode.move) {
@@ -334,6 +404,7 @@ class PlayScreenState extends State<PlayScreen>
         }
         if (game.mother case final m? when m.core.hp > 0) {
           final stage = switch (m.phase) {
+            _ when m.kind != BossKind.queen => _weakness(m),
             BossPhase.factory => 'Phá túi trứng ở cột 3 và 5',
             BossPhase.shield =>
               'Màng nhầy ${(m.core.shield / 1000).ceil()} · Chặn hai cánh',
@@ -406,7 +477,7 @@ class PlayScreenState extends State<PlayScreen>
     ),
   );
 
-  Widget _content() => game.over
+  Widget _content() => game.over && _ending == 0
       ? _afterBattle()
       : paused
       ? _covered(_paused())
@@ -617,6 +688,16 @@ class PlayScreenState extends State<PlayScreen>
                 ),
               ),
             ),
+            if (_intro > 0)
+              Positioned.fill(
+                child: BossIntro(
+                  game.bossKind,
+                  tip: game.bossKind.tip,
+                  time: 1 - _intro / BossIntro.length,
+                  still: game.progress.reduced,
+                  onSkip: () => setState(() => _intro = 0),
+                ),
+              ),
             Positioned(
               left: 0,
               right: 0,
@@ -668,7 +749,7 @@ class PlayScreenState extends State<PlayScreen>
         ? (
             'Đợt ${game.wave}/${game.scenario.waves.length}',
             '${game.mother != null
-                ? "Nữ chúa"
+                ? game.bossKind.label
                 : game.wave == game.scenario.waves.length
                 ? "Tổng tấn công"
                 : "Giao chiến"} · ${game.waveTick ~/ hz} s',
@@ -738,7 +819,15 @@ class PlayScreenState extends State<PlayScreen>
                 Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Icon(Icons.bolt, color: GcColors.energy, size: 22),
+                    // Nảy nhẹ khi năng lượng của quái vừa bay tới.
+                    Transform.scale(
+                      scale: 1 + .3 * _fx.landing(game),
+                      child: const Icon(
+                        Icons.bolt,
+                        color: GcColors.energy,
+                        size: 22,
+                      ),
+                    ),
                     Text(
                       _number(game.energy),
                       style: gcNumbers.copyWith(

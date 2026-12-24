@@ -1,5 +1,7 @@
 # PetServe Z · Lộ trình trợ lý cá nhân
 
+[Sức khỏe · Giờ ngủ · 2.12.0+4052](owner/SUC-KHOE.md#giờ-ngủ-2120) · Màn Sức khỏe có thêm giờ ngủ và giờ dậy do điện thoại đoán, xem 30 đêm, sửa hoặc thêm được từng đêm. Mặc định tắt, dữ liệu chỉ nằm trên máy. Đã kiểm tra tự động bằng dịch vụ giả, chưa biết độ chính xác thật. Chờ Owner thử 3 đêm.
+
 [Z def · Giai đoạn 14 · 2.10.0+4050](owner/Z-DEF.md#căn-cứ-và-các-màn-mới) · Căn cứ 3D có năm công trình lớn dần theo cấp nâng, đường chiến dịch theo chương, chọn đội bằng hình, cây tiến hóa gọn trong một màn, màn kết quả có sao rơi. Dấu Màng nhầy không còn che quái. Luật, cân bằng, bản lưu và phát lại giữ nguyên. Không làm âm thanh theo lời Owner. Đã kiểm tra trên Linux, chờ Owner duyệt merge.
 
 [Z def · Giai đoạn 13 · 2.9.0+4049](owner/Z-DEF.md#bản-đồ-nhiều-đường) · Từ Chương 6, bài 1–4 có bản đồ tự sinh riêng với 1–4 đường, mười kiểu đi. Hai ô tháp nằm giữa bàn cạnh khúc cua, tháp ưu tiên quái còn ít đường nhất. Thua 5 lượt một bài thì được bỏ một luật khó hoặc đổi bản đồ. Ổ trứng tự vỡ sau 6 lứa. Bài trùm và chương đã mở giữ bản đồ cũ. Đã kiểm tra trên Linux, chờ Owner thử máy.

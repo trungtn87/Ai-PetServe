@@ -9,14 +9,17 @@ import '../../core/theme/app_theme.dart';
 import 'ride_map.dart';
 import 'ride_screen.dart';
 import 'rides.dart';
+import 'sleep.dart';
+import 'sleep_screen.dart';
 import 'steps.dart';
 
-/// Màn Sức khỏe: bước chân từ Health Connect và chuyến đạp Z tự ghi.
+/// Màn Sức khỏe: bước chân từ Health Connect, giờ ngủ máy đoán và chuyến đạp Z tự ghi.
 class HealthScreen extends StatefulWidget {
   const HealthScreen({
     super.key,
     this.rides = const RideStore(),
     this.steps = const StepsStore(),
+    this.sleep = const SleepStore(),
     this.now = DateTime.now,
     this.tiles,
   });
@@ -32,6 +35,7 @@ class HealthScreen extends StatefulWidget {
 
   final RideStore rides;
   final StepsStore steps;
+  final SleepStore sleep;
   final DateTime Function() now;
   final TileProvider? tiles;
 
@@ -51,6 +55,10 @@ class _HealthScreenState extends State<HealthScreen>
   int? _goal;
   int _range = 7;
   bool _askedSteps = false;
+
+  SleepData? _sleep;
+  bool _sleepLost = false;
+  bool _sleepBusy = false;
 
   Timer? _timer;
 
@@ -84,6 +92,7 @@ class _HealthScreenState extends State<HealthScreen>
   void _refresh() {
     unawaited(_loadRides());
     unawaited(_loadSteps());
+    unawaited(_loadSleep());
   }
 
   Future<void> _loadGoal() async {
@@ -103,6 +112,81 @@ class _HealthScreenState extends State<HealthScreen>
       result = const StepsResult('error');
     }
     if (mounted) setState(() => _steps = result);
+  }
+
+  Future<void> _loadSleep() async {
+    SleepData data;
+    var lost = false;
+    try {
+      data = await widget.sleep.read();
+      if (mounted) setState(() => _sleep = data);
+      if (data.state != 'on') return;
+      lost = !await widget.sleep.renew();
+    } catch (_) {
+      _sleep ??= const SleepData('error');
+      lost = true;
+    }
+    if (mounted) setState(() => _sleepLost = lost);
+  }
+
+  Future<void> _sleepRun(Future<void> Function() action) async {
+    if (_sleepBusy) return;
+    setState(() => _sleepBusy = true);
+    try {
+      await action();
+    } catch (_) {
+      _say('Chưa làm được, bạn thử lại nhé.');
+    }
+    if (!mounted) return;
+    setState(() => _sleepBusy = false);
+    await _loadSleep();
+  }
+
+  Future<void> _enableSleep() => _sleepRun(() async {
+    switch (await widget.sleep.enable()) {
+      case 'on':
+        _say('Đã bật. Sáng mai mở lại để xem giờ ngủ.');
+      case 'denied':
+        _say(
+          'Z cần quyền Hoạt động thể chất để đoán giờ ngủ.',
+          settings: 'app',
+        );
+      case 'error':
+        _say('Dịch vụ của Google chưa nhận. Bạn thử lại sau nhé.');
+    }
+  });
+
+  Future<void> _clearSleep() async {
+    final sure = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Xóa hết giờ ngủ?'),
+        content: const Text(
+          'Mọi đêm đã ghi và đã sửa đều bị xóa, không lấy lại được.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Giữ lại'),
+          ),
+          TextButton(
+            key: const Key('sleep-clear-confirm'),
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Xóa hết'),
+          ),
+        ],
+      ),
+    );
+    if (sure == true) await _sleepRun(widget.sleep.clear);
+  }
+
+  Future<void> _openSleep() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => SleepScreen(store: widget.sleep, now: widget.now),
+      ),
+    );
+    if (mounted) await _loadSleep();
   }
 
   Future<void> _loadRides() async {
@@ -272,6 +356,8 @@ class _HealthScreenState extends State<HealthScreen>
           key: const Key('health-menu'),
           onSelected: (value) async {
             if (value == 'goal') return _editGoal();
+            if (value == 'sleep-off') return _sleepRun(widget.sleep.disable);
+            if (value == 'sleep-clear') return _clearSleep();
             try {
               await MapTiles.clear();
               _say('Đã xóa ảnh bản đồ. Chuyến đạp vẫn còn.');
@@ -279,9 +365,25 @@ class _HealthScreenState extends State<HealthScreen>
               _say('Chưa xóa được ảnh bản đồ.');
             }
           },
-          itemBuilder: (_) => const [
-            PopupMenuItem(value: 'goal', child: Text('Mục tiêu bước chân')),
-            PopupMenuItem(value: 'map', child: Text('Xóa ảnh bản đồ đã tải')),
+          itemBuilder: (_) => [
+            const PopupMenuItem(
+              value: 'goal',
+              child: Text('Mục tiêu bước chân'),
+            ),
+            if (_sleep?.state == 'on' || _sleep?.state == 'denied')
+              const PopupMenuItem(
+                value: 'sleep-off',
+                child: Text('Tắt ghi giờ ngủ'),
+              ),
+            if (_sleep?.sleeps.isNotEmpty ?? false)
+              const PopupMenuItem(
+                value: 'sleep-clear',
+                child: Text('Xóa hết giờ ngủ'),
+              ),
+            const PopupMenuItem(
+              value: 'map',
+              child: Text('Xóa ảnh bản đồ đã tải'),
+            ),
           ],
         ),
       ],
@@ -292,6 +394,8 @@ class _HealthScreenState extends State<HealthScreen>
         children: [
           _stepsCard(),
           const SizedBox(height: PetServeSpace.md),
+          _sleepCard(),
+          const SizedBox(height: PetServeSpace.md),
           _rideCard(),
           const SizedBox(height: PetServeSpace.sm),
           ..._rideList(),
@@ -300,12 +404,17 @@ class _HealthScreenState extends State<HealthScreen>
     ),
   );
 
-  Widget _card(List<Widget> children) => Card(
-    child: Padding(
-      padding: const EdgeInsets.all(PetServeSpace.lg),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: children,
+  Widget _card(List<Widget> children, {Key? key, VoidCallback? onTap}) => Card(
+    clipBehavior: onTap == null ? null : Clip.antiAlias,
+    child: InkWell(
+      key: key,
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.all(PetServeSpace.lg),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: children,
+        ),
       ),
     ),
   );
@@ -402,7 +511,12 @@ class _HealthScreenState extends State<HealthScreen>
         LinearProgressIndicator(value: min(1, today / goal)),
       ],
       const SizedBox(height: PetServeSpace.md),
-      _StepsChart(days: days, steps: steps.days, goal: goal),
+      _DayChart(
+        days: days,
+        values: steps.days,
+        top: goal,
+        label: (day) => '${formatSteps(steps.days[day]!)} bước',
+      ),
       const SizedBox(height: PetServeSpace.sm),
       SegmentedButton<int>(
         segments: const [
@@ -413,6 +527,105 @@ class _HealthScreenState extends State<HealthScreen>
         onSelectionChanged: (value) => setState(() => _range = value.first),
       ),
     ]);
+  }
+
+  Widget _sleepCard() {
+    final data = _sleep;
+    if (data == null) return _card([_title('Giờ ngủ'), _note('Đang đọc…')]);
+    if (data.state != 'on') {
+      final text = switch (data.state) {
+        'unsupported' => 'Máy này không hỗ trợ đoán giờ ngủ. Cần Android 10 và Google Play services.',
+        'error' => 'Chưa đọc được giờ ngủ.',
+        'denied' => 'Đang bật nhưng Z không còn quyền Hoạt động thể chất, nên chưa ghi được.',
+        _ =>
+          'Z đoán giờ ngủ và giờ dậy từ ánh sáng và chuyển động của điện thoại. '
+              'Đây là ước đoán, bạn sửa được. Số liệu chỉ nằm trên máy này.',
+      };
+      return _card([
+        _title('Giờ ngủ'),
+        const SizedBox(height: PetServeSpace.sm),
+        _note(text, key: const Key('sleep-note')),
+        if (data.state != 'unsupported') ...[
+          const SizedBox(height: PetServeSpace.sm),
+          OutlinedButton(
+            key: const Key('sleep-action'),
+            onPressed: _sleepBusy
+                ? null
+                : () => unawaited(
+                    data.state == 'error' ? _loadSleep() : _enableSleep(),
+                  ),
+            child: Text(switch (data.state) {
+              'error' => 'Thử lại',
+              'denied' => 'Cho phép',
+              _ => 'Bật',
+            }),
+          ),
+        ],
+        if (data.sleeps.isNotEmpty)
+          TextButton(
+            key: const Key('sleep-open'),
+            onPressed: () => unawaited(_openSleep()),
+            child: const Text('Xem các đêm đã ghi'),
+          ),
+      ]);
+    }
+    final nights = groupNights(data.sleeps);
+    final days = lastDays(widget.now(), 7);
+    final last = nights[days.last];
+    final lengths = {
+      for (final day in days)
+        if (nights[day] case final night?) day: night.main.duration,
+    };
+    final average = lengths.isEmpty
+        ? null
+        : lengths.values.reduce((a, b) => a + b) ~/ lengths.length;
+    return _card(
+      key: const Key('sleep-card'),
+      onTap: () => unawaited(_openSleep()),
+      [
+        Row(
+          children: [
+            Expanded(child: _title('Giờ ngủ đêm qua')),
+            const Icon(Icons.chevron_right_rounded, size: 20),
+          ],
+        ),
+        const SizedBox(height: PetServeSpace.xs),
+        if (last == null)
+          _note('Chưa có số liệu đêm qua.', key: const Key('sleep-last'))
+        else ...[
+          _big(
+            formatDuration(last.main.duration),
+            key: const Key('sleep-last'),
+          ),
+          _note(sleepNote(last.main)),
+        ],
+        const SizedBox(height: PetServeSpace.md),
+        _DayChart(
+          days: days,
+          values: lengths.map((day, value) => MapEntry(day, value.inMinutes)),
+          label: (day) => formatDuration(lengths[day]!),
+        ),
+        if (average != null) ...[
+          const SizedBox(height: PetServeSpace.sm),
+          _note(
+            'Trung bình ${formatDuration(average)} · ${lengths.length} đêm có số liệu',
+            key: const Key('sleep-average'),
+          ),
+        ],
+        if (_sleepLost) ...[
+          const SizedBox(height: PetServeSpace.sm),
+          _note(
+            'Chưa nối được dịch vụ của Google, đêm nay có thể không ghi.',
+            key: const Key('sleep-lost'),
+          ),
+          OutlinedButton(
+            key: const Key('sleep-action'),
+            onPressed: () => unawaited(_loadSleep()),
+            child: const Text('Thử lại'),
+          ),
+        ],
+      ],
+    );
   }
 
   Widget _rideCard() {
@@ -521,17 +734,29 @@ class _HealthScreenState extends State<HealthScreen>
   ];
 }
 
-class _StepsChart extends StatelessWidget {
-  const _StepsChart({required this.days, required this.steps, this.goal});
+/// Cột theo ngày. Ngày không có số liệu chỉ có vạch mờ.
+class _DayChart extends StatelessWidget {
+  const _DayChart({
+    required this.days,
+    required this.values,
+    required this.label,
+    this.top,
+  });
 
   final List<DateTime> days;
-  final Map<DateTime, int> steps;
-  final int? goal;
+  final Map<DateTime, int> values;
+  final String Function(DateTime day) label;
+
+  /// Mức cao tối thiểu của cột, ví dụ mục tiêu bước.
+  final int? top;
 
   @override
   Widget build(BuildContext context) {
     final tokens = PetServeTokens.of(context);
-    final top = days.fold(goal ?? 1, (best, day) => max(best, steps[day] ?? 0));
+    final top = days.fold(
+      this.top ?? 1,
+      (best, day) => max(best, values[day] ?? 0),
+    );
     final week = days.length <= 7;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.end,
@@ -541,7 +766,7 @@ class _StepsChart extends StatelessWidget {
             child: Semantics(
               container: true,
               label:
-                  '${formatDay(day)}: ${steps[day] == null ? 'chưa có số liệu' : '${formatSteps(steps[day]!)} bước'}',
+                  '${formatDay(day)}: ${values[day] == null ? 'chưa có số liệu' : label(day)}',
               excludeSemantics: true,
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -551,11 +776,11 @@ class _StepsChart extends StatelessWidget {
                     child: Align(
                       alignment: Alignment.bottomCenter,
                       child: FractionallySizedBox(
-                        heightFactor: max(0.03, (steps[day] ?? 0) / top),
+                        heightFactor: max(0.03, (values[day] ?? 0) / top),
                         widthFactor: 0.7,
                         child: DecoratedBox(
                           decoration: BoxDecoration(
-                            color: steps[day] == null
+                            color: values[day] == null
                                 ? tokens.border
                                 : tokens.accent,
                             borderRadius: BorderRadius.circular(week ? 5 : 2),

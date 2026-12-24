@@ -2,9 +2,6 @@ package com.trungtn87.petserve.health
 
 import android.Manifest
 import android.app.Activity
-import android.content.Intent
-import android.net.Uri
-import android.provider.Settings
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 
@@ -30,11 +27,6 @@ internal class SleepBridge(private val activity: Activity) {
                 ))
                 "delete" -> { db.delete((call.arguments as Number).toLong()); reply.success(null) }
                 "clear" -> { SleepWatcher.clear(activity.applicationContext); reply.success(null) }
-                "settings" -> {
-                    activity.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                        Uri.fromParts("package", activity.packageName, null)))
-                    reply.success(null)
-                }
                 else -> reply.notImplemented()
             }
         } catch (_: RuntimeException) {

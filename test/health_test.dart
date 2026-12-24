@@ -129,13 +129,21 @@ void main() {
       const MethodChannel('petserve/steps'),
       (call) async => phone.step(call),
     );
+    messenger.setMockMethodCallHandler(
+      const MethodChannel('petserve/sleep'),
+      (call) async => {'state': 'off', 'sleeps': <Object>[]},
+    );
   });
 
   Future<void> open(
     WidgetTester tester, {
     ThemeData? theme,
     double scale = 1,
+    // Màn dài để thấy cả danh sách chuyến đạp dưới các thẻ.
+    Size size = const Size(400, 1200),
   }) async {
+    await tester.binding.setSurfaceSize(size);
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
       MaterialApp(
         theme: theme ?? AppTheme.light(),
@@ -428,8 +436,7 @@ void main() {
   });
 
   testWidgets('màn nhỏ, nền tối, chữ lớn không tràn', (tester) async {
-    await tester.binding.setSurfaceSize(const Size(375, 667));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
+    const size = Size(375, 667);
     phone
       ..days = {'2026-12-23': 14210}
       ..rides = [ride1(start: DateTime.utc(2026, 12, 20, 9, 40), segments: 2)];
@@ -437,13 +444,15 @@ void main() {
     for (final theme in [AppTheme.light(), AppTheme.dark()]) {
       for (final state in ['idle', 'recording', 'interrupted']) {
         phone.state = state;
-        await open(tester, theme: theme, scale: 1.6);
+        await open(tester, theme: theme, scale: 1.6, size: size);
         expect(tester.takeException(), isNull);
         await close(tester);
       }
       phone.state = 'idle';
-      await open(tester, theme: theme, scale: 1.6);
+      await open(tester, theme: theme, scale: 1.6, size: size);
       await tester.scrollUntilVisible(find.byKey(const Key('ride-1')), 200);
+      await tester.ensureVisible(find.byKey(const Key('ride-1')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('ride-1')));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);

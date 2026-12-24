@@ -5,21 +5,27 @@ import 'config.dart';
 import 'progress.dart';
 
 enum Mutation {
-  armor('Vỏ dày +3', 'Dùng Đá lăn hoặc gắn Gai nhọn cho Gai bắn.'),
-  shield('Màng nhầy 60', 'Phá màng bằng Gai nảy, Nắng gắt hoặc Khói xua.'),
+  armor(
+    'Da dày +3',
+    'Dùng Đại bác hoặc gắn Đạn xuyên giáp cho Súng liên thanh.',
+  ),
+  shield(
+    'Màng nhầy 60',
+    'Phá màng bằng Đạn nảy, Laser phá màng hoặc Xung điện.',
+  ),
   resist(
-    'Chân bám',
-    'Bọ giảm 50% hiệu lực làm chậm. Dùng Đá lăn hoặc Sấm rền.',
+    'Kháng lạnh',
+    'Quái giảm 50% hiệu lực làm chậm. Dùng Đại bác hoặc Giật choáng.',
   ),
   divide(
     'Tách đôi',
-    'Khi bị hạ, bọ tách làm đôi. Dùng Sương giá hoặc Đá lăn gắn Đá vụn.',
+    'Khi bị hạ, quái tách làm đôi. Dùng Súng băng hoặc Đại bác gắn Đạn chùm.',
   ),
   scatter(
-    'Tản đàn',
-    'Dùng Gai bắn hoặc Tia nắng gắn Khúc xạ để đánh nhiều cột.',
+    'Tản bầy',
+    'Dùng Súng liên thanh hoặc Tia laser gắn Tách tia để đánh nhiều cột.',
   ),
-  flank('Bò sườn', 'Bọ dồn vào cánh yếu. Dời tháp sang đó để chặn đàn.');
+  flank('Đánh sườn', 'Quái dồn vào cánh yếu. Dời tháp sang đó để chặn bầy.');
 
   const Mutation(this.label, this.hint);
   final String label, hint;
@@ -122,7 +128,7 @@ class MatchStats {
         s.kills.entries.any(
           (e) => e.value == 0 || !s.killTicks.containsKey(e.key),
         )) {
-      throw const FormatException('Sai cột hoặc bọ');
+      throw const FormatException('Sai cột hoặc quái');
     }
     return s;
   }
@@ -137,8 +143,20 @@ class Discovery {
 
   // Lịch sử cũ lưu cả câu. Chỉ đổi cách đọc, giữ nguyên chuỗi khi ghi lại.
   String get displayReason {
-    if (reason.startsWith('Robot ')) return 'Bọ ${reason.substring(6)}';
+    if (reason.startsWith('Robot ')) return 'Quái ${reason.substring(6)}';
+    // Câu ghi trước 2.7.0 còn mang tên của chủ đề khu vườn.
+    if (reason.startsWith('Bọ ')) return 'Quái ${reason.substring(3)}';
     for (final entry in const {
+      'Gai bắn': TowerType.gun,
+      'Đá lăn': TowerType.cannon,
+      'Sương giá': TowerType.ice,
+      'Gió lốc': TowerType.antiAir,
+      'Tia nắng': TowerType.beam,
+      'Mây sấm': TowerType.coil,
+      'Núi lửa': TowerType.mortar,
+      'Nấm độc': TowerType.spore,
+      'Dây leo': TowerType.vine,
+      'Đầm lầy': TowerType.swamp,
       'Súng máy': TowerType.gun,
       'Pháo': TowerType.cannon,
       'Băng': TowerType.ice,
@@ -260,7 +278,7 @@ class Evolution {
     final slow = stats.slowTicks;
     if (slow >= 30 * hz * recent.length) {
       options[Mutation.resist] =
-          'Bọ bị làm chậm tổng cộng ${slow ~/ hz} giây trong $window.';
+          'Quái bị làm chậm tổng cộng ${slow ~/ hz} giây trong $window.';
     }
     final leader = TowerType.values.reduce(
       (a, b) => (stats.damage[a] ?? 0) >= (stats.damage[b] ?? 0) ? a : b,
@@ -299,7 +317,7 @@ class Evolution {
           history.isNotEmpty && history.last.level >= level ||
           at(level).contains(m) ||
           !m.canCounter(p)) {
-        throw const FormatException('Sai nhật ký tiến hóa của bọ');
+        throw const FormatException('Sai nhật ký tiến hóa của quái');
       }
       history.add(
         Discovery(

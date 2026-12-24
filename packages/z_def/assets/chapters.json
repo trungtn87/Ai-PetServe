@@ -1,52 +1,52 @@
 [
   {
-    "name": "Bầy muỗi",
-    "story": "Đàn muỗi kéo qua bảy luống rau khi gián chạy dọc mép vườn.",
+    "name": "Bầy ký sinh",
+    "story": "Bầy ký sinh tràn qua bảy làn khi kẻ chạy điên lao dọc hai bên sàn.",
     "main": ["swarm", "runner"], "formation": "wide", "rules": ["fast"]
   },
   {
-    "name": "Đoàn bọ giáp",
-    "story": "Kiến lính nấp sau đoàn bọ hung giáp đang tiến qua cổng vườn.",
+    "name": "Đoàn khổng lồ",
+    "story": "Chó đột biến nấp sau đoàn khổng lồ đang tiến tới cổng căn cứ.",
     "main": ["heavy", "soldier"], "formation": "escort", "rules": ["lowStart"]
   },
   {
     "name": "Trời đen",
-    "story": "Ong vò vẽ che kín bầu trời trên khu vườn, còn gián len qua từng luống cây.",
+    "story": "Mắt bay che kín bầu trời trên căn cứ, còn kẻ chạy điên luồn qua từng làn.",
     "main": ["flying", "runner"], "formation": "wings", "rules": ["weakWall"]
   },
   {
-    "name": "Mối phá rào",
-    "story": "Mối theo chân bọ hung đến gặm chân rào đá quanh vườn.",
+    "name": "Phá tường",
+    "story": "Quái húc tường theo chân gã khổng lồ tới đập chân tường thép.",
     "main": ["breaker", "heavy"], "formation": "siege", "rules": ["noRest"]
   },
   {
-    "name": "Hai mũi bò tới",
-    "story": "Kiến lính kéo vào một bên vườn trong khi gián và mối bò tới từ phía kia.",
+    "name": "Hai mũi giáp công",
+    "story": "Chó đột biến ập vào một bên căn cứ trong khi kẻ chạy điên đánh từ phía kia.",
     "main": ["soldier", "runner", "breaker"], "formation": "feint", "rules": ["hidden"]
   },
   {
     "name": "Màng nhầy xanh",
-    "story": "Một lớp màng xanh bao quanh đàn kiến và ong đang tràn qua vườn.",
+    "story": "Một lớp nhầy xanh bao quanh bầy chó và mắt bay đang tràn vào căn cứ.",
     "main": ["soldier", "flying"], "formation": "alternate", "rules": ["shield"]
   },
   {
-    "name": "Hạn hán",
-    "story": "Đất vườn khô nẻ, cây cạn nhựa khi bọ hung và muỗi kéo đến.",
+    "name": "Cạn năng lượng",
+    "story": "Máy phát sắp cạn đúng lúc gã khổng lồ và bầy ký sinh kéo đến.",
     "main": ["heavy", "swarm"], "formation": "dense", "rules": ["lowIncome"]
   },
   {
-    "name": "Rào nứt",
-    "story": "Mối khoét rộng vết nứt trên rào đá trong lúc ong lượn quanh vườn.",
+    "name": "Tường nứt",
+    "story": "Quái húc tường khoét rộng vết nứt trong lúc mắt bay lượn quanh căn cứ.",
     "main": ["breaker", "flying"], "formation": "airSiege", "rules": ["fourSlots"]
   },
   {
     "name": "Bão cánh",
-    "story": "Muỗi và ong quạt cánh cuốn bụi vườn che kín đoàn bọ hung.",
+    "story": "Ký sinh và mắt bay cuốn bụi mù che kín đoàn khổng lồ.",
     "main": ["swarm", "heavy", "flying"], "formation": "layers", "rules": ["fast", "lowStart"]
   },
   {
-    "name": "Tổ chúa",
-    "story": "Từ tổ dưới gốc cây, Kiến chúa gọi từng đàn bọ tràn vào vườn.",
+    "name": "Hang nữ chúa",
+    "story": "Từ hang sâu dưới sàn thép, Nữ chúa gọi từng bầy quái tràn vào căn cứ.",
     "main": ["soldier", "runner", "heavy", "swarm", "flying", "breaker"], "formation": "rotate", "rules": []
   }
 ]

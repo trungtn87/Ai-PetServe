@@ -337,7 +337,7 @@ void main() {
     },
   );
 
-  testWidgets('Z def vào khu vườn, lưu riêng trên thiết bị và không hiện kỷ lục', (
+  testWidgets('Z def vào căn cứ, lưu riêng trên thiết bị và không hiện kỷ lục', (
     tester,
   ) async {
     const oldKey = 'giu_cong.records.v1';
@@ -364,11 +364,11 @@ void main() {
     expect(find.textContaining('Kỷ lục'), findsNothing);
     await tester.tap(find.text('Chọn bài'));
     await tester.pumpAndSettle();
-    expect(find.text('Bài 5 · Kiến chúa xuất hiện'), findsOneWidget);
-    await tester.tap(find.text('Bài 1 · Dấu chân trên lá'));
+    expect(find.text('Bài 5 · Nữ chúa xuất hiện'), findsOneWidget);
+    await tester.tap(find.text('Bài 1 · Dấu chân lạ'));
     await tester.pumpAndSettle();
     expect(find.text('Trinh sát · Bài 1 · 3 đợt'), findsOneWidget);
-    expect(find.text('Sương giá'), findsNothing);
+    expect(find.text('Súng băng'), findsNothing);
     expect(
       (await SharedPreferences.getInstance()).getInt('z_def.best.v1'),
       412,

@@ -27,13 +27,13 @@ class Challenge {
   String get label => switch (id) {
     ChallengeId.threeTowers => 'Chỉ mang 3 tháp',
     ChallengeId.noMain => 'Không mang ${towerLabel(main!)}',
-    ChallengeId.noRoots => 'Không dùng Mọc rễ',
+    ChallengeId.noRoots => 'Không dùng Vá tường',
     ChallengeId.noSkills => 'Không dùng kỹ năng',
-    ChallengeId.untouched => 'Không để bọ chạm rào',
+    ChallengeId.untouched => 'Không để quái chạm tường',
     ChallengeId.noBurst => 'Không dùng Bùng sức',
     ChallengeId.steady => 'Không bán hay dời tháp',
     ChallengeId.feared => 'Đánh vào điểm yếu · ${element!.label} ≥ $target%',
-    ChallengeId.queen60 => 'Hạ Kiến chúa trong $seconds giây',
+    ChallengeId.queen60 => 'Hạ Nữ chúa trong $seconds giây',
   };
 
   static String towerLabel(String name) =>
@@ -84,8 +84,8 @@ class Challenge {
     final weak = primary.affinity.$1;
     final allowed = open.where((t) => t != limit?.banned).toSet();
     final fusion = Fusion.values.where((f) => f.name == main).firstOrNull;
-    // Sương giá chỉ làm chậm. Kể cả Giá buốt tối đa cũng đóng góp
-    // dưới 28% sát thương. Nước cần Đầm lầy hoặc tháp ghép gây sát thương.
+    // Súng băng chỉ làm chậm. Kể cả Giòn lạnh tối đa cũng đóng góp
+    // dưới 28% sát thương. Chất lỏng cần Bể axit hoặc tháp ghép gây sát thương.
     final feared = Challenge(ChallengeId.feared, element: weak);
     final canDamage =
         feared.accepts(allowed, null) ||

@@ -15,9 +15,9 @@ class Store implements ZDefStorage {
   Future<void> deleteSave() async => data = null;
 }
 
-const gun = Upgrade(Category.tower, 'gun', 'Gai bắn', cap: 10);
+const gun = Upgrade(Category.tower, 'gun', 'Súng liên thanh', cap: 10);
 const ammo = Upgrade(Category.ammo, 'gun', 'Đòn chính', cap: 5);
-const strike = Upgrade(Category.active, 'strike', 'Mưa đá', cap: 5);
+const strike = Upgrade(Category.active, 'strike', 'Không kích', cap: 5);
 const module = Upgrade(
   Category.module,
   'test',
@@ -28,7 +28,7 @@ const module = Upgrade(
 );
 
 void main() {
-  test('Giá từng cấp, đủ hạt giống, không trừ khi thiếu hoặc đã tối đa', () {
+  test('Giá từng cấp, đủ linh kiện, không trừ khi thiếu hoặc đã tối đa', () {
     for (final u in [gun, ammo, strike]) {
       final p = Progress();
       for (final price in [
@@ -98,14 +98,14 @@ void main() {
     );
     expect(
       wrong.allowed(p, [
-        const Upgrade(Category.tower, 'cannon', 'Đá lăn', cap: 10),
+        const Upgrade(Category.tower, 'cannon', 'Đại bác', cap: 10),
         module,
       ]),
       isFalse,
     );
   });
 
-  test('Chia đôi tổng hạ bọ, chỉ thưởng sao mới và giữ sao khi thua', () {
+  test('Chia đôi tổng hạ quái, chỉ thưởng sao mới và giữ sao khi thua', () {
     expect([0, 1, 599, 600, 1079, 1080, 1200].map((hp) => starsFor(hp, 1200)), [
       0,
       1,

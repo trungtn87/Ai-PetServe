@@ -1,12 +1,12 @@
 part of 'game.dart';
 
 enum Combo {
-  blast('Sương giá + Đá lăn', 'Thêm 30% sát thương nổ lên bọ chậm.'),
-  ramp('Sương giá + Tia nắng', 'Tích nắng nhanh gấp đôi lên bọ chậm.'),
-  burn('Đá lăn (Đá nung) + Gai bắn', 'Bọ đang cháy mất 3 giáp.'),
+  blast('Súng băng + Đại bác', 'Thêm 30% sát thương nổ lên quái chậm.'),
+  ramp('Súng băng + Tia laser', 'Tích nhiệt nhanh gấp đôi lên quái chậm.'),
+  burn('Đại bác (Đạn cháy) + Súng liên thanh', 'Quái đang cháy mất 3 giáp.'),
   ion(
-    'Mây sấm + Tia nắng (Nắng gắt)',
-    'Tia nắng phá khiên trúng sét nhanh gấp đôi.',
+    'Cột điện + Tia laser (Laser phá màng)',
+    'Laser phá màng nhanh gấp đôi khi quái trúng điện.',
   );
 
   const Combo(this.label, this.detail);

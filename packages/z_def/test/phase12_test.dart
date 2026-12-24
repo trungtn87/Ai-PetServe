@@ -1,0 +1,285 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:z_def/core/config.dart';
+import 'package:z_def/core/evolution.dart';
+import 'package:z_def/core/game.dart';
+import 'package:z_def/core/progress.dart';
+import 'package:z_def/core/storage.dart';
+import 'package:z_def/ui/art.dart';
+import 'package:z_def/ui/base.dart';
+import 'package:z_def/ui/board_fx.dart';
+import 'package:z_def/ui/board_painter.dart';
+import 'package:z_def/ui/play_screen.dart';
+
+import 'helpers.dart';
+
+class _Save implements ZDefStorage {
+  _Save(this.value);
+  String? value;
+  @override
+  Future<String?> read() async => value;
+  @override
+  Future<void> write(String hp) async => value = hp;
+  @override
+  Future<void> deleteSave() async => value = null;
+}
+
+class _Broken extends CachingAssetBundle {
+  @override
+  Future<ByteData> load(String key) async => key.endsWith('board.webp')
+      ? throw FlutterError('thiếu $key')
+      : ByteData.sublistView(utf8.encode('hỏng'));
+}
+
+final _old = RegExp(
+  r'(?<!\p{L})(robot|bọ|vườn|nhựa|hạt giống|rào|kiến|gián|muỗi|ong|mối|dế|bướm|gai|nấm|rễ|bùn|đầm|hào)(?!\p{L})',
+  caseSensitive: false,
+  unicode: true,
+);
+
+Game _crowd() {
+  final g = Game(
+    singleSoldierWaves(),
+    seed: 7,
+    effects: true,
+    loadout: Loadout(
+      towers: [TowerType.gun, TowerType.cannon, TowerType.ice],
+      skills: [Skill.strike],
+    ),
+  )..energy = 900;
+  g.build(2, TowerType.gun);
+  g.build(3, TowerType.cannon);
+  g.build(6, TowerType.ice);
+  g.start();
+  for (final (i, t) in RobotType.values.indexed) {
+    g.robots.add(Robot(100 + i, t, i % 7 + 1)..distance = (2 + i % 8) * units);
+  }
+  return g;
+}
+
+void main() {
+  final art = Directory('${packageRoot()}/assets/art');
+  test('Đủ khung cho mọi quái, tháp, bản đồ; tranh dưới 3 MB', () {
+    final frames = <String>{};
+    for (final name in ZArt.sheets) {
+      final index = jsonDecode(
+        File('${art.path}/$name.json').readAsStringSync(),
+      ) as Map<String, dynamic>;
+      frames.addAll(index.keys);
+      for (final v in index.values) {
+        expect(v, hasLength(8));
+      }
+    }
+    expect(frames, {
+      for (final name in [
+        for (final r in RobotType.values) r.name,
+        'wormb',
+        'digsub',
+        'queen',
+        'queenx',
+        'pod',
+      ])
+        for (var i = 0; i < 8; i++) '${name}_$i',
+      for (final t in TowerType.values) ...[
+        for (var i = 0; i < 6; i++) '${t.name}_$i',
+        '${t.name}_s0',
+      ],
+      for (var i = 0; i < 6; i++) 'core_$i',
+      for (var i = 0; i < 4; i++) 'channel_$i',
+      'pad_0',
+      'block_0',
+    });
+    final bytes = art.listSync().whereType<File>().fold(
+      0,
+      (sum, f) => sum + f.lengthSync(),
+    );
+    expect(bytes, lessThan(3 * 1024 * 1024));
+  });
+
+  testWidgets('Tranh hỏng thì vẽ hình thay thế, trận không dừng', (
+    tester,
+  ) async {
+    final log = debugPrint;
+    debugPrint = (_, {wrapWidth}) {};
+    await tester.runAsync(() => ZArt.open(_Broken()));
+    debugPrint = log;
+    addTearDown(ZArt.close);
+    expect(ZArt.current.value!.board, isNull);
+    expect(ZArt.current.value!.has('soldier_0'), isFalse);
+    final g = _crowd();
+    final fx = BoardFx();
+    for (var i = 0; i < 60; i++) {
+      g.step();
+      fx.observe(g);
+    }
+    await tester.pumpWidget(
+      MaterialApp(
+        home: CustomPaint(
+          size: const Size(350, 700),
+          painter: BoardPainter(g, 2, TowerType.gun, const TextStyle(), fx: fx),
+        ),
+      ),
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  test('Dấu vết chỉ đọc trận: có và không có thì kết quả như nhau', () {
+    final plain = _crowd(), watched = _crowd();
+    final fx = BoardFx();
+    var seen = 0;
+    for (var i = 0; i < 20 * hz; i++) {
+      if (i == 40) {
+        plain.strike(6);
+        watched.strike(6);
+      }
+      plain.step();
+      watched.step();
+      final before = fx.deaths.length;
+      fx.observe(watched);
+      if (fx.deaths.length > before) seen++;
+    }
+    expect(seen, greaterThan(0));
+    expect(fx.strikeRow, 6);
+    for (final read in <Object Function(Game)>[
+      (g) => g.wall,
+      (g) => g.energy,
+      (g) => g.killed,
+      (g) => g.totalDamage,
+      (g) => [for (final r in g.robots) (r.id, r.hp, r.distance, r.column)],
+    ]) {
+      expect(read(watched), read(plain));
+    }
+  });
+
+  test('Nhật ký cũ đọc ra tên mới, chuỗi lưu giữ nguyên', () {
+    for (final (saved, shown) in [
+      (
+        '62% sát thương tháp trong 3 trận gần nhất đến từ Gai bắn.',
+        '62% sát thương tháp trong 3 trận gần nhất đến từ Súng liên thanh.',
+      ),
+      (
+        '51% sát thương tháp trong 1 trận gần nhất đến từ Đầm lầy.',
+        '51% sát thương tháp trong 1 trận gần nhất đến từ Bể axit.',
+      ),
+      (
+        'Bọ bị làm chậm tổng cộng 95 giây trong 3 trận gần nhất.',
+        'Quái bị làm chậm tổng cộng 95 giây trong 3 trận gần nhất.',
+      ),
+    ]) {
+      final d = Discovery(3, DateTime(2026), Mutation.armor, saved);
+      expect(d.displayReason, shown);
+      expect(d.toJson()['reason'], saved);
+    }
+  });
+
+  testWidgets('Bài đã tạo từ bản cũ hiện chữ mới, đợt quái giữ nguyên', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final p = Progress()
+      ..stars.addAll({for (var i = 1; i <= 10; i++) i: 3})
+      ..chapter = 3;
+    p.prepare(loadTemplates(), loadChapter().last);
+    final data = jsonDecode(p.encode()) as Map<String, dynamic>;
+    void age(Object? node) {
+      if (node is Map<String, dynamic>) {
+        if (node.containsKey('story')) {
+          node['story'] = 'Kiến lính nấp sau đoàn bọ hung giáp.';
+          node['name'] = node['chapter'] = 'Đoàn bọ giáp';
+        }
+        node.values.forEach(age);
+      } else if (node is List) {
+        node.forEach(age);
+      }
+    }
+
+    age(data);
+    final raw = jsonEncode(data);
+    expect(raw, contains('Đoàn bọ giáp'));
+    final waves = Progress.decode(raw).generated[11]!.waves;
+    final save = _Save(raw);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ZDefHome(
+          storage: save,
+          levels: loadChapter(),
+          chapters: loadTemplates(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    void clean() {
+      for (final t in tester.widgetList<Text>(find.byType(Text))) {
+        final text = t.data ?? t.textSpan?.toPlainText() ?? '';
+        expect(text, isNot(matches(_old)), reason: text);
+      }
+    }
+
+    clean();
+    await tester.tap(find.text('Chọn bài'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Đoàn khổng lồ'), findsWidgets);
+    clean();
+    expect(Progress.decode(save.value!).generated[11]!.waves, waves);
+  });
+
+  for (final (size, scale) in const [
+    (Size(320, 568), 1.0),
+    (Size(360, 640), 1.3),
+    (Size(412, 915), 1.3),
+    (Size(800, 1280), 1.0),
+  ]) {
+    testWidgets('Trận vừa màn ${size.width}×${size.height}, chữ ×$scale', (
+      tester,
+    ) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearAllTestValues);
+      final p = Progress();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: PlayScreen(
+            scenario: loadScenario(),
+            campaign: Campaign(_Save(null), p),
+            level: 1,
+            loadout: Loadout(
+              towers: TowerType.values.take(5).toList(),
+              skills: Skill.values.take(2).toList(),
+            ),
+          ),
+        ),
+      );
+      final play = tester.state<PlayScreenState>(find.byType(PlayScreen));
+      Offset slot(int column) {
+        final rect = tester.getRect(find.byKey(const Key('z-board')));
+        return Offset(
+          rect.left + (column - .5) * rect.width / columns,
+          rect.bottom - rect.height / wallRow / 2,
+        );
+      }
+
+      expect(tester.takeException(), isNull);
+      await tester.tapAt(slot(2));
+      await tester.pump();
+      await tester.tap(find.textContaining('Đặt ·'));
+      await tester.pump();
+      expect(play.game.at(2)?.type, TowerType.gun);
+      await tester.tap(find.text('Bắt đầu'));
+      play.advance(3000000);
+      await tester.pump();
+      expect(find.byTooltip('Bùng sức 50 năng lượng'), findsNothing);
+      await tester.tapAt(slot(2));
+      await tester.pump();
+      expect(find.byTooltip('Bùng sức 50 năng lượng'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
+}

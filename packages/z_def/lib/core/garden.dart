@@ -15,7 +15,7 @@ extension GardenBattle on Game {
     if (r.type == RobotType.nest) {
       if (_nestCount >= 2) return;
       var row = 6 + _gardenRng.nextInt(5);
-      // Tổ trứng không rơi vào hào hay ô đá.
+      // Ổ trứng không rơi vào rãnh hay khối thép.
       if (layout.moatRow(row)) row = row == 7 ? 6 : 9;
       r.distance = (row - 1) * units;
       if (layout.rock(r.column, row)) r.column = _freeColumn(r, row);
@@ -127,7 +127,7 @@ extension GardenBattle on Game {
   }
 
   void _mud() {
-    // Bùn chỉ tác dụng trong vùng, không ghi đè thời gian Tro bụi hoặc Bão tuyết.
+    // Axit chỉ tác dụng trong vùng, không ghi đè thời gian Khói mù hoặc Bão lạnh.
     for (final r in robots) {
       r.mud = 0;
     }
@@ -159,7 +159,7 @@ extension GardenBattle on Game {
         if (t.type == TowerType.spore) {
           if (r.column == target.column) _poison(r, t);
         } else {
-          // Có thể vừa bước vào bùn trong nhịp di chuyển này.
+          // Có thể vừa bước vào axit trong nhịp di chuyển này.
           if (r.type == RobotType.digger) r.surfaced = true;
           r.slowed = true;
           if (t.fusion == Fusion.toxicSwamp) _poison(r, t);
@@ -185,7 +185,7 @@ extension GardenBattle on Game {
     }
   }
 
-  /// Bọ đi đất gặp ô đá thì rẽ sang cột trống gần nhất.
+  /// Quái đi đất gặp khối thép thì rẽ sang cột trống gần nhất.
   void _steer(Robot r) {
     if (r is BossPart || r.airborne || r.submerged) return;
     if (r.type == RobotType.nest) return;
@@ -198,7 +198,7 @@ extension GardenBattle on Game {
   }
 
   int _freeColumn(Robot r, int row) {
-    // Đốt Sâu khổng lồ đi theo đường của đốt trước.
+    // Đốt Giun khổng lồ đi theo đường của đốt trước.
     if (r.ahead case final a? when !layout.rock(a.column, row)) {
       return a.column;
     }

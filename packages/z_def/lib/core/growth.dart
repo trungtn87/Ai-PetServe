@@ -12,34 +12,34 @@ const parents = {
 };
 
 enum Apex {
-  rapid(TowerType.gun, 'Gai liên hồi', 'Tốc bắn +40%.'),
-  through(TowerType.gun, 'Gai xuyên', 'Xuyên thêm 1 bọ cùng cột.'),
-  heavy(TowerType.cannon, 'Tảng đá', 'Sát thương +50%, tốc bắn −20%.'),
-  doubleShot(TowerType.cannon, 'Đá đôi', 'Ném 2 đá vào 2 mục tiêu.'),
-  linger(TowerType.ice, 'Giá lâu', 'Giữ chậm 2 giây khi rời vùng.'),
-  shatter(TowerType.ice, 'Băng vỡ', 'Bọ đang chậm bị hạ làm chậm quanh 1 ô.'),
-  homing(TowerType.antiAir, 'Gió dò', 'Bám mục tiêu nhanh, sát thương +20%.'),
+  rapid(TowerType.gun, 'Bắn liên hồi', 'Tốc bắn +40%.'),
+  through(TowerType.gun, 'Đạn xuyên', 'Xuyên thêm 1 quái cùng cột.'),
+  heavy(TowerType.cannon, 'Đạn cỡ lớn', 'Sát thương +50%, tốc bắn −20%.'),
+  doubleShot(TowerType.cannon, 'Đạn đôi', 'Bắn 2 viên vào 2 mục tiêu.'),
+  linger(TowerType.ice, 'Lạnh lâu', 'Giữ chậm 2 giây khi rời vùng.'),
+  shatter(TowerType.ice, 'Băng vỡ', 'Quái đang chậm bị hạ làm chậm quanh 1 ô.'),
+  homing(TowerType.antiAir, 'Luồng dò', 'Bám mục tiêu nhanh, sát thương +20%.'),
   net(
     TowerType.antiAir,
-    'Gió quật',
-    'Ong vò vẽ rơi xuống đất 3 giây sau 3 lần trúng đòn.',
+    'Luồng quật',
+    'Mắt bay rơi xuống đất 3 giây sau 3 lần trúng đòn.',
   ),
-  focus(TowerType.beam, 'Nắng hội tụ', 'Tích nắng nhanh gấp đôi.'),
-  sweep(TowerType.beam, 'Nắng quét', 'Mỗi 3 giây quét thêm 1 cột cạnh.'),
-  storm(TowerType.coil, 'Bão sấm', 'Đánh vùng 5 × 5.'),
-  arc(TowerType.coil, 'Sét xích', 'Nảy 4 lần, mỗi lần giảm 20% sát thương.'),
-  range(TowerType.mortar, 'Phun xa', 'Bắn hàng 5–14 tính từ rào đá.'),
+  focus(TowerType.beam, 'Tia hội tụ', 'Tích nhiệt nhanh gấp đôi.'),
+  sweep(TowerType.beam, 'Tia quét', 'Mỗi 3 giây quét thêm 1 cột cạnh.'),
+  storm(TowerType.coil, 'Bão điện', 'Đánh vùng 5 × 5.'),
+  arc(TowerType.coil, 'Điện xích', 'Nảy 4 lần, mỗi lần giảm 20% sát thương.'),
+  range(TowerType.mortar, 'Bắn xa', 'Bắn hàng 5–14 tính từ tường thép.'),
   flame(
     TowerType.mortar,
-    'Dung nham',
-    'Ô trúng cầu lửa cháy 4 giây, 10 sát thương/giây.',
+    'Đạn napalm',
+    'Ô trúng đạn cháy 4 giây, 10 sát thương/giây.',
   ),
-  cap(TowerType.spore, 'Mũ tím', 'Sát thương độc +35%.'),
-  colony(TowerType.spore, 'Tản nấm', 'Độc lan khi hạ bọ trong 2 ô.'),
-  bind(TowerType.vine, 'Rễ sâu', 'Trói lâu hơn 40%.'),
-  whip(TowerType.vine, 'Roi gai', 'Sát thương gấp đôi.'),
-  marsh(TowerType.swamp, 'Ao rộng', 'Bùn rộng thêm 2 cột.'),
-  mire(TowerType.swamp, 'Bùn lún', 'Chậm thêm 15 điểm phần trăm.');
+  cap(TowerType.spore, 'Bình độc lớn', 'Sát thương độc +35%.'),
+  colony(TowerType.spore, 'Chuỗi độc', 'Độc lan khi hạ quái trong 2 ô.'),
+  bind(TowerType.vine, 'Khóa chặt', 'Trói lâu hơn 40%.'),
+  whip(TowerType.vine, 'Roi thép', 'Sát thương gấp đôi.'),
+  marsh(TowerType.swamp, 'Bể rộng', 'Axit rộng thêm 2 cột.'),
+  mire(TowerType.swamp, 'Axit dính', 'Chậm thêm 15 điểm phần trăm.');
 
   const Apex(this.owner, this.label, this.effect);
   final TowerType owner;

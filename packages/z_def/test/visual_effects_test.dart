@@ -7,7 +7,7 @@ import 'package:z_def/core/replay.dart';
 import 'helpers.dart';
 
 void main() {
-  test('Vẽ trận đông bọ không đổi kết quả hoặc chuỗi lệnh', () {
+  test('Vẽ trận đông quái không đổi kết quả hoặc chuỗi lệnh', () {
     final scenario = Scenario(
       List.filled(4, [
         for (int i = 0; i < 90; i++)

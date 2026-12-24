@@ -18,12 +18,12 @@ const moveCost = 25;
 const splash = 1.2;
 
 enum Element {
-  cay('Cây'),
-  dat('Đất'),
-  nuoc('Nước'),
-  gio('Gió'),
-  anhSang('Ánh sáng'),
-  sam('Sấm'),
+  cay('Cơ khí'),
+  dat('Đạn nặng'),
+  nuoc('Chất lỏng'),
+  gio('Khí nén'),
+  anhSang('Laser'),
+  sam('Điện'),
   lua('Lửa'),
   doc('Độc');
 
@@ -32,16 +32,16 @@ enum Element {
 }
 
 enum TowerType {
-  gun('Gai bắn', Element.cay, 50, 3, 8, 8, 6),
-  cannon('Đá lăn', Element.dat, 100, 5, 10, 50, 60),
-  ice('Sương giá', Element.nuoc, 75, 3, 5, 0, 0),
-  antiAir('Gió lốc', Element.gio, 90, 5, 12, 35, 24),
-  beam('Tia nắng', Element.anhSang, 125, 1, 13, 20, 1),
-  coil('Mây sấm', Element.sam, 85, 3, 7, 25, 45),
-  mortar('Núi lửa', Element.lua, 110, 7, 7, 120, 90),
-  spore('Nấm độc', Element.doc, 85, 5, 10, 9, 30),
-  vine('Dây leo', Element.cay, 55, 5, 9, 24, 120),
-  swamp('Đầm lầy', Element.nuoc, 75, 3, 3, 14, 30);
+  gun('Súng liên thanh', Element.cay, 50, 3, 8, 8, 6),
+  cannon('Đại bác', Element.dat, 100, 5, 10, 50, 60),
+  ice('Súng băng', Element.nuoc, 75, 3, 5, 0, 0),
+  antiAir('Quạt lốc', Element.gio, 90, 5, 12, 35, 24),
+  beam('Tia laser', Element.anhSang, 125, 1, 13, 20, 1),
+  coil('Cột điện', Element.sam, 85, 3, 7, 25, 45),
+  mortar('Súng cối lửa', Element.lua, 110, 7, 7, 120, 90),
+  spore('Máy phun độc', Element.doc, 85, 5, 10, 9, 30),
+  vine('Cáp móc', Element.cay, 55, 5, 9, 24, 120),
+  swamp('Bể axit', Element.nuoc, 75, 3, 3, 14, 30);
 
   const TowerType(
     this.label,
@@ -104,31 +104,32 @@ enum RobotType {
   bool get specialist => this == engineer || this == shielder || this == digger;
   String get scout => switch (this) {
     engineer =>
-      'Hồi 8 máu mỗi giây trong 1 ô. Dùng Đá nung hoặc ưu tiên Nguy hiểm.',
-    shielder =>
-      'Tạo 30 màng nhầy mỗi 6 giây trong 1 ô. Dùng Nắng gắt hoặc Khói xua.',
-    digger => 'Đào từ hàng 10 tới hàng 3. Đặt Sương giá sát rào đá.',
-    nest => 'Mỗi 6 giây nở 3 Ấu trùng. Dùng Núi lửa phá tổ sớm.',
-    larva => 'Sau 8 giây thành Kiến lính hoặc Bọ hung giáp. Dùng Nấm độc.',
-    moth => 'Phấn làm tháp trong 2 ô đánh chậm 30% trong 3 giây. Dùng Gió lốc.',
-    worm => 'Mỗi đốt trong 5 đốt đều phá rào. Phun độc dọc cột.',
+      'Hồi 8 máu mỗi giây trong 1 ô. Dùng Đạn cháy hoặc ưu tiên Nguy hiểm.',
+    shielder => 'Tạo 30 màng nhầy mỗi 6 giây trong 1 ô. Dùng Laser phá màng hoặc Xung điện.',
+    digger => 'Đào từ hàng 10 tới hàng 3. Đặt Súng băng sát tường thép.',
+    nest => 'Mỗi 6 giây nở 3 Ấu thể. Dùng Súng cối lửa phá ổ sớm.',
+    larva =>
+      'Sau 8 giây thành Chó đột biến hoặc Gã khổng lồ. Dùng Máy phun độc.',
+    moth =>
+      'Phấn làm tháp trong 2 ô đánh chậm 30% trong 3 giây. Dùng Quạt lốc.',
+    worm => 'Mỗi đốt trong 5 đốt đều phá tường. Phun độc dọc cột.',
     _ => '',
   };
 
   String get label => switch (this) {
-    soldier => 'Kiến lính',
-    runner => 'Gián chạy',
-    heavy => 'Bọ hung giáp',
-    swarm => 'Đàn muỗi',
-    flying => 'Ong vò vẽ',
-    breaker => 'Mối phá rào',
-    engineer => 'Bọ chữa',
-    shielder => 'Bọ rùa vỏ cứng',
-    digger => 'Dế trũi',
-    nest => 'Tổ trứng',
-    larva => 'Ấu trùng',
-    moth => 'Bướm đêm',
-    worm => 'Sâu khổng lồ',
+    soldier => 'Chó đột biến',
+    runner => 'Kẻ chạy điên',
+    heavy => 'Gã khổng lồ',
+    swarm => 'Bầy ký sinh',
+    flying => 'Mắt bay',
+    breaker => 'Quái húc tường',
+    engineer => 'Quái hồi máu',
+    shielder => 'Quái màng nhầy',
+    digger => 'Quái đào đất',
+    nest => 'Ổ trứng',
+    larva => 'Ấu thể',
+    moth => 'Dơi phấn độc',
+    worm => 'Giun khổng lồ',
   };
 
   const RobotType(this.hp, this.speedTenths, this.dps, {this.armor = 0});
@@ -141,7 +142,7 @@ enum Priority {
   weakest('Yếu nhất'),
   danger('Nguy hiểm'),
   focus('Tập trung'),
-  air('Ong vò vẽ');
+  air('Mắt bay');
 
   const Priority(this.label);
   final String label;
@@ -153,13 +154,13 @@ int chapterOf(int level) => (level - 1) ~/ 5 + 1;
 int stageOf(int level) => (level - 1) % 5 + 1;
 
 enum Rule {
-  fast('Bọ nhanh hơn 10%'),
-  lowStart('Đầu trận 100 nhựa sống'),
-  weakWall('Rào đá yếu hơn 10%'),
+  fast('Quái nhanh hơn 10%'),
+  lowStart('Đầu trận 100 năng lượng'),
+  weakWall('Tường thép yếu hơn 10%'),
   noRest('Không nghỉ giữa đợt'),
   hidden('Không báo trước hướng tấn công'),
-  shield('20% bọ có màng nhầy 40'),
-  lowIncome('Nhận 3 nhựa sống mỗi giây'),
+  shield('20% quái có màng nhầy 40'),
+  lowIncome('Nhận 3 năng lượng mỗi giây'),
   fourSlots('Dùng được 4 trong 6 ô tháp');
 
   const Rule(this.label);
@@ -199,21 +200,21 @@ enum Variant {
   String label(int surge, {TowerType? banned}) => switch (this) {
     ban => 'Cấm ${banned?.label ?? '1 loại tháp'}',
     slots => 'Chỉ 4 ô tháp',
-    health => 'Máu bọ +${healthBonus(surge)}%',
+    health => 'Máu quái +${healthBonus(surge)}%',
     damage => 'Sát thương tháp −${damageCut(surge)}%',
-    speed => 'Bọ nhanh +${speedBonus(surge)}%',
-    shield => '${shieldShare(surge)}% bọ có màng nhầy ${shieldAmount(surge)}',
-    power => 'Nhựa sống mỗi giây −${powerCut(surge)}%',
-    wall => 'Rào đá −${wallCut(surge)}%',
+    speed => 'Quái nhanh +${speedBonus(surge)}%',
+    shield => '${shieldShare(surge)}% quái có màng nhầy ${shieldAmount(surge)}',
+    power => 'Năng lượng mỗi giây −${powerCut(surge)}%',
+    wall => 'Tường thép −${wallCut(surge)}%',
   };
 }
 
 enum Weather {
   clear('Trời đẹp', 'Không đổi chỉ số.'),
-  rain('Mưa', 'Lửa −20%, Sấm +20%, bùn rộng thêm 1 ô.'),
-  sun('Nắng gắt', 'Tia nắng +20%, Nước −15%.'),
-  wind('Gió mạnh', 'Gió lốc +20%, bọ bay có thể lệch cột.'),
-  fog('Sương mù', 'Giảm 1 hàng tầm đánh, trừ Tia nắng.');
+  rain('Mưa', 'Lửa −20%, Điện +20%, axit rộng thêm 1 ô.'),
+  sun('Nắng gắt', 'Tia laser +20%, Chất lỏng −15%.'),
+  wind('Gió mạnh', 'Quạt lốc +20%, quái bay có thể lệch cột.'),
+  fog('Sương mù', 'Giảm 1 hàng tầm đánh, trừ Tia laser.');
 
   const Weather(this.label, this.effect);
   final String label, effect;
@@ -232,15 +233,18 @@ typedef Gate = ({int left, int right, int share});
 
 /// Bản đồ của chương. Hàng đếm từ 1 ở trên cùng, tường ở hàng 14.
 enum MapLayout {
-  straight('Tường thẳng', 'Một cổng, bọ đi thẳng xuống.'),
-  twoGates('Hai cổng', 'Vách đá giữa chia hai cổng. Mất một cổng là thua.'),
-  funnel('Phễu đá', 'Đá dồn bọ vào ba cột giữa rồi mở lại.'),
+  straight('Tường thẳng', 'Một cổng, quái đi thẳng xuống.'),
+  twoGates('Hai cổng', 'Vách thép giữa chia hai cổng. Mất một cổng là thua.'),
+  funnel('Phễu thép', 'Khối thép dồn quái vào ba cột giữa rồi mở lại.'),
   threeGates(
     'Ba cổng nhỏ',
     'Ba cổng. Cổng giữa chỗ Z đứng ít máu nhất và không có ô tháp.',
   ),
-  moat('Hào nước', 'Hào giữa bàn làm chậm bọ đi đất. Có 2 ô tháp cạnh hào.'),
-  bend('Đường rẽ', 'Vách chéo đẩy bọ bên trái sang cổng phải.');
+  moat(
+    'Rãnh axit',
+    'Rãnh giữa bàn làm chậm quái đi đất. Có 2 ô tháp cạnh rãnh.',
+  ),
+  bend('Đường rẽ', 'Vách chéo đẩy quái bên trái sang cổng phải.');
 
   const MapLayout(this.label, this.intro);
   final String label, intro;
@@ -271,12 +275,12 @@ enum MapLayout {
   };
 
   String gateName(int index) => gates.length == 1
-      ? 'Rào đá'
+      ? 'Tường thép'
       : gates.length == 2
       ? (index == 0 ? 'Cổng trái' : 'Cổng phải')
       : const ['Cổng trái', 'Cổng giữa', 'Cổng phải'][index];
 
-  // Hào ở hàng 7, bọ đi đất chậm khi ở hàng 7 và 8.
+  // Rãnh ở hàng 7, quái đi đất chậm khi ở hàng 7 và 8.
   bool moatRow(int row) => this == moat && (row == 7 || row == 8);
   int get moatSlow => this == moat ? 40 : 0;
   List<int> get extraSlots =>
@@ -440,7 +444,7 @@ class Scenario {
             }
           }
         } else {
-          throw const FormatException('Nhóm bọ không hợp lệ');
+          throw const FormatException('Nhóm quái không hợp lệ');
         }
       }
       if (wave.isEmpty) throw const FormatException('Đợt trống');
@@ -467,9 +471,9 @@ class Scenario {
 }
 
 enum TowerGroup {
-  kinetic('Cây gió', [TowerType.gun, TowerType.antiAir, TowerType.vine]),
-  explosive('Đất lửa', [TowerType.cannon, TowerType.mortar, TowerType.spore]),
-  energy('Trời', [
+  kinetic('Cơ động', [TowerType.gun, TowerType.antiAir, TowerType.vine]),
+  explosive('Thuốc nổ', [TowerType.cannon, TowerType.mortar, TowerType.spore]),
+  energy('Điện lạnh', [
     TowerType.ice,
     TowerType.beam,
     TowerType.coil,

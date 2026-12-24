@@ -18,24 +18,25 @@ void main() {
     expect(
       {for (final t in TowerType.values) t.label: t.element.label},
       {
-        'Gai bắn': 'Cây',
-        'Đá lăn': 'Đất',
-        'Sương giá': 'Nước',
-        'Gió lốc': 'Gió',
-        'Tia nắng': 'Ánh sáng',
-        'Mây sấm': 'Sấm',
-        'Núi lửa': 'Lửa',
-        'Nấm độc': 'Độc',
-        'Dây leo': 'Cây',
-        'Đầm lầy': 'Nước',
+        'Súng liên thanh': 'Cơ khí',
+        'Đại bác': 'Đạn nặng',
+        'Súng băng': 'Chất lỏng',
+        'Quạt lốc': 'Khí nén',
+        'Tia laser': 'Laser',
+        'Cột điện': 'Điện',
+        'Súng cối lửa': 'Lửa',
+        'Máy phun độc': 'Độc',
+        'Cáp móc': 'Cơ khí',
+        'Bể axit': 'Chất lỏng',
       },
     );
   });
 
-  test('Chữ trên màn hình, danh mục và chương chỉ dùng chủ đề khu vườn', () {
+  test('Chữ trên màn hình, danh mục và chương không còn chủ đề khu vườn', () {
     final banned = RegExp(
-      r'robot|điện|linh kiện|súng|pháo|tên lửa|máy|xưởng',
+      r'(?<!\p{L})(robot|bọ|vườn|nhựa|hạt giống|rào|kiến|gián|muỗi|ong|mối|dế|bướm|gai|đá|nấm|rễ|bùn|đầm|hào|cổ thụ|dây leo|sương giá|gió lốc|tia nắng|mây sấm|núi lửa)(?!\p{L})',
       caseSensitive: false,
+      unicode: true,
     );
     void check(String value) =>
         expect(value, isNot(matches(banned)), reason: value);
@@ -71,6 +72,25 @@ void main() {
       for (final u in catalog) ...[u.label, u.description],
       for (final a in Apex.values) ...[a.label, a.effect],
       for (final t in Tactic.values) ...[t.label, t.detail],
+      for (final e in Element.values) e.label,
+      for (final f in Fusion.values) ...[f.label, f.effect, f.pair],
+      for (final m in Module.values) ...[m.label, m.description],
+      for (final t in Trait.values) t.effect,
+      for (final list in talents.values)
+        for (final t in list) t.name,
+      for (final m in MapLayout.values) ...[
+        m.label,
+        m.intro,
+        for (var i = 0; i < m.gates.length; i++) m.gateName(i),
+      ],
+      for (final w in Weather.values) ...[w.label, w.effect],
+      for (final q in QueenMove.values) q.label,
+      for (final c in ChallengeId.values)
+        Challenge(
+          c,
+          main: c == ChallengeId.noMain ? 'gun' : null,
+          element: c == ChallengeId.feared ? Element.cay : null,
+        ).label,
       for (final c in Combo.values) ...[c.label, c.detail],
     ]) {
       check(value);
@@ -91,7 +111,10 @@ void main() {
     expect(p.wallRank, 6);
     expect(p.modules, {'pierce': 3});
     expect(p.stars, {for (int i = 1; i <= 15; i++) i: i % 3 + 1});
-    expect(p.evolution.history.single.displayReason, endsWith('từ Gai bắn.'));
+    expect(
+      p.evolution.history.single.displayReason,
+      endsWith('từ Súng liên thanh.'),
+    );
     expect(p.encode(legacyReplay: true), raw);
     expect(Progress.decode(p.encode()).encode(), p.encode());
   });

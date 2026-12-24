@@ -33,25 +33,25 @@ class _TreeState extends State<EvolutionTree>
   Progress get p => widget.progress;
   late final labels = [
     for (final t in TowerType.values) t.label,
-    'Khu vườn',
+    'Căn cứ',
     'Kỹ năng',
-    'Nghiên cứu bọ',
+    'Nghiên cứu quái',
     if (p.unlockedChapter >= 22) 'Ghép nguyên tố',
   ];
   static const icons = [
-    Icons.eco,
-    Icons.terrain,
+    Icons.track_changes,
+    Icons.circle,
     Icons.ac_unit,
     Icons.air,
-    Icons.wb_sunny,
+    Icons.highlight,
     Icons.bolt,
     Icons.local_fire_department,
-    Icons.bubble_chart,
-    Icons.grass,
-    Icons.water,
-    Icons.yard,
+    Icons.science,
+    Icons.phishing,
+    Icons.opacity,
+    Icons.factory,
     Icons.auto_awesome,
-    Icons.bug_report,
+    Icons.biotech,
     Icons.hub,
   ];
   late final tabs = TabController(
@@ -303,7 +303,7 @@ class _TreeState extends State<EvolutionTree>
                 children: [
                   title(f.label, accent),
                   Text(f.pair),
-                  Text('${f.cost} nhựa sống'),
+                  Text('${f.cost} năng lượng'),
                 ],
               ),
             ),
@@ -316,7 +316,7 @@ class _TreeState extends State<EvolutionTree>
             style: TextStyle(color: GcColors.pulse),
           )
         else ...[
-          const Text('3 ngọc bậc 2 trở lên · 1500 hạt giống'),
+          const Text('3 ngọc bậc 2 trở lên · 1500 linh kiện'),
           if (p.hasParents(f))
             FilledButton(
               onPressed: p.canLearn(f) ? () => pay(f) : null,
@@ -367,7 +367,7 @@ class _TreeState extends State<EvolutionTree>
                 onPressed: selection.length == 3
                     ? () => Navigator.pop(context, true)
                     : null,
-                child: const Text('Dùng 3 ngọc và 1500 hạt giống'),
+                child: const Text('Dùng 3 ngọc và 1500 linh kiện'),
               ),
             ],
           ),
@@ -460,15 +460,15 @@ class _TreeState extends State<EvolutionTree>
       ),
       if (t == TowerType.spore)
         const Text(
-          'Phun dọc một cột. Mỗi lớp gây sát thương mỗi giây trong 4 giây, tối đa 5 lớp. Khi bọ chết, 2 lớp lan sang bọ gần nhất.',
+          'Phun dọc một cột. Mỗi lớp gây sát thương mỗi giây trong 4 giây, tối đa 5 lớp. Khi quái chết, 2 lớp lan sang quái gần nhất.',
         ),
       if (t == TowerType.vine)
         Text(
-          'Trói bọ nhanh nhất trong ${tower.bindSeconds.toStringAsFixed(2)} giây. Ưu tiên Kiến chúa, thời gian trói còn một nửa.',
+          'Trói quái nhanh nhất trong ${tower.bindSeconds.toStringAsFixed(2)} giây. Ưu tiên Nữ chúa, thời gian trói còn một nửa.',
         ),
       if (t == TowerType.swamp)
         Text(
-          'Bùn làm chậm ${tower.mudStrength}% và kéo Dế trũi lên mặt đất. Bọ bay không bị ảnh hưởng.',
+          'Axit làm chậm ${tower.mudStrength}% và kéo Quái đào đất lên mặt đất. Quái bay không bị ảnh hưởng.',
         ),
     ], needs: p.towerNeeds(t));
   }
@@ -499,7 +499,7 @@ class _TreeState extends State<EvolutionTree>
   Widget refine(TowerType? t, Color accent) {
     final n = p.refinement(t);
     return levelCard(
-      t == null ? 'Tinh luyện rào đá' : 'Tinh luyện',
+      t == null ? 'Gia cố tường thép' : 'Tinh luyện',
       accent,
       n,
       null,
@@ -507,7 +507,7 @@ class _TreeState extends State<EvolutionTree>
       bonus(t, n + 1),
       p.canRefine(t)
           ? []
-          : [t == null ? 'Rào đá dày cấp 5' : 'Chọn hướng đỉnh'],
+          : [t == null ? 'Tường thép dày cấp 5' : 'Chọn hướng đỉnh'],
       refinePrice(n),
       'refine-${t?.name ?? "wall"}',
       () => p.refine(t),
@@ -569,7 +569,7 @@ class _TreeState extends State<EvolutionTree>
         padding: const EdgeInsets.only(top: 8),
         child: Row(
           children: [
-            const Icon(Icons.grass, color: GcColors.energy, size: 17),
+            const Icon(Icons.memory, color: GcColors.energy, size: 17),
             const SizedBox(width: 5),
             Expanded(
               child: Text(
@@ -594,7 +594,7 @@ class _TreeState extends State<EvolutionTree>
   Widget apex(TowerType t, Color accent) {
     final needs = p.apexNeeds(t), chosen = p.apex[t], price = p.apexPrice(t);
     return panel(accent, [
-      title('Đỉnh · $price hạt giống', accent),
+      title('Đỉnh · $price linh kiện', accent),
       const SizedBox(height: 12),
       Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -642,7 +642,7 @@ class _TreeState extends State<EvolutionTree>
         ],
       ),
       if (needs.isEmpty && p.parts < price)
-        Text('Thiếu ${price - p.parts} hạt giống'),
+        Text('Thiếu ${price - p.parts} linh kiện'),
     ], needs: needs);
   }
 
@@ -659,7 +659,7 @@ class _TreeState extends State<EvolutionTree>
         final t = tower!;
         return switch (t) {
           TowerType.gun || TowerType.ice => '${t.depth + n - 1} hàng',
-          TowerType.swamp => '${100 + (n - 1) * 10}% sát thương bùn',
+          TowerType.swamp => '${100 + (n - 1) * 10}% sát thương axit',
           TowerType.beam => '${100 + 10 * (n - 1)}% tốc độ tích',
           _ =>
             '${t.period - (n - 1) * (t == TowerType.cannon || t == TowerType.mortar || t == TowerType.vine || t == TowerType.spore ? 3 : 1)} nhịp/phát',
@@ -673,33 +673,33 @@ class _TreeState extends State<EvolutionTree>
         );
       case Category.passive:
         return switch (Passive.values.byName(u.id)) {
-          Passive.wall => '+${10 * n}% máu rào đá',
-          Passive.battery => '+${25 * n} nhựa sống',
-          Passive.generator => '+${n * .5} nhựa sống/giây',
+          Passive.wall => '+${10 * n}% máu tường thép',
+          Passive.battery => '+${25 * n} năng lượng',
+          Passive.generator => '+${n * .5} năng lượng/giây',
           Passive.recovery => 'Giảm ${5 * n}% hồi chiêu',
           Passive.turret => '+$n ô đặt tháp',
         };
       case Category.active:
         return switch (Skill.values.byName(u.id)) {
           Skill.strike => '${70 + n * 10} sát thương · ${n == 5 ? 2 : 1} hàng',
-          Skill.repair => 'Hồi ${10 + 5 * n}% máu rào đá',
-          Skill.emp => 'Phá khiên, dừng ${1 + n * .5} giây',
+          Skill.repair => 'Hồi ${10 + 5 * n}% máu tường thép',
+          Skill.emp => 'Phá màng nhầy, dừng ${1 + n * .5} giây',
         };
       case Category.tech:
         return switch (Mutation.values.byName(u.id)) {
           Mutation.armor => 'Bỏ qua $n giáp',
           Mutation.shield => '+${40 * n} khiên mỗi đợt',
-          Mutation.resist => '+${10 * n}% chậm lên bọ có Chân bám',
+          Mutation.resist => '+${10 * n}% chậm lên quái có Kháng lạnh',
           Mutation.divide => '${15 * n}% chặn tách đôi',
           Mutation.scatter => '+${10 * n}% bán kính nổ',
           Mutation.flank =>
-            '+$n lượt dời${n == 3 ? ", dời giữa đợt 10 nhựa sống" : ""}',
+            '+$n lượt dời${n == 3 ? ", dời giữa đợt 10 năng lượng" : ""}',
         };
     }
   }
 
   String bonus(TowerType? tower, int r) {
-    if (tower == null) return '+${r * 2}% máu rào đá';
+    if (tower == null) return '+${r * 2}% máu tường thép';
     if (tower == TowerType.ice) {
       final extra = math.max(0, r - 15);
       return 'Chậm ${60 + math.min(r, 15)}%${extra > 0 ? " · giữ thêm ${(extra / 10).toStringAsFixed(1)} giây" : ""}';

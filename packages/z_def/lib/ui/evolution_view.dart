@@ -102,7 +102,7 @@ class _DiscoveryViewState extends State<DiscoveryView> {
           ),
           const SizedBox(height: 24),
           const Text(
-            'Bọ vừa tiến hóa',
+            'Quái vừa tiến hóa',
             textAlign: TextAlign.center,
             style: TextStyle(fontWeight: FontWeight.w800, fontSize: 26),
           ),
@@ -149,7 +149,7 @@ class _DiscoveryViewState extends State<DiscoveryView> {
           OutlinedButton.icon(
             onPressed: () => setState(() => details = !details),
             icon: Icon(details ? Icons.expand_less : Icons.expand_more),
-            label: Text(details ? 'Thu gọn' : 'Xem bọ'),
+            label: Text(details ? 'Thu gọn' : 'Xem quái'),
           ),
           const SizedBox(height: 8),
           OutlinedButton(

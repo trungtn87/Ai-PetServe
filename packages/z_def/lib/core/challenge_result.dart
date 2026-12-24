@@ -26,9 +26,9 @@ extension ChallengeResult on Game {
     if (_failure != null) return;
     final action = switch (challenge?.id) {
       ChallengeId.noSkills ||
-      ChallengeId.noRoots when order == Order.repair => 'dùng Mọc rễ',
-      ChallengeId.noSkills when order == Order.strike => 'dùng Mưa đá',
-      ChallengeId.noSkills when order == Order.emp => 'dùng Khói xua',
+      ChallengeId.noRoots when order == Order.repair => 'dùng Vá tường',
+      ChallengeId.noSkills when order == Order.strike => 'dùng Không kích',
+      ChallengeId.noSkills when order == Order.emp => 'dùng Xung điện',
       ChallengeId.noBurst when order == Order.overload => 'dùng Bùng sức',
       ChallengeId.steady when wave > 0 && order == Order.sell => 'bán tháp',
       ChallengeId.steady when wave > 0 && order == Order.move => 'dời tháp',
@@ -68,7 +68,7 @@ extension ChallengeResult on Game {
 
   List<String> get starReasons {
     final c = challenge;
-    String health(int goal) => 'Rào còn $wallPercent%, cần $goal%';
+    String health(int goal) => 'Tường còn $wallPercent%, cần $goal%';
     final reason = switch (c?.id) {
       null => health(90),
       ChallengeId.feared =>
@@ -76,12 +76,12 @@ extension ChallengeResult on Game {
             '${c!.element!.label} gây $fearedPercent% sát thương, cần ${Challenge.target}%',
       ChallengeId.queen60 =>
         _queenKilled == null
-            ? 'Chưa hạ Kiến chúa'
-            : 'Hạ Kiến chúa sau ${(queenTicks / hz).ceil()} giây, tối đa ${Challenge.seconds} giây',
+            ? 'Chưa hạ Nữ chúa'
+            : 'Hạ Nữ chúa sau ${(queenTicks / hz).ceil()} giây, tối đa ${Challenge.seconds} giây',
       _ => _failure ?? c!.label,
     };
     return [
-      phase == Phase.won ? 'Thắng trận' : 'Rào đá đã vỡ',
+      phase == Phase.won ? 'Thắng trận' : 'Tường thép đã vỡ',
       health(c == null ? 50 : 60),
       c != null && stars < 2 ? 'Chưa đạt 2 sao · $reason' : reason,
     ];

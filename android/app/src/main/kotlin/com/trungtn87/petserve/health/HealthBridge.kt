@@ -19,11 +19,13 @@ class HealthBridge(private val activity: Activity) {
 
     private val db by lazy { RideDatabase.getInstance(activity) }
     private val steps = StepsReader(activity)
+    private val sleep = SleepBridge(activity)
     private var starting: MethodChannel.Result? = null
 
     fun register(messenger: BinaryMessenger) {
         MethodChannel(messenger, "petserve/rides").setMethodCallHandler(::rides)
         MethodChannel(messenger, "petserve/steps").setMethodCallHandler(steps::method)
+        MethodChannel(messenger, "petserve/sleep").setMethodCallHandler(sleep::method)
     }
 
     internal fun rides(call: MethodCall, reply: MethodChannel.Result) {
@@ -96,7 +98,10 @@ class HealthBridge(private val activity: Activity) {
                     PackageManager.PERMISSION_GRANTED -> reply.success("coarse")
                 else -> reply.success("denied")
             }
-        } else steps.permissionResult(code)
+        } else {
+            steps.permissionResult(code)
+            sleep.permissionResult(code)
+        }
     }
 
     fun activityResult(code: Int) = steps.permissionResult(code)

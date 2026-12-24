@@ -25,6 +25,8 @@
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
     <uses-permission android:name="android.permission.health.READ_STEPS" />
+    <!-- Đoán giờ ngủ từ ánh sáng và chuyển động. Chỉ hỏi khi Owner bấm Bật. -->
+    <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />
 
     <application
@@ -76,6 +78,14 @@
             <intent-filter><action android:name="android.intent.action.BOOT_COMPLETED" /></intent-filter>
         </receiver>
         <service android:name=".health.RideService" android:foregroundServiceType="location" android:stopWithTask="false" android:exported="false" />
+        <receiver android:name=".health.SleepReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+                <action android:name="com.htc.intent.action.QUICKBOOT_POWERON" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
         <!-- Health Connect mở màn giải thích quyền: Android 13 trở xuống, rồi từ Android 14. -->
         <activity android:name=".health.HealthPrivacyActivity" android:exported="true"
             android:excludeFromRecents="true" android:taskAffinity="com.trungtn87.petserve.health"

@@ -1,0 +1,604 @@
+import 'dart:math' as math;
+import 'dart:ui' as ui;
+
+import 'package:material_ui/material_ui.dart';
+
+import '../core/pilot.dart';
+import 'art.dart';
+import 'palette.dart';
+import 'zones.dart';
+
+extension GiftLook on MechGift {
+  Color get color => switch (this) {
+    MechGift.barrel => GcColors.amberTop,
+    MechGift.rate => GcColors.energy,
+    MechGift.power => const Color(0xffff7a4a),
+    MechGift.rocket => const Color(0xffff5a4a),
+    MechGift.bolt => const Color(0xffb48cff),
+    MechGift.frost => GcColors.slow,
+    MechGift.pierce => const Color(0xffe8f0f8),
+    MechGift.drone => const Color(0xff61f2dd),
+    MechGift.heal => GcColors.pulse,
+    MechGift.shield => const Color(0xff4aa8ff),
+  };
+  IconData get icon => switch (this) {
+    MechGift.barrel => Icons.add_circle,
+    MechGift.rate => Icons.fast_forward,
+    MechGift.power => Icons.whatshot,
+    MechGift.rocket => Icons.rocket_launch,
+    MechGift.bolt => Icons.bolt,
+    MechGift.frost => Icons.ac_unit,
+    MechGift.pierce => Icons.arrow_upward,
+    MechGift.drone => Icons.flight,
+    MechGift.heal => Icons.healing,
+    MechGift.shield => Icons.shield,
+  };
+}
+
+/// Mỗi tầng một khu, đi vòng qua năm khu.
+Zone zoneOf(int floor) => Zone.values[(floor - 1) % Zone.values.length];
+
+Set<String> mechSheets(int floor) => {
+  'mech',
+  'hub_parts',
+  'mob_queen',
+  zoneOf(floor).board,
+  for (final p in Prey.values)
+    if (p.type case final t?) 'mob_${t.name}',
+};
+
+/// Chữ vẽ trên bàn, dàn một lần rồi dùng lại cho mọi khung hình.
+class MechLabels {
+  MechLabels(this.family);
+  final String? family;
+  final _done = <(String, double, Color, double), TextPainter>{};
+
+  void draw(
+    Canvas canvas,
+    String text,
+    Offset center,
+    double size, {
+    Color color = Colors.white,
+    double width = 400,
+    String? font,
+  }) {
+    final t = _done[(text, size, color, width)] ??= TextPainter(
+      text: TextSpan(
+        text: text,
+        style: TextStyle(
+          fontFamily: font ?? family,
+          fontSize: size,
+          height: 1.12,
+          color: color,
+          fontWeight: font == null ? FontWeight.w800 : null,
+          shadows: const [
+            Shadow(
+              color: Color(0xcc000000),
+              offset: Offset(0, 1.5),
+              blurRadius: 2,
+            ),
+          ],
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+      textAlign: TextAlign.center,
+    )..layout(maxWidth: width);
+    t.paint(canvas, center - Offset(t.width / 2, t.height / 2));
+  }
+
+  void icon(Canvas canvas, IconData icon, Offset c, double size, Color color) =>
+      draw(
+        canvas,
+        String.fromCharCode(icon.codePoint),
+        c,
+        size,
+        color: color,
+        font: icon.fontFamily,
+      );
+
+  void dispose() {
+    for (final t in _done.values) {
+      t.dispose();
+    }
+    _done.clear();
+  }
+}
+
+/// Vẽ một ván Lái máy. Chỉ đọc trạng thái trận.
+class MechPainter extends CustomPainter {
+  MechPainter(this.run, this.labels, {required this.still, super.repaint});
+  final PilotRun run;
+  final MechLabels labels;
+
+  /// Owner bật Giảm rung và nhấp nháy.
+  final bool still;
+
+  /// Cỡ một ô. Màn thấp thì thu lại để vẫn thấy quái từ xa.
+  static double cellOf(Size size) =>
+      math.min(size.width / pilotWidth, size.height / 13.6);
+
+  ZArt? get _art => ZArt.current.value;
+  static final _smooth = Paint()..filterQuality = FilterQuality.medium;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final cell = cellOf(size);
+    canvas
+      ..save()
+      ..clipRect(Offset.zero & size)
+      // Neo theo đáy: máy luôn nằm sát ngón tay, phần dư nằm phía trên.
+      ..translate(
+        (size.width - cell * pilotWidth) / 2,
+        size.height - cell * pilotHeight,
+      );
+    final hurt = run.tick - run.hurtAt;
+    if (!still && hurt < 12) {
+      canvas.translate(math.sin(run.tick * 1.5) * 3 * (1 - hurt / 12), 0);
+    }
+    _floor(canvas, size, cell);
+    for (final g in run.gates) {
+      _gate(canvas, g, cell);
+    }
+    for (final c in run.cells) {
+      _powerCell(canvas, Offset(c.x, c.y) * cell, cell);
+    }
+    _prey(canvas, cell);
+    for (final s in run.shots) {
+      s.rocket ? _rocket(canvas, s, cell) : _bullet(canvas, s, cell);
+    }
+    for (final s in run.spits) {
+      final p = Offset(s.x, s.y) * cell;
+      _glow(canvas, p, cell * .41, const Color(0xffc04aff), .95);
+      canvas
+        ..drawCircle(p, cell * .16, Paint()..color = const Color(0xff7a1fd0))
+        ..drawCircle(
+          p - Offset(cell * .04, cell * .05),
+          cell * .07,
+          Paint()..color = const Color(0xfff0c8ff),
+        );
+    }
+    _mech(canvas, cell);
+    for (final s in run.sparks) {
+      _spark(canvas, s, cell);
+    }
+    canvas.restore();
+  }
+
+  void _glow(Canvas canvas, Offset c, double r, Color color, [double a = 1]) {
+    final art = _art;
+    if (art == null || a <= 0) return;
+    canvas.drawImageRect(
+      art.glow,
+      const Rect.fromLTWH(0, 0, 64, 64),
+      Rect.fromCircle(center: c, radius: r),
+      Paint()
+        ..blendMode = BlendMode.plus
+        ..colorFilter = ColorFilter.mode(
+          color.withValues(alpha: a.clamp(0, 1)),
+          BlendMode.modulate,
+        ),
+    );
+  }
+
+  /// Sàn trôi xuống nên máy như đang tiến lên. Phần giữa của tranh sàn lặp
+  /// đúng theo ô gạch.
+  void _floor(Canvas canvas, Size size, double cell) {
+    const from = 103.6, tall = 545.6, wide = 412.0;
+    final image = _art?.picture(zoneOf(run.floor).board);
+    final width = math.max(size.width, cell * pilotWidth);
+    final left = (cell * pilotWidth - width) / 2;
+    final top = cell * pilotHeight - size.height;
+    final room = Rect.fromLTRB(
+      left - 4,
+      math.min(0, top),
+      left + width + 4,
+      cell * pilotHeight,
+    );
+    canvas.drawRect(room, Paint()..color = GcColors.floor);
+    if (image != null) {
+      final k = image.width / wide;
+      final source = Rect.fromLTWH(
+        0,
+        from * k,
+        image.width.toDouble(),
+        tall * k,
+      );
+      final h = tall * width / wide;
+      final shift = (run.tick * 2.1 / pilotHz * cell * .9) % h;
+      for (var y = shift - h; y < room.bottom; y += h) {
+        if (y + h < room.top) continue;
+        canvas.drawImageRect(
+          image,
+          source,
+          Rect.fromLTWH(left, y, width, h + 1),
+          _smooth,
+        );
+      }
+    }
+    canvas.drawRect(room, Paint()..color = const Color(0x33000814));
+  }
+
+  void _gate(Canvas canvas, GiftGate g, double cell) {
+    final y = g.y * cell;
+    for (var i = 0; i < 2; i++) {
+      final gift = i == 0 ? g.left : g.right;
+      // Cổng không chọn biến mất khi đã đi qua, cổng chọn mờ dần.
+      if (g.taken != null && g.taken != i && g.y > 12.6) continue;
+      final fade = g.taken == null ? 1.0 : 1 - ((g.y - 12.1) / 2).clamp(0, 1);
+      if (fade <= 0) continue;
+      final box = Rect.fromLTWH(
+        cell * (i == 0 ? .37 : 3.6),
+        y - cell * 1.05,
+        cell * 3.03,
+        cell * 1.7,
+      );
+      if (fade < 1) {
+        canvas.saveLayer(
+          box.inflate(cell * .3),
+          Paint()..color = Color.fromRGBO(0, 0, 0, fade.toDouble()),
+        );
+      }
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(box, Radius.circular(cell * .16)),
+        Paint()
+          ..shader = ui.Gradient.linear(box.topCenter, box.bottomCenter, [
+            gift.color.withValues(alpha: .14),
+            gift.color.withValues(alpha: .62),
+          ]),
+      );
+      final post = Size(cell * .24, box.height + cell * .26);
+      for (final x in [box.left, box.right - post.width]) {
+        _bar(
+          canvas,
+          Offset(x, box.top - cell * .13) & post,
+          const Color(0xff4a5866),
+        );
+      }
+      _bar(
+        canvas,
+        Rect.fromLTWH(box.left, box.top - cell * .2, box.width, cell * .2),
+        gift.color,
+      );
+      labels
+        ..icon(
+          canvas,
+          gift.icon,
+          Offset(box.center.dx, box.top + cell * .55),
+          cell * .58,
+          Colors.white,
+        )
+        ..draw(
+          canvas,
+          gift.label,
+          Offset(box.center.dx, box.top + cell * 1.25),
+          cell * .28,
+          width: box.width - cell * .5,
+        );
+      if (fade < 1) canvas.restore();
+    }
+  }
+
+  void _bar(Canvas canvas, Rect r, Color color) {
+    final shape = RRect.fromRectAndRadius(r, const Radius.circular(4));
+    canvas
+      ..drawRRect(shape, Paint()..color = color)
+      ..drawRRect(
+        shape.deflate(.7),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.4
+          ..color = GcColors.edge,
+      );
+  }
+
+  void _powerCell(Canvas canvas, Offset p, double cell) {
+    _glow(canvas, p, cell * .44, GcColors.energy, .8);
+    _bar(
+      canvas,
+      Rect.fromCenter(center: p, width: cell * .37, height: cell * .47),
+      GcColors.energy,
+    );
+    labels.icon(canvas, Icons.bolt, p, cell * .34, const Color(0xff4a2c00));
+  }
+
+  void _prey(Canvas canvas, double cell) {
+    final all = [...run.prey]..sort((a, b) => a.y.compareTo(b.y));
+    final shade = Paint()..color = const Color(0x55000000);
+    for (final e in all) {
+      if (e.kind.flies) continue;
+      canvas.drawOval(
+        Rect.fromCenter(
+          center: Offset(e.x, e.y + e.radius * .75) * cell,
+          width: e.radius * cell * 2.1,
+          height: e.radius * cell * .8,
+        ),
+        shade,
+      );
+    }
+    final roar = run.sparks
+        .where((s) => s.kind == SparkKind.roar)
+        .lastOrNull
+        ?.tick;
+    for (final e in all) {
+      final p = Offset(e.x, e.y) * cell;
+      final struck = run.tick - e.hitAt < 4;
+      // Trùm trúng đạn liên tục nên chỉ sáng nhẹ, không chớp trắng cả con.
+      final tint = struck && !still
+          ? Color(e.boss ? 0x26ffffff : 0x99ffffff)
+          : e.slow > 0
+          ? const Color(0x667fdcff)
+          : null;
+      final paint = tint == null
+          ? _smooth
+          : (Paint()
+              ..filterQuality = FilterQuality.medium
+              ..colorFilter = ColorFilter.mode(tint, BlendMode.srcATop));
+      final frame = switch (e.kind.type) {
+        null when roar != null && run.tick - roar < 32 =>
+          'queen_c${(run.tick - roar) ~/ 8}',
+        null => 'queen_${run.tick ~/ 8 % 8}',
+        final t when e.kind.flies => '${t.name}_${(run.tick ~/ 4 + e.id) % 8}',
+        final t => '${t.name}_${((e.y * 14).floor() + e.id) % 8}',
+      };
+      final drawn =
+          _art?.draw(canvas, frame, p, e.kind.span * cell, paint: paint) ??
+          false;
+      if (!drawn) {
+        canvas.drawCircle(
+          p,
+          e.radius * cell,
+          Paint()
+            ..color = switch (e.kind.type) {
+              null => GcColors.mutation,
+              final t => GcColors.robot(t),
+            },
+        );
+      }
+      if (e.boss || e.hp >= e.maxHp) continue;
+      final w = e.radius * cell * 1.7;
+      final bar = Rect.fromCenter(
+        center: p - Offset(0, e.radius * cell * 1.45),
+        width: w,
+        height: 5,
+      );
+      canvas
+        ..drawRect(bar, Paint()..color = const Color(0xcc10151b))
+        ..drawRect(
+          Rect.fromLTWH(
+            bar.left + 1,
+            bar.top + 1,
+            (w - 2) * (e.hp / e.maxHp).clamp(0, 1),
+            3,
+          ),
+          Paint()..color = GcColors.enemy,
+        );
+    }
+  }
+
+  void _bullet(Canvas canvas, PilotShot s, double cell) {
+    final p = Offset(s.x, s.y) * cell;
+    final tail = Offset(s.vx, s.vy) * (cell / 51);
+    final hot = run.surge > 0;
+    canvas
+      ..drawLine(
+        p,
+        p - tail,
+        Paint()
+          ..strokeWidth = cell * .09
+          ..strokeCap = StrokeCap.round
+          ..color = Color(hot ? 0xccff8a2a : 0xbfffb52a),
+      )
+      ..drawLine(
+        p,
+        p - tail * .55,
+        Paint()
+          ..strokeWidth = cell * .045
+          ..strokeCap = StrokeCap.round
+          ..color = const Color(0xfffff6d0),
+      );
+  }
+
+  void _rocket(Canvas canvas, PilotShot s, double cell) {
+    final p = Offset(s.x, s.y) * cell, a = math.atan2(s.vy, s.vx);
+    final back = Offset(-math.cos(a), -math.sin(a)) * cell;
+    _glow(canvas, p + back * .24, cell * .34, const Color(0xffff7a1a));
+    for (var i = 1; i < 5; i++) {
+      canvas.drawCircle(
+        p + back * (.2 + i * .15),
+        cell * (.034 + i * .027),
+        Paint()..color = Color.fromRGBO(190, 196, 204, .34 - i * .06),
+      );
+    }
+    canvas
+      ..save()
+      ..translate(p.dx, p.dy)
+      ..rotate(a)
+      ..drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTWH(-cell * .19, -cell * .076, cell * .34, cell * .152),
+          Radius.circular(cell * .06),
+        ),
+        Paint()..color = const Color(0xffe8eef4),
+      )
+      ..drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTWH(cell * .07, -cell * .076, cell * .14, cell * .152),
+          Radius.circular(cell * .06),
+        ),
+        Paint()..color = const Color(0xffe5391f),
+      )
+      ..restore();
+  }
+
+  void _mech(Canvas canvas, double cell) {
+    final p = Offset(run.x, mechRow) * cell;
+    canvas.drawOval(
+      Rect.fromCenter(
+        center: p + Offset(0, cell * .65),
+        width: cell * 1.77,
+        height: cell * .58,
+      ),
+      Paint()..color = const Color(0x66000000),
+    );
+    if (run.surge > 0) {
+      _glow(canvas, p, cell * 1.63, const Color(0xffffa21a), .7);
+    }
+    final firing = run.tick - run.firedAt < 4;
+    final frame = firing && !still
+        ? 'mech${run.stage}_s0'
+        : 'mech${run.stage}_${run.tick ~/ 6 % 8}';
+    canvas
+      ..save()
+      ..translate(p.dx, p.dy)
+      ..rotate((run.velocity * .016).clamp(-.16, .16));
+    final drawn =
+        _art?.draw(
+          canvas,
+          frame,
+          Offset.zero,
+          cell * (2.55 + run.stage * .14),
+          paint: run.tick - run.hurtAt < 8
+              ? (Paint()
+                  ..filterQuality = FilterQuality.medium
+                  ..colorFilter = const ColorFilter.mode(
+                    Color(0x88ff4a3a),
+                    BlendMode.srcATop,
+                  ))
+              : null,
+        ) ??
+        false;
+    if (!drawn) {
+      canvas.drawCircle(
+        Offset.zero,
+        cell * .7,
+        Paint()..color = GcColors.amberTop,
+      );
+    }
+    canvas.restore();
+    if (firing && !still) {
+      for (final side in const [-1, 1]) {
+        _glow(
+          canvas,
+          p + Offset(side * cell * .68, -cell),
+          cell * .4,
+          const Color(0xffffd98a),
+        );
+      }
+    }
+    if (run.shield > 0) {
+      canvas.drawOval(
+        Rect.fromCenter(center: p, width: cell * 2.3, height: cell * 2.38),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 4
+          ..color = const Color(0xaa6ac4ff),
+      );
+    }
+    for (var i = 0; i < math.min(2, run.count(MechGift.drone)); i++) {
+      final o =
+          p +
+          Offset(
+            (i == 0 ? 1.15 : -1.15) * cell,
+            cell * (-.4 + math.sin(run.tick / 14 + i) * .08),
+          );
+      _glow(canvas, o, cell * .4, const Color(0xff61f2dd), .6);
+      _bar(
+        canvas,
+        Rect.fromCenter(center: o, width: cell * .44, height: cell * .27),
+        const Color(0xffc3ced9),
+      );
+      for (final side in const [-1, 1]) {
+        canvas.drawOval(
+          Rect.fromCenter(
+            center: o + Offset(side * cell * .29, -cell * .09),
+            width: cell * .34,
+            height: cell * .09,
+          ),
+          Paint()..color = const Color(0x99dff6ff),
+        );
+      }
+    }
+  }
+
+  void _spark(Canvas canvas, Spark s, double cell) {
+    final a = (run.tick - s.tick) / 40;
+    if (a >= 1) return;
+    final p = Offset(s.x, s.y) * cell, r = s.radius * cell;
+    switch (s.kind) {
+      case SparkKind.blast:
+        _glow(canvas, p, r * (.7 + a), const Color(0xffff8a2a), 1 - a);
+        _glow(canvas, p, r * .5, const Color(0xfffff2c0), 1 - a * 1.4);
+        canvas.drawCircle(
+          p,
+          r * (.3 + a * .7),
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 3 * (1 - a)
+            ..color = Color.fromRGBO(255, 236, 180, 1 - a),
+        );
+      case SparkKind.splat:
+        for (var i = 0; i < 8; i++) {
+          canvas.drawCircle(
+            p + Offset.fromDirection(i * .785 + s.x * 3, r * (.4 + a * 1.5)),
+            r * .22 * (1 - a),
+            Paint()
+              ..color = (i.isEven ? GcColors.pulse : const Color(0xff6fb52a))
+                  .withValues(alpha: 1 - a),
+          );
+        }
+        _glow(canvas, p, r * 1.6, GcColors.pulse, (1 - a) * .7);
+      case SparkKind.bolt:
+        if (a < .5) _bolt(canvas, s, cell, 1 - a * 2);
+      case SparkKind.struck:
+        if (!still) {
+          _glow(canvas, p, cell * (1 + a), const Color(0xffc04aff), 1 - a);
+        }
+      case SparkKind.gift:
+        _glow(canvas, p, cell * (1.1 + a * 2), const Color(0xffffe27a), 1 - a);
+        labels.draw(
+          canvas,
+          s.gift!.label,
+          p - Offset(0, cell * (1.56 + a * .58)),
+          cell * .34,
+          color: const Color(0xffffe27a),
+        );
+      case SparkKind.pickup:
+        _glow(canvas, p, cell * 1.2, GcColors.energy, 1 - a);
+      case SparkKind.roar:
+        break;
+    }
+  }
+
+  void _bolt(Canvas canvas, Spark s, double cell, double alpha) {
+    final from = Offset(s.x, s.y) * cell, to = Offset(s.toX, s.toY) * cell;
+    // Giảm nhấp nháy thì tia đứng yên một hình.
+    final rng = math.Random(s.tick + (still ? 0 : run.tick ~/ 4) + s.x.round());
+    final path = Path()..moveTo(from.dx, from.dy);
+    for (var i = 1; i < 7; i++) {
+      final q = Offset.lerp(from, to, i / 7)!;
+      path.lineTo(
+        q.dx + (rng.nextDouble() - .5) * cell * .37,
+        q.dy + (rng.nextDouble() - .5) * cell * .37,
+      );
+    }
+    path.lineTo(to.dx, to.dy);
+    for (final (width, color, a) in const [
+      (9.0, Color(0xffa070ff), .4),
+      (4.0, Color(0xffc8a8ff), 1.0),
+      (1.6, Colors.white, 1.0),
+    ]) {
+      canvas.drawPath(
+        path,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = width
+          ..color = color.withValues(alpha: a * alpha),
+      );
+    }
+    _glow(canvas, to, cell * .5, const Color(0xffb48cff), alpha);
+  }
+
+  @override
+  bool shouldRepaint(MechPainter old) =>
+      old.run != run || old.still != still || old.labels != labels;
+}

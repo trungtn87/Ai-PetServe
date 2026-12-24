@@ -26,13 +26,17 @@ class ResultHeader extends StatefulWidget {
     super.key,
     required this.won,
     required this.place,
-    required this.stars,
+    this.stars = 0,
+    this.badge,
     required this.rewards,
     required this.still,
   });
   final bool won, still;
   final String place;
   final int stars;
+
+  /// Hình thay cho hàng sao ở chế độ không chấm sao.
+  final Widget? badge;
   final List<Reward> rewards;
 
   @override
@@ -75,14 +79,16 @@ class _ResultHeaderState extends State<ResultHeader>
           width: double.infinity,
           child: CustomPaint(
             painter: widget.won ? _RayPainter(play.value) : null,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                for (final (i, order) in const [0, 1, 2].indexed)
-                  _star(i, order),
-              ],
-            ),
+            child: widget.badge != null
+                ? Center(child: widget.badge)
+                : Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      for (final (i, order) in const [0, 1, 2].indexed)
+                        _star(i, order),
+                    ],
+                  ),
           ),
         ),
         Text(

@@ -28,7 +28,7 @@ Mở từ ô **Sức khỏe** ở Trang chủ, hoặc bật mục **Đạp xe** 
 - Chưa có số liệu thì ghi rõ, không hiện số 0.
 - Mục tiêu bước đặt trong menu ba chấm, để trống là không dùng.
 
-## Giờ ngủ (2.12.0)
+## Giờ ngủ (2.14.0)
 
 - Mặc định tắt. Bấm **Bật** ở thẻ Giờ ngủ rồi cho quyền **Hoạt động thể chất**. Cần Android 10 trở lên và Google Play services.
 - Google đoán giờ ngủ và giờ dậy từ ánh sáng và chuyển động, gửi cho Z sau khi thức dậy. **Đây là ước đoán.** Không có ngủ sâu, ngủ nông.

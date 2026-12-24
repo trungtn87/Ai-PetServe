@@ -9,7 +9,7 @@ import 'elements.dart';
 import 'pilot.dart';
 import 'rng.dart';
 export 'elements.dart';
-export 'pilot.dart' show Hangar;
+export 'pilot.dart' show DailyRuns, Hangar;
 part 'growth.dart';
 part 'advancement.dart';
 part 'relief.dart';
@@ -93,6 +93,9 @@ class Progress {
 
   /// Chế độ Lái máy, không ảnh hưởng gì tới chiến dịch ngoài linh kiện.
   final hangar = Hangar();
+
+  /// Chế độ Sinh tồn, cũng chỉ góp linh kiện cho chiến dịch.
+  final siege = Siege();
   int parts = 0;
   final towers = <TowerType, int>{};
   final ammo = <TowerType, int>{};
@@ -282,6 +285,7 @@ class Progress {
             for (final e in relief.entries) e.key.toString(): e.value.toJson(),
           },
         if (!hangar.fresh) 'mech': hangar.toJson(),
+        if (!siege.fresh) 'siege': siege.toJson(playing: includeLevels),
         if (seenMaps.isNotEmpty) 'maps': [for (final m in seenMaps) m.name],
         if (apex.isNotEmpty)
           'apex': {for (final e in apex.entries) e.key.name: e.value.name},
@@ -409,6 +413,9 @@ class Progress {
     }
     if (data['mech'] case final Map<String, dynamic> mech) {
       p.hangar.read(mech);
+    }
+    if (data['siege'] case final Map<String, dynamic> siege) {
+      p.siege.read(siege);
     }
     p.readAdvanced(data);
     if (data.containsKey("evolution")) {

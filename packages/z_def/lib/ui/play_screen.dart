@@ -14,11 +14,14 @@ import 'art.dart';
 import 'board_fx.dart';
 import 'board_painter.dart';
 import 'palette.dart';
+import 'pieces.dart';
 import 'result.dart';
 import 'steel.dart';
 import 'zones.dart';
 import 'evolution_view.dart';
 import '../core/evolution.dart';
+
+part 'siege_play.dart';
 
 enum _Mode { select, move, strike, focus }
 
@@ -94,18 +97,22 @@ class PlayScreenState extends State<PlayScreen>
     }
   }
 
+  Game _create() => Game(
+    widget.scenario,
+    seed: widget.seed,
+    level: widget.level,
+    effects: true,
+    progress: widget.campaign.progress,
+    loadout: widget.loadout,
+  );
+
+  Set<String> _sheets() => sheetsFor(game);
+
   void _reset() {
     payout = null;
     discovery = null;
-    game = Game(
-      widget.scenario,
-      seed: widget.seed,
-      level: widget.level,
-      effects: true,
-      progress: widget.campaign.progress,
-      loadout: widget.loadout,
-    );
-    ZArt.focus(this, sheetsFor(game));
+    game = _create();
+    ZArt.focus(this, _sheets());
     _fx = BoardFx();
     _units = 0;
     _forecastOpen = false;
@@ -132,7 +139,7 @@ class PlayScreenState extends State<PlayScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state != AppLifecycleState.resumed && !game.over) setState(_pause);
+    if (state != AppLifecycleState.resumed && !_done) setState(_pause);
   }
 
   @override
@@ -145,8 +152,11 @@ class PlayScreenState extends State<PlayScreen>
       colorSchemeSeed: GcColors.core,
     );
     // AlarmHost có thể đẩy màn chuông trong cùng Activity.
-    if (ModalRoute.isCurrentOf(context) == false && !game.over) _pause();
+    if (ModalRoute.isCurrentOf(context) == false && !_done) _pause();
   }
+
+  /// Trận đã khép lại, không còn gì để tạm dừng.
+  bool get _done => game.over;
 
   void _pause() {
     paused = true;
@@ -376,7 +386,7 @@ class PlayScreenState extends State<PlayScreen>
 
   @override
   Widget build(BuildContext context) => PopScope(
-    canPop: game.over || game.phase == Phase.prepare || paused,
+    canPop: _done || game.phase == Phase.prepare || paused,
     onPopInvokedWithResult: (popped, _) {
       if (!popped) setState(_pause);
     },
@@ -388,29 +398,34 @@ class PlayScreenState extends State<PlayScreen>
           child: Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 520),
-              child: game.over
-                  ? _afterBattle()
-                  : paused
-                  ? Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        ExcludeSemantics(child: IgnorePointer(child: _play())),
-                        ColoredBox(
-                          color: GcColors.background.withValues(alpha: .72),
-                          child: Center(child: _paused()),
-                        ),
-                      ],
-                    )
-                  : game.phase == Phase.choice
-                  ? _orders()
-                  : _forecastOpen
-                  ? _forecast()
-                  : _play(),
+              child: _content(),
             ),
           ),
         ),
       ),
     ),
+  );
+
+  Widget _content() => game.over
+      ? _afterBattle()
+      : paused
+      ? _covered(_paused())
+      : game.phase == Phase.choice
+      ? _orders()
+      : _forecastOpen
+      ? _forecast()
+      : _play();
+
+  /// Bàn đấu mờ phía sau, [child] nổi lên trên.
+  Widget _covered(Widget child) => Stack(
+    fit: StackFit.expand,
+    children: [
+      ExcludeSemantics(child: IgnorePointer(child: _play())),
+      ColoredBox(
+        color: GcColors.background.withValues(alpha: .72),
+        child: Center(child: child),
+      ),
+    ],
   );
 
   Widget _paused() => Column(
@@ -644,11 +659,10 @@ class PlayScreenState extends State<PlayScreen>
 
   static const _hudHeight = 52.0;
 
-  /// Thanh trên: tường thép, đợt, năng lượng, tốc độ và tạm dừng.
-  Widget _hud() {
-    final prepare = game.phase == Phase.prepare;
+  /// Tên đợt và một dòng nhỏ bên dưới.
+  (String, String?) _title() {
     final direction = game.fighting ? null : game.scenario.direction(game.wave);
-    final (title, detail) = prepare
+    return game.phase == Phase.prepare
         ? ('Chuẩn bị', direction)
         : game.fighting
         ? (
@@ -660,20 +674,27 @@ class PlayScreenState extends State<PlayScreen>
                 : "Giao chiến"} · ${game.waveTick ~/ hz} s',
           )
         : ('Nghỉ · ${(game.rest / hz).ceil()} giây', direction);
+  }
+
+  Widget _back() => SizedBox(
+    width: 34,
+    child: IconButton(
+      tooltip: 'Quay lại',
+      padding: EdgeInsets.zero,
+      onPressed: () => Navigator.maybePop(context),
+      icon: const Icon(Icons.arrow_back),
+    ),
+  );
+
+  /// Thanh trên: tường thép, đợt, năng lượng, tốc độ và tạm dừng.
+  Widget _hud() {
+    final (title, detail) = _title();
     return Padding(
       padding: const EdgeInsets.fromLTRB(4, 4, 6, 4),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SizedBox(
-            width: 34,
-            child: IconButton(
-              tooltip: 'Quay lại',
-              padding: EdgeInsets.zero,
-              onPressed: () => Navigator.maybePop(context),
-              icon: const Icon(Icons.arrow_back),
-            ),
-          ),
+          _back(),
           const SizedBox(width: 2),
           Expanded(flex: 11, child: _wallPlate()),
           const SizedBox(width: 4),
@@ -819,80 +840,75 @@ class PlayScreenState extends State<PlayScreen>
     );
   }
 
-  Widget _play() {
+  Widget _play() => Column(
+    children: [
+      Expanded(child: _stage()),
+      DecoratedBox(
+        decoration: const BoxDecoration(
+          border: Border(top: BorderSide(color: GcColors.edge, width: 3)),
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Color(0xff39434f), Color(0xff20262f)],
+          ),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(7, 0, 7, 6),
+          child: _controls(),
+        ),
+      ),
+    ],
+  );
+
+  /// Bảng điều khiển dưới bàn: gợi ý, thẻ tháp và hàng nút.
+  Widget _controls() {
     final prepare = game.phase == Phase.prepare;
     return Column(
       children: [
-        Expanded(child: _stage()),
-        DecoratedBox(
-          decoration: const BoxDecoration(
-            border: Border(top: BorderSide(color: GcColors.edge, width: 3)),
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [Color(0xff39434f), Color(0xff20262f)],
+        SizedBox(
+          height: 26,
+          child: _fit(
+            Text(
+              _hint,
+              style: const TextStyle(
+                color: GcColors.text,
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(7, 0, 7, 6),
-            child: Column(
-              children: [
-                SizedBox(
-                  height: 26,
-                  child: _fit(
-                    Text(
-                      _hint,
-                      style: const TextStyle(
-                        color: GcColors.text,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
+        ),
+        SizedBox(height: 92, child: _actions()),
+        const SizedBox(height: 6),
+        SizedBox(
+          height: 48,
+          child: Row(
+            children: [
+              if (_mode == _Mode.select && selected != null && _tower == null)
+                _button(
+                  'Đặt · ${preview.cost}',
+                  game.energy >= preview.cost &&
+                          (fusion == null || game.canBuildFusion)
+                      ? () {
+                          if (fusion != null) {
+                            if (game.buildFusion(selected!) &&
+                                game.loadout.towers.isNotEmpty) {
+                              fusion = null;
+                              preview = game.loadout.towers.first;
+                            }
+                          } else {
+                            game.build(selected!, preview);
+                          }
+                        }
+                      : null,
+                  fill: _amber,
                 ),
-                SizedBox(height: 92, child: _actions()),
-                const SizedBox(height: 6),
-                SizedBox(
-                  height: 48,
-                  child: Row(
-                    children: [
-                      if (_mode == _Mode.select &&
-                          selected != null &&
-                          _tower == null)
-                        _button(
-                          'Đặt · ${preview.cost}',
-                          game.energy >= preview.cost &&
-                                  (fusion == null || game.canBuildFusion)
-                              ? () {
-                                  if (fusion != null) {
-                                    if (game.buildFusion(selected!) &&
-                                        game.loadout.towers.isNotEmpty) {
-                                      fusion = null;
-                                      preview = game.loadout.towers.first;
-                                    }
-                                  } else {
-                                    game.build(selected!, preview);
-                                  }
-                                }
-                              : null,
-                          fill: _amber,
-                        ),
-                      if (prepare && selected == null)
-                        Expanded(
-                          child: _fit(Text('Tường thép · ${game.maxWall} máu')),
-                        ),
-                      if (game.fighting)
-                        for (final skill in game.loadout.skills) _skill(skill)
-                      else
-                        _button(
-                          prepare ? 'Bắt đầu' : 'Đợt tiếp',
-                          _start,
-                          fill: _teal,
-                        ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
+              if (prepare && selected == null)
+                Expanded(child: _fit(Text('Tường thép · ${game.maxWall} máu'))),
+              if (game.fighting)
+                for (final skill in game.loadout.skills) _skill(skill)
+              else
+                _button(prepare ? 'Bắt đầu' : 'Đợt tiếp', _start, fill: _teal),
+            ],
           ),
         ),
       ],

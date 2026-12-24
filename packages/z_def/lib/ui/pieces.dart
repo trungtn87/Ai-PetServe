@@ -11,6 +11,11 @@ import 'steel.dart';
 /// Chữ đậm có bóng dưới, dùng trên nút màu và tiêu đề lớn.
 const lifted = [Shadow(color: Color(0x99000000), offset: Offset(0, 1.5))];
 
+/// Số ván còn được thưởng đủ trong ngày của một chế độ chơi phụ.
+String dailyAllowance(int left) => left > 0
+    ? 'Hôm nay còn $left ván thưởng đủ'
+    : 'Hết ván thưởng đủ hôm nay, mỗi ván nhận một phần ba';
+
 /// Tấm thép bấm được. Nhận [child] bất kỳ, giữ vùng chạm ít nhất 44 điểm.
 class SteelTap extends StatelessWidget {
   const SteelTap({
@@ -403,3 +408,83 @@ class RingPainter extends CustomPainter {
 }
 
 Tag fears(config.Element e) => Tag('Sợ ${e.label}', GcColors.element(e));
+
+/// Một hình đứng trên sàn của khu, có quầng sáng phía sau.
+class Showcase extends StatelessWidget {
+  const Showcase({
+    super.key,
+    required this.board,
+    required this.frame,
+    this.glow = const Color(0x99ffa21a),
+  });
+  final String board, frame;
+  final Color glow;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) => ClipRRect(
+      borderRadius: BorderRadius.circular(18),
+      child: CustomPaint(
+        size: Size(
+          box.maxWidth,
+          math.min(box.maxWidth * .72, MediaQuery.sizeOf(context).height * .31),
+        ),
+        painter: _ShowcasePainter(board, frame, glow),
+      ),
+    ),
+  );
+}
+
+class _ShowcasePainter extends CustomPainter {
+  _ShowcasePainter(this.board, this.frame, this.light)
+    : super(repaint: ZArt.current);
+  final String board, frame;
+  final Color light;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final art = ZArt.current.value, image = art?.picture(board);
+    final room = Offset.zero & size;
+    canvas.drawRect(room, Paint()..color = GcColors.deck);
+    if (image != null) {
+      final w = image.width.toDouble();
+      canvas.drawImageRect(
+        image,
+        Rect.fromLTWH(0, w * .5, w, w * size.height / size.width),
+        room,
+        Paint()..filterQuality = FilterQuality.medium,
+      );
+    }
+    canvas.drawRect(room, Paint()..color = const Color(0x55000814));
+    final c = size.center(Offset.zero);
+    if (art != null) {
+      canvas.drawImageRect(
+        art.glow,
+        const Rect.fromLTWH(0, 0, 64, 64),
+        Rect.fromCircle(center: c, radius: size.height * .75),
+        Paint()
+          ..blendMode = BlendMode.plus
+          ..colorFilter = ColorFilter.mode(light, BlendMode.modulate),
+      );
+    }
+    canvas.drawOval(
+      Rect.fromCenter(
+        center: c + Offset(0, size.height * .33),
+        width: size.height * .8,
+        height: size.height * .2,
+      ),
+      Paint()..color = const Color(0x77000000),
+    );
+    if (art?.draw(canvas, frame, c, size.height * 1.32) != true) {
+      canvas.drawCircle(
+        c,
+        size.height * .3,
+        Paint()..color = GcColors.amberTop,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_ShowcasePainter old) =>
+      old.board != board || old.frame != frame;
+}

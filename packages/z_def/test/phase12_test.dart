@@ -14,6 +14,7 @@ import 'package:z_def/ui/base.dart';
 import 'package:z_def/ui/board_fx.dart';
 import 'package:z_def/ui/board_painter.dart';
 import 'package:z_def/ui/play_screen.dart';
+import 'package:z_def/ui/zones.dart';
 
 import 'helpers.dart';
 
@@ -63,16 +64,20 @@ Game _crowd() {
 
 void main() {
   final art = Directory('${packageRoot()}/assets/art');
-  test('Đủ khung cho mọi quái, tháp, bản đồ; tranh dưới 3 MB', () {
+  test('Đủ khung cho mọi quái, tháp, bản đồ; tranh dưới 4,2 MB', () {
+    final index = jsonDecode(
+      File('${art.path}/index.json').readAsStringSync(),
+    ) as Map<String, dynamic>;
     final frames = <String>{};
-    for (final name in ZArt.sheets) {
-      final index = jsonDecode(
-        File('${art.path}/$name.json').readAsStringSync(),
-      ) as Map<String, dynamic>;
-      frames.addAll(index.keys);
-      for (final v in index.values) {
-        expect(v, hasLength(8));
+    for (final sheet in index.entries) {
+      expect(File('${art.path}/${sheet.key}.webp').existsSync(), isTrue);
+      for (final e in (sheet.value as Map<String, dynamic>).entries) {
+        expect(e.value, hasLength(8));
+        expect(frames.add(e.key), isTrue, reason: '${e.key} lặp');
       }
+    }
+    for (final z in Zone.values) {
+      expect(File('${art.path}/${z.board}.webp').existsSync(), isTrue);
     }
     expect(frames, {
       for (final name in [
@@ -87,7 +92,29 @@ void main() {
       for (final t in TowerType.values) ...[
         for (var i = 0; i < 6; i++) '${t.name}_$i',
         '${t.name}_s0',
+        // Hình riêng từ cấp 4, 7 và 10.
+        for (var n = 1; n <= 3; n++) ...[
+          for (var i = 0; i < 6; i++) '${t.name}${n}_$i',
+          '${t.name}${n}_s0',
+        ],
       ],
+      for (final f in Fusion.values) ...[
+        for (var i = 0; i < 6; i++) 'f_${f.name}_$i',
+        'f_${f.name}_s0',
+      ],
+      for (final action in [
+        'soldier_a',
+        'runner_a',
+        'heavy_a',
+        'breaker_a',
+        'shielder_a',
+        'engineer_a',
+        'digger_e',
+        'hatch_h',
+        'queen_c',
+        'queenx_c',
+      ])
+        for (var i = 0; i < 4; i++) '$action$i',
       for (var i = 0; i < 6; i++) 'core_$i',
       for (var i = 0; i < 4; i++) 'channel_$i',
       'pad_0',
@@ -97,7 +124,8 @@ void main() {
       0,
       (sum, f) => sum + f.lengthSync(),
     );
-    expect(bytes, lessThan(3 * 1024 * 1024));
+    // Bản 2.7.0 có 1,2 MB, phiếu 12B cho thêm tối đa 3 MB.
+    expect(bytes, lessThan(4.2 * 1024 * 1024));
   });
 
   testWidgets('Tranh hỏng thì vẽ hình thay thế, trận không dừng', (
@@ -105,10 +133,10 @@ void main() {
   ) async {
     final log = debugPrint;
     debugPrint = (_, {wrapWidth}) {};
-    await tester.runAsync(() => ZArt.open(_Broken()));
+    await tester.runAsync(() => ZArt.open(bundle: _Broken()));
     debugPrint = log;
     addTearDown(ZArt.close);
-    expect(ZArt.current.value!.board, isNull);
+    expect(ZArt.current.value!.loaded(ZArt.base), isFalse);
     expect(ZArt.current.value!.has('soldier_0'), isFalse);
     final g = _crowd();
     final fx = BoardFx();

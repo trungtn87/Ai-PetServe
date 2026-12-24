@@ -10,6 +10,7 @@ import 'art.dart';
 import 'board_fx.dart';
 import 'evolution_view.dart';
 import 'palette.dart';
+import 'zones.dart';
 
 part 'board_effects.dart';
 
@@ -36,6 +37,13 @@ class BoardPainter extends CustomPainter {
   static const grid = Rect.fromLTWH(24, 54, 52.0 * columns, 49.6 * wallRow);
 
   ZArt? get _art => ZArt.current.value;
+  late final zone = Zone.of(chapterOf(game.level));
+  late final _tinted = Paint()
+    ..filterQuality = FilterQuality.medium
+    ..colorFilter = zone.tint.a == 0
+        ? null
+        : ColorFilter.mode(zone.tint, BlendMode.srcATop);
+
   // Nhịp cho hiệu ứng nền; đứng yên khi Owner bật giảm nhấp nháy.
   int get _calm => game.progress.reduced ? 0 : game.tick;
 
@@ -59,7 +67,13 @@ class BoardPainter extends CustomPainter {
     for (final c in game.positions) {
       if (slotRow(c) == wallRow - 1 || slotRow(c) == wallRow) continue;
       final p = center(slotColumn(c), slotRow(c));
-      _art?.draw(canvas, 'pad_0', p - Offset(0, cell * .12), cell * 1.5);
+      _art?.draw(
+        canvas,
+        'pad_0',
+        p - Offset(0, cell * .12),
+        cell * 1.5,
+        paint: _tinted,
+      );
       if (game.at(c) == null && c != slot) _empty(canvas, p, cell);
     }
 
@@ -184,7 +198,12 @@ class BoardPainter extends CustomPainter {
   }
 
   void _floor(Canvas canvas, Size size, double w, double h) {
-    final board = _art?.board;
+    final art = _art;
+    var board = art?.picture(zone.board);
+    // Sàn của khu hỏng thì dùng sàn nhà máy.
+    if (art != null && board == null && art.failed(zone.board)) {
+      board = art.picture(Zone.factory.board);
+    }
     if (board != null) {
       final kx = size.width / grid.width, ky = size.height / grid.height;
       canvas.drawImageRect(
@@ -300,6 +319,50 @@ class BoardPainter extends CustomPainter {
     return '${name}_${phase % 8}';
   }
 
+  // Một nhịp đánh: lấy đà, chồm tới, bật lại, rồi nghỉ.
+  static const _swing = 24;
+  static int? _swingFrame(int t) => switch (t) {
+    < 5 => 0,
+    < 10 => 1,
+    < 14 => 2,
+    < 18 => 3,
+    _ => null,
+  };
+
+  bool _atWall(Robot r) =>
+      r is! BossPart && !r.airborne && !r.submerged && r.y >= _reach;
+
+  /// Khung động tác riêng, null khi quái chỉ đang đi.
+  String? _action(Robot r) {
+    final fx = this.fx;
+    int? step(int? at, int length) {
+      final age = at == null ? -1 : game.tick - at;
+      return age < 0 || age >= length ? null : age * 4 ~/ length;
+    }
+
+    if (r is BossPart) {
+      if (!r.core || r.submerged) return null;
+      final i = step(fx?.calledAt, BoardFx.callTicks);
+      if (i == null) return null;
+      final name = game.mother!.phase == BossPhase.exposed ? 'queenx' : 'queen';
+      return '${name}_c$i';
+    }
+    if (r.type == RobotType.digger) {
+      final up = step(fx?.emerged[r.id], BoardFx.digTicks);
+      if (up != null) return 'digger_e$up';
+      final down = step(fx?.dived[r.id], BoardFx.digTicks);
+      if (down != null) return 'digger_e${3 - down}';
+      return null;
+    }
+    if (r.frozen > 0 || r.bound > 0) return null;
+    if (r.type == RobotType.engineer && r.supportClock < 10) {
+      return 'engineer_a${r.supportClock * 4 ~/ 10}';
+    }
+    if (!_atWall(r)) return null;
+    final i = _swingFrame((game.tick + r.id * 7) % _swing);
+    return i == null ? null : '${r.type.name}_a$i';
+  }
+
   void _robot(Canvas canvas, double cell, Offset c, Robot r) {
     final lift = r.airborne ? cell * .2 : 0.0;
     if (r.airborne) {
@@ -331,18 +394,37 @@ class BoardPainter extends CustomPainter {
       paint.color = Color.fromRGBO(0, 0, 0, (.35 + r.y * 1.3).clamp(0, 1));
     }
     final bump = hit && !game.progress.reduced ? .95 : 1.0;
-    final p = c - Offset(0, lift);
-    if (_art?.draw(
-          canvas,
-          _frame(r),
-          p,
-          cell * _span(r) * bump,
-          paint: paint,
-        ) !=
-        true) {
-      _plainRobot(canvas, p, cell, r, tint);
+    var p = c - Offset(0, lift);
+    if (r.type == RobotType.breaker && r.y > 8.5 && r.y < _reach) {
+      _dust(canvas, p, cell, r);
     }
-    if (r.type == RobotType.engineer && r is! BossPart) {
+    final art = _art;
+    final action = _action(r);
+    final hatch = switch (fx?.hatched[r.id]) {
+      final at? when game.tick - at < BoardFx.hatchTicks =>
+        (game.tick - at) / BoardFx.hatchTicks,
+      _ => null,
+    };
+    final width =
+        cell * _span(r) * bump * (hatch == null ? 1 : .6 + .4 * hatch);
+    final acted =
+        action != null &&
+        art?.draw(canvas, action, p, width, paint: paint) == true;
+    if (!acted) {
+      // Loài không có tranh đánh riêng thì chồm nhẹ vào tường.
+      if (_atWall(r) && r.frozen == 0 && r.bound == 0) {
+        final i = _swingFrame((game.tick + r.id * 7) % _swing);
+        p += Offset(0, cell * const [-.04, -.1, .14, .06][i ?? 0]);
+      }
+      if ((hatch == null || hatch > .4) &&
+          art?.draw(canvas, _frame(r), p, width, paint: paint) != true) {
+        _plainRobot(canvas, p, cell, r, tint);
+      }
+    }
+    if (hatch != null) {
+      art?.draw(canvas, 'hatch_h${(hatch * 4).floor()}', p, cell * 1.5);
+    }
+    if (!acted && r.type == RobotType.engineer && r is! BossPart) {
       final t = game.progress.reduced ? .6 : (game.tick % 40) / 40;
       canvas.drawOval(
         Rect.fromCenter(
@@ -361,6 +443,28 @@ class BoardPainter extends CustomPainter {
         final d = Offset.fromDirection(i * 1.05, cell * (.35 + .05 * (i % 3)));
         _glow(canvas, p + d, cell * .16, GcColors.mutation, .8);
       }
+    }
+  }
+
+  /// Bụi sau lưng quái húc tường khi nó lao nước rút.
+  void _dust(Canvas canvas, Offset c, double cell, Robot r) {
+    if (game.progress.reduced || r.frozen > 0 || r.bound > 0) return;
+    for (var i = 0; i < 4; i++) {
+      final t = ((game.tick + i * 5 + r.id * 3) % 20) / 20;
+      canvas.drawOval(
+        Rect.fromCenter(
+          center:
+              c +
+              Offset(
+                (i.isEven ? -1 : 1) * cell * (.18 + .1 * (i ~/ 2)),
+                -cell * (.3 + .75 * t),
+              ),
+          width: cell * (.16 + .3 * t),
+          height: cell * (.1 + .18 * t),
+        ),
+        Paint()
+          ..color = const Color(0xffcfc6b4).withValues(alpha: (1 - t) * .55),
+      );
     }
   }
 
@@ -719,6 +823,7 @@ class BoardPainter extends CustomPainter {
     tower.type,
     tier: tower.appearance,
     fusion: tower.fusion,
+    apex: tower.apex,
     ghost: ghost,
     firing: firing,
     frame: _calm ~/ 5 + tower.slot,
@@ -847,10 +952,20 @@ void drawTower(
   TowerType type, {
   int tier = 0,
   Fusion? fusion,
+  Apex? apex,
   bool ghost = false,
   bool firing = false,
   int frame = 0,
 }) {
+  final art = ZArt.current.value;
+  // Tháp ghép và tháp từ cấp 4 có tranh riêng. Chưa nạp hoặc hỏng thì dùng
+  // tranh tháp gốc kèm vòng sáng.
+  final own = fusion != null
+      ? 'f_${fusion.name}'
+      : tier > 0
+      ? '${type.name}$tier'
+      : null;
+  final drawn = own != null && art != null && art.ready('${own}_0');
   final color = GcColors.tower(type);
   final second = fusion == null ? null : GcColors.tower(fusion.other);
   final alpha = ghost ? .5 : 1.0;
@@ -859,7 +974,7 @@ void drawTower(
     width: cell * 1.02,
     height: cell * .72,
   );
-  if (tier > 0 || second != null) {
+  if (!drawn && (tier > 0 || second != null)) {
     // Vòng sáng dày dần theo cấp; tháp ghép có nửa vòng màu hệ thứ hai.
     final glow = second ?? color;
     canvas.drawOval(
@@ -877,8 +992,7 @@ void drawTower(
   final paint = Paint()
     ..filterQuality = FilterQuality.medium
     ..color = Color.fromRGBO(0, 0, 0, alpha);
-  final art = ZArt.current.value;
-  final name = '${type.name}_${firing ? 's0' : frame % 6}';
+  final name = '${drawn ? own : type.name}_${firing ? 's0' : frame % 6}';
   final center = c - Offset(0, cell * .27);
   if (art == null ||
       !art.draw(canvas, name, center, cell * 1.54, paint: paint)) {
@@ -903,16 +1017,31 @@ void drawTower(
       Paint()..color = GcColors.stone.withValues(alpha: alpha),
     );
   }
-  if (second != null) {
+  if (!drawn && second != null) {
     final gem = c + Offset(-cell * .36, -cell * .3);
     canvas.drawCircle(gem, cell * .12, Paint()..color = GcColors.edge);
     canvas.drawCircle(gem, cell * .085, Paint()..color = second);
+  }
+  if (drawn) {
+    if (apex != null && fusion == null) _apexMark(canvas, c, cell, apex);
+    return;
   }
   for (var i = 0; i < tier; i++) {
     final star = c + Offset((i - (tier - 1) / 2) * cell * .17, cell * .42);
     canvas.drawCircle(star, cell * .068, Paint()..color = GcColors.edge);
     canvas.drawCircle(star, cell * .045, Paint()..color = GcColors.text);
   }
+}
+
+/// Hai nhánh cấp 10 dùng chung tranh, khác nhau ở dấu trên bệ: tam giác cho
+/// nhánh đầu, hình thoi cho nhánh sau.
+void _apexMark(Canvas canvas, Offset c, double cell, Apex apex) {
+  final first = Apex.of(apex.owner).first == apex;
+  final p = c + Offset(0, cell * .4);
+  Path mark(double r) =>
+      _polygon(p, r, first ? 3 : 4, first ? -math.pi / 2 : 0);
+  canvas.drawPath(mark(cell * .15), Paint()..color = GcColors.edge);
+  canvas.drawPath(mark(cell * .095), Paint()..color = GcColors.text);
 }
 
 class TowerIcon extends StatelessWidget {
@@ -922,21 +1051,24 @@ class TowerIcon extends StatelessWidget {
     this.size = 42,
     this.tier = 0,
     this.fusion,
+    this.apex,
   });
   final Fusion? fusion;
+  final Apex? apex;
   final TowerType type;
   final int tier;
   final double size;
   @override
   Widget build(BuildContext context) => CustomPaint(
     size: Size.square(size),
-    painter: _TowerPainter(type, tier, fusion),
+    painter: _TowerPainter(type, tier, fusion, apex),
   );
 }
 
 class _TowerPainter extends CustomPainter {
-  _TowerPainter(this.type, this.tier, this.fusion)
+  _TowerPainter(this.type, this.tier, this.fusion, this.apex)
     : super(repaint: ZArt.current);
+  final Apex? apex;
   final Fusion? fusion;
   final int tier;
   final TowerType type;
@@ -950,11 +1082,13 @@ class _TowerPainter extends CustomPainter {
     type,
     tier: tier,
     fusion: fusion,
+    apex: apex,
   );
 
   @override
   bool shouldRepaint(_TowerPainter oldDelegate) =>
       oldDelegate.fusion != fusion ||
+      oldDelegate.apex != apex ||
       oldDelegate.type != type ||
       oldDelegate.tier != tier;
 }

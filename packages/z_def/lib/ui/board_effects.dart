@@ -107,6 +107,7 @@ extension _Effects on BoardPainter {
               'block_0',
               rect.center - Offset(0, cell * .12),
               cell * 1.74,
+              paint: _tinted,
             ) ==
             true) {
           continue;
@@ -814,59 +815,154 @@ extension _Effects on BoardPainter {
     );
   }
 
+  /// Thời tiết phủ trên trận. Mọi lớp đều nhạt để quái, đạn và số vẫn rõ.
   void _weather(Canvas canvas, Size size, double cell) {
     if (game.progress.reduced) return;
     final rect = Offset.zero & size;
     final time = game.tick;
+    double at(int i, int step, double length) => (i * step) % length;
     switch (game.scenario.weather) {
       case Weather.clear:
         break;
       case Weather.fog:
+        // Dải mờ ở xa cùng các đám sương trôi ngang chậm.
         canvas.drawRect(
           rect,
           Paint()
             ..shader = const LinearGradient(
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
-              colors: [Color(0x99eef3fa), Color(0x00dce8ec)],
-              stops: [0, .48],
+              colors: [Color(0x8ce6edf4), Color(0x00dce8ec)],
+              stops: [0, .5],
             ).createShader(rect),
         );
+        for (var i = 0; i < 9; i++) {
+          final span = size.width + cell * 6;
+          final x =
+              (at(i, 149, span) + time * (.35 + .1 * (i % 3))) % span -
+              cell * 3;
+          _glow(
+            canvas,
+            Offset(x, size.height * (.04 + .055 * i)),
+            cell * (1.7 + .3 * (i % 3)),
+            const Color(0xffe9f0f6),
+            .3 - .02 * i,
+          );
+        }
       case Weather.sun:
         canvas.drawRect(
           rect,
           Paint()
             ..shader = const RadialGradient(
               center: Alignment.topRight,
-              radius: 1.8,
-              colors: [Color(0x63ffdb67), Color(0x12ffed94)],
+              radius: 1.7,
+              colors: [Color(0x59ffdb67), Color(0x0affed94)],
             ).createShader(rect),
         );
-      case Weather.rain:
-        final paint = Paint()
-          ..color = const Color(0x99bfeaff)
-          ..strokeWidth = 1.4;
-        for (var i = 0; i < 72; i++) {
-          final p = Offset(
-            (i * 71 - time * 2) % size.width,
-            (i * 139 + time * 8) % size.height,
+        // Bốn luồng nắng chéo, sáng tối nhẹ theo nhịp thở.
+        for (var i = 0; i < 4; i++) {
+          final x = size.width * (.35 + .24 * i);
+          final wide = cell * (.5 + .25 * (i % 2));
+          final beam = Path()
+            ..moveTo(x, 0)
+            ..lineTo(x + wide, 0)
+            ..lineTo(x + wide * 2 - size.height * .42, size.height)
+            ..lineTo(x - wide - size.height * .42, size.height)
+            ..close();
+          canvas.drawPath(
+            beam,
+            Paint()
+              ..color = const Color(
+                0xffffe9a3,
+              ).withValues(alpha: .07 + .03 * math.sin(time * .03 + i * 1.7)),
           );
-          canvas.drawLine(p, p + Offset(-.07, .28) * cell, paint);
         }
-      case Weather.wind:
-        for (var i = 0; i < 16; i++) {
+      case Weather.rain:
+        canvas.drawRect(rect, Paint()..color = const Color(0x24122c4a));
+        final near = Paint()
+          ..color = const Color(0xa6cdeeff)
+          ..strokeCap = StrokeCap.round
+          ..strokeWidth = 1.7;
+        final far = Paint()
+          ..color = const Color(0x5cbfe2f7)
+          ..strokeWidth = 1.1;
+        for (var i = 0; i < 64; i++) {
+          final front = i.isEven;
           final p = Offset(
-            (i * 137 + time * 5) % size.width,
-            (i * 79 + 12 * math.sin(time * .1 + i)) % size.height,
+            (at(i, 71, size.width) - time * 2) % size.width,
+            (at(i, 139, size.height) + time * (front ? 11 : 7)) % size.height,
           );
           canvas.drawLine(
             p,
-            p - Offset(cell * (.5 + .1 * (i % 4)), 0),
-            Paint()
-              ..color = const Color(0x80e6eef5)
-              ..strokeWidth = 1.6
-              ..strokeCap = StrokeCap.round,
+            p + Offset(-.1, front ? .44 : .26) * cell,
+            front ? near : far,
           );
+        }
+        // Giọt chạm sàn thành vòng nước loang.
+        for (var i = 0; i < 16; i++) {
+          final t = ((time + i * 7) % 24) / 24;
+          final turn = (time + i * 7) ~/ 24;
+          final c = Offset(
+            at(i + turn * 5, 97, size.width),
+            at(i + turn * 3, 173, size.height * .9),
+          );
+          canvas.drawOval(
+            Rect.fromCenter(
+              center: c,
+              width: cell * (.1 + .42 * t),
+              height: cell * (.05 + .2 * t),
+            ),
+            Paint()
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 1.4
+              ..color = const Color(0xffcdeeff).withValues(alpha: (1 - t) * .6),
+          );
+        }
+      case Weather.wind:
+        // Luồng gió uốn cong cuốn theo mảnh vụn.
+        final path = Path();
+        for (var i = 0; i < 11; i++) {
+          final span = size.width + cell * 4;
+          final x = (at(i, 137, span) + time * (5 + i % 3)) % span - cell * 2;
+          final y = at(i, 79, size.height) + 10 * math.sin(time * .05 + i);
+          final l = cell * (1.1 + .3 * (i % 4));
+          path
+            ..moveTo(x, y)
+            ..quadraticBezierTo(x + l * .5, y - cell * .22, x + l, y);
+          if (i % 3 == 0) {
+            path.quadraticBezierTo(
+              x + l + cell * .34,
+              y + cell * .22,
+              x + l + cell * .02,
+              y + cell * .26,
+            );
+          }
+        }
+        canvas.drawPath(
+          path,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeCap = StrokeCap.round
+            ..strokeWidth = 1.8
+            ..color = const Color(0x7ae9f1f7),
+        );
+        for (var i = 0; i < 12; i++) {
+          final x = (at(i, 101, size.width) + time * (6 + i % 4)) % size.width;
+          final y =
+              (at(i, 57, size.height) + 16 * math.sin(time * .08 + i * 2)) %
+              size.height;
+          canvas.save();
+          canvas.translate(x, y);
+          canvas.rotate(time * .15 + i);
+          canvas.drawRect(
+            Rect.fromCenter(
+              center: Offset.zero,
+              width: cell * .13,
+              height: cell * .06,
+            ),
+            Paint()..color = const Color(0xb3b7a98c),
+          );
+          canvas.restore();
         }
     }
   }

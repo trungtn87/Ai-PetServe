@@ -1,6 +1,8 @@
 # PetServe Z · Lộ trình trợ lý cá nhân
 
-[Z def · Giai đoạn 12A · 2.7.0+4047](owner/Z-DEF.md#hình-ảnh-12a) · Trận đánh dùng tranh 3D có chuyển động: 13 quái đột biến, trùm, 10 tháp máy, sàn thép và mười loại đạn riêng. Thanh trên, thẻ tháp, nút kỹ năng và màn kết quả làm mới. Đổi tên gọi cả game. Luật, cân bằng, bản lưu và phát lại giữ nguyên, bảng bot giống hệt 4046. 12B và 12C chờ Owner duyệt riêng. Đã kiểm tra trên Linux, chờ Owner thử máy.
+[Z def · Giai đoạn 12B · 2.8.0+4048](owner/Z-DEF.md#hình-ảnh-12b) · Mười tháp đổi hình ở cấp 4, 7, 10 và chín tháp ghép có hình riêng. Năm khu theo chương, động tác riêng khi đập tường, hồi máu, đào đất, nở và gọi bầy, thời tiết vẽ mới. Mỗi trận chỉ nạp tranh cần dùng. Luật, cân bằng, bản lưu và phát lại giữ nguyên. 12C (màn ngoài trận, âm thanh, nhạc) chờ Owner duyệt riêng. Đã kiểm tra trên Linux, chờ Owner thử máy.
+
+[Z def · Giai đoạn 12A · 2.7.0+4047](owner/Z-DEF.md#hình-ảnh-12a) · Trận đánh dùng tranh 3D có chuyển động: 13 quái đột biến, trùm, 10 tháp máy, sàn thép và mười loại đạn riêng. Thanh trên, thẻ tháp, nút kỹ năng và màn kết quả làm mới. Đổi tên gọi cả game. Luật, cân bằng, bản lưu và phát lại giữ nguyên, bảng bot giống hệt 4046. Đã kiểm tra trên Linux, chờ Owner thử máy.
 
 [Z def · Giai đoạn 11 · 2.6.0+4046](owner/Z-DEF.md#bản-đồ-theo-chương) · Từ Chương 6, mỗi chương có một bản đồ: Hai cổng, Phễu đá, Ba cổng nhỏ, Hào nước, Đường rẽ hoặc Tường thẳng. Rào chia cổng, vỡ một cổng là thua. Bài cũ giữ nguyên. [Đo 245 bài](owner/Z-DEF.md#giai-đoạn-11--4046) đạt 156 lần thắng đầu của bot thường, 120 lần 3 sao đầu của đội cố định và 237 lần 3 sao trong ba lượt của bot giỏi. Đã kiểm tra trên Linux, chờ Owner thử máy.
 

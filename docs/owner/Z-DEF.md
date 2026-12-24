@@ -1,10 +1,43 @@
-# Z def · Giai đoạn 16A · Ba trùm mới · 2.15.0+4055
+# Z def · Giai đoạn 16B · Quà chờ · 2.16.0+4056
 
 [Lộ trình](../ROADMAP.md) · [Quyết định](DECISIONS.md) · [Nghiệm thu](VALIDATION.md) · [Phiếu và số đo giai đoạn 1–7](https://github.com/trungtn87/Ai-PetServe/blob/1f39136df6ae326182b262dd9f7e98bf6013516e/docs/owner/Z-DEF.md)
 
-[Giai đoạn 8](https://github.com/trungtn87/ai-petserve/blob/c0b66f494d526415b9e5cefed03d4c31fba6428e/docs/owner/Z-DEF.md) · [Ba trùm mới](#ba-trùm-mới) · [Sinh tồn](#sinh-tồn) · [Lái máy](#lái-máy) · [Căn cứ và các màn mới](#căn-cứ-và-các-màn-mới) · [Bản đồ nhiều đường](#bản-đồ-nhiều-đường) · [Hình ảnh 12B](#hình-ảnh-12b) · [Hình ảnh 12A](#hình-ảnh-12a) · [Bản đồ](#bản-đồ-theo-chương) · [Bảng bot](#bảng-bot) · [42 đặc tính](#42-đặc-tính)
+[Giai đoạn 8](https://github.com/trungtn87/ai-petserve/blob/c0b66f494d526415b9e5cefed03d4c31fba6428e/docs/owner/Z-DEF.md) · [Quà chờ](#quà-chờ) · [Ba trùm mới](#ba-trùm-mới) · [Sinh tồn](#sinh-tồn) · [Lái máy](#lái-máy) · [Căn cứ và các màn mới](#căn-cứ-và-các-màn-mới) · [Bản đồ nhiều đường](#bản-đồ-nhiều-đường) · [Hình ảnh 12B](#hình-ảnh-12b) · [Hình ảnh 12A](#hình-ảnh-12a) · [Bản đồ](#bản-đồ-theo-chương) · [Bảng bot](#bảng-bot) · [42 đặc tính](#42-đặc-tính)
 
 Owner duyệt giai đoạn 11 lúc 00:01 ngày 24/12/2026 và giao Claude viết. Bản 4046 đã đo trên Linux, chờ thử máy. [Bảng theo bản đồ](#giai-đoạn-11--4046) · [Nghiệm thu và quay lại](#nghiệm-thu-4046) · [Bản 4043](https://github.com/trungtn87/ai-petserve/blob/1785bb5/docs/owner/Z-DEF.md)
+
+## Quà chờ
+
+Phần 16B của giai đoạn 16, Owner duyệt lúc 22:42 ngày 24/12/2026. Mục đích là có lý do quay lại mà không ép: không chạy ngầm, không gửi thông báo, nghỉ ngày nào cũng không mất gì.
+
+| Phần | Luật |
+|---|---|
+| Kho linh kiện | Đầy dần trong 8 giờ rồi dừng. Kho đầy bằng nửa trận thắng ở bài đang chơi. Nhận lúc nào cũng được, nhận xong kho đếm lại từ đầu. Bản lưu cũ có sẵn một kho đầy. |
+| Máy đánh giúp | Ở màn Chiến dịch, bài đã thắng có thêm nút Máy đánh giúp. Máy đánh thử vài cách trong đầu rồi ra trận bằng cách thắng được. Người chơi chỉ xem, đổi tốc độ, tạm dừng hoặc bỏ ván. |
+| Thưởng máy đánh giúp | Bằng trận thắng lại bình thường, không có sao mới. Ba ván đầu trong ngày thưởng đủ, sau đó một phần ba. Không tính vào mẫu quái, thông thạo hay kháng tháp. |
+| Việc hôm nay | Mỗi ngày một việc ở Chiến dịch, một ở Lái máy, một ở Sinh tồn. Xong cả ba thì mở hộp quà bằng một trận thắng. Quên mở thì hộp để dành sang hôm sau. |
+| Huy hiệu | 8 loại, mỗi loại ba bậc đồng, bạc, vàng, tổng 24. Tính thẳng từ tiến trình nên bản lưu cũ có sẵn các bậc đã đạt. Riêng số hộp quà đếm từ bản này. |
+| Đồng hồ | Chỉnh giờ tới thì nhận sớm được một lần, sau đó kho và việc hôm nay chờ tới khi đồng hồ thật đuổi kịp. Lùi giờ không nhận thêm được gì, kể cả lượt thưởng đủ của ba chế độ. |
+
+Máy chưa tìm được cách thắng thì báo trước, không ra trận và không mất lượt.
+
+### Đo phần quà
+
+Máy đánh giúp thử trên tiến trình của người chơi thường tới Chương 40: thắng lại được cả 190 lượt bài vừa qua, thử nhiều nhất 12 cách, thường chỉ một. Bài lâu nhất mất khoảng 1 giây trên Linux để tính.
+
+Mỗi ngày nhận hết quà được khoảng 5 trận thắng. Cộng phần này cho bot sau mỗi 10 trận, tỉ lệ thắng ngay lượt đầu từ Chương 7 tới 30 tăng nhiều nhất 3 điểm, số trận phải đánh gần như không đổi. Chiến dịch không dễ hẳn đi nên giữ mức thưởng này.
+
+Tranh thùng, hộp quà và huy chương tự dựng bằng Blender, thêm 26 KB. Không thêm thư viện, quyền, mạng hay AI. Bản lưu có thêm mục `gifts`. Cài lại 2.15.0 vẫn đọc được bản lưu, chỉ mất phần quà khi chơi tiếp ở đó.
+
+Ảnh chuẩn: [căn cứ có hàng quà](../../packages/z_def/test/goldens/linux/base.png).
+
+### Nghiệm thu 4056
+
+- [x] Bảng người máy của chiến dịch ra đúng số của 4055.
+- [x] [Test 16B](../../packages/z_def/test/phase16b_test.dart): kho, chỉnh đồng hồ tới lui, việc và hộp để dành, thưởng máy đánh giúp, trận trên màn ra đúng như lúc đánh thử, huy hiệu, bản lưu cũ, bốn cỡ màn.
+- [x] Đã xem các màn mới ở 412 × 915, 360 × 640 chữ 1,3 lần, 320 × 568 và chữ 2 lần.
+- [ ] Thử máy Android. Bấm Máy đánh giúp phải vào trận trong khoảng 2 giây.
+- [ ] Chờ Owner nghiệm thu.
 
 ## Ba trùm mới
 

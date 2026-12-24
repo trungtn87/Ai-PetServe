@@ -39,14 +39,17 @@ extension SiegeLook on SiegeCard {
 /// Ván Sinh tồn. Dùng lại bàn đấu và các nút của trận thường, thêm máy chỉ
 /// huy, lượt chọn thẻ sau mỗi đợt và màn tổng kết.
 class SiegePlay extends PlayScreen {
-  SiegePlay({super.key, required super.campaign, required this.run, this.clock})
-    : super(
-        scenario: run.scenario,
-        level: SiegeRun.levelAt(run.wave),
-        loadout: run.loadout,
-      );
+  SiegePlay({
+    super.key,
+    required super.campaign,
+    required this.run,
+    super.clock,
+  }) : super(
+         scenario: run.scenario,
+         level: SiegeRun.levelAt(run.wave),
+         loadout: run.loadout,
+       );
   final SiegeRun run;
-  final DateTime Function()? clock;
 
   @override
   State<PlayScreen> createState() => SiegePlayState();
@@ -179,6 +182,13 @@ class SiegePlayState extends PlayScreenState {
     if (!auto || game.over) _clear();
     if (!game.over) return;
     _units = 0;
+    widget.campaign.progress.tally(_now, {
+      Quest.purge: _felled,
+      if (game.phase == Phase.won) ...{
+        Quest.hold: 1,
+        Quest.slay: game.mother != null ? 1 : 0,
+      },
+    });
     if (game.phase == Phase.won) {
       if (game.mother != null) {
         widget.campaign.progress.felled(game.bossKind);
@@ -195,10 +205,7 @@ class SiegePlayState extends PlayScreenState {
 
   void _finish() {
     _ticker.stop();
-    pay = widget.campaign.progress.finishSiege(
-      cleared: run.cleared,
-      now: ((widget as SiegePlay).clock ?? DateTime.now)(),
-    );
+    pay = widget.campaign.progress.finishSiege(cleared: run.cleared, now: _now);
     paused = false;
     unawaited(_save());
   }

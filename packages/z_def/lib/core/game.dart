@@ -12,6 +12,7 @@ part 'garden.dart';
 part 'challenge_result.dart';
 part 'boss_battle.dart';
 part 'mother.dart';
+part 'deputy.dart';
 part 'siege.dart';
 part 'specialists.dart';
 part 'tactics.dart';
@@ -689,6 +690,16 @@ class Game {
               : challengeMet && scenario.eased.isEmpty,
         ).clamp(0, scenario.eased.isEmpty ? 3 : 2)
       : 0;
+
+  /// Thứ tự ghế máy chỉ huy xây: giữa hai cánh trước, sát mép sau, ô giữa bàn cuối cùng.
+  late final List<int> seats = scenario.lanes != null
+      ? positions
+      : [
+          for (final c in const [2, 6, 3, 5, 1, 7])
+            if (positions.contains(c)) c,
+          ...positions.where((s) => slotRow(s) < wallRow),
+        ];
+
   int partsFromKills = 0;
   final _swarmKills = <int, int>{};
   double get totalDamage =>

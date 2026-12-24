@@ -128,6 +128,7 @@ void main() {
       ],
       'block_0',
       // Ba trùm của 16A gồm nhiều tranh rời.
+      ...['crate', 'giftbox', 'medal1', 'medal2', 'medal3'],
       for (var i = 0; i < 8; i++) ...['eye_$i', 'giant_$i', 'hound_$i'],
       for (var i = 0; i < 3; i++) 'eyeshut_$i',
       for (var i = 0; i < 4; i++) ...[

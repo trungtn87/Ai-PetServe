@@ -95,7 +95,7 @@ void buy(Progress p, int Function(Upgrade) target) {
 }
 
 final bot = ChapterBot(catalog, legacyRules: true);
-final levels = loadChapter(), templates = loadTemplates();
+final levels = loadChapter(), templates = loadTemplates(maps: false);
 final noviceKit = equipment([gun, aa, cannon], novice: true);
 
 int retry(Game first, Loadout kit) {

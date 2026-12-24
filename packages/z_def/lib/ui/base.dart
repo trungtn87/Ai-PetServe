@@ -815,6 +815,27 @@ class _BaseState extends State<Base> {
     ],
   );
 
+  Widget _map(MapLayout m) => Wrap(
+    crossAxisAlignment: WrapCrossAlignment.center,
+    children: [
+      Icon(m.icon, size: 18, color: GcColors.energy),
+      const SizedBox(width: 6),
+      Text(
+        m.label,
+        style: const TextStyle(
+          color: GcColors.energy,
+          fontWeight: FontWeight.bold,
+        ),
+      ),
+      const Text(' · +10% hạt giống', style: TextStyle(fontSize: 12)),
+      if (!p.seenMaps.contains(m))
+        const Text(
+          ' · Bản đồ mới',
+          style: TextStyle(fontSize: 12, color: GcColors.pulse),
+        ),
+    ],
+  );
+
   Widget _brief(Scenario s) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
@@ -830,6 +851,22 @@ class _BaseState extends State<Base> {
       if (p.chapter >= 12) ...[
         _weather(s.weather),
         Text(s.weather.effect),
+        const SizedBox(height: 6),
+      ],
+      if (s.layout != MapLayout.straight) ...[
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            MapThumb(s.layout),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [_map(s.layout), Text(s.layout.intro)],
+              ),
+            ),
+          ],
+        ),
         const SizedBox(height: 6),
       ],
       Text(_chapter.story),
@@ -905,6 +942,8 @@ class _BaseState extends State<Base> {
                       : 'Thắng bài ${stageOf(n) - 1} để mở',
                 ),
                 if (chapterOf(n) >= 12) _weather(scenario(n).weather),
+                if (scenario(n).layout != MapLayout.straight)
+                  _map(scenario(n).layout),
                 if (scenario(n).challenge case final c?) _challenge(c),
                 if (scenario(n).limit case final rule?)
                   if (!scenario(n).has(Variant.ban))
@@ -1240,4 +1279,65 @@ class _Traces extends CustomPainter {
 
   @override
   bool shouldRepaint(_Traces oldDelegate) => upgrades != oldDelegate.upgrades;
+}
+
+/// Hình thu nhỏ của bản đồ: đá, hào và các cổng.
+class MapThumb extends StatelessWidget {
+  const MapThumb(this.layout, {super.key});
+  final MapLayout layout;
+
+  @override
+  Widget build(BuildContext context) =>
+      CustomPaint(size: const Size(42, 84), painter: _MapThumbPainter(layout));
+}
+
+class _MapThumbPainter extends CustomPainter {
+  _MapThumbPainter(this.layout);
+  final MapLayout layout;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width / columns, h = size.height / wallRow;
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(Offset.zero & size, const Radius.circular(4)),
+      Paint()..color = GcColors.grass,
+    );
+    for (int row = 1; row < wallRow; row++) {
+      if (layout.moatRow(row) && row == 7) {
+        canvas.drawRect(
+          Rect.fromLTWH(0, (row - 1) * h, size.width, h),
+          Paint()..color = const Color(0xff2f6f8f),
+        );
+      }
+      for (int c = 1; c <= columns; c++) {
+        if (layout.rock(c, row)) {
+          canvas.drawRect(
+            Rect.fromLTWH((c - 1) * w, (row - 1) * h, w, h).deflate(.5),
+            Paint()..color = const Color(0xff8a8172),
+          );
+        }
+      }
+    }
+    for (final g in layout.gates) {
+      canvas.drawRect(
+        Rect.fromLTWH(
+          (g.left - 1) * w + .5,
+          13 * h,
+          (g.right - g.left + 1) * w - 1,
+          h,
+        ),
+        Paint()..color = GcColors.core,
+      );
+    }
+    for (final s in layout.extraSlots) {
+      canvas.drawCircle(
+        Offset((slotColumn(s) - .5) * w, (slotRow(s) - .5) * h),
+        w * .35,
+        Paint()..color = GcColors.energy,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_MapThumbPainter old) => old.layout != layout;
 }

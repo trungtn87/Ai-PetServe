@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:z_def/core/catalog.dart';
 import 'package:z_def/core/chapter_bot.dart';
 import 'package:z_def/core/config.dart';
 import 'package:z_def/core/game.dart';
@@ -134,7 +135,50 @@ Game expert(Progress p, Scenario s, int n, int attempt) {
   );
 }
 
-enum Strategy { normal, fixed, skilled }
+enum Strategy { normal, fixed, fixedNew, skilled }
+
+/// Đội cố định có tháp mới: Nấm độc thay Gió lốc (thay Đá lăn khi chương có
+/// bọ bay), Đầm lầy thay hai ô Gai bắn cuối khi đã mở.
+Game fixedNew(Progress p, Scenario s, int n) {
+  final order = build(p, s, 2, n);
+  final air = templates[(chapterOf(n) - 2) % 10].main.contains(
+    RobotType.flying,
+  );
+  bool fits(Iterable<TowerType> types) =>
+      (s.limit?.allows(types.toSet()) ?? true) &&
+      types.toSet().length <= p.towerLimit;
+  final out = [...order];
+  const spore = TowerType.spore, swamp = TowerType.swamp;
+  final swap = air ? cannon : aa;
+  if (p.owns(spore) && fits([for (final t in out) t == swap ? spore : t])) {
+    for (int i = 0; i < out.length; i++) {
+      if (out[i] == swap) out[i] = spore;
+    }
+  }
+  if (p.owns(swamp) && fits([...out.take(6), swamp])) {
+    out[6] = swamp;
+    out[7] = swamp;
+  }
+  final types = out.toSet().toList();
+  final load = kit(p, types);
+  final recipe = p.recipes
+      .where((f) => f.allowed(s.limit, types) && types.length < p.towerLimit)
+      .firstOrNull;
+  return ChapterBot(catalog).play(
+    s,
+    p,
+    Loadout(
+      towers: types,
+      skills: load.skills,
+      modules: load.modules,
+      fusion: recipe,
+    ),
+    number: n,
+    upgrades: true,
+    formation: out,
+    fusionIndex: recipe == null ? null : 3,
+  );
+}
 
 class Report {
   int firstWins = 0, maxAttempts = 0, hardest = 0;
@@ -142,7 +186,11 @@ class Report {
   final opened = <TowerType, int>{}, picked = <TowerType, int>{};
   final pests = <RobotType, int>{}, most = <RobotType, int>{};
   final recipes = <Fusion>{};
+  // Theo bản đồ: số chương, số bài đo, số bài đạt và lượt nhiều nhất.
+  final layouts = <MapLayout, int>{}, mapLevels = <MapLayout, int>{};
+  final mapSuccesses = <MapLayout, int>{}, mapMost = <MapLayout, int>{};
   final total = <ChallengeId, int>{};
+  final stuck = <int>[];
   final triples = <ChallengeId, int>{};
   int get count => triples.values.fold(0, (sum, v) => sum + v);
 }
@@ -158,9 +206,9 @@ void finish(Progress p, Game g) {
   );
 }
 
-Report campaign(Strategy strategy, Game last) {
+Report campaign(Strategy strategy, Game last, {bool maps = false}) {
   final report = Report();
-  final chapters = loadTemplates();
+  final chapters = loadTemplates(maps: maps);
   final p = Progress.decode(last.progress.encode());
   finish(p, last);
   for (int n = 6; n <= 300; n++) {
@@ -173,7 +221,9 @@ Report campaign(Strategy strategy, Game last) {
     if (measured) {
       if (stageOf(n) == 1) {
         report.weather.update(s.weather, (v) => v + 1, ifAbsent: () => 1);
+        report.layouts.update(s.layout, (v) => v + 1, ifAbsent: () => 1);
       }
+      report.mapLevels.update(s.layout, (v) => v + 1, ifAbsent: () => 1);
       for (final t in p.opened.where((t) => t.index >= 7)) {
         report.opened.update(t, (v) => v + 1, ifAbsent: () => 1);
       }
@@ -186,11 +236,21 @@ Report campaign(Strategy strategy, Game last) {
     // Chỉ lượt đầu của hai bot đối chứng được tính vào bảng.
     final attempts = strategy == Strategy.skilled ? 3 : 100;
     for (int attempt = 1; attempt <= attempts; attempt++) {
-      baseline.prepare(p, expanded: strategy == Strategy.skilled);
+      baseline.prepare(
+        p,
+        expanded: strategy == Strategy.skilled || strategy == Strategy.fixedNew,
+      );
       // Đối chứng luôn dùng k=2 ở lượt đo. Khi thua, dùng lượt gỡ k=3
       // có sẵn của giai đoạn 9 để mở bài tiếp theo trên chính tiến trình này.
       final Game game;
-      if (!measured || strategy == Strategy.fixed) {
+      if (measured && strategy == Strategy.fixedNew) {
+        // Lượt gỡ dùng bot giỏi để mở bài tiếp, chỉ lượt đầu được tính.
+        game = attempt == 1
+            ? fixedNew(p, s, n)
+            : expert(p, s, n, 1 + (attempt - 2) % 3);
+      } else if (!measured ||
+          strategy == Strategy.fixed ||
+          strategy == Strategy.fixedNew) {
         game = baseline.run(p, s, n, attempt.isOdd ? 2 : 3, control: true);
       } else if (strategy == Strategy.normal) {
         // Lặp chuỗi 1, 2, 3 của giai đoạn 9 nếu chưa mở được bài tiếp.
@@ -219,7 +279,13 @@ Report campaign(Strategy strategy, Game last) {
             : game.stars == 3 &&
                   (attempt == 1 || strategy == Strategy.skilled)) {
           report.successes.update(s.weather, (v) => v + 1, ifAbsent: () => 1);
+          report.mapSuccesses.update(s.layout, (v) => v + 1, ifAbsent: () => 1);
         }
+        report.mapMost.update(
+          s.layout,
+          (v) => attempt > v ? attempt : v,
+          ifAbsent: () => attempt,
+        );
       }
       if (measured && attempt > report.maxAttempts) {
         report.maxAttempts = attempt;
@@ -234,12 +300,19 @@ Report campaign(Strategy strategy, Game last) {
       if (strategy == Strategy.skilled && measured) {
         if (attempt == 3 && game.stars < 3) {
           // ignore: avoid_print
-          print('Trượt $n · ${s.limit?.label} · ${game.starReasons}');
+          print(
+            'Trượt $n · ${s.layout.label} · ${s.limit?.label} · ${game.starReasons}',
+          );
         }
         if (game.stars < 3) continue;
         if (stageOf(n) == 5) expect(replay(s, record(game)).stars, game.stars);
       }
       if (game.stars > 0) break;
+    }
+    if (maps && !p.stars.containsKey(n)) {
+      // Chỉ khi đo bản đồ: ghi bài kẹt rồi cho qua để đo tiếp.
+      report.stuck.add(n);
+      p.finish(level: n, earnedStars: 1, killsReward: 0, waves: 1);
     }
     expect(p.stars.containsKey(n), isTrue, reason: '$strategy bài $n');
   }

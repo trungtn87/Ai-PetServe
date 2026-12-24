@@ -215,6 +215,91 @@ void main() {
       await boardShot(tester, game, 'weather_${weather.name}');
     });
   }
+  for (final m in MapLayout.values.skip(1)) {
+    testWidgets('Bản đồ · ${m.label}', (tester) async {
+      final game = Game(
+        Scenario(
+          [
+            [
+              for (var i = 1; i <= 7; i++)
+                (tick: i * 8, column: i, type: RobotType.soldier),
+              (tick: 30, column: 4, type: RobotType.flying),
+            ],
+          ],
+          10,
+          {},
+          layout: m,
+          hpPercent: 500,
+        ),
+        seed: 42,
+        level: 66,
+        effects: true,
+      );
+      game.build(2, TowerType.gun);
+      if (m == MapLayout.moat) {
+        expect(game.build(slotAt(6, 8), TowerType.ice), isTrue);
+      } else {
+        game.build(6, TowerType.cannon);
+      }
+      game.start();
+      game.steps(12 * hz + 15);
+      if (m == MapLayout.twoGates) {
+        for (int i = 0; i < 3; i++) {
+          final r = Robot(900 + i, RobotType.breaker, 1)
+            ..distance = 13 * units - 10;
+          game.robots.add(r);
+        }
+        game.steps(2);
+        expect(game.gateWalls, [200, 500]);
+      }
+      expect(game.robots.any((r) => r.shiftTick >= 0), m != MapLayout.moat);
+      await boardShot(tester, game, 'map_${m.name}');
+    });
+  }
+  testWidgets('Trinh sát có bản đồ mới và hình thu nhỏ', (tester) async {
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final templates = loadTemplates(), economy = loadChapter().last;
+    final chapter = [for (int c = 6; c <= 30; c++) c].firstWhere(
+      (c) =>
+          templates[(c - 2) % 10].generate((c - 1) * 5 + 1, economy).layout ==
+          MapLayout.twoGates,
+    );
+    final p = Progress()..chapter = chapter;
+    for (int i = 1; i <= (chapter - 1) * 5; i++) {
+      p.stars[i] = 3;
+    }
+    for (final t in TowerType.values) {
+      p.towers[t] = 5;
+    }
+    p.prepare(templates, economy);
+    final s = p.generated[(chapter - 1) * 5 + 1]!;
+    expect(s.layout, MapLayout.twoGates);
+    await tester.pumpWidget(
+      _app(
+        ZDefHome(
+          storage: MemorySave()..value = p.encode(),
+          levels: loadChapter(),
+          chapters: templates,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tap(tester, 'Chọn bài');
+    expect(find.text(MapLayout.twoGates.label), findsWidgets);
+    await tap(tester, 'Bài 1 · ${s.name}');
+    await tester.pumpAndSettle();
+    expect(find.text(MapLayout.twoGates.intro), findsOneWidget);
+    expect(find.text(' · Bản đồ mới'), findsOneWidget);
+    expect(find.byType(MapThumb), findsOneWidget);
+    if (Platform.isLinux) {
+      await expectLater(
+        find.byType(ZDefHome),
+        matchesGoldenFile(_golden('scout_map')),
+      );
+    }
+  });
   for (final type in RobotType.values.where((r) => r.gardenPest)) {
     testWidgets('Bọ · ${type.label}', (tester) async {
       final game = Game(
@@ -254,7 +339,7 @@ void main() {
     for (final t in TowerType.values) {
       p.towers[t] = 5;
     }
-    p.prepare(loadTemplates(), loadChapter().last);
+    p.prepare(loadTemplates(maps: false), loadChapter().last);
     p.generated[16] = p.generated[16]!.withChallenge(
       const Challenge(ChallengeId.threeTowers),
     );
@@ -263,7 +348,7 @@ void main() {
         ZDefHome(
           storage: MemorySave()..value = p.encode(),
           levels: loadChapter(),
-          chapters: loadTemplates(),
+          chapters: loadTemplates(maps: false),
         ),
       ),
     );
@@ -382,14 +467,14 @@ void main() {
       for (final kind in GemKind.values.take(5)) Gem(kind, BigInt.two),
     ]);
     p.resistance['gun'] = 2;
-    p.prepare(loadTemplates(), loadChapter().last);
+    p.prepare(loadTemplates(maps: false), loadChapter().last);
     final storage = MemorySave()..value = p.encode();
     await tester.pumpWidget(
       _app(
         ZDefHome(
           storage: storage,
           levels: loadChapter(),
-          chapters: loadTemplates(),
+          chapters: loadTemplates(maps: false),
         ),
       ),
     );
@@ -573,7 +658,7 @@ void main() {
             key: UniqueKey(),
             storage: storage,
             levels: loadChapter(),
-            chapters: loadTemplates(),
+            chapters: loadTemplates(maps: false),
           ),
         ),
       );
@@ -675,7 +760,7 @@ void main() {
             key: UniqueKey(),
             storage: MemorySave()..value = p.encode(),
             levels: loadChapter(),
-            chapters: loadTemplates(),
+            chapters: loadTemplates(maps: false),
           ),
         ),
       );
@@ -706,7 +791,7 @@ void main() {
       p.ammo[t] = 5;
     }
     p.apex[TowerType.antiAir] = Apex.homing;
-    p.prepare(loadTemplates(), loadChapter().last);
+    p.prepare(loadTemplates(maps: false), loadChapter().last);
     final s = p.generated[53]!;
     final banned = s.limit!.banned!;
     final storage = MemorySave()..value = p.encode();
@@ -715,7 +800,7 @@ void main() {
         ZDefHome(
           storage: storage,
           levels: loadChapter(),
-          chapters: loadTemplates(),
+          chapters: loadTemplates(maps: false),
         ),
       ),
     );
@@ -865,7 +950,7 @@ void main() {
         ZDefHome(
           storage: storage,
           levels: loadChapter(),
-          chapters: loadTemplates(),
+          chapters: loadTemplates(maps: false),
         ),
       ),
     );
@@ -901,7 +986,7 @@ void main() {
     await tester.pumpWidget(
       _app(
         ZDefHome(
-          chapters: loadTemplates(),
+          chapters: loadTemplates(maps: false),
           storage: storage,
           levels: levels,
           backup: drive,
@@ -963,7 +1048,7 @@ void main() {
     final drive = FakeBackup();
     final app = _app(
       ZDefHome(
-        chapters: loadTemplates(),
+        chapters: loadTemplates(maps: false),
         storage: storage,
         levels: loadChapter(),
         backup: drive,
@@ -1028,7 +1113,7 @@ void main() {
     final storage = MemorySave()..value = initial.encode();
     final game = _app(
       ZDefHome(
-        chapters: loadTemplates(),
+        chapters: loadTemplates(maps: false),
         storage: storage,
         levels: loadChapter(),
       ),
@@ -1094,7 +1179,7 @@ void main() {
                 .encode();
       final app = _app(
         ZDefHome(
-          chapters: loadTemplates(),
+          chapters: loadTemplates(maps: false),
           storage: storage,
           levels: loadChapter(),
         ),
@@ -1218,7 +1303,7 @@ void main() {
       await tester.pumpWidget(
         _app(
           ZDefHome(
-            chapters: loadTemplates(),
+            chapters: loadTemplates(maps: false),
             storage: storage,
             levels: [short, loadChapter()[1]],
           ),
@@ -1280,7 +1365,7 @@ void main() {
     await tester.pumpWidget(
       _app(
         ZDefHome(
-          chapters: loadTemplates(),
+          chapters: loadTemplates(maps: false),
           storage: storage,
           levels: loadChapter(),
         ),
@@ -1329,7 +1414,7 @@ void main() {
     await tester.pumpWidget(
       _app(
         ZDefHome(
-          chapters: loadTemplates(),
+          chapters: loadTemplates(maps: false),
           storage: storage,
           levels: loadChapter(),
         ),
@@ -1373,7 +1458,7 @@ void main() {
     await tester.pumpWidget(
       _app(
         ZDefHome(
-          chapters: loadTemplates(),
+          chapters: loadTemplates(maps: false),
           storage: storage,
           levels: loadChapter(),
         ),

@@ -8,7 +8,7 @@ import 'package:z_def/core/progress.dart';
 import 'helpers.dart';
 
 void main() {
-  final templates = loadTemplates(), economy = loadChapter().last;
+  final templates = loadTemplates(maps: false), economy = loadChapter().last;
   Scenario level(int n) =>
       templates[(chapterOf(n) - 2) % 10].generate(n, economy);
 

@@ -126,6 +126,10 @@ class Robot {
   bool slowed = false, touched = false;
   int get row => min(wallRow - 1, distance ~/ units + 1);
   double get y => distance / units;
+  // Cổng nhận sát thương, chốt lần đầu chạm tường.
+  int? gate;
+  // Cột cũ và nhịp lúc rẽ, để giao diện vẽ bọ trượt sang cột mới.
+  int shiftFrom = 0, shiftTick = -100;
 }
 
 class Tower {
@@ -233,9 +237,16 @@ class Tower {
       ? 1
       : column - (width - (column < 4 ? 1 : 0)) ~/ 2;
   int get right => left + width - 1;
-  int get top =>
-      max(1, (type == TowerType.mortar ? 1 : wallRow - depth) + (fog ? 1 : 0));
-  int get bottom => apex == Apex.range ? 10 : type.lastRow;
+  // Ô giữa bàn (Hào nước) dời tầm lên theo hàng của ô, vẫn bắn tới hàng
+  // ngay dưới ô. Núi lửa và các ô trên tường giữ tầm cũ.
+  int get forward => type == TowerType.mortar || slotRow(slot) >= wallRow - 1
+      ? 0
+      : wallRow - 1 - slotRow(slot);
+  int get top => max(
+    1,
+    (type == TowerType.mortar ? 1 : wallRow - depth) + (fog ? 1 : 0) - forward,
+  );
+  int get bottom => (apex == Apex.range ? 10 : type.lastRow) - forward;
   int firedAt = -100;
   int comboUntil = 0;
   int get depth =>
@@ -439,10 +450,10 @@ class Game {
   int? _queenKilled;
   int _skillDamage = 0;
 
-  void _hurtWall(int damage) {
+  void _hurtWall(int damage, [Robot? r]) {
     final absorbed = min(damage, _barrier);
     _barrier -= absorbed;
-    _health -= damage - absorbed;
+    _gates[r == null ? 0 : _gateFor(r)] -= damage - absorbed;
     if (damage > absorbed && challenge?.id == ChallengeId.untouched) {
       _failure ??=
           'Bọ gây sát thương lên rào lúc ${ChallengeResult._clock(tick)}';
@@ -580,6 +591,7 @@ class Game {
     if (scenario.fourSlots) ...[2, 3, 5, 6] else ...slots,
     for (final c in const [2, 6].take(progress.passives[Passive.turret] ?? 0))
       slotAt(c, 13),
+    ...scenario.layout.extraSlots,
   ]);
   int get stars => phase == Phase.won
       ? starsFor(
@@ -671,7 +683,54 @@ class Game {
 
   final _pending = <_SpawnPlan>[];
   int _next = 0, _robotId = 0;
-  late int _health = maxWall * hz;
+  MapLayout get layout => scenario.layout;
+  late final _mapRng = SeededRng(seed ^ (level * 4099) ^ 0x3a9);
+  // Máu từng cổng theo phần của bản đồ, cổng cuối nhận phần lẻ.
+  late final List<int> gateMax = () {
+    final total = maxWall * hz;
+    final shares = layout.gates.map((g) => total * g.share ~/ 100).toList();
+    shares[shares.length - 1] += total - shares.fold(0, (a, b) => a + b);
+    return List<int>.unmodifiable(shares);
+  }();
+  late final List<int> _gates = [...gateMax];
+  // Tỉ lệ của cổng còn ít máu nhất, quy về thang máu cả tường.
+  int get _health {
+    if (_gates.length == 1) return _gates.single;
+    var low = _gates[0] * (maxWall * hz) ~/ gateMax[0];
+    for (var i = 1; i < _gates.length; i++) {
+      low = min(low, _gates[i] * (maxWall * hz) ~/ gateMax[i]);
+    }
+    return low;
+  }
+
+  int get weakestGate {
+    var best = 0;
+    for (var i = 1; i < _gates.length; i++) {
+      if (_gates[i] * gateMax[best] < _gates[best] * gateMax[i]) best = i;
+    }
+    return best;
+  }
+
+  List<int> get gateWalls => [
+    for (final g in _gates) max(0, (g + hz - 1) ~/ hz),
+  ];
+  List<int> get gateMaxWalls => [for (final g in gateMax) g ~/ hz];
+
+  /// Hồi máu theo thang cả tường vào cổng đang yếu nhất.
+  void _heal(int amount) {
+    final i = weakestGate;
+    final total = maxWall * hz;
+    _gates[i] = min(gateMax[i], _gates[i] + amount * gateMax[i] ~/ total);
+  }
+
+  int _gateFor(Robot r) {
+    if (r.gate case final g?) return g;
+    final options = layout.nearestGates(r.column);
+    return r.gate = options.length == 1
+        ? options.single
+        : options[_mapRng.nextInt(options.length)];
+  }
+
   int tick = 0, waveTick = 0, wave = 0, rest = 0;
   int? strikeRow;
   late double energy =
@@ -832,10 +891,7 @@ class Game {
         }
       case Order.repair:
         if (_health >= maxWall * hz || !_ready(Skill.repair)) return false;
-        _health = min(
-          maxWall * hz,
-          _health + maxWall * hz * stats(Skill.repair).power ~/ 100,
-        );
+        _heal(maxWall * hz * stats(Skill.repair).power ~/ 100);
       case Order.emp:
         if (robots.isEmpty || !_ready(Skill.emp)) return false;
         for (final r in robots) {
@@ -963,7 +1019,7 @@ class Game {
     if (r is BossPart) return;
     contacts.update(r.type, (n) => n + 1, ifAbsent: () => 1);
     if (r.type == RobotType.breaker) {
-      _hurtWall(100 * hz);
+      _hurtWall(100 * hz, r);
       r.hp = 0;
     }
   }
@@ -1096,7 +1152,7 @@ class Game {
       final chill = _chill(r);
       if (r.distance == end) {
         _touchWall(r);
-        _hurtWall(r is BossPart ? 60 : r.type.dps);
+        _hurtWall(r is BossPart ? 60 : r.type.dps, r);
         continue;
       }
       // Phần dư theo 1/2000 để giữ chính xác nửa mức chậm cả ở cấp lẻ.
@@ -1109,11 +1165,17 @@ class Game {
       final speed = r is BossPart
           ? (mother!.phase == BossPhase.exposed ? 5.0 : 2.5)
           : r.type.speedTenths;
+      final moat =
+          layout.moatRow(r.row) &&
+          !r.airborne &&
+          !r.submerged &&
+          r is! BossPart;
       final movement =
           (speed *
                   5 *
                   (r.slowed ? 200 - reduction : 200) *
-                  scenario.speedTenths)
+                  scenario.speedTenths *
+                  (moat ? (100 - layout.moatSlow) / 100 : 1))
               .round() +
           r.movementRemainder;
       r.distance = min(end, r.distance + movement ~/ 2000);
@@ -1126,6 +1188,7 @@ class Game {
               : max(0, previous.distance - units * 3 ~/ 5),
         );
       }
+      if (layout != MapLayout.straight) _steer(r);
       if (r.distance == end) _touchWall(r);
     }
     tick++;
@@ -1591,7 +1654,7 @@ class Game {
         }
       }
       if (t?.fusion == Fusion.light) {
-        _health = min(maxWall * hz, _health + 2 * hz);
+        _heal(2 * hz);
       }
       if (!legacyRules &&
           r.type == RobotType.runner &&

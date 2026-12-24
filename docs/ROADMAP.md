@@ -1,5 +1,7 @@
 # PetServe Z · Lộ trình trợ lý cá nhân
 
+[Z def · Giai đoạn 11 · 2.6.0+4046](owner/Z-DEF.md#bản-đồ-theo-chương) · Từ Chương 6, mỗi chương có một bản đồ: Hai cổng, Phễu đá, Ba cổng nhỏ, Hào nước, Đường rẽ hoặc Tường thẳng. Rào chia cổng, vỡ một cổng là thua. Bài cũ giữ nguyên. [Đo 245 bài](owner/Z-DEF.md#giai-đoạn-11--4046) đạt 156 lần thắng đầu của bot thường, 120 lần 3 sao đầu của đội cố định và 237 lần 3 sao trong ba lượt của bot giỏi. Đã kiểm tra trên Linux, chờ Owner thử máy.
+
 [Trang chủ gọn · 2.5.1+4045](owner/V1.4.md#trang-chủ-gọn--2514045) · Trang chủ còn 8 ô. Giữ ô Chat để nói, Chuyển tệp nằm trong Máy tính, Lịch sử chat nằm trong Cài đặt. Chờ Owner thử máy.
 
 [Sức khỏe · Đạp xe có bản đồ và bước chân · 2.5.0+4044](owner/SUC-KHOE.md) · Z ghi chuyến đạp bằng GPS, vẽ đường đi trên OpenStreetMap và đọc bước chân từ Health Connect. Dữ liệu chỉ nằm trên máy. Đã kiểm tra tự động bằng GPS, Health Connect và ảnh bản đồ giả. Chờ Owner thử máy.

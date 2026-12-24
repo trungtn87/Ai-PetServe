@@ -81,6 +81,8 @@ class Progress {
   final refined = <TowerType, int>{};
   int wallRank = 0;
   bool reduced = false, showDamage = true;
+  // Bản đồ đã giới thiệu trước trận, mỗi bản đồ một lần.
+  final seenMaps = <MapLayout>{};
   int parts = 0;
   final towers = <TowerType, int>{};
   final ammo = <TowerType, int>{};
@@ -126,6 +128,7 @@ class Progress {
         rules: old.rules,
         limit: old.limit,
         weather: old.weather,
+        layout: old.layout,
         gardenRules: old.gardenRules,
         challenge:
             old.challenge ??
@@ -189,6 +192,8 @@ class Progress {
     }
     final previous = stars[level] ?? 0;
     final first = previous == 0 && earnedStars > 0;
+    final layout = generated[level]?.layout ?? MapLayout.straight;
+    if (layout != MapLayout.straight) seenMaps.add(layout);
     final gained = max(0, earnedStars - previous);
     if (first && stageOf(level) == 5) chapter = chapterOf(level + 1);
     if (gained > 0) stars[level] = earnedStars;
@@ -206,9 +211,15 @@ class Progress {
         100 *
         (100 + 15 * variants) ~/
         100;
-    final reward = (generated[level]?.weather ?? Weather.clear) == Weather.clear
+    final afterWeather =
+        (generated[level]?.weather ?? Weather.clear) == Weather.clear
         ? beforeWeather
         : beforeWeather * 110 ~/ 100;
+    // Bản đồ khác Tường thẳng cộng thêm 10%, nhân sau thời tiết.
+    final reward =
+        (generated[level]?.layout ?? MapLayout.straight) == MapLayout.straight
+        ? afterWeather
+        : afterWeather * 110 ~/ 100;
     parts += reward;
     if (stats != null) {
       for (final e in stats.samples.entries) {
@@ -239,7 +250,7 @@ class Progress {
 
   String encode({bool includeLevels = true, bool legacyReplay = false}) =>
       jsonEncode({
-        if (!legacyReplay) 'schema': 4,
+        if (!legacyReplay) 'schema': 5,
         ...advancedSave,
         if (chapter != 1 || unlockedChapter > 1) 'chapter': chapter,
         if (includeLevels && generated.isNotEmpty)
@@ -254,6 +265,7 @@ class Progress {
         'legacy': legacy.map((t) => t.name).toList(),
         if (!showDamage) 'showDamage': false,
         if (reduced) 'reduced': true,
+        if (seenMaps.isNotEmpty) 'maps': [for (final m in seenMaps) m.name],
         if (apex.isNotEmpty)
           'apex': {for (final e in apex.entries) e.key.name: e.value.name},
         if (refined.isNotEmpty)
@@ -274,6 +286,7 @@ class Progress {
     if (raw == null) return Progress();
     final data = jsonDecode(raw) as Map<String, dynamic>;
     if (data.containsKey('schema') &&
+        data['schema'] != 5 &&
         data['schema'] != 4 &&
         data['schema'] != 3 &&
         data['schema'] != 2) {
@@ -336,6 +349,11 @@ class Progress {
     }
     p.showDamage = data['showDamage'] as bool? ?? true;
     p.reduced = data['reduced'] as bool? ?? false;
+    p.seenMaps.addAll(
+      ((data['maps'] as List?) ?? const []).cast<String>().map(
+        MapLayout.values.byName,
+      ),
+    );
     for (final e in (data['apex'] as Map<String, dynamic>? ?? {}).entries) {
       final t = TowerType.values.byName(e.key),
           a = Apex.values.byName(e.value as String);

@@ -190,4 +190,131 @@ extension _GardenPainter on BoardPainter {
       );
     }
   }
+
+  /// Đá phủ rêu và hào nước của bản đồ, vẽ dưới bọ và tháp.
+  void _map(Canvas canvas, double w, double h, double cell) {
+    final layout = game.scenario.layout;
+    if (layout == MapLayout.straight) return;
+    final time = game.progress.reduced ? 0 : game.tick;
+    if (layout == MapLayout.moat) {
+      final water = Rect.fromLTWH(0, 6 * h + h * .12, columns * w, h * .76);
+      canvas.drawRect(water, Paint()..color = const Color(0xcc2f6f8f));
+      final wave = Paint()
+        ..color = const Color(0x9989d4f0)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.5;
+      for (int i = 0; i < columns * 2; i++) {
+        final x = (i + .5) * w / 2;
+        final y = water.center.dy + math.sin(time * .06 + i) * h * .12;
+        canvas.drawArc(
+          Rect.fromCenter(
+            center: Offset(x, y),
+            width: w * .32,
+            height: h * .16,
+          ),
+          0,
+          math.pi,
+          false,
+          wave,
+        );
+      }
+      for (final c in [1, 4, 7]) {
+        final leaf = Offset((c - .5) * w + w * .18, water.center.dy - h * .08);
+        canvas.drawOval(
+          Rect.fromCenter(center: leaf, width: cell * .34, height: cell * .22),
+          Paint()..color = const Color(0xff5ea85e),
+        );
+      }
+    }
+    for (int row = 1; row < wallRow; row++) {
+      for (int c = 1; c <= columns; c++) {
+        if (!layout.rock(c, row)) continue;
+        final rect = Rect.fromLTWH((c - 1) * w, (row - 1) * h, w, h).deflate(2);
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(rect, Radius.circular(cell * .22)),
+          Paint()..color = const Color(0xff6b6457),
+        );
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromLTWH(rect.left, rect.top, rect.width, rect.height * .38),
+            Radius.circular(cell * .22),
+          ),
+          Paint()..color = const Color(0xff5f8f4e),
+        );
+        for (final dx in [.28, .62]) {
+          canvas.drawCircle(
+            Offset(rect.left + rect.width * dx, rect.top + rect.height * .68),
+            cell * .05,
+            Paint()..color = const Color(0x553a332b),
+          );
+        }
+      }
+    }
+  }
+
+  void _mapBadge(Canvas canvas, Size size) {
+    final m = game.scenario.layout;
+    final painter = TextPainter(
+      text: TextSpan(
+        children: [
+          TextSpan(
+            text: String.fromCharCode(m.icon.codePoint),
+            style: TextStyle(
+              fontFamily: m.icon.fontFamily,
+              fontSize: 14,
+              color: GcColors.energy,
+            ),
+          ),
+          TextSpan(
+            text: ' ${m.label}',
+            style: textStyle.copyWith(
+              fontSize: 12,
+              color: GcColors.text,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    const p = Offset(11, 7);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        (p & painter.size).inflate(4),
+        const Radius.circular(8),
+      ),
+      Paint()..color = const Color(0xd9101c19),
+    );
+    painter.paint(canvas, p);
+    painter.dispose();
+  }
+
+  /// Thanh máu từng cổng ngay trên rào đá.
+  void _gateBars(Canvas canvas, Size size, double w, double h) {
+    final gates = game.layout.gates;
+    final walls = game.gateWalls, maxima = game.gateMaxWalls;
+    final thick = 3 + (game.maxWall - wallHp) / 100;
+    for (final (i, g) in gates.indexed) {
+      final left = (g.left - 1) * w, width = (g.right - g.left + 1) * w;
+      if (gates.length > 1) {
+        canvas.drawRect(
+          Rect.fromLTWH(left + 1, 13 * h, width - 2, thick),
+          Paint()..color = const Color(0x66101c19),
+        );
+      }
+      final ratio = maxima[i] == 0 ? 0.0 : walls[i] / maxima[i];
+      canvas.drawRect(
+        Rect.fromLTWH(
+          left + (gates.length > 1 ? 1 : 0),
+          13 * h,
+          (width - (gates.length > 1 ? 2 : 0)) * ratio,
+          thick,
+        ),
+        Paint()
+          ..color = gates.length > 1 && ratio < .6
+              ? GcColors.enemy
+              : GcColors.core,
+      );
+    }
+  }
 }

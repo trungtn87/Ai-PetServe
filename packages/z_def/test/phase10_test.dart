@@ -272,7 +272,7 @@ void main() {
     );
   });
   test('Lịch 12–60 · thời tiết chung, giữ máu từng đợt, mốc bọ và Độc', () {
-    final templates = loadTemplates(),
+    final templates = loadTemplates(maps: false),
         old = loadTemplates(classic: true),
         economy = loadChapter().last;
     final first = <RobotType, int>{};
@@ -370,7 +370,10 @@ void main() {
           variants: [Variant.health],
         );
         final copy = Progress.decode(p.encode());
-        expect(copy.prepare(loadTemplates(), loadChapter().last), isTrue);
+        expect(
+          copy.prepare(loadTemplates(maps: false), loadChapter().last),
+          isTrue,
+        );
         expect(copy.generated[56]!.weather, weather);
         return copy
             .finish(level: 56, earnedStars: 2, killsReward: 520, waves: 4)
@@ -388,12 +391,15 @@ void main() {
       final raw = File('${packageRoot()}/test/fixtures/save_4042.json')
           .readAsStringSync();
       final p = Progress.decode(raw);
-      expect(p.prepare(loadTemplates(), loadChapter().last), isFalse);
+      expect(
+        p.prepare(loadTemplates(maps: false), loadChapter().last),
+        isFalse,
+      );
       expect(
         p.generated.values.map((s) => s.weather),
         everyElement(Weather.clear),
       );
-      expect(jsonDecode(p.encode()), {...jsonDecode(raw) as Map, 'schema': 4});
+      expect(jsonDecode(p.encode()), {...jsonDecode(raw) as Map, 'schema': 5});
       expect(Progress.decode(p.encode()).encode(), p.encode());
       expect(p.owns(swamp), isTrue);
       expect(p.towerLimit, 5);

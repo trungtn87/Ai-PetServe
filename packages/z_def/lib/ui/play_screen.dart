@@ -593,7 +593,7 @@ class PlayScreenState extends State<PlayScreen>
                   size: 18,
                 ),
                 Text(
-                  ' ${game.wall}${game.barrier > 0 ? " +${game.barrier}" : ""}   ',
+                  ' ${game.gateWalls.length == 1 ? game.wall : game.gateWalls.join(" · ")}${game.barrier > 0 ? " +${game.barrier}" : ""}   ',
                   style: gcNumbers.copyWith(
                     color: GcColors.core,
                     fontWeight: FontWeight.bold,
@@ -992,7 +992,9 @@ class PlayScreenState extends State<PlayScreen>
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                'Rào đá ${game.wall}/${game.maxWall} · ${game.tick ~/ hz} giây',
+                game.gateWalls.length == 1
+                    ? 'Rào đá ${game.wall}/${game.maxWall} · ${game.tick ~/ hz} giây'
+                    : '${game.layout.gateName(game.weakestGate)} yếu nhất ${game.gateWalls[game.weakestGate]}/${game.gateMaxWalls[game.weakestGate]} · ${game.tick ~/ hz} giây',
               ),
               const SizedBox(height: 8),
               LinearProgressIndicator(

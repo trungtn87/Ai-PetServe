@@ -479,7 +479,7 @@ class MechPainter extends CustomPainter {
       for (final side in const [-1, 1]) {
         _glow(
           canvas,
-          p + Offset(side * cell * .68, -cell),
+          p + Offset(side * cell * .64, -cell * .6),
           cell * .4,
           const Color(0xffffd98a),
         );

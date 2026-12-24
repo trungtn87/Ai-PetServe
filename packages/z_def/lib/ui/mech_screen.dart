@@ -881,7 +881,7 @@ class _ShowcasePainter extends CustomPainter {
       ),
       Paint()..color = const Color(0x77000000),
     );
-    if (art?.draw(canvas, 'mech${stage}_0', c, size.height * 1.05) != true) {
+    if (art?.draw(canvas, 'mech${stage}_0', c, size.height * 1.32) != true) {
       canvas.drawCircle(
         c,
         size.height * .3,

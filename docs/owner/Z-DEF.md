@@ -38,7 +38,7 @@ Cấp máy vừa sức là khoảng 1,7 cấp cho mỗi tầng. Mỗi ô 12 ván
 
 Ván thắng dài 1 phút 45 đến 2 phút 45. Máy cấp 2 ở Tầng 9 thắng tối đa 2 trong 10 ván, nên phải nâng máy mới đi tiếp.
 
-Tranh thêm một tấm, 0,2 MB. Tổng tranh 4,1 MB. Không thêm thư viện, quyền, mạng hay AI. Bản lưu có thêm mục `mech`, chỉ ghi khi đã chơi Lái máy. Cài lại 4050 vẫn đọc được bản lưu. Nếu chơi tiếp ở 4050 thì mất tầng và cấp máy, chiến dịch còn nguyên.
+Nòng súng ngắn, không còn đoạn ống dài, theo góp ý của Owner lúc 20:05. Tranh thêm một tấm, 0,2 MB. Tổng tranh 4 MB. Không thêm thư viện, quyền, mạng hay AI. Bản lưu có thêm mục `mech`, chỉ ghi khi đã chơi Lái máy. Cài lại 4050 vẫn đọc được bản lưu. Nếu chơi tiếp ở 4050 thì mất tầng và cấp máy, chiến dịch còn nguyên.
 
 Ảnh chuẩn: [gara](../../packages/z_def/test/goldens/linux/mech_garage.png), [trong trận](../../packages/z_def/test/goldens/linux/mech_battle.png), [kết quả](../../packages/z_def/test/goldens/linux/mech_result.png).
 

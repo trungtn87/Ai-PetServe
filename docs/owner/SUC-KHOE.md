@@ -1,4 +1,4 @@
-# Sức khỏe · Đạp xe có bản đồ và bước chân · 2.5.0+4044
+# Sức khỏe · Đạp xe, bước chân và giờ ngủ
 
 [Lộ trình](../ROADMAP.md) · [Quyết định](DECISIONS.md) · [Trải nghiệm](UX.md)
 
@@ -28,6 +28,16 @@ Mở từ ô **Sức khỏe** ở Trang chủ, hoặc bật mục **Đạp xe** 
 - Chưa có số liệu thì ghi rõ, không hiện số 0.
 - Mục tiêu bước đặt trong menu ba chấm, để trống là không dùng.
 
+## Giờ ngủ (2.14.0)
+
+- Mặc định tắt. Bấm **Bật** ở thẻ Giờ ngủ rồi cho quyền **Hoạt động thể chất**. Cần Android 10 trở lên và Google Play services.
+- Google đoán giờ ngủ và giờ dậy từ ánh sáng và chuyển động, gửi cho Z sau khi thức dậy. **Đây là ước đoán.** Không có ngủ sâu, ngủ nông.
+- Thẻ hiện đêm qua, 7 đêm và trung bình của những đêm có số liệu. Đêm thiếu ghi "Không có số liệu", không hiện số 0.
+- Chạm thẻ để xem 30 đêm. Chạm một đêm để sửa, xóa hoặc thêm giờ. Đêm đã sửa hoặc xóa thì máy không ghi đè.
+- Ngày ghi là ngày thức dậy. Giấc dài nhất trong ngày là giấc đêm, các giấc khác là giấc phụ và không tính vào trung bình.
+- Menu ba chấm có **Tắt ghi giờ ngủ** (đêm cũ vẫn còn) và **Xóa hết giờ ngủ**.
+- Z đăng ký lại với Google khi khởi động máy, cập nhật app và mở màn Sức khỏe. Trên máy Xiaomi nên cho Z tự khởi chạy và đặt pin **Không hạn chế**.
+
 ## Dữ liệu
 
 | Dữ liệu | Ở đâu |
@@ -35,14 +45,15 @@ Mở từ ô **Sức khỏe** ở Trang chủ, hoặc bật mục **Đạp xe** 
 | Chuyến đạp và đường đi | `rides.db` trên máy. Xóa chuyến là xóa luôn đường đi |
 | Bước chân | Chỉ đọc để hiện, không chép lại |
 | Mục tiêu bước | Cài đặt của app trên máy |
+| Giờ ngủ | `sleep.db` trên máy. Đêm đã xóa được giữ ẩn 7 ngày để máy không ghi lại, rồi bỏ hẳn |
 
-Không có phần nào lên Drive, gửi Gemini, Claude hoặc ghi vào nhật ký. Gỡ Z hoặc đổi máy là mất lịch sử đạp.
+Không có phần nào lên Drive, gửi Gemini, Claude hoặc ghi vào nhật ký. Gỡ Z hoặc đổi máy là mất lịch sử đạp và giờ ngủ.
 
-Quyền mới: `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`, `FOREGROUND_SERVICE_LOCATION`, `health.READ_STEPS`. Thư viện mới: `flutter_map`, `latlong2`, `connect-client`. Android tối thiểu tăng từ 7 lên 8.
+Quyền: `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`, `FOREGROUND_SERVICE_LOCATION`, `health.READ_STEPS`, `ACTIVITY_RECOGNITION`. Thư viện: `flutter_map`, `latlong2`, `connect-client`, `play-services-location`. Android tối thiểu tăng từ 7 lên 8.
 
 ## Để sau
 
-Cân nặng, giấc ngủ, nhịp tim, huyết áp, calo, nhắc vận động, tự nhận ra chuyến đạp, sao lưu Drive.
+Cân nặng, giấc ngủ từ Health Connect, nhịp tim, huyết áp, calo, nhắc vận động, tự nhận ra chuyến đạp, sao lưu Drive.
 
 ## Thử trên điện thoại
 
@@ -56,4 +67,14 @@ Cân nặng, giấc ngủ, nhịp tim, huyết áp, calo, nhắc vận động, 
 - [ ] Từ chối từng quyền: màn nói rõ thiếu gì, phần còn lại vẫn chạy.
 - [ ] Bật mục Đạp xe trong Menu giữ Z, giữ Z rồi chạm: mở đúng màn Sức khỏe.
 
-Quay lại: hoàn nguyên PR rồi dựng bản có số cao hơn. `rides.db` còn trên máy, bản cũ bỏ qua tệp này.
+Giờ ngủ:
+
+- [ ] Bấm Bật ở thẻ Giờ ngủ, cho quyền Hoạt động thể chất.
+- [ ] Ngủ như thường 3 đêm, để điện thoại gần giường. Mỗi sáng so với giờ thật.
+- [ ] Sửa giờ một đêm, hôm sau số đã sửa còn nguyên.
+- [ ] Khởi động lại điện thoại một lần, đêm đó vẫn có số liệu.
+- [ ] Báo thức sáng vẫn reo như cũ.
+
+Thiếu từ 2 trên 3 đêm, hoặc lệch quá khoảng 1 giờ, thì chuyển sang nút bấm trước khi ngủ thay vì chỉnh phần đoán của Google.
+
+Quay lại: hoàn nguyên PR rồi dựng bản có số cao hơn. `rides.db` và `sleep.db` còn trên máy, bản cũ bỏ qua các tệp này.

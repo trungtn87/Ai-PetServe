@@ -254,6 +254,11 @@ class MechScreenState extends State<MechScreen>
       won: run!.won,
       now: _now,
     );
+    progress.tally(_now, {
+      Quest.fly: 1,
+      Quest.hunt: run!.kills,
+      Quest.ace: run!.won ? 1 : 0,
+    });
     unawaited(_save());
   }
 

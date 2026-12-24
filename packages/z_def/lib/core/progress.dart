@@ -14,6 +14,7 @@ export 'pilot.dart' show DailyRuns, Hangar;
 part 'growth.dart';
 part 'advancement.dart';
 part 'relief.dart';
+part 'gifts.dart';
 part 'hangar.dart';
 
 enum Skill {
@@ -109,6 +110,9 @@ class Progress {
 
   /// Chế độ Sinh tồn, cũng chỉ góp linh kiện cho chiến dịch.
   final siege = Siege();
+
+  /// Kho linh kiện, việc hôm nay, máy đánh giúp và huy hiệu.
+  final gifts = Gifts();
   int parts = 0;
   final towers = <TowerType, int>{};
   final ammo = <TowerType, int>{};
@@ -202,6 +206,27 @@ class Progress {
   bool available(int level) =>
       level >= 1 && (level == 1 || stars.containsKey(level - 1));
 
+  /// Linh kiện của một trận: [base] nhân theo chương, biến thể, thời tiết và
+  /// bản đồ của bài. [played] là bài đúng như lúc đánh.
+  int payFor(int level, int base, Scenario? played) {
+    // Mỗi biến thể chương xa cộng thêm 15% linh kiện của bài.
+    final variants = played?.variants.length ?? 0;
+    final beforeWeather =
+        base *
+        (100 + max(0, chapterOf(level) - 11) * 2) ~/
+        100 *
+        (100 + 15 * variants) ~/
+        100;
+    final afterWeather =
+        (generated[level]?.weather ?? Weather.clear) == Weather.clear
+        ? beforeWeather
+        : beforeWeather * 110 ~/ 100;
+    // Bản đồ khác Tường thẳng cộng thêm 10%, nhân sau thời tiết.
+    return (played?.map ?? MapLayout.straight) == MapLayout.straight
+        ? afterWeather
+        : afterWeather * 110 ~/ 100;
+  }
+
   Payout finish({
     required int level,
     required int earnedStars,
@@ -218,6 +243,8 @@ class Progress {
       throw ArgumentError('Kết quả không hợp lệ');
     }
     final played = battle(level);
+    final now = day ?? DateTime.now();
+    if (stars.isEmpty) gifts.depot.since ??= now.millisecondsSinceEpoch;
     final previous = stars[level] ?? 0;
     final first = previous == 0 && earnedStars > 0;
     final layout = generated[level]?.layout ?? MapLayout.straight;
@@ -232,22 +259,7 @@ class Progress {
         20 * waves +
         (earnedStars > 0 ? 50 : 0) +
         30 * gained;
-    // Mỗi biến thể chương xa cộng thêm 15% linh kiện của bài.
-    final variants = played?.variants.length ?? 0;
-    final beforeWeather =
-        base *
-        (100 + max(0, chapterOf(level) - 11) * 2) ~/
-        100 *
-        (100 + 15 * variants) ~/
-        100;
-    final afterWeather =
-        (generated[level]?.weather ?? Weather.clear) == Weather.clear
-        ? beforeWeather
-        : beforeWeather * 110 ~/ 100;
-    // Bản đồ khác Tường thẳng cộng thêm 10%, nhân sau thời tiết.
-    final reward = (played?.map ?? MapLayout.straight) == MapLayout.straight
-        ? afterWeather
-        : afterWeather * 110 ~/ 100;
+    final reward = payFor(level, base, played);
     parts += reward;
     if (stats != null) {
       for (final e in stats.samples.entries) {
@@ -270,9 +282,7 @@ class Progress {
       earnedStars,
       first,
       gained,
-      stats == null
-          ? null
-          : evolution.observe(this, level, stats, first, day ?? DateTime.now()),
+      stats == null ? null : evolution.observe(this, level, stats, first, now),
     );
   }
 
@@ -302,6 +312,7 @@ class Progress {
           },
         if (!hangar.fresh) 'mech': hangar.toJson(),
         if (!siege.fresh) 'siege': siege.toJson(playing: includeLevels),
+        if (!gifts.fresh) 'gifts': gifts.toJson(),
         if (seenMaps.isNotEmpty) 'maps': [for (final m in seenMaps) m.name],
         if (apex.isNotEmpty)
           'apex': {for (final e in apex.entries) e.key.name: e.value.name},
@@ -439,6 +450,9 @@ class Progress {
     }
     if (data['siege'] case final Map<String, dynamic> siege) {
       p.siege.read(siege);
+    }
+    if (data['gifts'] case final Map<String, dynamic> gifts) {
+      p.gifts.read(gifts);
     }
     p.readAdvanced(data);
     if (data.containsKey("evolution")) {

@@ -118,14 +118,16 @@ class MainButton extends StatelessWidget {
                   ),
                 ),
                 if (sub case final text?)
-                  Text(
-                    text,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 12.5,
-                      color: Colors.white,
-                      shadows: lifted,
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      text,
+                      maxLines: 1,
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        color: Colors.white,
+                        shadows: lifted,
+                      ),
                     ),
                   ),
               ],
@@ -222,8 +224,9 @@ class TopBar extends StatelessWidget {
 
 /// Số đỏ báo có việc làm được ngay.
 class CountBadge extends StatelessWidget {
-  const CountBadge(this.count, {super.key});
+  const CountBadge(this.count, {super.key, this.label = 'nâng cấp mua được'});
   final int count;
+  final String label;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -236,7 +239,7 @@ class CountBadge extends StatelessWidget {
     ),
     child: Text(
       count > 9 ? '9+' : '$count',
-      semanticsLabel: '$count nâng cấp mua được',
+      semanticsLabel: '$count $label',
       textAlign: TextAlign.center,
       textScaler: TextScaler.noScaling,
       style: const TextStyle(

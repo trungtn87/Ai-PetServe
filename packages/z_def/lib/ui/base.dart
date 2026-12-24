@@ -7,7 +7,7 @@ import '../core/backup.dart';
 import '../core/bosses.dart';
 import '../core/chapters.dart';
 import '../core/config.dart';
-import '../core/game.dart' show Combo;
+import '../core/game.dart' show BattlePlan, Combo, Deputy;
 import '../core/catalog.dart';
 import '../core/progress.dart';
 import '../core/storage.dart';
@@ -15,6 +15,7 @@ import 'palette.dart';
 import 'art.dart';
 import 'boss_look.dart';
 import 'campaign_view.dart';
+import 'gifts_view.dart';
 import 'hub.dart';
 import 'mech_screen.dart';
 import 'siege_screen.dart';
@@ -34,11 +35,15 @@ class ZDefHome extends StatefulWidget {
     this.levels,
     this.backup,
     this.chapters,
+    this.clock,
   });
   final ZDefStorage storage;
   final ZDefBackup? backup;
   final List<Chapter>? chapters;
   final List<Scenario>? levels;
+
+  /// Cố định cho test.
+  final DateTime Function()? clock;
 
   @override
   State<ZDefHome> createState() => _HomeState();
@@ -92,6 +97,7 @@ class _HomeState extends State<ZDefHome> {
           levels: snapshot.requireData.$2,
           items: catalog,
           chapters: chapters,
+          clock: widget.clock,
         );
       }
       return Scaffold(
@@ -116,11 +122,13 @@ class Base extends StatefulWidget {
     required this.levels,
     required this.items,
     required this.chapters,
+    this.clock,
   });
   final Campaign campaign;
   final List<Scenario> levels;
   final List<Upgrade> items;
   final List<Chapter> chapters;
+  final DateTime Function()? clock;
   @override
   State<Base> createState() => _BaseState();
 }
@@ -137,6 +145,10 @@ class _BaseState extends State<Base> {
   final towers = <TowerType>{};
   final skills = <Skill>{};
   final modules = <TowerType, String>{};
+
+  /// Máy chỉ huy đang đánh thử trong đầu để tìm cách thắng.
+  bool planning = false;
+  DateTime get now => (widget.clock ?? DateTime.now)();
   void settings() {
     showModalBottomSheet<void>(
       context: context,
@@ -373,6 +385,7 @@ class _BaseState extends State<Base> {
           next: next(n),
           prepareChapter: () => p.prepare(widget.chapters, widget.levels.last),
           loadout: loadout,
+          clock: widget.clock,
         ),
       ),
     );
@@ -395,8 +408,62 @@ class _BaseState extends State<Base> {
     if (mounted) setState(() => _sheets = null);
   }
 
-  Future<void> fly() => _visit(MechScreen(campaign: widget.campaign));
-  Future<void> hold() => _visit(SiegeScreen(campaign: widget.campaign));
+  Future<void> fly() =>
+      _visit(MechScreen(campaign: widget.campaign, clock: widget.clock));
+  Future<void> hold() =>
+      _visit(SiegeScreen(campaign: widget.campaign, clock: widget.clock));
+
+  /// Máy chỉ huy đánh lại bài [n] đã thắng.
+  Future<void> assist(int n) async {
+    if (planning || !p.stars.containsKey(n)) return;
+    setState(() => planning = true);
+    final plan = await _rehearse(Deputy(p, scenario(n), n));
+    if (!mounted) return;
+    setState(() => planning = false);
+    if (plan == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Máy chưa tìm được cách thắng bài này. Hãy chọn bài khác hoặc nâng thêm tháp.',
+          ),
+        ),
+      );
+      return;
+    }
+    var again = true;
+    while (again && mounted) {
+      again =
+          await Navigator.of(context).push<bool>(
+            MaterialPageRoute(
+              builder: (_) => DeputyPlay(
+                campaign: widget.campaign,
+                scenario: scenario(n),
+                level: n,
+                plan: plan,
+                clock: widget.clock,
+              ),
+            ),
+          ) ??
+          false;
+    }
+    if (mounted) setState(() => _sheets = null);
+  }
+
+  /// Mỗi cách đánh thử xong thì nhường một nhịp để màn hình không đứng.
+  Future<BattlePlan?> _rehearse(Deputy deputy) async {
+    for (final plan in deputy.plans) {
+      await Future<void>.delayed(const Duration(milliseconds: 1));
+      if (!mounted) return null;
+      if (deputy.rehearse(plan) > 0) return plan;
+    }
+    return null;
+  }
+
+  void _playFor(GameMode mode) => switch (mode) {
+    GameMode.campaign => setState(() => selecting = true),
+    GameMode.mech => unawaited(fly()),
+    GameMode.siege => unawaited(hold()),
+  };
 
   Future<void> save({bool upload = true}) async {
     try {
@@ -419,7 +486,7 @@ class _BaseState extends State<Base> {
         title: const Text('Chơi lại Chương 1?'),
         content: Text(
           'Z def sẽ xóa toàn bộ linh kiện, cấp tháp và đòn chính, module, kỹ năng, '
-          'nâng cấp bị động, ngọc, thông thạo, công thức ghép, sao, các bài đã thắng, tầng và cấp máy chiến đấu, kỷ lục Sinh tồn, thống kê, kháng tháp và nhật ký tiến hóa của quái.\n\n'
+          'nâng cấp bị động, ngọc, thông thạo, công thức ghép, sao, các bài đã thắng, tầng và cấp máy chiến đấu, kỷ lục Sinh tồn, quà, huy hiệu, thống kê, kháng tháp và nhật ký tiến hóa của quái.\n\n'
           "$resetNote Dữ liệu khác của PetServe Z vẫn được giữ nguyên.",
         ),
         actions: [
@@ -585,6 +652,19 @@ class _BaseState extends State<Base> {
       final n = upcoming;
       return [
         Padding(
+          padding: const EdgeInsets.fromLTRB(10, 4, 10, 4),
+          child: GiftBar(
+            progress: p,
+            worth: p.battleWorth(n, scenario(n)),
+            now: () => now,
+            onChanged: () {
+              setState(() {});
+              unawaited(save());
+            },
+            onPlay: _playFor,
+          ),
+        ),
+        Padding(
           padding: const EdgeInsets.fromLTRB(10, 4, 10, 0),
           child: IntrinsicHeight(
             child: Row(
@@ -655,9 +735,30 @@ class _BaseState extends State<Base> {
       final n = picked ?? upcoming;
       return [
         pad(
-          MainButton(
-            'Trinh sát',
-            onTap: p.available(n) ? () => select(n) : null,
+          Row(
+            children: [
+              if (p.stars.containsKey(n)) ...[
+                Expanded(
+                  child: MainButton(
+                    planning ? 'Đang tính…' : 'Máy đánh giúp',
+                    key: const Key('assist'),
+                    sub: p.gifts.deputy.left(now) > 0
+                        ? 'Còn ${p.gifts.deputy.left(now)} ván thưởng đủ'
+                        : 'Nhận một phần ba',
+                    colors: const [GcColors.tealTop, GcColors.tealBottom],
+                    onTap: planning ? null : () => unawaited(assist(n)),
+                  ),
+                ),
+                const SizedBox(width: 8),
+              ],
+              Expanded(
+                child: MainButton(
+                  'Trinh sát',
+                  sub: p.stars.containsKey(n) ? 'Tự tay đánh' : null,
+                  onTap: p.available(n) && !planning ? () => select(n) : null,
+                ),
+              ),
+            ],
           ),
         ),
       ];
@@ -674,6 +775,7 @@ class _BaseState extends State<Base> {
       if (atBase) ...{
         ...HubView.sheets,
         ModeDoor.mechSheet,
+        GiftBar.sheet,
       } else if (level case final n?) ...{
         for (final r in _enemies(n)) 'mob_${r.name}',
         if (scenario(n).boss) HubView.parts,

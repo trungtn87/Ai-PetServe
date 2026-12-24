@@ -24,6 +24,7 @@ import 'zones.dart';
 import 'evolution_view.dart';
 import '../core/evolution.dart';
 
+part 'deputy_play.dart';
 part 'siege_play.dart';
 
 enum _Mode { select, move, strike, focus }
@@ -49,6 +50,7 @@ class PlayScreen extends StatefulWidget {
     this.seed = 1,
     this.next,
     this.prepareChapter,
+    this.clock,
   });
   final Scenario scenario;
   final Scenario? next;
@@ -57,6 +59,9 @@ class PlayScreen extends StatefulWidget {
   final int level;
   final Loadout loadout;
   final int seed;
+
+  /// Cố định cho test.
+  final DateTime Function()? clock;
 
   @override
   State<PlayScreen> createState() => PlayScreenState();
@@ -232,6 +237,8 @@ class PlayScreenState extends State<PlayScreen>
     _ticker.start();
   }
 
+  void _step() => game.step();
+
   void advance(int micros) {
     if (_linger(micros)) return;
     if (!paused && _greet(micros)) return;
@@ -247,7 +254,7 @@ class PlayScreenState extends State<PlayScreen>
     final before = game.phase;
     while (_units >= 1000000 && !game.over && game.phase != Phase.choice) {
       _units -= 1000000;
-      game.step();
+      _step();
     }
     _fx.observe(game);
     _onPhaseChange(before);
@@ -269,19 +276,33 @@ class PlayScreenState extends State<PlayScreen>
         _celebrate();
       }
       if (_ending == 0) _ticker.stop();
-      payout = widget.campaign.progress.finish(
-        level: widget.level,
-        earnedStars: game.stars,
-        killsReward: game.partsFromKills,
-        waves: game.durations.length,
-        stats: game.matchStats,
-      );
-      if (payout!.firstWin && stageOf(widget.level) == 5) {
-        widget.prepareChapter?.call();
-      }
-      if (widget.next != null) discovery = payout!.discovery;
+      _settle();
       unawaited(_save());
     }
+  }
+
+  DateTime get _now => (widget.clock ?? DateTime.now)();
+  int get _felled => game.kills.values.fold(0, (a, b) => a + b);
+
+  /// Trận xong: trả thưởng, chấm sao và ghi việc trong ngày.
+  void _settle() {
+    final p = widget.campaign.progress;
+    payout = p.finish(
+      level: widget.level,
+      earnedStars: game.stars,
+      killsReward: game.partsFromKills,
+      waves: game.durations.length,
+      stats: game.matchStats,
+      day: _now,
+    );
+    p.tally(_now, {
+      Quest.win: game.phase == Phase.won ? 1 : 0,
+      Quest.sweep: _felled,
+    });
+    if (payout!.firstWin && stageOf(widget.level) == 5) {
+      widget.prepareChapter?.call();
+    }
+    if (widget.next != null) discovery = payout!.discovery;
   }
 
   void _start() {

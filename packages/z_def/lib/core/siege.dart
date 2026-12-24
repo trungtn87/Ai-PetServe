@@ -414,10 +414,18 @@ class SiegeRun {
     }
   }
 
-  /// Đội tự chọn: đủ tháp chống bay, phần còn lại ưu tiên cấp cao.
-  static Loadout team(Progress p) {
+  /// Đội tự chọn: đủ tháp chống bay, phần còn lại ưu tiên cấp cao. Bài chiến
+  /// dịch đưa thêm giới hạn tháp và cho biết có quái bay hay không.
+  static Loadout team(
+    Progress p, {
+    TowerLimit? limit,
+    bool air = true,
+    bool merge = true,
+    TowerType? star,
+  }) {
     final open = p.opened;
     double worth(TowerType t) =>
+        (t == star ? 100 : 0) +
         p.level(t) * 1.0 +
         p.rounds(t) * .6 +
         (p.apex.containsKey(t) ? 3 : 0) +
@@ -436,8 +444,13 @@ class SiegeRun {
         final d = worth(b).compareTo(worth(a));
         return d != 0 ? d : a.index.compareTo(b.index);
       });
-    final recipes = p.recipes.where(p.hasParents).toList()
-      ..sort((a, b) => a.index.compareTo(b.index));
+    final recipes =
+        p.recipes
+            .where(
+              (f) => merge && p.hasParents(f) && f.allowed(limit, const {}),
+            )
+            .toList()
+          ..sort((a, b) => a.index.compareTo(b.index));
     final fusion = recipes.isEmpty
         ? null
         : recipes.reduce(
@@ -447,11 +460,18 @@ class SiegeRun {
                 : b,
           );
     final room = p.towerLimit - (fusion == null ? 0 : 1);
-    final towers = <TowerType>[
-      if (open.contains(TowerType.antiAir)) TowerType.antiAir,
+    final towers = <TowerType>[];
+    for (final t in [
+      if (air && open.contains(TowerType.antiAir)) TowerType.antiAir,
       for (final t in ranked)
         if (t != TowerType.antiAir) t,
-    ].take(room).toList();
+    ]) {
+      final next = {...towers, t};
+      final fits = fusion == null
+          ? limit?.allows(next) ?? true
+          : fusion.allowed(limit, next);
+      if (towers.length < room && fits) towers.add(t);
+    }
     final modules = <TowerType, String>{};
     for (final t in towers) {
       final own = Module.values.where(
@@ -580,15 +600,6 @@ class SiegeGame extends Game {
   BossKind get bossKind => BossKind.at(run.zone);
   bool spared;
   int _of(SiegeCard c) => run.count(c);
-
-  /// Thứ tự ghế: giữa hai cánh trước, sát mép sau, ô giữa bàn cuối cùng.
-  late final List<int> seats = scenario.lanes != null
-      ? positions
-      : [
-          for (final c in const [2, 6, 3, 5, 1, 7])
-            if (positions.contains(c)) c,
-          ...positions.where((s) => slotRow(s) < wallRow),
-        ];
 
   @override
   Tower preview(int slot, TowerType type, {Fusion? fusion}) {
@@ -724,14 +735,15 @@ class SiegeGame extends Game {
 /// Máy chỉ huy: xây, nâng, dùng kỹ năng và Bùng sức bằng đúng các lệnh của
 /// người chơi, mỗi giây một lượt nghĩ.
 class SiegeCommander {
-  SiegeCommander(this.game) : plan = _plan(game.loadout);
-  final SiegeGame game;
+  /// [lead] xoay thứ tự xây để thử cách đánh khác.
+  SiegeCommander(this.game, {int lead = 0}) : plan = _plan(game.loadout, lead);
+  final Game game;
   final List<TowerType> plan;
   int _last = -1000;
 
-  static List<TowerType> _plan(Loadout kit) {
+  static List<TowerType> _plan(Loadout kit, int lead) {
     final own = kit.towers.toList();
-    final strike = [
+    final order = [
       for (final t in const [
         TowerType.gun,
         TowerType.cannon,
@@ -744,7 +756,9 @@ class SiegeCommander {
       ])
         if (own.contains(t)) t,
     ];
-    if (strike.isEmpty) return own;
+    if (order.isEmpty) return own;
+    final turn = lead % order.length;
+    final strike = [...order.skip(turn), ...order.take(turn)];
     final a = strike.first, b = strike.length > 1 ? strike[1] : a;
     return [
       a,
@@ -763,6 +777,7 @@ class SiegeCommander {
   /// Trả về true khi vừa ra lệnh.
   bool think() {
     final g = game;
+    if (g.phase == Phase.choice) return g.choose(g.choices.first);
     if (g.over || g.tick - _last < hz && g.fighting) return false;
     _last = g.tick;
     final before = g.commands.length;

@@ -723,14 +723,17 @@ mixin DailyRuns {
 
   static String dayOf(DateTime t) =>
       '${t.year}-${'${t.month}'.padLeft(2, '0')}-${'${t.day}'.padLeft(2, '0')}';
+
+  /// Chỉ sang ngày mới hơn mới có lượt mới. Lùi đồng hồ thì không được thêm.
+  bool _later(DateTime now) => dayOf(now).compareTo(day) > 0;
   int left(DateTime now) =>
-      day == dayOf(now) ? math.max(0, fullRuns - runs) : fullRuns;
+      _later(now) ? fullRuns : math.max(0, fullRuns - runs);
 
   /// Ghi một ván đã chơi xong. Trả về true khi ván này được thưởng đủ.
   bool spend(DateTime now) {
-    final full = left(now) > 0, today = dayOf(now);
-    if (day != today) {
-      day = today;
+    final full = left(now) > 0;
+    if (_later(now)) {
+      day = dayOf(now);
       runs = 0;
     }
     runs++;

@@ -1,10 +1,72 @@
-# Z def · Giai đoạn 12B · Tháp đổi hình theo cấp, năm khu · 2.8.0+4048
+# Z def · Giai đoạn 13 · Bản đồ nhiều đường · 2.9.0+4049
 
 [Lộ trình](../ROADMAP.md) · [Quyết định](DECISIONS.md) · [Nghiệm thu](VALIDATION.md) · [Phiếu và số đo giai đoạn 1–7](https://github.com/trungtn87/Ai-PetServe/blob/1f39136df6ae326182b262dd9f7e98bf6013516e/docs/owner/Z-DEF.md)
 
-[Giai đoạn 8](https://github.com/trungtn87/ai-petserve/blob/c0b66f494d526415b9e5cefed03d4c31fba6428e/docs/owner/Z-DEF.md) · [Hình ảnh 12B](#hình-ảnh-12b) · [Hình ảnh 12A](#hình-ảnh-12a) · [Bản đồ](#bản-đồ-theo-chương) · [Bảng bot](#bảng-bot) · [42 đặc tính](#42-đặc-tính)
+[Giai đoạn 8](https://github.com/trungtn87/ai-petserve/blob/c0b66f494d526415b9e5cefed03d4c31fba6428e/docs/owner/Z-DEF.md) · [Bản đồ nhiều đường](#bản-đồ-nhiều-đường) · [Hình ảnh 12B](#hình-ảnh-12b) · [Hình ảnh 12A](#hình-ảnh-12a) · [Bản đồ](#bản-đồ-theo-chương) · [Bảng bot](#bảng-bot) · [42 đặc tính](#42-đặc-tính)
 
 Owner duyệt giai đoạn 11 lúc 00:01 ngày 24/12/2026 và giao Claude viết. Bản 4046 đã đo trên Linux, chờ thử máy. [Bảng theo bản đồ](#giai-đoạn-11--4046) · [Nghiệm thu và quay lại](#nghiệm-thu-4046) · [Bản 4043](https://github.com/trungtn87/ai-petserve/blob/1785bb5/docs/owner/Z-DEF.md)
+
+## Bản đồ nhiều đường
+
+Owner duyệt giai đoạn 13 lúc 13:30 ngày 24/12/2026, giao Claude viết code. Từ Chương 6, bài 1–4 của mỗi chương có bản đồ riêng do game tự sinh. Bài trùm giữ [sáu bản đồ rộng](#bản-đồ-theo-chương) vì Nữ chúa to hơn một đường. Chương đã mở trước khi cập nhật giữ nguyên bản đồ cũ.
+
+| Kiểu | Số cổng | Máu quái |
+|---|---:|---:|
+| Một đường ngoằn ngoèo | 1 | 106% |
+| Hai đường nhập một, Ba đường nhập một, Tách ra rồi nhập lại | 1 | 106% |
+| Hai đường bắt chéo | 2 | 100% |
+| Hai đường uốn lượn, Một đường tách đôi | 2 | 92% |
+| Hai đường gấp khúc | 2 | 88% |
+| Ba đường | 3 | 96% |
+| Bốn đường | 2–4 | 82% |
+
+Hệ số máu bù cho số cổng và tầm bắn của từng kiểu. Bài chỉ cho 4 ô tháp nhân thêm 88%.
+
+| Phần | Luật |
+|---|---|
+| Quái đi đất | Theo các ô của một đường từ hàng 1 tới hàng 13, rẽ ngang và rẽ xuống. Bảy cột ra quân chia đều cho các đường. Quãng đi dài hơn thì tới tường muộn hơn. |
+| Quái bay | Lướt trên khối thép, thẳng về cổng gần cột ra quân nhất. |
+| Quái đào đất | Theo đường tới hàng 4, chui thẳng dưới khối thép, ngoi lên đúng đường ở hàng 11. |
+| Ô tháp | Sáu ô: bốn ở tường, hai cạnh khúc cua. Bài 4 ô dùng ba ở tường và một giữa bàn. Bệ tháp mở thêm tối đa hai ô giữa bàn. |
+| Tầm bắn ô giữa bàn | Giữ độ sâu của tháp, một phần ba nằm phía dưới ô. Súng cối lửa giữ tầm cũ. |
+| Ưu tiên gần nhất | Quái còn ít đường nhất tới cổng. Trên bản đồ rộng cho kết quả như trước. |
+| Luật ít tháp | Bài 4 ô, bài chỉ mang 3 tháp chỉ gặp bản đồ tối đa hai cổng. |
+| Thưởng | +10% linh kiện như các bản đồ khác Tường thẳng. |
+
+Cùng số bài luôn ra cùng bản đồ. Game chỉ nhận bản đồ khi hai đường không áp sát nhau, dài không quá 30 ô, chênh nhau không quá 8 ô và mỗi đường có ít nhất 6 ô trong tầm của bốn ô tháp đầu. Các ô đường được lưu cùng bài nên đổi bộ sinh sau này không đổi bài đã mở. Game đi hết mười kiểu rồi mới lặp lại.
+
+### Lối thoát khi kẹt
+
+Cứ thua đủ 5 lượt ở một bài chưa thắng, màn trinh sát cho chọn một lần: bỏ một luật khó (giới hạn tháp, biến thể hoặc luật chương) hoặc đổi sang bản đồ kiểu khác. Bài đã bỏ luật tối đa 2 sao. Thắng thì số lượt thua và luật đã bỏ được xóa, chơi lại đủ luật để lấy 3 sao. Đổi bản đồ không ảnh hưởng tới sao.
+
+Ổ trứng nở đủ 6 lứa thì tự vỡ. Trước đây một trận có thể kéo dài mãi khi ổ đứng yên và đội không phá nổi.
+
+### Bảng bot 4049
+
+| Bot, Chương 12–60 | Thắng ngay | 3 sao ngay | 3 sao trong 3 lượt | Kẹt |
+|---|---:|---:|---:|---:|
+| Thường | 159/245 · 64,9% | 88/245 · 35,9% | 135/245 · 55,1% | 0 |
+| Cố định | 244/245 · 99,6% | 126/245 · 51,4% | 126/245 · 51,4% | 0 |
+| Giỏi | 226/245 · 92,2% | 202/245 · 82,4% | 235/245 · 95,9% | 0 |
+
+| Bot, Chương 61–120 | Thắng ngay | Lượt nhiều nhất | Dùng lối thoát | Kẹt |
+|---|---:|---:|---:|---:|
+| Thường | 142/300 · 47,3% | 23 | 68 lần | 0 |
+| Giỏi | 228/300 · 76,0% | 17 | 59 lần | 0 |
+
+Ở bản 4048, bot thường kẹt từ bài 308 (Chương 62) và bot giỏi từ bài 365 (Chương 73) dù thử 30 lượt. Bot giỏi cần 38 lượt ở bài 229 vì chỉ xoay ba đội hình có sẵn và bỏ hết luật trước khi đổi bản đồ.
+
+Bản lưu thêm hai phần tùy chọn: đường của từng bài và lượt thua của bài đang kẹt. Bản 4048 bỏ qua các phần này, nên khi quay lại thì các bài đó thành Tường thẳng, sao và nâng cấp còn nguyên.
+
+Ảnh chuẩn: [ngoằn ngoèo](../../packages/z_def/test/goldens/linux/lanes_snake.png), [ba đường](../../packages/z_def/test/goldens/linux/lanes_three.png), [nhập một](../../packages/z_def/test/goldens/linux/lanes_merge.png), [bắt chéo](../../packages/z_def/test/goldens/linux/lanes_cross.png), [trinh sát](../../packages/z_def/test/goldens/linux/scout_lanes.png).
+
+### Nghiệm thu 4049
+
+- [x] [Test 13](../../packages/z_def/test/phase13_test.dart): 10.000 bài liên tiếp ra bản đồ hợp lệ và lặp lại được. Ở cả mười kiểu, quái đi đúng ô đường, không đứng lại, chạm đúng cổng. Ưu tiên, tầm bắn, lối thoát, bản lưu, phát lại và Ổ trứng đúng luật.
+- [x] [Bot 13](../../packages/z_def/test/phase13_campaign_test.dart): ba bot đạt mốc cân bằng, hai bot tới Chương 120 không kẹt.
+- [x] Các bảng bot cũ vẫn đo trên sáu bản đồ rộng và đạt mốc cũ.
+- [ ] Thử máy Android. Vào một chương mới từ Chương 6, nhìn ra đường đi ngay khi vào bài, đặt được tháp vào ô giữa bàn. Trận đông quái ở ×2 không giật hơn 2.8.0.
+- [ ] Chờ Owner nghiệm thu.
 
 ## Hình ảnh 12B
 

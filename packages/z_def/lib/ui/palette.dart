@@ -70,13 +70,31 @@ extension WeatherIcon on Weather {
   };
 }
 
-extension MapIcon on MapLayout {
-  IconData get icon => switch (this) {
+IconData mapIcon(BattleMap map) => switch (map) {
+  LaneMap(:final kind) => switch (kind) {
+    LaneKind.snake => Icons.route,
+    LaneKind.curves || LaneKind.folds => Icons.alt_route,
+    LaneKind.three || LaneKind.four => Icons.view_column_outlined,
+    LaneKind.merge || LaneKind.mergeThree => Icons.merge,
+    LaneKind.split => Icons.call_split,
+    LaneKind.cross => Icons.shuffle,
+    LaneKind.loop => Icons.loop,
+  },
+  final MapLayout layout => switch (layout) {
     MapLayout.straight => Icons.horizontal_rule,
     MapLayout.twoGates => Icons.call_split,
     MapLayout.funnel => Icons.filter_alt_outlined,
     MapLayout.threeGates => Icons.view_column_outlined,
     MapLayout.moat => Icons.water,
     MapLayout.bend => Icons.turn_right,
-  };
-}
+  },
+  _ => Icons.map_outlined,
+};
+
+/// Màu vạch dẫn của từng đường, dùng chung cho bàn chơi và màn trinh sát.
+const laneColors = [
+  Color(0xffffd04a),
+  Color(0xff5cd6ff),
+  Color(0xffff8ac8),
+  Color(0xff96f082),
+];

@@ -69,7 +69,7 @@ class BoardFx {
       for (final r in game.robots)
         if (r.hp > 0)
           r.id: (
-            r.column.toDouble(),
+            r.x,
             r.y,
             r is BossPart
                 ? (r.core ? 2.4 : 1.2)

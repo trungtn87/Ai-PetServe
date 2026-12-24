@@ -7,12 +7,23 @@ class SporeCloud {
   double y;
 }
 
+/// Số lứa một Ổ trứng nở trước khi tự vỡ.
+const nestBroods = 6;
+
 extension GardenBattle on Game {
   int get _nestCount =>
       robots.where((r) => r.type == RobotType.nest && r.hp > 0).length;
 
   void _enter(Robot r) {
-    if (r.type == RobotType.nest) {
+    if (scenario.lanes case final map?) _assign(map, r);
+    if (r.type == RobotType.nest && r.path != null) {
+      if (_nestCount >= 2) return;
+      final spots = [
+        for (final (i, c) in r.path!.indexed)
+          if (c.row >= 6 && c.row <= 10) i,
+      ];
+      r.follow(spots[_gardenRng.nextInt(spots.length)] * units + units ~/ 2);
+    } else if (r.type == RobotType.nest) {
       if (_nestCount >= 2) return;
       var row = 6 + _gardenRng.nextInt(5);
       // Ổ trứng không rơi vào rãnh hay khối thép.
@@ -26,15 +37,18 @@ extension GardenBattle on Game {
     r.hp = r.maxHp = total ~/ 5 + total % 5;
     var previous = r;
     for (int i = 1; i < 5; i++) {
-      final segment = Robot(
-        _robotId++,
-        RobotType.worm,
-        r.column,
-        born: tick,
-        health: total ~/ 5,
-        mutation: r.mutation,
-        step: r.step,
-      )..ahead = previous;
+      final segment =
+          Robot(
+              _robotId++,
+              RobotType.worm,
+              r.column,
+              born: tick,
+              health: total ~/ 5,
+              mutation: r.mutation,
+              step: r.step,
+            )
+            ..path = r.path
+            ..ahead = previous;
       robots.add(segment);
       previous = segment;
     }
@@ -46,11 +60,17 @@ extension GardenBattle on Game {
         r.airborne &&
         r.age % (5 * hz) == 0 &&
         _windRng.nextInt(10) < 3) {
-      r.column += r.column == 1
+      final drift = r.column == 1
           ? 1
           : r.column == columns
           ? -1
           : _windRng.nextInt(2) * 2 - 1;
+      if (r.landing == null) {
+        r.column += drift;
+      } else {
+        // Gió đẩy lệch đường bay, quái vẫn nhắm cổng cũ.
+        r.launch = (r.launch + drift).clamp(1, columns);
+      }
     }
     switch (r.type) {
       case RobotType.nest:
@@ -64,9 +84,11 @@ extension GardenBattle on Game {
               born: tick + 1,
               summoned: true,
               hpPercent: scenario.robotHp,
-            )..distance = r.distance,
+            )..trail(r),
           );
         }
+        // Ổ không ai phá thì tự vỡ, để trận nào cũng có hồi kết.
+        if (r.age >= nestBroods * 6 * hz) r.hp = 0;
       case RobotType.larva:
         if (r.age != 8 * hz) return;
         r.type = _gardenRng.nextInt(10) < 7
@@ -185,8 +207,40 @@ extension GardenBattle on Game {
     }
   }
 
+  /// Xếp quái đi đất vào một đường. Quái bay lướt trên khối thép, thẳng về
+  /// cổng gần nhất.
+  void _assign(LaneMap map, Robot r) {
+    if (r is BossPart) return;
+    if (r.type.flies) {
+      r.launch = r.column;
+      r.landing = map.gates[_gateFor(r)].left;
+      return;
+    }
+    final lane = map.laneAt(r.column);
+    r.path = r.type == RobotType.digger ? map.tunnel(lane) : map.lanes[lane];
+    r.follow(0);
+  }
+
+  /// Quái sinh ra giữa bàn từ con bay thì xuống ô đường gần nhất.
+  void _land(LaneMap map, Robot r) {
+    var best = 1 << 30;
+    for (final lane in map.lanes) {
+      for (final (i, c) in lane.indexed) {
+        final dx = (c.column - r.column) * units;
+        final dy = c.row * units - units ~/ 2 - r.distance;
+        final d = dx * dx + dy * dy;
+        if (d >= best) continue;
+        best = d;
+        r.path = lane;
+        r.travel = i * units + units ~/ 2;
+      }
+    }
+    r.follow(r.travel);
+  }
+
   /// Quái đi đất gặp khối thép thì rẽ sang cột trống gần nhất.
   void _steer(Robot r) {
+    if (scenario.lanes != null) return;
     if (r is BossPart || r.airborne || r.submerged) return;
     if (r.type == RobotType.nest) return;
     if (!layout.rock(r.column, r.row)) return;

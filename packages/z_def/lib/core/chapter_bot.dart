@@ -44,15 +44,17 @@ class ChapterBot {
       level: number,
       mutations: mutations,
     );
-    final buildOrder = [
-      2,
-      6,
-      3,
-      5,
-      if (game.positions.contains(1)) 1,
-      if (game.positions.contains(7)) 7,
-      ...game.positions.where((s) => slotRow(s) == 13),
-    ];
+    final buildOrder = level.lanes != null
+        ? [...game.positions]
+        : [
+            2,
+            6,
+            3,
+            5,
+            if (game.positions.contains(1)) 1,
+            if (game.positions.contains(7)) 7,
+            ...game.positions.where((s) => slotRow(s) == 13),
+          ];
     final types = kit.towers.toList();
     var built = 0;
     while (!game.over) {

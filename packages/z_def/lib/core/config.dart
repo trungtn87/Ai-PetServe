@@ -2,7 +2,9 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'challenge.dart';
+import 'lanes.dart';
 export 'challenge.dart';
+export 'lanes.dart';
 
 const hz = 30;
 const columns = 7;
@@ -107,7 +109,7 @@ enum RobotType {
       'Hồi 8 máu mỗi giây trong 1 ô. Dùng Đạn cháy hoặc ưu tiên Nguy hiểm.',
     shielder => 'Tạo 30 màng nhầy mỗi 6 giây trong 1 ô. Dùng Laser phá màng hoặc Xung điện.',
     digger => 'Đào từ hàng 10 tới hàng 3. Đặt Súng băng sát tường thép.',
-    nest => 'Mỗi 6 giây nở 3 Ấu thể. Dùng Súng cối lửa phá ổ sớm.',
+    nest => 'Mỗi 6 giây nở 3 Ấu thể, đủ 6 lứa thì tự vỡ. Dùng Súng cối lửa phá ổ sớm.',
     larva =>
       'Sau 8 giây thành Chó đột biến hoặc Gã khổng lồ. Dùng Máy phun độc.',
     moth =>
@@ -232,7 +234,7 @@ enum Weather {
 typedef Gate = ({int left, int right, int share});
 
 /// Bản đồ của chương. Hàng đếm từ 1 ở trên cùng, tường ở hàng 14.
-enum MapLayout {
+enum MapLayout implements BattleMap {
   straight('Tường thẳng', 'Một cổng, quái đi thẳng xuống.'),
   twoGates('Hai cổng', 'Vách thép giữa chia hai cổng. Mất một cổng là thua.'),
   funnel('Phễu thép', 'Khối thép dồn quái vào ba cột giữa rồi mở lại.'),
@@ -247,8 +249,10 @@ enum MapLayout {
   bend('Đường rẽ', 'Vách chéo đẩy quái bên trái sang cổng phải.');
 
   const MapLayout(this.label, this.intro);
+  @override
   final String label, intro;
 
+  @override
   List<Gate> get gates => switch (this) {
     twoGates => const [
       (left: 1, right: 3, share: 50),
@@ -266,6 +270,7 @@ enum MapLayout {
     _ => const [(left: 1, right: 7, share: 100)],
   };
 
+  @override
   bool rock(int column, int row) => switch (this) {
     twoGates => column == 4 && row >= 8 && row < wallRow,
     funnel => (column <= 2 || column >= 6) && row >= 5 && row <= 9,
@@ -274,6 +279,7 @@ enum MapLayout {
     _ => false,
   };
 
+  @override
   String gateName(int index) => gates.length == 1
       ? 'Tường thép'
       : gates.length == 2
@@ -281,11 +287,14 @@ enum MapLayout {
       : const ['Cổng trái', 'Cổng giữa', 'Cổng phải'][index];
 
   // Rãnh ở hàng 7, quái đi đất chậm khi ở hàng 7 và 8.
+  @override
   bool moatRow(int row) => this == moat && (row == 7 || row == 8);
+  @override
   int get moatSlow => this == moat ? 40 : 0;
   List<int> get extraSlots =>
       this == moat ? [slotAt(2, 8), slotAt(6, 8)] : const [];
   // Đường rẽ luôn đẩy sang phải.
+  @override
   int? get push => this == bend ? 1 : null;
 
   /// Cổng nhận sát thương ở cột này, null khi cột nằm giữa hai cổng.
@@ -297,6 +306,7 @@ enum MapLayout {
   }
 
   /// Các cổng gần cột nhất, theo khoảng cách tới mép cổng.
+  @override
   List<int> nearestGates(int column) {
     final own = gateAt(column);
     if (own != null) return [own];
@@ -339,7 +349,16 @@ class Scenario {
     this.variants = const [],
     this.surge = 0,
     this.step = 0,
+    this.lanes,
+    this.eased = const [],
   });
+
+  /// Bản đồ nhiều đường của bài thường. Có thì thay cho [layout].
+  final LaneMap? lanes;
+  BattleMap get map => lanes ?? layout;
+
+  /// Luật đã bỏ sau nhiều lượt thua, mã theo [hardships].
+  final List<String> eased;
   final Weather weather;
   final MapLayout layout;
   final bool gardenRules;
@@ -349,9 +368,17 @@ class Scenario {
   // surge: bậc mạnh của biến thể. step: bậc mạnh của biến đổi robot.
   final int surge, step;
   bool has(Variant v) => variants.contains(v);
-  int get robotHp => has(Variant.health)
-      ? hpPercent * (100 + Variant.health.healthBonus(surge)) ~/ 100
-      : hpPercent;
+  int get robotHp {
+    final hp = has(Variant.health)
+        ? hpPercent * (100 + Variant.health.healthBonus(surge)) ~/ 100
+        : hpPercent;
+    // Tháp giữa bàn đỡ kém hơn tháp sát tường nên bù bằng máu quái.
+    if (lanes case final m?) {
+      return hp * m.kind.health ~/ 100 * (fourSlots ? 88 : 100) ~/ 100;
+    }
+    return hp;
+  }
+
   double get damageScale =>
       has(Variant.damage) ? (100 - Variant.damage.damageCut(surge)) / 100 : 1;
   double get speedTenths =>
@@ -359,6 +386,45 @@ class Scenario {
       (has(Variant.speed) ? (100 + Variant.speed.speedBonus(surge)) / 100 : 1);
   bool get fourSlots => rules.contains(Rule.fourSlots) || has(Variant.slots);
   String variantLabel(Variant v) => v.label(surge, banned: limit?.banned);
+
+  /// Các luật khó có thể bỏ khi kẹt, theo thứ tự hiện trên màn trinh sát.
+  Map<String, String> get hardships => {
+    if (limit != null && !has(Variant.ban)) 'limit': limit!.label,
+    for (final v in variants) 'variant.${v.name}': variantLabel(v),
+    for (final r in rules) 'rule.${r.name}': r.label,
+  };
+
+  /// Bài sau khi bỏ các luật trong [codes]. Bài đã bỏ luật tối đa 2 sao.
+  Scenario ease(Iterable<String> codes) {
+    final gone = codes.where(hardships.containsKey).toSet();
+    if (gone.isEmpty) return this;
+    final ban = gone.contains('variant.${Variant.ban.name}');
+    return _copy(
+      ban || gone.contains('limit') ? null : limit,
+      challenge,
+      rules: rules.where((r) => !gone.contains('rule.${r.name}')).toList(),
+      variants: variants
+          .where((v) => !gone.contains('variant.${v.name}'))
+          .toList(),
+      eased: [...eased, ...gone],
+    );
+  }
+
+  /// Số cổng nhiều nhất của bản đồ nhiều đường mà bài này đỡ nổi.
+  int get laneGates =>
+      maxLaneGates(fourSlots: fourSlots, limit: limit, challenge: challenge);
+  static int maxLaneGates({
+    required bool fourSlots,
+    TowerLimit? limit,
+    Challenge? challenge,
+  }) =>
+      fourSlots ||
+          challenge?.id == ChallengeId.threeTowers ||
+          (limit?.cap(5) ?? 5) <= 3
+      ? 2
+      : 4;
+
+  Scenario withLanes(LaneMap value) => _copy(limit, challenge, lanes: value);
   Scenario withoutLimit() => _copy(null, challenge);
   Scenario withChallenge(Challenge? value) => _copy(limit, value);
   Scenario forReplay(String? value, [String? map]) => _copy(
@@ -374,6 +440,10 @@ class Scenario {
     Weather? replayWeather,
     MapLayout? replayLayout,
     bool? garden,
+    LaneMap? lanes,
+    List<Rule>? rules,
+    List<Variant>? variants,
+    List<String>? eased,
   }) => Scenario(
     waves,
     restSeconds,
@@ -384,7 +454,7 @@ class Scenario {
     hpPercent: hpPercent,
     chapterName: chapterName,
     story: story,
-    rules: rules,
+    rules: rules ?? this.rules,
     boss: boss,
     production: production,
     limit: limit,
@@ -392,9 +462,11 @@ class Scenario {
     weather: replayWeather ?? weather,
     layout: replayLayout ?? layout,
     gardenRules: garden ?? gardenRules,
-    variants: variants,
+    variants: variants ?? this.variants,
     surge: surge,
     step: step,
+    lanes: lanes ?? this.lanes,
+    eased: eased ?? this.eased,
   );
   final bool boss;
   final RobotType? production;

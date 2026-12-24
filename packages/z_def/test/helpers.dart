@@ -31,9 +31,22 @@ List<Scenario> loadChapter() => [
     ),
 ];
 
-List<Chapter> loadTemplates({bool classic = false, bool maps = true}) =>
-    Chapter.parse(
-      File('${packageRoot()}/assets/chapters.json').readAsStringSync(),
-      classic: classic,
-      maps: maps,
-    );
+// Các bảng cũ đo trên sáu bản đồ rộng. Bản đồ nhiều đường đo ở phase13.
+List<Chapter> loadTemplates({
+  bool classic = false,
+  bool maps = true,
+  bool paths = false,
+}) => Chapter.parse(
+  File('${packageRoot()}/assets/chapters.json').readAsStringSync(),
+  classic: classic,
+  maps: maps,
+  paths: paths,
+);
+
+/// Bản đồ đầu tiên của một kiểu, tính từ bài [level].
+LaneMap laneOf(LaneKind kind, int level) {
+  for (var n = level; ; n++) {
+    final map = LaneMap.draw(n);
+    if (map.kind == kind) return map;
+  }
+}

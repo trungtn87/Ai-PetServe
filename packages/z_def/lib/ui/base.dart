@@ -198,7 +198,7 @@ class _BaseState extends State<Base> {
   bool get atBase => facility == null && !selecting;
 
   ZDefBackup? get backup => widget.campaign.backup;
-  Scenario scenario(int n) => n <= 5 ? widget.levels[n - 1] : p.generated[n]!;
+  Scenario scenario(int n) => n <= 5 ? widget.levels[n - 1] : p.battle(n)!;
   Scenario? next(int n) {
     if (n < widget.levels.length) return scenario(n + 1);
     if (n < 5) return null;
@@ -829,10 +829,10 @@ class _BaseState extends State<Base> {
     ],
   );
 
-  Widget _map(MapLayout m) => Wrap(
+  Widget _map(BattleMap m) => Wrap(
     crossAxisAlignment: WrapCrossAlignment.center,
     children: [
-      Icon(m.icon, size: 18, color: GcColors.energy),
+      Icon(mapIcon(m), size: 18, color: GcColors.energy),
       const SizedBox(width: 6),
       Text(
         m.label,
@@ -842,7 +842,7 @@ class _BaseState extends State<Base> {
         ),
       ),
       const Text(' · +10% linh kiện', style: TextStyle(fontSize: 12)),
-      if (!p.seenMaps.contains(m))
+      if (m is MapLayout && !p.seenMaps.contains(m))
         const Text(
           ' · Bản đồ mới',
           style: TextStyle(fontSize: 12, color: GcColors.pulse),
@@ -850,7 +850,8 @@ class _BaseState extends State<Base> {
     ],
   );
 
-  Widget _brief(Scenario s) => Column(
+  /// [chapter] là thẻ chung của chương, không kèm bản đồ riêng của một bài.
+  Widget _brief(Scenario s, {bool chapter = false}) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       Text(
@@ -867,16 +868,22 @@ class _BaseState extends State<Base> {
         Text(s.weather.effect),
         const SizedBox(height: 6),
       ],
-      if (s.layout != MapLayout.straight) ...[
+      if (chapter && s.lanes != null) ...[
+        const Text(
+          'Mỗi bài 1–4 một bản đồ nhiều đường riêng · +10% linh kiện',
+          style: TextStyle(color: GcColors.energy),
+        ),
+        const SizedBox(height: 6),
+      ] else if (s.map != MapLayout.straight) ...[
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            MapThumb(s.layout),
+            MapThumb(s.map, slots: s.lanes?.slots.take(s.fourSlots ? 4 : 6)),
             const SizedBox(width: 10),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
-                children: [_map(s.layout), Text(s.layout.intro)],
+                children: [_map(s.map), Text(s.map.intro)],
               ),
             ),
           ],
@@ -939,7 +946,7 @@ class _BaseState extends State<Base> {
             ),
           ],
         ),
-      if (p.chapter > 1) _card(_brief(scenario(p.first))),
+      if (p.chapter > 1) _card(_brief(scenario(p.first), chapter: true)),
       for (var n = p.first; n < p.first + widget.levels.length; n++)
         _card(
           ListTile(
@@ -956,8 +963,8 @@ class _BaseState extends State<Base> {
                       : 'Thắng bài ${stageOf(n) - 1} để mở',
                 ),
                 if (chapterOf(n) >= 12) _weather(scenario(n).weather),
-                if (scenario(n).layout != MapLayout.straight)
-                  _map(scenario(n).layout),
+                if (scenario(n).map != MapLayout.straight)
+                  _map(scenario(n).map),
                 if (scenario(n).challenge case final c?) _challenge(c),
                 if (scenario(n).limit case final rule?)
                   if (!scenario(n).has(Variant.ban))
@@ -1019,6 +1026,7 @@ class _BaseState extends State<Base> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (p.relief[n] case final r?) _card(_rescue(n, r)),
         _card(
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -1140,6 +1148,63 @@ class _BaseState extends State<Base> {
               _chip(Skill.values.byName(u.id), u.label, skills, 2),
           ],
         ),
+      ],
+    );
+  }
+
+  /// Lối thoát khi thua nhiều lượt: bỏ một luật khó hoặc đổi bản đồ.
+  Widget _rescue(int n, Relief r) {
+    final full = p.generated[n]!, now = scenario(n);
+    void apply(bool done) {
+      if (!done) return;
+      select(n);
+      unawaited(save());
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Đã thua ${r.losses} lượt',
+          style: const TextStyle(
+            color: GcColors.pulse,
+            fontWeight: FontWeight.bold,
+            fontSize: 17,
+          ),
+        ),
+        if (now.eased.isNotEmpty)
+          Text(
+            'Đã bỏ · ${[for (final c in now.eased) full.hardships[c]].join(' · ')}',
+            style: const TextStyle(color: GcColors.energy),
+          ),
+        const SizedBox(height: 6),
+        if (r.left > 0) ...[
+          const Text(
+            'Chọn một cách để đi tiếp. Bỏ luật thì bài tối đa 2 sao, thắng rồi chơi lại đủ luật vẫn lấy được 3 sao.',
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              if (now.lanes != null)
+                OutlinedButton.icon(
+                  onPressed: () => apply(p.redraw(n)),
+                  icon: const Icon(Icons.map_outlined, size: 18),
+                  label: const Text('Đổi bản đồ'),
+                ),
+              for (final e in now.hardships.entries)
+                OutlinedButton(
+                  onPressed: () => apply(p.easeRule(n, e.key)),
+                  child: Text('Bỏ · ${e.value}'),
+                ),
+            ],
+          ),
+        ] else
+          Text(
+            'Thua thêm ${r.next} lượt để được bỏ một luật khó hoặc đổi bản đồ.',
+            style: const TextStyle(color: GcColors.textMuted),
+          ),
       ],
     );
   }
@@ -1286,19 +1351,23 @@ class _Traces extends CustomPainter {
   bool shouldRepaint(_Traces oldDelegate) => upgrades != oldDelegate.upgrades;
 }
 
-/// Hình thu nhỏ của bản đồ: khối thép, rãnh và các cổng.
+/// Hình thu nhỏ của bản đồ: khối thép, rãnh, đường đi, ô tháp và các cổng.
 class MapThumb extends StatelessWidget {
-  const MapThumb(this.layout, {super.key});
-  final MapLayout layout;
+  const MapThumb(this.layout, {this.slots, super.key});
+  final BattleMap layout;
+  final Iterable<int>? slots;
 
   @override
-  Widget build(BuildContext context) =>
-      CustomPaint(size: const Size(42, 84), painter: _MapThumbPainter(layout));
+  Widget build(BuildContext context) => CustomPaint(
+    size: layout is LaneMap ? const Size(84, 160) : const Size(42, 84),
+    painter: _MapThumbPainter(layout, slots),
+  );
 }
 
 class _MapThumbPainter extends CustomPainter {
-  _MapThumbPainter(this.layout);
-  final MapLayout layout;
+  _MapThumbPainter(this.layout, [this.slots]);
+  final BattleMap layout;
+  final Iterable<int>? slots;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -1318,9 +1387,30 @@ class _MapThumbPainter extends CustomPainter {
         if (layout.rock(c, row)) {
           canvas.drawRect(
             Rect.fromLTWH((c - 1) * w, (row - 1) * h, w, h).deflate(.5),
-            Paint()..color = const Color(0xffc3ced9),
+            Paint()
+              ..color = layout is LaneMap
+                  ? GcColors.panelBorder
+                  : const Color(0xffc3ced9),
           );
         }
+      }
+    }
+    if (layout case final LaneMap map) {
+      for (final (i, lane) in map.lanes.indexed) {
+        final shift = (i - (map.lanes.length - 1) / 2) * 1.6;
+        final path = Path()..moveTo((lane.first.column - .5) * w + shift, 0);
+        for (final c in lane) {
+          path.lineTo((c.column - .5) * w + shift, (c.row - .5) * h + shift);
+        }
+        path.lineTo((lane.last.column - .5) * w + shift, 13 * h);
+        canvas.drawPath(
+          path,
+          Paint()
+            ..color = laneColors[i]
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.8
+            ..strokeJoin = StrokeJoin.round,
+        );
       }
     }
     for (final g in layout.gates) {
@@ -1334,7 +1424,12 @@ class _MapThumbPainter extends CustomPainter {
         Paint()..color = GcColors.core,
       );
     }
-    for (final s in layout.extraSlots) {
+    for (final s
+        in slots ??
+            switch (layout) {
+              final MapLayout m => m.extraSlots,
+              _ => const <int>[],
+            }) {
       canvas.drawCircle(
         Offset((slotColumn(s) - .5) * w, (slotRow(s) - .5) * h),
         w * .35,

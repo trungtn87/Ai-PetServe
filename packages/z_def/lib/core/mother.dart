@@ -13,16 +13,32 @@ class BossPart extends Robot {
 }
 
 class Mother {
-  Mother(this.core, this.pods);
+  Mother(this.core, this.pods, [this.kind = BossKind.queen]);
+  final BossKind kind;
   final BossPart core;
+
+  /// Bộ phận hai bên: túi trứng, bình độc hoặc đầu bên. Mắt chúa không có.
   final List<BossPart> pods;
   BossPhase phase = BossPhase.factory;
   int abilityClock = 0, abilityIndex = 0;
   int pause = 0, productionTick = 0, produced = 0;
+
+  /// Riêng của ba trùm sau: nhịp của chiêu, mắt đang nhắm, mắt con đã rụng.
+  int clock = 0;
+  bool shut = false, split = false;
+
+  /// Lần cuối ra chiêu và ô trúng chiêu, chỉ để vẽ.
+  int castAt = -1000, burstAt = -1000, burstColumn = 0;
+  final targets = <int>[];
+  int get sides => pods.where((p) => p.hp > 0).length;
 }
 
 extension FactoryBattle on Game {
   void _deploy() {
+    if (bossKind != BossKind.queen) {
+      _deployBoss(bossKind);
+      return;
+    }
     final hp = 30 * scenario.robotHp;
     final core = BossPart(_robotId++, 4, hp, tick);
     final pods = [
@@ -34,6 +50,10 @@ extension FactoryBattle on Game {
 
   void _updateMother(BossPart part, int dealt) {
     final m = mother!;
+    if (m.kind != BossKind.queen) {
+      _hurtBoss(m, part, dealt);
+      return;
+    }
     final core = m.core;
     // Xưởng là một phần thân máy. Phá xưởng cũng làm hỏng thân.
     if (!part.core) {
@@ -41,12 +61,7 @@ extension FactoryBattle on Game {
       return;
     }
     if (core.hp <= 0) {
-      _queenKilled = tick;
-      for (final pod in m.pods) {
-        pod.hp = 0;
-      }
-      // Quy đổi trước khi chia đôi tổng thưởng hạ robot trong Progress.finish.
-      partsFromKills += 2 * 50;
+      _fell(m);
     } else if (m.phase == BossPhase.factory &&
         core.hp * 100 <= core.maxHp * 70) {
       m.phase = BossPhase.shield;
@@ -60,6 +75,15 @@ extension FactoryBattle on Game {
       m.productionTick = 0;
       _launch(m);
     }
+  }
+
+  void _fell(Mother m) {
+    _queenKilled = tick;
+    for (final pod in m.pods) {
+      pod.hp = 0;
+    }
+    // Quy đổi trước khi chia đôi tổng thưởng hạ robot trong Progress.finish.
+    partsFromKills += 2 * 50;
   }
 
   void _launch(Mother m) {
@@ -97,6 +121,10 @@ extension FactoryBattle on Game {
   void _factoryStep() {
     final m = mother;
     if (m == null || m.core.hp == 0) return;
+    if (m.kind != BossKind.queen) {
+      _bossStep(m);
+      return;
+    }
     for (final part in [m.core, ...m.pods]) {
       if (part.hidden > 0) part.hidden--;
     }

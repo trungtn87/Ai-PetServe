@@ -399,7 +399,7 @@ void main() {
         p.generated.values.map((s) => s.weather),
         everyElement(Weather.clear),
       );
-      expect(jsonDecode(p.encode()), {...jsonDecode(raw) as Map, 'schema': 8});
+      expect(jsonDecode(p.encode()), {...jsonDecode(raw) as Map, 'schema': 9});
       expect(Progress.decode(p.encode()).encode(), p.encode());
       expect(p.owns(swamp), isTrue);
       expect(p.towerLimit, 5);

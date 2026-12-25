@@ -211,7 +211,7 @@ void main() {
           isFalse,
         );
         final after = jsonDecode(p.encode()) as Map<String, dynamic>;
-        expect(after.remove('schema'), 8);
+        expect(after.remove('schema'), 9);
         expect(before.remove('schema'), 5);
         expect(after, before);
         expect(p.generated[45]!.bossKind, BossKind.queen);

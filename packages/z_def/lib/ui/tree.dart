@@ -172,6 +172,16 @@ class _TreeState extends State<EvolutionTree>
                 Text(label, style: TextStyle(fontSize: 11.5, color: color(i))),
               ],
             ),
+            if (t != null && p.fitted[t] != null)
+              Positioned(
+                left: -2,
+                top: 0,
+                child: Icon(
+                  Icons.hexagon,
+                  size: 15,
+                  color: p.fitted[t]!.kind.color,
+                ),
+              ),
             if (ready(i))
               const Positioned(
                 right: 0,
@@ -263,6 +273,17 @@ class _TreeState extends State<EvolutionTree>
           card: () => mastery(t, accent),
         ),
       ],
+      if (p.coresOpen)
+        (
+          id: 'core',
+          label: p.fitted[t] == null ? 'Lõi' : 'Lõi ${p.fitted[t]!.kind.label}',
+          value: (p.fitted[t]?.level ?? 0) / CoreSlot.most,
+          mark: '${p.fitted[t]?.level ?? 0}',
+          icon: null,
+          ready: false,
+          locked: !p.owns(t),
+          card: () => coreCard(t, accent),
+        ),
       _refine(t, accent),
       ...own,
     ];
@@ -404,6 +425,101 @@ class _TreeState extends State<EvolutionTree>
     );
   }
 
+  /// Loại lõi đang xem ở từng tháp.
+  final corePick = <TowerType, BossKind>{};
+
+  Widget coreCard(TowerType t, Color accent) {
+    final now = p.fitted[t];
+    final pick =
+        corePick[t] ??
+        now?.kind ??
+        BossKind.values.where((k) => p.cores(k) > 0).firstOrNull ??
+        BossKind.queen;
+    final next = p.nextCore(t, pick);
+    final needs = p.coreNeeds(t, pick);
+    final warning = p.coreWarning(t, pick);
+    final fused = Fusion.values.where(
+      (f) => f.base == t && p.recipes.contains(f),
+    );
+    return panel(
+      accent,
+      [
+        title('Lắp lõi trùm', accent),
+        const Text(
+          'Mỗi tháp một lõi. Tháo ra lấy lại đủ lõi, không lấy lại linh kiện.',
+          style: TextStyle(color: GcColors.textMuted),
+        ),
+        if (t == TowerType.ice)
+          const Text(
+            'Súng băng không gây sát thương, nên lõi cho mỗi giây một cú chạm lạnh vào con sát tường nhất.',
+          ),
+        for (final f in fused) Text('${f.label} dùng chung lõi này.'),
+        const SizedBox(height: 8),
+        for (final k in BossKind.values)
+          CoreRow(
+            kind: k,
+            level: now?.kind == k ? now!.level : 0,
+            spare: p.cores(k),
+            known: p.coresEarned(k) > 0,
+            picked: k == pick,
+            onTap: () => setState(() => corePick[t] = k),
+          ),
+        if (p.owns(t)) ...[
+          if (next != null) ...[
+            if (now?.kind == pick)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Text('Cấp $next: ${pick.coreEffect(next)}.'),
+              ),
+            FilledButton(
+              key: const Key('core-fit'),
+              onPressed: needs.isEmpty
+                  ? () {
+                      if (p.fitCore(t, pick)) change();
+                    }
+                  : null,
+              child: Text(
+                needs.isEmpty
+                    ? '${now == null
+                          ? 'Lắp lõi'
+                          : now.kind == pick
+                          ? 'Nâng lõi lên cấp $next'
+                          : 'Đổi sang lõi này'} · ${CoreSlot.cores[next - 1]} lõi, ${CoreSlot.parts[next - 1]} linh kiện'
+                    : 'Còn thiếu ${needs.join(', ')}',
+                textAlign: TextAlign.center,
+              ),
+            ),
+            if (now != null && now.kind != pick)
+              Text(
+                'Lấy lại ${CoreSlot.held(now.level)} lõi ${now.kind.label} đang lắp.',
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: GcColors.textMuted),
+              ),
+            if (warning != null && needs.isEmpty)
+              Text(
+                warning,
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: GcColors.energy),
+              ),
+          ],
+          if (now != null && now.kind == pick)
+            TextButton(
+              key: const Key('core-drop'),
+              onPressed: () {
+                if (p.dropCore(t)) change();
+              },
+              child: Text(
+                'Tháo, lấy lại ${CoreSlot.held(now.level)} lõi ${now.kind.label}',
+                textAlign: TextAlign.center,
+              ),
+            ),
+        ],
+      ],
+      needs: p.towerNeeds(t),
+      key: ValueKey('core-${t.name}'),
+    );
+  }
+
   Widget mastery(TowerType t, Color accent) {
     final m = p.mastery[t] ?? Mastery();
     final choices = talents[t]!;
@@ -493,9 +609,7 @@ class _TreeState extends State<EvolutionTree>
 
   Widget coreShelf(Color accent) => panel(accent, [
     title('Lõi trùm', accent),
-    const Text(
-      'Thắng bài trùm, tầng Lái máy hay mốc Sinh tồn mới thì nhận 1 lõi.',
-    ),
+    const Text('Nhận từ bài trùm, đợt thêm 3, tầng Lái máy, mốc Sinh tồn.'),
     const SizedBox(height: 8),
     Row(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -880,6 +994,103 @@ class _TreeState extends State<EvolutionTree>
 
   static String _comma(double v) =>
       v.toStringAsFixed(1).replaceFirst('.', ',').replaceFirst(',0', '');
+}
+
+/// Một loại lõi trong thẻ lắp lõi.
+class CoreRow extends StatelessWidget {
+  const CoreRow({
+    super.key,
+    required this.kind,
+    required this.level,
+    required this.spare,
+    required this.known,
+    required this.picked,
+    required this.onTap,
+  });
+  final BossKind kind;
+
+  /// Cấp đang lắp ở tháp này; 0 là chưa lắp.
+  final int level, spare;
+  final bool known, picked;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 8),
+    child: Semantics(
+      button: true,
+      selected: picked,
+      child: Material(
+        color: picked
+            ? kind.color.withValues(alpha: .16)
+            : const Color(0xff1b232d),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(
+            color: picked ? kind.color : GcColors.panelBorder,
+            width: picked ? 2 : 1,
+          ),
+        ),
+        child: InkWell(
+          key: ValueKey('core-row-${kind.name}'),
+          borderRadius: BorderRadius.circular(12),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(8),
+            child: Row(
+              children: [
+                Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    Icon(
+                      Icons.hexagon_outlined,
+                      size: 52,
+                      color: known ? kind.color : GcColors.panelBorder,
+                    ),
+                    BossPortrait(kind, size: 34, hidden: !known),
+                  ],
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              'Lõi ${kind.label}',
+                              style: TextStyle(
+                                fontWeight: FontWeight.w700,
+                                color: known ? kind.color : GcColors.textMuted,
+                              ),
+                            ),
+                          ),
+                          Text(
+                            level > 0 ? 'Cấp $level' : 'Có $spare',
+                            style: gcNumbers.copyWith(
+                              fontWeight: FontWeight.w600,
+                              color: level > 0
+                                  ? GcColors.text
+                                  : GcColors.textMuted,
+                            ),
+                          ),
+                        ],
+                      ),
+                      Text(
+                        kind.coreEffect(level == 0 ? 1 : level),
+                        style: const TextStyle(fontSize: 13),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
 /// Tháp đứng giữa, các nhánh vây quanh. Chạm nhánh nào thì thẻ nhánh đó hiện

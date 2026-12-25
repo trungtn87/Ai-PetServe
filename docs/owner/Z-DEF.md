@@ -1,10 +1,62 @@
-# Z def · Đánh tiếp và gọi máy · 2.23.0+4064
+# Z def · Lắp lõi vào tháp · 2.24.0+4065
 
 [Lộ trình](../ROADMAP.md) · [Quyết định](DECISIONS.md) · [Nghiệm thu](VALIDATION.md) · [Phiếu và số đo giai đoạn 1–7](https://github.com/trungtn87/Ai-PetServe/blob/1f39136df6ae326182b262dd9f7e98bf6013516e/docs/owner/Z-DEF.md)
 
-[Giai đoạn 8](https://github.com/trungtn87/ai-petserve/blob/c0b66f494d526415b9e5cefed03d4c31fba6428e/docs/owner/Z-DEF.md) · [Đánh tiếp và gọi máy](#đánh-tiếp-và-gọi-máy) · [Bộ thẻ và ngã rẽ](#bộ-thẻ-và-ngã-rẽ) · [Món ghép và chạy tiếp](#món-ghép-và-chạy-tiếp) · [Ghép tháp bằng lõi](#ghép-tháp-bằng-lõi) · [Bốn máy, mỗi tầng một luật](#bốn-máy-mỗi-tầng-một-luật) · [Đợt cuối có chuyện](#đợt-cuối-có-chuyện) · [Trùm theo khu và ba tháp](#trùm-theo-khu-và-ba-tháp) · [Sửa lỗi 2.16.1](#sửa-lỗi-2161) · [Quà chờ](#quà-chờ) · [Ba trùm mới](#ba-trùm-mới) · [Sinh tồn](#sinh-tồn) · [Lái máy](#lái-máy) · [Căn cứ và các màn mới](#căn-cứ-và-các-màn-mới) · [Bản đồ nhiều đường](#bản-đồ-nhiều-đường) · [Hình ảnh 12B](#hình-ảnh-12b) · [Hình ảnh 12A](#hình-ảnh-12a) · [Bản đồ](#bản-đồ-theo-chương) · [Bảng bot](#bảng-bot) · [42 đặc tính](#42-đặc-tính)
+[Giai đoạn 8](https://github.com/trungtn87/ai-petserve/blob/c0b66f494d526415b9e5cefed03d4c31fba6428e/docs/owner/Z-DEF.md) · [Lắp lõi vào tháp](#lắp-lõi-vào-tháp) · [Đánh tiếp và gọi máy](#đánh-tiếp-và-gọi-máy) · [Bộ thẻ và ngã rẽ](#bộ-thẻ-và-ngã-rẽ) · [Món ghép và chạy tiếp](#món-ghép-và-chạy-tiếp) · [Ghép tháp bằng lõi](#ghép-tháp-bằng-lõi) · [Bốn máy, mỗi tầng một luật](#bốn-máy-mỗi-tầng-một-luật) · [Đợt cuối có chuyện](#đợt-cuối-có-chuyện) · [Trùm theo khu và ba tháp](#trùm-theo-khu-và-ba-tháp) · [Sửa lỗi 2.16.1](#sửa-lỗi-2161) · [Quà chờ](#quà-chờ) · [Ba trùm mới](#ba-trùm-mới) · [Sinh tồn](#sinh-tồn) · [Lái máy](#lái-máy) · [Căn cứ và các màn mới](#căn-cứ-và-các-màn-mới) · [Bản đồ nhiều đường](#bản-đồ-nhiều-đường) · [Hình ảnh 12B](#hình-ảnh-12b) · [Hình ảnh 12A](#hình-ảnh-12a) · [Bản đồ](#bản-đồ-theo-chương) · [Bảng bot](#bảng-bot) · [42 đặc tính](#42-đặc-tính)
 
 Owner duyệt giai đoạn 11 lúc 00:01 ngày 24/12/2026 và giao Claude viết. Bản 4046 đã đo trên Linux, chờ thử máy. [Bảng theo bản đồ](#giai-đoạn-11--4046) · [Nghiệm thu và quay lại](#nghiệm-thu-4046) · [Bản 4043](https://github.com/trungtn87/ai-petserve/blob/1785bb5/docs/owner/Z-DEF.md)
+
+## Lắp lõi vào tháp
+
+Phần 20B của giai đoạn 20, Owner duyệt lúc 20:06 ngày 25/12/2026. Mục đích: cùng một tháp mà chơi khác hẳn, và lõi trùm có việc để dùng rất lâu.
+
+### Luật
+
+- Mỗi tháp một ô lõi trong Cây tiến hóa, nhánh **Lõi**, mở từ khi có lõi đầu tiên.
+- Cấp 1 tốn 1 lõi và 200 linh kiện, cấp 2 thêm 2 lõi và 400, cấp 3 thêm 3 lõi và 800. Đủ cấp 3 cho cả 13 tháp là 78 lõi.
+- Tháo hoặc đổi loại thì lấy lại đủ lõi, không lấy lại linh kiện.
+- Lõi đang lắp không dùng để mở máy hay ghép tháp được. Sắp thiếu lõi cho hai việc đó thì có dòng nhắc, không chặn.
+- Tháp ghép dùng lõi của tháp gốc. Có tác dụng ở chiến dịch, đợt thêm và Sinh tồn.
+
+| Lõi | Tháp được gì | Cấp 1 | Cấp 2 | Cấp 3 |
+|---|---|---:|---:|---:|
+| Nữ chúa | Cứ 8 giây thả 3 bọ cắn con khỏe nhất trong tầm, mỗi con bằng số giây bắn của tháp | 0,8 | 1,4 | 2,2 |
+| Mắt chúa | Phát thứ tư trúng yếu điểm, đau gấp | 1,8 | 2,4 | 3,2 |
+| Khổng lồ độc | Đòn trúng mất thêm máu, bỏ qua giáp và màng nhầy | 24% | 40% | 64% |
+| Chó ba đầu | Đòn trúng văng sang 2 con bên cạnh, mỗi con | 9% | 15% | 24% |
+
+- Súng băng không gây sát thương, nên lõi cho nó mỗi giây một cú chạm lạnh vào con sát tường nhất, tính như đòn 40 sát thương nhân cấp tháp.
+- Tháp mắt thần bắn yếu nên lõi giúp ít, phần soi giữ nguyên.
+- Quạt lốc thổi quái đất yếu hẳn, nên bọ của Nữ chúa cũng cắn quái đất nhẹ hơn.
+
+Số trong bảng đã chỉnh so với phiếu sau khi đo: bọ 0,7 thành 1,4 giây bắn, yếu điểm 2,6 thành 2,4 lần, axit 45% thành 40%, văng 16% thành 15%.
+
+### Đo 4065
+
+Thắng ngay lượt đầu, Chương 4–60, 285 bài mỗi ô. Mọi tháp đang có đều lắp lõi từ Chương 4.
+
+| | Không lõi | Cấp 1 | Cấp 2 | Cấp 3 |
+|---|---:|---:|---:|---:|
+| Người máy thường, bốn loại chia đều | 68,4% | 71,2% | 73,7% | 75,4% |
+| Người máy giỏi, bốn loại chia đều | 90,5% | chưa đo | 91,9% | 92,3% |
+
+| Cả đội một loại, cấp 2 | Nữ chúa | Mắt chúa | Khổng lồ độc | Chó ba đầu |
+|---|---:|---:|---:|---:|
+| Người máy thường | 70,5% | 73,0% | 75,1% | 74,7% |
+
+- Bốn loại lệch nhau 4,6 điểm. Phiếu đặt không quá 5.
+- Từng cặp lõi và tháp, cấp 2, sát thương trong 90 giây: Mắt chúa thêm 22 tới 36%, Khổng lồ độc 40 tới 44%, Chó ba đầu 19 tới 31% khi đông và gần như không có gì khi quái đi lẻ, Nữ chúa 6 tới 55%, hợp tháp bắn một con hơn tháp nổ lan.
+- Đợt thêm 3 với đội có lõi, có gọi máy: 81% ở Chương 4–11, 76% ở Chương 12–29. Đợt thêm 5 ở Chương 12–29 là 10%.
+- Sinh tồn, 8 ván mỗi ô: có lõi thì đánh nhanh hơn nhưng số đợt ở giữa bảng không đổi (24 đợt ở Chương 3 và 10, 30 đợt ở Chương 45), vì mỗi đợt quái trâu hơn khoảng một phần ba và ván thường dừng ở đợt trùm.
+
+Hiệu ứng vẽ bằng code, không thêm tranh. Không thêm thư viện, quyền, mạng, AI hay âm thanh. Bản lưu chuyển sang kiểu 9. Bản lưu 2.23.0 được giữ riêng, cài lại 2.23.0 thì về đúng tiến trình trước khi cập nhật.
+
+### Nghiệm thu 4065
+
+- [x] [Test 20B](../../packages/z_def/test/phase20b_test.dart): giá từng cấp, đổi và tháo trả đủ lõi, dòng nhắc, bản lưu cũ và hỏng, bốn lõi trên mọi tháp đang có, tháp ghép, Sinh tồn, phát lại trận, màn nhỏ, chữ gấp đôi, Giảm rung.
+- [x] Đã xem ảnh thẻ lắp lõi và tháp có lõi trong trận.
+- [ ] Thử máy Android: nhận ra tháp nào lắp lõi gì giữa trận, vệt sáng không rối lúc đông quái.
+- [ ] Chờ Owner nghiệm thu.
 
 ## Đánh tiếp và gọi máy
 

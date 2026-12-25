@@ -18,6 +18,7 @@ import 'zones.dart';
 
 part 'board_effects.dart';
 part 'board_mech.dart';
+part 'board_core.dart';
 
 /// Tất cả tọa độ chạm và vẽ dùng chung hình chữ nhật 7 × 14. Tranh sàn và
 /// quái được tràn ra ngoài hình này, nơi đặt bảng tự cắt mép.
@@ -169,6 +170,7 @@ class BoardPainter extends CustomPainter {
         );
       }
     }
+    _coreFlashes(canvas, w, h, cell);
     _mech(canvas, w, h, cell);
     // Vẽ dấu sau đạn và hiệu ứng để không bị che ở ×2.
     final icons = <IconData, TextPainter>{};
@@ -824,6 +826,7 @@ class BoardPainter extends CustomPainter {
     final age = game.tick - t.firedAt;
     final recoil = game.progress.reduced ? 0.0 : math.max(0.0, 1 - age / 4);
     if (t.surged) _halo(canvas, p, cell);
+    if (t.core case final core?) _coreRing(canvas, p, cell, core);
     if (game.canSurge(t)) _offer(canvas, p, cell);
     _tower(
       canvas,
@@ -890,6 +893,7 @@ class BoardPainter extends CustomPainter {
         );
       }
     }
+    if (t.core case final core?) _coreMark(canvas, p, cell, core);
     if (t.module case final m?) {
       final dot = p + Offset(cell * .36, -cell * .3);
       canvas.drawCircle(dot, cell * .11, Paint()..color = GcColors.edge);

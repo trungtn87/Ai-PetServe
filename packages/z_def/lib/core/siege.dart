@@ -871,6 +871,7 @@ class SiegeGame extends Game {
       slot,
       t.type,
       fusion: t.fusion,
+      core: t.core,
       enhancements: buffs,
       resistance: t.resistance,
       apex: t.apex,

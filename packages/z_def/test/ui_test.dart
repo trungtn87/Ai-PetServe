@@ -800,8 +800,13 @@ void main() {
                   : 9) *
               units,
       );
-      game.steps(6);
-      expect(game.shots, isNotEmpty);
+      // Bình và chó máy không bắn: chờ tới lúc nổ và lúc cắn.
+      game.steps(switch (type) {
+        TowerType.jar => 24,
+        TowerType.kennel => 60,
+        _ => 6,
+      });
+      expect([...game.shots, ...game.jars, ...game.dogs], isNotEmpty);
       await tester.pumpWidget(
         _app(
           Center(

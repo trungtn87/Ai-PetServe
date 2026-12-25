@@ -483,6 +483,92 @@ extension _Effects on BoardPainter {
     }
   }
 
+  /// Bình độc nằm chờ trên đường, bay vòng cung từ tháp ra lúc mới thả.
+  void _jars(Canvas canvas, double w, double h, double cell) {
+    for (final j in game.jars) {
+      final spot = Offset(
+        (j.column - .5) * w,
+        j.y.clamp(.35, BoardPainter._reach) * h,
+      );
+      final fly = game.progress.reduced
+          ? 1.0
+          : ((game.tick - j.born) / Gadgets.fuse).clamp(0.0, 1.0);
+      final from = Offset(
+        (j.source.column - .5) * w,
+        (slotRow(j.source.slot) - 1) * h,
+      );
+      final p =
+          Offset.lerp(from, spot, fly)! - Offset(0, cell * 4 * fly * (1 - fly));
+      if (fly == 1) {
+        final pulse = game.progress.reduced
+            ? .5
+            : .5 + .5 * math.sin((_calm + j.born) * .25);
+        _glow(canvas, p, cell * .55, GcColors.pulse, .3 + .3 * pulse);
+      }
+      if (_art?.draw(canvas, 'bottle_0', p, cell * 1.05) == true) continue;
+      canvas.drawCircle(p, cell * .2, Paint()..color = GcColors.edge);
+      canvas.drawCircle(p, cell * .15, Paint()..color = GcColors.pulse);
+    }
+  }
+
+  /// Chó máy đang ở ngoài chuồng.
+  void _dogs(Canvas canvas, double w, double h, double cell) {
+    for (final d in game.dogs) {
+      final p = Offset(
+        (d.x - .5) * w,
+        d.y.clamp(.35, BoardPainter._reach + .6) * h,
+      );
+      final biting = d.state == DogState.bite;
+      final color = GcColors.tower(TowerType.kennel);
+      canvas.drawOval(
+        Rect.fromCenter(
+          center: p + Offset(cell * .05, cell * .24),
+          width: cell * .85,
+          height: cell * .36,
+        ),
+        Paint()..color = const Color(0x55080c14),
+      );
+      if (d.fierce) _glow(canvas, p, cell * .8, color, .8);
+      final lunge = biting && !game.progress.reduced
+          ? math.sin(game.tick * .8) * cell * .06
+          : 0.0;
+      final frame = biting ? 0 : _calm ~/ 2 % 6;
+      final name = d.state == DogState.back ? 'dogb_$frame' : 'dog_$frame';
+      if (_art?.draw(canvas, name, p - Offset(0, lunge), cell * 1.75) == true) {
+        continue;
+      }
+      canvas.drawOval(
+        Rect.fromCenter(center: p, width: cell * .5, height: cell * .7),
+        Paint()..color = GcColors.edge,
+      );
+      canvas.drawOval(
+        Rect.fromCenter(center: p, width: cell * .4, height: cell * .6),
+        Paint()..color = color,
+      );
+    }
+  }
+
+  static const _sight = Color(0xffff5fb0);
+
+  /// Vòng ngắm quanh con đang bị Tháp mắt thần soi.
+  void _marked(Canvas canvas, Offset p, double radius, double alpha) {
+    final turn = game.progress.reduced ? 0.0 : _calm * .04;
+    for (final (width, color) in [(4.5, GcColors.edge), (2.2, _sight)]) {
+      final paint = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeCap = StrokeCap.round
+        ..strokeWidth = width
+        ..color = color.withValues(alpha: alpha);
+      final box = Rect.fromCircle(center: p, radius: radius);
+      for (var i = 0; i < 4; i++) {
+        final a = turn + i * math.pi / 2;
+        canvas.drawArc(box, a + .3, .97, false, paint);
+        final d = Offset.fromDirection(a);
+        canvas.drawLine(p + d * radius * .82, p + d * radius * 1.16, paint);
+      }
+    }
+  }
+
   void _clouds(Canvas canvas, double w, double h, double cell) {
     for (final c in game.clouds) {
       for (final dy in [-1.0, 0.0, 1.0]) {
@@ -909,6 +995,48 @@ extension _Effects on BoardPainter {
           );
         }
         canvas.restore();
+      case TowerType.seer:
+        line([start, end], .16, _sight, .3);
+        line([start, end], .05, const Color(0xffffc4e2), .9);
+        _glow(canvas, start, cell * .4, _sight, opacity);
+        _glow(canvas, end, cell * .5, _sight, opacity * .9);
+      case TowerType.jar:
+        _blast(
+          canvas,
+          end,
+          cell * e.radius,
+          age.clamp(0, 1),
+          const Color(0xff9be23a),
+          particles: particles,
+        );
+        _toxic(canvas, end, cell * e.radius * (.7 + age * .4), opacity * .8);
+      case TowerType.kennel:
+        // Hai hàm răng khép lại ở chỗ cắn.
+        final shut = (1 - (age * 4).clamp(0.0, 1.0)) * cell * .3;
+        for (final side in const [-1.0, 1.0]) {
+          final jaw = Path();
+          for (var i = 0; i < 4; i++) {
+            final x = end.dx + (i - 1.5) * cell * .17;
+            final y = end.dy + side * (shut + cell * .1);
+            jaw
+              ..moveTo(x - cell * .08, y + side * cell * .1)
+              ..lineTo(x, y - side * cell * .1)
+              ..lineTo(x + cell * .08, y + side * cell * .1)
+              ..close();
+          }
+          canvas.drawPath(
+            jaw,
+            Paint()..color = Colors.white.withValues(alpha: opacity),
+          );
+          canvas.drawPath(
+            jaw,
+            Paint()
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 1.6
+              ..color = color.withValues(alpha: opacity),
+          );
+        }
+        _glow(canvas, end, cell * .5, color, opacity * .7);
       case TowerType.swamp:
         canvas.drawOval(
           Rect.fromCenter(

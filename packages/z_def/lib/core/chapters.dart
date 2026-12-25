@@ -120,10 +120,12 @@ class Chapter {
           limit ?? ban,
           mainTower,
           recipes,
+          classic ? BossKind.queen : BossKind.of(chapter),
         ),
       );
     }
     final rule = rules[level]!;
+    final kind = stage == 5 && !classic ? BossKind.of(chapter) : BossKind.queen;
     final weather = classic
         ? Weather.clear
         : drawWeather(
@@ -215,7 +217,9 @@ class Chapter {
       name: name,
       hpPercent: campaignHp(level),
       boss: stage == 5,
-      production: stage == 5 ? main.first : null,
+      bossKind: kind,
+      bossHp: stage == 5 && !classic ? kind.campaignHp(chapter) : 100,
+      production: stage == 5 && kind == BossKind.queen ? main.first : null,
       chapterName: name,
       story: story,
       rules: special,
@@ -571,6 +575,8 @@ Map<String, dynamic> freezeScenario(Scenario s) => {
   'story': s.story,
   'hp': s.hpPercent,
   if (s.boss) 'production': s.production?.name,
+  if (s.bossKind != BossKind.queen) 'bossKind': s.bossKind.name,
+  if (s.bossHp != 100) 'bossHp': s.bossHp,
   if (s.limit != null) 'limit': s.limit!.code,
   if (s.variants.isNotEmpty) 'variants': [for (final v in s.variants) v.name],
   if (s.surge > 0) 'surge': s.surge,
@@ -632,6 +638,8 @@ Scenario thawScenario(Map<String, dynamic> data) {
     story: data['story'] as String,
     hpPercent: data['hp'] as int,
     boss: data.containsKey('production'),
+    bossKind: BossKind.values.byName(data['bossKind'] as String? ?? 'queen'),
+    bossHp: data['bossHp'] as int? ?? 100,
     production: data['production'] == null
         ? null
         : RobotType.values.byName(data['production'] as String),

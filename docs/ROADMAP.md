@@ -1,6 +1,8 @@
 # PetServe Z · Lộ trình trợ lý cá nhân
 
-[Z def · Sửa lỗi lúc thắng trận · 2.16.1+4057](owner/Z-DEF.md#sửa-lỗi-2161) · Vừa thắng một bài chiến dịch từ Chương 2, màn trận bị lỗi vẽ gần một giây trước màn kết quả. Đã sửa và có test. Đã kiểm tra trên Linux, chờ Owner duyệt merge và thử máy.
+[Z def · Giai đoạn 17A · 2.17.0+4058](owner/Z-DEF.md#trùm-theo-khu-và-ba-tháp) · Từ Chương 4, bài 5 gặp trùm của khu: Mắt chúa, Khổng lồ độc, Chó ba đầu hoặc Nữ chúa. Hạ trùm bài 20, 30, 40 mở Tháp mắt thần, Máy thả bình độc, Chuồng chó máy. Chương đã mở giữ Nữ chúa, Chương 1–3 giữ nguyên. Đã kiểm tra trên Linux, chờ Owner duyệt merge và thử máy.
+
+[Z def · Sửa lỗi lúc thắng trận · 2.16.1+4057](owner/Z-DEF.md#sửa-lỗi-2161) · Vừa thắng một bài chiến dịch từ Chương 2, màn trận bị lỗi vẽ gần một giây trước màn kết quả. Đã sửa và có test. Đã merge, chờ Owner thử máy.
 
 [Z def · Giai đoạn 16B · 2.16.0+4056](owner/Z-DEF.md#quà-chờ) · Căn cứ có kho linh kiện đầy sau 8 giờ, ba việc hôm nay kèm hộp quà và 24 huy hiệu. Máy chỉ huy đánh lại bài chiến dịch đã thắng để kiếm linh kiện, không tính sao. Không chạy ngầm, không thông báo. Chiến dịch giữ nguyên luật. Đã merge, chờ Owner thử máy.
 

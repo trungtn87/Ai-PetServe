@@ -55,7 +55,10 @@ extension TacticalChoice on Game {
         for (final spawn in group) spawn.type,
       if (scenario.boss) ...[
         RobotType.soldier, // Thân trùm là mục tiêu mặt đất.
-        scenario.production ?? RobotType.flying,
+        if (bossKind == BossKind.queen)
+          scenario.production ?? RobotType.flying
+        else
+          bossKind.brood(air: loadout.towers.contains(TowerType.antiAir)),
       ],
     };
     final canOverload = loadout.towers.any(

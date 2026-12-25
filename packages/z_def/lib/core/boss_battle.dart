@@ -1,7 +1,7 @@
 part of 'game.dart';
 
-/// Luật của ba trùm chỉ có ở Sinh tồn. Tốc độ và phần thưởng như Nữ chúa, máu
-/// chỉnh theo điểm yếu để trận dài ngang nhau.
+/// Luật của ba trùm sau, dùng chung cho Sinh tồn và chiến dịch. Tốc độ và phần
+/// thưởng như Nữ chúa, máu chỉnh theo điểm yếu để trận dài ngang nhau.
 extension BossBattle on Game {
   /// Mắt chúa mở 5 giây rồi nhắm 3 giây.
   static const eyeCycle = 8 * hz, eyeOpen = 5 * hz;
@@ -10,12 +10,7 @@ extension BossBattle on Game {
   static const castEvery = 6 * hz;
 
   void _deployBoss(BossKind kind) {
-    final hp = 30 * scenario.robotHp;
-    final (body, side) = switch (kind) {
-      BossKind.giant => (hp * 6 ~/ 5, hp ~/ 7),
-      BossKind.hound => (hp * 54 ~/ 100, hp * 24 ~/ 100),
-      _ => (hp, 0),
-    };
+    final (:body, :side) = kind.parts(scenario.bossHealth);
     final core = BossPart(_robotId++, 4, body, tick, kind);
     final pods = [
       if (side > 0)
@@ -101,12 +96,9 @@ extension BossBattle on Game {
     }
     if (++m.productionTick == 8 * hz) {
       m.productionTick = 0;
-      final type = switch (m.kind) {
-        BossKind.eye when loadout.towers.contains(TowerType.antiAir) =>
-          RobotType.flying,
-        BossKind.hound => RobotType.runner,
-        _ => RobotType.soldier,
-      };
+      final type = m.kind.brood(
+        air: loadout.towers.contains(TowerType.antiAir),
+      );
       _call(m, type, 3);
       _call(m, type, 5);
     }

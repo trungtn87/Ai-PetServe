@@ -142,6 +142,42 @@ enum Module {
     'Axit đặc',
     'Chậm thêm 3 / 6 / 9 điểm phần trăm.',
     0xff81bbb2,
+  ),
+  lens(
+    TowerType.seer,
+    'Kính khuếch đại',
+    'Mức soi thêm 4 / 7 / 10 điểm phần trăm.',
+    0xffffb3d9,
+  ),
+  gap(
+    TowerType.seer,
+    'Soi khe giáp',
+    'Con bị soi mất 3 / 5 / 8 giáp.',
+    0xffb0e36a,
+  ),
+  wideBlast(
+    TowerType.jar,
+    'Bình nén',
+    'Nổ rộng thêm 0,2 / 0,4 / 0,6 ô.',
+    0xffffcf5c,
+  ),
+  glue(
+    TowerType.jar,
+    'Bình keo',
+    'Quái trúng nổ chậm 20 / 30 / 40% trong 3 giây.',
+    0xff8fd6ff,
+  ),
+  fangs(
+    TowerType.kennel,
+    'Răng lửa',
+    'Đốt 5 / 8 / 12 máu mỗi giây trong 4 giây, ngăn hồi máu.',
+    0xffff7a3c,
+  ),
+  packCell(
+    TowerType.kennel,
+    'Pin lớn',
+    'Giữ chân lâu hơn 15 / 30 / 45%.',
+    0xff7dffb0,
   );
 
   const Module(this.owner, this.label, this.description, this.color);
@@ -160,6 +196,8 @@ final catalog = <Upgrade>[
       after: towerUnlock[t]!,
       description: t == TowerType.ice
           ? 'Chậm 40–60%, rộng thêm 2 cột từ cấp 6. Giữ chậm lâu hơn mỗi cấp.'
+          : t == TowerType.seer
+          ? '+1 điểm phần trăm mức soi và +10% sát thương mỗi cấp.'
           : '+10% sát thương mỗi cấp.',
     ),
     Upgrade(
@@ -179,6 +217,9 @@ final catalog = <Upgrade>[
         TowerType.vine => 'Giảm 0,1 giây giữa hai đòn mỗi cấp.',
         TowerType.swamp => 'Sát thương axit +10% mỗi cấp.',
         TowerType.beam => 'Tích nhiệt nhanh hơn 10% mỗi cấp.',
+        TowerType.seer => 'Mức soi thêm 2 điểm phần trăm mỗi cấp.',
+        TowerType.jar => 'Giảm 0,1 giây giữa hai lượt thả mỗi cấp.',
+        TowerType.kennel => 'Sạc nhanh hơn 0,2 giây mỗi cấp.',
       },
     ),
   ],

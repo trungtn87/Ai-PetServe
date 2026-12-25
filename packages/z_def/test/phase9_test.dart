@@ -29,7 +29,7 @@ void main() {
     final raw = File('${packageRoot()}/test/fixtures/save_4040.json')
         .readAsStringSync();
     final p = Progress.decode(raw);
-    expect(jsonDecode(p.encode()), {'schema': 5, ...jsonDecode(raw) as Map});
+    expect(jsonDecode(p.encode()), {'schema': 6, ...jsonDecode(raw) as Map});
     expect(p.sockets, 2);
     expect(p.decoded(Mutation.flank), isTrue);
     expect(p.showDamage, isTrue);
@@ -285,10 +285,10 @@ void main() {
       expect(copy.resistance['coil'], 3);
     },
   );
-  test('60 đặc tính, giữ lượt, không lặp, sau cấp 6 mỗi cấp thêm 1%', () {
+  test('78 đặc tính, giữ lượt, không lặp, sau cấp 6 mỗi cấp thêm 1%', () {
     expect(
       talents.values.expand((v) => v).map((t) => t.name).toSet(),
-      hasLength(60),
+      hasLength(78),
     );
     for (final t in TowerType.values) {
       final p = garden(12);

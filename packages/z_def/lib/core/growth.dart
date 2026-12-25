@@ -39,7 +39,21 @@ enum Apex {
   bind(TowerType.vine, 'Khóa chặt', 'Trói lâu hơn 40%.'),
   whip(TowerType.vine, 'Roi thép', 'Sát thương gấp đôi.'),
   marsh(TowerType.swamp, 'Bể rộng', 'Axit rộng thêm 2 cột.'),
-  mire(TowerType.swamp, 'Axit dính', 'Chậm thêm 15 điểm phần trăm.');
+  mire(TowerType.swamp, 'Axit dính', 'Chậm thêm 15 điểm phần trăm.'),
+  verdict(
+    TowerType.seer,
+    'Soi chí mạng',
+    'Con bị soi còn dưới nửa máu chịu thêm 20 điểm phần trăm.',
+  ),
+  halo(
+    TowerType.seer,
+    'Soi rộng',
+    'Quái trong 1 ô quanh con bị soi chịu nửa mức soi.',
+  ),
+  stock(TowerType.jar, 'Kho bình', 'Để dành tối đa 6 bình, thả nhanh hơn 30%.'),
+  dense(TowerType.jar, 'Độc đậm', 'Bình vỡ dính 5 lớp độc thay vì 2.'),
+  pack(TowerType.kennel, 'Hàm rộng', 'Giữ chân thêm 2 quái.'),
+  mauler(TowerType.kennel, 'Hàm thép', 'Sát thương cắn +60%.');
 
   const Apex(this.owner, this.label, this.effect);
   final TowerType owner;

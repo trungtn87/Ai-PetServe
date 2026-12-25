@@ -76,8 +76,8 @@ extension ChallengeResult on Game {
             '${c!.element!.label} gây $fearedPercent% sát thương, cần ${Challenge.target}%',
       ChallengeId.queen60 =>
         _queenKilled == null
-            ? 'Chưa hạ Nữ chúa'
-            : 'Hạ Nữ chúa sau ${(queenTicks / hz).ceil()} giây, tối đa ${Challenge.seconds} giây',
+            ? 'Chưa hạ ${bossKind.label}'
+            : 'Hạ ${bossKind.label} sau ${(queenTicks / hz).ceil()} giây, tối đa ${Challenge.seconds} giây',
       _ => _failure ?? c!.label,
     };
     if (scenario.eased.isNotEmpty) {

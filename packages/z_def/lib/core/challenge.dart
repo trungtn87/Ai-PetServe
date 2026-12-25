@@ -16,11 +16,19 @@ enum ChallengeId {
 
 /// Chỉ lưu mục tiêu đã chốt. Lịch sử và danh sách tháp có thể đổi sau đó.
 class Challenge {
-  const Challenge(this.id, {this.main, this.element});
+  const Challenge(
+    this.id, {
+    this.main,
+    this.element,
+    this.boss = BossKind.queen,
+  });
 
   final ChallengeId id;
   final String? main;
   final Element? element;
+
+  /// Trùm phải hạ, chỉ dùng cho thử thách [ChallengeId.queen60].
+  final BossKind boss;
   static const target = 30;
   static const seconds = 60;
 
@@ -33,7 +41,7 @@ class Challenge {
     ChallengeId.noBurst => 'Không dùng Bùng sức',
     ChallengeId.steady => 'Không bán hay dời tháp',
     ChallengeId.feared => 'Đánh vào điểm yếu · ${element!.label} ≥ $target%',
-    ChallengeId.queen60 => 'Hạ Nữ chúa trong $seconds giây',
+    ChallengeId.queen60 => 'Hạ ${boss.label} trong $seconds giây',
   };
 
   static String towerLabel(String name) =>
@@ -55,6 +63,7 @@ class Challenge {
     'id': id.name,
     if (main != null) 'main': main,
     if (element != null) 'element': element!.name,
+    if (boss != BossKind.queen) 'boss': boss.name,
   };
 
   factory Challenge.read(Map<String, dynamic> data) {
@@ -69,6 +78,7 @@ class Challenge {
       element: id == ChallengeId.feared
           ? Element.values.byName(data['element'] as String)
           : null,
+      boss: BossKind.values.byName(data['boss'] as String? ?? 'queen'),
     );
   }
 
@@ -78,8 +88,9 @@ class Challenge {
     Set<TowerType> open,
     TowerLimit? limit,
     String? main,
-    Set<Fusion> recipes,
-  ) {
+    Set<Fusion> recipes, [
+    BossKind boss = BossKind.queen,
+  ]) {
     if (chapterOf(level) < 4) return null;
     final weak = primary.affinity.$1;
     final allowed = open.where((t) => t != limit?.banned).toSet();
@@ -111,7 +122,7 @@ class Challenge {
       const Challenge(ChallengeId.noBurst),
       const Challenge(ChallengeId.steady),
       if (canDamage) feared,
-      if (stageOf(level) == 5) const Challenge(ChallengeId.queen60),
+      if (stageOf(level) == 5) Challenge(ChallengeId.queen60, boss: boss),
     ];
     return pool[SeededRng(level * 65537 + 31).nextInt(pool.length)];
   }

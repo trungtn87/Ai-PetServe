@@ -1,7 +1,6 @@
 import 'dart:convert';
 import 'dart:math';
 
-import 'bosses.dart';
 import 'config.dart';
 import 'chapters.dart';
 import 'evolution.dart';
@@ -70,6 +69,8 @@ class Payout {
 }
 
 class Progress {
+  /// Kiểu bản lưu. 6 thêm ba tháp mở theo trùm và trùm của từng chương.
+  static const schema = 6;
   final gems = <Gem>[];
   final mounted = <TowerType, List<Gem>>{};
   final recipes = <Fusion>{};
@@ -92,12 +93,16 @@ class Progress {
   final bosses = <BossKind, int>{};
   void felled(BossKind kind) => bosses[kind] = beaten(kind) + 1;
 
-  /// Bản lưu cũ chưa đếm nên mỗi bài trùm đã thắng tính một lần hạ Nữ chúa.
+  /// Bản lưu cũ chưa đếm nên mỗi bài trùm đã thắng tính một lần hạ trùm đó.
   int beaten(BossKind kind) => max(
     bosses[kind] ?? 0,
-    kind == BossKind.queen
-        ? stars.keys.where((n) => stageOf(n) == 5).length
-        : 0,
+    stars.keys
+        .where(
+          (n) =>
+              stageOf(n) == 5 &&
+              (generated[n]?.bossKind ?? BossKind.queen) == kind,
+        )
+        .length,
   );
   // Bản đồ đã giới thiệu trước trận, mỗi bản đồ một lần.
   final seenMaps = <MapLayout>{};
@@ -170,13 +175,18 @@ class Progress {
               old.limit,
               leader,
               recipes,
+              old.bossKind,
             ),
         variants: old.variants,
         surge: old.surge,
         step: old.step,
         hpPercent: campaignHp(n),
         boss: boss,
-        production: boss ? old.production ?? template.main.first : null,
+        bossKind: old.bossKind,
+        bossHp: old.bossHp,
+        production: boss && old.bossKind == BossKind.queen
+            ? old.production ?? template.main.first
+            : null,
       );
       migrated = true;
     }
@@ -288,7 +298,7 @@ class Progress {
 
   String encode({bool includeLevels = true, bool legacyReplay = false}) =>
       jsonEncode({
-        if (!legacyReplay) 'schema': 5,
+        if (!legacyReplay) 'schema': schema,
         ...advancedSave,
         if (chapter != 1 || unlockedChapter > 1) 'chapter': chapter,
         if (includeLevels && generated.isNotEmpty)
@@ -334,10 +344,7 @@ class Progress {
     if (raw == null) return Progress();
     final data = jsonDecode(raw) as Map<String, dynamic>;
     if (data.containsKey('schema') &&
-        data['schema'] != 5 &&
-        data['schema'] != 4 &&
-        data['schema'] != 3 &&
-        data['schema'] != 2) {
+        !const [2, 3, 4, 5, schema].contains(data['schema'])) {
       throw const FormatException('Sai phiên bản');
     }
     final p = Progress()..parts = data['parts'] as int;

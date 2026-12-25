@@ -60,7 +60,7 @@ void main() {
         p.finish(level: i + 1, earnedStars: 1, killsReward: 0, waves: 1);
       }
     }
-    expect(Module.values.map((m) => m.color).toSet(), hasLength(20));
+    expect(Module.values.map((m) => m.color).toSet(), hasLength(26));
     expect(p.available(6), isTrue);
     expect(p.available(7), isFalse);
   });

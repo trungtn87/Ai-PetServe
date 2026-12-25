@@ -1,14 +1,16 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../core/bosses.dart';
 import 'art.dart';
+import 'boss_look.dart';
 import 'palette.dart';
 import 'pieces.dart';
 import 'steel.dart';
 import 'zones.dart';
 
-typedef Stage = ({int level, int stars, bool open, bool boss});
+typedef Stage = ({int level, int stars, bool open, BossKind? boss});
 
-/// Đường đi năm bài của một chương trên nền khu, Nữ chúa đứng ở cuối.
+/// Đường đi năm bài của một chương trên nền khu, trùm đứng ở cuối.
 class CampaignMap extends StatelessWidget {
   const CampaignMap({
     super.key,
@@ -59,7 +61,7 @@ class CampaignMap extends StatelessWidget {
   );
 
   Widget _node(int i, Stage s, double width, double height) {
-    final size = s.boss ? 92.0 : 62.0;
+    final size = s.boss != null ? 92.0 : 62.0;
     final at = Offset(spots[i].dx * width, spots[i].dy * height);
     final now = s.level == current;
     return Positioned(
@@ -108,13 +110,15 @@ class CampaignMap extends StatelessWidget {
                     clipBehavior: Clip.none,
                     alignment: Alignment.center,
                     children: [
-                      if (s.boss)
+                      if (s.boss != null)
                         Opacity(
                           opacity: s.open ? 1 : .75,
-                          child: const OverflowBox(
+                          child: OverflowBox(
                             maxWidth: 132,
                             maxHeight: 132,
-                            child: ArtIcon('queen_face', size: 132),
+                            child: s.boss == BossKind.queen
+                                ? const ArtIcon('queen_face', size: 132)
+                                : BossPortrait(s.boss!, size: 122),
                           ),
                         )
                       else if (s.open)
@@ -131,7 +135,7 @@ class CampaignMap extends StatelessWidget {
                         ),
                       if (!s.open)
                         Align(
-                          alignment: Alignment(0, s.boss ? 1.25 : 0),
+                          alignment: Alignment(0, s.boss != null ? 1.25 : 0),
                           child: const Icon(
                             Icons.lock_rounded,
                             size: 24,
@@ -147,7 +151,7 @@ class CampaignMap extends StatelessWidget {
           ),
           if (s.open)
             Transform.translate(
-              offset: Offset(0, s.boss ? 2 : -5),
+              offset: Offset(0, s.boss != null ? 2 : -5),
               child: SteelPlate(
                 radius: 9,
                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),

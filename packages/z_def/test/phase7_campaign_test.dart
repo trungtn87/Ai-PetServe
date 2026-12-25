@@ -28,6 +28,9 @@ const directions = [
   Apex.focus,
   Apex.range,
 ];
+
+/// Ba tháp của giai đoạn 10. Tháp giai đoạn 17 đo riêng ở phase17.
+final older = TowerType.values.skip(7).take(3);
 const mods = {
   gun: 'chain',
   cannon: 'cluster',
@@ -39,6 +42,9 @@ const mods = {
   TowerType.spore: 'toxin',
   TowerType.vine: 'knot',
   TowerType.swamp: 'silt',
+  TowerType.seer: 'lens',
+  TowerType.jar: 'glue',
+  TowerType.kennel: 'fangs',
 };
 
 void spend(Progress p, {bool expanded = false}) {
@@ -46,7 +52,7 @@ void spend(Progress p, {bool expanded = false}) {
     ...directions,
     if (expanded) ...[Apex.cap, Apex.bind, Apex.marsh],
   ];
-  final priority = [...preferred, if (expanded) ...TowerType.values.skip(7)];
+  final priority = [...preferred, if (expanded) ...older];
   final plan = [
     for (final id in [
       'battery',
@@ -62,7 +68,7 @@ void spend(Progress p, {bool expanded = false}) {
       catalog.firstWhere((u) => u.id == mods[t]),
       ...catalog.where((u) => u.id == t.name),
     ],
-    ...catalog.where((u) => expanded || (u.tower?.index ?? 0) < 7),
+    ...catalog.where((u) => (u.tower?.index ?? 0) < (expanded ? 10 : 7)),
   ];
   while (true) {
     for (final a in paths) {

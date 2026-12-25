@@ -3,7 +3,6 @@ import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
 
-import '../core/bosses.dart';
 import '../core/config.dart';
 import '../core/evolution.dart';
 import '../core/game.dart';
@@ -69,6 +68,7 @@ class BoardPainter extends CustomPainter {
       _range(canvas, size, tower, w, h);
     }
     _fires(canvas, w, h, cell);
+    _jars(canvas, w, h, cell);
     // Ô tháp cạnh rãnh nằm trên sàn nên quái đi đè lên được.
     for (final c in game.positions) {
       if (slotRow(c) == wallRow - 1 || slotRow(c) == wallRow) continue;
@@ -93,6 +93,7 @@ class BoardPainter extends CustomPainter {
     for (final r in robots) {
       _robot(canvas, cell, spots[r.id]!, r);
     }
+    _dogs(canvas, w, h, cell);
     for (final r in robots) {
       _status(canvas, cell, spots[r.id]!, r);
     }
@@ -608,7 +609,18 @@ class BoardPainter extends CustomPainter {
         _flame(canvas, p + Offset(x + sway, .3) * cell * k, cell * .3);
       }
     }
-    if (r.bound > 0) _wrap(canvas, p, cell * k);
+    // Quái bị chó máy giữ đã có con chó bên cạnh, không quấn cáp.
+    if (r.bound > 0 && !game.dogs.any((d) => d.held.contains(r))) {
+      _wrap(canvas, p, cell * k);
+    }
+    if (r.markTicks > 0) {
+      _marked(
+        canvas,
+        p,
+        cell * (.42 * k + .14),
+        r.marker!.sight > r.mark ? .5 : 1,
+      );
+    }
     for (var i = 0; i < r.poison.length; i++) {
       final dot =
           p + Offset((i - (r.poison.length - 1) / 2) * .13, .46 * k) * cell;
@@ -777,7 +789,10 @@ class BoardPainter extends CustomPainter {
       ghost: t.offline > 0,
       firing: age >= 0 && age < 6,
     );
-    if (recoil > 0 && t.type != TowerType.swamp) {
+    if (recoil > 0 &&
+        t.type != TowerType.swamp &&
+        t.type != TowerType.jar &&
+        t.type != TowerType.kennel) {
       _glow(
         canvas,
         p - Offset(0, cell * .78),
@@ -885,6 +900,7 @@ class BoardPainter extends CustomPainter {
     apex: tower.apex,
     ghost: ghost,
     firing: firing,
+    empty: game.dogs.any((d) => d.home == tower),
     frame: _calm ~/ 5 + tower.slot,
   );
 
@@ -1014,6 +1030,7 @@ void drawTower(
   Apex? apex,
   bool ghost = false,
   bool firing = false,
+  bool empty = false,
   int frame = 0,
 }) {
   final art = ZArt.current.value;
@@ -1051,7 +1068,12 @@ void drawTower(
   final paint = Paint()
     ..filterQuality = FilterQuality.medium
     ..color = Color.fromRGBO(0, 0, 0, alpha);
-  final name = '${drawn ? own : type.name}_${firing ? 's0' : frame % 6}';
+  final name =
+      '${drawn ? own : type.name}_${empty
+          ? 'e0'
+          : firing
+          ? 's0'
+          : frame % 6}';
   final center = c - Offset(0, cell * .27);
   if (art == null ||
       !art.draw(canvas, name, center, cell * 1.54, paint: paint)) {

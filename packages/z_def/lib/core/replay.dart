@@ -7,7 +7,7 @@ import 'progress.dart';
 
 /// Bản ghi nằm trong bộ nhớ, gồm cả lúc bỏ qua nghỉ và lệnh giữa hai nhịp.
 String record(Game game) => jsonEncode({
-  if (!game.legacyRules) 'rules': 10,
+  if (!game.legacyRules) 'rules': 11,
   if (game.gardenRules) 'weather': game.scenario.weather.name,
   if (game.scenario.layout != MapLayout.straight)
     'map': game.scenario.layout.name,
@@ -75,7 +75,13 @@ Game replay(Scenario scenario, String source) {
       int? target,
     ]) {
       advance(tick);
-      final oldFusion = data['rules'] == 9 && name == 'build' && argument == 7;
+      // Tháp ghép dùng số ngay sau tháp cuối của bản đã ghi.
+      final last = switch (data['rules']) {
+        9 => 7,
+        10 => 10,
+        _ => null,
+      };
+      final oldFusion = name == 'build' && argument == last;
       if (game.issue(
         Order.values.byName(name),
         column,

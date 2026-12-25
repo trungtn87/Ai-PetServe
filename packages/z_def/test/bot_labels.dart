@@ -16,6 +16,7 @@ extension TowerTypeReport on TowerType {
     TowerType.spore => 'Nấm độc',
     TowerType.vine => 'Dây leo',
     TowerType.swamp => 'Đầm lầy',
+    TowerType.seer || TowerType.jar || TowerType.kennel => label,
   };
 }
 
@@ -67,6 +68,7 @@ extension ApexReport on Apex {
     Apex.whip => 'Roi gai',
     Apex.marsh => 'Ao rộng',
     Apex.mire => 'Bùn lún',
+    _ => label,
   };
 }
 

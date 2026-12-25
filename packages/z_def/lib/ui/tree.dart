@@ -64,6 +64,9 @@ class _TreeState extends State<EvolutionTree>
     Icons.science,
     Icons.phishing,
     Icons.opacity,
+    Icons.visibility,
+    Icons.crisis_alert,
+    Icons.pets,
     Icons.factory,
     Icons.auto_awesome,
     Icons.biotech,
@@ -576,10 +579,18 @@ class _TreeState extends State<EvolutionTree>
     );
     final speed = tower.period <= 1
         ? 'Liên tục'
+        : t == TowerType.kennel
+        ? 'Sạc ${(1 / tower.rate).toStringAsFixed(1)} giây'
+        : t == TowerType.jar
+        ? 'Thả mỗi ${(1 / tower.rate).toStringAsFixed(1)} giây'
         : '${tower.rate.toStringAsFixed(2)} phát/s';
     final damage = t == TowerType.ice
         ? 'Chậm ${math.min(75, (p.slow * (tower.has(Trait.chill) ? 1.05 : 1)).round())}%'
-        : '${tower.displayDamage.toStringAsFixed(1)} sát thương${t == TowerType.beam ? "/s" : ""}';
+        : '${tower.displayDamage.toStringAsFixed(1)} sát thương${switch (t) {
+            TowerType.beam => '/s',
+            TowerType.kennel => ' mỗi nhát cắn',
+            _ => '',
+          }}';
     return panel(accent, [
       title('${t.label} · ${t.element.label}', accent),
       const SizedBox(height: 4),
@@ -599,7 +610,19 @@ class _TreeState extends State<EvolutionTree>
         ),
       if (t == TowerType.vine)
         Text(
-          'Trói quái nhanh nhất trong ${tower.bindSeconds.toStringAsFixed(2)} giây. Ưu tiên Nữ chúa, thời gian trói còn một nửa.',
+          'Trói quái nhanh nhất trong ${tower.bindSeconds.toStringAsFixed(2)} giây. Ưu tiên trùm, thời gian trói còn một nửa.',
+        ),
+      if (t == TowerType.seer)
+        Text(
+          'Soi con khỏe nhất trên cả bàn. Con bị soi chịu thêm ${tower.sight}% sát thương từ mọi tháp khác, kể cả trùm. Bản thân bắn yếu, gặp bầy nhỏ thì ít tác dụng.',
+        ),
+      if (t == TowerType.jar)
+        Text(
+          'Thả bình ra trước mũi quái, để dành tối đa ${tower.stock} bình. Quái đi đất giẫm vào thì nổ lan và dính 2 lớp độc. Không trúng quái bay và quái đang đào đất.',
+        ),
+      if (t == TowerType.kennel)
+        Text(
+          'Chó máy chạy ra giữ chân ${tower.jaws} quái đi đất trong ${tower.gripSeconds.toStringAsFixed(1)} giây, cắn mỗi nửa giây rồi về sạc. Trùm chỉ bị cắn, không bị giữ. Không với tới quái bay.',
         ),
       if (t == TowerType.swamp)
         Text(
@@ -789,6 +812,9 @@ class _TreeState extends State<EvolutionTree>
         if (tower == TowerType.ice) {
           return 'chậm ${40 + ((n - 1) * 20 / 9).round()}%, ${n >= 6 ? 5 : 3} cột';
         }
+        if (tower == TowerType.seer) {
+          return 'soi +${24 + n}%, ${100 + (n - 1) * 10}% sát thương gốc';
+        }
         return '${100 + (n - 1) * 10}% sát thương gốc';
       case Category.ammo:
         final t = tower!;
@@ -796,6 +822,11 @@ class _TreeState extends State<EvolutionTree>
           TowerType.gun || TowerType.ice => '${t.depth + n - 1} hàng',
           TowerType.swamp => '${100 + (n - 1) * 10}% sát thương axit',
           TowerType.beam => '${100 + 10 * (n - 1)}% tốc độ tích',
+          TowerType.seer => 'mức soi +${2 * (n - 1)} điểm %',
+          TowerType.kennel =>
+            'sạc ${_comma((t.period - 6 * (n - 1)) / 30)} giây',
+          TowerType.jar =>
+            'thả mỗi ${_comma((t.period - 3 * (n - 1)) / 30)} giây',
           _ =>
             '${t.period - (n - 1) * (t == TowerType.cannon || t == TowerType.mortar || t == TowerType.vine || t == TowerType.spore ? 3 : 1)} nhịp/phát',
         };
@@ -839,8 +870,14 @@ class _TreeState extends State<EvolutionTree>
       final extra = math.max(0, r - 15);
       return 'Chậm ${60 + math.min(r, 15)}%${extra > 0 ? " · giữ thêm ${(extra / 10).toStringAsFixed(1)} giây" : ""}';
     }
+    if (tower == TowerType.seer) {
+      return '+$r điểm % mức soi, +${r * 3}% sát thương';
+    }
     return '+${r * 3}% sát thương';
   }
+
+  static String _comma(double v) =>
+      v.toStringAsFixed(1).replaceFirst('.', ',').replaceFirst(',0', '');
 }
 
 /// Tháp đứng giữa, các nhánh vây quanh. Chạm nhánh nào thì thẻ nhánh đó hiện

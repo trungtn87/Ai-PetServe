@@ -6,6 +6,14 @@
 
 Owner duyệt giai đoạn 11 lúc 00:01 ngày 24/12/2026 và giao Claude viết. Bản 4046 đã đo trên Linux, chờ thử máy. [Bảng theo bản đồ](#giai-đoạn-11--4046) · [Nghiệm thu và quay lại](#nghiệm-thu-4046) · [Bản 4043](https://github.com/trungtn87/ai-petserve/blob/1785bb5/docs/owner/Z-DEF.md)
 
+## Bản lưu gọn
+
+1A, phần A. Mỗi đợt trong `generated` là một chuỗi Base64. Mỗi quái có một byte ghi chiều thay đổi nhịp, mã loại cố định và cột, tiếp theo là độ lệch nhịp dạng varint. Hai byte Fletcher-16 cuối đợt kiểm tra lỗi. Không sinh lại lịch, kể cả khi hai quái ra cùng nhịp. Danh sách `herds` trống nếu chưa gặp quái theo khu.
+
+- Mở bản lưu cũ hoặc khôi phục Drive vẫn đọc được mảng ba trường. Sau khi kiểm tra, game ghi `z_def.save.v10` và giữ các khóa trước đó. Khi đặt lại, game xóa từ khóa cũ nhất tới v10.
+- Thử với 295 bài đã mở đến Chương 60, ba sao mỗi bài đã qua. JSON UTF-8 giảm từ 2.223.796 xuống 524.339 byte. Đối chiếu từng quái, cột và nhịp sau khi đọc lại. Bảng hồi quy giai đoạn 9 giữ 161, 105, 142, 238.
+- Thử máy bằng bản lưu mẫu, mở lại sau khi chơi một bài và kiểm tra sao cùng lịch cũ. Quay lại bản 4065 sẽ dùng tiến trình trước khi cập nhật. Các lượt mới chỉ có ở v10.
+
 ## Lắp lõi vào tháp
 
 Phần 20B của giai đoạn 20, Owner duyệt lúc 20:06 ngày 25/12/2026. Mục đích: cùng một tháp mà chơi khác hẳn, và lõi trùm có việc để dùng rất lâu.

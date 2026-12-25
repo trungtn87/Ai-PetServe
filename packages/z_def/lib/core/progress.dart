@@ -72,7 +72,7 @@ class Payout {
 
 class Progress {
   /// Kiểu bản lưu. 9 thêm lõi trùm lắp trong tháp.
-  static const schema = 9;
+  static const schema = 10;
   final gems = <Gem>[];
   final mounted = <TowerType, List<Gem>>{};
   final recipes = <Fusion>{};
@@ -109,6 +109,7 @@ class Progress {
   /// Lõi trùm đã dùng.
   final spentCores = <BossKind, int>{};
   // Bản đồ đã giới thiệu trước trận, mỗi bản đồ một lần.
+  final herds = <String>{};
   final seenMaps = <MapLayout>{};
 
   /// Lượt thua của bài đang kẹt, theo số bài.
@@ -343,6 +344,7 @@ class Progress {
           },
         if (extras.isNotEmpty)
           'extras': {for (final e in extras.entries) e.key.toString(): e.value},
+        if (herds.isNotEmpty) 'herds': herds.toList(),
         if (seenMaps.isNotEmpty) 'maps': [for (final m in seenMaps) m.name],
         if (apex.isNotEmpty)
           'apex': {for (final e in apex.entries) e.key.name: e.value.name},
@@ -364,7 +366,7 @@ class Progress {
     if (raw == null) return Progress();
     final data = jsonDecode(raw) as Map<String, dynamic>;
     if (data.containsKey('schema') &&
-        !const [2, 3, 4, 5, 6, 7, 8, schema].contains(data['schema'])) {
+        !const [2, 3, 4, 5, 6, 7, 8, 9, schema].contains(data['schema'])) {
       throw const FormatException('Sai phiên bản');
     }
     final p = Progress()..parts = data['parts'] as int;
@@ -434,6 +436,7 @@ class Progress {
     if (data.containsKey('cores')) {
       read('cores', p.spentCores, BossKind.values.byName, 0x7fffffffffffffff);
     }
+    p.herds.addAll(((data['herds'] as List?) ?? const []).cast<String>());
     p.seenMaps.addAll(
       ((data['maps'] as List?) ?? const []).cast<String>().map(
         MapLayout.values.byName,

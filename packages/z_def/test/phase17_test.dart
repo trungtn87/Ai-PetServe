@@ -17,6 +17,7 @@ import 'package:z_def/ui/play_screen.dart';
 import 'package:z_def/ui/tree.dart';
 
 import 'helpers.dart';
+import 'save_comparison.dart';
 
 const seer = TowerType.seer, jar = TowerType.jar, kennel = TowerType.kennel;
 const gun = TowerType.gun;
@@ -211,9 +212,9 @@ void main() {
           isFalse,
         );
         final after = jsonDecode(p.encode()) as Map<String, dynamic>;
-        expect(after.remove('schema'), 9);
+        expect(after.remove('schema'), 10);
         expect(before.remove('schema'), 5);
-        expect(after, before);
+        expect(expandSave(after), before);
         expect(p.generated[45]!.bossKind, BossKind.queen);
         expect(p.generated[45]!.bossHp, 100);
         // Đã qua bài 20, 30 và 40.

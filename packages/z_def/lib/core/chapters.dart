@@ -575,6 +575,90 @@ class Chapter {
   }
 }
 
+// Mã lưu v10 cố định, không phụ thuộc thứ tự khai báo RobotType.
+const _robotCodes = {
+  RobotType.soldier: 0,
+  RobotType.runner: 1,
+  RobotType.heavy: 2,
+  RobotType.swarm: 3,
+  RobotType.flying: 4,
+  RobotType.breaker: 5,
+  RobotType.engineer: 6,
+  RobotType.shielder: 7,
+  RobotType.digger: 8,
+  RobotType.nest: 9,
+  RobotType.larva: 10,
+  RobotType.moth: 11,
+  RobotType.worm: 12,
+};
+final _robots = {for (final e in _robotCodes.entries) e.value: e.key};
+
+// Fletcher-16 để phát hiện lỗi kể cả khi chuỗi vẫn là Base64 hợp lệ.
+int _checkWave(List<int> bytes, int length) {
+  int a = 0, b = 0;
+  for (int i = 0; i < length; i++) {
+    a = (a + bytes[i]) % 255;
+    b = (b + a) % 255;
+  }
+  return (b << 8) | a;
+}
+
+// Một byte loại + cột, sau đó là độ lệch nhịp dạng varint.
+// Bit cao báo nhịp lùi, giữ cả thứ tự gốc khi lịch chưa sắp xếp.
+String _packWave(List<Spawn> wave) {
+  final bytes = <int>[];
+  int previous = 0;
+  for (final r in wave) {
+    if (r.column < 1 || r.column > columns || r.tick < 0) {
+      throw const FormatException('Sai quái');
+    }
+    final delta = r.tick - previous;
+    previous = r.tick;
+    bytes.add((delta < 0 ? 128 : 0) | (_robotCodes[r.type]! << 3) | r.column);
+    int tick = delta.abs();
+    while (tick >= 128) {
+      bytes.add(128 | (tick & 127));
+      tick >>= 7;
+    }
+    bytes.add(tick);
+  }
+  final check = _checkWave(bytes, bytes.length);
+  bytes.addAll([check >> 8, check & 255]);
+  return base64Encode(bytes);
+}
+
+List<Spawn> _unpackWave(String source) {
+  const bad = FormatException('Sai lịch ra quân');
+  final bytes = base64Decode(source);
+  final end = bytes.length - 2;
+  if (end < 2 ||
+      base64Encode(bytes) != source ||
+      _checkWave(bytes, end) != (bytes[end] << 8 | bytes[end + 1])) {
+    throw bad;
+  }
+  final row = <Spawn>[];
+  int i = 0, previous = 0;
+  while (i < end) {
+    final code = bytes[i++];
+    final column = code & 7;
+    final type = _robots[(code & 127) >> 3];
+    if (type == null || column == 0 || column > columns) throw bad;
+    int tick = 0;
+    for (int shift = 0; ; shift += 7) {
+      if (i == end || shift >= 63) throw bad;
+      final byte = bytes[i++];
+      if (shift > 0 && byte == 0) throw bad;
+      tick |= (byte & 127) << shift;
+      if (byte < 128) break;
+    }
+    if (code >= 128 && tick == 0) throw bad;
+    previous += code >= 128 ? -tick : tick;
+    if (previous < 0) throw bad;
+    row.add((tick: previous, column: column, type: type));
+  }
+  return row;
+}
+
 // Lưu lịch ra quân đã chốt, không sinh lại theo phiên bản của bộ tạo bài.
 Map<String, dynamic> freezeScenario(Scenario s) => {
   'name': s.name,
@@ -598,12 +682,7 @@ Map<String, dynamic> freezeScenario(Scenario s) => {
   'beam': s.beamStep,
   'rewards': {for (final e in s.rewards.entries) e.key.name: e.value},
   'parts': {for (final e in s.parts.entries) e.key.name: e.value},
-  'waves': [
-    for (final wave in s.waves)
-      [
-        for (final r in wave) [r.tick, r.column, r.type.name],
-      ],
-  ],
+  'waves': [for (final wave in s.waves) _packWave(wave)],
 };
 
 Scenario thawScenario(Map<String, dynamic> data) {
@@ -611,8 +690,13 @@ Scenario thawScenario(Map<String, dynamic> data) {
       .map((k, v) => MapEntry(RobotType.values.byName(k), v as int));
   final waves = <List<Spawn>>[];
   for (final wave in data['waves'] as List) {
+    if (wave is String) {
+      waves.add(_unpackWave(wave));
+      continue;
+    }
+    if (wave is! List) throw const FormatException('Sai đợt');
     final row = <Spawn>[];
-    for (final spawn in wave as List) {
+    for (final spawn in wave) {
       if (spawn case [int tick, int column, String type]
           when tick >= 0 && column >= 1 && column <= columns) {
         row.add((

@@ -14,6 +14,7 @@ import 'package:z_def/ui/mech_painter.dart';
 import 'package:z_def/ui/mech_screen.dart';
 
 import 'helpers.dart';
+import 'save_comparison.dart';
 
 class _Art extends CachingAssetBundle {
   @override
@@ -377,8 +378,8 @@ void main() {
       expect(c.corrupt, isFalse);
       final p = c.progress;
       final after = jsonDecode(save.value!) as Map<String, dynamic>;
-      expect(after.remove('schema'), 9);
-      expect(after, raw..remove('schema'));
+      expect(after.remove('schema'), 10);
+      expect(expandSave(after), raw..remove('schema'));
       expect(
         p.cores(BossKind.queen),
         greaterThanOrEqualTo(p.stars.keys.where((n) => n % 5 == 0).length),

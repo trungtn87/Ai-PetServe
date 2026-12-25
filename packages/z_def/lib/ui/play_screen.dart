@@ -7,7 +7,6 @@ import '../core/storage.dart';
 
 import 'package:material_ui/material_ui.dart';
 
-import '../core/bosses.dart';
 import '../core/config.dart';
 import '../core/catalog.dart';
 import '../core/game.dart';
@@ -447,7 +446,7 @@ class PlayScreenState extends State<PlayScreen>
       final damage = _number(tower.displayDamage);
       return '${preview.label} · ${preview.element.label} · ${tower.width} × ${_number(tower.reach)} · ${switch (preview) {
         TowerType.spore => 'Độc dọc cột · $damage mỗi lớp/giây, tối đa 5 lớp trong 4 giây',
-        TowerType.vine => 'Trói quái nhanh hoặc Nữ chúa · $damage mỗi ${_number(1 / tower.rate)} giây',
+        TowerType.vine => 'Trói quái nhanh hoặc trùm · $damage mỗi ${_number(1 / tower.rate)} giây',
         TowerType.swamp => 'Axit chậm ${tower.mudStrength}% · $damage mỗi đòn, kéo Quái đào đất lên',
         TowerType.coil => '$damage mỗi ${_number(1 / tower.rate)} giây · 3 × 3, cả Mắt bay',
         TowerType.mortar => '$damage lan 0,8 ô · hàng 8–14, chỉ mặt đất',
@@ -455,6 +454,9 @@ class PlayScreenState extends State<PlayScreen>
         TowerType.cannon => '$damage lan ${_number(game.splashRadius)} ô mỗi ${_number(1 / tower.rate)} giây',
         TowerType.ice => 'Làm chậm ${game.slow}%',
         TowerType.antiAir => '$damage mỗi ${(1 / tower.rate).toStringAsFixed(2)} giây · đất 30%',
+        TowerType.seer => 'Soi con khỏe nhất cả bàn, chịu thêm ${tower.sight}% từ tháp khác',
+        TowerType.jar => 'Bẫy quái đi đất · $damage lan ${_number(game.blast(tower))} ô, để dành ${tower.stock} bình',
+        TowerType.kennel => 'Giữ ${tower.jaws} quái đi đất trong ${_number(tower.gripSeconds)} giây · $damage mỗi nhát cắn',
         TowerType.beam => 'Xuyên cột · $damage–${_number(60 * tower.factor * tower.speedFactor)} mỗi giây',
       }}';
     }
@@ -473,6 +475,9 @@ class PlayScreenState extends State<PlayScreen>
       TowerType.ice => 'Đóng băng 2 giây',
       TowerType.antiAir => 'Tối đa 5 mắt bay',
       TowerType.beam => 'Tối đa trong 6 giây',
+      TowerType.seer => 'Soi cả bàn 4 giây',
+      TowerType.jar => 'Thả ngay 3 bình',
+      TowerType.kennel => 'Chó ra ngay, cắn mạnh gấp đôi',
     }}';
   }
 

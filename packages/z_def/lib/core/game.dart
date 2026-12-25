@@ -1,6 +1,5 @@
 import 'dart:math';
 
-import 'bosses.dart';
 import 'config.dart';
 import 'evolution.dart';
 import 'catalog.dart';
@@ -9,6 +8,7 @@ import 'progress.dart';
 
 part 'element_combat.dart';
 part 'garden.dart';
+part 'gadgets.dart';
 part 'challenge_result.dart';
 part 'boss_battle.dart';
 part 'mother.dart';
@@ -97,9 +97,17 @@ class Robot {
   int get baseArmor => type.armor + (mutation == Mutation.armor ? 3 + step : 0);
   int cracked = 0;
   int get armor =>
-      max(0, baseArmor - cracked - (shredded && burnTicks > 0 ? 3 : 0));
+      max(0, openArmor - cracked - (shredded && burnTicks > 0 ? 3 : 0));
+  int get openArmor => markTicks == 0 ? baseArmor : max(0, baseArmor - gap);
   bool shredded = false, charged = false;
   int netHits = 0, groundTicks = 0;
+
+  /// Bị Tháp mắt thần soi: chịu thêm [mark] phần trăm từ mọi tháp khác.
+  int mark = 0, markTicks = 0, gap = 0;
+  Tower? marker;
+  int get exposed => markTicks == 0
+      ? 0
+      : mark + (marker!.apex == Apex.verdict && hp * 2 <= maxHp ? 20 : 0);
   bool get airborne => type.flies && groundTicks == 0;
   bool wet = false;
   int smoke = 0, smokeTicks = 0, mud = 0, supportClock = 0;
@@ -216,10 +224,14 @@ class Tower {
     this.scale = 1,
     this.weather = Weather.clear,
     this.open = false,
-  }) : priority = type == TowerType.antiAir ? Priority.air : Priority.nearest;
+  }) : priority = switch (type) {
+         TowerType.antiAir => Priority.air,
+         TowerType.seer => Priority.strongest,
+         _ => Priority.nearest,
+       };
   // Bản đồ nhiều đường: ô giữa bàn bắn được cả phía dưới ô.
   final bool open;
-  bool get inner => open && slotRow(slot) < wallRow && type != TowerType.mortar;
+  bool get inner => open && slotRow(slot) < wallRow && !type.everyColumn;
   int get _behind => depth ~/ 3;
   // Biến thể giảm sát thương tháp. 1 khi bài không có biến thể này.
   final double scale;
@@ -263,7 +275,11 @@ class Tower {
   int battleLevel = 1, charge = 0;
   int get appearance => (level - 1) ~/ 3;
   String get nextEffect => battleLevel == 1
-      ? (type == TowerType.ice ? '+10 điểm % làm chậm' : '+25% sát thương')
+      ? switch (type) {
+          TowerType.ice => '+10 điểm % làm chậm',
+          TowerType.seer => '+5 điểm % mức soi',
+          _ => '+25% sát thương',
+        }
       : switch (type) {
           TowerType.gun => 'Bắn cùng lúc 2 mục tiêu',
           TowerType.cannon => 'Lan rộng thêm 0,4 ô',
@@ -274,6 +290,9 @@ class Tower {
           TowerType.mortar => 'Thêm 1 cầu lửa mỗi loạt',
           TowerType.spore || TowerType.vine => 'Thêm 2 cột tầm đánh',
           TowerType.swamp => 'Axit rộng thêm 1 cột',
+          TowerType.seer => 'Soi cùng lúc 2 con',
+          TowerType.jar => 'Mỗi lượt thả 2 bình',
+          TowerType.kennel => 'Giữ chân thêm 1 quái',
         };
   double? get upgradeCost => switch (battleLevel) {
     1 => type.cost.toDouble(),
@@ -288,6 +307,28 @@ class Tower {
         (apex == Apex.mire ? 15 : 0);
     return (slow * (has(Trait.chill) ? 1.05 : 1)).round();
   }
+
+  /// Mức soi của Tháp mắt thần, phần trăm sát thương cộng thêm.
+  int get sight => min(
+    90,
+    24 +
+        level +
+        2 * (ammo - 1) +
+        refinement +
+        (module == Module.lens ? 1 + 3 * rank : 0) +
+        (battleLevel >= 2 ? 5 : 0) +
+        (has(Trait.mark) ? 2 : 0),
+  );
+
+  /// Số bình để dành của Máy thả bình độc.
+  int get stock => apex == Apex.stock ? 6 : 3;
+
+  /// Số quái chó máy giữ được và thời gian giữ.
+  int get jaws => 3 + (apex == Apex.pack ? 2 : 0) + (battleLevel == 3 ? 1 : 0);
+  double get gripSeconds =>
+      3 *
+      (module == Module.packCell ? 1 + .15 * rank : 1) *
+      (has(Trait.grip) ? 1.1 : 1);
 
   double get bindSeconds =>
       1.5 *
@@ -306,13 +347,12 @@ class Tower {
                 ? 2
                 : 0);
   // Với bề rộng chẵn, ưu tiên thêm cột về phía giữa bàn.
-  int get left => type == TowerType.mortar
-      ? 1
-      : column - (width - (column < 4 ? 1 : 0)) ~/ 2;
+  int get left =>
+      type.everyColumn ? 1 : column - (width - (column < 4 ? 1 : 0)) ~/ 2;
   int get right => left + width - 1;
   // Ô giữa bàn (Rãnh axit) dời tầm lên theo hàng của ô, vẫn bắn tới hàng
   // ngay dưới ô. Súng cối lửa và các ô trên tường giữ tầm cũ.
-  int get forward => type == TowerType.mortar || slotRow(slot) >= wallRow - 1
+  int get forward => type.everyColumn || slotRow(slot) >= wallRow - 1
       ? 0
       : wallRow - 1 - slotRow(slot);
   int get top => max(
@@ -340,6 +380,9 @@ class Tower {
     TowerType.spore ||
     TowerType.vine => type.period - 3 * (ammo - 1),
     TowerType.antiAir || TowerType.coil => type.period - (ammo - 1),
+    TowerType.jar =>
+      (type.period - 3 * (ammo - 1)) * (apex == Apex.stock ? 7 : 10) ~/ 10,
+    TowerType.kennel => type.period - 6 * (ammo - 1),
     TowerType.gun when fusion == Fusion.thornPoison => boost > 0 ? 2 : 4,
     TowerType.gun when boost > 0 => type.period ~/ 2,
     _ => type.period,
@@ -372,6 +415,7 @@ class Tower {
         Apex.homing => 1.2,
         Apex.cap => 1.35,
         Apex.whip => 2.0,
+        Apex.mauler => 1.6,
         _ => 1.0,
       } *
       scale *
@@ -502,14 +546,18 @@ class Game {
   late final _gardenRng = SeededRng(seed ^ (level * 8191) ^ 0xd01);
   late final _windRng = SeededRng(seed ^ (level * 313) ^ 0x51d);
   final clouds = <SporeCloud>[];
+
+  /// Bình độc đang chờ và chó máy đang ở ngoài chuồng.
+  final jars = <Jar>[];
+  final dogs = <Dog>[];
   bool get elements => level > 0 && !legacyRules;
   late final queenMoves = legacyRules ? <QueenMove>[] : QueenMove.at(level);
 
   final int? tacticSeed;
   Mother? mother;
 
-  /// Trùm của trận. Chiến dịch luôn là Nữ chúa.
-  BossKind get bossKind => BossKind.queen;
+  /// Trùm của trận, chốt trong bài.
+  BossKind get bossKind => scenario.bossKind;
   final _reinforcements = <Robot>[];
   int summonParts = 0;
   final samples = <Mutation, int>{};
@@ -916,6 +964,7 @@ class Game {
         if (tower == null) return false;
         energy += tower.refund;
         tower.sold = true;
+        _scrap(tower);
         towers.remove(tower);
       case Order.move:
         if (tower == null ||
@@ -998,6 +1047,14 @@ class Game {
             for (final r in robots.where(tower.covers)) {
               r.frozen = max(r.frozen, 2 * hz);
             }
+          case TowerType.seer:
+            for (final r in robots.where(tower.covers)) {
+              _mark(tower, r, tower.sight, 4 * hz);
+            }
+          case TowerType.jar:
+            _scatter(tower);
+          case TowerType.kennel:
+            _unleash(tower);
         }
       case Order.repair:
         if (_health >= maxWall * hz || !_ready(Skill.repair)) return false;
@@ -1145,6 +1202,7 @@ class Game {
     TowerType.ice => 0,
     TowerType.beam => t.boost > 0 ? 60 : 20,
     TowerType.antiAir => t.type.damage * .3 * hz / t.period,
+    TowerType.kennel => 40,
     _ => t.type.damage * hz / t.period,
   };
 
@@ -1239,6 +1297,7 @@ class Game {
     }
     if (_fires.isNotEmpty) _burnCells();
     if (clouds.isNotEmpty) _drift();
+    if (dogs.isNotEmpty) _hunt();
     if (loadout.towers.contains(TowerType.swamp) ||
         loadout.fusion == Fusion.toxicSwamp) {
       _mud();
@@ -1251,6 +1310,7 @@ class Game {
         _age(r);
       }
       if (r.groundTicks > 0) r.groundTicks--;
+      if (r.markTicks > 0) r.markTicks--;
       if (r.burnTicks > 0) {
         final t = r.burning!;
         r.burnTicks--;
@@ -1341,6 +1401,7 @@ class Game {
       if (layout != MapLayout.straight) _steer(r);
       if (r.distance == end) _touchWall(r);
     }
+    if (jars.isNotEmpty) _trip();
     tick++;
     waveTick++;
     if (wall == 0) {
@@ -1417,6 +1478,9 @@ class Game {
 
   bool _fire(Tower t) {
     if (t.type == TowerType.beam) return _beam(t);
+    if (t.type == TowerType.seer) return _watch(t);
+    if (t.type == TowerType.jar) return _drop(t);
+    if (t.type == TowerType.kennel) return _run(t);
     final target = t.target(robots);
     if (target == null) return false;
     if (t.type == TowerType.spore ||
@@ -1653,7 +1717,7 @@ class Game {
         amount,
         t,
         ramp: amount - normal,
-        burn: normal - damage(prev.normal, r.baseArmor),
+        burn: normal - damage(prev.normal, r.openArmor),
       );
     }
     t.exposure.removeWhere((id, _) => !active.contains(id));
@@ -1684,7 +1748,7 @@ class Game {
       t,
       poison: poison,
       blast: amount - normal,
-      burn: normal - hit(damage, r.baseArmor),
+      burn: normal - hit(damage, r.openArmor),
     );
   }
 
@@ -1709,6 +1773,7 @@ class Game {
           t.type == TowerType.coil ||
           t.type == TowerType.swamp ||
           t.type == TowerType.spore ||
+          t.type == TowerType.jar ||
           t.module == Module.burst;
       final extra = buffs == null
           ? 0
@@ -1729,6 +1794,8 @@ class Game {
     } else if (tactic == Tactic.focus && wave == 3 && r.type == focusType) {
       amount = amount * 125 ~/ 100;
     }
+    final mark = t == null || t.type == TowerType.seer ? 0 : r.exposed;
+    if (mark > 0) amount = amount * (100 + mark) ~/ 100;
     if (!poison && r.shield > 0) {
       final ion =
           t?.module == Module.ion && r.charged && combos.contains(Combo.ion);
@@ -1770,6 +1837,9 @@ class Game {
         ? max(0, dealt - (amount * 100 ~/ (100 + r.vulnerability)))
         : 0;
     if (assist > 0) r.chilling!.credit(assist);
+    // Phần sát thương tăng thêm nhờ bị soi tính cho Tháp mắt thần.
+    final spotted = mark == 0 ? 0 : (dealt - assist) * mark ~/ (100 + mark);
+    if (spotted > 0) r.marker!.credit(spotted);
     if (t != null) {
       if (original > 0 && (blast + ramp + burn > 0)) {
         int extra(int delta) =>
@@ -1778,7 +1848,7 @@ class Game {
         if (ramp > 0) _credit(Combo.ramp, t, extra(ramp));
         if (burn > 0) _credit(Combo.burn, t, extra(burn));
       }
-      t.credit(dealt - assist);
+      t.credit(dealt - assist - spotted);
     }
     if (r is BossPart) {
       _updateMother(r, dealt);
@@ -1886,6 +1956,7 @@ class Game {
       numbers.clear();
       traces.clear();
       strikeRow = null;
+      _kennel();
       durations.add(waveTick);
       if (wave == scenario.waves.length) {
         phase = Phase.won;

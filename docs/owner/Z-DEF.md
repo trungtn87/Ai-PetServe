@@ -1,10 +1,69 @@
-# Z def · Sửa lỗi lúc thắng trận · 2.16.1+4057
+# Z def · Trùm theo khu và ba tháp · 2.17.0+4058
 
 [Lộ trình](../ROADMAP.md) · [Quyết định](DECISIONS.md) · [Nghiệm thu](VALIDATION.md) · [Phiếu và số đo giai đoạn 1–7](https://github.com/trungtn87/Ai-PetServe/blob/1f39136df6ae326182b262dd9f7e98bf6013516e/docs/owner/Z-DEF.md)
 
-[Giai đoạn 8](https://github.com/trungtn87/ai-petserve/blob/c0b66f494d526415b9e5cefed03d4c31fba6428e/docs/owner/Z-DEF.md) · [Sửa lỗi 2.16.1](#sửa-lỗi-2161) · [Quà chờ](#quà-chờ) · [Ba trùm mới](#ba-trùm-mới) · [Sinh tồn](#sinh-tồn) · [Lái máy](#lái-máy) · [Căn cứ và các màn mới](#căn-cứ-và-các-màn-mới) · [Bản đồ nhiều đường](#bản-đồ-nhiều-đường) · [Hình ảnh 12B](#hình-ảnh-12b) · [Hình ảnh 12A](#hình-ảnh-12a) · [Bản đồ](#bản-đồ-theo-chương) · [Bảng bot](#bảng-bot) · [42 đặc tính](#42-đặc-tính)
+[Giai đoạn 8](https://github.com/trungtn87/ai-petserve/blob/c0b66f494d526415b9e5cefed03d4c31fba6428e/docs/owner/Z-DEF.md) · [Trùm theo khu và ba tháp](#trùm-theo-khu-và-ba-tháp) · [Sửa lỗi 2.16.1](#sửa-lỗi-2161) · [Quà chờ](#quà-chờ) · [Ba trùm mới](#ba-trùm-mới) · [Sinh tồn](#sinh-tồn) · [Lái máy](#lái-máy) · [Căn cứ và các màn mới](#căn-cứ-và-các-màn-mới) · [Bản đồ nhiều đường](#bản-đồ-nhiều-đường) · [Hình ảnh 12B](#hình-ảnh-12b) · [Hình ảnh 12A](#hình-ảnh-12a) · [Bản đồ](#bản-đồ-theo-chương) · [Bảng bot](#bảng-bot) · [42 đặc tính](#42-đặc-tính)
 
 Owner duyệt giai đoạn 11 lúc 00:01 ngày 24/12/2026 và giao Claude viết. Bản 4046 đã đo trên Linux, chờ thử máy. [Bảng theo bản đồ](#giai-đoạn-11--4046) · [Nghiệm thu và quay lại](#nghiệm-thu-4046) · [Bản 4043](https://github.com/trungtn87/ai-petserve/blob/1785bb5/docs/owner/Z-DEF.md)
+
+## Trùm theo khu và ba tháp
+
+Phần 17A của giai đoạn 17, Owner duyệt lúc 07:47 ngày 25/12/2026. Mục đích: chiến dịch hết gặp mãi một trùm, và sau bài 14 lại có tháp mới để mong. Phần 17B, quái đầu đàn và Siêu tháp, làm sau ở PR riêng.
+
+### Trùm theo khu
+
+| Chương | Khu | Trùm ở bài 5 |
+|---|---|---|
+| 1–3 | Nhà máy | Nữ chúa, giữ như cũ |
+| 4–5 | Kho lạnh | Mắt chúa |
+| 6–7 | Khu nhiễm độc | Khổng lồ độc |
+| 8–10 | Lò luyện | Chó ba đầu |
+| 11 | Hang nữ chúa | Nữ chúa |
+| Từ 12 | Năm khu quay vòng | Trùm của khu đó |
+
+- Luật và màn ra mắt của từng trùm giữ như trong [Sinh tồn](#ba-trùm-mới).
+- Từ Chương 4, trùm có thêm máu: Nữ chúa và Chó ba đầu 80%, Khổng lồ độc 60%, Mắt chúa 50%. Phần thêm vào dần từ Chương 4 tới Chương 8. Từ Chương 12, cứ mười chương lại giảm bớt, vì trùm và quái ở đó đã có thêm chiêu. Mức giảm dừng ở Chương 52.
+- Trùm được ghi vào bài lúc mở chương. Chương đã mở trước khi cập nhật giữ Nữ chúa và máu cũ.
+- Thử thách, trinh sát, màn kết quả và Căn cứ gọi đúng tên trùm.
+
+### Ba tháp mới
+
+| Tháp | Mở ở | Hệ | Giá | Việc của nó |
+|---|---|---|---:|---|
+| Tháp mắt thần | Hạ trùm bài 20 | Laser | 90 | Soi con khỏe nhất trên cả bàn. Con bị soi chịu thêm 25% sát thương từ tháp khác, kể cả trùm. Bản thân bắn yếu. |
+| Máy thả bình độc | Hạ trùm bài 30 | Độc | 80 | Thả bình ra đường, để dành tối đa 3 bình. Quái đi đất giẫm vào thì nổ lan và dính 2 lớp độc. |
+| Chuồng chó máy | Hạ trùm bài 40 | Lửa | 110 | Chó máy chạy ra cắn và giữ chân 3 quái đi đất trong 3 giây, rồi về sạc. Trùm chỉ bị cắn, không bị giữ. |
+
+- Đã qua bài 20, 30 hay 40 thì có tháp ngay khi cập nhật.
+- Mỗi tháp có 10 cấp, 2 module, 2 nhánh cấp 10, 6 đặc tính, điểm yếu và 4 hình theo cấp. Chưa có tháp ghép từ ba tháp này.
+- Bình độc và chó máy không đụng quái bay và quái đang đào đất.
+- Tháp tự làm hết, không thêm nút. Sinh tồn và Máy đánh giúp cũng dùng được.
+- Phần sát thương cộng thêm nhờ soi được tính cho Tháp mắt thần trong bảng cuối trận.
+
+Hình dựng bằng Blender, thêm 0,46 MB. Không thêm thư viện, quyền, mạng hay AI.
+
+### Đo 4058
+
+| Thắng ngay lượt đầu | 4056 | 4058 | Mốc trong phiếu |
+|---|---:|---:|---:|
+| Bot thường, Chương 12–60 | 65% | 63,3% (155/245) | từ 62% |
+| Bot giỏi, Chương 12–60 | 93,5% ở Chương 12–45 | 92,7% (227/245) | từ 86% |
+
+- Không bài nào kẹt ở Chương 2–120. Bài trùm Chương 2–12 cần nhiều nhất 2 lượt.
+- Cùng đội hình và cùng máu cộng thêm theo chương, tỉ lệ hạ bốn trùm chênh nhau nhiều nhất 7 điểm.
+- Đổi một tháp cũ cùng loại lấy tháp mới thì tỉ lệ thắng chênh nhiều nhất 1 điểm. Đổi mất tháp bắn được quái bay lấy bình độc hoặc chó máy thì mất 11 tới 12 điểm: hai tháp này không thay được tháp phòng không.
+- Tháp mắt thần giúp nhiều nhất ở Bão cánh và Tường nứt, bình độc ở Bầy ký sinh và Tường nứt, chó máy ở Hai mũi giáp công và khi đánh Nữ chúa.
+- Ván Sinh tồn vẫn khoảng 5 tới 6 phút ở ×2. Đội có Tháp mắt thần hạ quái nhanh hơn nên ngắn hơn, khoảng 4,5 phút với cùng số đợt.
+
+Bản lưu chuyển sang kiểu 6. Bản lưu 2.16.0 và 2.16.1 được giữ riêng, cài lại bản cũ thì về đúng tiến trình trước khi cập nhật. Ván Sinh tồn đang dở mở lại chơi tiếp được.
+
+### Nghiệm thu 4058
+
+- [x] [Test 17](../../packages/z_def/test/phase17_test.dart): trùm theo chương, chương cũ giữ Nữ chúa, mở tháp, ba tháp mới, phát lại trận, bản lưu 4056 thật kèm ván Sinh tồn dở, màn nhỏ, chữ gấp đôi, giảm rung.
+- [x] Chương 1–3 sinh ra giống hệt 4056.
+- [x] Đã xem ảnh trận đánh, trinh sát, màn ra mắt trùm, cây tiến hóa và màn kết quả ở 412 × 915.
+- [ ] Thử máy Android: độ mượt khi có nhiều bình và chó máy ở ×2, cỡ chữ và cảm giác đánh.
+- [ ] Chờ Owner nghiệm thu.
 
 ## Sửa lỗi 2.16.1
 
@@ -54,7 +113,7 @@ Tranh thùng, hộp quà và huy chương tự dựng bằng Blender, thêm 26 K
 
 Owner duyệt cả giai đoạn 16 lúc 22:42 ngày 24/12/2026. Phần 16A là trùm mới và hiệu ứng trong trận. Phần 16B là quà chờ, làm sau ở PR riêng.
 
-Trùm đổi theo khu trong Sinh tồn và Lái máy. Chiến dịch vẫn chỉ có Nữ chúa.
+Trùm đổi theo khu trong Sinh tồn và Lái máy. Từ 2.17.0, chiến dịch cũng [đổi trùm theo khu](#trùm-theo-khu-và-ba-tháp).
 
 | Trùm | Khu | Trong Sinh tồn | Trong Lái máy |
 |---|---|---|---|

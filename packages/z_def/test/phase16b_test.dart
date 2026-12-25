@@ -4,7 +4,6 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:z_def/core/bosses.dart';
 import 'package:z_def/core/catalog.dart';
 import 'package:z_def/core/config.dart';
 import 'package:z_def/core/game.dart';

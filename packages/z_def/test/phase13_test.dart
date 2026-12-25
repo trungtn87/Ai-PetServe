@@ -265,8 +265,14 @@ void main() {
 
   test('Phát lại đúng trận trên bản đồ nhiều đường', () {
     final p = reached(256, loadTemplates(paths: true));
-    final s = p.battle(256)!.ease([p.battle(256)!.hardships.keys.first]);
-    final game = Game(s, seed: 9, level: 256, progress: p);
+    // Bài đầu của chương mà đội mẫu mang được.
+    final n = Iterable.generate(5, (i) => 256 + i).firstWhere(
+      (n) =>
+          p.battle(n)!.lanes != null &&
+          (p.battle(n)!.limit?.allows(Loadout.trial.towers) ?? true),
+    );
+    final s = p.battle(n)!.ease([p.battle(n)!.hardships.keys.first]);
+    final game = Game(s, seed: 9, level: n, progress: p);
     for (final slot in game.positions) {
       game.build(slot, TowerType.gun);
     }
@@ -275,7 +281,7 @@ void main() {
       if (game.phase == Phase.choice) game.choose(game.choices.first);
       game.step();
     }
-    final copy = replay(p.generated[256]!, record(game));
+    final copy = replay(p.generated[n]!, record(game));
     expect(copy.scenario.eased, s.eased);
     expect(
       [copy.tick, copy.gateWalls, copy.energy, copy.matchStats.toJson()],

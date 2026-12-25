@@ -183,7 +183,7 @@ enum Trait {
   burn('Sát thương lên quái cháy +10%'),
   wing('Sát thương lên quái bay +8%'),
   crowd('Sát thương lên ký sinh +8%'),
-  boss('Sát thương lên Nữ chúa +8%'),
+  boss('Sát thương lên trùm +8%'),
   ground('Sát thương lên quái mặt đất +5%'),
   shield('Sát thương lên màng nhầy +10%'),
   splash('Bán kính lan +8%'),
@@ -195,7 +195,9 @@ enum Trait {
   ramp('Tốc độ tích nhiệt +10%'),
   charge('Hiệu lực Tụ điện +10%'),
   smoke('Thời gian Khói mù +10%'),
-  stun('Thời gian Giật choáng +10%');
+  stun('Thời gian Giật choáng +10%'),
+  mark('Mức soi +2 điểm phần trăm'),
+  grip('Thời gian giữ chân +10%');
 
   const Trait(this.effect);
   final String effect;
@@ -274,6 +276,30 @@ const talents = <TowerType, List<Talent>>{
     (name: 'Đáy dính', trait: Trait.slow),
     (name: 'Mòn giáp', trait: Trait.armor),
     (name: 'Axit săn mồi', trait: Trait.wounded),
+  ],
+  TowerType.seer: [
+    (name: 'Mắt sáng', trait: Trait.mark),
+    (name: 'Đảo mắt nhanh', trait: Trait.speed),
+    (name: 'Tia gắt', trait: Trait.damage),
+    (name: 'Nhìn thấu trùm', trait: Trait.boss),
+    (name: 'Nhìn thấu màng', trait: Trait.shield),
+    (name: 'Nhìn thấu giáp', trait: Trait.armor),
+  ],
+  TowerType.jar: [
+    (name: 'Bình đầy', trait: Trait.damage),
+    (name: 'Tay thả nhanh', trait: Trait.speed),
+    (name: 'Mảnh văng', trait: Trait.splash),
+    (name: 'Bẫy mở màn', trait: Trait.fresh),
+    (name: 'Ngấm da lạnh', trait: Trait.slow),
+    (name: 'Diệt bầy', trait: Trait.crowd),
+  ],
+  TowerType.kennel: [
+    (name: 'Hàm khỏe', trait: Trait.damage),
+    (name: 'Sạc nhanh', trait: Trait.speed),
+    (name: 'Cắn dai', trait: Trait.grip),
+    (name: 'Cắn xuyên giáp', trait: Trait.armor),
+    (name: 'Đánh hơi máu', trait: Trait.wounded),
+    (name: 'Vồ trùm', trait: Trait.boss),
   ],
   TowerType.mortar: [
     (name: 'Lõi nóng', trait: Trait.damage),

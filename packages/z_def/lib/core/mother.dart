@@ -45,10 +45,10 @@ extension FactoryBattle on Game {
       _deployBoss(bossKind);
       return;
     }
-    final hp = 30 * scenario.robotHp;
-    final core = BossPart(_robotId++, 4, hp, tick);
+    final (:body, :side) = BossKind.queen.parts(scenario.bossHealth);
+    final core = BossPart(_robotId++, 4, body, tick);
     final pods = [
-      for (final c in [3, 5]) BossPart(_robotId++, c, hp ~/ 8, tick),
+      for (final c in [3, 5]) BossPart(_robotId++, c, side, tick),
     ];
     mother = Mother(core, pods);
     robots.addAll([core, ...pods]);

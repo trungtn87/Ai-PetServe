@@ -112,9 +112,14 @@ void main() {
     final levels = loadChapter();
     for (final (i, t) in loadTemplates(maps: false).indexed) {
       final s = t.generate(10 + 5 * i, levels.last);
-      expect(s.production, t.main.first);
+      // Chỉ Nữ chúa gọi quái theo kịch bản, ba trùm kia có bầy riêng.
+      expect(s.bossKind, BossKind.of(2 + i));
+      final calls = s.bossKind == BossKind.queen ? t.main.first : null;
+      expect(s.production, calls);
       final restored = thawScenario(freezeScenario(s));
-      expect(restored.production, t.main.first);
+      expect(restored.production, calls);
+      expect(restored.bossKind, s.bossKind);
+      expect(restored.bossHp, s.bossHp);
       expect(restored.rules, s.rules);
       expect(restored.boss, isTrue);
     }

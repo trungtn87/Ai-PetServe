@@ -14,7 +14,7 @@ String fixture(String name) =>
     File('${packageRoot()}/test/fixtures/$name.json').readAsStringSync();
 
 void main() {
-  test('Mười tháp có nhãn nguyên tố riêng', () {
+  test('Mười ba tháp có nhãn nguyên tố riêng', () {
     expect(
       {for (final t in TowerType.values) t.label: t.element.label},
       {
@@ -28,6 +28,9 @@ void main() {
         'Máy phun độc': 'Độc',
         'Cáp móc': 'Cơ khí',
         'Bể axit': 'Chất lỏng',
+        'Tháp mắt thần': 'Laser',
+        'Máy thả bình độc': 'Độc',
+        'Chuồng chó máy': 'Lửa',
       },
     );
   });

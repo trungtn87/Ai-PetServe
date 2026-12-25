@@ -28,14 +28,7 @@ enum Zone {
     hive => const Color(0xff946b99),
   };
 
-  static Zone of(int chapter) => switch (chapter) {
-    < 4 => factory,
-    < 6 => cold,
-    < 8 => toxic,
-    < 11 => forge,
-    11 => hive,
-    _ => values[(chapter - 12) % values.length],
-  };
+  static Zone of(int chapter) => values[BossKind.zone(chapter)];
 }
 
 /// Tấm tranh một trận cần: sàn của khu, quái có thể ra và tháp mang theo.
@@ -66,9 +59,15 @@ Set<String> sheetsFor(Game game) {
     for (final m in mobs) 'mob_${m.name}',
     if (boss) game.bossKind.sheet,
     for (final t in loadout.towers)
-      if (towerTier(game.progress.level(t)) > 0) 'tower_${t.name}',
+      if (towerTier(game.progress.level(t)) > 0 || t.ownSheet)
+        'tower_${t.name}',
     if (loadout.fusion case final f?) 'fusion_${f.name}',
   };
+}
+
+extension TowerSheet on TowerType {
+  /// Ba tháp của 17A để cả hình cấp thấp trong tấm riêng, tấm nền không đổi.
+  bool get ownSheet => index >= TowerType.seer.index;
 }
 
 /// Hình của tháp đổi ở cấp 4, 7 và 10.

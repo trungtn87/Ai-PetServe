@@ -27,10 +27,7 @@ void prepare(Progress p, {bool expanded = false}) {
     }
     p.gems.sort((a, b) => b.rank.compareTo(a.rank));
     for (int slot = 0; slot < p.sockets; slot++) {
-      for (final t in [
-        ...preferred,
-        if (expanded) ...TowerType.values.skip(7),
-      ]) {
+      for (final t in [...preferred, if (expanded) ...older]) {
         if (p.gems.isNotEmpty) p.equip(t, p.gems.first);
       }
     }
@@ -193,7 +190,9 @@ void main() {
     print(
       '$table\nThường $normal/245 · Giỏi $skilledWins/245 · 3★ $expert/245 · Đối chứng Vá tường $control/245 · Ray trượt $roots · Đổi $swaps, đổi chủ lực $changed · Ghép $used · 3★ thường $normalStars · Lượt tối đa $most / $maxExpert',
     );
-    expect([normal, normalStars, expert, control], [159, 109, 144, 237]);
+    // 2.17.0: ba trùm mới có phép đánh trả nên lối thường thua thêm 4 bài
+    // (159 và 109 trước đó), hai lối kia giữ nguyên.
+    expect([normal, normalStars, expert, control], [155, 106, 144, 237]);
     expect(roots, inInclusiveRange(1, 29));
     expect(changed, greaterThan(0));
     expect(used, greaterThan(0));

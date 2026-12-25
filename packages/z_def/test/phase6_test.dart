@@ -108,7 +108,7 @@ void main() {
             c < 6 ? 0 : w.length ~/ 10,
           );
         }
-        if (s.boss) expect(s.production!.specialist, isFalse);
+        if (s.boss) expect(s.production?.specialist ?? false, isFalse);
       }
     }
   });

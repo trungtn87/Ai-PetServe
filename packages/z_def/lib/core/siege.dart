@@ -436,6 +436,7 @@ class SiegeRun {
           TowerType.beam || TowerType.coil => 2,
           TowerType.mortar => 1.5,
           TowerType.spore => 1,
+          TowerType.seer || TowerType.jar || TowerType.kennel => 1.5,
           TowerType.ice => .5,
           _ => 0,
         };
@@ -751,11 +752,14 @@ class SiegeCommander {
         TowerType.coil,
         TowerType.mortar,
         TowerType.spore,
+        TowerType.jar,
+        TowerType.kennel,
         TowerType.vine,
         TowerType.swamp,
       ])
         if (own.contains(t)) t,
     ];
+    // Mắt thần và Súng băng chỉ trợ lực nên mỗi loại một tháp là đủ.
     if (order.isEmpty) return own;
     final turn = lead % order.length;
     final strike = [...order.skip(turn), ...order.take(turn)];
@@ -765,6 +769,7 @@ class SiegeCommander {
       b,
       if (own.contains(TowerType.antiAir)) TowerType.antiAir,
       ...strike.skip(2),
+      if (own.contains(TowerType.seer)) TowerType.seer,
       if (own.contains(TowerType.ice)) TowerType.ice,
       a,
       b,

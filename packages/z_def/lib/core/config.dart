@@ -1,8 +1,10 @@
 import 'dart:convert';
 import 'dart:math';
 
+import 'bosses.dart';
 import 'challenge.dart';
 import 'lanes.dart';
+export 'bosses.dart';
 export 'challenge.dart';
 export 'lanes.dart';
 
@@ -43,7 +45,10 @@ enum TowerType {
   mortar('Súng cối lửa', Element.lua, 110, 7, 7, 120, 90),
   spore('Máy phun độc', Element.doc, 85, 5, 10, 9, 30),
   vine('Cáp móc', Element.cay, 55, 5, 9, 24, 120),
-  swamp('Bể axit', Element.nuoc, 75, 3, 3, 14, 30);
+  swamp('Bể axit', Element.nuoc, 75, 3, 3, 14, 30),
+  seer('Tháp mắt thần', Element.anhSang, 90, 7, 13, 30, 30),
+  jar('Máy thả bình độc', Element.doc, 80, 5, 9, 75, 90),
+  kennel('Chuồng chó máy', Element.lua, 110, 5, 10, 42, 75);
 
   const TowerType(
     this.label,
@@ -59,7 +64,15 @@ enum TowerType {
   final int cost, width, depth, damage, period;
 
   bool get hitsAir =>
-      this != cannon && this != mortar && this != ice && this != swamp;
+      this != cannon &&
+      this != mortar &&
+      this != ice &&
+      this != swamp &&
+      this != jar &&
+      this != kennel;
+
+  /// Với tới mọi cột dù đứng ở ô nào.
+  bool get everyColumn => this == mortar || this == seer;
   int get firstRow => this == mortar
       ? 1
       : this == swamp
@@ -67,7 +80,7 @@ enum TowerType {
       : wallRow - depth;
   int get lastRow => this == mortar ? 7 : wallRow - 1;
   bool covers(int slot, int column, int row) =>
-      (this == mortar || (column - slot).abs() <= width ~/ 2) &&
+      (everyColumn || (column - slot).abs() <= width ~/ 2) &&
       row >= firstRow &&
       row <= lastRow;
 }
@@ -83,6 +96,9 @@ const towerUnlock = {
   TowerType.spore: 60,
   TowerType.vine: 85,
   TowerType.swamp: 115,
+  TowerType.seer: 20,
+  TowerType.jar: 30,
+  TowerType.kennel: 40,
 };
 
 enum RobotType {
@@ -340,6 +356,8 @@ class Scenario {
     this.story = '',
     this.rules = const [],
     this.boss = false,
+    this.bossKind = BossKind.queen,
+    this.bossHp = 100,
     this.production,
     this.limit,
     this.challenge,
@@ -456,6 +474,8 @@ class Scenario {
     story: story,
     rules: rules ?? this.rules,
     boss: boss,
+    bossKind: bossKind,
+    bossHp: bossHp,
     production: production,
     limit: limit,
     challenge: challenge,
@@ -469,6 +489,13 @@ class Scenario {
     eased: eased ?? this.eased,
   );
   final bool boss;
+
+  /// Chốt lúc tạo bài. Bài tạo trước 2.17.0 giữ Nữ chúa và máu cũ.
+  final BossKind bossKind;
+  final int bossHp;
+
+  /// Máu trùm trước khi chia cho các bộ phận.
+  int get bossHealth => 30 * robotHp * bossHp ~/ 100;
   final RobotType? production;
   final String chapterName, story;
   final List<Rule> rules;
@@ -543,13 +570,24 @@ class Scenario {
 }
 
 enum TowerGroup {
-  kinetic('Cơ động', [TowerType.gun, TowerType.antiAir, TowerType.vine]),
-  explosive('Thuốc nổ', [TowerType.cannon, TowerType.mortar, TowerType.spore]),
+  kinetic('Cơ động', [
+    TowerType.gun,
+    TowerType.antiAir,
+    TowerType.vine,
+    TowerType.kennel,
+  ]),
+  explosive('Thuốc nổ', [
+    TowerType.cannon,
+    TowerType.mortar,
+    TowerType.spore,
+    TowerType.jar,
+  ]),
   energy('Điện lạnh', [
     TowerType.ice,
     TowerType.beam,
     TowerType.coil,
     TowerType.swamp,
+    TowerType.seer,
   ]);
 
   const TowerGroup(this.label, this.members);

@@ -65,7 +65,7 @@ Game _crowd() {
 
 void main() {
   final art = Directory('${packageRoot()}/assets/art');
-  test('Đủ khung cho mọi quái, tháp, bản đồ; tranh dưới 4,4 MB', () {
+  test('Đủ khung cho mọi quái, tháp, bản đồ; tranh dưới 4,8 MB', () {
     final index = jsonDecode(
       File('${art.path}/index.json').readAsStringSync(),
     ) as Map<String, dynamic>;
@@ -102,6 +102,10 @@ void main() {
           '${t.name}${n}_s0',
         ],
       ],
+      // Chó máy, bình độc và chuồng lúc chó đang ở ngoài.
+      for (final n in ['', '1', '2', '3']) 'kennel${n}_e0',
+      for (var i = 0; i < 6; i++) ...['dog_$i', 'dogb_$i'],
+      'bottle_0',
       for (final f in Fusion.values) ...[
         for (var i = 0; i < 6; i++) 'f_${f.name}_$i',
         'f_${f.name}_s0',
@@ -147,8 +151,9 @@ void main() {
       (sum, f) => sum + f.lengthSync(),
     );
     // Bản 2.7.0 có 1,2 MB, phiếu 12B cho thêm tối đa 3 MB, phiếu 16 cho
-    // thêm tối đa 1,5 MB và ba trùm mới dùng chừng 0,33 MB.
-    expect(bytes, lessThan(4.4 * 1024 * 1024));
+    // thêm tối đa 1,5 MB và ba trùm mới dùng chừng 0,33 MB. Phiếu 17 cũng cho
+    // thêm 1,5 MB, ba tháp mới dùng 0,46 MB.
+    expect(bytes, lessThan(4.8 * 1024 * 1024));
   });
 
   testWidgets('Tranh hỏng thì vẽ hình thay thế, trận không dừng', (

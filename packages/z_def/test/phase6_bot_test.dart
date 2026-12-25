@@ -69,6 +69,9 @@ Loadout equipment(List<TowerType> types, {bool novice = false}) => Loadout(
         TowerType.spore => 'toxin',
         TowerType.vine => 'knot',
         TowerType.swamp => 'silt',
+        TowerType.seer => 'lens',
+        TowerType.jar => 'glue',
+        TowerType.kennel => 'fangs',
       },
   },
 );
@@ -95,7 +98,8 @@ void buy(Progress p, int Function(Upgrade) target) {
 }
 
 final bot = ChapterBot(catalog, legacyRules: true);
-final levels = loadChapter(), templates = loadTemplates(maps: false);
+// Đối chứng 4038 chạy luật cũ nên giữ lịch và Nữ chúa của bản đó.
+final levels = loadChapter(), templates = loadTemplates(classic: true);
 final noviceKit = equipment([gun, aa, cannon], novice: true);
 
 int retry(Game first, Loadout kit) {
@@ -394,7 +398,10 @@ class Tournament {
     final n = first.level, c = chapterOf(n), s = first.scenario;
     final main = templates[c - 2].main;
     final enemies = s.enemies;
-    final available = TowerType.values.where((t) => towerUnlock[t]! < n);
+    // Đo lại giải đấu của giai đoạn 6 với các tháp có từ giai đoạn 10.
+    final available = TowerType.values
+        .take(10)
+        .where((t) => towerUnlock[t]! < n);
     final tied = <Set<TowerType>>[];
     int best = 0, total = 0;
     void play(Loadout kit, [List<TowerType>? build]) {
@@ -449,6 +456,9 @@ class Tournament {
                 TowerType.spore => 'toxin',
                 TowerType.vine => 'knot',
                 TowerType.swamp => 'silt',
+                TowerType.seer => 'lens',
+                TowerType.jar => 'glue',
+                TowerType.kennel => 'fangs',
                 coil => main.contains(RobotType.swarm) ? 'capacitor' : 'surge',
                 mortar =>
                   main.contains(RobotType.heavy) ? 'penetrator' : 'smoke',

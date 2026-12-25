@@ -371,7 +371,7 @@ void main() {
       }
       expect(report.weather.values.reduce((a, b) => a + b), 49);
     }
-    for (final t in TowerType.values.skip(7)) {
+    for (final t in older) {
       expect(
         (skilled.picked[t] ?? 0) * 10,
         greaterThanOrEqualTo(skilled.opened[t]!),

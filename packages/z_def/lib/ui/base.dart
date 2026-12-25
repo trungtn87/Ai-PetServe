@@ -4,7 +4,6 @@ import 'package:flutter/services.dart' show rootBundle;
 import 'package:material_ui/material_ui.dart';
 
 import '../core/backup.dart';
-import '../core/bosses.dart';
 import '../core/chapters.dart';
 import '../core/config.dart';
 import '../core/game.dart' show BattlePlan, Combo, Deputy;
@@ -1108,7 +1107,7 @@ class _BaseState extends State<Base> {
                   level: i,
                   stars: p.stars[i] ?? 0,
                   open: p.available(i),
-                  boss: stageOf(i) == 5,
+                  boss: stageOf(i) == 5 ? scenario(i).bossKind : null,
                 ),
             ],
             // Chạm lần hai vào bài đang chọn thì vào thẳng bước chuẩn bị.
@@ -1153,7 +1152,7 @@ class _BaseState extends State<Base> {
           ),
           Text(
             p.available(n)
-                ? '${s.waves.length} đợt${s.boss ? " · Nữ chúa" : ""}${changes.isEmpty ? "" : " · ${changes.map((m) => m.label).join(" · ")}"}'
+                ? '${s.waves.length} đợt${s.boss ? " · ${s.bossKind.label}" : ""}${changes.isEmpty ? "" : " · ${changes.map((m) => m.label).join(" · ")}"}'
                 : 'Thắng bài ${stageOf(n) - 1} để mở',
             style: const TextStyle(color: GcColors.textMuted),
           ),
@@ -1251,7 +1250,7 @@ class _BaseState extends State<Base> {
           ],
         ),
         const SizedBox(height: 10),
-        if (scenario.boss) _queen(n, scenario),
+        if (scenario.boss) _boss(n, scenario),
         TileGrid(
           least: 84,
           children: [
@@ -1311,31 +1310,44 @@ class _BaseState extends State<Base> {
     );
   }
 
-  Widget _queen(int n, Scenario s) => _card(
+  String _brood(Scenario s) => s.bossKind == BossKind.queen
+      ? s.production?.label ?? 'Chó đột biến, Mắt bay rồi Kẻ chạy điên'
+      : s.bossKind.brood(air: towers.contains(TowerType.antiAir)).label;
+
+  Widget _boss(int n, Scenario s) => _card(
     Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const ArtIcon('queen_face', size: 84),
+        if (s.bossKind == BossKind.queen)
+          const ArtIcon('queen_face', size: 84)
+        else
+          BossPortrait(s.bossKind, size: 84),
         const SizedBox(width: 8),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
-                'Đợt cuối · Nữ chúa đột biến',
-                style: TextStyle(
+              Text(
+                'Đợt cuối · ${s.bossKind == BossKind.queen ? "Nữ chúa đột biến" : s.bossKind.label}',
+                style: const TextStyle(
                   color: GcColors.enemy,
                   fontWeight: FontWeight.bold,
                 ),
               ),
               Text(
-                'Cột 4 · ${30 * s.robotHp} máu · Gọi ${s.production?.label ?? "Chó đột biến, Mắt bay rồi Kẻ chạy điên"}.',
+                'Cột 4 · ${s.bossKind.parts(s.bossHealth).body} máu · Gọi ${_brood(s)}.',
               ),
-              for (final move in QueenMove.at(n))
+              if (s.bossKind != BossKind.queen)
                 Text(
-                  move.label,
+                  s.bossKind.tip,
                   style: const TextStyle(color: GcColors.energy),
-                ),
+                )
+              else
+                for (final move in QueenMove.at(n))
+                  Text(
+                    move.label,
+                    style: const TextStyle(color: GcColors.energy),
+                  ),
             ],
           ),
         ),
@@ -1366,10 +1378,8 @@ class _BaseState extends State<Base> {
       children: [
         if (n > 5) ...[_brief(s), const Divider(height: 24)],
         if (s.boss) ...[
-          const Text(
-            'Dùng Tập trung phá hai túi trứng. Nữ chúa có màng nhầy khi còn 70% máu và lộ bụng dưới 35%.',
-          ),
-          const Text('Nữ chúa · Không sợ hoặc chịu nguyên tố'),
+          Text(s.bossKind.guide),
+          Text('${s.bossKind.label} · Không sợ hoặc chịu nguyên tố'),
           const SizedBox(height: 8),
         ],
         for (final r in enemies) Text('${r.label} · ${r.counter}'),

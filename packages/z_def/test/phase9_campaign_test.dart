@@ -193,7 +193,8 @@ void main() {
     // 2.17.0: ba trùm mới có phép đánh trả nên lối thường thua thêm 4 bài
     // (159 và 109 trước đó), hai lối kia giữ nguyên.
     // 2.18.0: bot dồn năng lượng đợt cuối cho Siêu tháp thay vì Bùng sức.
-    expect([normal, normalStars, expert, control], [156, 108, 145, 236]);
+    // 2.20.0: ghép tháp từ Chương 12 bằng lõi trùm.
+    expect([normal, normalStars, expert, control], [161, 105, 142, 238]);
     expect(roots, inInclusiveRange(1, 29));
     expect(changed, greaterThan(0));
     expect(used, greaterThan(0));

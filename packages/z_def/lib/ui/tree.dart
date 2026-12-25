@@ -8,6 +8,7 @@ import '../core/config.dart';
 import '../core/progress.dart';
 import 'palette.dart';
 import 'board_painter.dart' show TowerIcon;
+import 'boss_look.dart';
 import 'hub.dart';
 import 'pieces.dart';
 import 'zones.dart';
@@ -51,7 +52,7 @@ class _TreeState extends State<EvolutionTree>
     'Căn cứ',
     'Kỹ năng',
     'Nghiên cứu quái',
-    if (p.unlockedChapter >= 22) 'Ghép nguyên tố',
+    if (p.unlockedChapter >= Fusion.chapter) 'Ghép nguyên tố',
   ];
   static const icons = [
     Icons.track_changes,
@@ -308,8 +309,10 @@ class _TreeState extends State<EvolutionTree>
         for (final b in list.where((b) => b.id == id)) b.card(),
         if (t != null) header(t, accent),
         if (i == garden && p.sockets > 0) inventory(accent),
-        if (i == garden + 3)
+        if (i == garden + 3) ...[
+          coreShelf(accent),
           for (final f in Fusion.values) recipe(f, accent),
+        ],
       ],
     );
   }
@@ -461,11 +464,18 @@ class _TreeState extends State<EvolutionTree>
             style: TextStyle(color: GcColors.pulse),
           )
         else ...[
-          const Text('3 ngọc bậc 2 trở lên · 1500 linh kiện'),
+          const Text('${Fusion.cores} lõi trùm · ${Fusion.price} linh kiện'),
           if (p.hasParents(f))
             FilledButton(
-              onPressed: p.canLearn(f) ? () => pay(f) : null,
-              child: const Text('Chọn ngọc để mở'),
+              onPressed: p.canLearn(f)
+                  ? () {
+                      if (p.learn(f)) change();
+                    }
+                  : null,
+              child: Text(
+                p.canLearn(f) ? 'Mở bằng $bill' : 'Chưa đủ lõi hoặc linh kiện',
+                textAlign: TextAlign.center,
+              ),
             ),
         ],
       ],
@@ -476,53 +486,43 @@ class _TreeState extends State<EvolutionTree>
     );
   }
 
-  Future<void> pay(Fusion f) async {
-    final bag = p.gems.where((g) => g.rank >= BigInt.two).toList()
-      ..sort((a, b) => a.rank.compareTo(b.rank));
-    final selection = <Gem>{};
-    final ok = await showModalBottomSheet<bool>(
-      context: context,
-      builder: (context) => StatefulBuilder(
-        builder: (context, refresh) => SafeArea(
-          child: Column(
-            children: [
-              title('Mở ${f.label} · ${selection.length}/3', GcColors.energy),
-              Expanded(
-                child: ListView.builder(
-                  itemCount: bag.length,
-                  itemBuilder: (context, i) {
-                    final g = bag[i];
-                    return CheckboxListTile(
-                      value: selection.contains(g),
-                      title: Text(g.label),
-                      onChanged: selection.length == 3 && !selection.contains(g)
-                          ? null
-                          : (v) => refresh(() {
-                              if (v == true) {
-                                selection.add(g);
-                              } else {
-                                selection.remove(g);
-                              }
-                            }),
-                    );
-                  },
+  /// Ví dụ "2 lõi Nữ chúa và 1 lõi Mắt chúa".
+  String get bill =>
+      [for (final e in p.coreBill.entries) '${e.value} lõi ${e.key.label}']
+          .join(' và ');
+
+  Widget coreShelf(Color accent) => panel(accent, [
+    title('Lõi trùm', accent),
+    const Text('Hạ trùm ở bài hay tầng Lái máy mới thì nhận 1 lõi.'),
+    const SizedBox(height: 8),
+    Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (final k in BossKind.values)
+          Expanded(
+            child: Column(
+              children: [
+                BossPortrait(k, size: 58, hidden: p.coresEarned(k) == 0),
+                Text(
+                  k.label,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(fontSize: 12.5),
                 ),
-              ),
-              FilledButton(
-                onPressed: selection.length == 3
-                    ? () => Navigator.pop(context, true)
-                    : null,
-                child: const Text('Dùng 3 ngọc và 1500 linh kiện'),
-              ),
-            ],
+                Text(
+                  '× ${p.cores(k)}',
+                  semanticsLabel: '${p.cores(k)} lõi',
+                  style: gcNumbers.copyWith(
+                    color: k.color,
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ],
+            ),
           ),
-        ),
-      ),
-    );
-    if (mounted && ok == true && p.learn(f, using: selection.toList())) {
-      change();
-    }
-  }
+      ],
+    ),
+  ], key: const Key('core-shelf'));
 
   Widget panel(
     Color color,

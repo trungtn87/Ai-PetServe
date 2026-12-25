@@ -73,7 +73,11 @@ extension Gadgets on Game {
         }
       }
     }
-    _hit(r, t.type.damage * t.factor, t);
+    if (t.fusion == Fusion.stormEye) {
+      _thunder(t, r);
+    } else {
+      _hit(r, t.type.damage * t.factor, t);
+    }
   }
 
   Iterable<Jar> waiting(Tower t) => jars.where((j) => j.source == t);
@@ -198,7 +202,7 @@ extension Gadgets on Game {
     if (effects) {
       if (shots.length >= 48) shots.removeAt(0);
       shots.add((
-        fusion: null,
+        fusion: t.fusion,
         intensity: 1,
         tick: tick,
         from: t.slot,
@@ -208,6 +212,13 @@ extension Gadgets on Game {
         y: j.y,
         type: t.type,
       ));
+    }
+    if (t.fusion == Fusion.fireMine) {
+      for (var c = max(1, j.column - 1); c <= min(columns, j.column + 1); c++) {
+        for (var row = max(1, j.row - 1); row <= min(13, j.row + 1); row++) {
+          _fires[(c, row)] = (source: t, until: tick + 3 * hz);
+        }
+      }
     }
     for (final r in robots) {
       if (r.hp <= 0 || r.airborne || r.submerged) continue;
@@ -230,6 +241,11 @@ extension Gadgets on Game {
     final target = t.target(robots.where(_steps));
     if (target == null) return false;
     dogs.add(Dog(t, target)..fierce = fierce);
+    if (t.fusion == Fusion.venomPack) {
+      // Con thứ hai đi mồi khác, không có thì cùng mồi.
+      final other = t.target(robots.where((r) => _steps(r) && r != target));
+      dogs.add(Dog(t, other ?? target)..fierce = fierce);
+    }
     t.firedAt = tick;
     return true;
   }
@@ -238,11 +254,14 @@ extension Gadgets on Game {
 
   /// Bùng sức: chó đang ngoài thì cắn mạnh lên, đang sạc thì ra ngay.
   void _unleash(Tower t) {
-    for (final d in dogs) {
-      if (d.home == t && d.state != DogState.back) {
+    final out = dogs
+        .where((d) => d.home == t && d.state != DogState.back)
+        .toList();
+    if (out.isNotEmpty) {
+      for (final d in out) {
         d.fierce = true;
-        return;
       }
+      return;
     }
     dogs.removeWhere((d) => d.home == t);
     _launchDog(t, fierce: true);
@@ -321,11 +340,19 @@ extension Gadgets on Game {
   void _grab(Dog d) {
     double away(Robot r) =>
         (r.x - d.x) * (r.x - d.x) + (r.y - d.y) * (r.y - d.y);
-    final around = robots.where((r) => _steps(r) && away(r) <= 1.7).toList()
-      ..sort((a, b) {
-        final n = away(a).compareTo(away(b));
-        return n != 0 ? n : a.id.compareTo(b.id);
-      });
+    // Hai chó cùng chuồng không tranh nhau một con.
+    final taken = {
+      for (final o in dogs)
+        if (o != d && o.home == d.home) ...o.held,
+    };
+    final around =
+        robots
+            .where((r) => _steps(r) && away(r) <= 1.7 && !taken.contains(r))
+            .toList()
+          ..sort((a, b) {
+            final n = away(a).compareTo(away(b));
+            return n != 0 ? n : a.id.compareTo(b.id);
+          });
     d.held.addAll(around.take(d.home.jaws));
   }
 
@@ -334,6 +361,7 @@ extension Gadgets on Game {
     for (final r in d.held) {
       if (r.hp <= 0) continue;
       _hit(r, t.type.damage * t.factor * (d.fierce ? 2 : 1), t);
+      if (t.fusion == Fusion.venomPack) _poison(r, t);
       if (t.module == Module.fangs && r.hp > 0) {
         r.burning = t;
         if (r.burnTicks == 0) r.burnClock = 0;

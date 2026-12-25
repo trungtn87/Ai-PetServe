@@ -29,7 +29,7 @@ void main() {
     final raw = File('${packageRoot()}/test/fixtures/save_4040.json')
         .readAsStringSync();
     final p = Progress.decode(raw);
-    expect(jsonDecode(p.encode()), {'schema': 7, ...jsonDecode(raw) as Map});
+    expect(jsonDecode(p.encode()), {'schema': 8, ...jsonDecode(raw) as Map});
     expect(p.sockets, 2);
     expect(p.decoded(Mutation.flank), isTrue);
     expect(p.showDamage, isTrue);
@@ -96,7 +96,8 @@ void main() {
         'victories': List.filled(6, {'gun': 0}),
       },
       {
-        'recipes': ['grove'],
+        // Chưa có Bể axit.
+        'recipes': ['toxicSwamp'],
       },
       {
         'mastery': {
@@ -375,10 +376,9 @@ void main() {
   });
   test('Mở công thức một lần, kiểm từng nguyên liệu và giới hạn ô', () {
     const recipe = Fusion.grove;
-    final p = garden(21)..parts = 1500;
-    p.gems.addAll([for (int i = 0; i < 3; i++) Gem(GemKind.speed, BigInt.two)]);
+    final p = garden(11)..parts = 1500;
     expect(p.learn(recipe), isFalse);
-    for (int i = 101; i <= 105; i++) {
+    for (int i = 51; i <= 55; i++) {
       p.stars[i] = 2;
     }
     p.apex.remove(gun);
@@ -387,17 +387,17 @@ void main() {
     p.parts--;
     expect(p.learn(recipe), isFalse);
     p.parts++;
-    final g = p.gems.removeLast();
-    p.gems.add(Gem(GemKind.damage, BigInt.one));
+    // Bài sinh từ trước nên mười một bài trùm đã thắng đều cho lõi Nữ chúa.
+    p.spentCores[BossKind.queen] = 9;
     expect(p.learn(recipe), isFalse);
-    p.gems.add(g);
-    expect(p.learn(recipe, using: [g, g, g]), isFalse);
+    p.spentCores[BossKind.queen] = 8;
     expect(p.learn(recipe), isTrue);
     expect(p.parts, 0);
-    expect(p.gems.single.rank, BigInt.one);
+    expect(p.cores(BossKind.queen), 0);
     expect(Progress.decode(p.encode()).recipes, {recipe});
-    p.parts = 1500;
-    p.gems.addAll([for (int i = 0; i < 3; i++) Gem(GemKind.speed, BigInt.two)]);
+    p
+      ..parts = 1500
+      ..spentCores.clear();
     expect(p.learn(recipe), isFalse);
     final load = Loadout(towers: [gun, cannon], skills: [], fusion: recipe);
     expect(load.size, 3);
@@ -480,6 +480,12 @@ void main() {
           expect(game.towers.single.exposure, isNotEmpty);
         case Fusion.rain:
           expect(game.towers.single.apex, Apex.arc);
+        case Fusion.stormEye:
+          expect(target.markTicks, greaterThan(0));
+        case Fusion.fireMine:
+          expect(game.fireCells.length, greaterThan(3));
+        case Fusion.venomPack:
+          expect(target.poison, isNotEmpty);
       }
       game.steps(90 * hz);
       final copy = replay(scenario, record(game));

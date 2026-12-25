@@ -1118,7 +1118,26 @@ extension _Effects on BoardPainter {
             Paint()..color = const Color(0xffd5dee7).withValues(alpha: opacity),
           );
         }
-      case Fusion.lava:
+      case Fusion.stormEye:
+        // Tia sét gấp khúc, đứng yên một hình khi bật Giảm rung.
+        final rng = math.Random(
+          end.dx.round() + (game.progress.reduced ? 0 : game.tick ~/ 3),
+        );
+        final bolt = [
+          start,
+          for (var i = 1; i < 8; i++)
+            Offset.lerp(start, end, i / 8)! +
+                Offset(rng.nextDouble() - .5, rng.nextDouble() - .5) *
+                    cell *
+                    .45,
+          end,
+        ];
+        line(bolt, .07, second, .9);
+        line(bolt, .03, Colors.white, .9);
+        _glow(canvas, end, cell * .7, second, opacity);
+      case Fusion.venomPack:
+        _toxic(canvas, end, cell * .5, opacity);
+      case Fusion.fireMine || Fusion.lava:
         _flame(canvas, head + Offset(0, cell * .2), cell * .55, opacity);
         _glow(canvas, head, cell * .6, second, opacity * .7);
     }

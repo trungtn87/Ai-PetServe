@@ -26,9 +26,7 @@ typedef Reward = ({
 Reward coreReward(BossKind kind) => (
   icon: Icons.hexagon,
   text: '1 lõi ${kind.label}',
-  label: kind == BossKind.queen
-      ? 'Để dành cho ghép tháp'
-      : 'Dùng ở gara Lái máy',
+  label: kind == BossKind.queen ? 'Dùng để ghép tháp' : 'Mở máy hoặc ghép tháp',
   color: kind.color,
   count: null,
 );

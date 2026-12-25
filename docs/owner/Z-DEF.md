@@ -1,10 +1,45 @@
-# Z def · Bốn máy, mỗi tầng một luật · 2.19.0+4060
+# Z def · Ghép tháp bằng lõi · 2.20.0+4061
 
 [Lộ trình](../ROADMAP.md) · [Quyết định](DECISIONS.md) · [Nghiệm thu](VALIDATION.md) · [Phiếu và số đo giai đoạn 1–7](https://github.com/trungtn87/Ai-PetServe/blob/1f39136df6ae326182b262dd9f7e98bf6013516e/docs/owner/Z-DEF.md)
 
-[Giai đoạn 8](https://github.com/trungtn87/ai-petserve/blob/c0b66f494d526415b9e5cefed03d4c31fba6428e/docs/owner/Z-DEF.md) · [Bốn máy, mỗi tầng một luật](#bốn-máy-mỗi-tầng-một-luật) · [Đợt cuối có chuyện](#đợt-cuối-có-chuyện) · [Trùm theo khu và ba tháp](#trùm-theo-khu-và-ba-tháp) · [Sửa lỗi 2.16.1](#sửa-lỗi-2161) · [Quà chờ](#quà-chờ) · [Ba trùm mới](#ba-trùm-mới) · [Sinh tồn](#sinh-tồn) · [Lái máy](#lái-máy) · [Căn cứ và các màn mới](#căn-cứ-và-các-màn-mới) · [Bản đồ nhiều đường](#bản-đồ-nhiều-đường) · [Hình ảnh 12B](#hình-ảnh-12b) · [Hình ảnh 12A](#hình-ảnh-12a) · [Bản đồ](#bản-đồ-theo-chương) · [Bảng bot](#bảng-bot) · [42 đặc tính](#42-đặc-tính)
+[Giai đoạn 8](https://github.com/trungtn87/ai-petserve/blob/c0b66f494d526415b9e5cefed03d4c31fba6428e/docs/owner/Z-DEF.md) · [Ghép tháp bằng lõi](#ghép-tháp-bằng-lõi) · [Bốn máy, mỗi tầng một luật](#bốn-máy-mỗi-tầng-một-luật) · [Đợt cuối có chuyện](#đợt-cuối-có-chuyện) · [Trùm theo khu và ba tháp](#trùm-theo-khu-và-ba-tháp) · [Sửa lỗi 2.16.1](#sửa-lỗi-2161) · [Quà chờ](#quà-chờ) · [Ba trùm mới](#ba-trùm-mới) · [Sinh tồn](#sinh-tồn) · [Lái máy](#lái-máy) · [Căn cứ và các màn mới](#căn-cứ-và-các-màn-mới) · [Bản đồ nhiều đường](#bản-đồ-nhiều-đường) · [Hình ảnh 12B](#hình-ảnh-12b) · [Hình ảnh 12A](#hình-ảnh-12a) · [Bản đồ](#bản-đồ-theo-chương) · [Bảng bot](#bảng-bot) · [42 đặc tính](#42-đặc-tính)
 
 Owner duyệt giai đoạn 11 lúc 00:01 ngày 24/12/2026 và giao Claude viết. Bản 4046 đã đo trên Linux, chờ thử máy. [Bảng theo bản đồ](#giai-đoạn-11--4046) · [Nghiệm thu và quay lại](#nghiệm-thu-4046) · [Bản 4043](https://github.com/trungtn87/ai-petserve/blob/1785bb5/docs/owner/Z-DEF.md)
+
+## Ghép tháp bằng lõi
+
+Phần 18B của giai đoạn 18, Owner duyệt lúc 11:10 ngày 25/12/2026. Mục đích: lõi trùm có việc thứ hai, và ghép tháp không phải chờ tới bài 106.
+
+- Ghép tháp mở từ Chương 12, trước đây là Chương 22. Vẫn cần chọn đỉnh cho cả hai tháp gốc.
+- Mỗi cách ghép tốn 3 lõi trùm loại nào cũng được và 1500 linh kiện. Không tốn ngọc nữa. Cách ghép đã học bằng ngọc giữ nguyên.
+- Máy tự chọn lõi: lấy loại đang dư nhiều trước, chừa lại lõi còn cần để mở máy chiến đấu. Nút ghi rõ sẽ dùng lõi nào trước khi bấm.
+- Mỗi trận vẫn mang tối đa một tháp ghép.
+
+| Ghép | Từ | Việc của nó |
+|---|---|---|
+| Mắt sấm | Tháp mắt thần và Cột điện | Soi con khỏe nhất, giật điện nó rồi nảy sang ba con gần đó. Cột điện đánh ở đâu cũng nảy thêm vào con bị soi. |
+| Bãi mìn lửa | Máy thả bình độc và Súng cối lửa | Bình vỡ để lại vũng lửa 3 × 3 trong 3 giây. Để dành được 6 bình. |
+| Bầy chó độc | Chuồng chó máy và Máy phun độc | Hai chó cùng ra, không tranh mồi, mỗi nhát cắn thêm 1 lớp độc. Quái chết thì lây độc. |
+
+### Đo 4061
+
+| Thắng ngay lượt đầu, Chương 12–60 | 4059 | 4061 | Mốc trong phiếu |
+|---|---:|---:|---:|
+| Bot thường | 63,7% (156/245) | 65,7% (161/245) | 62 tới 70% |
+| Bot giỏi | 91,4% (224/245) | 90,6% (222/245) | từ 86% |
+
+- Không bài nào kẹt tới Chương 120.
+- Cùng bốn tháp thường ở Chương 26–50, đội có tháp ghép cũ thắng 23 tới 66%. Mắt sấm 44%, Bãi mìn lửa 52%, Bầy chó độc 53%, nằm giữa.
+- Bài đo dài gặp một trận ở bài 563 kéo hơn 20 phút: con quái bay cuối cùng đập tường ở cột không tháp nào với tới, tường thì được vá lại. Luật game giữ nguyên, bot được dạy bán một tháp để xây tháp với tới như người chơi vẫn làm.
+
+Hình dựng bằng Blender, thêm 0,15 MB. Không thêm thư viện, quyền, mạng, AI hay âm thanh. Bản lưu chuyển sang kiểu 8. Bản lưu 2.19.0 được giữ riêng, cài lại bản cũ thì về đúng tiến trình trước khi cập nhật.
+
+### Nghiệm thu 4061
+
+- [x] [Test 18B](../../packages/z_def/test/phase18b_test.dart): mở từ Chương 12, trừ lõi, chừa lõi cho máy, ba cách ghép mới, phát lại, bản lưu 2.19.0, màn nhỏ và chữ gấp đôi.
+- [x] Đã xem ảnh màn Ghép nguyên tố ở 412 × 915.
+- [ ] Thử máy Android: ba tháp ghép mới dễ nhận ra, không giật khi đông quái.
+- [ ] Chờ Owner nghiệm thu.
 
 ## Bốn máy, mỗi tầng một luật
 
@@ -14,7 +49,7 @@ Phần 18A của giai đoạn 18, Owner duyệt lúc 11:10 ngày 25/12/2026. M�
 
 - Thắng lần đầu một bài trùm chiến dịch hoặc một tầng Lái máy thì nhận 1 lõi của trùm ở đó. Chơi lại và Sinh tồn không có lõi.
 - Số lõi suy từ sao và tầng đã qua, nên bài và tầng thắng trước khi cập nhật cũng được tính. Bản lưu chỉ ghi số lõi đã dùng.
-- Sổ quan sát ghi số lõi đang có của từng trùm. Lõi Nữ chúa để dành cho phần 18B.
+- Sổ quan sát ghi số lõi đang có của từng trùm. Lõi nào cũng dùng được để [ghép tháp](#ghép-tháp-bằng-lõi).
 
 ### Ba máy mới
 

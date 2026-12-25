@@ -668,6 +668,9 @@ class Game {
           Fusion.grove => Apex.doubleShot,
           Fusion.light => Apex.focus,
           Fusion.rain => Apex.arc,
+          Fusion.stormEye => Apex.halo,
+          Fusion.fireMine => Apex.stock,
+          Fusion.venomPack => Apex.pack,
           _ => Apex.homing,
         },
       );

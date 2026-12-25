@@ -65,7 +65,7 @@ Game _crowd() {
 
 void main() {
   final art = Directory('${packageRoot()}/assets/art');
-  test('Đủ khung cho mọi quái, tháp, bản đồ; tranh dưới 4,8 MB', () {
+  test('Đủ khung cho mọi quái, tháp, bản đồ; tranh dưới 5 MB', () {
     final index = jsonDecode(
       File('${art.path}/index.json').readAsStringSync(),
     ) as Map<String, dynamic>;
@@ -110,6 +110,7 @@ void main() {
         for (var i = 0; i < 6; i++) 'f_${f.name}_$i',
         'f_${f.name}_s0',
       ],
+      'f_venomPack_e0',
       for (final action in [
         'soldier_a',
         'runner_a',
@@ -156,8 +157,9 @@ void main() {
     );
     // Bản 2.7.0 có 1,2 MB, phiếu 12B cho thêm tối đa 3 MB, phiếu 16 cho
     // thêm tối đa 1,5 MB và ba trùm mới dùng chừng 0,33 MB. Phiếu 17 cũng cho
-    // thêm 1,5 MB, ba tháp mới dùng 0,46 MB.
-    expect(bytes, lessThan(4.8 * 1024 * 1024));
+    // thêm 1,5 MB, ba tháp mới dùng 0,46 MB. Phiếu 18 cho thêm 1 MB, ba máy và
+    // ba tháp ghép dùng 0,31 MB.
+    expect(bytes, lessThan(5 * 1024 * 1024));
   });
 
   testWidgets('Tranh hỏng thì vẽ hình thay thế, trận không dừng', (

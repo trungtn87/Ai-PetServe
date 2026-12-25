@@ -1,10 +1,21 @@
-# Z def · Giai đoạn 16B · Quà chờ · 2.16.0+4056
+# Z def · Sửa lỗi lúc thắng trận · 2.16.1+4057
 
 [Lộ trình](../ROADMAP.md) · [Quyết định](DECISIONS.md) · [Nghiệm thu](VALIDATION.md) · [Phiếu và số đo giai đoạn 1–7](https://github.com/trungtn87/Ai-PetServe/blob/1f39136df6ae326182b262dd9f7e98bf6013516e/docs/owner/Z-DEF.md)
 
-[Giai đoạn 8](https://github.com/trungtn87/ai-petserve/blob/c0b66f494d526415b9e5cefed03d4c31fba6428e/docs/owner/Z-DEF.md) · [Quà chờ](#quà-chờ) · [Ba trùm mới](#ba-trùm-mới) · [Sinh tồn](#sinh-tồn) · [Lái máy](#lái-máy) · [Căn cứ và các màn mới](#căn-cứ-và-các-màn-mới) · [Bản đồ nhiều đường](#bản-đồ-nhiều-đường) · [Hình ảnh 12B](#hình-ảnh-12b) · [Hình ảnh 12A](#hình-ảnh-12a) · [Bản đồ](#bản-đồ-theo-chương) · [Bảng bot](#bảng-bot) · [42 đặc tính](#42-đặc-tính)
+[Giai đoạn 8](https://github.com/trungtn87/ai-petserve/blob/c0b66f494d526415b9e5cefed03d4c31fba6428e/docs/owner/Z-DEF.md) · [Sửa lỗi 2.16.1](#sửa-lỗi-2161) · [Quà chờ](#quà-chờ) · [Ba trùm mới](#ba-trùm-mới) · [Sinh tồn](#sinh-tồn) · [Lái máy](#lái-máy) · [Căn cứ và các màn mới](#căn-cứ-và-các-màn-mới) · [Bản đồ nhiều đường](#bản-đồ-nhiều-đường) · [Hình ảnh 12B](#hình-ảnh-12b) · [Hình ảnh 12A](#hình-ảnh-12a) · [Bản đồ](#bản-đồ-theo-chương) · [Bảng bot](#bảng-bot) · [42 đặc tính](#42-đặc-tính)
 
 Owner duyệt giai đoạn 11 lúc 00:01 ngày 24/12/2026 và giao Claude viết. Bản 4046 đã đo trên Linux, chờ thử máy. [Bảng theo bản đồ](#giai-đoạn-11--4046) · [Nghiệm thu và quay lại](#nghiệm-thu-4046) · [Bản 4043](https://github.com/trungtn87/ai-petserve/blob/1785bb5/docs/owner/Z-DEF.md)
+
+## Sửa lỗi 2.16.1
+
+Bước đầu của giai đoạn 17, Owner duyệt lúc 07:47 ngày 25/12/2026.
+
+Từ 2.15.0, vừa thắng một bài chiến dịch thì trận nán lại 0,9 giây cho vụ nổ cuối. Trong lúc đó thanh trên hỏi hướng của đợt kế tiếp, mà đợt cuối thì không còn đợt nào, nên cả màn trận không vẽ được. Bài không có tên chương, chương Không báo trước hướng tấn công và lúc bật Giảm rung thì không bị. Sao, linh kiện và bản lưu không ảnh hưởng.
+
+Bây giờ thanh trên giữ tên đợt cuối, hàng dưới giữ nút kỹ năng tới khi màn kết quả hiện ra. [Test 16](../../packages/z_def/test/phase16_test.dart) thắng một bài có tên chương rồi vẽ từng lúc.
+
+- [x] Test lỗi trên bản 4056, đạt trên bản 4057.
+- [ ] Thử máy Android: con cuối nổ chậm rồi tới kết quả, không có mảng xám.
 
 ## Quà chờ
 

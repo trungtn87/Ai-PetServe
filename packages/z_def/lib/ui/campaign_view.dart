@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../core/bosses.dart';
+import '../core/progress.dart';
 import 'art.dart';
 import 'boss_look.dart';
 import 'palette.dart';
@@ -8,7 +9,8 @@ import 'pieces.dart';
 import 'steel.dart';
 import 'zones.dart';
 
-typedef Stage = ({int level, int stars, bool open, BossKind? boss});
+/// [extra] là số đợt thêm nhiều nhất đã qua ở bài.
+typedef Stage = ({int level, int stars, bool open, BossKind? boss, int extra});
 
 /// Đường đi năm bài của một chương trên nền khu, trùm đứng ở cuối.
 class CampaignMap extends StatelessWidget {
@@ -75,7 +77,8 @@ class CampaignMap extends StatelessWidget {
             child: Semantics(
               button: true,
               selected: s.level == picked,
-              label: 'Bài ${i + 1}${s.open ? '' : ', chưa mở'}',
+              label:
+                  'Bài ${i + 1}${s.open ? '' : ', chưa mở'}${s.extra > 0 ? ', ${s.extra} đợt thêm' : ''}',
               child: GestureDetector(
                 key: ValueKey('stage-${s.level}'),
                 onTap: () => onPick(s.level),
@@ -133,6 +136,8 @@ class CampaignMap extends StatelessWidget {
                             ),
                           ),
                         ),
+                      if (s.extra > 0)
+                        Positioned(right: -9, top: -5, child: _extra(s.extra)),
                       if (!s.open)
                         Align(
                           alignment: Alignment(0, s.boss != null ? 1.25 : 0),
@@ -163,6 +168,29 @@ class CampaignMap extends StatelessWidget {
     );
   }
 }
+
+/// Huy hiệu đợt thêm ở góc nút bài, vàng khi đã qua đủ năm.
+Widget _extra(int n) => ExcludeSemantics(
+  child: Container(
+    width: 27,
+    height: 27,
+    alignment: Alignment.center,
+    decoration: BoxDecoration(
+      shape: BoxShape.circle,
+      color: n == Extra.most ? GcColors.energy : GcColors.pulse,
+      border: Border.all(width: 2.5, color: GcColors.edge),
+    ),
+    child: Text(
+      '+$n',
+      style: const TextStyle(
+        fontSize: 12,
+        height: 1,
+        fontWeight: FontWeight.w800,
+        color: GcColors.ink,
+      ),
+    ),
+  ),
+);
 
 class _RoadPainter extends CustomPainter {
   _RoadPainter(this.zone, this.open) : super(repaint: ZArt.current);

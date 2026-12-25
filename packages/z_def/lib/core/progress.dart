@@ -15,6 +15,7 @@ part 'advancement.dart';
 part 'relief.dart';
 part 'gifts.dart';
 part 'hangar.dart';
+part 'extra.dart';
 
 enum Skill {
   strike('Không kích'),
@@ -117,6 +118,9 @@ class Progress {
 
   /// Chế độ Sinh tồn, cũng chỉ góp linh kiện cho chiến dịch.
   final siege = Siege();
+
+  /// Số đợt thêm nhiều nhất đã qua ở từng bài.
+  final extras = <int, int>{};
 
   /// Kho linh kiện, việc hôm nay, máy đánh giúp và huy hiệu.
   final gifts = Gifts();
@@ -328,6 +332,8 @@ class Progress {
         if (!hangar.fresh) 'mech': hangar.toJson(),
         if (!siege.fresh) 'siege': siege.toJson(playing: includeLevels),
         if (!gifts.fresh) 'gifts': gifts.toJson(),
+        if (extras.isNotEmpty)
+          'extras': {for (final e in extras.entries) e.key.toString(): e.value},
         if (seenMaps.isNotEmpty) 'maps': [for (final m in seenMaps) m.name],
         if (apex.isNotEmpty)
           'apex': {for (final e in apex.entries) e.key.name: e.value.name},
@@ -469,6 +475,7 @@ class Progress {
     if (data['gifts'] case final Map<String, dynamic> gifts) {
       p.gifts.read(gifts);
     }
+    p.readExtras(data['extras']);
     p.readAdvanced(data);
     if (data.containsKey("evolution")) {
       p.evolution.restore(data["evolution"] as Map<String, dynamic>, p);

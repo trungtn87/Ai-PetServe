@@ -52,8 +52,8 @@ typedef SiegePay = ({
 });
 typedef PilotPay = ({int parts, bool first, bool full, int left});
 
-/// Lõi trùm. Mỗi bài trùm chiến dịch, mỗi tầng Lái máy và mỗi mốc Sinh tồn cho
-/// một lõi ở lần đầu. Số lõi suy từ sao, tầng và kỷ lục nên thắng từ trước
+/// Lõi trùm. Mỗi bài trùm chiến dịch, mỗi chương có đợt thêm 3, mỗi tầng Lái
+/// máy và mỗi mốc Sinh tồn cho một lõi ở lần đầu. Số lõi suy từ sao, tầng và kỷ lục nên thắng từ trước
 /// khi có lõi cũng được tính; bản lưu chỉ ghi số đã dùng.
 extension BossCores on Progress {
   int coresEarned(BossKind kind) {
@@ -61,6 +61,11 @@ extension BossCores on Progress {
     for (var f = 1; f < hangar.floor; f++) {
       if (BossKind.at(f - 1) == kind) n++;
     }
+    final deep = {
+      for (final e in extras.entries)
+        if (e.value >= Extra.coreAt) chapterOf(e.key),
+    };
+    n += deep.where((c) => bossOf(c * 5) == kind).length;
     for (final m in Siege.milestones(siege.best)) {
       if (Siege.coreAt(m) == kind) n++;
     }

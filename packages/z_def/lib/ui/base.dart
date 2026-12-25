@@ -1118,6 +1118,7 @@ class _BaseState extends State<Base> {
                   stars: p.stars[i] ?? 0,
                   open: p.available(i),
                   boss: stageOf(i) == 5 ? scenario(i).bossKind : null,
+                  extra: p.extras[i] ?? 0,
                 ),
             ],
             // Chạm lần hai vào bài đang chọn thì vào thẳng bước chuẩn bị.
@@ -1166,6 +1167,13 @@ class _BaseState extends State<Base> {
                 : 'Thắng bài ${stageOf(n) - 1} để mở',
             style: const TextStyle(color: GcColors.textMuted),
           ),
+          if (p.stars.containsKey(n) && Extra.open(n))
+            Text(
+              p.extras[n] == null
+                  ? 'Thắng lại thì được đánh tiếp tối đa ${Extra.most} đợt thêm'
+                  : 'Đợt thêm nhiều nhất: ${p.extras[n]}/${Extra.most}',
+              style: const TextStyle(color: GcColors.pulse),
+            ),
           const SizedBox(height: 6),
           Wrap(
             children: [

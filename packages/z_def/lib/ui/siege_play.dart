@@ -125,6 +125,9 @@ class SiegePlayState extends PlayScreenState {
   bool get _asking => run.choosing || run.forking;
 
   @override
+  bool get _extendable => false;
+
+  @override
   void initState() {
     super.initState();
     if (!_asking) _open();

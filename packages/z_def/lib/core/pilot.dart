@@ -31,6 +31,49 @@ enum MechGift {
   final String label;
 }
 
+/// Hai món hợp nhau thì tự ghép thành sức mới, món gốc vẫn còn. Mỗi món chỉ
+/// thuộc một cặp.
+enum MechCombo {
+  thunder(
+    'Tên lửa sấm',
+    'Tên lửa nổ thì sét nảy sang hai con gần đó',
+    MechGift.rocket,
+    MechGift.bolt,
+  ),
+  hail(
+    'Mưa băng',
+    'Cứ 5 giây băng rơi cả bàn, quái đau và chậm lại',
+    MechGift.barrel,
+    MechGift.frost,
+  ),
+  cannon(
+    'Đại pháo',
+    'Cứ 4 giây một phát xuyên cả cột',
+    MechGift.power,
+    MechGift.pierce,
+  ),
+  squad(
+    'Phi đội',
+    'Bốn máy bay con thay cho hai',
+    MechGift.rate,
+    MechGift.drone,
+  ),
+  living(
+    'Giáp sống',
+    'Giáp tự hồi, khiên tự dày lại',
+    MechGift.heal,
+    MechGift.shield,
+  );
+
+  const MechCombo(this.label, this.detail, this.first, this.second);
+  final String label, detail;
+  final MechGift first, second;
+
+  static MechCombo of(MechGift g) =>
+      values.firstWhere((c) => c.first == g || c.second == g);
+  MechGift partner(MechGift g) => g == first ? second : first;
+}
+
 /// Quái của chế độ này. Dùng lại tranh và tên của trận thường, null là trùm.
 enum Prey {
   swarm(RobotType.swarm, hp: 14, speed: 1.5, span: .85, damage: 2),
@@ -175,7 +218,7 @@ class GiftGate {
   int? taken;
 }
 
-enum SparkKind { blast, splat, bolt, struck, gift, pickup, roar }
+enum SparkKind { blast, splat, bolt, struck, gift, combo, ice, pickup, roar }
 
 typedef Spark = ({
   SparkKind kind,
@@ -186,6 +229,7 @@ typedef Spark = ({
   double toX,
   double toY,
   MechGift? gift,
+  MechCombo? combo,
 });
 
 /// Sức của máy theo cấp. Cấp nào cũng tăng, không có trần.
@@ -200,6 +244,84 @@ int mechPrice(int level) =>
 /// phải nâng gần hai cấp máy mới theo kịp một tầng.
 double floorHealth(int floor) => math.pow(1.18, floor - 1).toDouble();
 double floorDamage(int floor) => 1 + .1 * (floor - 1);
+
+/// Máu quái bù cho sức của món ghép.
+const comboHealth = 1.35;
+
+/// Chạy tiếp mang theo hết món nên quái mỗi chặng trâu hơn hẳn.
+double legHealth(int leg) => math.pow(2.4, leg).toDouble();
+
+/// Chuỗi đang chạy: hạ trùm xong đi luôn tầng sau với đồ đang mang.
+class MechChain {
+  const MechChain({
+    required this.floor,
+    required this.leg,
+    required this.rig,
+    required this.gifts,
+    required this.armor,
+    required this.full,
+  });
+
+  /// Chặng kế tiếp sau khi thắng [run]. [full] là chuỗi còn được thưởng đủ.
+  factory MechChain.after(PilotRun run, {required bool full}) => MechChain(
+    floor: run.floor + 1,
+    leg: run.leg + 1,
+    rig: run.rig,
+    gifts: [...run.gifts],
+    armor: math.min(100, (run.armor / run.maxArmor * 100).ceil() + repair),
+    full: full,
+  );
+  static const repair = 40;
+
+  /// Tầng sắp đánh và số chặng đã thắng.
+  final int floor, leg;
+  final Rig rig;
+  final List<MechGift> gifts;
+
+  /// Phần trăm giáp lúc vào chặng.
+  final int armor;
+  final bool full;
+
+  Set<MechCombo> get combos => {
+    for (final c in MechCombo.values)
+      if (gifts.contains(c.first) && gifts.contains(c.second)) c,
+  };
+
+  Map<String, dynamic> toJson() => {
+    'floor': floor,
+    'leg': leg,
+    'rig': rig.name,
+    'gifts': [for (final g in gifts) g.name],
+    'armor': armor,
+    'full': full,
+  };
+
+  /// Chuỗi lưu hỏng thì bỏ, không làm hỏng cả bản lưu.
+  static MechChain? read(Object? data) {
+    if (data is! Map<String, dynamic>) return null;
+    try {
+      final chain = MechChain(
+        floor: data['floor'] as int,
+        leg: data['leg'] as int,
+        rig: Rig.values.byName(data['rig'] as String),
+        gifts: [
+          for (final g in data['gifts'] as List)
+            MechGift.values.byName(g as String),
+        ],
+        armor: data['armor'] as int,
+        full: data['full'] as bool,
+      );
+      final valid =
+          chain.leg >= 1 &&
+          chain.floor > chain.leg &&
+          chain.armor >= 1 &&
+          chain.armor <= 100;
+      return valid ? chain : null;
+    } on Object {
+      return null;
+    }
+  }
+}
 
 /// Bốn máy chiến đấu, chung một cấp. Ba máy sau mở bằng lõi trùm.
 enum Rig {
@@ -264,12 +386,32 @@ class PilotRun {
     required this.level,
     required int seed,
     this.rig = Rig.gun,
+    this.leg = 0,
     FloorRule? rule,
   }) : rule = rule ?? FloorRule.of(floor),
        _rng = SeededRng(seed ^ (floor * 7919)),
        maxArmor = mechArmor(level).toDouble(),
        armor = mechArmor(level).toDouble();
+
+  /// Chặng kế tiếp của một chuỗi: mang theo món và phần giáp còn lại.
+  factory PilotRun.follow(
+    MechChain chain, {
+    required int level,
+    required int seed,
+  }) {
+    final run = PilotRun(
+      floor: chain.floor,
+      level: level,
+      seed: seed,
+      rig: chain.rig,
+      leg: chain.leg,
+    )..gifts.addAll(chain.gifts);
+    return run..armor = run.maxArmor * chain.armor / 100;
+  }
   final int floor, level;
+
+  /// Số chặng đã thắng trước ván này trong cùng một chuỗi.
+  final int leg;
   final Rig rig;
   final FloorRule rule;
 
@@ -307,6 +449,17 @@ class PilotRun {
   bool get over => won || lost;
   double get seconds => tick / pilotHz;
   int count(MechGift g) => gifts.where((e) => e == g).length;
+  bool has(MechCombo c) => gifts.contains(c.first) && gifts.contains(c.second);
+
+  /// Món ghép sẽ có ngay nếu nhận thêm [g].
+  MechCombo? completes(MechGift g) {
+    final c = MechCombo.of(g);
+    return !gifts.contains(g) && gifts.contains(c.partner(g)) ? c : null;
+  }
+
+  /// Nhịp và cột của phát Đại pháo gần nhất, để vẽ.
+  int cannonAt = -100;
+  double cannonX = 0;
 
   /// Hình của máy lớn dần trong ván.
   int get stage => switch (gifts.length) {
@@ -330,6 +483,7 @@ class PilotRun {
     double toX = 0,
     double toY = 0,
     MechGift? gift,
+    MechCombo? combo,
   }) => sparks.add((
     kind: kind,
     tick: tick,
@@ -339,6 +493,7 @@ class PilotRun {
     toX: toX,
     toY: toY,
     gift: gift,
+    combo: combo,
   ));
 
   void step() {
@@ -383,7 +538,13 @@ class PilotRun {
   double _health(Prey kind) =>
       kind.hp *
       floorHealth(floor) *
-      (rule == FloorRule.gates ? 1.4 : 1) *
+      comboHealth *
+      legHealth(leg) *
+      switch (rule) {
+        FloorRule.gates => 1.4,
+        FloorRule.swarm => 1.35,
+        _ => 1,
+      } *
       (1 + seconds / 95);
 
   double _column() => .8 + _rng.nextDouble() * 5.4;
@@ -405,7 +566,7 @@ class PilotRun {
           Prey.queen,
           pilotWidth / 2,
           -3,
-          Prey.queen.hp * floorHealth(floor),
+          Prey.queen.hp * floorHealth(floor) * comboHealth * legHealth(leg),
         ),
       );
       return;
@@ -492,9 +653,18 @@ class PilotRun {
     final pool = [...MechGift.values];
     _rng.shuffle(pool);
     // Không mời thứ gần như vô dụng lúc này.
-    if (armor > maxArmor * .8) pool.remove(MechGift.heal);
+    if (armor > maxArmor * .8 && completes(MechGift.heal) == null) {
+      pool.remove(MechGift.heal);
+    }
     for (final g in [MechGift.pierce, MechGift.frost]) {
       if (count(g) >= 2) pool.remove(g);
+    }
+    // Có một nửa cặp thì nửa kia ra nhiều hơn.
+    final half = pool.where((g) => completes(g) != null).firstOrNull;
+    if (half != null && _rng.nextInt(2) == 0) {
+      pool
+        ..remove(half)
+        ..insert(_rng.nextInt(2), half);
     }
     gates.add(GiftGate(pool[0], pool[1]));
   }
@@ -524,7 +694,7 @@ class PilotRun {
       final dx = e.x - x, dy = e.y - mechRow, reach = e.radius + .42;
       final wall = e.y > _line;
       if (!wall && dx * dx + dy * dy >= reach * reach) continue;
-      _hurt(e.kind.damage * (wall ? 1 : 1.2));
+      _hurt(e.kind.damage * (wall ? 1.5 : 1.2));
       if (e.boss) {
         e.y -= 2;
       } else {
@@ -676,12 +846,14 @@ class PilotRun {
       if (g.taken != null || g.y < 12.1) continue;
       g.taken = x < pilotWidth / 2 ? 0 : 1;
       final gift = g.taken == 0 ? g.left : g.right;
+      final combo = completes(gift);
       gifts.add(gift);
       if (gift == MechGift.heal) {
         armor = math.min(maxArmor, armor + maxArmor * .35);
       }
       if (gift == MechGift.shield) shield += 40;
       _spark(SparkKind.gift, x, mechRow, gift: gift);
+      if (combo != null) _spark(SparkKind.combo, x, mechRow, combo: combo);
     }
     gates.removeWhere((g) => g.y > pilotHeight + 1);
   }
@@ -701,12 +873,13 @@ class PilotRun {
       case Rig.fire:
         _flame(power);
     }
+    _combine(power);
     final drones = count(MechGift.drone);
     if (drones > 0 && _every(7 / 30)) {
-      for (var i = 0; i < math.min(2, drones); i++) {
+      for (var i = 0; i < flock; i++) {
         shots.add(
           PilotShot(
-            x + (i == 0 ? 1.15 : -1.15),
+            x + droneAt(i),
             11.6,
             0,
             -14,
@@ -742,6 +915,54 @@ class PilotRun {
         fromX = e.x;
         fromY = e.y;
       }
+    }
+  }
+
+  /// Số máy bay con đang bay kèm và chỗ của từng chiếc so với máy.
+  int get flock =>
+      has(MechCombo.squad) ? 4 : math.min(2, count(MechGift.drone));
+  static double droneAt(int i) => const [1.15, -1.15, 1.95, -1.95][i];
+
+  /// Nửa bề rộng phát Đại pháo.
+  static const cannonHalf = .9;
+
+  /// Ba món ghép tự đánh theo nhịp. Tên lửa sấm nằm ở chỗ tên lửa nổ, Phi đội
+  /// ở số máy bay con.
+  void _combine(double power) {
+    if (has(MechCombo.hail) && _every(5)) {
+      for (final e in prey) {
+        if (e.hp <= 0 || e.y < .2) continue;
+        _spark(SparkKind.ice, e.x, e.y, radius: e.radius);
+        e.slow = math.max(e.slow, 150);
+        _hit(e, power * 1.8);
+      }
+    }
+    if (has(MechCombo.cannon) && _every(4)) {
+      cannonAt = tick;
+      cannonX = x;
+      for (final e in prey) {
+        if (e.hp <= 0 || e.y < 0 || e.y > mechRow) continue;
+        if ((e.x - x).abs() > cannonHalf + e.radius * .6) continue;
+        _hit(e, power * 15);
+      }
+    }
+    if (has(MechCombo.living) && _every(1)) {
+      armor = math.min(maxArmor, armor + maxArmor * .003);
+      if (shield < 40) shield = math.min(40, shield + 2);
+    }
+  }
+
+  /// Sét nảy từ chỗ tên lửa nổ sang hai con gần nhất.
+  void _leap(PreyUnit from, double damage) {
+    double far(PreyUnit e) => (e.x - from.x).abs() + (e.y - from.y).abs();
+    final near =
+        prey
+            .where((e) => e.hp > 0 && e != from && e.y > -.2 && far(e) < 2)
+            .toList()
+          ..sort((a, b) => far(a).compareTo(far(b)));
+    for (final e in near.take(2)) {
+      _spark(SparkKind.bolt, from.x, from.y, toX: e.x, toY: e.y);
+      _hit(e, damage);
     }
   }
 
@@ -807,7 +1028,7 @@ class PilotRun {
   double get bombReach => 1.25 + .15 * count(MechGift.pierce);
 
   /// Tầm ném hai bên. Hẹp hơn nửa bàn nên đứng yên là lọt quái ở mép.
-  static const mortarReach = 1.2;
+  static const mortarReach = 1.1;
 
   /// Cối tự ném vào chỗ đông nhất trong tầm quanh máy.
   void _mortar(double power) {
@@ -912,6 +1133,7 @@ class PilotRun {
               _hit(q, s.damage * (q == e ? 1 : .5));
             }
           }
+          if (has(MechCombo.thunder)) _leap(e, s.damage);
           s.gone = true;
         } else {
           _hit(e, s.damage);
@@ -1028,6 +1250,10 @@ class Hangar with DailyRuns {
   Rig rig = Rig.gun;
   bool owns(Rig r) => r.core == null || opened.contains(r);
 
+  /// Chuỗi đang dở và số chặng thắng liền nhiều nhất.
+  MechChain? chain;
+  int streak = 0;
+
   static int winBonus(int floor) => 40 + 2 * floor;
 
   static int reward({
@@ -1048,6 +1274,8 @@ class Hangar with DailyRuns {
     if (opened.isNotEmpty) 'rigs': [for (final r in opened) r.name],
     if (rig != Rig.gun) 'rig': rig.name,
     if (runs > 0) ...{'day': day, 'runs': runs},
+    if (streak > 0) 'streak': streak,
+    'chain': ?chain?.toJson(),
   };
   void read(Map<String, dynamic> data) {
     floor = data['floor'] as int;
@@ -1064,6 +1292,12 @@ class Hangar with DailyRuns {
     );
     rig = Rig.values.byName(data['rig'] as String? ?? Rig.gun.name);
     if (!owns(rig)) throw const FormatException('Chưa mở máy');
+    streak = data['streak'] as int? ?? 0;
+    if (streak < 0) throw const FormatException('Sai chuỗi tầng');
+    final saved = MechChain.read(data['chain']);
+    if (saved != null && saved.floor <= floor && owns(saved.rig)) {
+      chain = saved;
+    }
   }
 }
 
@@ -1125,6 +1359,8 @@ class PilotBot {
       if (g.left == MechGift.heal) return left;
       if (g.right == MechGift.heal) return right;
     }
+    final a = run.completes(g.left), b = run.completes(g.right);
+    if ((a == null) != (b == null)) return a != null ? left : right;
     return _rank.indexOf(g.left) < _rank.indexOf(g.right) ? left : right;
   }
 

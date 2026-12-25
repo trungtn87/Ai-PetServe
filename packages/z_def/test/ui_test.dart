@@ -2024,6 +2024,89 @@ void main() {
     await shot('mech_result');
   });
 
+  testWidgets(
+    'Ảnh chuẩn: cổng báo món ghép, chuỗi ở gara, món ghép trong trận',
+    (tester) async {
+      tester.view.physicalSize = const Size(412, 915);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final p = Progress()
+        ..parts = 1240
+        ..hangar.floor = 6
+        ..hangar.level = 12
+        ..hangar.streak = 3
+        ..hangar.chain = const MechChain(
+          floor: 5,
+          leg: 2,
+          rig: Rig.gun,
+          gifts: [
+            MechGift.rocket,
+            MechGift.bolt,
+            MechGift.power,
+            MechGift.pierce,
+            MechGift.barrel,
+            MechGift.drone,
+          ],
+          armor: 85,
+          full: true,
+        );
+      await tester.pumpWidget(
+        _app(
+          MechScreen(
+            campaign: Campaign(MemorySave(), p),
+            seed: 1,
+            clock: () => DateTime(2026, 12, 25, 9),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      Future<void> shot(String name) => expectLater(
+        find.byType(MechScreen),
+        matchesGoldenFile(_golden(name)),
+      );
+      await shot('mech_chain');
+      await tester.tap(find.byKey(const Key('combo-list')));
+      await tester.pumpAndSettle();
+      await expectLater(
+        find.byType(MaterialApp),
+        matchesGoldenFile(_golden('mech_combos')),
+      );
+      await tester.tapAt(const Offset(200, 5));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('chain-go')));
+      await tester.pump();
+      final state = tester.state<MechScreenState>(find.byType(MechScreen));
+      final run = state.run!, bot = PilotBot(run, 2, 1);
+      void go(bool Function() done) {
+        while (!done()) {
+          bot.think();
+          state.advance(16667);
+        }
+      }
+
+      // Cổng đang tới có món ghép được với món đang mang.
+      go(
+        () => run.gates.any(
+          (g) =>
+              g.taken == null &&
+              g.y > 7 &&
+              (run.completes(g.left) ?? run.completes(g.right)) != null,
+        ),
+      );
+      await tester.pump();
+      await shot('mech_combo_gate');
+      go(
+        () =>
+            run.has(MechCombo.hail) &&
+            run.sparks.any(
+              (s) => s.kind == SparkKind.ice && run.tick - s.tick == 7,
+            ),
+      );
+      await tester.pump();
+      await shot('mech_combo_hail');
+    },
+  );
+
   testWidgets('Ảnh chuẩn: gara máy chưa mở, ba máy mới và mưa đá', (
     tester,
   ) async {

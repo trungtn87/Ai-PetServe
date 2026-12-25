@@ -432,6 +432,7 @@ void main() {
     // Máy khác vẫn thiếu linh kiện.
     await tester.tap(find.text('Gara'));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('rig-gun')));
     await tester.tap(find.byKey(const Key('rig-gun')));
     await tester.pumpAndSettle();
     expect(Progress.decode(save.value).hangar.rig, Rig.gun);

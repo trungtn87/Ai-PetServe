@@ -79,17 +79,38 @@ extension SideModes on Progress {
   }
 
   /// Chốt một ván. Bỏ ván giữa chừng thì không gọi, không mất lượt thưởng.
+  /// Cả chuỗi chạy tiếp tính một lượt, chốt ở chặng đầu.
+  PilotPay settlePilot(PilotRun run, DateTime now) {
+    final chain = run.leg > 0 ? hangar.chain : null;
+    final pay = finishPilot(
+      floor: run.floor,
+      kills: run.kills,
+      won: run.won,
+      now: now,
+      full: chain?.full,
+    );
+    if (run.won) {
+      hangar
+        ..chain = MechChain.after(run, full: pay.full)
+        ..streak = max(hangar.streak, run.leg + 1);
+    } else if (run.leg > 0) {
+      hangar.chain = null;
+    }
+    return pay;
+  }
+
   PilotPay finishPilot({
     required int floor,
     required int kills,
     required bool won,
     required DateTime now,
+    bool? full,
   }) {
     if (floor < 1 || floor > hangar.floor || kills < 0) {
       throw ArgumentError('Kết quả không hợp lệ');
     }
     final first = won && floor == hangar.floor;
-    final full = hangar.spend(now);
+    full ??= hangar.spend(now);
     final reward = Hangar.reward(
       floor: floor,
       kills: kills,

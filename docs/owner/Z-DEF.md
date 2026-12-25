@@ -1,10 +1,72 @@
-# Z def · Ghép tháp bằng lõi · 2.20.0+4061
+# Z def · Món ghép và chạy tiếp · 2.21.0+4062
 
 [Lộ trình](../ROADMAP.md) · [Quyết định](DECISIONS.md) · [Nghiệm thu](VALIDATION.md) · [Phiếu và số đo giai đoạn 1–7](https://github.com/trungtn87/Ai-PetServe/blob/1f39136df6ae326182b262dd9f7e98bf6013516e/docs/owner/Z-DEF.md)
 
-[Giai đoạn 8](https://github.com/trungtn87/ai-petserve/blob/c0b66f494d526415b9e5cefed03d4c31fba6428e/docs/owner/Z-DEF.md) · [Ghép tháp bằng lõi](#ghép-tháp-bằng-lõi) · [Bốn máy, mỗi tầng một luật](#bốn-máy-mỗi-tầng-một-luật) · [Đợt cuối có chuyện](#đợt-cuối-có-chuyện) · [Trùm theo khu và ba tháp](#trùm-theo-khu-và-ba-tháp) · [Sửa lỗi 2.16.1](#sửa-lỗi-2161) · [Quà chờ](#quà-chờ) · [Ba trùm mới](#ba-trùm-mới) · [Sinh tồn](#sinh-tồn) · [Lái máy](#lái-máy) · [Căn cứ và các màn mới](#căn-cứ-và-các-màn-mới) · [Bản đồ nhiều đường](#bản-đồ-nhiều-đường) · [Hình ảnh 12B](#hình-ảnh-12b) · [Hình ảnh 12A](#hình-ảnh-12a) · [Bản đồ](#bản-đồ-theo-chương) · [Bảng bot](#bảng-bot) · [42 đặc tính](#42-đặc-tính)
+[Giai đoạn 8](https://github.com/trungtn87/ai-petserve/blob/c0b66f494d526415b9e5cefed03d4c31fba6428e/docs/owner/Z-DEF.md) · [Món ghép và chạy tiếp](#món-ghép-và-chạy-tiếp) · [Ghép tháp bằng lõi](#ghép-tháp-bằng-lõi) · [Bốn máy, mỗi tầng một luật](#bốn-máy-mỗi-tầng-một-luật) · [Đợt cuối có chuyện](#đợt-cuối-có-chuyện) · [Trùm theo khu và ba tháp](#trùm-theo-khu-và-ba-tháp) · [Sửa lỗi 2.16.1](#sửa-lỗi-2161) · [Quà chờ](#quà-chờ) · [Ba trùm mới](#ba-trùm-mới) · [Sinh tồn](#sinh-tồn) · [Lái máy](#lái-máy) · [Căn cứ và các màn mới](#căn-cứ-và-các-màn-mới) · [Bản đồ nhiều đường](#bản-đồ-nhiều-đường) · [Hình ảnh 12B](#hình-ảnh-12b) · [Hình ảnh 12A](#hình-ảnh-12a) · [Bản đồ](#bản-đồ-theo-chương) · [Bảng bot](#bảng-bot) · [42 đặc tính](#42-đặc-tính)
 
 Owner duyệt giai đoạn 11 lúc 00:01 ngày 24/12/2026 và giao Claude viết. Bản 4046 đã đo trên Linux, chờ thử máy. [Bảng theo bản đồ](#giai-đoạn-11--4046) · [Nghiệm thu và quay lại](#nghiệm-thu-4046) · [Bản 4043](https://github.com/trungtn87/ai-petserve/blob/1785bb5/docs/owner/Z-DEF.md)
+
+## Món ghép và chạy tiếp
+
+Phần 19A của giai đoạn 19, Owner duyệt lúc 12:32 ngày 25/12/2026. Mục đích: món ở cổng có liên quan tới nhau, và lúc máy mạnh nhất thì được đi tiếp thay vì hết ván. Vẫn một ngón tay, không thêm nút trong trận.
+
+### Năm món ghép
+
+| Món ghép | Từ | Việc của nó |
+|---|---|---|
+| Tên lửa sấm | Tên lửa dò và Tia sét | Tên lửa nổ thì sét nảy sang hai con trong vòng 2 ô |
+| Mưa băng | Thêm nòng và Đạn băng | Cứ 5 giây băng rơi trúng mọi quái trên bàn, đau và chậm lại |
+| Đại pháo | Sát thương và Đạn xuyên | Cứ 4 giây một phát rộng gần 2 ô, xuyên cả cột |
+| Phi đội | Bắn nhanh và Máy bay con | Bốn máy bay con thay cho hai |
+| Giáp sống | Vá giáp và Khiên | Mỗi giây hồi 0,3% giáp và 2 khiên, khiên dừng ở 40 |
+
+- Đủ hai món thì tự ghép, món gốc vẫn còn. Mỗi món chỉ thuộc một cặp.
+- Cổng ghi sẵn "Ghép: ..." trên món ghép được. Có một nửa cặp thì một nửa số cổng chắc chắn mời nửa kia.
+- Gara có nút xem cả năm cặp.
+
+### Chạy tiếp
+
+- Hạ trùm xong: đi luôn tầng sau với hết món đang có, giáp còn lại cộng 40%. Hoặc về gara.
+- Mỗi chặng quái trâu gấp 2,4 lần, cộng với phần tăng của tầng.
+- Qua chặng nào nhận thưởng và lõi của tầng đó ngay. Cả chuỗi tính một lượt thưởng trong ngày. Hỏng thì hết chuỗi, phần đã nhận còn nguyên.
+- Chuỗi được lưu ở đầu chặng. Thoát ra rồi vào lại thì đánh lại chặng đó. Thua một ván thường không làm mất chuỗi đang để dành.
+- Gara ghi chuỗi dài nhất.
+
+### Chỉnh sức
+
+- Máu quái và trùm thêm 35% để bù cho món ghép. Phiếu ghi 25%, đo kỹ thì chưa đủ.
+- Quái chạm vạch tường đau hơn 50%, tầng Bầy đàn thêm 35% máu, tầm ném của Máy cối từ 1,2 xuống 1,1 ô. Không có ba chỗ này thì đứng yên một chỗ thắng tới 17% số ván của Máy cối.
+
+### Đo 4062
+
+| Thắng tầng đầu của chuỗi | Máy súng | Máy tia | Máy cối | Máy lửa |
+|---|---:|---:|---:|---:|
+| Bình thường, vừa cấp | 100% | 97% | 98% | 100% |
+| Tay mơ, vừa cấp | 62% | 83% | 61% | 68% |
+| Bình thường, thiếu 4 cấp | 61% | 63% | 69% | 81% |
+
+Mỗi ô 112 ván ở bảy tầng. Đứng yên thắng 1 trong 528 ván. Ván thắng dài 2 phút 8 tới 2 phút 20. Tay mơ khó hơn bản 4061.
+
+Thắng khi có sẵn một cặp và thiếu 6 cấp, tắt rồi bật phần ghép, mỗi ô 80 ván:
+
+| Món ghép | Máy súng | Máy tia | Máy cối | Máy lửa |
+|---|---:|---:|---:|---:|
+| Tên lửa sấm | 36 → 60 | 25 → 41 | 46 → 50 | 61 → 72 |
+| Mưa băng | 21 → 56 | 26 → 55 | 51 → 76 | 61 → 77 |
+| Đại pháo | 47 → 72 | 41 → 66 | 46 → 71 | 62 → 85 |
+| Phi đội | 22 → 53 | 36 → 55 | 50 → 63 | 57 → 78 |
+| Giáp sống | 6 → 21 | 11 → 40 | 7 → 37 | 32 → 83 |
+
+Chuỗi: giữa bảng thắng liền thêm 2 tới 3 tầng sau tầng đầu, dài nhất thêm 4 tầng. Không ai chạy mãi.
+
+Hiệu ứng vẽ bằng code, không thêm tranh. Không thêm thư viện, quyền, mạng, AI hay âm thanh. Bản lưu giữ kiểu 8, chỉ thêm chuỗi đang dở và chuỗi dài nhất. Cài lại 2.20.0 vẫn đọc được, chơi tiếp ở đó thì mất hai mục này.
+
+### Nghiệm thu 4062
+
+- [x] [Test 19A](../../packages/z_def/test/phase19a_test.dart): năm cặp, cổng báo, từng món ghép, thưởng và lõi của chuỗi, lưu và mở lại, chuỗi hỏng, bốn cỡ màn, chữ gấp đôi, thời gian vẽ.
+- [x] Đã xem ảnh gara có chuỗi, bảng món ghép, cổng báo, Mưa băng và màn kết quả ở 412 × 915.
+- [ ] Thử máy Android: hiệu ứng ghép không che đạn tím, không giật, chuỗi 3 tầng không mỏi tay.
+- [ ] Chờ Owner nghiệm thu.
 
 ## Ghép tháp bằng lõi
 
@@ -57,7 +119,7 @@ Phần 18A của giai đoạn 18, Owner duyệt lúc 11:10 ngày 25/12/2026. M�
 |---|---|---|
 | Máy súng | Có sẵn | Như cũ |
 | Máy tia | 1 lõi Mắt chúa, 300 linh kiện | Tia liên tục xuyên cả cột. Con đứng sau chịu nhẹ dần, quái bay chịu ba phần tư. |
-| Máy cối | 1 lõi Khổng lồ độc, 300 linh kiện | Mỗi giây tự ném hai quả vào chỗ đông nhất trong tầm 1,2 ô hai bên, nổ lan. |
+| Máy cối | 1 lõi Khổng lồ độc, 300 linh kiện | Mỗi giây tự ném hai quả vào chỗ đông nhất trong tầm 1,1 ô hai bên, nổ lan. |
 | Máy lửa | 1 lõi Chó ba đầu, 300 linh kiện | Ba luồng lửa xòe rộng, sát máy đau gần gấp ba ngoài xa. |
 
 - Cấp máy dùng chung cho cả bốn, đổi máy ở gara lúc nào cũng được.

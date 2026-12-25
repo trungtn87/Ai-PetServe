@@ -37,6 +37,23 @@ extension GiftLook on MechGift {
   };
 }
 
+extension ComboLook on MechCombo {
+  Color get color => switch (this) {
+    MechCombo.thunder => const Color(0xffc8a8ff),
+    MechCombo.hail => const Color(0xff9fe4ff),
+    MechCombo.cannon => const Color(0xffff9a5a),
+    MechCombo.squad => const Color(0xff61f2dd),
+    MechCombo.living => GcColors.pulse,
+  };
+  IconData get icon => switch (this) {
+    MechCombo.thunder => Icons.thunderstorm,
+    MechCombo.hail => Icons.severe_cold,
+    MechCombo.cannon => Icons.flare,
+    MechCombo.squad => Icons.flight_takeoff,
+    MechCombo.living => Icons.health_and_safety,
+  };
+}
+
 extension RigLook on Rig {
   Color get color => switch (this) {
     Rig.gun => GcColors.amberTop,
@@ -163,6 +180,7 @@ class MechPainter extends CustomPainter {
     // Lửa và tia nằm dưới quái, vệt báo và đạn tím luôn nằm trên.
     if (run.rig == Rig.fire) _flame(canvas, cell);
     if (run.rig == Rig.ray) _ray(canvas, cell);
+    _cannon(canvas, cell);
     for (final h in run.hazards) {
       h.rock ? _rock(canvas, h, cell) : _hazard(canvas, h, cell);
     }
@@ -309,8 +327,66 @@ class MechPainter extends CustomPainter {
           cell * .28,
           width: box.width - cell * .5,
         );
+      if (g.taken == null) _match(canvas, gift, box, cell);
       if (fade < 1) canvas.restore();
     }
+  }
+
+  /// Bảng nhỏ trên cổng: món này hợp với món đang có thành gì.
+  void _match(Canvas canvas, MechGift gift, Rect box, double cell) {
+    final combo = run.completes(gift);
+    if (combo == null) return;
+    final tag = RRect.fromRectAndRadius(
+      Rect.fromCenter(
+        center: Offset(box.center.dx, box.top - cell * .55),
+        width: box.width,
+        height: cell * .56,
+      ),
+      Radius.circular(cell * .16),
+    );
+    _glow(canvas, box.center, cell * 1.9, GcColors.energy, .5);
+    canvas
+      ..drawRRect(tag, Paint()..color = const Color(0xf0402c08))
+      ..drawRRect(
+        tag,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2
+          ..color = GcColors.energy,
+      );
+    labels.draw(
+      canvas,
+      'Ghép: ${combo.label}',
+      tag.center,
+      cell * .29,
+      color: GcColors.energy,
+      width: box.width,
+    );
+  }
+
+  /// Phát Đại pháo xuyên cột, nằm dưới quái và đạn tím.
+  void _cannon(Canvas canvas, double cell) {
+    final age = (run.tick - run.cannonAt) / 18;
+    if (age < 0 || age >= 1) return;
+    final x = run.cannonX * cell, fade = 1 - age;
+    for (final (k, color, a) in const [
+      (1.0, Color(0xffff7a2a), .4),
+      (.6, Color(0xffffb05a), .6),
+      (.22, Colors.white, .9),
+    ]) {
+      final half = PilotRun.cannonHalf * cell * k * (.5 + fade * .5);
+      canvas.drawRect(
+        Rect.fromLTRB(x - half, -cell * 2, x + half, (mechRow - .8) * cell),
+        Paint()..color = color.withValues(alpha: a * fade),
+      );
+    }
+    _glow(
+      canvas,
+      Offset(x, (mechRow - 1) * cell),
+      cell * 1.6,
+      const Color(0xffffc27a),
+      fade,
+    );
   }
 
   void _bar(Canvas canvas, Rect r, Color color) {
@@ -760,15 +836,17 @@ class MechPainter extends CustomPainter {
         Paint()
           ..style = PaintingStyle.stroke
           ..strokeWidth = 4
-          ..color = const Color(0xaa6ac4ff),
+          ..color = run.has(MechCombo.living)
+              ? const Color(0xcc8cff6a)
+              : const Color(0xaa6ac4ff),
       );
     }
-    for (var i = 0; i < math.min(2, run.count(MechGift.drone)); i++) {
+    for (var i = 0; i < run.flock; i++) {
       final o =
           p +
           Offset(
-            (i == 0 ? 1.15 : -1.15) * cell,
-            cell * (-.4 + math.sin(run.tick / 14 + i) * .08),
+            PilotRun.droneAt(i) * cell,
+            cell * ((i < 2 ? -.4 : .05) + math.sin(run.tick / 14 + i) * .08),
           );
       _glow(canvas, o, cell * .4, const Color(0xff61f2dd), .6);
       _bar(
@@ -831,10 +909,57 @@ class MechPainter extends CustomPainter {
           cell * .34,
           color: const Color(0xffffe27a),
         );
+      case SparkKind.combo:
+        final color = s.combo!.color;
+        _glow(canvas, p, cell * (1.6 + a * 3), color, 1 - a);
+        canvas.drawCircle(
+          p,
+          cell * (1 + a * 2.6),
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 5 * (1 - a)
+            ..color = color.withValues(alpha: 1 - a),
+        );
+        labels.draw(
+          canvas,
+          '${s.combo!.label}!',
+          p - Offset(0, cell * (2.3 + a * .6)),
+          cell * .52,
+          color: color,
+        );
+      case SparkKind.ice:
+        _shard(canvas, p, cell, a);
       case SparkKind.pickup:
         _glow(canvas, p, cell * 1.2, GcColors.energy, 1 - a);
       case SparkKind.roar:
         break;
+    }
+  }
+
+  /// Mảnh băng rơi xuống con quái rồi vỡ.
+  void _shard(Canvas canvas, Offset p, double cell, double a) {
+    const cold = Color(0xff9fe4ff);
+    if (a < .25) {
+      final c = p - Offset(0, cell * (1 - a * 4) * 2.2);
+      canvas.drawPath(
+        Path()
+          ..moveTo(c.dx, c.dy + cell * .4)
+          ..lineTo(c.dx - cell * .15, c.dy - cell * .1)
+          ..lineTo(c.dx, c.dy - cell * .4)
+          ..lineTo(c.dx + cell * .15, c.dy - cell * .1)
+          ..close(),
+        Paint()..color = const Color(0xffe6f8ff),
+      );
+      return;
+    }
+    final u = (a - .25) / .75;
+    _glow(canvas, p, cell * (.6 + u * .4), cold, 1 - u);
+    for (var i = 0; i < 6; i++) {
+      canvas.drawCircle(
+        p + Offset.fromDirection(i * 1.047 + .4, cell * (.2 + u * .5)),
+        cell * .07 * (1 - u),
+        Paint()..color = const Color(0xffe6f8ff),
+      );
     }
   }
 

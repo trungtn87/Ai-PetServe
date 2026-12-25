@@ -9,7 +9,7 @@ import 'package:z_def/core/storage.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   const storage = PrefsZDefStorage();
-  const v1 = 'z_def.save.v1', v2 = 'z_def.save.v2', v6 = 'z_def.save.v6';
+  const v1 = 'z_def.save.v1', v2 = 'z_def.save.v2', v7 = 'z_def.save.v7';
   final old = {
     'parts': 143,
     'towers': {'gun': 7},
@@ -20,13 +20,13 @@ void main() {
     'stars': {'1': 3, '2': 1},
     'won': [1, 2],
   };
-  test('Mở lần đầu tự chuyển v1, giữ mọi cấp và chỉ dùng v6 từ đó', () async {
+  test('Mở lần đầu tự chuyển v1, giữ mọi cấp và chỉ dùng v7 từ đó', () async {
     SharedPreferences.setMockInitialValues({v1: jsonEncode(old)});
     final c = await Campaign.open(storage);
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getString(v1), jsonEncode(old));
-    final saved = jsonDecode(prefs.getString(v6)!) as Map;
-    expect(saved.remove('schema'), 6);
+    final saved = jsonDecode(prefs.getString(v7)!) as Map;
+    expect(saved.remove('schema'), 7);
     expect(saved.remove('evolution'), {'recent': [], 'history': []});
     expect(saved.remove('legacy'), ['ice']);
     expect(saved, old);
@@ -37,7 +37,7 @@ void main() {
     expect((await Campaign.open(storage)).progress.parts, 144);
   });
 
-  test('2.1.0+4040 chuyển từ v2 sang v6, giữ khóa gốc và cài đặt', () async {
+  test('2.1.0+4040 chuyển từ v2 sang v7, giữ khóa gốc và cài đặt', () async {
     final source = jsonEncode({
       ...old,
       'reduced': true,
@@ -52,9 +52,9 @@ void main() {
     expect(c.progress.gems, isEmpty);
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getString(v2), source);
-    expect(jsonDecode(prefs.getString(v6)!), {
+    expect(jsonDecode(prefs.getString(v7)!), {
       ...jsonDecode(source) as Map,
-      'schema': 6,
+      'schema': 7,
     });
     c.progress.parts = 222;
     await c.save();
@@ -63,7 +63,7 @@ void main() {
     expect(prefs.getKeys(), isEmpty);
   });
 
-  test('4042 giữ khóa v3 sau khi ghi v6 và đọc lại', () async {
+  test('4042 giữ khóa v3 sau khi ghi v7 và đọc lại', () async {
     const v3 = 'z_def.save.v3';
     final source = jsonEncode({
       ...old,
@@ -74,7 +74,7 @@ void main() {
     final c = await Campaign.open(storage);
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getString(v3), source);
-    expect(jsonDecode(prefs.getString(v6)!)['schema'], 6);
+    expect(jsonDecode(prefs.getString(v7)!)['schema'], 7);
     c.progress.parts++;
     await c.save();
     expect((await Campaign.open(storage)).progress.parts, 144);
@@ -82,7 +82,7 @@ void main() {
     expect(prefs.getKeys(), isEmpty);
   });
 
-  test('4043 giữ khóa v4 sau khi ghi v6 và đọc lại', () async {
+  test('4043 giữ khóa v4 sau khi ghi v7 và đọc lại', () async {
     const v4 = 'z_def.save.v4';
     final source = jsonEncode({
       ...old,
@@ -93,7 +93,7 @@ void main() {
     final c = await Campaign.open(storage);
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getString(v4), source);
-    expect(jsonDecode(prefs.getString(v6)!)['schema'], 6);
+    expect(jsonDecode(prefs.getString(v7)!)['schema'], 7);
     c.progress.parts++;
     await c.save();
     expect((await Campaign.open(storage)).progress.parts, 144);
@@ -101,7 +101,7 @@ void main() {
     expect(prefs.getKeys(), isEmpty);
   });
 
-  test('4056 giữ khóa v5 sau khi ghi v6 và đọc lại', () async {
+  test('4056 giữ khóa v5 sau khi ghi v7 và đọc lại', () async {
     const v5 = 'z_def.save.v5';
     final source = jsonEncode({
       ...old,
@@ -113,11 +113,32 @@ void main() {
     final prefs = await SharedPreferences.getInstance();
     // Cài lại 2.16.0 thì về đúng tiến trình trước khi cập nhật.
     expect(prefs.getString(v5), source);
-    expect(jsonDecode(prefs.getString(v6)!)['schema'], 6);
+    expect(jsonDecode(prefs.getString(v7)!)['schema'], 7);
     c.progress.parts++;
     await c.save();
     expect((await Campaign.open(storage)).progress.parts, 144);
     expect(prefs.getString(v5), source);
+    await c.reset();
+    expect(prefs.getKeys(), isEmpty);
+  });
+
+  test('4059 giữ khóa v6 sau khi ghi v7 và đọc lại', () async {
+    const v6 = 'z_def.save.v6';
+    final source = jsonEncode({
+      ...old,
+      'schema': 6,
+      'legacy': ['ice'],
+    });
+    SharedPreferences.setMockInitialValues({v6: source});
+    final c = await Campaign.open(storage);
+    final prefs = await SharedPreferences.getInstance();
+    // Cài lại 2.18.0 thì về đúng tiến trình trước khi cập nhật.
+    expect(prefs.getString(v6), source);
+    expect(jsonDecode(prefs.getString(v7)!)['schema'], 7);
+    c.progress.parts++;
+    await c.save();
+    expect((await Campaign.open(storage)).progress.parts, 144);
+    expect(prefs.getString(v6), source);
     await c.reset();
     expect(prefs.getKeys(), isEmpty);
   });
@@ -133,7 +154,7 @@ void main() {
       SharedPreferences.setMockInitialValues({...other, v1: jsonEncode(old)});
       final c = await Campaign.open(storage);
       final prefs = await SharedPreferences.getInstance();
-      expect(prefs.getKeys(), containsAll([v1, v6]));
+      expect(prefs.getKeys(), containsAll([v1, v7]));
       await c.reset();
       await prefs.reload();
       final reopened = await Campaign.open(storage);

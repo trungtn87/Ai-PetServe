@@ -2,6 +2,8 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../core/bosses.dart';
+import 'boss_look.dart';
 import 'palette.dart';
 import 'steel.dart';
 
@@ -19,6 +21,17 @@ typedef Reward = ({
   Color color,
   int? count,
 });
+
+/// Dòng thưởng lõi trùm ở màn kết quả.
+Reward coreReward(BossKind kind) => (
+  icon: Icons.hexagon,
+  text: '1 lõi ${kind.label}',
+  label: kind == BossKind.queen
+      ? 'Để dành cho ghép tháp'
+      : 'Dùng ở gara Lái máy',
+  color: kind.color,
+  count: null,
+);
 
 /// Phần đầu màn kết quả: sao rơi từng cái, tia sáng quay, thưởng đếm lên.
 class ResultHeader extends StatefulWidget {

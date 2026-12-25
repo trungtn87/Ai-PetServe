@@ -1511,6 +1511,9 @@ class PlayScreenState extends State<PlayScreen>
         color: GcColors.energy,
         count: result.parts,
       ),
+      if (widget.campaign.progress.bossOf(widget.level) case final kind?
+          when result.firstWin)
+        coreReward(kind),
       if (chapterOf(widget.level) >= 12 && stageOf(widget.level) == 5) ...[
         if (result.firstWin)
           (

@@ -37,11 +37,27 @@ extension GiftLook on MechGift {
   };
 }
 
+extension RigLook on Rig {
+  Color get color => switch (this) {
+    Rig.gun => GcColors.amberTop,
+    Rig.ray => const Color(0xff61e6ff),
+    Rig.mortar => const Color(0xffb4ff3a),
+    Rig.fire => const Color(0xffff8a3a),
+  };
+
+  /// Tấm tranh của máy.
+  String get sheet => this == Rig.gun ? 'mech' : 'rigs';
+
+  /// Khung hình bước đi thứ [beat]; máy súng đổi hình theo [stage].
+  String frame({int stage = 3, int beat = 0}) =>
+      this == Rig.gun ? 'mech${stage}_$beat' : 'rig_${name}_$beat';
+}
+
 /// Mỗi tầng một khu, đi vòng qua năm khu.
 Zone zoneOf(int floor) => Zone.values[(floor - 1) % Zone.values.length];
 
 Set<String> mechSheets(int floor) => {
-  'mech',
+  for (final r in Rig.values) r.sheet,
   'hub_parts',
   BossKind.at(floor - 1).sheet,
   zoneOf(floor).board,
@@ -144,10 +160,16 @@ class MechPainter extends CustomPainter {
     for (final c in run.cells) {
       _powerCell(canvas, Offset(c.x, c.y) * cell, cell);
     }
+    // Lửa và tia nằm dưới quái, vệt báo và đạn tím luôn nằm trên.
+    if (run.rig == Rig.fire) _flame(canvas, cell);
+    if (run.rig == Rig.ray) _ray(canvas, cell);
     for (final h in run.hazards) {
-      _hazard(canvas, h, cell);
+      h.rock ? _rock(canvas, h, cell) : _hazard(canvas, h, cell);
     }
     _prey(canvas, cell, size);
+    for (final b in run.bombs) {
+      _bomb(canvas, b, cell);
+    }
     for (final s in run.shots) {
       s.rocket ? _rocket(canvas, s, cell) : _bullet(canvas, s, cell);
     }
@@ -170,7 +192,14 @@ class MechPainter extends CustomPainter {
     canvas.restore();
   }
 
-  void _glow(Canvas canvas, Offset c, double r, Color color, [double a = 1]) {
+  void _glow(
+    Canvas canvas,
+    Offset c,
+    double r,
+    Color color, [
+    double a = 1,
+    BlendMode mode = BlendMode.plus,
+  ]) {
     final art = _art;
     if (art == null || a <= 0) return;
     canvas.drawImageRect(
@@ -178,7 +207,7 @@ class MechPainter extends CustomPainter {
       const Rect.fromLTWH(0, 0, 64, 64),
       Rect.fromCircle(center: c, radius: r),
       Paint()
-        ..blendMode = BlendMode.plus
+        ..blendMode = mode
         ..colorFilter = ColorFilter.mode(
           color.withValues(alpha: a.clamp(0, 1)),
           BlendMode.modulate,
@@ -380,6 +409,134 @@ class MechPainter extends CustomPainter {
 
   static const _warnRow = 9.6;
 
+  /// Đá của tầng Mưa đá: bóng đỏ lớn dần ở hàng của máy rồi đá rơi xuống.
+  void _rock(Canvas canvas, Hazard h, double cell) {
+    final u = ((run.tick - h.shown) / (h.from - h.shown)).clamp(0.0, 1.0);
+    final c = Offset(h.x, mechRow) * cell, r = cell * h.width * .5;
+    canvas
+      ..drawRect(
+        Rect.fromLTRB(c.dx - r, -cell * 2, c.dx + r, c.dy),
+        Paint()..color = Color.fromRGBO(255, 59, 48, .08 + u * .1),
+      )
+      ..drawOval(
+        Rect.fromCenter(center: c, width: r * 2 * u, height: r * u),
+        Paint()..color = const Color(0x88ff3b30),
+      )
+      ..drawOval(
+        Rect.fromCenter(center: c, width: r * 2, height: r),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 3
+          ..color = const Color(0xffff6a5a),
+      );
+    if (u < .6) {
+      labels.icon(
+        canvas,
+        Icons.warning_rounded,
+        Offset(h.x, _warnRow) * cell,
+        cell * .8,
+        const Color(0xffffd0c8),
+      );
+    }
+    final fall = ((run.tick - h.from + 26) / 26).clamp(0.0, 1.0);
+    if (fall <= 0) return;
+    final p = Offset(c.dx, c.dy - (1 - fall * fall) * cell * 13);
+    final late = h.live(run.tick) ? (run.tick - h.from) / (h.to - h.from) : 0.0;
+    if (late > 0) _glow(canvas, c, r * (1.2 + late), const Color(0xffffb27a));
+    final wide = r * 3 * (1 - late * .5);
+    if (_art?.draw(canvas, 'rock', p, wide) != true) {
+      canvas.drawCircle(
+        p,
+        wide * .36,
+        Paint()..color = const Color(0xff8a7762),
+      );
+    }
+  }
+
+  /// Tia của Máy tia: ba lớp sáng, rìa mờ để vẫn thấy sàn và đạn tím.
+  void _ray(Canvas canvas, double cell) {
+    final x = run.x * cell, w = run.rayHalf * cell;
+    final beat = still ? 1.0 : .92 + .08 * math.sin(run.tick * .6);
+    for (final (k, inner, a) in const [
+      (2.1, Color(0xff2fb8ff), .42),
+      (1.1, Color(0xff61e6ff), .7),
+      (.42, Colors.white, .95),
+    ]) {
+      final half = w * k * beat;
+      canvas.drawRect(
+        Rect.fromLTRB(x - half, -cell * 2, x + half, (mechRow - .95) * cell),
+        Paint()
+          ..shader = ui.Gradient.linear(
+            Offset(x - half, 0),
+            Offset(x + half, 0),
+            [
+              inner.withValues(alpha: 0),
+              inner.withValues(alpha: a),
+              inner.withValues(alpha: a),
+              inner.withValues(alpha: 0),
+            ],
+            const [0, .35, .65, 1],
+          ),
+      );
+    }
+    _glow(
+      canvas,
+      Offset(x, (mechRow - 1) * cell),
+      cell * .7,
+      const Color(0xff9af0ff),
+    );
+  }
+
+  /// Ba luồng lửa: đốm sáng bay lên, vàng gần máy, đỏ mờ dần ở xa.
+  void _flame(Canvas canvas, double cell) {
+    const reach = mechRow - PilotRun.flameTop;
+    final from = Offset(run.x, mechRow - .7) * cell;
+    for (final side in const [-1, 0, 1]) {
+      for (var i = 0; i < 13; i++) {
+        final u = still
+            ? (i + .5) / 13
+            : (i / 13 + run.tick * .02 + (side + 1) * .03) % 1;
+        final sway = still ? 0 : math.sin(i * 2.4 + run.tick * .2) * .14;
+        final p =
+            from +
+            Offset(
+              (side * run.flameHalf(u) * .72 + sway) * cell,
+              -u * (reach - .7) * cell,
+            );
+        _glow(
+          canvas,
+          p,
+          cell * (.3 + u * .95),
+          Color.lerp(const Color(0xffffe08a), const Color(0xffff3a12), u)!,
+          (1 - u * .75) * .9,
+          // Lửa phủ lên sàn chứ không cộng sáng, để sàn xanh vẫn ra màu lửa.
+          BlendMode.srcOver,
+        );
+      }
+    }
+  }
+
+  void _bomb(Canvas canvas, Bomb b, double cell) {
+    final t = ((run.tick - b.from) / (b.at - b.from)).clamp(0.0, 1.0);
+    final to = Offset(b.x, b.y) * cell;
+    final from = Offset(b.startX, mechRow - .9) * cell;
+    final p =
+        Offset.lerp(from, to, t)! -
+        Offset(0, math.sin(t * math.pi) * cell * 1.5);
+    canvas.drawCircle(
+      to,
+      cell * run.bombReach * (.45 + .4 * t),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.5
+        ..color = Rig.mortar.color.withValues(alpha: .55),
+    );
+    _glow(canvas, p, cell * .5, Rig.mortar.color, .8);
+    canvas
+      ..drawCircle(p, cell * .24, Paint()..color = const Color(0xff1a2a10))
+      ..drawCircle(p, cell * .17, Paint()..color = Rig.mortar.color);
+  }
+
   void _powerCell(Canvas canvas, Offset p, double cell) {
     _glow(canvas, p, cell * .44, GcColors.energy, .8);
     _bar(
@@ -453,8 +610,7 @@ class MechPainter extends CustomPainter {
         final t => '${t.name}_${((e.y * 14).floor() + e.id) % 8}',
       };
       final drawn =
-          _art?.draw(canvas, frame, p, e.kind.span * cell, paint: paint) ??
-          false;
+          _art?.draw(canvas, frame, p, e.span * cell, paint: paint) ?? false;
       if (!drawn) {
         canvas.drawCircle(
           p,
@@ -556,9 +712,10 @@ class MechPainter extends CustomPainter {
       _glow(canvas, p, cell * 1.63, const Color(0xffffa21a), .7);
     }
     final firing = run.tick - run.firedAt < 4;
-    final frame = firing && !still
+    final gun = run.rig == Rig.gun;
+    final frame = gun && firing && !still
         ? 'mech${run.stage}_s0'
-        : 'mech${run.stage}_${run.tick ~/ 6 % 8}';
+        : run.rig.frame(stage: run.stage, beat: run.tick ~/ 6 % 8);
     canvas
       ..save()
       ..translate(p.dx, p.dy)
@@ -568,7 +725,7 @@ class MechPainter extends CustomPainter {
           canvas,
           frame,
           Offset.zero,
-          cell * (2.55 + run.stage * .14),
+          cell * ((gun ? 2.55 : 3.15) + run.stage * .14),
           paint: run.tick - run.hurtAt < 8
               ? (Paint()
                   ..filterQuality = FilterQuality.medium
@@ -587,7 +744,7 @@ class MechPainter extends CustomPainter {
       );
     }
     canvas.restore();
-    if (firing && !still) {
+    if (gun && firing && !still) {
       for (final side in const [-1, 1]) {
         _glow(
           canvas,

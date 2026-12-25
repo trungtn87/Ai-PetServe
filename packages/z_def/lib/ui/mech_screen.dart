@@ -31,7 +31,7 @@ class ModeDoor extends StatelessWidget {
   ModeDoor.mech(Hangar hangar, {required this.onTap})
     : title = 'Lái máy',
       sub = 'Tầng ${hangar.floor}',
-      frame = 'mech${hangar.floor > 1 ? 3 : 1}_0',
+      frame = hangar.rig.frame(stage: hangar.floor > 1 ? 3 : 1),
       colors = const [Color(0xff7a4a12), Color(0xff3a2208)],
       outline = GcColors.amberTop,
       super(key: const Key('mech-door'));
@@ -50,7 +50,7 @@ class ModeDoor extends StatelessWidget {
   final List<Color> colors;
   final Color outline;
   final VoidCallback onTap;
-  static const mechSheet = 'mech';
+  static const mechSheets = {'mech', 'rigs'};
 
   @override
   Widget build(BuildContext context) => SteelTap(
@@ -118,6 +118,9 @@ class MechScreenState extends State<MechScreen>
   MechLabels? _labels;
   _Stage _stage = _Stage.garage;
   late int floor = progress.hangar.floor;
+
+  /// Máy đang xem ở gara, có thể chưa mở.
+  late Rig rig = progress.hangar.rig;
   PilotRun? run;
   PilotPay? _pay;
   bool paused = false, _storageError = false;
@@ -192,6 +195,7 @@ class MechScreenState extends State<MechScreen>
       floor: floor,
       level: hangar.level,
       seed: widget.seed ?? _now.microsecondsSinceEpoch & 0x7fffffff,
+      rig: hangar.rig,
     );
     _pay = null;
     _units = _ending = _intro = 0;
@@ -313,6 +317,7 @@ class MechScreenState extends State<MechScreen>
   );
 
   Widget _garage() {
+    final rule = FloorRule.of(floor), owned = hangar.owns(rig);
     final level = hangar.level, price = mechPrice(level);
     final first = floor == hangar.floor, left = hangar.left(_now);
     return Column(
@@ -333,9 +338,32 @@ class MechScreenState extends State<MechScreen>
                 const SizedBox(height: 8),
                 Showcase(
                   board: zoneOf(floor).board,
-                  frame: 'mech${hangar.floor > 1 ? 3 : 1}_0',
+                  frame: rig.frame(stage: hangar.floor > 1 ? 3 : 1),
+                  glow: rig.color.withValues(alpha: .6),
                 ),
                 const SizedBox(height: 8),
+                if (rule != FloorRule.none) ...[
+                  _rulePlate(rule),
+                  const SizedBox(height: 8),
+                ],
+                IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (final r in Rig.values) ...[
+                        if (r.index > 0) const SizedBox(width: 6),
+                        Expanded(child: _rigCard(r)),
+                      ],
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  '${rig.label}: ${rig.tip.toLowerCase()}.',
+                  textAlign: TextAlign.center,
+                ),
+                if (!owned) ...[const SizedBox(height: 8), _openButton()],
+                const SizedBox(height: 10),
                 Text(
                   'Máy chiến đấu cấp $level',
                   textAlign: TextAlign.center,
@@ -399,10 +427,110 @@ class MechScreenState extends State<MechScreen>
           child: MainButton(
             'Vào trận',
             icon: Icons.play_arrow_rounded,
-            onTap: _start,
+            sub: owned ? null : 'Mở ${rig.label} trước',
+            onTap: owned ? _start : null,
           ),
         ),
       ],
+    );
+  }
+
+  Widget _rulePlate(FloorRule rule) {
+    final suits = rule.suits;
+    return SteelPlate(
+      key: const Key('floor-rule'),
+      radius: 14,
+      colors: const [Color(0xff4a3216), Color(0xff2a1c0c)],
+      outline: GcColors.amberTop,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Luật tầng này · ${rule.label}',
+            style: const TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w800,
+              color: GcColors.energy,
+            ),
+          ),
+          Text(
+            suits == null
+                ? rule.tip
+                : '${rule.tip} ${suits.label} hợp tầng này.',
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _rigCard(Rig r) {
+    final owned = hangar.owns(r), picked = r == rig;
+    return SteelTap(
+      key: Key('rig-${r.name}'),
+      radius: 12,
+      selected: picked,
+      outline: picked ? r.color : null,
+      colors: picked
+          ? [r.color.withValues(alpha: .34), r.color.withValues(alpha: .1)]
+          : GcColors.steel,
+      padding: const EdgeInsets.fromLTRB(2, 4, 2, 6),
+      onTap: () {
+        setState(() {
+          rig = r;
+          if (owned) hangar.rig = r;
+        });
+        if (owned) unawaited(_save());
+      },
+      child: Column(
+        children: [
+          Opacity(
+            opacity: owned ? 1 : .55,
+            child: ArtIcon(r.frame(), size: 52, zoom: 1.35, plain: r.color),
+          ),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              r.label,
+              style: const TextStyle(fontWeight: FontWeight.w800),
+            ),
+          ),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              !owned
+                  ? 'Chưa mở'
+                  : r == hangar.rig
+                  ? 'Đang dùng'
+                  : 'Đã mở',
+              style: TextStyle(
+                fontSize: 12.5,
+                color: owned && r == hangar.rig
+                    ? GcColors.pulse
+                    : GcColors.textMuted,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _openButton() {
+    final kind = rig.core!, needs = progress.rigNeeds(rig);
+    return MainButton(
+      'Mở ${rig.label}',
+      key: const Key('rig-open'),
+      sub: needs.isEmpty
+          ? '1 lõi ${kind.label} và ${Rig.price} linh kiện'
+          : 'Còn thiếu ${needs.join(' và ')}',
+      icon: Icons.lock_open_rounded,
+      onTap: needs.isNotEmpty
+          ? null
+          : () {
+              setState(() => progress.openRig(rig));
+              unawaited(_save());
+            },
     );
   }
 
@@ -649,6 +777,21 @@ class MechScreenState extends State<MechScreen>
               ),
             ),
           ),
+        if (run.rule != FloorRule.none && run.seconds < 4)
+          Padding(
+            padding: const EdgeInsets.only(top: 60),
+            child: SteelPlate(
+              radius: 14,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+              child: Text(
+                'Luật tầng: ${run.rule.label}',
+                style: const TextStyle(
+                  fontWeight: FontWeight.w800,
+                  color: GcColors.energy,
+                ),
+              ),
+            ),
+          ),
         const Spacer(),
         _surge(run),
       ],
@@ -766,7 +909,7 @@ class MechScreenState extends State<MechScreen>
                   badge: Opacity(
                     opacity: run.won ? 1 : .6,
                     child: ArtIcon(
-                      'mech${run.stage}_0',
+                      run.rig.frame(stage: run.stage),
                       size: 128,
                       plain: GcColors.amberTop,
                     ),
@@ -779,6 +922,7 @@ class MechScreenState extends State<MechScreen>
                       color: GcColors.energy,
                       count: pay.parts,
                     ),
+                    if (pay.first) coreReward(run.bossKind),
                     if (pay.first)
                       (
                         icon: Icons.lock_open_rounded,

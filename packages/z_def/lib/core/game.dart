@@ -14,6 +14,7 @@ part 'challenge_result.dart';
 part 'boss_battle.dart';
 part 'mother.dart';
 part 'overtime.dart';
+part 'core_battle.dart';
 part 'deputy.dart';
 part 'siege.dart';
 part 'specialists.dart';
@@ -238,6 +239,7 @@ class Tower {
     this.scale = 1,
     this.weather = Weather.clear,
     this.open = false,
+    this.core,
   }) : priority = switch (type) {
          TowerType.antiAir => Priority.air,
          TowerType.seer => Priority.strongest,
@@ -253,6 +255,10 @@ class Tower {
   final Enhancements? enhancements;
   final int resistance;
   final Weather weather;
+
+  /// Lõi trùm lắp trong tháp và nhịp đếm của nó.
+  final TowerCore? core;
+  int coreBeat = 0;
   int venom = 0, speedCarry = 0, pollen = 0;
   bool get fog => weather == Weather.fog && type != TowerType.beam;
   String get label => fusion?.label ?? type.label;
@@ -658,6 +664,7 @@ class Game {
         slot,
         fusion.base,
         fusion: fusion,
+        core: progress.fitted[fusion.base],
         level: 10,
         ammo: 5,
         refinement: progress.refinement(fusion.base),
@@ -697,6 +704,7 @@ class Game {
       scale: scenario.damageScale,
       weather: scenario.weather,
       open: scenario.lanes != null,
+      core: progress.fitted[type],
     );
   }
 
@@ -760,6 +768,10 @@ class Game {
 
   /// Sao và lý do đã chốt lúc thắng, trước khi đánh tiếp.
   ({int stars, List<String> reasons})? victory;
+
+  /// Đang tính đòn của lõi, để lõi không tự gọi lại.
+  bool _coring = false;
+  final coreFlashes = <CoreFlash>[];
 
   /// Đợt thêm đang đánh hoặc vừa qua. 0 là chưa đánh tiếp.
   int extra = 0;
@@ -1527,6 +1539,7 @@ class Game {
       if (r.distance == end) _touchWall(r);
     }
     if (jars.isNotEmpty) _trip();
+    if (progress.fitted.isNotEmpty) _coreStep();
     if (mech case final m?) _mechStep(m);
     tick++;
     waveTick++;
@@ -1845,6 +1858,7 @@ class Game {
         ramp: amount - normal,
         burn: normal - damage(prev.normal, r.openArmor),
       );
+      if (t.core != null) _coreHit(r, amount / 1000, t);
     }
     t.exposure.removeWhere((id, _) => !active.contains(id));
     return active.isNotEmpty;
@@ -1876,6 +1890,7 @@ class Game {
       blast: amount - normal,
       burn: normal - hit(damage, r.openArmor),
     );
+    if (t?.core != null) _coreHit(r, damage, t!);
   }
 
   void _apply(

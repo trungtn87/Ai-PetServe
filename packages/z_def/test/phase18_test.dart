@@ -377,7 +377,7 @@ void main() {
       expect(c.corrupt, isFalse);
       final p = c.progress;
       final after = jsonDecode(save.value!) as Map<String, dynamic>;
-      expect(after.remove('schema'), 8);
+      expect(after.remove('schema'), 9);
       expect(after, raw..remove('schema'));
       expect(
         p.cores(BossKind.queen),

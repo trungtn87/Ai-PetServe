@@ -5,7 +5,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'package:z_def/core/config.dart';
+import 'package:z_def/core/catalog.dart';
+import 'package:z_def/core/config.dart' hide Element;
 import 'package:z_def/core/backup.dart';
 import 'package:z_def/core/game.dart';
 import 'package:z_def/core/evolution.dart';
@@ -14,6 +15,7 @@ import 'package:z_def/ui/mech_screen.dart';
 import 'package:z_def/ui/siege_screen.dart';
 import 'package:z_def/ui/play_screen.dart';
 import 'package:z_def/ui/squad.dart';
+import 'package:z_def/ui/tree.dart';
 import 'package:z_def/ui/zones.dart';
 
 import 'package:z_def/core/progress.dart';
@@ -704,6 +706,77 @@ void main() {
     );
     expect(p.stars[16], 2);
     await shot('challenge_result');
+  });
+
+  testWidgets('Lắp lõi vào tháp và hào quang trong trận', (tester) async {
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final p = Progress()
+      ..reduced = true
+      ..parts = 2600;
+    for (var i = 1; i <= 60; i++) {
+      p.stars[i] = 2;
+    }
+    p.chapter = p.unlockedChapter;
+    for (final t in TowerType.values) {
+      if (p.owns(t)) p.towers[t] = 10;
+    }
+    p.siege.best = 60;
+    p
+      ..fitCore(TowerType.gun, BossKind.eye)
+      ..fitCore(TowerType.cannon, BossKind.hound)
+      ..fitCore(TowerType.ice, BossKind.queen)
+      ..fitCore(TowerType.beam, BossKind.giant);
+    await tester.pumpWidget(
+      _app(
+        Scaffold(
+          body: EvolutionTree(
+            progress: p,
+            items: catalog,
+            onChanged: () {},
+            start: 'gun',
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await branch(tester, 'core');
+    await tester.drag(find.byType(ListView).first, const Offset(0, -330));
+    await tester.pumpAndSettle();
+    if (Platform.isLinux) {
+      await expectLater(
+        find.byType(EvolutionTree),
+        matchesGoldenFile(_golden('core_card')),
+      );
+    }
+    final g = Game(
+      loadChapter().last,
+      seed: 3,
+      level: 5,
+      effects: true,
+      progress: p,
+      loadout: Loadout(
+        towers: [
+          TowerType.gun,
+          TowerType.cannon,
+          TowerType.ice,
+          TowerType.beam,
+        ],
+        skills: [],
+      ),
+    )..energy = 9000;
+    for (final (i, slot) in g.positions.indexed) {
+      g.build(slot, g.loadout.towers.elementAt(i % 4));
+    }
+    g.start();
+    while (g.coreFlashes.map((f) => f.kind).toSet().length < 2 ||
+        g.robots.length < 4) {
+      if (g.phase == Phase.choice) g.choose(g.choices.first);
+      g.step();
+      if (g.tick > 200 * hz) fail('Lõi không phát tác');
+    }
+    await boardShot(tester, g, 'core_battle');
   });
 
   testWidgets('Đánh tiếp sau khi thắng, gọi máy và cất thưởng', (tester) async {

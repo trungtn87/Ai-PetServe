@@ -53,8 +53,9 @@ typedef SiegePay = ({
 typedef PilotPay = ({int parts, bool first, bool full, int left});
 
 /// Lõi trùm. Mỗi bài trùm chiến dịch, mỗi chương có đợt thêm 3, mỗi tầng Lái
-/// máy và mỗi mốc Sinh tồn cho một lõi ở lần đầu. Số lõi suy từ sao, tầng và kỷ lục nên thắng từ trước
-/// khi có lõi cũng được tính; bản lưu chỉ ghi số đã dùng.
+/// máy và mỗi mốc Sinh tồn cho một lõi ở lần đầu. Số lõi suy từ sao, tầng và
+/// kỷ lục nên thắng từ trước khi có lõi cũng được tính; bản lưu chỉ ghi số đã
+/// tiêu và số đang lắp trong tháp.
 extension BossCores on Progress {
   int coresEarned(BossKind kind) {
     var n = bossStages(kind);
@@ -73,7 +74,7 @@ extension BossCores on Progress {
   }
 
   int cores(BossKind kind) =>
-      max(0, coresEarned(kind) - (spentCores[kind] ?? 0));
+      max(0, coresEarned(kind) - (spentCores[kind] ?? 0) - coresHeld(kind));
 
   /// Còn thiếu gì để mở [rig]; rỗng là mở được.
   List<String> rigNeeds(Rig rig) => [

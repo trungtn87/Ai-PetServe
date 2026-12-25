@@ -339,7 +339,7 @@ void main() {
     final old = Progress.decode(jsonEncode(raw));
     expect(old.generated[66]!.layout, MapLayout.straight);
     expect(old.seenMaps, isEmpty);
-    expect(jsonDecode(old.encode())['schema'], 8);
+    expect(jsonDecode(old.encode())['schema'], 9);
     old.prepare(loadTemplates(), loadChapter().last);
     expect(old.generated[66]!.layout, MapLayout.straight);
   });

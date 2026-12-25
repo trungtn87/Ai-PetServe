@@ -16,6 +16,7 @@ part 'relief.dart';
 part 'gifts.dart';
 part 'hangar.dart';
 part 'extra.dart';
+part 'sockets.dart';
 
 enum Skill {
   strike('Không kích'),
@@ -70,8 +71,8 @@ class Payout {
 }
 
 class Progress {
-  /// Kiểu bản lưu. 8 thêm ba cách ghép tháp mới và ghép bằng lõi trùm.
-  static const schema = 8;
+  /// Kiểu bản lưu. 9 thêm lõi trùm lắp trong tháp.
+  static const schema = 9;
   final gems = <Gem>[];
   final mounted = <TowerType, List<Gem>>{};
   final recipes = <Fusion>{};
@@ -118,6 +119,9 @@ class Progress {
 
   /// Chế độ Sinh tồn, cũng chỉ góp linh kiện cho chiến dịch.
   final siege = Siege();
+
+  /// Lõi trùm đang lắp ở từng tháp.
+  final fitted = <TowerType, TowerCore>{};
 
   /// Số đợt thêm nhiều nhất đã qua ở từng bài.
   final extras = <int, int>{};
@@ -332,6 +336,11 @@ class Progress {
         if (!hangar.fresh) 'mech': hangar.toJson(),
         if (!siege.fresh) 'siege': siege.toJson(playing: includeLevels),
         if (!gifts.fresh) 'gifts': gifts.toJson(),
+        if (fitted.isNotEmpty)
+          'fitted': {
+            for (final e in fitted.entries)
+              e.key.name: [e.value.kind.name, e.value.level],
+          },
         if (extras.isNotEmpty)
           'extras': {for (final e in extras.entries) e.key.toString(): e.value},
         if (seenMaps.isNotEmpty) 'maps': [for (final m in seenMaps) m.name],
@@ -355,7 +364,7 @@ class Progress {
     if (raw == null) return Progress();
     final data = jsonDecode(raw) as Map<String, dynamic>;
     if (data.containsKey('schema') &&
-        !const [2, 3, 4, 5, 6, 7, schema].contains(data['schema'])) {
+        !const [2, 3, 4, 5, 6, 7, 8, schema].contains(data['schema'])) {
       throw const FormatException('Sai phiên bản');
     }
     final p = Progress()..parts = data['parts'] as int;
@@ -477,6 +486,7 @@ class Progress {
     }
     p.readExtras(data['extras']);
     p.readAdvanced(data);
+    p.readFitted(data['fitted']);
     if (data.containsKey("evolution")) {
       p.evolution.restore(data["evolution"] as Map<String, dynamic>, p);
     }

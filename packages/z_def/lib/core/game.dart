@@ -4,6 +4,7 @@ import 'config.dart';
 import 'evolution.dart';
 import 'catalog.dart';
 import 'rng.dart';
+import 'pilot.dart' show Rig;
 import 'progress.dart';
 
 part 'element_combat.dart';
@@ -12,6 +13,7 @@ part 'gadgets.dart';
 part 'challenge_result.dart';
 part 'boss_battle.dart';
 part 'mother.dart';
+part 'overtime.dart';
 part 'deputy.dart';
 part 'siege.dart';
 part 'specialists.dart';
@@ -32,6 +34,9 @@ enum Order {
   emp,
   tactic,
   surge,
+  more,
+  call,
+  steer,
 }
 
 typedef Command = ({
@@ -752,7 +757,17 @@ class Game {
       ...scenario.layout.extraSlots,
     ],
   ]);
-  int get stars => phase == Phase.won
+
+  /// Sao và lý do đã chốt lúc thắng, trước khi đánh tiếp.
+  ({int stars, List<String> reasons})? victory;
+
+  /// Đợt thêm đang đánh hoặc vừa qua. 0 là chưa đánh tiếp.
+  int extra = 0;
+  WallMech? mech;
+
+  int get stars => victory != null
+      ? victory!.stars
+      : phase == Phase.won
       ? starsFor(
           _health,
           maxWall * hz,
@@ -971,7 +986,8 @@ class Game {
 
   /// Chỉ ghi lệnh hợp lệ. Bot, giao diện và bản phát lại đi cùng đường.
   bool issue(Order order, [int column = 0, int argument = 0, int? target]) {
-    if (over || (phase == Phase.choice) != (order == Order.tactic)) {
+    if (over != (order == Order.more) ||
+        (phase == Phase.choice) != (order == Order.tactic)) {
       return false;
     }
     final tower = at(column);
@@ -983,6 +999,19 @@ class Game {
           return false;
         }
         _select(Tactic.values[argument]);
+      case Order.more:
+        if (!canExtend) return false;
+        _extend();
+      case Order.call:
+        if (!_summon()) return false;
+      case Order.steer:
+        if (mech?.active != true ||
+            column < 1 ||
+            column > columns ||
+            column == mech!.aim) {
+          return false;
+        }
+        mech!.aim = column;
       case Order.start:
         if (fighting) return false;
         _begin();
@@ -1153,7 +1182,13 @@ class Game {
     _barrier += 40 * hz * progress.rank(Mutation.shield);
     phase = Phase.battle;
     _next = 0;
-    if (wave != 2 || forecast.isEmpty) _prepareWave(wave);
+    if (extra > 0) {
+      // Đợt thêm là đợt cuối ra dày hơn, thêm quái đầu đàn như cũ.
+      wave--;
+      _prepareWave(wave);
+    } else if (wave != 2 || forecast.isEmpty) {
+      _prepareWave(wave);
+    }
     wave++;
     _leading = scenario.leader > 0 && wave == scenario.waves.length;
     if (scenario.boss && wave == scenario.waves.length) _deploy();
@@ -1176,7 +1211,9 @@ class Game {
         ),
         mutation: plan.waves[index][i],
         group: spawn.type == RobotType.swarm ? swarmIndex++ ~/ 10 : 0,
-        tick: spawn.tick + _rng.nextInt(4),
+        tick:
+            (extra > 0 ? spawn.tick * Extra.pace ~/ 100 : spawn.tick) +
+            _rng.nextInt(4),
         column: spawn.column,
         type: spawn.type,
       ));
@@ -1346,7 +1383,9 @@ class Game {
     }
     _factoryStep();
     _support();
-    while (_next < _pending.length && _pending[_next].tick <= waveTick) {
+    while (_next < _pending.length &&
+        _pending[_next].tick <= waveTick &&
+        (extra == 0 || robots.length < Extra.crowd)) {
       final spawn = _pending[_next++];
       _enter(
         Robot(
@@ -1358,7 +1397,9 @@ class Game {
           mutation: spawn.mutation,
           born: tick,
           group: spawn.group,
-          hpPercent: scenario.robotHp,
+          hpPercent: extra == 0
+              ? scenario.robotHp
+              : (scenario.robotHp * extraHealth).round(),
           step: scenario.step,
         )..shield += spawn.shield,
       );
@@ -1486,6 +1527,7 @@ class Game {
       if (r.distance == end) _touchWall(r);
     }
     if (jars.isNotEmpty) _trip();
+    if (mech case final m?) _mechStep(m);
     tick++;
     waveTick++;
     if (wall == 0) {

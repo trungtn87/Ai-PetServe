@@ -24,6 +24,9 @@ class DeputyPlayState extends PlayScreenState {
   DeputyPay? pay;
 
   @override
+  bool get _extendable => false;
+
+  @override
   void initState() {
     super.initState();
     _commander.think();

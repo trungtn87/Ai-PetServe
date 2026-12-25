@@ -460,6 +460,9 @@ void main() {
       play.advance(900000);
       await tester.pump();
       expect(tester.takeException(), isNull);
+      // Từ Chương 2 thắng xong được hỏi đánh tiếp trước.
+      await tester.tap(find.text('Cất thưởng'));
+      await tester.pump();
       expect(find.text('Chiến thắng'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
     });

@@ -6,15 +6,18 @@ import 'package:material_ui/material_ui.dart';
 import '../core/config.dart';
 import '../core/evolution.dart';
 import '../core/game.dart';
+import '../core/pilot.dart' show Rig;
 import '../core/progress.dart';
 import 'art.dart';
 import 'board_fx.dart';
 import 'boss_look.dart';
 import 'evolution_view.dart';
+import 'mech_painter.dart' show RigLook;
 import 'palette.dart';
 import 'zones.dart';
 
 part 'board_effects.dart';
+part 'board_mech.dart';
 
 /// Tất cả tọa độ chạm và vẽ dùng chung hình chữ nhật 7 × 14. Tranh sàn và
 /// quái được tràn ra ngoài hình này, nơi đặt bảng tự cắt mép.
@@ -87,6 +90,7 @@ class BoardPainter extends CustomPainter {
     final spots = {
       for (final r in robots) r.id: robotCenter(r, size, game.tick),
     };
+    _mechFire(canvas, w, h, cell);
     for (final r in robots) {
       if (!r.airborne) _shadow(canvas, spots[r.id]!, r, cell);
     }
@@ -165,6 +169,7 @@ class BoardPainter extends CustomPainter {
         );
       }
     }
+    _mech(canvas, w, h, cell);
     // Vẽ dấu sau đạn và hiệu ứng để không bị che ở ×2.
     final icons = <IconData, TextPainter>{};
     for (final r in robots) {

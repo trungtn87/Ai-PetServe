@@ -67,6 +67,7 @@ extension ChallengeResult on Game {
   }
 
   List<String> get starReasons {
+    if (victory case final v?) return v.reasons;
     final c = challenge;
     String health(int goal) => 'Tường còn $wallPercent%, cần $goal%';
     final reason = switch (c?.id) {

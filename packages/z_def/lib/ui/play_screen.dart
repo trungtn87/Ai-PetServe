@@ -21,6 +21,8 @@ import 'result.dart';
 import 'steel.dart';
 import 'zones.dart';
 import 'evolution_view.dart';
+import 'extra_view.dart';
+import 'mech_painter.dart' show RigLook;
 import '../core/evolution.dart';
 
 part 'deputy_play.dart';
@@ -89,6 +91,15 @@ class PlayScreenState extends State<PlayScreen>
   bool _led = false;
   String get _chief => Zone.of(chapterOf(game.level)).chief;
   bool _storageError = false;
+
+  /// Đợt thêm: đang hỏi, đã bỏ giữa chừng, linh kiện thêm và lõi đã nhận.
+  bool _offering = false, _left = false;
+  int extraParts = 0;
+  BossKind? _core, _newCore;
+
+  /// Máy chỉ huy và Sinh tồn không có đợt thêm.
+  bool get _extendable => Extra.open(widget.level) && !widget.scenario.boss;
+  bool get _won => game.victory != null || game.phase == Phase.won;
   int? selected;
   BoardFx _fx = BoardFx();
   Fusion? fusion;
@@ -123,11 +134,17 @@ class PlayScreenState extends State<PlayScreen>
     loadout: widget.loadout,
   );
 
-  Set<String> _sheets() => sheetsFor(game);
+  Set<String> _sheets() => {
+    ...sheetsFor(game),
+    if (_extendable) widget.campaign.progress.hangar.rig.sheet,
+  };
 
   void _reset() {
     payout = null;
     discovery = null;
+    _offering = _left = false;
+    extraParts = 0;
+    _core = _newCore = null;
     game = _create();
     ZArt.focus(this, _sheets());
     _fx = BoardFx();
@@ -175,7 +192,7 @@ class PlayScreenState extends State<PlayScreen>
   }
 
   /// Trận đã khép lại, không còn gì để tạm dừng.
-  bool get _done => game.over;
+  bool get _done => game.over || _left;
 
   void _pause() {
     paused = true;
@@ -285,7 +302,12 @@ class PlayScreenState extends State<PlayScreen>
         _celebrate();
       }
       if (_ending == 0) _ticker.stop();
-      _settle();
+      if (game.extra == 0) {
+        _settle();
+      } else {
+        _settleExtra();
+      }
+      _offering = _extendable && game.canExtend;
       unawaited(_save());
     }
   }
@@ -312,6 +334,36 @@ class PlayScreenState extends State<PlayScreen>
       widget.prepareChapter?.call();
     }
     if (widget.next != null) discovery = payout!.discovery;
+  }
+
+  /// Xong một đợt thêm. Vỡ tường thì phần cược đã rút từ lúc bấm Đánh tiếp.
+  void _settleExtra() {
+    if (game.phase != Phase.won) return;
+    final pay = widget.campaign.progress.clearExtra(
+      widget.level,
+      game.extra,
+      payout!,
+    );
+    extraParts += pay.parts;
+    _core ??= _newCore = pay.core;
+  }
+
+  void _extend() {
+    final cleared = game.cleared;
+    if (!game.extend()) return;
+    extraParts -= widget.campaign.progress.stakeExtra(cleared, payout!);
+    _offering = false;
+    _newCore = null;
+    _units = 0;
+    _clear();
+    _run();
+    unawaited(_save());
+  }
+
+  /// Bỏ đợt thêm đang đánh: về màn kết quả như khi vỡ tường.
+  void _abandon() {
+    paused = false;
+    _left = true;
   }
 
   void _start() {
@@ -415,6 +467,16 @@ class PlayScreenState extends State<PlayScreen>
     _ => 'Hở rồi · Tập trung vào cột 4',
   };
 
+  /// Dòng nhắc riêng của đợt thêm khi chưa chọn gì.
+  String get _extraHint {
+    final p = widget.campaign.progress, m = game.mech!;
+    if (m.active) {
+      return '${m.rig.label} còn ${(m.left / hz).ceil()} giây · Kéo ngang để lái';
+    }
+    final ahead = p.extraPot(game.extra, payout!);
+    return 'Đang giữ +$extraParts · Qua đợt này: +$ahead${game.extra == Extra.coreAt && !p.extraCore(chapterOf(widget.level)) ? ' và 1 lõi' : ''}';
+  }
+
   String get _hint {
     if (_notice != null) return _notice!;
     if (_mode == _Mode.move) {
@@ -429,6 +491,7 @@ class PlayScreenState extends State<PlayScreen>
     final t = _tower;
     if (t == null) {
       if (selected == null) {
+        if (game.extra > 0) return _extraHint;
         if (game.phase == Phase.rest && game.freeMove) {
           return 'Chạm tháp để dời hoặc đổi chỗ miễn phí ${game.movesLeft} lần';
         }
@@ -516,7 +579,7 @@ class PlayScreenState extends State<PlayScreen>
     ),
   );
 
-  Widget _content() => game.over && _ending == 0
+  Widget _content() => _done && _ending == 0
       ? _afterBattle()
       : paused
       ? _covered(_paused())
@@ -550,10 +613,16 @@ class PlayScreenState extends State<PlayScreen>
         onPressed: () => setState(_run),
         child: const Text('Chơi tiếp'),
       ),
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('Bỏ ván'),
-      ),
+      if (game.extra > 0)
+        TextButton(
+          onPressed: () => setState(_abandon),
+          child: Text('Dừng ở đây, giữ +$extraParts linh kiện thêm'),
+        )
+      else
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Bỏ ván'),
+        ),
     ],
   );
 
@@ -686,7 +755,9 @@ class PlayScreenState extends State<PlayScreen>
   Widget _stage() => LayoutBuilder(
     builder: (context, box) {
       final side = box.maxWidth * _grid.left / _sheet.width;
-      final top = _hudHeight + (game.challenge == null ? 0 : 24);
+      // Thử thách đã chốt từ lúc thắng nên đợt thêm không nhắc nữa.
+      final tasked = game.challenge != null && game.extra == 0;
+      final top = _hudHeight + (tasked ? 24 : 0);
       final size = Size(
         box.maxWidth - side * 2,
         (box.maxHeight - top).clamp(1, double.infinity),
@@ -705,6 +776,12 @@ class PlayScreenState extends State<PlayScreen>
                 onTapUp: (e) => setState(() => _touch(e.localPosition, size)),
                 onLongPressStart: (e) =>
                     setState(() => _touch(e.localPosition, size, hold: true)),
+                onHorizontalDragStart: _driving
+                    ? (e) => _drive(e.localPosition, size)
+                    : null,
+                onHorizontalDragUpdate: _driving
+                    ? (e) => _drive(e.localPosition, size)
+                    : null,
                 // Chờ đủ tranh của trận rồi mới hiện để không nháy hình thay.
                 child: ValueListenableBuilder(
                   valueListenable: ZArt.current,
@@ -727,6 +804,13 @@ class PlayScreenState extends State<PlayScreen>
                 ),
               ),
             ),
+            if (game.extra > 0 && game.phase == Phase.rest)
+              Positioned(
+                left: 24,
+                right: 24,
+                top: top + size.height * .22,
+                child: _banner(),
+              ),
             if (_intro > 0)
               Positioned.fill(
                 child: BossIntro(
@@ -754,7 +838,7 @@ class PlayScreenState extends State<PlayScreen>
                 child: Column(
                   children: [
                     SizedBox(height: _hudHeight, child: _hud()),
-                    if (game.challenge != null)
+                    if (tasked)
                       Container(
                         height: 22,
                         constraints: BoxConstraints(
@@ -779,8 +863,41 @@ class PlayScreenState extends State<PlayScreen>
 
   static const _hudHeight = 52.0;
 
+  /// Máy đang ra trận thì kéo ngang trên bàn là lái.
+  bool get _driving => game.mech?.active ?? false;
+  void _drive(Offset at, Size size) => setState(
+    () => game.steer(
+      (at.dx * columns / size.width).floor().clamp(0, columns - 1) + 1,
+    ),
+  );
+
+  Widget _banner() => Center(
+    child: Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      decoration: BoxDecoration(
+        color: const Color(0xe63a1212),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: GcColors.enemy, width: 2),
+      ),
+      child: FittedBox(
+        child: Text(
+          'Đợt thêm ${game.extra} · Quái trâu gấp ${times(game.extraHealth)} lần',
+          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+        ),
+      ),
+    ),
+  );
+
   /// Tên đợt và một dòng nhỏ bên dưới.
   (String, String?) _title() {
+    if (game.extra > 0) {
+      return (
+        'Đợt thêm ${game.extra}',
+        game.phase == Phase.rest
+            ? 'Nghỉ · ${(game.rest / hz).ceil()} giây'
+            : 'Trâu gấp ${times(game.extraHealth)} · ${game.waveTick ~/ hz} s',
+      );
+    }
     // Vừa ngã ngũ thì không còn đợt sau để báo hướng.
     final direction = game.fighting || game.over
         ? null
@@ -841,7 +958,9 @@ class PlayScreenState extends State<PlayScreen>
                     ),
                     if (detail != null)
                       Text(
-                        game.fighting || game.over ? detail : 'Hướng $detail',
+                        game.fighting || game.over || game.extra > 0
+                            ? detail
+                            : 'Hướng $detail',
                         style: gcNumbers.copyWith(
                           fontSize: 11,
                           height: 1.2,
@@ -1037,9 +1156,10 @@ class PlayScreenState extends State<PlayScreen>
                 ),
               if (prepare && selected == null)
                 Expanded(child: _fit(Text('Tường thép · ${game.maxWall} máu'))),
-              if (game.fighting || game.over)
-                for (final skill in game.loadout.skills) _skill(skill)
-              else
+              if (game.fighting || game.over) ...[
+                for (final skill in game.loadout.skills) _skill(skill),
+                if (game.mech case final m?) _callButton(m),
+              ] else
                 _button(prepare ? 'Bắt đầu' : 'Đợt tiếp', _start, fill: _teal),
             ],
           ),
@@ -1051,6 +1171,23 @@ class PlayScreenState extends State<PlayScreen>
   static const _amber = [GcColors.amberTop, GcColors.amberBottom];
   static const _teal = [GcColors.tealTop, GcColors.tealBottom];
   static const _blue = [Color(0xff4fb0f0), Color(0xff1f5fa8)];
+
+  Widget _callButton(WallMech m) => _button(
+    m.active
+        ? 'Còn ${(m.left / hz).ceil()}s'
+        : m.ready
+        ? 'Gọi máy'
+        : 'Gọi máy · ${(m.wait / hz).ceil()}s',
+    m.ready && _mode == _Mode.select
+        ? () {
+            if (game.call()) game.progress.buzzSoft();
+          }
+        : null,
+    icon: Icons.smart_toy,
+    fill: const [Color(0xffa56bff), Color(0xff5f2fb0)],
+    shade: m.active ? .001 : (m.wait / WallMech.recharge).clamp(0, 1),
+    tooltip: '${m.rig.label} ra giữ tường 20 giây',
+  );
 
   Widget _skill(Skill skill) {
     final remaining = game.cooldown(skill);
@@ -1406,7 +1543,34 @@ class PlayScreenState extends State<PlayScreen>
     );
   }
 
+  Widget _wager() {
+    final p = widget.campaign.progress, pay = payout!, n = game.cleared;
+    final chapter = chapterOf(widget.level);
+    return ExtraOffer(
+      place: 'Bài ${stageOf(widget.level)}',
+      stars: game.stars,
+      cleared: n,
+      holding: extraParts,
+      ahead: p.extraPot(n + 1, pay),
+      risk: p.extraSafe(n, pay),
+      harder: Extra.health(widget.level, n + 1),
+      wall: game.wallPercent,
+      mech: p.hangar.rig.label,
+      waiting: p.extraCore(chapter) ? null : p.bossOf(chapter * 5),
+      gained: _newCore,
+      warning: _storageError
+          ? TextButton(
+              onPressed: _save,
+              child: const Text('Lưu thất bại · Thử lại'),
+            )
+          : null,
+      onBank: () => setState(() => _offering = false),
+      onMore: () => setState(_extend),
+    );
+  }
+
   Widget _afterBattle() {
+    if (_offering) return _wager();
     final d = discovery;
     if (d == null) return _result();
     final plan = MutationPlan(
@@ -1422,7 +1586,7 @@ class PlayScreenState extends State<PlayScreen>
   }
 
   Widget _result() {
-    final won = game.phase == Phase.won;
+    final won = _won;
     final campaign = widget.campaign.progress;
     final ahead =
         won && widget.next != null && campaign.available(widget.level + 1);
@@ -1444,14 +1608,23 @@ class PlayScreenState extends State<PlayScreen>
                   rewards: _rewards(),
                 ),
                 const SizedBox(height: 12),
+                if (game.extra > 0) ...[
+                  ExtraSummary(
+                    cleared: game.cleared,
+                    lost: game.phase != Phase.won,
+                    parts: extraParts,
+                    best: campaign.extras[widget.level] ?? 0,
+                    core: _core,
+                  ),
+                  const SizedBox(height: 10),
+                ],
                 _reasons(),
-                if (game.phase == Phase.lost)
+                if (!won)
                   Padding(
                     padding: const EdgeInsets.only(top: 10),
                     child: Text(game.lossHint, textAlign: TextAlign.center),
                   ),
-                if (campaign.relief[widget.level] case final r?
-                    when game.phase == Phase.lost)
+                if (campaign.relief[widget.level] case final r? when !won)
                   Padding(
                     padding: const EdgeInsets.only(top: 10),
                     child: Text(
@@ -1483,7 +1656,7 @@ class PlayScreenState extends State<PlayScreen>
               children: [
                 _button('Căn cứ', () => Navigator.pop(context)),
                 // Đã thắng thì bài về đủ luật, cần chọn lại đồ mang theo.
-                if (widget.scenario.eased.isEmpty || game.phase == Phase.lost)
+                if (widget.scenario.eased.isEmpty || !won)
                   _button('Chơi lại', _reset, fill: ahead ? null : _amber),
                 if (ahead)
                   _button(
@@ -1583,6 +1756,18 @@ class PlayScreenState extends State<PlayScreen>
     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
     child: Column(
       children: [
+        if (game.mech case final m? when m.calls > 0)
+          ShareRow((
+            icon: SizedBox.square(
+              dimension: 54,
+              child: ArtIcon(m.rig.frame(), size: 54, plain: m.rig.color),
+            ),
+            label: '${m.rig.label} · Gọi ${m.calls} lần',
+            value:
+                '${_number(m.dealt ~/ 1000)} sát thương · Gánh ${game.mechShare}% trận',
+            share: game.mechShare,
+            color: m.rig.color,
+          )),
         for (final t in game.history)
           ShareRow((
             icon: TowerIcon(

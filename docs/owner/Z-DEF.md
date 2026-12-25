@@ -1,10 +1,65 @@
-# Z def · Bộ thẻ và ngã rẽ · 2.22.0+4063
+# Z def · Đánh tiếp và gọi máy · 2.23.0+4064
 
 [Lộ trình](../ROADMAP.md) · [Quyết định](DECISIONS.md) · [Nghiệm thu](VALIDATION.md) · [Phiếu và số đo giai đoạn 1–7](https://github.com/trungtn87/Ai-PetServe/blob/1f39136df6ae326182b262dd9f7e98bf6013516e/docs/owner/Z-DEF.md)
 
-[Giai đoạn 8](https://github.com/trungtn87/ai-petserve/blob/c0b66f494d526415b9e5cefed03d4c31fba6428e/docs/owner/Z-DEF.md) · [Bộ thẻ và ngã rẽ](#bộ-thẻ-và-ngã-rẽ) · [Món ghép và chạy tiếp](#món-ghép-và-chạy-tiếp) · [Ghép tháp bằng lõi](#ghép-tháp-bằng-lõi) · [Bốn máy, mỗi tầng một luật](#bốn-máy-mỗi-tầng-một-luật) · [Đợt cuối có chuyện](#đợt-cuối-có-chuyện) · [Trùm theo khu và ba tháp](#trùm-theo-khu-và-ba-tháp) · [Sửa lỗi 2.16.1](#sửa-lỗi-2161) · [Quà chờ](#quà-chờ) · [Ba trùm mới](#ba-trùm-mới) · [Sinh tồn](#sinh-tồn) · [Lái máy](#lái-máy) · [Căn cứ và các màn mới](#căn-cứ-và-các-màn-mới) · [Bản đồ nhiều đường](#bản-đồ-nhiều-đường) · [Hình ảnh 12B](#hình-ảnh-12b) · [Hình ảnh 12A](#hình-ảnh-12a) · [Bản đồ](#bản-đồ-theo-chương) · [Bảng bot](#bảng-bot) · [42 đặc tính](#42-đặc-tính)
+[Giai đoạn 8](https://github.com/trungtn87/ai-petserve/blob/c0b66f494d526415b9e5cefed03d4c31fba6428e/docs/owner/Z-DEF.md) · [Đánh tiếp và gọi máy](#đánh-tiếp-và-gọi-máy) · [Bộ thẻ và ngã rẽ](#bộ-thẻ-và-ngã-rẽ) · [Món ghép và chạy tiếp](#món-ghép-và-chạy-tiếp) · [Ghép tháp bằng lõi](#ghép-tháp-bằng-lõi) · [Bốn máy, mỗi tầng một luật](#bốn-máy-mỗi-tầng-một-luật) · [Đợt cuối có chuyện](#đợt-cuối-có-chuyện) · [Trùm theo khu và ba tháp](#trùm-theo-khu-và-ba-tháp) · [Sửa lỗi 2.16.1](#sửa-lỗi-2161) · [Quà chờ](#quà-chờ) · [Ba trùm mới](#ba-trùm-mới) · [Sinh tồn](#sinh-tồn) · [Lái máy](#lái-máy) · [Căn cứ và các màn mới](#căn-cứ-và-các-màn-mới) · [Bản đồ nhiều đường](#bản-đồ-nhiều-đường) · [Hình ảnh 12B](#hình-ảnh-12b) · [Hình ảnh 12A](#hình-ảnh-12a) · [Bản đồ](#bản-đồ-theo-chương) · [Bảng bot](#bảng-bot) · [42 đặc tính](#42-đặc-tính)
 
 Owner duyệt giai đoạn 11 lúc 00:01 ngày 24/12/2026 và giao Claude viết. Bản 4046 đã đo trên Linux, chờ thử máy. [Bảng theo bản đồ](#giai-đoạn-11--4046) · [Nghiệm thu và quay lại](#nghiệm-thu-4046) · [Bản 4043](https://github.com/trungtn87/ai-petserve/blob/1785bb5/docs/owner/Z-DEF.md)
+
+## Đánh tiếp và gọi máy
+
+Phần 20A của giai đoạn 20, Owner duyệt lúc 20:06 ngày 25/12/2026. Mục đích: lúc tháp mạnh nhất thì được chơi thêm thay vì hết trận, và máy nuôi ở Lái máy có việc trong chiến dịch.
+
+### Đánh tiếp
+
+- Từ Chương 2, bài 1 tới 4 của mỗi chương. Thắng xong chọn **Cất thưởng** hoặc **Đánh tiếp**, tối đa năm đợt thêm. Bài trùm, máy đánh giúp và Sinh tồn không có.
+- Mỗi đợt thêm là đợt cuối của bài, quái trâu gấp nhiều lần đợt trước và ra dày hơn (khoảng cách còn 40%). Chương 2–3 gấp 1,7 lần, Chương 4–11 gấp 2,3 lần, từ Chương 12 gấp 2,4 lần. Bàn có 80 con thì quái sau chờ ở cổng.
+- Tháp, năng lượng, máu tường giữ nguyên. Sao, linh kiện, bài kế đã chốt từ lúc thắng.
+
+| Qua đợt thêm | 1 | 2 | 3 | 4 | 5 |
+|---|---:|---:|---:|---:|---:|
+| Thưởng thêm, tính trên thưởng của bài | 20% | 50% | 100% | 180% | 300% |
+
+- Vỡ tường hoặc dừng giữa đợt thì còn một phần ba thưởng thêm đang giữ. Đánh lại bài cũ thì thưởng thêm còn một phần ba.
+- Lần đầu qua đợt thêm 3 ở mỗi chương nhận 1 lõi trùm của chương. Số lõi suy từ kỷ lục nên không nhận hai lần.
+- Qua đợt nào thì cả phần đang giữ vào kho ngay. Bấm Đánh tiếp mới rút hai phần ba ra cược, nên tắt máy ở màn chọn không mất gì.
+- Bản đồ chiến dịch ghi số đợt thêm nhiều nhất ở từng bài.
+
+### Gọi máy
+
+- Chỉ có trong đợt thêm. Máy đang dùng ở Lái máy ra giữ tường 20 giây, sạc 70 giây rồi gọi lại được.
+- Máy tự đi tới chỗ đông. Kéo ngang trên bàn là cầm lái: đi nhanh hơn và mạnh thêm một phần tư.
+- Máy súng bắn ba con sát tường, Máy tia xuyên cả cột, Máy cối ném vào chỗ đông, Máy lửa xòe rộng, gần tường thì đau hơn.
+- Sức tính theo cấp máy so với chương: mỗi cấp hơn kém 10%, thấp nhất 50%, cao nhất 200%.
+
+### Đo 4064
+
+Người máy chơi như người thường, chơi thử trên cùng những trận đã thắng. Mỗi đợt dài khoảng 40 tới 70 giây ở ×1.
+
+| Tỉ lệ qua đợt thêm | Số trận | Đợt 1 | Đợt 2 | Đợt 3 | Đợt 4 | Đợt 5 |
+|---|---:|---:|---:|---:|---:|---:|
+| Chương 2–3 | 8 | 100% | 88% | 63% | 50% | 0% |
+| Chương 4–11 | 32 | 100% | 100% | 78% | 22% | 0% |
+| Chương 12–29 | 72 | 100% | 93% | 68% | 29% | 7% |
+| Chương 30–42 | 52 | 100% | 96% | 63% | 40% | 8% |
+
+| Qua đợt thêm 3 | Không gọi máy | Súng | Tia | Cối | Lửa |
+|---|---:|---:|---:|---:|---:|
+| Chương 4–11 | 63% | 78% | 81% | 84% | 72% |
+| Chương 12 trở lên | 56% | 68% | 75% | 69% | 67% |
+
+- Máy gánh khoảng 5% tới 24% trận, Máy lửa ít nhất, Máy tia nhiều nhất.
+- Người máy cầm lái gây thêm khoảng một phần năm sát thương so với để máy tự đi, nhưng tỉ lệ qua đợt gần như bằng nhau.
+- Trận thường không đổi luật nên bảng cân bằng của 2.22.0 giữ nguyên.
+
+Máy và đạn vẽ bằng code trên tranh có sẵn. Không thêm thư viện, quyền, mạng, AI hay âm thanh. Bản lưu giữ kiểu 8, thêm một mục kỷ lục đợt thêm. Cài lại 2.22.0 vẫn đọc được bản lưu, nhưng mất kỷ lục đợt thêm và lõi nhận từ đó.
+
+### Nghiệm thu 4064
+
+- [x] [Test 20A](../../packages/z_def/test/phase20a_test.dart): luật từng đợt, chốt sao, thưởng khi cất, vỡ tường và tắt máy, lõi mỗi chương, bốn máy, cầm lái, phát lại trận, bản lưu cũ và hỏng, ba cỡ màn, chữ gấp đôi, Giảm rung.
+- [x] Đã xem ảnh màn chọn, máy trong trận và màn kết quả ở 412 × 915.
+- [ ] Thử máy Android: đợt thêm đông quái ở ×2 không giật, kéo ngang lái máy không vướng chạm tháp.
+- [ ] Chờ Owner nghiệm thu.
 
 ## Bộ thẻ và ngã rẽ
 

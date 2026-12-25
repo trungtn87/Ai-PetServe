@@ -696,12 +696,89 @@ void main() {
       if (i < 3) await tap(tester, 'Đợt tiếp');
     }
     await tester.pumpAndSettle();
+    await tap(tester, 'Cất thưởng');
+    await tester.pumpAndSettle();
     expect(
       find.textContaining('Sao 3 · Trượt · Đã dùng Không kích lúc 0:01'),
       findsOneWidget,
     );
     expect(p.stars[16], 2);
     await shot('challenge_result');
+  });
+
+  testWidgets('Đánh tiếp sau khi thắng, gọi máy và cất thưởng', (tester) async {
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final p = Progress()..reduced = true;
+    for (var i = 1; i <= 21; i++) {
+      p.stars[i] = 3;
+    }
+    p.chapter = 5;
+    for (final t in TowerType.values) {
+      if (p.owns(t)) p.towers[t] = 10;
+    }
+    p.prepare(loadTemplates(paths: true), loadChapter().last);
+    await tester.pumpWidget(
+      _app(
+        PlayScreen(
+          scenario: p.battle(22)!,
+          campaign: Campaign(MemorySave(), p),
+          level: 22,
+          seed: 3,
+          loadout: Loadout(
+            towers: [TowerType.gun, TowerType.cannon, TowerType.antiAir],
+            skills: [Skill.strike, Skill.repair],
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    Future<void> shot(String name) async {
+      if (Platform.isLinux) {
+        await expectLater(
+          find.byType(PlayScreen),
+          matchesGoldenFile(_golden(name)),
+        );
+      }
+    }
+
+    final state = tester.state<PlayScreenState>(find.byType(PlayScreen));
+    final g = state.game..energy = 9000;
+    for (final (i, slot) in g.positions.indexed) {
+      g.build(slot, g.loadout.towers.elementAt(i % 3));
+    }
+    g.start();
+    Future<void> fight([bool Function()? until]) async {
+      while (!g.over && !(until?.call() ?? false)) {
+        if (g.phase == Phase.choice) {
+          g.choose(g.choices.firstWhere((t) => t != Tactic.scout));
+        }
+        for (final t in [...g.towers]) {
+          if (t.battleLevel < 3 && t.offline == 0) g.upgrade(t.slot);
+        }
+        state.advance(100000);
+      }
+      await tester.pump();
+    }
+
+    await fight();
+    expect(
+      g.phase,
+      Phase.won,
+      reason: '${g.wave} ${g.wall} ${g.towers.length}',
+    );
+    expect(find.text('Đã giữ được tường'), findsOneWidget);
+    await shot('extra_offer');
+    await tap(tester, 'Đánh tiếp');
+    await fight(() => g.fighting && g.robots.length > 12);
+    await tap(tester, 'Gọi máy');
+    await fight(() => g.mech!.left < 14 * hz);
+    await shot('extra_mech');
+    await fight();
+    await tap(tester, 'Cất thưởng');
+    await tester.pumpAndSettle();
+    await shot('extra_result');
   });
 
   testWidgets('Ngọc, thông thạo, mở ghép, mang tháp ghép và trinh sát', (

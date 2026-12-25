@@ -420,6 +420,51 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
 
+    testWidgets('Vừa thắng bài chiến dịch thì trận vẫn vẽ đủ tới màn kết quả', (
+      tester,
+    ) async {
+      await view(tester, const Size(412, 915), 1);
+      // Bài có tên chương mới báo hướng của đợt sau.
+      final s = Scenario(
+        singleSoldierWaves().waves,
+        10,
+        loadScenario().rewards,
+        chapterName: 'Bầy ký sinh',
+      );
+      await tester.pumpWidget(
+        _app(
+          PlayScreen(
+            campaign: Campaign(_Save(), _at(1)),
+            scenario: s,
+            level: 8,
+            loadout: Loadout.trial,
+          ),
+        ),
+      );
+      await tester.pump();
+      final play = tester.state<PlayScreenState>(find.byType(PlayScreen));
+      for (final slot in [1, 2, 3]) {
+        play.game.build(slot, TowerType.gun);
+      }
+      play.game.start();
+      while (!play.game.over) {
+        play.advance(33333);
+        if (play.game.phase == Phase.choice) {
+          play.game.choose(play.game.choices.first);
+        }
+      }
+      expect(play.game.phase, Phase.won);
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      expect(find.text('Đợt 4/4'), findsOneWidget);
+      expect(find.text('Đợt tiếp'), findsNothing);
+      play.advance(900000);
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      expect(find.text('Chiến thắng'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    });
+
     testWidgets('Tắt rung hoặc bật Giảm rung thì máy không rung', (
       tester,
     ) async {

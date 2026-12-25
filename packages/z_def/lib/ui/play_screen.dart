@@ -763,10 +763,13 @@ class PlayScreenState extends State<PlayScreen>
 
   /// Tên đợt và một dòng nhỏ bên dưới.
   (String, String?) _title() {
-    final direction = game.fighting ? null : game.scenario.direction(game.wave);
+    // Vừa ngã ngũ thì không còn đợt sau để báo hướng.
+    final direction = game.fighting || game.over
+        ? null
+        : game.scenario.direction(game.wave);
     return game.phase == Phase.prepare
         ? ('Chuẩn bị', direction)
-        : game.fighting
+        : game.fighting || game.over
         ? (
             'Đợt ${game.wave}/${game.scenario.waves.length}',
             '${game.mother != null
@@ -818,7 +821,7 @@ class PlayScreenState extends State<PlayScreen>
                     ),
                     if (detail != null)
                       Text(
-                        game.fighting ? detail : 'Hướng $detail',
+                        game.fighting || game.over ? detail : 'Hướng $detail',
                         style: gcNumbers.copyWith(
                           fontSize: 11,
                           height: 1.2,
@@ -1014,7 +1017,7 @@ class PlayScreenState extends State<PlayScreen>
                 ),
               if (prepare && selected == null)
                 Expanded(child: _fit(Text('Tường thép · ${game.maxWall} máu'))),
-              if (game.fighting)
+              if (game.fighting || game.over)
                 for (final skill in game.loadout.skills) _skill(skill)
               else
                 _button(prepare ? 'Bắt đầu' : 'Đợt tiếp', _start, fill: _teal),

@@ -1,8 +1,10 @@
 # PetServe Z · Lộ trình trợ lý cá nhân
 
-[Z def · Giai đoạn 16B · 2.16.0+4056](owner/Z-DEF.md#quà-chờ) · Căn cứ có kho linh kiện đầy sau 8 giờ, ba việc hôm nay kèm hộp quà và 24 huy hiệu. Máy chỉ huy đánh lại bài chiến dịch đã thắng để kiếm linh kiện, không tính sao. Không chạy ngầm, không thông báo. Chiến dịch giữ nguyên luật. Đã kiểm tra trên Linux, chờ Owner duyệt merge.
+[Z def · Sửa lỗi lúc thắng trận · 2.16.1+4057](owner/Z-DEF.md#sửa-lỗi-2161) · Vừa thắng một bài chiến dịch từ Chương 2, màn trận bị lỗi vẽ gần một giây trước màn kết quả. Đã sửa và có test. Đã kiểm tra trên Linux, chờ Owner duyệt merge và thử máy.
 
-[Z def · Giai đoạn 16A · 2.15.0+4055](owner/Z-DEF.md#ba-trùm-mới) · Ba trùm mới cho Sinh tồn và Lái máy: Mắt chúa, Khổng lồ độc, Chó ba đầu, có màn ra mắt kèm điểm yếu. Quái nổ theo màu tháp, đếm hạ liền, con cuối chậm lại một nhịp, rung nhẹ. Sổ quan sát ghi trùm đã hạ. Chiến dịch giữ nguyên. Đã kiểm tra trên Linux, chờ Owner duyệt merge.
+[Z def · Giai đoạn 16B · 2.16.0+4056](owner/Z-DEF.md#quà-chờ) · Căn cứ có kho linh kiện đầy sau 8 giờ, ba việc hôm nay kèm hộp quà và 24 huy hiệu. Máy chỉ huy đánh lại bài chiến dịch đã thắng để kiếm linh kiện, không tính sao. Không chạy ngầm, không thông báo. Chiến dịch giữ nguyên luật. Đã merge, chờ Owner thử máy.
+
+[Z def · Giai đoạn 16A · 2.15.0+4055](owner/Z-DEF.md#ba-trùm-mới) · Ba trùm mới cho Sinh tồn và Lái máy: Mắt chúa, Khổng lồ độc, Chó ba đầu, có màn ra mắt kèm điểm yếu. Quái nổ theo màu tháp, đếm hạ liền, con cuối chậm lại một nhịp, rung nhẹ. Sổ quan sát ghi trùm đã hạ. Chiến dịch giữ nguyên. Đã merge, chờ Owner thử máy.
 
 [Sức khỏe · Giờ ngủ · 2.14.0+4054](owner/SUC-KHOE.md#giờ-ngủ-2140) · Màn Sức khỏe có thêm giờ ngủ và giờ dậy do điện thoại đoán, xem 30 đêm, sửa hoặc thêm được từng đêm. Mặc định tắt, dữ liệu chỉ nằm trên máy. Đã kiểm tra tự động bằng dịch vụ giả, chưa biết độ chính xác thật. Chờ Owner thử 3 đêm.
 

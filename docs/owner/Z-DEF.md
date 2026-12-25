@@ -47,7 +47,7 @@ Thắng ngay lượt đầu, Chương 4–60, 285 bài mỗi ô. Mọi tháp đa
 - Bốn loại lệch nhau 4,6 điểm. Phiếu đặt không quá 5.
 - Từng cặp lõi và tháp, cấp 2, sát thương trong 90 giây: Mắt chúa thêm 22 tới 36%, Khổng lồ độc 40 tới 44%, Chó ba đầu 19 tới 31% khi đông và gần như không có gì khi quái đi lẻ, Nữ chúa 6 tới 55%, hợp tháp bắn một con hơn tháp nổ lan.
 - Đợt thêm 3 với đội có lõi, có gọi máy: 81% ở Chương 4–11, 76% ở Chương 12–29. Đợt thêm 5 ở Chương 12–29 là 10%.
-- Chưa đo riêng Sinh tồn khi có lõi. Ván sẽ dài hơn 2.23.0.
+- Sinh tồn, 8 ván mỗi ô: có lõi thì đánh nhanh hơn nhưng số đợt ở giữa bảng không đổi (24 đợt ở Chương 3 và 10, 30 đợt ở Chương 45), vì mỗi đợt quái trâu hơn khoảng một phần ba và ván thường dừng ở đợt trùm.
 
 Hiệu ứng vẽ bằng code, không thêm tranh. Không thêm thư viện, quyền, mạng, AI hay âm thanh. Bản lưu chuyển sang kiểu 9. Bản lưu 2.23.0 được giữ riêng, cài lại 2.23.0 thì về đúng tiến trình trước khi cập nhật.
 

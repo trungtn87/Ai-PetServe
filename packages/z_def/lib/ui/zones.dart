@@ -7,14 +7,17 @@ import 'boss_look.dart';
 
 /// Khu của chương. Chỉ là cảnh, tính từ số chương nên không cần lưu.
 enum Zone {
-  factory('Nhà máy', 'board', Color(0x00000000)),
-  cold('Kho lạnh', 'board_cold', Color(0x4066c4ff)),
-  toxic('Khu nhiễm độc', 'board_toxic', Color(0x4a5d7a2c)),
-  forge('Lò luyện', 'board_forge', Color(0x4a7a3a1c)),
-  hive('Hang nữ chúa', 'board_hive', Color(0x4a7a2c7a));
+  factory('Nhà máy', 'Lão Rỉ Sét', 'board', Color(0x00000000)),
+  cold('Kho lạnh', 'Cục Băng', 'board_cold', Color(0x4066c4ff)),
+  toxic('Khu nhiễm độc', 'Bướu Độc', 'board_toxic', Color(0x4a5d7a2c)),
+  forge('Lò luyện', 'Tai Lửa', 'board_forge', Color(0x4a7a3a1c)),
+  hive('Hang nữ chúa', 'Lính Gác', 'board_hive', Color(0x4a7a2c7a));
 
-  const Zone(this.label, this.board, this.tint);
+  const Zone(this.label, this.chief, this.board, this.tint);
   final String label, board;
+
+  /// Tên quái đầu đàn của khu.
+  final String chief;
 
   /// Lớp màu phủ lên khối thép, ô tháp và rãnh để hợp với sàn của khu.
   final Color tint;
@@ -37,6 +40,7 @@ Set<String> sheetsFor(Game game) {
     for (final wave in game.scenario.waves)
       for (final spawn in wave) spawn.type,
     ?game.scenario.production,
+    if (game.scenario.leader > 0) RobotType.heavy,
   };
   final boss = game.scenario.boss;
   if (boss) {

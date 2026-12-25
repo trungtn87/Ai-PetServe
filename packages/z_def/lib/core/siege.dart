@@ -599,6 +599,8 @@ class SiegeGame extends Game {
   final SiegeRun run;
   @override
   BossKind get bossKind => BossKind.at(run.zone);
+  @override
+  bool get surgeOpen => false;
   bool spared;
   int _of(SiegeCard c) => run.count(c);
 
@@ -850,6 +852,10 @@ class SiegeCommander {
         g.towers.length == g.seats.length &&
         g.towers.every((t) => t.battleLevel == 3);
     final danger = g.robots.any((r) => r.remaining < units * 3);
+    if (g.surgeOpen && done) {
+      if (g.surgePick case final t?) g.surge(t.slot);
+      if (g.surgeOpen && !danger) return;
+    }
     if (!done && !danger && g.energy < 220) return;
     if (_wait && !danger) return;
     for (final t in [...g.towers]) {

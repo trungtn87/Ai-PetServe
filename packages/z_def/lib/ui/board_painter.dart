@@ -203,8 +203,12 @@ class BoardPainter extends CustomPainter {
     final sway = r.path == null || r.type == RobotType.swarm
         ? 0.0
         : ((r.id * 7) % 5 - 2) * .05;
+    // Quái đầu đàn rộng hơn đường đi nên né vào trong hai mép bàn.
+    final spot = column + spread + sway;
     return Offset(
-      (column - .5 + spread + sway) * size.width / columns,
+      ((r.leader ? spot.clamp(1.8, columns - .8) : spot) - .5) *
+          size.width /
+          columns,
       r.y.clamp(r is BossPart ? .9 : .35, r is BossPart ? 12.0 : _reach) *
           size.height /
           wallRow,
@@ -277,7 +281,7 @@ class BoardPainter extends CustomPainter {
     final k = r is BossPart
         ? (r.core ? 1.7 : .8)
         : switch (r.type) {
-            RobotType.heavy => 1.25,
+            RobotType.heavy => r.leader ? 2.3 : 1.25,
             RobotType.swarm => .42,
             RobotType.runner || RobotType.larva => .62,
             _ => .85,
@@ -300,7 +304,8 @@ class BoardPainter extends CustomPainter {
             ? 2.9
             : 1.45)
       : switch (r.type) {
-          RobotType.heavy => 2.03,
+          // Quái đầu đàn to gấp đôi.
+          RobotType.heavy => r.leader ? 4.06 : 2.03,
           RobotType.soldier => 1.54,
           RobotType.runner => 1.3,
           RobotType.swarm => .82,
@@ -394,6 +399,18 @@ class BoardPainter extends CustomPainter {
         Paint()..color = const Color(0x55080c14),
       );
     }
+    if (r.leader) {
+      final pulse = game.progress.reduced
+          ? .5
+          : .5 + .5 * math.sin(_calm * .18);
+      _glow(
+        canvas,
+        c + Offset(0, cell * .5),
+        cell * 1.5,
+        GcColors.enemy,
+        .35 + .3 * pulse,
+      );
+    }
     if (r.shield > 0 && !(r is BossPart && r.submerged)) {
       _film(canvas, c - Offset(0, lift), cell * _span(r) / 1.5);
     }
@@ -416,7 +433,8 @@ class BoardPainter extends CustomPainter {
       paint.color = Color.fromRGBO(0, 0, 0, (.35 + r.y * 1.3).clamp(0, 1));
     }
     final bump = hit && !game.progress.reduced ? .95 : 1.0;
-    var p = c - Offset(0, lift);
+    // Chân quái đầu đàn đứng đúng ô, thân cao lên phía trên.
+    var p = c - Offset(0, r.leader ? cell * .45 : lift);
     if (r.type == RobotType.breaker && r.y > 8.5 && r.y < _reach) {
       _dust(canvas, p, cell, r);
     }
@@ -631,6 +649,25 @@ class BoardPainter extends CustomPainter {
         Paint()..color = const Color(0xffc060ff),
       );
     }
+    if (r.leader) {
+      // Tên và thanh máu riêng, không trôi khỏi mép trên và hai bên bàn.
+      final width = cell * 2.4;
+      final spot = Offset(
+        p.dx.clamp(width / 2 + 6, cell * columns - width / 2 - 6),
+        math.max(p.dy - cell * 1.75, cell * 1.65),
+      );
+      _bar(canvas, spot, width, 9, r.hp / r.maxHp, GcColors.enemy);
+      _text(
+        canvas,
+        zone.chief,
+        spot - Offset(0, cell * .36),
+        cell * .42,
+        GcColors.energy,
+        bold: true,
+        outline: true,
+      );
+      return;
+    }
     if (boss || r.hp < r.maxHp) {
       final width = cell * (boss ? (r.core ? 1.7 : .8) : .5 + .16 * k);
       final top = p.dy - cell * (boss && r.core ? .95 : .62 * k + .04);
@@ -781,10 +818,12 @@ class BoardPainter extends CustomPainter {
   void _placed(Canvas canvas, Offset p, double cell, Tower t) {
     final age = game.tick - t.firedAt;
     final recoil = game.progress.reduced ? 0.0 : math.max(0.0, 1 - age / 4);
+    if (t.surged) _halo(canvas, p, cell);
+    if (game.canSurge(t)) _offer(canvas, p, cell);
     _tower(
       canvas,
-      p + Offset(0, cell * .06 * recoil),
-      cell,
+      p + Offset(0, cell * (.06 * recoil - (t.surged ? .14 : 0))),
+      cell * (t.surged ? 1.4 : 1),
       t,
       ghost: t.offline > 0,
       firing: age >= 0 && age < 6,
@@ -881,6 +920,55 @@ class BoardPainter extends CustomPainter {
         bold: true,
       );
     }
+  }
+
+  /// Hào quang của Siêu tháp.
+  void _halo(Canvas canvas, Offset p, double cell) {
+    final turn = game.progress.reduced ? 0.0 : _calm * .04;
+    final c = p - Offset(0, cell * .2);
+    _glow(canvas, c, cell * 1.15, GcColors.energy, .75);
+    final ray = Paint()..color = GcColors.energy.withValues(alpha: .4);
+    for (var i = 0; i < 8; i++) {
+      final a = turn + i * math.pi / 4;
+      canvas.drawPath(
+        Path()
+          ..moveTo(c.dx, c.dy)
+          ..lineTo(
+            c.dx + math.cos(a - .12) * cell * 1.05,
+            c.dy + math.sin(a - .12) * cell * 1.05,
+          )
+          ..lineTo(
+            c.dx + math.cos(a + .12) * cell * 1.05,
+            c.dy + math.sin(a + .12) * cell * 1.05,
+          )
+          ..close(),
+        ray,
+      );
+    }
+  }
+
+  /// Mũi tên vàng trên tháp có thể lên Siêu tháp ngay lúc này.
+  void _offer(Canvas canvas, Offset p, double cell) {
+    final bob = game.progress.reduced ? 0.0 : math.sin(_calm * .25) * .07;
+    final tip = p - Offset(0, cell * (1.12 + bob));
+    final arrow = Path()
+      ..moveTo(tip.dx, tip.dy)
+      ..lineTo(tip.dx + cell * .22, tip.dy + cell * .24)
+      ..lineTo(tip.dx + cell * .09, tip.dy + cell * .24)
+      ..lineTo(tip.dx + cell * .09, tip.dy + cell * .42)
+      ..lineTo(tip.dx - cell * .09, tip.dy + cell * .42)
+      ..lineTo(tip.dx - cell * .09, tip.dy + cell * .24)
+      ..lineTo(tip.dx - cell * .22, tip.dy + cell * .24)
+      ..close();
+    canvas.drawPath(
+      arrow,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeJoin = StrokeJoin.round
+        ..strokeWidth = cell * .08
+        ..color = GcColors.edge,
+    );
+    canvas.drawPath(arrow, Paint()..color = GcColors.energy);
   }
 
   void _tower(

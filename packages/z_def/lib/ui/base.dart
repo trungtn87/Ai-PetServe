@@ -6,7 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../core/backup.dart';
 import '../core/chapters.dart';
 import '../core/config.dart';
-import '../core/game.dart' show BattlePlan, Combo, Deputy;
+import '../core/game.dart' show BattlePlan, Combo, Deputy, surgeCost;
 import '../core/catalog.dart';
 import '../core/progress.dart';
 import '../core/storage.dart';
@@ -1251,6 +1251,7 @@ class _BaseState extends State<Base> {
         ),
         const SizedBox(height: 10),
         if (scenario.boss) _boss(n, scenario),
+        if (scenario.leader > 0) _leader(n, scenario),
         TileGrid(
           least: 84,
           children: [
@@ -1348,6 +1349,38 @@ class _BaseState extends State<Base> {
                     move.label,
                     style: const TextStyle(color: GcColors.energy),
                   ),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
+
+  /// Quái đầu đàn giữa đợt cuối.
+  Widget _leader(int n, Scenario s) => _card(
+    Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        ArtIcon.robot(RobotType.heavy, size: 76),
+        const SizedBox(width: 16),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Giữa đợt cuối · ${Zone.of(chapterOf(n)).chief}',
+                style: const TextStyle(
+                  color: GcColors.enemy,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              Text(
+                'Gã khổng lồ to gấp đôi, ${s.leaderHealth} máu, phá tường nhanh gấp ba.',
+              ),
+              Text(
+                'Để dành ${surgeCost.round()} năng lượng cho Siêu tháp',
+                style: const TextStyle(color: GcColors.energy),
+              ),
             ],
           ),
         ),

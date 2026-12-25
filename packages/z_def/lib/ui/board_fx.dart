@@ -99,7 +99,7 @@ class BoardFx {
                 ? (r.core ? 2.4 : 1.2)
                 : switch (r.type) {
                     RobotType.swarm => .5,
-                    RobotType.heavy => 1.5,
+                    RobotType.heavy => r.leader ? 2.6 : 1.5,
                     RobotType.runner || RobotType.larva => .75,
                     _ => 1.0,
                   },

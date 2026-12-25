@@ -139,8 +139,12 @@ class ChapterBot {
             }
           }
         }
+        final saving = upgrades && game.surgeOpen && game.surgePick != null;
+        if (saving) game.surge(game.surgePick!.slot);
         if (!novice &&
             built == buildOrder.length &&
+            // Đợt cuối để dành cho Siêu tháp trước.
+            !(saving && game.surgeOpen) &&
             (!upgrades ||
                 game.towers.every((t) => t.battleLevel == 3) ||
                 game.energy >= 150)) {

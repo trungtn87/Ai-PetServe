@@ -84,6 +84,10 @@ class PlayScreenState extends State<PlayScreen>
   Payout? payout;
   Discovery? discovery;
   String? _notice;
+
+  /// Đã báo quái đầu đàn ra sân.
+  bool _led = false;
+  String get _chief => Zone.of(chapterOf(game.level)).chief;
   bool _storageError = false;
   int? selected;
   BoardFx _fx = BoardFx();
@@ -128,6 +132,7 @@ class PlayScreenState extends State<PlayScreen>
     ZArt.focus(this, _sheets());
     _fx = BoardFx();
     _units = _intro = _ending = 0;
+    _led = false;
     _met = false;
     _forecastOpen = false;
     speed = 1;
@@ -256,6 +261,11 @@ class PlayScreenState extends State<PlayScreen>
       _step();
     }
     _fx.observe(game);
+    if (game.leader != null && !_led) {
+      _led = true;
+      _notice = '$_chief ra sân · Dồn đòn trước khi nó tới tường';
+      game.progress.buzzHard();
+    }
     _onPhaseChange(before);
     setState(() {});
   }
@@ -431,6 +441,9 @@ class PlayScreenState extends State<PlayScreen>
             BossPhase.exposed => 'Hở bụng · Tập trung vào cột 4',
           };
           return '${m.core.hp}/${m.core.maxHp} · $stage';
+        }
+        if (game.towers.any(game.canSurge)) {
+          return 'Chạm tháp có mũi tên vàng để lên Siêu tháp';
         }
         if (game.towers.length == game.positions.length) {
           return 'Chạm tháp để đổi ưu tiên · Giữ để Bùng sức';
@@ -779,6 +792,8 @@ class PlayScreenState extends State<PlayScreen>
             'Đợt ${game.wave}/${game.scenario.waves.length}',
             '${game.mother != null
                 ? game.bossKind.label
+                : (game.leader?.hp ?? 0) > 0
+                ? _chief
                 : game.wave == game.scenario.waves.length
                 ? "Tổng tấn công"
                 : "Giao chiến"} · ${game.waveTick ~/ hz} s',
@@ -1308,22 +1323,39 @@ class PlayScreenState extends State<PlayScreen>
     final upgrade = t.upgradeCost;
     return Row(
       children: [
-        _button(
-          upgrade == null ? 'Cấp trận' : 'Nâng ${t.battleLevel + 1}',
-          upgrade != null && t.offline == 0 && game.energy >= upgrade
-              ? () {
-                  if (game.upgrade(t.slot)) {
-                    _notice = 'Cấp trận ${t.battleLevel} · Ngừng bắn 1 giây';
+        if (upgrade == null && (t.surged || game.surgeOpen))
+          _button(
+            'Siêu tháp',
+            game.canSurge(t)
+                ? () {
+                    if (game.surge(t.slot)) {
+                      _notice = 'Siêu tháp · ${t.surgeEffect}';
+                      game.progress.buzzHard();
+                    }
                   }
-                }
-              : null,
-          accent: GcColors.core,
-          sub: upgrade == null ? '3 / 3' : _number(upgrade),
-          cost: upgrade != null,
-          tooltip: upgrade == null
-              ? null
-              : '${t.nextEffect} · Ngừng bắn 1 giây',
-        ),
+                : null,
+            accent: GcColors.energy,
+            sub: t.surged ? '×2,5' : _number(surgeCost),
+            cost: !t.surged,
+            tooltip: t.surgeEffect,
+          )
+        else
+          _button(
+            upgrade == null ? 'Cấp trận' : 'Nâng ${t.battleLevel + 1}',
+            upgrade != null && t.offline == 0 && game.energy >= upgrade
+                ? () {
+                    if (game.upgrade(t.slot)) {
+                      _notice = 'Cấp trận ${t.battleLevel} · Ngừng bắn 1 giây';
+                    }
+                  }
+                : null,
+            accent: GcColors.core,
+            sub: upgrade == null ? '3 / 3' : _number(upgrade),
+            cost: upgrade != null,
+            tooltip: upgrade == null
+                ? null
+                : '${t.nextEffect} · Ngừng bắn 1 giây',
+          ),
         if (game.fighting)
           _button(
             'Bùng sức',

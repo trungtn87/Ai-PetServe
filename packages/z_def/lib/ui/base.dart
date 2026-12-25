@@ -773,7 +773,7 @@ class _BaseState extends State<Base> {
     final sheets = {
       if (atBase) ...{
         ...HubView.sheets,
-        ModeDoor.mechSheet,
+        ...ModeDoor.mechSheets,
         GiftBar.sheet,
       } else if (level case final n?) ...{
         for (final r in _enemies(n)) 'mob_${r.name}',
@@ -922,6 +922,14 @@ class _BaseState extends State<Base> {
                   ),
                 ),
                 Text(n == 0 ? 'Chưa hạ lần nào' : 'Đã hạ $n lần · ${b.tip}'),
+                if (p.coresEarned(b) > 0)
+                  Text(
+                    'Đang có ${p.cores(b)} lõi',
+                    style: TextStyle(
+                      color: b.color,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
                 Text(
                   b.home,
                   style: const TextStyle(

@@ -211,7 +211,7 @@ void main() {
           isFalse,
         );
         final after = jsonDecode(p.encode()) as Map<String, dynamic>;
-        expect(after.remove('schema'), 6);
+        expect(after.remove('schema'), 7);
         expect(before.remove('schema'), 5);
         expect(after, before);
         expect(p.generated[45]!.bossKind, BossKind.queen);
@@ -246,7 +246,7 @@ void main() {
       expect(g.over, isTrue);
     });
 
-    test('Mở bằng Campaign thì ghi lại kiểu 6 một lần', () async {
+    test('Mở bằng Campaign thì ghi lại kiểu mới một lần', () async {
       final save = _Save(raw);
       final c = await Campaign.open(save);
       expect(c.corrupt, isFalse);

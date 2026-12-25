@@ -1,10 +1,73 @@
-# Z def · Đợt cuối có chuyện · 2.18.0+4059
+# Z def · Bốn máy, mỗi tầng một luật · 2.19.0+4060
 
 [Lộ trình](../ROADMAP.md) · [Quyết định](DECISIONS.md) · [Nghiệm thu](VALIDATION.md) · [Phiếu và số đo giai đoạn 1–7](https://github.com/trungtn87/Ai-PetServe/blob/1f39136df6ae326182b262dd9f7e98bf6013516e/docs/owner/Z-DEF.md)
 
-[Giai đoạn 8](https://github.com/trungtn87/ai-petserve/blob/c0b66f494d526415b9e5cefed03d4c31fba6428e/docs/owner/Z-DEF.md) · [Đợt cuối có chuyện](#đợt-cuối-có-chuyện) · [Trùm theo khu và ba tháp](#trùm-theo-khu-và-ba-tháp) · [Sửa lỗi 2.16.1](#sửa-lỗi-2161) · [Quà chờ](#quà-chờ) · [Ba trùm mới](#ba-trùm-mới) · [Sinh tồn](#sinh-tồn) · [Lái máy](#lái-máy) · [Căn cứ và các màn mới](#căn-cứ-và-các-màn-mới) · [Bản đồ nhiều đường](#bản-đồ-nhiều-đường) · [Hình ảnh 12B](#hình-ảnh-12b) · [Hình ảnh 12A](#hình-ảnh-12a) · [Bản đồ](#bản-đồ-theo-chương) · [Bảng bot](#bảng-bot) · [42 đặc tính](#42-đặc-tính)
+[Giai đoạn 8](https://github.com/trungtn87/ai-petserve/blob/c0b66f494d526415b9e5cefed03d4c31fba6428e/docs/owner/Z-DEF.md) · [Bốn máy, mỗi tầng một luật](#bốn-máy-mỗi-tầng-một-luật) · [Đợt cuối có chuyện](#đợt-cuối-có-chuyện) · [Trùm theo khu và ba tháp](#trùm-theo-khu-và-ba-tháp) · [Sửa lỗi 2.16.1](#sửa-lỗi-2161) · [Quà chờ](#quà-chờ) · [Ba trùm mới](#ba-trùm-mới) · [Sinh tồn](#sinh-tồn) · [Lái máy](#lái-máy) · [Căn cứ và các màn mới](#căn-cứ-và-các-màn-mới) · [Bản đồ nhiều đường](#bản-đồ-nhiều-đường) · [Hình ảnh 12B](#hình-ảnh-12b) · [Hình ảnh 12A](#hình-ảnh-12a) · [Bản đồ](#bản-đồ-theo-chương) · [Bảng bot](#bảng-bot) · [42 đặc tính](#42-đặc-tính)
 
 Owner duyệt giai đoạn 11 lúc 00:01 ngày 24/12/2026 và giao Claude viết. Bản 4046 đã đo trên Linux, chờ thử máy. [Bảng theo bản đồ](#giai-đoạn-11--4046) · [Nghiệm thu và quay lại](#nghiệm-thu-4046) · [Bản 4043](https://github.com/trungtn87/ai-petserve/blob/1785bb5/docs/owner/Z-DEF.md)
+
+## Bốn máy, mỗi tầng một luật
+
+Phần 18A của giai đoạn 18, Owner duyệt lúc 11:10 ngày 25/12/2026. Mục đích: hạ trùm có thứ để giữ, và Lái máy hết cảnh tầng nào cũng như tầng nào. Vẫn chỉ kéo một ngón tay, không thêm nút trong trận.
+
+### Lõi trùm
+
+- Thắng lần đầu một bài trùm chiến dịch hoặc một tầng Lái máy thì nhận 1 lõi của trùm ở đó. Chơi lại và Sinh tồn không có lõi.
+- Số lõi suy từ sao và tầng đã qua, nên bài và tầng thắng trước khi cập nhật cũng được tính. Bản lưu chỉ ghi số lõi đã dùng.
+- Sổ quan sát ghi số lõi đang có của từng trùm. Lõi Nữ chúa để dành cho phần 18B.
+
+### Ba máy mới
+
+| Máy | Mở bằng | Cách bắn |
+|---|---|---|
+| Máy súng | Có sẵn | Như cũ |
+| Máy tia | 1 lõi Mắt chúa, 300 linh kiện | Tia liên tục xuyên cả cột. Con đứng sau chịu nhẹ dần, quái bay chịu ba phần tư. |
+| Máy cối | 1 lõi Khổng lồ độc, 300 linh kiện | Mỗi giây tự ném hai quả vào chỗ đông nhất trong tầm 1,2 ô hai bên, nổ lan. |
+| Máy lửa | 1 lõi Chó ba đầu, 300 linh kiện | Ba luồng lửa xòe rộng, sát máy đau gần gấp ba ngoài xa. |
+
+- Cấp máy dùng chung cho cả bốn, đổi máy ở gara lúc nào cũng được.
+- Mười món ở cổng nâng cấp có tác dụng với cả bốn máy. Thêm nòng làm tia to ra, cối thêm quả, lửa xòe rộng hơn. Đạn xuyên làm tia bớt yếu dần, vụ nổ cối rộng hơn, lửa đau hơn.
+- Vệt báo và đạn tím luôn vẽ đè lên tia và lửa.
+
+### Luật tầng
+
+Từ Tầng 3, sáu luật đi vòng. Gara ghi trước luật và máy hợp.
+
+| Luật | Có gì | Máy hợp |
+|---|---|---|
+| Bầy đàn | Nhiều bầy nhỏ và quái chạy nhanh | Máy nào cũng được |
+| Không quân | Nhiều quái bay | Máy súng |
+| Bọc thép | Nhiều quái dày giáp | Máy tia |
+| Mưa đá | Cứ 6 giây một tảng đá, báo trước 1,3 giây | Máy nào cũng được |
+| Nhiều cổng | Cổng ra 8 giây một lần thay cho 13, quái thêm 40% máu | Máy cối |
+| Đầu đàn | Hai con to gấp rưỡi ở giây 45 và 80 | Máy lửa |
+
+### Đo 4060
+
+Tỉ lệ thắng khi máy vừa cấp, rồi khi thiếu 4 cấp. Mỗi ô 91 ván, trộn người máy lái bình thường và tay mơ ở bảy tầng.
+
+| Luật | Máy súng | Máy tia | Máy cối | Máy lửa |
+|---|---:|---:|---:|---:|
+| Không luật | 96 / 66 | 93 / 64 | 93 / 62 | 88 / 62 |
+| Bầy đàn | 99 / 74 | 99 / 73 | 100 / 66 | 95 / 70 |
+| Không quân | 100 / 68 | 97 / 68 | 82 / 47 | 75 / 58 |
+| Bọc thép | 96 / 54 | 97 / 60 | 93 / 48 | 93 / 62 |
+| Mưa đá | 95 / 49 | 89 / 52 | 86 / 48 | 78 / 53 |
+| Nhiều cổng | 98 / 76 | 99 / 75 | 98 / 85 | 89 / 69 |
+| Đầu đàn | 90 / 42 | 90 / 45 | 81 / 41 | 86 / 58 |
+
+- Riêng tay lái bình thường ở máy vừa cấp, máy nào cũng thắng 64/64. Ván thắng dài 1 phút 56 tới 2 phút 25.
+- Đứng yên một chỗ thắng 2 trong 256 ván, một bằng Máy cối và một bằng Máy lửa.
+- Chưa đo được cảm giác lái và tầm nhìn khi có tia, lửa trên điện thoại.
+
+Hình dựng bằng Blender, thêm 0,2 MB. Không thêm thư viện, quyền, mạng, AI hay âm thanh. Bản lưu chuyển sang kiểu 7. Bản lưu 2.18.0 được giữ riêng, cài lại bản cũ thì về đúng tiến trình trước khi cập nhật.
+
+### Nghiệm thu 4060
+
+- [x] [Test 18](../../packages/z_def/test/phase18_test.dart): sức bốn máy, từng cách bắn, mười món, sáu luật, đếm lõi, mở máy, bản lưu 2.18.0, bốn cỡ màn, chữ gấp đôi, giảm rung, thời gian vẽ.
+- [x] Đã xem ảnh gara, ba máy trong trận, tảng đá và màn kết quả ở 412 × 915.
+- [ ] Thử máy Android: tia và lửa không che đạn, không giật, đổi máy dễ hiểu.
+- [ ] Chờ Owner nghiệm thu.
 
 ## Đợt cuối có chuyện
 

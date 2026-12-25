@@ -55,17 +55,45 @@ enum Prey {
   bool get flies => this == flying || this == moth;
 }
 
+/// Quả cối đang bay: rời máy ở nhịp [from], nổ ở nhịp [at].
+class Bomb {
+  Bomb(
+    this.startX,
+    this.x,
+    this.y, {
+    required this.from,
+    required this.at,
+    this.aim,
+  });
+  final double startX, y;
+  double x;
+  final int from, at;
+
+  /// Quái bay lượn ngang nên quả cối bám theo.
+  final PreyUnit? aim;
+}
+
 class PreyUnit {
-  PreyUnit(this.id, this.kind, this.x, this.y, double health)
-    : hp = health,
-      maxHp = health,
-      lane = x;
+  PreyUnit(
+    this.id,
+    this.kind,
+    this.x,
+    this.y,
+    double health, {
+    this.elite = false,
+  }) : hp = health,
+       maxHp = health,
+       lane = x;
   final int id;
   final Prey kind;
+
+  /// Con to giữa ván của tầng Đầu đàn.
+  final bool elite;
   final double maxHp, lane;
   double x, y, hp;
   int hitAt = -100, slow = 0;
-  double get radius => kind.span * .34;
+  double get span => kind.span * (elite ? 1.45 : 1);
+  double get radius => span * .34;
   bool get boss => kind == Prey.queen;
 }
 
@@ -105,8 +133,12 @@ class Hazard {
     required this.from,
     required this.to,
     this.sweep = 0,
+    this.rock = false,
   });
   final BossKind kind;
+
+  /// Đá rơi của tầng Mưa đá, không phải đòn của trùm.
+  final bool rock;
 
   /// Tâm và bề rộng tính bằng ô; [sweep] là quãng tia quét đi trong lúc đánh.
   final double x, width, sweep;
@@ -169,12 +201,77 @@ int mechPrice(int level) =>
 double floorHealth(int floor) => math.pow(1.18, floor - 1).toDouble();
 double floorDamage(int floor) => 1 + .1 * (floor - 1);
 
+/// Bốn máy chiến đấu, chung một cấp. Ba máy sau mở bằng lõi trùm.
+enum Rig {
+  gun('Máy súng', 'Bắn thẳng, đều tay', force: 1),
+  ray('Máy tia', 'Tia xuyên cả cột', core: BossKind.eye, force: 1.02),
+  mortar(
+    'Máy cối',
+    'Tự ném vào chỗ đông nhất',
+    core: BossKind.giant,
+    force: 5.2,
+  ),
+  fire(
+    'Máy lửa',
+    'Lửa xòe rộng, gần thì đau hơn',
+    core: BossKind.hound,
+    force: 1.95,
+  );
+
+  const Rig(this.label, this.tip, {this.core, required this.force});
+  final String label, tip;
+
+  /// Trùm phải hạ để có lõi mở máy. Null là có sẵn.
+  final BossKind? core;
+
+  /// Hệ số sức để bốn máy ngang nhau.
+  final double force;
+  static const price = 300;
+}
+
+/// Luật riêng của tầng, từ Tầng 3.
+enum FloorRule {
+  none('', ''),
+  swarm('Bầy đàn', 'Nhiều bầy nhỏ và quái chạy nhanh.'),
+  air('Không quân', 'Nhiều quái bay.', Rig.gun),
+  armor('Bọc thép', 'Nhiều quái dày giáp.', Rig.ray),
+  hail('Mưa đá', 'Đá rơi có vệt báo trước, nhớ né.'),
+  gates('Nhiều cổng', 'Cổng nâng cấp ra dày hơn, quái trâu hơn.', Rig.mortar),
+  elite('Đầu đàn', 'Hai con to ra giữa ván.', Rig.fire);
+
+  const FloorRule(this.label, this.tip, [this.suits]);
+  final String label, tip;
+
+  /// Máy hợp nhất với luật này, đo bằng PilotBot. Null là máy nào cũng như
+  /// nhau.
+  final Rig? suits;
+
+  static FloorRule of(int floor) =>
+      floor < 3 ? none : values[1 + (floor - 3) % 6];
+
+  /// Loài ra nhiều hơn ở giây [t].
+  List<Prey> theme(double t) => switch (this) {
+    swarm => const [Prey.swarm, Prey.swarm, Prey.runner],
+    air => const [Prey.flying, Prey.flying, Prey.moth],
+    armor => [Prey.shielder, if (t > 20) Prey.breaker, if (t > 40) Prey.heavy],
+    _ => const [],
+  };
+}
+
 class PilotRun {
-  PilotRun({required this.floor, required this.level, required int seed})
-    : _rng = SeededRng(seed ^ (floor * 7919)),
-      maxArmor = mechArmor(level).toDouble(),
-      armor = mechArmor(level).toDouble();
+  PilotRun({
+    required this.floor,
+    required this.level,
+    required int seed,
+    this.rig = Rig.gun,
+    FloorRule? rule,
+  }) : rule = rule ?? FloorRule.of(floor),
+       _rng = SeededRng(seed ^ (floor * 7919)),
+       maxArmor = mechArmor(level).toDouble(),
+       armor = mechArmor(level).toDouble();
   final int floor, level;
+  final Rig rig;
+  final FloorRule rule;
 
   /// Trùm cuối ván, theo khu của tầng.
   BossKind get bossKind => BossKind.at(floor - 1);
@@ -197,6 +294,7 @@ class PilotRun {
   final cells = <PowerCell>[];
   final hazards = <Hazard>[];
   final gates = <GiftGate>[];
+  final bombs = <Bomb>[];
   final sparks = <Spark>[];
   final gifts = <MechGift>[];
   int firedAt = -100, hurtAt = -100;
@@ -278,9 +376,15 @@ class PilotRun {
       kind,
       x.clamp(.6, pilotWidth - .6),
       _entry - behind,
-      kind.hp * floorHealth(floor) * (1 + seconds / 95),
+      _health(kind),
     ),
   );
+
+  double _health(Prey kind) =>
+      kind.hp *
+      floorHealth(floor) *
+      (rule == FloorRule.gates ? 1.4 : 1) *
+      (1 + seconds / 95);
 
   double _column() => .8 + _rng.nextDouble() * 5.4;
 
@@ -306,7 +410,34 @@ class PilotRun {
       );
       return;
     }
-    if (_every(13, 5)) _offer();
+    if (_every(rule == FloorRule.gates ? 8 : 13, 5)) _offer();
+    switch (rule) {
+      case FloorRule.elite when tick == 45 * pilotHz || tick == 80 * pilotHz:
+        prey.add(
+          PreyUnit(
+            _id++,
+            Prey.heavy,
+            pilotWidth / 2,
+            _entry,
+            _health(Prey.heavy) * 3.2,
+            elite: true,
+          ),
+        );
+      case FloorRule.hail when seconds > 12 && _every(6):
+        hazards.add(
+          Hazard(
+            BossKind.giant,
+            const [1.2, 3.5, 5.8][_rng.nextInt(3)],
+            1.5,
+            shown: tick,
+            from: tick + 78,
+            to: tick + 94,
+            rock: true,
+          ),
+        );
+      default:
+        break;
+    }
     if (!_every(2) && !(seconds > 45 && _every(2, 1))) return;
     final pool = [
       Prey.swarm,
@@ -318,7 +449,10 @@ class PilotRun {
       if (seconds > 50) Prey.breaker,
       if (seconds > 62) Prey.heavy,
     ];
-    final kind = pool[_rng.nextInt(pool.length)], c = _column();
+    final theme = rule.theme(seconds);
+    final themed = theme.isNotEmpty && _rng.nextInt(10) < 6;
+    final from = themed ? theme : pool;
+    final kind = from[_rng.nextInt(from.length)], c = _column();
     switch (kind) {
       case Prey.swarm:
         for (var i = 0; i < 9; i++) {
@@ -413,7 +547,13 @@ class PilotRun {
       if (h.struck || !h.live(tick)) continue;
       if ((h.at(tick) - x).abs() >= h.width / 2 + .4) continue;
       h.struck = true;
-      _hurt(bossKind == BossKind.hound ? 12 : 16);
+      _hurt(
+        h.rock
+            ? 6
+            : bossKind == BossKind.hound
+            ? 12
+            : 16,
+      );
       _spark(SparkKind.struck, x, mechRow);
     }
     hazards.removeWhere((h) => tick >= h.to);
@@ -551,26 +691,15 @@ class PilotRun {
 
   void _fire() {
     final power = damage;
-    _load +=
-        8.1 / pilotHz * (1 + .25 * count(MechGift.rate)) * (surge > 0 ? 2 : 1);
-    if (_load >= 1) {
-      _load -= 1;
-      firedAt = tick;
-      final n = 2 + count(MechGift.barrel);
-      final gap = n <= 3 ? .3 : .22, fan = n <= 3 ? .05 : .22;
-      for (var i = 0; i < n; i++) {
-        final o = i - (n - 1) / 2;
-        shots.add(
-          PilotShot(
-            x + o * gap,
-            11.1,
-            o * fan,
-            -15,
-            power * 2 / (n * .45 + 1.1),
-            pierce: count(MechGift.pierce),
-          ),
-        );
-      }
+    switch (rig) {
+      case Rig.gun:
+        _gun(power);
+      case Rig.ray:
+        _ray(power);
+      case Rig.mortar:
+        _mortar(power);
+      case Rig.fire:
+        _flame(power);
     }
     final drones = count(MechGift.drone);
     if (drones > 0 && _every(7 / 30)) {
@@ -613,6 +742,154 @@ class PilotRun {
         fromX = e.x;
         fromY = e.y;
       }
+    }
+  }
+
+  double get _quick => (1 + .25 * count(MechGift.rate)) * (surge > 0 ? 2 : 1);
+
+  void _gun(double power) {
+    _load += 8.1 / pilotHz * _quick;
+    if (_load >= 1) {
+      _load -= 1;
+      firedAt = tick;
+      final n = 2 + count(MechGift.barrel);
+      final gap = n <= 3 ? .3 : .22, fan = n <= 3 ? .05 : .22;
+      for (var i = 0; i < n; i++) {
+        final o = i - (n - 1) / 2;
+        shots.add(
+          PilotShot(
+            x + o * gap,
+            11.1,
+            o * fan,
+            -15,
+            power * 2 / (n * .45 + 1.1),
+            pierce: count(MechGift.pierce),
+          ),
+        );
+      }
+    }
+  }
+
+  void _chill(PreyUnit e) {
+    final frost = count(MechGift.frost);
+    if (frost > 0) e.slow = 40 + 40 * frost;
+  }
+
+  /// Nửa bề rộng của tia.
+  double get rayHalf => .28 + .09 * (2 + count(MechGift.barrel));
+
+  /// Tia liên tục, xuyên cả cột. Con đứng sau chịu nhẹ dần.
+  void _ray(double power) {
+    if (tick % 6 != 0) return;
+    firedAt = tick;
+    final hit =
+        prey
+            .where(
+              (e) =>
+                  e.hp > 0 &&
+                  e.y > -.3 &&
+                  e.y < 11.6 &&
+                  (e.x - x).abs() < rayHalf + e.radius,
+            )
+            .toList()
+          ..sort((a, b) => b.y.compareTo(a.y));
+    final keep = .8 + .08 * count(MechGift.pierce);
+    var part = Rig.ray.force * _quick * (1 + .13 * count(MechGift.barrel));
+    for (final e in hit) {
+      // Quái bay lượn ra vào mép tia nên chịu nhẹ hơn.
+      _hit(e, power * part * (e.kind.flies ? .75 : 1));
+      _chill(e);
+      part *= keep;
+    }
+  }
+
+  /// Bề rộng vụ nổ của quả cối.
+  double get bombReach => 1.25 + .15 * count(MechGift.pierce);
+
+  /// Tầm ném hai bên. Hẹp hơn nửa bàn nên đứng yên là lọt quái ở mép.
+  static const mortarReach = 1.2;
+
+  /// Cối tự ném vào chỗ đông nhất trong tầm quanh máy.
+  void _mortar(double power) {
+    _load += _quick / pilotHz;
+    if (_load >= 1) {
+      _load -= 1;
+      final live = prey.where((e) => e.hp > 0 && e.y > .2).toList();
+      for (var i = 0; i < 2 + count(MechGift.barrel); i++) {
+        final aim = _crowd(live, power);
+        if (aim == null) break;
+        firedAt = tick;
+        bombs.add(
+          Bomb(
+            x,
+            aim.x,
+            aim.y + (aim.boss ? 0 : aim.kind.speed * .5),
+            aim: aim.kind.flies ? aim : null,
+            from: tick,
+            at: tick + 30 + i * 4,
+          ),
+        );
+      }
+    }
+    for (final b in bombs) {
+      if (b.aim case final aim? when aim.hp > 0) b.x = aim.x;
+      if (b.at != tick) continue;
+      _spark(SparkKind.blast, b.x, b.y, radius: bombReach);
+      for (final e in prey) {
+        final dx = e.x - b.x, dy = e.y - b.y, r = bombReach + e.radius * .5;
+        if (e.hp <= 0 || dx * dx + dy * dy >= r * r) continue;
+        _hit(e, power * Rig.mortar.force);
+        _chill(e);
+      }
+    }
+    bombs.removeWhere((b) => b.at <= tick);
+  }
+
+  PreyUnit? _crowd(List<PreyUnit> live, double power) {
+    PreyUnit? best;
+    var score = 0.0;
+    for (final e in live) {
+      if ((e.x - x).abs() > mortarReach) continue;
+      var v = 0.0;
+      for (final q in live) {
+        if ((q.x - e.x).abs() < 1.3 && (q.y - e.y).abs() < 1.3) {
+          v += math.min(q.hp, power * Rig.mortar.force);
+        }
+      }
+      final taken = bombs.where(
+        (b) => (b.x - e.x).abs() < 1 && (b.y - e.y).abs() < 1,
+      );
+      v = v * (1 + e.y / 16) / (1 + taken.length);
+      if (v > score) {
+        score = v;
+        best = e;
+      }
+    }
+    return best;
+  }
+
+  /// Nửa bề rộng ngọn lửa ở quãng [far], từ 0 sát máy tới 1 ngoài cùng.
+  double flameHalf(double far) =>
+      .35 + far * (.85 + .2 * count(MechGift.barrel));
+
+  /// Hàng xa nhất lửa với tới.
+  static const flameTop = 1.6;
+
+  /// Ba luồng lửa xòe, càng gần càng đau.
+  void _flame(double power) {
+    if (tick % 6 != 0) return;
+    firedAt = tick;
+    final part =
+        Rig.fire.force *
+        _quick *
+        (1 + .1 * count(MechGift.barrel)) *
+        (1 + .12 * count(MechGift.pierce));
+    for (final e in prey) {
+      if (e.hp <= 0 || e.y < flameTop || e.y > mechRow) continue;
+      final far = (mechRow - e.y) / (mechRow - flameTop);
+      if ((e.x - x).abs() > flameHalf(far) + e.radius * .6) continue;
+      _hit(e, power * part * (1.55 - far));
+      _chill(e);
     }
   }
 
@@ -746,6 +1023,11 @@ class Hangar with DailyRuns {
   Hangar({this.floor = 1, this.level = 1});
   int floor, level;
 
+  /// Máy đã mở bằng lõi trùm và máy đang dùng.
+  final opened = <Rig>{};
+  Rig rig = Rig.gun;
+  bool owns(Rig r) => r.core == null || opened.contains(r);
+
   static int winBonus(int floor) => 40 + 2 * floor;
 
   static int reward({
@@ -759,10 +1041,12 @@ class Hangar with DailyRuns {
     return full ? base : base ~/ 3;
   }
 
-  bool get fresh => floor == 1 && level == 1 && runs == 0;
+  bool get fresh => floor == 1 && level == 1 && runs == 0 && opened.isEmpty;
   Map<String, dynamic> toJson() => {
     'floor': floor,
     'level': level,
+    if (opened.isNotEmpty) 'rigs': [for (final r in opened) r.name],
+    if (rig != Rig.gun) 'rig': rig.name,
     if (runs > 0) ...{'day': day, 'runs': runs},
   };
   void read(Map<String, dynamic> data) {
@@ -773,6 +1057,13 @@ class Hangar with DailyRuns {
     if (floor < 1 || level < 1 || runs < 0) {
       throw const FormatException('Sai máy chiến đấu');
     }
+    opened.addAll(
+      ((data['rigs'] as List?) ?? const []).cast<String>().map(
+        Rig.values.byName,
+      ),
+    );
+    rig = Rig.values.byName(data['rig'] as String? ?? Rig.gun.name);
+    if (!owns(rig)) throw const FormatException('Chưa mở máy');
   }
 }
 

@@ -2000,6 +2000,53 @@ void main() {
     await tester.pumpAndSettle();
     await shot('mech_result');
   });
+
+  testWidgets('Ảnh chuẩn: gara máy chưa mở, ba máy mới và mưa đá', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final p = Progress()
+      ..parts = 1240
+      ..hangar.floor = 6
+      ..hangar.level = 10;
+    await tester.pumpWidget(
+      _app(
+        MechScreen(
+          campaign: Campaign(MemorySave(), p),
+          seed: 1,
+          clock: () => DateTime(2026, 12, 25, 9),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    Future<void> shot(String name) =>
+        expectLater(find.byType(MechScreen), matchesGoldenFile(_golden(name)));
+    for (final rig in Rig.values.skip(1)) {
+      await tester.tap(find.byKey(Key('rig-${rig.name}')));
+      await tester.pumpAndSettle();
+      if (rig == Rig.ray) await shot('rig_garage');
+      final open = find.byKey(const Key('rig-open'));
+      await tester.ensureVisible(open);
+      await tester.tap(open);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Vào trận'));
+      await tester.pump();
+      final state = tester.state<MechScreenState>(find.byType(MechScreen));
+      final run = state.run!, bot = PilotBot(run, 2, 1);
+      while (run.seconds < 67.2) {
+        bot.think();
+        state.advance(16667);
+      }
+      await tester.pump();
+      await shot('rig_${rig.name}');
+      await tester.tap(find.byTooltip('Tạm dừng'));
+      await tester.pump();
+      await tester.tap(find.text('Bỏ ván'));
+      await tester.pumpAndSettle();
+    }
+  });
 }
 
 class FakeBackup extends ZDefBackup {

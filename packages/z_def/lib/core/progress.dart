@@ -69,8 +69,8 @@ class Payout {
 }
 
 class Progress {
-  /// Kiểu bản lưu. 6 thêm ba tháp mở theo trùm và trùm của từng chương.
-  static const schema = 6;
+  /// Kiểu bản lưu. 7 thêm lõi trùm và ba máy chiến đấu mới.
+  static const schema = 7;
   final gems = <Gem>[];
   final mounted = <TowerType, List<Gem>>{};
   final recipes = <Fusion>{};
@@ -94,16 +94,18 @@ class Progress {
   void felled(BossKind kind) => bosses[kind] = beaten(kind) + 1;
 
   /// Bản lưu cũ chưa đếm nên mỗi bài trùm đã thắng tính một lần hạ trùm đó.
-  int beaten(BossKind kind) => max(
-    bosses[kind] ?? 0,
-    stars.keys
-        .where(
-          (n) =>
-              stageOf(n) == 5 &&
-              (generated[n]?.bossKind ?? BossKind.queen) == kind,
-        )
-        .length,
-  );
+  int beaten(BossKind kind) => max(bosses[kind] ?? 0, bossStages(kind));
+
+  /// Trùm của bài [level], null khi bài không có trùm.
+  BossKind? bossOf(int level) =>
+      stageOf(level) == 5 ? generated[level]?.bossKind ?? BossKind.queen : null;
+
+  /// Số bài chiến dịch đã thắng gặp trùm [kind].
+  int bossStages(BossKind kind) =>
+      stars.keys.where((n) => bossOf(n) == kind).length;
+
+  /// Lõi trùm đã dùng.
+  final spentCores = <BossKind, int>{};
   // Bản đồ đã giới thiệu trước trận, mỗi bản đồ một lần.
   final seenMaps = <MapLayout>{};
 
@@ -317,6 +319,8 @@ class Progress {
         if (!buzz) 'buzz': false,
         if (bosses.isNotEmpty)
           'bosses': {for (final e in bosses.entries) e.key.name: e.value},
+        if (spentCores.isNotEmpty)
+          'cores': {for (final e in spentCores.entries) e.key.name: e.value},
         if (relief.isNotEmpty)
           'relief': {
             for (final e in relief.entries) e.key.toString(): e.value.toJson(),
@@ -345,7 +349,7 @@ class Progress {
     if (raw == null) return Progress();
     final data = jsonDecode(raw) as Map<String, dynamic>;
     if (data.containsKey('schema') &&
-        !const [2, 3, 4, 5, schema].contains(data['schema'])) {
+        !const [2, 3, 4, 5, 6, schema].contains(data['schema'])) {
       throw const FormatException('Sai phiên bản');
     }
     final p = Progress()..parts = data['parts'] as int;
@@ -411,6 +415,9 @@ class Progress {
         final kind = BossKind.values.asNameMap()[e.key];
         if (kind != null) p.bosses[kind] = max(0, e.value as int);
       }
+    }
+    if (data.containsKey('cores')) {
+      read('cores', p.spentCores, BossKind.values.byName, 0x7fffffffffffffff);
     }
     p.seenMaps.addAll(
       ((data['maps'] as List?) ?? const []).cast<String>().map(

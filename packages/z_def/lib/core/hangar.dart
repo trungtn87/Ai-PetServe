@@ -36,6 +36,39 @@ class Siege with DailyRuns {
 typedef SiegePay = ({int parts, bool record, bool full, int left});
 typedef PilotPay = ({int parts, bool first, bool full, int left});
 
+/// Lõi trùm. Mỗi bài trùm chiến dịch và mỗi tầng Lái máy cho một lõi ở lần
+/// thắng đầu. Số lõi nhận được suy từ sao và tầng đã qua nên thắng từ trước
+/// khi có lõi cũng được tính; bản lưu chỉ ghi số đã dùng.
+extension BossCores on Progress {
+  int coresEarned(BossKind kind) {
+    var n = bossStages(kind);
+    for (var f = 1; f < hangar.floor; f++) {
+      if (BossKind.at(f - 1) == kind) n++;
+    }
+    return n;
+  }
+
+  int cores(BossKind kind) =>
+      max(0, coresEarned(kind) - (spentCores[kind] ?? 0));
+
+  /// Còn thiếu gì để mở [rig]; rỗng là mở được.
+  List<String> rigNeeds(Rig rig) => [
+    if (rig.core case final kind? when cores(kind) == 0) '1 lõi ${kind.label}',
+    if (parts < Rig.price) '${Rig.price - parts} linh kiện',
+  ];
+
+  bool openRig(Rig rig) {
+    if (hangar.owns(rig) || rigNeeds(rig).isNotEmpty) return false;
+    final kind = rig.core!;
+    parts -= Rig.price;
+    spentCores[kind] = (spentCores[kind] ?? 0) + 1;
+    hangar
+      ..opened.add(rig)
+      ..rig = rig;
+    return true;
+  }
+}
+
 extension SideModes on Progress {
   bool upgradeMech() {
     final price = mechPrice(hangar.level);

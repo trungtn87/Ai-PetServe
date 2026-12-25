@@ -3,7 +3,8 @@ import 'package:z_def/z_def.dart';
 
 class PrefsZDefStorage implements ZDefStorage {
   const PrefsZDefStorage();
-  static const key = 'z_def.save.v6';
+  static const key = 'z_def.save.v7';
+  static const phase17Key = 'z_def.save.v6';
   static const phase16Key = 'z_def.save.v5';
   static const phase10Key = 'z_def.save.v4';
   static const phase9Key = 'z_def.save.v3';
@@ -15,6 +16,7 @@ class PrefsZDefStorage implements ZDefStorage {
     final prefs = await SharedPreferences.getInstance();
     final value =
         prefs.get(key) ??
+        prefs.get(phase17Key) ??
         prefs.get(phase16Key) ??
         prefs.get(phase10Key) ??
         prefs.get(phase9Key) ??
@@ -40,6 +42,7 @@ class PrefsZDefStorage implements ZDefStorage {
         !await prefs.remove(phase9Key) ||
         !await prefs.remove(phase10Key) ||
         !await prefs.remove(phase16Key) ||
+        !await prefs.remove(phase17Key) ||
         !await prefs.remove(key)) {
       throw StateError('Không xóa được tiến trình Z def');
     }

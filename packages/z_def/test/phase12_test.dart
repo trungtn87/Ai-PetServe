@@ -130,6 +130,10 @@ void main() {
         for (var i = 0; i < 8; i++) 'mech${k}_$i',
         'mech${k}_s0',
       ],
+      // Ba máy của 18A và tảng đá ở tầng Mưa đá.
+      for (final rig in ['ray', 'mortar', 'fire'])
+        for (var i = 0; i < 8; i++) 'rig_${rig}_$i',
+      'rock',
       'block_0',
       // Ba trùm của 16A gồm nhiều tranh rời.
       ...['crate', 'giftbox', 'medal1', 'medal2', 'medal3'],

@@ -57,6 +57,50 @@ extension SpecialCombat on Game {
     }
   }
 
+  /// Mắt sấm trong trận thì sét nảy thêm vào con nó đang soi ở ngoài vùng.
+  void _echo(Robot target, void Function(Robot) zap) {
+    for (final r in robots) {
+      if (r.hp > 0 &&
+          !r.submerged &&
+          r.markTicks > 0 &&
+          r.marker?.fusion == Fusion.stormEye &&
+          r.mark >= r.marker!.sight &&
+          !_near(r, target, 1.5)) {
+        zap(r);
+        return;
+      }
+    }
+  }
+
+  /// Mắt sấm: giật con bị soi rồi nảy sang ba con gần nhất, yếu dần.
+  void _thunder(Tower t, Robot target) {
+    final used = {target};
+    var from = target;
+    var power = stormPower * t.factor;
+    _hit(target, power, t);
+    for (var i = 0; i < 3; i++) {
+      Robot? next;
+      var best = double.infinity;
+      for (final r in robots) {
+        if (r.hp <= 0 || r.submerged || used.contains(r)) continue;
+        final dx = r.column - from.column, dy = r.y - from.y;
+        final d = dx * dx + dy * dy;
+        if (d <= 9 && d < best) {
+          best = d;
+          next = r;
+        }
+      }
+      if (next == null) return;
+      used.add(next);
+      power *= .7;
+      _trace(t, next);
+      _hit(next, power, t);
+      from = next;
+    }
+  }
+
+  static const stormPower = 44.0;
+
   void _lightning(Tower t, Robot target) {
     final damage = t.type.damage * t.factor * (100 + t.charge) / 100;
     t.charge = 0;
@@ -83,6 +127,7 @@ extension SpecialCombat on Game {
     for (final r in robots) {
       if (r.hp > 0 && !r.submerged && inside(r)) zap(r);
     }
+    _echo(target, zap);
     if (t.battleLevel < 3 && t.apex != Apex.arc) return;
     final outside = robots
         .where((r) => r.hp > 0 && !r.submerged && !inside(r))

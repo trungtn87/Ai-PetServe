@@ -311,6 +311,32 @@ void main() {
       await boardShot(tester, game, 'zone_${zone.name}');
     });
   }
+  testWidgets('Ba tháp ghép mới trong trận', (tester) async {
+    final game = Game(
+      Scenario([[]], 10, {}),
+      seed: 42,
+      level: 27,
+      effects: true,
+      loadout: Loadout(towers: [TowerType.gun], skills: const []),
+    );
+    for (final (slot, f) in [
+      (2, Fusion.stormEye),
+      (3, Fusion.fireMine),
+      (5, Fusion.venomPack),
+    ]) {
+      game.towers.add(Tower(slot, f.base, fusion: f));
+    }
+    game.start();
+    for (var i = 0; i < 9; i++) {
+      game.robots.add(
+        Robot(100 + i, RobotType.values[i % 3], i % 7 + 1, health: 9000)
+          ..distance = (4 + i % 3 * 3) * units
+          ..frozen = 9000,
+      );
+    }
+    game.steps(100);
+    await boardShot(tester, game, 'fusion_new');
+  });
   testWidgets('Động tác: đập tường, hồi máu, ngoi lên, hóa lớn, gọi bầy', (
     tester,
   ) async {
@@ -744,12 +770,9 @@ void main() {
     expect(Progress.decode(storage.value).mastery[TowerType.gun]!.pending, 1);
     await tab(tester, 'Ghép nguyên tố');
     await shot('fusion');
-    await tester.tap(find.text('Chọn ngọc để mở').first);
+    await tester.ensureVisible(find.textContaining('Mở bằng').first);
     await tester.pumpAndSettle();
-    for (final g in p.gems.skip(1).take(3)) {
-      await tap(tester, g.label);
-    }
-    await tap(tester, 'Dùng 3 ngọc và 1500 linh kiện');
+    await tester.tap(find.textContaining('Mở bằng').first);
     await tester.pumpAndSettle();
     expect(Progress.decode(storage.value).recipes, {Fusion.lava});
     await tester.tap(find.byTooltip('Quay lại'));

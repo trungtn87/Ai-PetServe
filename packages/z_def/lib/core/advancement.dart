@@ -91,31 +91,38 @@ extension Advancement on Progress {
   }
 
   bool hasParents(Fusion f) =>
-      unlockedChapter >= 22 &&
+      unlockedChapter >= Fusion.chapter &&
       apex.containsKey(f.base) &&
       apex.containsKey(f.other);
-  List<Gem> get ingredients {
-    final options = gems.where((g) => g.rank >= BigInt.two).toList()
-      ..sort((a, b) => a.rank.compareTo(b.rank));
-    return options.take(3).toList();
+
+  /// Ba lõi sẽ dùng cho lần ghép tới. Lấy loại đang dư nhiều trước, chừa lại
+  /// lõi còn cần để mở máy chiến đấu. Rỗng khi chưa đủ.
+  Map<BossKind, int> get coreBill {
+    final left = {for (final k in BossKind.values) k: cores(k)};
+    final bill = <BossKind, int>{};
+    int spare(BossKind k) =>
+        left[k]! -
+        (Rig.values.any((r) => r.core == k && !hangar.owns(r)) ? 1 : 0);
+    for (var i = 0; i < Fusion.cores; i++) {
+      final ready = BossKind.values.where((k) => left[k]! > 0);
+      if (ready.isEmpty) return const {};
+      final pick = ready.reduce((a, b) => spare(b) > spare(a) ? b : a);
+      left[pick] = left[pick]! - 1;
+      bill[pick] = (bill[pick] ?? 0) + 1;
+    }
+    return bill;
   }
 
   bool canLearn(Fusion f) =>
       hasParents(f) &&
       !recipes.contains(f) &&
       parts >= Fusion.price &&
-      ingredients.length == 3;
-  bool learn(Fusion f, {List<Gem>? using}) {
+      coreBill.isNotEmpty;
+  bool learn(Fusion f) {
     if (!canLearn(f)) return false;
-    final chosen = using ?? ingredients;
-    final bag = [...gems];
-    if (chosen.length != 3 ||
-        !chosen.every((g) => g.rank >= BigInt.two && bag.remove(g))) {
-      return false;
+    for (final e in coreBill.entries.toList()) {
+      spentCores[e.key] = (spentCores[e.key] ?? 0) + e.value;
     }
-    gems
-      ..clear()
-      ..addAll(bag);
     parts -= Fusion.price;
     recipes.add(f);
     return true;

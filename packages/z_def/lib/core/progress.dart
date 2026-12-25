@@ -69,8 +69,8 @@ class Payout {
 }
 
 class Progress {
-  /// Kiểu bản lưu. 7 thêm lõi trùm và ba máy chiến đấu mới.
-  static const schema = 7;
+  /// Kiểu bản lưu. 8 thêm ba cách ghép tháp mới và ghép bằng lõi trùm.
+  static const schema = 8;
   final gems = <Gem>[];
   final mounted = <TowerType, List<Gem>>{};
   final recipes = <Fusion>{};
@@ -349,7 +349,7 @@ class Progress {
     if (raw == null) return Progress();
     final data = jsonDecode(raw) as Map<String, dynamic>;
     if (data.containsKey('schema') &&
-        !const [2, 3, 4, 5, 6, schema].contains(data['schema'])) {
+        !const [2, 3, 4, 5, 6, 7, schema].contains(data['schema'])) {
       throw const FormatException('Sai phiên bản');
     }
     final p = Progress()..parts = data['parts'] as int;

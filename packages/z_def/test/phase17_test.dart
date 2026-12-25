@@ -211,7 +211,7 @@ void main() {
           isFalse,
         );
         final after = jsonDecode(p.encode()) as Map<String, dynamic>;
-        expect(after.remove('schema'), 7);
+        expect(after.remove('schema'), 8);
         expect(before.remove('schema'), 5);
         expect(after, before);
         expect(p.generated[45]!.bossKind, BossKind.queen);
@@ -265,7 +265,7 @@ void main() {
       expect(Module.values.where((m) => m.owner == t), hasLength(2));
       expect(Apex.of(t), hasLength(2));
       expect(talents[t], hasLength(6));
-      expect(Fusion.values.any((f) => f.base == t || f.other == t), isFalse);
+      expect(Fusion.values.where((f) => f.base == t), hasLength(1));
     }
   });
 

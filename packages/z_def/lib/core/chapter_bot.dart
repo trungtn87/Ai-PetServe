@@ -139,6 +139,7 @@ class ChapterBot {
             }
           }
         }
+        if (!novice && game.tick > level.waves.length * hz * 150) _cover(game);
         final saving = upgrades && game.surgeOpen && game.surgePick != null;
         if (saving) game.surge(game.surgePick!.slot);
         if (!novice &&
@@ -162,6 +163,30 @@ class ChapterBot {
       }
     }
     return game;
+  }
+
+  /// Trận kéo quá lâu, trung bình 2 phút rưỡi mỗi đợt, vì còn con đánh tường
+  /// ở chỗ không tháp nào với tới: bán tháp gần đó, xây tháp với tới, như
+  /// người chơi vẫn làm.
+  void _cover(Game game) {
+    for (final r in game.robots) {
+      if (r.hp <= 0 || r.row < 13 || r.submerged) continue;
+      if (game.towers.any((t) => t.type.damage > 0 && t.covers(r))) continue;
+      final near = [...game.positions]
+        ..sort(
+          (a, b) => (slotColumn(a) - r.column).abs().compareTo(
+            (slotColumn(b) - r.column).abs(),
+          ),
+        );
+      for (final slot in near) {
+        for (final type in game.loadout.towers) {
+          if (type.damage == 0 || !game.preview(slot, type).covers(r)) continue;
+          game.sell(slot);
+          if (game.build(slot, type)) return;
+        }
+      }
+      return;
+    }
   }
 
   // Mua theo thứ tự ưu tiên đã định. Không cấp thêm linh kiện khi thua.

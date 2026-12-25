@@ -785,8 +785,10 @@ class _BaseState extends State<Base> {
         for (final r in _enemies(picked ?? upcoming)) 'mob_${r.name}',
       } else if (facility != Facility.data) ...{
         ..._towerSheets,
-        if (p.unlockedChapter >= 22)
+        if (p.unlockedChapter >= Fusion.chapter) ...[
           for (final f in Fusion.values) 'fusion_${f.name}',
+          for (final k in BossKind.values) k.sheet,
+        ],
       },
     };
     if (_sheets case final old?

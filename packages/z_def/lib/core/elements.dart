@@ -103,6 +103,24 @@ enum Fusion {
     TowerType.gun,
     TowerType.spore,
     'Bắn nhanh, mỗi viên thêm 1 lớp độc.',
+  ),
+  stormEye(
+    'Mắt sấm',
+    TowerType.seer,
+    TowerType.coil,
+    'Soi con khỏe nhất và giật điện nó. Cột điện đánh ở đâu cũng nảy thêm vào con bị soi.',
+  ),
+  fireMine(
+    'Bãi mìn lửa',
+    TowerType.jar,
+    TowerType.mortar,
+    'Bình vỡ để lại vũng lửa 3 × 3 trong 3 giây.',
+  ),
+  venomPack(
+    'Bầy chó độc',
+    TowerType.kennel,
+    TowerType.spore,
+    'Thả hai chó một lúc, mỗi nhát cắn thêm 1 lớp độc. Quái chết thì lây độc.',
   );
 
   const Fusion(this.label, this.base, this.other, this.effect);
@@ -111,6 +129,12 @@ enum Fusion {
   String get pair => '${base.element.label} + ${other.element.label}';
   int get cost => base.cost;
   static const price = 1500;
+
+  /// Số lõi trùm để học một cách ghép, loại nào cũng được.
+  static const cores = 3;
+
+  /// Chương bắt đầu ghép tháp.
+  static const chapter = 12;
   bool allowed(TowerLimit? limit, Iterable<TowerType> normal) {
     if (limit == null) return true;
     if (limit.banned == base ||

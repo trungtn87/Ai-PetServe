@@ -23,9 +23,9 @@ typedef Reward = ({
 });
 
 /// Dòng thưởng lõi trùm ở màn kết quả.
-Reward coreReward(BossKind kind) => (
+Reward coreReward(BossKind kind, {int count = 1}) => (
   icon: Icons.hexagon,
-  text: '1 lõi ${kind.label}',
+  text: '$count lõi ${kind.label}',
   label: kind == BossKind.queen ? 'Dùng để ghép tháp' : 'Mở máy hoặc ghép tháp',
   color: kind.color,
   count: null,

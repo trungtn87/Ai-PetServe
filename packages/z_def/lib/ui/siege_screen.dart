@@ -9,6 +9,7 @@ import '../core/progress.dart';
 import '../core/storage.dart';
 import 'art.dart';
 import 'board_painter.dart';
+import 'boss_look.dart';
 import 'palette.dart';
 import 'pieces.dart';
 import 'play_screen.dart';
@@ -33,6 +34,8 @@ class _SiegeScreenState extends State<SiegeScreen> {
   Siege get book => p.siege;
   late SiegeRun? run = SiegeRun.read(book.run);
   bool _error = false;
+  late int start = SiegeRun.starts(book.best).last;
+  CardSet lean = CardSet.fire;
 
   @override
   void initState() {
@@ -40,7 +43,7 @@ class _SiegeScreenState extends State<SiegeScreen> {
     _focus();
   }
 
-  Zone get zone => Zone.of(chapterOf(SiegeRun.levelAt(run?.wave ?? 1)));
+  Zone get zone => Zone.of(chapterOf(run?.level ?? SiegeRun.levelAt(start)));
 
   void _focus() => ZArt.focus(this, {
     zone.board,
@@ -70,7 +73,12 @@ class _SiegeScreenState extends State<SiegeScreen> {
     while (again && mounted) {
       final next =
           run ??
-          SiegeRun.fresh(p, widget.seed ?? math.Random().nextInt(0x7fffffff));
+          SiegeRun.fresh(
+            p,
+            widget.seed ?? math.Random().nextInt(0x7fffffff),
+            start: start,
+            lean: lean,
+          );
       again =
           await Navigator.of(context).push<bool>(
             MaterialPageRoute(
@@ -83,7 +91,10 @@ class _SiegeScreenState extends State<SiegeScreen> {
           ) ??
           false;
       if (!mounted) return;
-      setState(() => run = SiegeRun.read(book.run));
+      setState(() {
+        run = SiegeRun.read(book.run);
+        if (!SiegeRun.starts(book.best).contains(start)) start = 1;
+      });
     }
     _focus();
   }
@@ -92,6 +103,8 @@ class _SiegeScreenState extends State<SiegeScreen> {
   void _close() {
     final pay = p.finishSiege(
       cleared: run!.cleared,
+      start: run!.start,
+      extra: run!.extra,
       now: (widget.clock ?? DateTime.now)(),
     );
     setState(() => run = null);
@@ -175,6 +188,12 @@ class _SiegeScreenState extends State<SiegeScreen> {
           textAlign: TextAlign.center,
           style: TextStyle(color: GcColors.textMuted),
         ),
+      const SizedBox(height: 10),
+      if (run == null && SiegeRun.starts(book.best).length > 1) ...[
+        _entry(),
+        const SizedBox(height: 10),
+      ],
+      _milestones(),
       const SizedBox(height: 10),
       SteelPlate(
         padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
@@ -261,6 +280,158 @@ class _SiegeScreenState extends State<SiegeScreen> {
       ),
     ],
   );
+
+  /// Vào từ đợt nào và nghiêng về bộ thẻ nào.
+  Widget _entry() => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      const Text(
+        'Vào từ đợt',
+        style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+      ),
+      const SizedBox(height: 6),
+      Wrap(
+        spacing: 6,
+        runSpacing: 6,
+        children: [
+          for (final w in SiegeRun.starts(book.best))
+            SteelTap(
+              key: Key('start-$w'),
+              selected: w == start,
+              outline: w == start ? GcColors.energy : null,
+              radius: 12,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+              onTap: () => setState(() {
+                start = w;
+                _focus();
+              }),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    'Đợt $w',
+                    style: const TextStyle(fontWeight: FontWeight.w800),
+                  ),
+                  Text(
+                    w == 1 ? 'từ đầu' : 'có ${w - 1} thẻ',
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      color: GcColors.textMuted,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+      if (start > 1) ...[
+        const SizedBox(height: 10),
+        const Text(
+          'Bộ thẻ có sẵn nghiêng về',
+          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+        ),
+        const SizedBox(height: 6),
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: [
+            for (final s in CardSet.values)
+              SteelTap(
+                key: Key('lean-${s.name}'),
+                selected: s == lean,
+                outline: s == lean ? s.color : null,
+                radius: 12,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 8,
+                ),
+                onTap: () => setState(() => lean = s),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(s.icon, size: 20, color: s.color),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        s.label,
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        Text(
+          'Đủ 3 thẻ: ${lean.first.substring(0, 1).toLowerCase()}${lean.first.substring(1)}.',
+          style: const TextStyle(fontSize: 13, color: GcColors.textMuted),
+        ),
+      ],
+    ],
+  );
+
+  /// Các mốc quanh kỷ lục, mốc đã qua có dấu.
+  Widget _milestones() {
+    final done = Siege.milestones(book.best).length;
+    final from = math.max(0, done - 2) * 5 + 10;
+    final next = done * 5 + 10;
+    return SteelPlate(
+      key: const Key('milestones'),
+      padding: const EdgeInsets.fromLTRB(8, 8, 8, 10),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              for (var m = from; m < from + 25; m += 5)
+                Expanded(
+                  child: Column(
+                    children: [
+                      Stack(
+                        alignment: Alignment.center,
+                        children: [
+                          Icon(
+                            Icons.hexagon,
+                            size: 34,
+                            color: Siege.coreAt(m).color
+                                .withValues(alpha: m <= book.best ? 1 : .35),
+                          ),
+                          if (m <= book.best)
+                            const Icon(
+                              Icons.check_rounded,
+                              size: 20,
+                              color: GcColors.background,
+                            ),
+                        ],
+                      ),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          'Đợt $m',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                            color: m <= book.best
+                                ? GcColors.text
+                                : GcColors.textMuted,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Lần đầu qua đợt $next: 1 lõi ${Siege.coreAt(next).label}',
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: GcColors.energy),
+          ),
+        ],
+      ),
+    );
+  }
 
   Widget _buttons() {
     final r = run;

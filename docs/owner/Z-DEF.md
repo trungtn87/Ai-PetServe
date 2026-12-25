@@ -1,10 +1,72 @@
-# Z def · Món ghép và chạy tiếp · 2.21.0+4062
+# Z def · Bộ thẻ và ngã rẽ · 2.22.0+4063
 
 [Lộ trình](../ROADMAP.md) · [Quyết định](DECISIONS.md) · [Nghiệm thu](VALIDATION.md) · [Phiếu và số đo giai đoạn 1–7](https://github.com/trungtn87/Ai-PetServe/blob/1f39136df6ae326182b262dd9f7e98bf6013516e/docs/owner/Z-DEF.md)
 
-[Giai đoạn 8](https://github.com/trungtn87/ai-petserve/blob/c0b66f494d526415b9e5cefed03d4c31fba6428e/docs/owner/Z-DEF.md) · [Món ghép và chạy tiếp](#món-ghép-và-chạy-tiếp) · [Ghép tháp bằng lõi](#ghép-tháp-bằng-lõi) · [Bốn máy, mỗi tầng một luật](#bốn-máy-mỗi-tầng-một-luật) · [Đợt cuối có chuyện](#đợt-cuối-có-chuyện) · [Trùm theo khu và ba tháp](#trùm-theo-khu-và-ba-tháp) · [Sửa lỗi 2.16.1](#sửa-lỗi-2161) · [Quà chờ](#quà-chờ) · [Ba trùm mới](#ba-trùm-mới) · [Sinh tồn](#sinh-tồn) · [Lái máy](#lái-máy) · [Căn cứ và các màn mới](#căn-cứ-và-các-màn-mới) · [Bản đồ nhiều đường](#bản-đồ-nhiều-đường) · [Hình ảnh 12B](#hình-ảnh-12b) · [Hình ảnh 12A](#hình-ảnh-12a) · [Bản đồ](#bản-đồ-theo-chương) · [Bảng bot](#bảng-bot) · [42 đặc tính](#42-đặc-tính)
+[Giai đoạn 8](https://github.com/trungtn87/ai-petserve/blob/c0b66f494d526415b9e5cefed03d4c31fba6428e/docs/owner/Z-DEF.md) · [Bộ thẻ và ngã rẽ](#bộ-thẻ-và-ngã-rẽ) · [Món ghép và chạy tiếp](#món-ghép-và-chạy-tiếp) · [Ghép tháp bằng lõi](#ghép-tháp-bằng-lõi) · [Bốn máy, mỗi tầng một luật](#bốn-máy-mỗi-tầng-một-luật) · [Đợt cuối có chuyện](#đợt-cuối-có-chuyện) · [Trùm theo khu và ba tháp](#trùm-theo-khu-và-ba-tháp) · [Sửa lỗi 2.16.1](#sửa-lỗi-2161) · [Quà chờ](#quà-chờ) · [Ba trùm mới](#ba-trùm-mới) · [Sinh tồn](#sinh-tồn) · [Lái máy](#lái-máy) · [Căn cứ và các màn mới](#căn-cứ-và-các-màn-mới) · [Bản đồ nhiều đường](#bản-đồ-nhiều-đường) · [Hình ảnh 12B](#hình-ảnh-12b) · [Hình ảnh 12A](#hình-ảnh-12a) · [Bản đồ](#bản-đồ-theo-chương) · [Bảng bot](#bảng-bot) · [42 đặc tính](#42-đặc-tính)
 
 Owner duyệt giai đoạn 11 lúc 00:01 ngày 24/12/2026 và giao Claude viết. Bản 4046 đã đo trên Linux, chờ thử máy. [Bảng theo bản đồ](#giai-đoạn-11--4046) · [Nghiệm thu và quay lại](#nghiệm-thu-4046) · [Bản 4043](https://github.com/trungtn87/ai-petserve/blob/1785bb5/docs/owner/Z-DEF.md)
+
+## Bộ thẻ và ngã rẽ
+
+Phần 19B của giai đoạn 19, Owner duyệt lúc 12:32 ngày 25/12/2026. Mục đích: bỏ đoạn đầu ván Sinh tồn không có gì căng, thẻ có liên quan tới nhau, phá kỷ lục có thứ để nhận. Máy chỉ huy vẫn tự đánh.
+
+### Vào thẳng
+
+- Chọn vào từ đợt 1, 6, 11 và tiếp tục như vậy, tới ba phần tư kỷ lục.
+- Có sẵn thẻ của các đợt đã bỏ qua, nghiêng về bộ thẻ bạn chọn, cứ ba thẻ chắc chắn có một thẻ của bộ đó. Năng lượng đủ xây kín ghế ngay.
+- Thưởng tính theo số đợt như chơi từ đầu. Chưa qua đợt nào sau khi vào thì không có thưởng và không mất lượt.
+
+### Bốn bộ thẻ
+
+| Bộ | Thẻ | Đủ 3 thẻ | Đủ 6 thẻ |
+|---|---|---|---|
+| Hỏa lực | Nạp đạn nóng, Quay nòng nhanh, Kính ngắm, Đầu đạn thép, Súng liên thanh, Khắc trùm | Mọi tháp +50% sát thương | Cứ 10 giây có 5 giây bắn gấp đôi |
+| Thiên tai | Mưa sao băng, Sấm rền, Bão tuyết, Sàn trơn | Thiên tai ra nhanh hơn 25% | Thiên tai mạnh thêm 30% |
+| Thành trì | Vá tường, Thép dày, Khiên đầu đợt, Hàn tự động, Tường gai, Lõi dự phòng | Tường tự hồi 0,4% mỗi giây | Tường dưới nửa thì đẩy lùi cả bầy, mỗi đợt một lần |
+| Hậu cần | Pin dự phòng, Máy phát, Kho pin, Hồi chiêu nhanh, Săn thưởng, Nâng cấp thần tốc | Quá tải rẻ một nửa, thêm 5 năng lượng mỗi giây | Mọi tháp +60%, mỗi đợt có một Siêu tháp |
+
+Bốn thẻ mới: Sấm rền (mỗi 8 giây sét đánh ba con khỏe nhất), Bão tuyết (mỗi 12 giây mọi quái đứng yên nửa giây), Hàn tự động (tường hồi 0,3% mỗi giây), Kho pin (quá tải rẻ hơn 25%).
+
+Số trong bảng đã chỉnh so với phiếu sau khi đo để bốn bộ gần nhau: Hỏa lực 30% thành 50% và 4 giây thành 5 giây, Thiên tai 50% thành 30%, Hậu cần 3 thành 5 năng lượng và 30% thành 60%.
+
+### Ngã rẽ
+
+- Hạ trùm, chọn thẻ xong thì chọn đường cho năm đợt sau. Màn chọn ghi khu, trùm, bản đồ, thời tiết và đột biến của cả hai đường.
+- Đường quen như trước. Đường hiểm có bản đồ, trùm và đột biến khác, quái trâu hơn 25%, đổi lại nhận ngay một thẻ từ Hiếm trở lên ghi sẵn trên màn và linh kiện của khu gấp rưỡi.
+- Không chọn thì sau 8 giây đi đường quen.
+
+### Mốc nhận lõi
+
+Lần đầu qua đợt 10, 15, 20 và cứ 5 đợt sau đó nhận 1 lõi của trùm ở mốc ấy theo đường quen. Kỷ lục đang có được tính ngay. Số lõi suy từ kỷ lục nên không thể nhận hai lần.
+
+### Đo 4063
+
+Máu quái đợt trùm giảm từ 55% xuống 45%, vì trước đây hầu hết ván dừng đúng ở đợt trùm 25. Mỗi ô 24 ván, thời gian ở ×2, chưa tính lúc chọn thẻ.
+
+| Chương 10 | Vào từ đợt 1 | Vào từ đợt 16 |
+|---|---:|---:|
+| Thời gian | 5,4 phút | 3,4 phút |
+| Đoạn đầu tường không xước | 3,5 phút | 1,8 phút |
+| Số đợt, ngắn nhất · giữa · dài nhất | 23 · 24 · 29 | 21 · 24 · 29 |
+
+| Số đợt ở giữa bảng, chơi từ đợt 1 | Hỏa lực | Thiên tai | Thành trì | Hậu cần |
+|---|---:|---:|---:|---:|
+| Chương 3 | 21 | 24 | 23 | 22 |
+| Chương 10 | 23 | 24 | 24 | 23 |
+| Chương 45 | 28 | 31 | 30 | 28 |
+
+- Đường hiểm và đường quen lệch nhau không quá 2 đợt ở giữa bảng.
+- Đoạn đầu êm còn khoảng nửa ván. Phiếu đặt mốc dưới một phần ba, chưa đạt.
+- Chọn thẻ bừa vẫn trụ gần bằng chọn theo gợi ý, ở giữa bảng kém không quá 1 đợt từ Chương 3. Bộ thẻ làm ván khác nhau chứ chưa làm chọn sai bị phạt.
+
+Hiệu ứng vẽ bằng code, không thêm tranh. Không thêm thư viện, quyền, mạng, AI hay âm thanh. Bản lưu giữ kiểu 8. Ván đang dở của 2.20.0 chơi tiếp được. Cài lại 2.20.0 vẫn đọc được bản lưu, nhưng mất ván dở có thẻ mới.
+
+### Nghiệm thu 4063
+
+- [x] [Test 19B](../../packages/z_def/test/phase19b_test.dart): bốn bộ và hai mốc, ba thẻ mới, vào thẳng, ngã rẽ, thưởng thêm, mốc lõi, ván dở bản cũ, bốn cỡ màn, chữ gấp đôi.
+- [x] Đã xem ảnh sảnh, chọn thẻ, chọn đường và kết quả ở 412 × 915.
+- [ ] Thử máy Android: sét và bão tuyết không giật lúc đông quái, đọc rõ thẻ và hai đường.
+- [ ] Chờ Owner nghiệm thu.
 
 ## Món ghép và chạy tiếp
 
@@ -109,7 +171,7 @@ Phần 18A của giai đoạn 18, Owner duyệt lúc 11:10 ngày 25/12/2026. M�
 
 ### Lõi trùm
 
-- Thắng lần đầu một bài trùm chiến dịch hoặc một tầng Lái máy thì nhận 1 lõi của trùm ở đó. Chơi lại và Sinh tồn không có lõi.
+- Thắng lần đầu một bài trùm chiến dịch hoặc một tầng Lái máy thì nhận 1 lõi của trùm ở đó. Chơi lại không có lõi. Từ 2.22.0 Sinh tồn có [mốc nhận lõi](#bộ-thẻ-và-ngã-rẽ).
 - Số lõi suy từ sao và tầng đã qua, nên bài và tầng thắng trước khi cập nhật cũng được tính. Bản lưu chỉ ghi số lõi đã dùng.
 - Sổ quan sát ghi số lõi đang có của từng trùm. Lõi nào cũng dùng được để [ghép tháp](#ghép-tháp-bằng-lõi).
 
@@ -362,7 +424,7 @@ Máy chỉ huy tự xây, tự đánh. Người chơi chỉ chọn thẻ sau m�
 |---|---|
 | Đội | Game tự chọn đội mạnh nhất đang có, luôn kèm Quạt lốc khi đã mở. Có công thức ghép thì mang theo một tháp ghép. |
 | Máy chỉ huy | Tự xây, nâng tháp, dùng kỹ năng và Bùng sức bằng đúng các lệnh của người chơi. Chạm hình người máy để tắt, khi đó tự xếp tháp như trận thường, nghỉ 20 giây và dời miễn phí 2 lần giữa đợt. |
-| Thẻ | Hết mỗi đợt chọn một trong ba thẻ. Có 18 thẻ, ba độ hiếm. Hạ Nữ chúa thì chắc chắn có thẻ hiếm. Không chọn thì sau 8 giây máy chọn giúp. Thẻ chỉ có tác dụng trong ván. |
+| Thẻ | Hết mỗi đợt chọn một trong ba thẻ. Có 18 thẻ, từ 2.22.0 có 22 thẻ và [bốn bộ](#bộ-thẻ-và-ngã-rẽ), ba độ hiếm. Hạ Nữ chúa thì chắc chắn có thẻ hiếm. Không chọn thì sau 8 giây máy chọn giúp. Thẻ chỉ có tác dụng trong ván. |
 | Khu | Năm đợt một khu, đợt thứ năm có Nữ chúa. Khu đầu là bàn thẳng, từ khu thứ hai bốn đợt đầu đi theo đường tự sinh, đợt trùm đánh trên bàn rộng. Từ khu thứ ba quái có đột biến. |
 | Độ khó | Máu quái tăng khoảng 20% mỗi đợt và tăng nhanh dần, quái phá tường mạnh thêm 5% mỗi đợt. Ván nào cũng có hồi kết. |
 | Kết thúc | Thua khi vỡ tường. Kỷ lục là số đợt đã qua. |

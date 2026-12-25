@@ -1971,12 +1971,25 @@ void main() {
         await tester.pump();
         await shot('siege_battle');
       }
-      if (!s.run.choosing) continue;
-      if (s.run.cleared == 10) {
-        await tester.pump();
-        await shot('siege_cards');
+      if (s.run.choosing) {
+        if (s.run.cleared == 10) {
+          // Chờ nổ xong thì thẻ mới hiện.
+          for (var i = 0; i < 120; i++) {
+            s.advance(16667);
+          }
+          await tester.pump();
+          await shot('siege_cards');
+        }
+        s.choose(s.run.suggested);
       }
-      s.choose(s.run.suggested);
+      if (s.run.forking) {
+        if (s.run.cleared == 10) {
+          await tester.pump();
+          await tester.pump(const Duration(seconds: 1));
+          await shot('siege_fork');
+        }
+        s.fork(risk: s.run.cleared == 10);
+      }
     }
     await tester.pumpAndSettle();
     await shot('siege_result');

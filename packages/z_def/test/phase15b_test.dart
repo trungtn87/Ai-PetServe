@@ -220,8 +220,8 @@ void main() {
   });
 
   group('Thẻ', () {
-    test('Có 18 thẻ, ba độ hiếm, mỗi lượt ba thẻ khác nhau', () {
-      expect(SiegeCard.values, hasLength(18));
+    test('Có 22 thẻ, ba độ hiếm, mỗi lượt ba thẻ khác nhau', () {
+      expect(SiegeCard.values, hasLength(22));
       expect({for (final c in SiegeCard.values) c.rarity}, Rarity.values);
       final p = _at(2), seen = <SiegeCard>{};
       for (var seed = 1; seed <= 60; seed++) {

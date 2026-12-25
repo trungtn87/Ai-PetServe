@@ -624,6 +624,7 @@ extension _Effects on BoardPainter {
   void _meteors(Canvas canvas, double w, double h, double cell) {
     final battle = game;
     if (battle is! SiegeGame) return;
+    _sky(canvas, battle, w, h, cell);
     for (final m in battle.meteors) {
       final age = game.tick - m.tick;
       if (age < 0 || age > 18) continue;
@@ -644,6 +645,67 @@ extension _Effects on BoardPainter {
           ..strokeWidth = cell * .22
           ..color = const Color(0xffffd24a).withValues(alpha: .8 - age / 9),
       );
+    }
+  }
+
+  /// Sấm rền, Bão tuyết và sóng đẩy lùi của bộ Thành trì.
+  void _sky(Canvas canvas, SiegeGame g, double w, double h, double cell) {
+    final still = game.progress.reduced;
+    final frost = (game.tick - g.frostAt) / 24;
+    if (frost >= 0 && frost < 1) {
+      canvas.drawRect(
+        Rect.fromLTWH(0, 0, w * columns, h * 13),
+        Paint()
+          ..color = const Color(0xff9fe4ff).withValues(alpha: (1 - frost) * .3),
+      );
+      if (!still) {
+        for (var i = 0; i < 26; i++) {
+          final x = (i * .618 % 1) * w * columns;
+          final y = ((i * .381 + frost * .7) % 1) * h * 13;
+          canvas.drawCircle(
+            Offset(x, y),
+            cell * (.05 + .03 * (i % 3)),
+            Paint()..color = Colors.white.withValues(alpha: 1 - frost),
+          );
+        }
+      }
+    }
+    final wave = (game.tick - g.waveAt) / 16;
+    if (wave >= 0 && wave < 1) {
+      final y = h * (13 - wave * 6);
+      for (final (k, a) in const [(1.0, .25), (.3, .8)]) {
+        canvas.drawRect(
+          Rect.fromLTWH(0, y - cell * k * .5, w * columns, cell * k),
+          Paint()
+            ..color = const Color(0xff50dcb4).withValues(alpha: a * (1 - wave)),
+        );
+      }
+    }
+    for (final (i, b) in g.bolts.indexed) {
+      final age = (game.tick - b.tick) / 9;
+      if (age < 0 || age >= 1) continue;
+      final end = Offset((b.column - .5) * w, (b.row - .5) * h);
+      final rng = math.Random(b.column * 31 + i + (still ? 0 : game.tick));
+      final path = Path()..moveTo(end.dx + cell * .6, -cell);
+      for (var k = 1; k < 8; k++) {
+        final p = Offset.lerp(Offset(end.dx + cell * .6, -cell), end, k / 8)!;
+        path.lineTo(p.dx + (rng.nextDouble() - .5) * cell * .5, p.dy);
+      }
+      path.lineTo(end.dx, end.dy);
+      for (final (width, color, a) in const [
+        (.22, Color(0xff78beff), .45),
+        (.07, Colors.white, 1.0),
+      ]) {
+        canvas.drawPath(
+          path,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = cell * width
+            ..strokeJoin = StrokeJoin.round
+            ..color = color.withValues(alpha: a * (1 - age)),
+        );
+      }
+      _glow(canvas, end, cell * .9, const Color(0xff9fd4ff), 1 - age);
     }
   }
 

@@ -31,6 +31,7 @@ enum Order {
   repair,
   emp,
   tactic,
+  surge,
 }
 
 typedef Command = ({
@@ -70,6 +71,10 @@ typedef Shot = ({
 });
 
 // Tọa độ dọc tính bằng 1/1500 ô để cả tốc độ chậm 40% cũng chính xác.
+const surgeCost = 250.0, surgePower = 2.5;
+
+/// Quái đầu đàn đi chậm hơn Gã khổng lồ để kịp dồn đòn.
+const leaderPace = 2 / 3;
 const units = hz * 10 * 5;
 const end = (wallRow - 1) * units;
 
@@ -83,6 +88,7 @@ class Robot {
     this.mutation,
     this.child = false,
     this.summoned = false,
+    this.leader = false,
     int? health,
     int hpPercent = 100,
     this.step = 0,
@@ -93,6 +99,9 @@ class Robot {
   // Bậc mạnh của biến đổi ở chương xa, từ Chương 22.
   final int step;
   final bool child, summoned;
+
+  /// Quái đầu đàn của đợt cuối.
+  final bool leader;
   final int born;
   int get baseArmor => type.armor + (mutation == Mutation.armor ? 3 + step : 0);
   int cracked = 0;
@@ -299,6 +308,14 @@ class Tower {
     2 => 1.5 * type.cost,
     _ => null,
   };
+
+  /// Siêu tháp: mạnh gấp [surgePower] tới hết trận.
+  bool surged = false;
+  String get surgeEffect => switch (type) {
+    TowerType.ice => 'Làm chậm thêm 20 điểm % tới hết trận',
+    TowerType.seer => 'Sát thương ×2,5 và soi thêm 30 điểm % tới hết trận',
+    _ => 'Sát thương ×2,5 tới hết trận',
+  };
   double get refund => type.cost * const <double>[0, .5, 1, 1.75][battleLevel];
   int get mudStrength {
     final slow =
@@ -309,16 +326,18 @@ class Tower {
   }
 
   /// Mức soi của Tháp mắt thần, phần trăm sát thương cộng thêm.
-  int get sight => min(
-    90,
-    24 +
-        level +
-        2 * (ammo - 1) +
-        refinement +
-        (module == Module.lens ? 1 + 3 * rank : 0) +
-        (battleLevel >= 2 ? 5 : 0) +
-        (has(Trait.mark) ? 2 : 0),
-  );
+  int get sight =>
+      min(
+        90,
+        24 +
+            level +
+            2 * (ammo - 1) +
+            refinement +
+            (module == Module.lens ? 1 + 3 * rank : 0) +
+            (battleLevel >= 2 ? 5 : 0) +
+            (has(Trait.mark) ? 2 : 0),
+      ) +
+      (surged ? 30 : 0);
 
   /// Số bình để dành của Máy thả bình độc.
   int get stock => apex == Apex.stock ? 6 : 3;
@@ -427,7 +446,8 @@ class Tower {
         _ => 1.0,
       } *
       (1 + (enhancements?.damage ?? 0) / 100) *
-      (fusion == null ? 1 : 1.6);
+      (fusion == null ? 1 : 1.6) *
+      (surged ? surgePower : 1);
   int slot;
   int get column => slotColumn(slot);
   final TowerType type;
@@ -490,7 +510,7 @@ class Tower {
         ? 110
         : r.type == RobotType.breaker
         ? 100
-        : r.type.dps;
+        : r.type.dps * (r.leader ? 3 : 1);
     final rank = switch (priority) {
       Priority.strongest => a.hp - b.hp,
       Priority.weakest => b.hp - a.hp,
@@ -916,6 +936,34 @@ class Game {
   bool aim(int column, Priority priority, [int? target]) =>
       issue(Order.aim, column, priority.index, target);
   bool overload(int column) => issue(Order.overload, column);
+  bool surge(int column) => issue(Order.surge, column);
+
+  /// Tháp đã thành Siêu tháp, mỗi trận một lần kể cả khi bán nó đi.
+  Tower? champion;
+
+  /// Đợt cuối của bài chiến dịch từ Chương 4, còn lượt lên Siêu tháp.
+  bool get surgeOpen =>
+      fighting &&
+      champion == null &&
+      !legacyRules &&
+      chapterOf(level) >= 4 &&
+      wave == scenario.waves.length;
+
+  /// Tháp đáng lên Siêu tháp nhất: gây nhiều sát thương nhất trận.
+  Tower? get surgePick {
+    Tower? best;
+    for (final t in towers) {
+      if (t.battleLevel == 3 &&
+          t.offline == 0 &&
+          (best == null || t.damage > best.damage)) {
+        best = t;
+      }
+    }
+    return best;
+  }
+
+  bool canSurge(Tower t) =>
+      surgeOpen && t.battleLevel == 3 && t.offline == 0 && energy >= surgeCost;
   bool strike(int row) => issue(Order.strike, 0, row);
 
   /// Chỉ ghi lệnh hợp lệ. Bot, giao diện và bản phát lại đi cùng đường.
@@ -1056,6 +1104,10 @@ class Game {
           case TowerType.kennel:
             _unleash(tower);
         }
+      case Order.surge:
+        if (tower == null || !canSurge(tower)) return false;
+        _spend(surgeCost);
+        champion = tower..surged = true;
       case Order.repair:
         if (_health >= maxWall * hz || !_ready(Skill.repair)) return false;
         _heal(maxWall * hz * stats(Skill.repair).power ~/ 100);
@@ -1100,6 +1152,7 @@ class Game {
     _next = 0;
     if (wave != 2 || forecast.isEmpty) _prepareWave(wave);
     wave++;
+    _leading = scenario.leader > 0 && wave == scenario.waves.length;
     if (scenario.boss && wave == scenario.waves.length) _deploy();
   }
 
@@ -1206,6 +1259,28 @@ class Game {
     _ => t.type.damage * hz / t.period,
   };
 
+  /// Quái đầu đàn chưa ra sân.
+  bool _leading = false;
+  Robot? leader;
+
+  /// Ra giữa đợt cuối, sau một nửa số quái của đợt.
+  void _lead() {
+    _leading = false;
+    _enter(
+      leader = Robot(
+        _robotId++,
+        RobotType.heavy,
+        switch (scenario.lanes) {
+          final m? => m.columnOf(level % m.lanes.length),
+          _ => 4,
+        },
+        born: tick,
+        leader: true,
+        health: scenario.leaderHealth,
+      ),
+    );
+  }
+
   void _touchWall(Robot r) {
     if (r.touched) return;
     r.touched = true;
@@ -1225,7 +1300,11 @@ class Game {
           t.offline == 0 &&
           !t.skipsAttack &&
           t.covers(r)) {
-        if (source == null || t.battleLevel > source.battleLevel) source = t;
+        if (source == null ||
+            t.battleLevel > source.battleLevel ||
+            t.surged && !source.surged) {
+          source = t;
+        }
       }
     }
     if (source != null) {
@@ -1248,10 +1327,11 @@ class Game {
               .round();
     }
     return min(
-      75,
-      (slow * (source.has(Trait.chill) ? 1.05 : 1)).round() +
-          (source.battleLevel >= 2 ? 10 : 0),
-    );
+          75,
+          (slow * (source.has(Trait.chill) ? 1.05 : 1)).round() +
+              (source.battleLevel >= 2 ? 10 : 0),
+        ) +
+        (source.surged ? 20 : 0);
   }
 
   void step() {
@@ -1280,6 +1360,7 @@ class Game {
         )..shield += spawn.shield,
       );
     }
+    if (_leading && _next * 2 >= _pending.length) _lead();
     for (final t in towers) {
       if (t.offline == 0 &&
           t.module == Module.freeze &&
@@ -1347,7 +1428,7 @@ class Game {
       final chill = _chill(r);
       if (r.distance == end) {
         _touchWall(r);
-        _hurtWall(r is BossPart ? 60 : r.type.dps, r);
+        _hurtWall(r is BossPart ? 60 : r.type.dps * (r.leader ? 3 : 1), r);
         continue;
       }
       // Phần dư theo 1/2000 để giữ chính xác nửa mức chậm cả ở cấp lẻ.
@@ -1359,7 +1440,7 @@ class Game {
           : strength * 2;
       final speed = r is BossPart
           ? (mother!.phase == BossPhase.exposed ? 5.0 : 2.5)
-          : r.type.speedTenths;
+          : r.type.speedTenths * (r.leader ? leaderPace : 1);
       final moat =
           layout.moatRow(r.row) &&
           !r.airborne &&

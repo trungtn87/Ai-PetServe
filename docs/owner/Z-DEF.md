@@ -1,14 +1,50 @@
-# Z def · Trùm theo khu và ba tháp · 2.17.0+4058
+# Z def · Đợt cuối có chuyện · 2.18.0+4059
 
 [Lộ trình](../ROADMAP.md) · [Quyết định](DECISIONS.md) · [Nghiệm thu](VALIDATION.md) · [Phiếu và số đo giai đoạn 1–7](https://github.com/trungtn87/Ai-PetServe/blob/1f39136df6ae326182b262dd9f7e98bf6013516e/docs/owner/Z-DEF.md)
 
-[Giai đoạn 8](https://github.com/trungtn87/ai-petserve/blob/c0b66f494d526415b9e5cefed03d4c31fba6428e/docs/owner/Z-DEF.md) · [Trùm theo khu và ba tháp](#trùm-theo-khu-và-ba-tháp) · [Sửa lỗi 2.16.1](#sửa-lỗi-2161) · [Quà chờ](#quà-chờ) · [Ba trùm mới](#ba-trùm-mới) · [Sinh tồn](#sinh-tồn) · [Lái máy](#lái-máy) · [Căn cứ và các màn mới](#căn-cứ-và-các-màn-mới) · [Bản đồ nhiều đường](#bản-đồ-nhiều-đường) · [Hình ảnh 12B](#hình-ảnh-12b) · [Hình ảnh 12A](#hình-ảnh-12a) · [Bản đồ](#bản-đồ-theo-chương) · [Bảng bot](#bảng-bot) · [42 đặc tính](#42-đặc-tính)
+[Giai đoạn 8](https://github.com/trungtn87/ai-petserve/blob/c0b66f494d526415b9e5cefed03d4c31fba6428e/docs/owner/Z-DEF.md) · [Đợt cuối có chuyện](#đợt-cuối-có-chuyện) · [Trùm theo khu và ba tháp](#trùm-theo-khu-và-ba-tháp) · [Sửa lỗi 2.16.1](#sửa-lỗi-2161) · [Quà chờ](#quà-chờ) · [Ba trùm mới](#ba-trùm-mới) · [Sinh tồn](#sinh-tồn) · [Lái máy](#lái-máy) · [Căn cứ và các màn mới](#căn-cứ-và-các-màn-mới) · [Bản đồ nhiều đường](#bản-đồ-nhiều-đường) · [Hình ảnh 12B](#hình-ảnh-12b) · [Hình ảnh 12A](#hình-ảnh-12a) · [Bản đồ](#bản-đồ-theo-chương) · [Bảng bot](#bảng-bot) · [42 đặc tính](#42-đặc-tính)
 
 Owner duyệt giai đoạn 11 lúc 00:01 ngày 24/12/2026 và giao Claude viết. Bản 4046 đã đo trên Linux, chờ thử máy. [Bảng theo bản đồ](#giai-đoạn-11--4046) · [Nghiệm thu và quay lại](#nghiệm-thu-4046) · [Bản 4043](https://github.com/trungtn87/ai-petserve/blob/1785bb5/docs/owner/Z-DEF.md)
 
+## Đợt cuối có chuyện
+
+Phần 17B của giai đoạn 17, Owner duyệt lúc 07:47 ngày 25/12/2026. Mục đích: cuối trận hết cảnh xây xong ngồi chờ, và năng lượng dư có chỗ tiêu.
+
+| Phần | Luật |
+|---|---|
+| Quái đầu đàn | Từ Chương 4, ra giữa đợt cuối của bài 1–4. Là một Gã khổng lồ to gấp đôi, phá tường nhanh gấp ba, đi chậm còn hai phần ba. Có tên và thanh máu riêng. Bài trùm không có con này. |
+| Máu đầu đàn | Gấp 8 lần Gã khổng lồ cùng bài. Từ Chương 22 gấp 7, từ Chương 32 gấp 6, vì quái ở đó đã trâu và có thêm chiêu. |
+| Tên | Nhà máy: Lão Rỉ Sét. Kho lạnh: Cục Băng. Khu nhiễm độc: Bướu Độc. Lò luyện: Tai Lửa. Hang nữ chúa: Lính Gác. |
+| Siêu tháp | Từ Chương 4, ở đợt cuối, chọn một tháp cấp trận 3 rồi chạm Siêu tháp: 250 năng lượng, sát thương gấp 2,5 lần tới hết trận. Mỗi trận một lần, bán tháp đi không được hoàn 250. |
+| Hai tháp trợ lực | Tháp mắt thần soi thêm 30 điểm phần trăm. Súng băng không có sát thương nên làm chậm thêm 20 điểm phần trăm. |
+
+- Đầu đàn ghi vào bài lúc mở chương, nên chương đã mở trước khi cập nhật không có con này. Siêu tháp thì dùng được ngay ở mọi bài từ Chương 4.
+- Màn trinh sát báo trước tên và máu của đầu đàn. Tháp nào lên được Siêu tháp thì có mũi tên vàng trên đầu.
+- Đi chậm hơn là điểm chỉnh thêm so với phiếu: giữ đúng tốc độ Gã khổng lồ thì bot giỏi tụt từ 92,7% xuống 85,7%, dưới mốc.
+- Máy đánh giúp cũng biết để dành năng lượng và lên cho tháp đánh nhiều nhất.
+- Lái máy và Sinh tồn không đổi luật. Hình dùng lại tranh đang có, không thêm dung lượng.
+
+### Đo 4059
+
+| Thắng ngay lượt đầu | 4058 | 4059 | Mốc trong phiếu |
+|---|---:|---:|---:|
+| Bot thường, Chương 12–60 | 63,3% | 63,7% (156/245) | từ 62% |
+| Bot giỏi, Chương 12–60 | 92,7% | 91,4% (224/245) | từ 86% |
+| Bot thường, Chương 4–11 | | 92,5% (37/40) | |
+
+- Không bài nào kẹt tới Chương 120. Bot thường cần nhiều nhất 2 lượt một bài ở Chương 12–60.
+- Bot giỏi có bài 229 phải đánh 38 lượt. Bỏ hẳn máu của đầu đàn thì bài này vẫn 38 lượt, nên lý do không nằm ở đầu đàn. Lối thoát sau 5 lượt thua vẫn dùng được.
+
+### Nghiệm thu 4059
+
+- [x] [Test 17B](../../packages/z_def/test/phase17b_test.dart): đầu đàn theo chương, bài đã mở giữ nguyên, tốc độ và sức phá tường, điều kiện và giới hạn của Siêu tháp, Sinh tồn không đổi, phát lại, màn 320 × 568 với chữ gấp đôi và giảm rung.
+- [x] Đã xem ảnh trinh sát, lúc đầu đàn ra sân và lúc lên Siêu tháp ở 412 × 892.
+- [ ] Thử máy Android: đợt cuối ở ×2 không giật, mũi tên vàng dễ thấy.
+- [ ] Chờ Owner nghiệm thu.
+
 ## Trùm theo khu và ba tháp
 
-Phần 17A của giai đoạn 17, Owner duyệt lúc 07:47 ngày 25/12/2026. Mục đích: chiến dịch hết gặp mãi một trùm, và sau bài 14 lại có tháp mới để mong. Phần 17B, quái đầu đàn và Siêu tháp, làm sau ở PR riêng.
+Phần 17A của giai đoạn 17, Owner duyệt lúc 07:47 ngày 25/12/2026. Mục đích: chiến dịch hết gặp mãi một trùm, và sau bài 14 lại có tháp mới để mong. Phần 17B là [Đợt cuối có chuyện](#đợt-cuối-có-chuyện).
 
 ### Trùm theo khu
 

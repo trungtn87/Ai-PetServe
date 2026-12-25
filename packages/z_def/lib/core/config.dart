@@ -358,6 +358,7 @@ class Scenario {
     this.boss = false,
     this.bossKind = BossKind.queen,
     this.bossHp = 100,
+    this.leader = 0,
     this.production,
     this.limit,
     this.challenge,
@@ -476,6 +477,7 @@ class Scenario {
     boss: boss,
     bossKind: bossKind,
     bossHp: bossHp,
+    leader: leader,
     production: production,
     limit: limit,
     challenge: challenge,
@@ -493,6 +495,11 @@ class Scenario {
   /// Chốt lúc tạo bài. Bài tạo trước 2.17.0 giữ Nữ chúa và máu cũ.
   final BossKind bossKind;
   final int bossHp;
+
+  /// Quái đầu đàn giữa đợt cuối, máu gấp mấy lần Gã khổng lồ. 0 là không có.
+  /// Bài tạo trước 2.18.0 không có con này.
+  final int leader;
+  int get leaderHealth => RobotType.heavy.hp * robotHp ~/ 100 * leader;
 
   /// Máu trùm trước khi chia cho các bộ phận.
   int get bossHealth => 30 * robotHp * bossHp ~/ 100;

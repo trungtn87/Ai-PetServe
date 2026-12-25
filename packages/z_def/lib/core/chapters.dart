@@ -219,6 +219,8 @@ class Chapter {
       boss: stage == 5,
       bossKind: kind,
       bossHp: stage == 5 && !classic ? kind.campaignHp(chapter) : 100,
+      // Đi cùng bản đồ nhiều đường. Bộ bài bản đồ rộng cũ giữ để đối chiếu.
+      leader: stage < 5 && paths ? leaderHp(chapter) : 0,
       production: stage == 5 && kind == BossKind.queen ? main.first : null,
       chapterName: name,
       story: story,
@@ -230,6 +232,15 @@ class Chapter {
       step: chapter >= 22 ? (chapter - 12) ~/ 10 : 0,
     );
   }
+
+  /// Máu quái đầu đàn so với Gã khổng lồ. Giảm bớt ở chương xa, nơi quái đã
+  /// trâu và có thêm chiêu.
+  static int leaderHp(int chapter) => switch (chapter) {
+    < 4 => 0,
+    < 22 => 8,
+    < 32 => 7,
+    _ => 6,
+  };
 
   static const pestRewards = {
     RobotType.nest: 3,
@@ -577,6 +588,7 @@ Map<String, dynamic> freezeScenario(Scenario s) => {
   if (s.boss) 'production': s.production?.name,
   if (s.bossKind != BossKind.queen) 'bossKind': s.bossKind.name,
   if (s.bossHp != 100) 'bossHp': s.bossHp,
+  if (s.leader > 0) 'leader': s.leader,
   if (s.limit != null) 'limit': s.limit!.code,
   if (s.variants.isNotEmpty) 'variants': [for (final v in s.variants) v.name],
   if (s.surge > 0) 'surge': s.surge,
@@ -640,6 +652,7 @@ Scenario thawScenario(Map<String, dynamic> data) {
     boss: data.containsKey('production'),
     bossKind: BossKind.values.byName(data['bossKind'] as String? ?? 'queen'),
     bossHp: data['bossHp'] as int? ?? 100,
+    leader: data['leader'] as int? ?? 0,
     production: data['production'] == null
         ? null
         : RobotType.values.byName(data['production'] as String),

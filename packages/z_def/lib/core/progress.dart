@@ -184,6 +184,7 @@ class Progress {
         boss: boss,
         bossKind: old.bossKind,
         bossHp: old.bossHp,
+        leader: old.leader,
         production: boss && old.bossKind == BossKind.queen
             ? old.production ?? template.main.first
             : null,

@@ -1,5 +1,7 @@
 # PetServe Z · Lộ trình trợ lý cá nhân
 
+[Z def · Giai đoạn 17B · 2.18.0+4059](owner/Z-DEF.md#đợt-cuối-có-chuyện) · Từ Chương 4, giữa đợt cuối của bài 1–4 có quái đầu đàn to gấp đôi, có tên và thanh máu riêng. Tháp nâng kịch lên được Siêu tháp, 250 năng lượng, mạnh gấp 2,5 lần tới hết trận, mỗi trận một lần. Lái máy và Sinh tồn giữ nguyên luật. Đã kiểm tra trên Linux, chờ Owner duyệt merge và thử máy.
+
 [Z def · Giai đoạn 17A · 2.17.0+4058](owner/Z-DEF.md#trùm-theo-khu-và-ba-tháp) · Từ Chương 4, bài 5 gặp trùm của khu: Mắt chúa, Khổng lồ độc, Chó ba đầu hoặc Nữ chúa. Hạ trùm bài 20, 30, 40 mở Tháp mắt thần, Máy thả bình độc, Chuồng chó máy. Chương đã mở giữ Nữ chúa, Chương 1–3 giữ nguyên. Đã kiểm tra trên Linux, chờ Owner duyệt merge và thử máy.
 
 [Z def · Sửa lỗi lúc thắng trận · 2.16.1+4057](owner/Z-DEF.md#sửa-lỗi-2161) · Vừa thắng một bài chiến dịch từ Chương 2, màn trận bị lỗi vẽ gần một giây trước màn kết quả. Đã sửa và có test. Đã merge, chờ Owner thử máy.

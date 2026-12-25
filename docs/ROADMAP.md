@@ -1,5 +1,7 @@
 # PetServe Z · Lộ trình trợ lý cá nhân
 
+[Z def · Giai đoạn 19B · 2.22.0+4063](owner/Z-DEF.md#bộ-thẻ-và-ngã-rẽ) · Sinh tồn: vào thẳng tới ba phần tư kỷ lục, bốn bộ thẻ có sức riêng, thêm bốn thẻ, ngã rẽ sau mỗi trùm, mốc kỷ lục nhận lõi trùm. Đã kiểm tra trên Linux, chờ Owner duyệt merge và thử máy.
+
 [Z def · Giai đoạn 19A · 2.21.0+4062](owner/Z-DEF.md#món-ghép-và-chạy-tiếp) · Lái máy: năm món ghép từ mười món ở cổng, hạ trùm xong chạy tiếp tầng sau với đồ đang mang, chuỗi được lưu. Đã kiểm tra trên Linux, chờ Owner duyệt merge và thử máy.
 
 [Z def · Giai đoạn 18B · 2.20.0+4061](owner/Z-DEF.md#ghép-tháp-bằng-lõi) · Ghép tháp mở từ Chương 12, mỗi cách tốn 3 lõi trùm và 1500 linh kiện, không tốn ngọc nữa. Thêm Mắt sấm, Bãi mìn lửa, Bầy chó độc cho ba tháp mới. Cách ghép đã học giữ nguyên. Đã kiểm tra trên Linux, chờ Owner duyệt merge và thử máy.

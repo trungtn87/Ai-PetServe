@@ -11,39 +11,149 @@ enum Rarity {
   final String label;
 }
 
+/// Bốn bộ thẻ. Gom đủ 3 thẻ rồi 6 thẻ của một bộ thì có sức riêng.
+enum CardSet {
+  fire(
+    'Hỏa lực',
+    'Mọi tháp +50% sát thương',
+    'Cứ 10 giây có 5 giây bắn gấp đôi',
+  ),
+  sky('Thiên tai', 'Thiên tai ra nhanh hơn 25%', 'Thiên tai mạnh thêm 30%'),
+  wall(
+    'Thành trì',
+    'Tường tự hồi 0,4% mỗi giây',
+    'Tường dưới nửa thì đẩy lùi cả bầy, mỗi đợt một lần',
+  ),
+  supply(
+    'Hậu cần',
+    'Quá tải rẻ một nửa, thêm 5 năng lượng mỗi giây',
+    'Mọi tháp +60%, mỗi đợt có một Siêu tháp',
+  );
+
+  const CardSet(this.label, this.first, this.second);
+  final String label, first, second;
+  static const steps = [3, 6];
+}
+
 enum SiegeCard {
-  power('Nạp đạn nóng', 'Mọi tháp +15% sát thương', Rarity.common),
-  speed('Quay nòng nhanh', 'Mọi tháp bắn nhanh hơn 10%', Rarity.common),
-  mend('Vá tường', 'Hồi 35% máu tường', Rarity.common),
-  charge('Pin dự phòng', 'Nhận ngay 120 năng lượng', Rarity.common),
-  plate('Thép dày', 'Máu tường tối đa +15%', Rarity.common),
-  dynamo('Máy phát', 'Thêm 1 năng lượng mỗi giây', Rarity.common),
-  scope('Kính ngắm', 'Tháp bắn xa thêm nửa ô', Rarity.common, 4),
-  drill('Đầu đạn thép', 'Đạn xuyên thêm 4 giáp', Rarity.common, 4),
+  power(
+    'Nạp đạn nóng',
+    'Mọi tháp +15% sát thương',
+    Rarity.common,
+    CardSet.fire,
+  ),
+  speed(
+    'Quay nòng nhanh',
+    'Mọi tháp bắn nhanh hơn 10%',
+    Rarity.common,
+    CardSet.fire,
+  ),
+  mend('Vá tường', 'Hồi 35% máu tường', Rarity.common, CardSet.wall),
+  charge(
+    'Pin dự phòng',
+    'Nhận ngay 120 năng lượng',
+    Rarity.common,
+    CardSet.supply,
+  ),
+  plate('Thép dày', 'Máu tường tối đa +15%', Rarity.common, CardSet.wall),
+  dynamo(
+    'Máy phát',
+    'Thêm 1 năng lượng mỗi giây',
+    Rarity.common,
+    CardSet.supply,
+  ),
+  scope('Kính ngắm', 'Tháp bắn xa thêm nửa ô', Rarity.common, CardSet.fire, 4),
+  drill(
+    'Đầu đạn thép',
+    'Đạn xuyên thêm 4 giáp',
+    Rarity.common,
+    CardSet.fire,
+    4,
+  ),
+  cheap('Kho pin', 'Quá tải rẻ hơn 25%', Rarity.common, CardSet.supply, 2),
   barrel(
     'Súng liên thanh',
     'Súng liên thanh bắn thêm 1 mục tiêu',
     Rarity.rare,
+    CardSet.fire,
     3,
   ),
-  meteor('Mưa sao băng', 'Mỗi 10 giây rơi 6 quả cầu lửa', Rarity.rare, 2),
-  reload('Hồi chiêu nhanh', 'Kỹ năng hồi nhanh hơn 25%', Rarity.rare, 3),
-  bounty('Săn thưởng', 'Hạ quái nhận thêm 50% năng lượng', Rarity.rare, 3),
-  barrier('Khiên đầu đợt', 'Mỗi đợt tường có thêm 120 khiên', Rarity.rare, 4),
-  hunter('Khắc trùm', 'Đánh trùm mạnh hơn 50%', Rarity.rare, 3),
-  slick('Sàn trơn', 'Quái chậm hơn 8%', Rarity.rare, 4),
-  spikes('Tường gai', 'Quái chạm tường mất 5% máu mỗi giây', Rarity.epic, 1),
-  master('Nâng cấp thần tốc', 'Mọi tháp lên 1 cấp trận', Rarity.epic),
+  meteor(
+    'Mưa sao băng',
+    'Mỗi 10 giây rơi 6 quả cầu lửa',
+    Rarity.rare,
+    CardSet.sky,
+    2,
+  ),
+  thunder(
+    'Sấm rền',
+    'Mỗi 8 giây sét đánh ba con khỏe nhất',
+    Rarity.rare,
+    CardSet.sky,
+    3,
+  ),
+  frostfall(
+    'Bão tuyết',
+    'Mỗi 12 giây mọi quái đứng yên nửa giây',
+    Rarity.rare,
+    CardSet.sky,
+    2,
+  ),
+  reload(
+    'Hồi chiêu nhanh',
+    'Kỹ năng hồi nhanh hơn 25%',
+    Rarity.rare,
+    CardSet.supply,
+    3,
+  ),
+  bounty(
+    'Săn thưởng',
+    'Hạ quái nhận thêm 50% năng lượng',
+    Rarity.rare,
+    CardSet.supply,
+    3,
+  ),
+  barrier(
+    'Khiên đầu đợt',
+    'Mỗi đợt tường có thêm 120 khiên',
+    Rarity.rare,
+    CardSet.wall,
+    4,
+  ),
+  weld('Hàn tự động', 'Tường hồi 0,3% mỗi giây', Rarity.rare, CardSet.wall, 3),
+  hunter('Khắc trùm', 'Đánh trùm mạnh hơn 50%', Rarity.rare, CardSet.fire, 3),
+  slick('Sàn trơn', 'Quái chậm hơn 8%', Rarity.rare, CardSet.sky, 4),
+  spikes(
+    'Tường gai',
+    'Quái chạm tường mất 5% máu mỗi giây',
+    Rarity.epic,
+    CardSet.wall,
+    1,
+  ),
+  master(
+    'Nâng cấp thần tốc',
+    'Mọi tháp lên 1 cấp trận',
+    Rarity.epic,
+    CardSet.supply,
+  ),
   spare(
     'Lõi dự phòng',
     'Vỡ tường thì dựng lại 40% máu, một lần',
     Rarity.epic,
+    CardSet.wall,
     1,
   );
 
-  const SiegeCard(this.label, this.detail, this.rarity, [this.most = 1 << 20]);
+  const SiegeCard(
+    this.label,
+    this.detail,
+    this.rarity,
+    this.set, [
+    this.most = 1 << 20,
+  ]);
   final String label, detail;
   final Rarity rarity;
+  final CardSet set;
 
   /// Số lần chọn nhiều nhất trong một ván.
   final int most;
@@ -97,11 +207,51 @@ class SiegeRun {
     this.ticks = 0,
     this.spared = false,
     this.choosing = false,
+    this.start = 1,
+    this.risky = false,
+    this.forking = false,
+    this.extra = 0,
   });
 
-  /// Bắt đầu ván mới với đội mạnh nhất đang có.
-  factory SiegeRun.fresh(Progress p, int seed) =>
-      SiegeRun(seed: seed, loadout: team(p));
+  /// Bắt đầu ván mới với đội mạnh nhất đang có. Vào thẳng đợt [start] thì có
+  /// sẵn năng lượng để xây đủ đội và thẻ của các đợt đã bỏ qua, nghiêng về bộ
+  /// [lean].
+  factory SiegeRun.fresh(Progress p, int seed, {int start = 1, CardSet? lean}) {
+    final run = SiegeRun(seed: seed, loadout: team(p), start: start);
+    final rng = SeededRng(seed ^ 0x1ea7);
+    while (run.wave < start) {
+      run
+        ..wave += 1
+        ..choosing = true;
+      // Cứ ba thẻ thì chắc chắn có một thẻ của bộ đã chọn.
+      final own = [
+        for (final c in SiegeCard.values)
+          // Pin chỉ có tác dụng một lần nên không tính là thẻ có sẵn.
+          if (c.set == lean && c != SiegeCard.charge && run.eligible(c)) c,
+      ];
+      if (run.wave % 3 == 0 && own.isNotEmpty) {
+        run
+          ..choosing = false
+          .._take(own[rng.nextInt(own.length)]);
+      } else {
+        run.pick(
+          run.offer.where((c) => c.set == lean).firstOrNull ?? run.suggested,
+        );
+      }
+    }
+    if (start > 1) {
+      run
+        ..wall = 1000
+        ..energy = (run.energy ?? 0) + 1000;
+    }
+    return run;
+  }
+
+  /// Các đợt được vào thẳng: đầu mỗi khu, tới ba phần tư kỷ lục.
+  static List<int> starts(int best) => [
+    1,
+    for (var w = every + 1; w <= best * 3 ~/ 4; w += every) w,
+  ];
 
   final int seed;
   final Loadout loadout;
@@ -117,12 +267,24 @@ class SiegeRun {
 
   /// Vừa xong một đợt và chưa chọn thẻ.
   bool choosing;
+
+  /// Đợt bắt đầu ván. Các đợt trước đó được bỏ qua.
+  final int start;
+
+  /// Khu này đi đường hiểm: quái trâu hơn, linh kiện gấp rưỡi.
+  bool risky;
+
+  /// Vừa hạ trùm và chưa chọn đường sang khu sau.
+  bool forking;
+
+  /// Linh kiện thêm của các đợt đi đường hiểm.
+  int extra;
   final cards = <SiegeCard>[];
   final towers = <Seated>[];
   final cooldowns = <Skill, int>{};
 
   int get cleared => wave - 1;
-  int get bosses => cleared ~/ every;
+  int get bosses => cleared ~/ every - (start - 1) ~/ every;
   static const every = 5;
   int get zone => zoneAt(wave);
   static int zoneAt(int wave) => (wave - 1) ~/ every;
@@ -131,7 +293,42 @@ class SiegeRun {
   /// Số bài tương ứng, để trận dùng đúng khu, khắc hệ và chiêu của Nữ chúa.
   static int levelAt(int wave) => (11 + zoneAt(wave)) * 5 + stageOf(wave);
 
+  /// Đường hiểm đổi bản đồ, thời tiết, đột biến và trùm của khu.
+  static const _detour = 0x2f6e2b1, riskHealth = 1.25;
+  int _path(int wave) => risky && zoneAt(wave) == zone ? seed ^ _detour : seed;
+  int get level => levelAt(wave) + (risky ? 10 : 0);
+  BossKind get bossKind => BossKind.at(zone + (risky ? 2 : 0));
+  List<Mutation> get mutations => mutationsAt(_path(wave), wave);
+
+  /// Ván như khi rẽ vào đường hiểm hoặc đường quen, để xem trước.
+  SiegeRun _fork({required bool risk}) =>
+      SiegeRun(seed: seed, loadout: loadout, wave: wave, risky: risk);
+  SiegeRun get safePath => _fork(risk: false);
+  SiegeRun get riskPath => _fork(risk: true);
+
+  /// Thẻ nhận ngay khi đi đường hiểm, ưu tiên bộ đang gom.
+  SiegeCard get prize {
+    final pool = [
+      for (final c in SiegeCard.values)
+        if (c.rarity != Rarity.common && eligible(c)) c,
+    ];
+    SeededRng(seed ^ (wave * 7907) ^ 0x91c).shuffle(pool);
+    return pool.take(3).reduce((a, b) => have(b.set) > have(a.set) ? b : a);
+  }
+
+  void go({required bool risk}) {
+    if (choosing || !forking) throw StateError('Chưa tới ngã rẽ');
+    final card = risk ? prize : null;
+    forking = false;
+    risky = risk;
+    if (card != null) _take(card);
+  }
+
   int count(SiegeCard c) => cards.where((e) => e == c).length;
+  int have(CardSet s) => cards.where((c) => c.set == s).length;
+
+  /// Mốc đã đạt của một bộ: 0, 1 khi đủ 3 thẻ, 2 khi đủ 6 thẻ.
+  int tier(CardSet s) => CardSet.steps.where((n) => have(s) >= n).length;
 
   /// Máu quái theo đợt. Tăng nhanh dần nên ván nào cũng có hồi kết.
   static int health(int wave) {
@@ -187,13 +384,13 @@ class SiegeRun {
   };
 
   List<Spawn> spawns(int wave) {
-    final rng = SeededRng(seed ^ (wave * 7919) ^ 0x5e1);
+    final rng = SeededRng(_path(wave) ^ (wave * 7919) ^ 0x5e1);
     final boss = bossAt(wave);
     // Đội chưa có Quạt lốc thì quái bay ra muộn hơn.
     final delay = loadout.towers.contains(TowerType.antiAir) ? 0 : 5;
     int debut(RobotType t) => _debut[t]! + (t.flies ? delay : 0);
     // Đột biến màng nhầy đi cùng Quái màng nhầy thì không tháp nào bắn thủng.
-    final film = mutationsAt(seed, wave).contains(Mutation.shield);
+    final film = mutationsAt(_path(wave), wave).contains(Mutation.shield);
     final open = _debut.keys
         .where((t) => debut(t) <= wave && !(film && t == RobotType.shielder))
         .toList();
@@ -243,7 +440,7 @@ class SiegeRun {
 
   Weather get weather {
     if (zone < 1) return Weather.clear;
-    return Weather.values[SeededRng(seed ^ (zone * 977))
+    return Weather.values[SeededRng(_path(wave) ^ (zone * 977))
         .nextInt(Weather.values.length)];
   }
 
@@ -251,10 +448,10 @@ class SiegeRun {
   /// Khu đầu dùng bàn thẳng cho dễ làm quen.
   LaneMap? get lanes => zone == 0 || bossAt(wave)
       ? null
-      : LaneMap.draw(60 + (seed % 9973) + zone, gates: zone < 3 ? 2 : 4);
+      : LaneMap.draw(60 + (_path(wave) % 9973) + zone, gates: zone < 3 ? 2 : 4);
   MapLayout get layout => zone == 0
       ? MapLayout.straight
-      : MapLayout.values[SeededRng(seed ^ (zone * 389))
+      : MapLayout.values[SeededRng(_path(wave) ^ (zone * 389))
             .nextInt(MapLayout.values.length)];
 
   SiegeScenario get scenario => SiegeScenario(
@@ -264,12 +461,15 @@ class SiegeRun {
       for (final e in _rewards.entries)
         e.key: (e.value * (2 + count(SiegeCard.bounty)) / 2).ceil(),
     },
-    hpPercent: bossAt(wave)
-        ? health(wave) * 11 ~/ 20
-        : lanes == null
-        ? health(wave)
-        // Đường dài nên tháp bắn được lâu, máu quái bù lại.
-        : health(wave) * 8 ~/ 5,
+    hpPercent:
+        ((bossAt(wave)
+                    ? health(wave) * 9 ~/ 20
+                    : lanes == null
+                    ? health(wave)
+                    // Đường dài nên tháp bắn được lâu, máu quái bù lại.
+                    : health(wave) * 8 ~/ 5) *
+                (risky ? riskHealth : 1))
+            .round(),
     boss: bossAt(wave),
     layout: layout,
     lanes: lanes,
@@ -305,6 +505,10 @@ class SiegeRun {
     cooldowns
       ..clear()
       ..addAll(g.cooldowns);
+    final boss = bossAt(wave);
+    if (risky) extra += 5 + (boss ? 12 : 0);
+    if (boss) risky = false;
+    forking = boss;
     wave++;
     choosing = true;
   }
@@ -355,31 +559,47 @@ class SiegeRun {
 
   /// Máy chọn giúp: vá tường khi cần, còn lại lấy thẻ có lợi nhất.
   SiegeCard get suggested {
-    int worth(SiegeCard c) => switch (c) {
-      SiegeCard.mend =>
-        wall < 350
-            ? 100
-            : wall < 650
-            ? 62
-            : 10,
-      SiegeCard.spare => 90,
-      SiegeCard.master => 80,
-      SiegeCard.spikes => 70,
-      SiegeCard.barrel => 66,
-      SiegeCard.power => 64,
-      SiegeCard.speed => 60,
-      SiegeCard.meteor => 58,
-      SiegeCard.charge => towers.length < 6 ? 61 : 20,
-      SiegeCard.dynamo => wave < 8 ? 59 : 25,
-      SiegeCard.slick => 55,
-      SiegeCard.barrier => 45,
-      SiegeCard.plate => 42,
-      SiegeCard.bounty => wave < 10 ? 50 : 22,
-      SiegeCard.drill => 35,
-      SiegeCard.hunter => 34,
-      SiegeCard.scope => 32,
-      SiegeCard.reload => 30,
-    };
+    // Thẻ làm đủ mốc của bộ thì đáng giá hơn hẳn.
+    int step(SiegeCard c) {
+      final n = have(c.set);
+      return CardSet.steps.contains(n + 1)
+          ? 25
+          : n < CardSet.steps.last
+          ? n * 2
+          : 0;
+    }
+
+    int worth(SiegeCard c) =>
+        step(c) +
+        switch (c) {
+          SiegeCard.mend =>
+            wall < 350
+                ? 100
+                : wall < 650
+                ? 62
+                : 10,
+          SiegeCard.spare => 90,
+          SiegeCard.master => 80,
+          SiegeCard.spikes => 70,
+          SiegeCard.barrel => 66,
+          SiegeCard.power => 64,
+          SiegeCard.speed => 60,
+          SiegeCard.meteor => 58,
+          SiegeCard.charge => towers.length < 6 ? 61 : 20,
+          SiegeCard.dynamo => wave < 8 ? 59 : 25,
+          SiegeCard.slick => 55,
+          SiegeCard.barrier => 45,
+          SiegeCard.plate => 42,
+          SiegeCard.bounty => wave < 10 ? 50 : 22,
+          SiegeCard.drill => 35,
+          SiegeCard.hunter => 34,
+          SiegeCard.scope => 32,
+          SiegeCard.reload => 30,
+          SiegeCard.thunder => 57,
+          SiegeCard.frostfall => 56,
+          SiegeCard.weld => 46,
+          SiegeCard.cheap => 28,
+        };
     return offer.reduce((a, b) => worth(a) >= worth(b) ? a : b);
   }
 
@@ -388,6 +608,10 @@ class SiegeRun {
       throw ArgumentError('Thẻ không có trong lượt chọn');
     }
     choosing = false;
+    _take(card);
+  }
+
+  void _take(SiegeCard card) {
     cards.add(card);
     switch (card) {
       case SiegeCard.mend:
@@ -504,6 +728,10 @@ class SiegeRun {
     'ticks': ticks,
     if (spared) 'spared': true,
     if (choosing) 'choosing': true,
+    if (start > 1) 'start': start,
+    if (risky) 'risky': true,
+    if (forking) 'forking': true,
+    if (extra > 0) 'extra': extra,
     'cards': [for (final c in cards) c.name],
     'towers': [
       for (final t in towers)
@@ -532,6 +760,10 @@ class SiegeRun {
         ticks: data['ticks'] as int,
         spared: data['spared'] == true,
         choosing: data['choosing'] == true,
+        start: data['start'] as int? ?? 1,
+        risky: data['risky'] == true,
+        forking: data['forking'] == true,
+        extra: data['extra'] as int? ?? 0,
       );
       for (final c in data['cards'] as List) {
         run.cards.add(SiegeCard.values.byName(c as String));
@@ -551,7 +783,9 @@ class SiegeRun {
         run.cooldowns[Skill.values.byName(e.key)] = e.value as int;
       }
       final valid =
-          run.wave >= 1 &&
+          run.start >= 1 &&
+          run.wave >= run.start &&
+          run.extra >= 0 &&
           run.wall >= 1 &&
           run.wall <= 1000 &&
           (run.energy ?? 0) >= 0 &&
@@ -570,9 +804,9 @@ class SiegeGame extends Game {
       super(
         scenario,
         seed: (run.seed ^ (run.wave * 2654435)) & 0x7fffffff,
-        level: SiegeRun.levelAt(run.wave),
+        level: run.level,
         effects: effects,
-        mutations: SiegeRun.mutationsAt(run.seed, run.wave),
+        mutations: run.mutations,
         loadout: run.loadout,
         progress: progress,
       ) {
@@ -598,11 +832,22 @@ class SiegeGame extends Game {
 
   final SiegeRun run;
   @override
-  BossKind get bossKind => BossKind.at(run.zone);
+  // Giữ lại lúc vào đợt, vì xong đợt thì ván đã sang khu khác.
+  late final BossKind bossKind = run.bossKind;
+
+  /// Đủ 6 thẻ Hậu cần thì mỗi đợt được một Siêu tháp.
   @override
-  bool get surgeOpen => false;
+  bool get surgeOpen =>
+      _tier(CardSet.supply) > 1 && fighting && champion == null;
   bool spared;
   int _of(SiegeCard c) => run.count(c);
+  int _tier(CardSet s) => run.tier(s);
+  @override
+  int get overloadPrice =>
+      (super.overloadPrice *
+              (1 - .25 * _of(SiegeCard.cheap)) *
+              (_tier(CardSet.supply) > 0 ? .5 : 1))
+          .round();
 
   @override
   Tower preview(int slot, TowerType type, {Fusion? fusion}) {
@@ -634,7 +879,11 @@ class SiegeGame extends Game {
       ammo: t.ammo,
       module: t.module,
       rank: t.rank,
-      scale: t.scale * (1 + .15 * _of(SiegeCard.power)),
+      scale:
+          t.scale *
+          (1 + .15 * _of(SiegeCard.power)) *
+          (_tier(CardSet.fire) > 0 ? 1.5 : 1) *
+          (_tier(CardSet.supply) > 1 ? 1.6 : 1),
       weather: t.weather,
       open: t.open,
     );
@@ -645,7 +894,10 @@ class SiegeGame extends Game {
   @override
   int get maxWall => _wall;
   @override
-  double get income => super.income + _of(SiegeCard.dynamo);
+  double get income =>
+      super.income +
+      _of(SiegeCard.dynamo) +
+      (_tier(CardSet.supply) > 0 ? 5 : 0);
   @override
   ActiveStats stats(Skill skill) {
     final s = super.stats(skill);
@@ -684,8 +936,62 @@ class SiegeGame extends Game {
     movesLeft = 2;
   }
 
-  /// Ô vừa có cầu lửa rơi, để giao diện vẽ.
+  /// Ô vừa có cầu lửa rơi hoặc sét đánh, để giao diện vẽ.
   final meteors = <({int tick, int column, int row})>[];
+  final bolts = <({int tick, int column, int row})>[];
+
+  /// Nhịp gần nhất có Bão tuyết và sóng đẩy lùi của bộ Thành trì.
+  int frostAt = -100, waveAt = -100;
+
+  /// Thiên tai ra nhanh hơn khi đủ 3 thẻ và mạnh hơn khi đủ 6 thẻ.
+  bool _due(int seconds, int shift) {
+    final period = seconds * hz * (_tier(CardSet.sky) > 0 ? 4 : 5) ~/ 5;
+    return waveTick % period == shift * hz;
+  }
+
+  double get _wrath => _tier(CardSet.sky) > 1 ? 1.3 : 1;
+
+  void _thunderclap() {
+    final alive = robots.where((r) => r.hp > 0 && !r.submerged).toList()
+      ..sort((a, b) => b.hp.compareTo(a.hp));
+    final power =
+        30 * pow(1.16, run.wave - 1) * _of(SiegeCard.thunder) * _wrath;
+    for (final r in alive.take(3)) {
+      bolts.add((tick: tick, column: r.column, row: r.row));
+      _hit(r, power);
+    }
+    _resolveDefeats();
+  }
+
+  void _blizzard() {
+    frostAt = tick;
+    final hold = (hz * .5 * _of(SiegeCard.frostfall) * _wrath).round();
+    for (final r in robots) {
+      if (r is! BossPart) r.frozen = max(r.frozen, hold);
+    }
+  }
+
+  /// Hồi tường từ thẻ Hàn tự động và bộ Thành trì. Cổng đã vỡ thì thôi.
+  void _weldWall() {
+    final part =
+        .003 * _of(SiegeCard.weld) + (_tier(CardSet.wall) > 0 ? .004 : 0);
+    if (part == 0) return;
+    for (var i = 0; i < _gates.length; i++) {
+      if (_gates[i] <= 0) continue;
+      _gates[i] = min(gateMax[i], _gates[i] + (gateMax[i] * part).round());
+    }
+  }
+
+  void _repel() {
+    waveAt = tick;
+    for (final r in robots) {
+      if (r is BossPart || r.hp <= 0 || r.distance < units * 7) continue;
+      r
+        ..distance = r.distance - units * 3
+        ..frozen = max(r.frozen, 2 * hz);
+    }
+  }
+
   late final _sky = SeededRng(seed ^ 0x3e7e);
   late final _spark = Tower(4, TowerType.mortar);
 
@@ -693,7 +999,7 @@ class SiegeGame extends Game {
     final alive = robots.where((r) => r.hp > 0 && !r.submerged).toList();
     if (alive.isEmpty) return;
     // Mạnh lên theo đợt nhưng chậm hơn máu quái, nên không gánh mãi được.
-    final power = 25 * pow(1.16, run.wave - 1) * _of(SiegeCard.meteor);
+    final power = 25 * pow(1.16, run.wave - 1) * _of(SiegeCard.meteor) * _wrath;
     for (var i = 0; i < 6; i++) {
       final aim = alive[_sky.nextInt(alive.length)];
       meteors.add((tick: tick, column: aim.column, row: aim.row));
@@ -723,7 +1029,18 @@ class SiegeGame extends Game {
     }
     if (!fighting) return;
     meteors.removeWhere((m) => tick - m.tick > hz);
-    if (_of(SiegeCard.meteor) > 0 && waveTick % (10 * hz) == 5 * hz) _rain();
+    bolts.removeWhere((m) => tick - m.tick > hz);
+    if (_of(SiegeCard.meteor) > 0 && _due(10, 5)) _rain();
+    if (_of(SiegeCard.thunder) > 0 && _due(8, 4)) _thunderclap();
+    if (_of(SiegeCard.frostfall) > 0 && _due(12, 3)) _blizzard();
+    if (waveTick % hz == 0) _weldWall();
+    if (_tier(CardSet.wall) > 1 && waveAt < 0 && wall * 2 < maxWall) _repel();
+    // Bộ Hỏa lực: nòng nguội nhanh gấp đôi trong 5 giây đầu mỗi 10 giây.
+    if (_tier(CardSet.fire) > 1 && waveTick % (10 * hz) < 5 * hz) {
+      for (final t in towers) {
+        if (t.cooldown > 0) t.cooldown--;
+      }
+    }
     if (_of(SiegeCard.spikes) > 0 && waveTick % hz == 0) {
       for (final r in robots) {
         if (r.distance != end || r.hp <= 0) continue;

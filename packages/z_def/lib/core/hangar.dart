@@ -11,10 +11,20 @@ class Siege with DailyRuns {
   /// Ván đang dở, lưu ở đầu đợt. Nội dung do SiegeRun đọc và ghi.
   Map<String, dynamic>? run;
 
-  static int reward(int cleared, {required bool full}) {
-    final base = cleared * 10 + cleared ~/ 5 * 25;
+  static int reward(int cleared, {required bool full, int extra = 0}) {
+    final base = cleared * 10 + cleared ~/ 5 * 25 + extra;
     return full ? base : base ~/ 3;
   }
+
+  /// Mốc nhận lõi: đợt 10 rồi cứ 5 đợt một mốc, tới [best].
+  static Iterable<int> milestones(int best) sync* {
+    for (var m = 10; m <= best; m += 5) {
+      yield m;
+    }
+  }
+
+  /// Lõi của trùm ở mốc đó khi đi đường quen.
+  static BossKind coreAt(int wave) => BossKind.at((wave - 1) ~/ 5);
 
   bool get fresh => best == 0 && runs == 0 && auto && run == null;
   Map<String, dynamic> toJson({bool playing = true}) => {
@@ -33,17 +43,26 @@ class Siege with DailyRuns {
   }
 }
 
-typedef SiegePay = ({int parts, bool record, bool full, int left});
+typedef SiegePay = ({
+  int parts,
+  bool record,
+  bool full,
+  int left,
+  List<BossKind> cores,
+});
 typedef PilotPay = ({int parts, bool first, bool full, int left});
 
-/// Lõi trùm. Mỗi bài trùm chiến dịch và mỗi tầng Lái máy cho một lõi ở lần
-/// thắng đầu. Số lõi nhận được suy từ sao và tầng đã qua nên thắng từ trước
+/// Lõi trùm. Mỗi bài trùm chiến dịch, mỗi tầng Lái máy và mỗi mốc Sinh tồn cho
+/// một lõi ở lần đầu. Số lõi suy từ sao, tầng và kỷ lục nên thắng từ trước
 /// khi có lõi cũng được tính; bản lưu chỉ ghi số đã dùng.
 extension BossCores on Progress {
   int coresEarned(BossKind kind) {
     var n = bossStages(kind);
     for (var f = 1; f < hangar.floor; f++) {
       if (BossKind.at(f - 1) == kind) n++;
+    }
+    for (final m in Siege.milestones(siege.best)) {
+      if (Siege.coreAt(m) == kind) n++;
     }
     return n;
   }
@@ -124,18 +143,40 @@ extension SideModes on Progress {
 
   /// Chốt một ván Sinh tồn sau [cleared] đợt. Chưa qua đợt nào thì không có
   /// thưởng và không mất lượt.
-  SiegePay finishSiege({required int cleared, required DateTime now}) {
-    if (cleared < 0) throw ArgumentError('Kết quả không hợp lệ');
+  /// [start] là đợt vào ván: vào thẳng mà chưa qua đợt nào cũng tính như vậy.
+  SiegePay finishSiege({
+    required int cleared,
+    required DateTime now,
+    int start = 1,
+    int extra = 0,
+  }) {
+    if (cleared < 0 || extra < 0) throw ArgumentError('Kết quả không hợp lệ');
     siege.run = null;
-    if (cleared == 0) {
+    if (cleared < start) {
       final left = siege.left(now);
-      return (parts: 0, record: false, full: left > 0, left: left);
+      return (
+        parts: 0,
+        record: false,
+        full: left > 0,
+        left: left,
+        cores: const [],
+      );
     }
     final full = siege.spend(now);
-    final reward = Siege.reward(cleared, full: full);
+    final reward = Siege.reward(cleared, full: full, extra: extra);
     final record = cleared > siege.best;
+    final cores = [
+      for (final m in Siege.milestones(cleared))
+        if (m > siege.best) Siege.coreAt(m),
+    ];
     if (record) siege.best = cleared;
     parts += reward;
-    return (parts: reward, record: record, full: full, left: siege.left(now));
+    return (
+      parts: reward,
+      record: record,
+      full: full,
+      left: siege.left(now),
+      cores: cores,
+    );
   }
 }

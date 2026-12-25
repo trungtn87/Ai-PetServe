@@ -190,13 +190,19 @@ class MechScreenState extends State<MechScreen>
     if (!_ticker.isActive) _ticker.start();
   }
 
-  void _start() => setState(() {
-    run = PilotRun(
-      floor: floor,
-      level: hangar.level,
-      seed: widget.seed ?? _now.microsecondsSinceEpoch & 0x7fffffff,
-      rig: hangar.rig,
-    );
+  int get _seed => widget.seed ?? _now.microsecondsSinceEpoch & 0x7fffffff;
+
+  void _start() => _launch(
+    PilotRun(floor: floor, level: hangar.level, seed: _seed, rig: hangar.rig),
+  );
+
+  /// Đi tiếp chuỗi đang dở với đồ đang mang.
+  void _follow() =>
+      _launch(PilotRun.follow(hangar.chain!, level: hangar.level, seed: _seed));
+
+  void _launch(PilotRun next) => setState(() {
+    run = next;
+    floor = next.floor;
     _pay = null;
     _units = _ending = _intro = 0;
     _met = false;
@@ -252,12 +258,7 @@ class MechScreenState extends State<MechScreen>
         ..felled(run!.bossKind)
         ..buzzHard();
     }
-    _pay = progress.finishPilot(
-      floor: run!.floor,
-      kills: run!.kills,
-      won: run!.won,
-      now: _now,
-    );
+    _pay = progress.settlePilot(run!, _now);
     progress.tally(_now, {
       Quest.fly: 1,
       Quest.hunt: run!.kills,
@@ -334,6 +335,10 @@ class MechScreenState extends State<MechScreen>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                if (hangar.chain case final chain?) ...[
+                  _chainPlate(chain, resume: true),
+                  const SizedBox(height: 10),
+                ],
                 _floorPicker(),
                 const SizedBox(height: 8),
                 Showcase(
@@ -361,6 +366,11 @@ class MechScreenState extends State<MechScreen>
                 Text(
                   '${rig.label}: ${rig.tip.toLowerCase()}.',
                   textAlign: TextAlign.center,
+                ),
+                TextButton(
+                  key: const Key('combo-list'),
+                  onPressed: _combos,
+                  child: const Text('Xem năm món ghép'),
                 ),
                 if (!owned) ...[const SizedBox(height: 8), _openButton()],
                 const SizedBox(height: 10),
@@ -418,6 +428,12 @@ class MechScreenState extends State<MechScreen>
                   textAlign: TextAlign.center,
                   style: const TextStyle(color: GcColors.energy),
                 ),
+                if (hangar.streak > 1)
+                  Text(
+                    'Chuỗi dài nhất ${hangar.streak} tầng',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: GcColors.pulse),
+                  ),
               ],
             ),
           ),
@@ -434,6 +450,125 @@ class MechScreenState extends State<MechScreen>
       ],
     );
   }
+
+  /// Chuỗi đang chạy: mang gì và tầng sau có gì.
+  Widget _chainPlate(MechChain chain, {bool resume = false}) {
+    final rule = FloorRule.of(chain.floor);
+    return SteelPlate(
+      key: const Key('chain'),
+      radius: 16,
+      colors: const [Color(0xff4a3216), Color(0xff2a1c0c)],
+      outline: GcColors.amberTop,
+      padding: const EdgeInsets.all(12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            resume
+                ? 'Chuỗi đang dở · Tầng ${chain.floor}'
+                : 'Chạy tiếp Tầng ${chain.floor}',
+            style: const TextStyle(
+              fontSize: 19,
+              fontWeight: FontWeight.w800,
+              color: GcColors.energy,
+            ),
+          ),
+          if (rule != FloorRule.none)
+            Text('Luật tầng: ${rule.label}. ${rule.tip}'),
+          const SizedBox(height: 4),
+          Text(
+            'Đã thắng liền ${chain.leg} tầng, mang ${chain.gifts.length} món, giáp ${chain.armor}%.',
+          ),
+          if (!resume) ...[
+            const SizedBox(height: 4),
+            const Text(
+              'Quái trâu hơn hẳn. Hỏng thì vẫn giữ phần thưởng đã có.',
+              style: TextStyle(color: GcColors.textMuted),
+            ),
+          ],
+          if (chain.combos.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            _comboTags(chain.combos),
+          ],
+          if (resume) ...[
+            const SizedBox(height: 10),
+            MainButton(
+              'Chạy tiếp',
+              key: const Key('chain-go'),
+              icon: Icons.double_arrow_rounded,
+              onTap: _follow,
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _comboTags(Iterable<MechCombo> combos) => Wrap(
+    spacing: 6,
+    runSpacing: 6,
+    children: [for (final c in combos) Tag(c.label, c.color, icon: c.icon)],
+  );
+
+  void _combos() => unawaited(
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: GcColors.background,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => Theme(
+        data: _theme,
+        child: SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final c in MechCombo.values)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: SteelPlate(
+                      padding: const EdgeInsets.all(12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Icon(c.icon, color: c.color, size: 22),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  c.label,
+                                  style: TextStyle(
+                                    fontSize: 17,
+                                    fontWeight: FontWeight.w800,
+                                    color: c.color,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          Text('${c.detail}.'),
+                          const SizedBox(height: 6),
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 6,
+                            children: [
+                              for (final g in [c.first, c.second])
+                                Tag(g.label, g.color, icon: g.icon),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
 
   Widget _rulePlate(FloorRule rule) {
     final suits = rule.suits;
@@ -688,7 +823,7 @@ class MechScreenState extends State<MechScreen>
           paused = false;
           _stage = _Stage.garage;
         }),
-        child: const Text('Bỏ ván'),
+        child: Text(run!.leg > 0 ? 'Về gara, giữ chuỗi' : 'Bỏ ván'),
       ),
     ],
   );
@@ -894,6 +1029,8 @@ class MechScreenState extends State<MechScreen>
   Widget _result() {
     final run = this.run!, pay = _pay!;
     final counts = {for (final g in run.gifts) g: run.count(g)};
+    final combos = MechCombo.values.where(run.has);
+    final chain = run.won ? hangar.chain : null;
     return Column(
       children: [
         Expanded(
@@ -905,7 +1042,9 @@ class MechScreenState extends State<MechScreen>
                 ResultHeader(
                   won: run.won,
                   still: progress.reduced,
-                  place: 'Lái máy · Tầng ${run.floor}',
+                  place: run.leg == 0
+                      ? 'Lái máy · Tầng ${run.floor}'
+                      : 'Lái máy · Tầng ${run.floor} · chặng ${run.leg + 1}',
                   badge: Opacity(
                     opacity: run.won ? 1 : .6,
                     child: ArtIcon(
@@ -946,6 +1085,10 @@ class MechScreenState extends State<MechScreen>
                         Text(
                           '${run.bossKind.label} còn ${(b.hp / b.maxHp * 100).ceil()}% máu',
                         ),
+                      if (combos.isNotEmpty) ...[
+                        const SizedBox(height: 8),
+                        _comboTags(combos),
+                      ],
                       if (counts.isNotEmpty) ...[
                         const SizedBox(height: 8),
                         Wrap(
@@ -967,7 +1110,19 @@ class MechScreenState extends State<MechScreen>
                   ),
                 ),
                 const SizedBox(height: 10),
-                if (!run.won)
+                if (chain != null) ...[
+                  _chainPlate(chain),
+                  const SizedBox(height: 10),
+                ],
+                if (!run.won && run.leg > 0)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: Text(
+                      'Chuỗi dừng sau ${run.leg} tầng. Thưởng và lõi của các tầng trước vẫn giữ.',
+                      textAlign: TextAlign.center,
+                    ),
+                  )
+                else if (!run.won)
                   const Padding(
                     padding: EdgeInsets.only(bottom: 6),
                     child: Text(
@@ -1007,12 +1162,11 @@ class MechScreenState extends State<MechScreen>
               Expanded(
                 flex: 2,
                 child: MainButton(
-                  run.won ? 'Tầng tiếp' : 'Chơi lại',
-                  icon: Icons.play_arrow_rounded,
-                  onTap: () {
-                    if (run.won) floor = run.floor + 1;
-                    _start();
-                  },
+                  chain != null ? 'Chạy tiếp' : 'Chơi lại',
+                  icon: chain != null
+                      ? Icons.double_arrow_rounded
+                      : Icons.play_arrow_rounded,
+                  onTap: chain != null ? _follow : _start,
                 ),
               ),
             ],

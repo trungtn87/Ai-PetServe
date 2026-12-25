@@ -353,9 +353,12 @@ void main() {
     final stored = Progress.decode(save.value);
     expect((stored.hangar.floor, stored.hangar.runs), (2, 1));
     expect(stored.parts, greaterThan(42));
-    await tester.tap(find.text('Tầng tiếp'));
+    final gifts = _state(tester).run!.gifts;
+    await tester.tap(find.text('Chạy tiếp'));
     await tester.pump();
-    expect(_state(tester).run!.floor, 2);
+    final next = _state(tester).run!;
+    expect((next.floor, next.leg), (2, 1));
+    expect(next.gifts, gifts);
   });
 
   testWidgets('Thua thì vẫn có linh kiện, lưu lỗi thì thử lại được', (

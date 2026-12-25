@@ -1,6 +1,8 @@
 import 'dart:math';
 
 import 'config.dart';
+import 'herds.dart';
+export 'herds.dart';
 import 'evolution.dart';
 import 'catalog.dart';
 import 'rng.dart';
@@ -9,6 +11,7 @@ import 'progress.dart';
 
 part 'element_combat.dart';
 part 'garden.dart';
+part 'herd_battle.dart';
 part 'gadgets.dart';
 part 'challenge_result.dart';
 part 'boss_battle.dart';
@@ -89,6 +92,7 @@ class Robot {
     this.id,
     this.type,
     this.column, {
+    this.herd,
     this.group = 0,
     this.born = 0,
     this.mutation,
@@ -101,6 +105,21 @@ class Robot {
   }) : maxHp = health ?? (type.hp * hpPercent / 100).round(),
        hp = health ?? (type.hp * hpPercent / 100).round(),
        shield = mutation == Mutation.shield ? 60000 + 10000 * step : 0;
+  final Herd? herd;
+  late final int originalHp = maxHp;
+  late int iceBlock = herd == Herd.crab ? maxHp * 800 : 0;
+  bool deathSeen = false;
+  int meals = 0, wakeAt = 0, rolling = 0;
+  bool revived = false, secondLink = false, enraged = false;
+  Robot? partner;
+  bool get prone => wakeAt > 0;
+  bool get hiddenGhost => herd == Herd.ghost && wallLane > 9 && markTicks == 0;
+  bool visibleTo(TowerType type) =>
+      !prone &&
+      (!hiddenGhost ||
+          type == TowerType.seer ||
+          type == TowerType.beam ||
+          type == TowerType.coil);
   final Mutation? mutation;
   // Bậc mạnh của biến đổi ở chương xa, từ Chương 22.
   final int step;
@@ -464,6 +483,7 @@ class Tower {
   final TowerType type;
   Priority priority;
   int? focus;
+  int webUntil = 0;
   int reload = 0, offline = 0, cooldown = 0, boost = 0;
   int damage = 0, slowTicks = 0;
   final exposure = <int, ({int ticks, int power, int normal})>{};
@@ -477,6 +497,7 @@ class Tower {
   bool sold = false;
 
   bool covers(Robot r) =>
+      r.visibleTo(type) &&
       (!r.submerged || type == TowerType.swamp && r.type == RobotType.digger) &&
       (type != TowerType.swamp || r.distance < end) &&
       (!r.airborne || type.hitsAir) &&
@@ -868,6 +889,9 @@ class Game {
   final SeededRng _rng;
   final towers = <Tower>[], history = <Tower>[];
   final robots = <Robot>[];
+  final _slugs = <Robot>[], _crabs = <Robot>[], _eaters = <Robot>[];
+  Robot? _unpaired;
+  final encountered = <Herd>{};
   final commands = <Command>[];
   final numbers = <DamageLabel>[];
   bool stoneAt(int c, int row) =>
@@ -1158,6 +1182,7 @@ class Game {
       case Order.emp:
         if (robots.isEmpty || !_ready(Skill.emp)) return false;
         for (final r in robots) {
+          if (r.prone) continue;
           r.shield = 0;
           r.charged = false;
           r.frozen = max(r.frozen, stats(Skill.emp).power);
@@ -1338,9 +1363,14 @@ class Game {
     r.touched = true;
     if (r is BossPart) return;
     contacts.update(r.type, (n) => n + 1, ifAbsent: () => 1);
-    if (r.type == RobotType.breaker) {
+    if (r.herd == Herd.bomb) {
+      _hurtWall(40 * hz, r);
+      r.hp = 0;
+      _onFallen(r);
+    } else if (r.type == RobotType.breaker) {
       _hurtWall(100 * hz, r);
       r.hp = 0;
+      if (scenario.herdShare > 0) _onFallen(r);
     }
   }
 
@@ -1399,13 +1429,21 @@ class Game {
         _pending[_next].tick <= waveTick &&
         (extra == 0 || robots.length < Extra.crowd)) {
       final spawn = _pending[_next++];
+      final (base, herd) = Herd.choose(
+        chapterOf(level),
+        scenario.herdShare,
+        wave,
+        _next,
+        spawn.type,
+      );
       _enter(
         Robot(
           _robotId++,
-          spawn.type,
+          base,
           wave == 3 && forecast.isNotEmpty
               ? forecast[_next - 1].column
               : _entry(spawn),
+          herd: herd,
           mutation: spawn.mutation,
           born: tick,
           group: spawn.group,
@@ -1416,6 +1454,7 @@ class Game {
         )..shield += spawn.shield,
       );
     }
+    if (scenario.herdShare > 0) _herdStep();
     if (_leading && _next * 2 >= _pending.length) _lead();
     for (final t in towers) {
       if (t.offline == 0 &&
@@ -1478,12 +1517,14 @@ class Game {
       r.vulnerability = 0;
       if (r.frozen > 0 || r.bound > 0) {
         if (r.bound > 0) r.bound--;
+        if (r.frozen > 0 || r.slowed) r.rolling = 0;
         if (r.frozen > 0) r.frozen--;
         continue;
       }
       final chill = _chill(r);
       if (r.distance == end) {
         _touchWall(r);
+        if (r.herd == Herd.bomb) continue;
         _hurtWall(r is BossPart ? 60 : r.type.dps * (r.leader ? 3 : 1), r);
         continue;
       }
@@ -1504,6 +1545,7 @@ class Game {
           r is! BossPart;
       final movement =
           (speed *
+                  (scenario.herdShare > 0 ? _herdSpeed(r) : 1) *
                   5 *
                   (r.slowed ? 200 - reduction : 200) *
                   scenario.speedTenths *
@@ -1711,7 +1753,7 @@ class Game {
   void _burnCells() {
     _fires.removeWhere((_, fire) => fire.until <= tick);
     for (final r in robots) {
-      if (r.airborne || r.submerged) continue;
+      if (r.prone || r.airborne || r.submerged) continue;
       final fire = _fires[(r.column, r.row)];
       if (fire != null) {
         if (fire.source.fusion == Fusion.grove) {
@@ -1738,7 +1780,8 @@ class Game {
     _trace(t, target);
     final damage = t.type.damage * t.factor;
     for (final r in robots) {
-      if (r.airborne ||
+      if (r.prone ||
+          r.airborne ||
           r.submerged ||
           (t.type == TowerType.mortar &&
               r.distance >= t.bottom * units + t.extraRange &&
@@ -1849,12 +1892,15 @@ class Game {
         return rate * (n + 1) ~/ hz - rate * n ~/ hz;
       }
 
-      final amount = damage(prev.power, r.armor);
+      final defer = _beforeArmor(r, t);
+      final armor = defer ? 0 : r.armor;
+      final amount = damage(prev.power, armor);
       final normal = damage(prev.normal, r.armor);
       _apply(
         r,
         amount,
         t,
+        armorCost: defer ? amount - damage(prev.power, r.armor) : 0,
         ramp: amount - normal,
         burn: normal - damage(prev.normal, r.openArmor),
       );
@@ -1865,6 +1911,7 @@ class Game {
   }
 
   void _hit(Robot r, num damage, [Tower? t, bool poison = false]) {
+    if (r.prone) return;
     final pierce =
         (t?.enhancements?.pierce ?? 0) +
         (t?.module == Module.penetrator ? [0, 5, 8, 12][t!.rank] : 0) +
@@ -1881,13 +1928,19 @@ class Game {
           ((power - max(0, armor - pierce)) * 1000).clamp(0, 1 << 52).round(),
         );
     final normal = hit(damage, r.armor);
-    final amount = explosive ? hit(damage * 1.3, r.armor) : normal;
+    final power = explosive ? damage * 1.3 : damage;
+    final defer = _beforeArmor(r, t);
+    final amount = !defer
+        ? (explosive ? hit(power, r.armor) : normal)
+        : hit(power, 0);
     _apply(
       r,
       amount,
       t,
       poison: poison,
-      blast: amount - normal,
+      armorCost: !defer ? 0 : max(0, r.armor - pierce) * 1000,
+      armorFloor: defer && r.mutation == Mutation.armor ? 1000 : 0,
+      blast: explosive ? amount - hit(damage, defer ? 0 : r.armor) : 0,
       burn: normal - hit(damage, r.openArmor),
     );
     if (t?.core != null) _coreHit(r, damage, t!);
@@ -1899,6 +1952,8 @@ class Game {
     Tower? t, {
     bool transferred = false,
     bool poison = false,
+    int armorCost = 0,
+    int armorFloor = 0,
     int ramp = 0,
     int blast = 0,
     int burn = 0,
@@ -1930,6 +1985,12 @@ class Game {
     }
     final original = amount;
     amount = amount * (100 + r.vulnerability) ~/ 100;
+    if (scenario.herdShare > 0) {
+      amount = _herdDamage(r, amount, t);
+      if (armorCost > 0) {
+        amount = max(min(amount, armorFloor), amount - armorCost);
+      }
+    }
     if (r is BossPart) {
       amount = _bossTaken(r, amount);
     } else if (tactic == Tactic.focus && wave == 3 && r.type == focusType) {
@@ -1995,58 +2056,75 @@ class Game {
       _updateMother(r, dealt);
       return;
     }
-    if (r.hp == 0) {
-      if (r.slowed && progress.apex[TowerType.ice] == Apex.shatter) {
-        final ice =
-            r.chilling ??
-            towers
-                .where((t) => t.type == TowerType.ice && t.offline == 0)
-                .firstOrNull;
-        if (ice != null) {
-          for (final other in robots) {
-            if (other.hp > 0 &&
-                !other.airborne &&
-                !other.submerged &&
-                (r.column - other.column).abs() <= 1 &&
-                (r.row - other.row).abs() <= 1) {
-              other.chilling = ice;
-              other.slowLeft = max(other.slowLeft, progress.iceHold);
-              other.slowed = true;
-            }
+    if (r.hp == 0) _defeated(r, t);
+  }
+
+  void _defeated(Robot r, Tower? t, {bool blast = false}) {
+    if (r.herd == Herd.shroom &&
+        !r.revived &&
+        t?.type != TowerType.spore &&
+        t?.type != TowerType.mortar &&
+        t?.type != TowerType.jar) {
+      r.wakeAt = tick + 4 * hz;
+      r.poisonTicks = r.burnTicks = r.bound = r.frozen = r.slowLeft =
+          r.markTicks = 0;
+      r.poison.clear();
+      return;
+    }
+    if (scenario.herdShare > 0) _onFallen(r, blast: blast);
+    if (r.slowed && progress.apex[TowerType.ice] == Apex.shatter) {
+      final ice =
+          r.chilling ??
+          towers
+              .where((t) => t.type == TowerType.ice && t.offline == 0)
+              .firstOrNull;
+      if (ice != null) {
+        for (final other in robots) {
+          if (other.hp > 0 &&
+              !other.airborne &&
+              !other.submerged &&
+              (r.column - other.column).abs() <= 1 &&
+              (r.row - other.row).abs() <= 1) {
+            other.chilling = ice;
+            other.slowLeft = max(other.slowLeft, progress.iceHold);
+            other.slowed = true;
           }
         }
       }
-      if (t?.fusion == Fusion.light) {
-        _heal(2 * hz);
-      }
-      if (!legacyRules &&
-          r.type == RobotType.runner &&
-          r.mutation != Mutation.flank) {
-        samples.update(Mutation.flank, (n) => n + 1, ifAbsent: () => 1);
-      }
-      if (r.mutation != null) {
-        samples.update(r.mutation!, (n) => n + 1, ifAbsent: () => 1);
-      }
-      _killTicks[r.type] = (_killTicks[r.type] ?? 0) + tick - r.born;
-      if (!r.child) energy += scenario.rewards[r.type] ?? 0;
-      kills.update(r.type, (n) => n + 1, ifAbsent: () => 1);
-      if (r.child) return;
-      if (r.type == RobotType.swarm &&
-          _swarmKills.update(r.group, (n) => n + 1, ifAbsent: () => 1) != 10) {
-        return;
-      }
-      if (r.summoned) {
-        final reward = min(40 - summonParts, scenario.parts[r.type] ?? 0);
-        summonParts += reward;
-        partsFromKills += reward;
-        return;
-      }
-      partsFromKills += scenario.parts[r.type] ?? 0;
     }
+    if (t?.fusion == Fusion.light) {
+      _heal(2 * hz);
+    }
+    if (!legacyRules &&
+        r.type == RobotType.runner &&
+        r.mutation != Mutation.flank) {
+      samples.update(Mutation.flank, (n) => n + 1, ifAbsent: () => 1);
+    }
+    if (r.mutation != null) {
+      samples.update(r.mutation!, (n) => n + 1, ifAbsent: () => 1);
+    }
+    _killTicks[r.type] = (_killTicks[r.type] ?? 0) + tick - r.born;
+    if (!r.child) energy += scenario.rewards[r.type] ?? 0;
+    kills.update(r.type, (n) => n + 1, ifAbsent: () => 1);
+    if (r.child) return;
+    if (r.type == RobotType.swarm &&
+        _swarmKills.update(r.group, (n) => n + 1, ifAbsent: () => 1) != 10) {
+      return;
+    }
+    if (r.summoned) {
+      final reward = min(40 - summonParts, scenario.parts[r.type] ?? 0);
+      summonParts += reward;
+      partsFromKills += reward;
+      return;
+    }
+    partsFromKills += scenario.parts[r.type] ?? 0;
   }
 
   void _resolveDefeats() {
     for (final r in robots) {
+      if (scenario.herdShare > 0 && r.hp <= 0 && !r.prone && !r.deathSeen) {
+        _onFallen(r);
+      }
       if (r.hp <= 0 && r.poisonTicks > 0) _spreadPoison(r);
       while (r.ahead != null && r.ahead!.hp <= 0) {
         r.ahead = r.ahead!.ahead;
@@ -2054,7 +2132,7 @@ class Game {
     }
     List<Robot>? children;
     robots.removeWhere((r) {
-      if (r.hp > 0) return false;
+      if (r.hp > 0 || r.prone) return false;
       if (effects && !progress.reduced && traces.length < 24) {
         traces.add((tick: tick, column: r.column, y: r.y));
       }

@@ -93,6 +93,8 @@ class BoardPainter extends CustomPainter {
     };
     _mechFire(canvas, w, h, cell);
     for (final r in robots) {
+      if (r.prone) continue;
+      if (r.herd != null) _herdGround(canvas, spots, r, cell);
       if (!r.airborne) _shadow(canvas, spots[r.id]!, r, cell);
     }
     for (final r in robots) {
@@ -143,6 +145,28 @@ class BoardPainter extends CustomPainter {
       final t = game.at(c);
       if (t != null) {
         _placed(canvas, p, cell, t);
+        if (t.webUntil > game.tick) {
+          final thread = Path();
+          for (int i = 0; i < 8; i++) {
+            final a = math.pi * i / 4;
+            thread
+              ..moveTo(p.dx, p.dy)
+              ..relativeLineTo(
+                math.cos(a) * cell * .56,
+                math.sin(a) * cell * .56,
+              );
+          }
+          for (final d in [.24, .42]) {
+            thread.addOval(Rect.fromCircle(center: p, radius: cell * d));
+          }
+          canvas.drawPath(
+            thread,
+            Paint()
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 1.4
+              ..color = const Color(0xd5eaf7ff),
+          );
+        }
         if (c == slot) _corners(canvas, p, w, h, GcColors.energy);
         continue;
       }
@@ -324,6 +348,59 @@ class BoardPainter extends CustomPainter {
           RobotType.digger || RobotType.nest => 1.45,
         };
 
+  String _skin(Robot r) => switch (r.herd) {
+    Herd.crab when r.iceBlock == 0 => 'crabx',
+    Herd.chain when r.secondLink => 'chainb',
+    final h? => h.name,
+    null => r.type.name,
+  };
+
+  void _herdGround(
+    Canvas canvas,
+    Map<int, Offset> spots,
+    Robot r,
+    double cell,
+  ) {
+    final c = spots[r.id]!;
+    if (r.herd == Herd.bomb) {
+      canvas.drawCircle(
+        c,
+        cell * (game.progress.reduced ? .55 : .6 + .05 * math.sin(_calm * .22)),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2
+          ..color = const Color(0xbaff743c),
+      );
+    }
+    if (r.herd == Herd.slug && !game.progress.reduced) {
+      canvas.drawOval(
+        Rect.fromCenter(
+          center: c - Offset(0, cell * .62),
+          width: cell * .62,
+          height: cell * 1.85,
+        ),
+        Paint()..color = const Color(0x559bff62),
+      );
+    }
+    if (r.partner case final other? when r.secondLink) {
+      final b = spots[other.id];
+      if (b != null) {
+        final chain = Paint()
+          ..strokeCap = StrokeCap.round
+          ..strokeWidth = cell * .085
+          ..color = const Color(0xff503323);
+        canvas.drawLine(c, b, chain);
+        canvas.drawLine(
+          c,
+          b,
+          chain
+            ..strokeWidth = cell * .045
+            ..color = const Color(0xffffcf73),
+        );
+      }
+    }
+  }
+
   String _frame(Robot r) {
     if (r is BossPart) {
       final base = r.submerged
@@ -339,7 +416,7 @@ class BoardPainter extends CustomPainter {
         ? 'digsub'
         : r.type == RobotType.worm && !r.head
         ? 'wormb'
-        : r.type.name;
+        : _skin(r);
     // Bước chân đi theo quãng đường nên quái chậm thì chân cũng chậm.
     final still = r.frozen > 0 || r.bound > 0;
     final phase = still
@@ -391,7 +468,7 @@ class BoardPainter extends CustomPainter {
     }
     if (!_atWall(r)) return null;
     final i = _swingFrame((game.tick + r.id * 7) % _swing);
-    return i == null ? null : '${r.type.name}_a$i';
+    return i == null ? null : '${_skin(r)}_a$i';
   }
 
   void _robot(Canvas canvas, double cell, Offset c, Robot r) {
@@ -438,6 +515,21 @@ class BoardPainter extends CustomPainter {
     // Ló dần ra khỏi cổng thay vì hiện đột ngột.
     if (r.y < .5 && !r.submerged) {
       paint.color = Color.fromRGBO(0, 0, 0, (.35 + r.y * 1.3).clamp(0, 1));
+    }
+    if (r.hiddenGhost) paint.color = const Color(0x59ffffff);
+    if (r.prone) {
+      final at = c + Offset(0, cell * .2);
+      if (_art?.draw(
+            canvas,
+            'shroom_0',
+            at,
+            cell * _span(r) * .48,
+            paint: paint,
+          ) !=
+          true) {
+        _plainRobot(canvas, at, cell * .48, r, tint);
+      }
+      return;
     }
     final bump = hit && !game.progress.reduced ? .95 : 1.0;
     // Chân quái đầu đàn đứng đúng ô, thân cao lên phía trên.
@@ -602,6 +694,18 @@ class BoardPainter extends CustomPainter {
   }
 
   void _status(Canvas canvas, double cell, Offset c, Robot r) {
+    if (r.prone) return;
+    if (r.herd == Herd.crab && r.iceBlock > 0) {
+      canvas.drawRect(
+        Rect.fromLTWH(
+          c.dx - cell * .35,
+          c.dy - cell * .64,
+          cell * .7 * r.iceBlock / (800 * r.maxHp),
+          cell * .06,
+        ),
+        Paint()..color = const Color(0xff79eaff),
+      );
+    }
     final boss = r is BossPart;
     if (boss && r.submerged) return;
     final k = _span(r) / 1.5;

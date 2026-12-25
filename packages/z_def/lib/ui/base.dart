@@ -6,7 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../core/backup.dart';
 import '../core/chapters.dart';
 import '../core/config.dart';
-import '../core/game.dart' show BattlePlan, Combo, Deputy, surgeCost;
+import '../core/game.dart' show Herd, BattlePlan, Combo, Deputy, surgeCost;
 import '../core/catalog.dart';
 import '../core/progress.dart';
 import '../core/storage.dart';
@@ -64,6 +64,7 @@ class _HomeState extends State<ZDefHome> {
         widget.chapters ??
         Chapter.parse(
           await rootBundle.loadString('packages/z_def/assets/chapters.json'),
+          herds: true,
         );
     if (campaign.progress.prepare(chapters, levels.last)) {
       await campaign.save(upload: false);
@@ -765,6 +766,9 @@ class _BaseState extends State<Base> {
     return const [];
   }
 
+  bool get _showHerdBook =>
+      p.herds.isNotEmpty || widget.chapters.any((chapter) => chapter.herds);
+  int _bookZone = 0;
   Set<String>? _sheets;
 
   /// Giữ đúng các tấm tranh màn này cần, màn khác thì trả bộ nhớ.
@@ -776,6 +780,9 @@ class _BaseState extends State<Base> {
         ...ModeDoor.mechSheets,
         GiftBar.sheet,
       } else if (level case final n?) ...{
+        if (scenario(n).herdShare > 0)
+          for (final h in Herd.zones[BossKind.zone(chapterOf(n))])
+            'herd_${h.name}',
         for (final r in _enemies(n)) 'mob_${r.name}',
         if (scenario(n).boss) HubView.parts,
         ..._towerSheets,
@@ -783,6 +790,9 @@ class _BaseState extends State<Base> {
         Zone.of(p.chapter).board,
         HubView.parts,
         for (final r in _enemies(picked ?? upcoming)) 'mob_${r.name}',
+      } else if (facility == Facility.data) ...{
+        if (_showHerdBook)
+          for (final h in Herd.zones[_bookZone]) 'herd_${h.name}',
       } else if (facility != Facility.data) ...{
         ..._towerSheets,
         if (p.unlockedChapter >= Fusion.chapter) ...[
@@ -848,6 +858,38 @@ class _BaseState extends State<Base> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (_showHerdBook) ...[
+          _heading('Quái theo khu', p.herds.length, Herd.values.length),
+          Row(
+            children: [
+              IconButton(
+                onPressed: () =>
+                    setState(() => _bookZone = (_bookZone - 1) % 5),
+                icon: const Icon(Icons.chevron_left),
+                tooltip: 'Khu trước',
+              ),
+              Expanded(
+                child: Text(
+                  Zone.values[_bookZone].label,
+                  textAlign: TextAlign.center,
+                ),
+              ),
+              IconButton(
+                onPressed: () =>
+                    setState(() => _bookZone = (_bookZone + 1) % 5),
+                icon: const Icon(Icons.chevron_right),
+                tooltip: 'Khu sau',
+              ),
+            ],
+          ),
+          TileGrid(
+            least: 135,
+            children: [
+              for (final h in Herd.zones[_bookZone])
+                HerdTile(h, known: p.herds.contains(h.name)),
+            ],
+          ),
+        ],
         _heading('Nghiên cứu quái', Mutation.values.where(p.decoded).length, 6),
         for (final m in Mutation.values)
           Padding(
@@ -1283,6 +1325,17 @@ class _BaseState extends State<Base> {
               ),
           ],
         ),
+        if (scenario.herdShare > 0)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: TileGrid(
+              least: 135,
+              children: [
+                for (final h in Herd.zones[BossKind.zone(chapterOf(n))])
+                  HerdTile(h),
+              ],
+            ),
+          ),
         SquadCheck(enemies, towers, fusion),
         if (rule != null)
           Padding(

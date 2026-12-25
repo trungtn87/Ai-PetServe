@@ -1,10 +1,62 @@
-# Z def · Lắp lõi vào tháp · 2.24.0+4065
+# Z def · Mỗi khu một bầy quái · 2.25.0+4066
 
 [Lộ trình](../ROADMAP.md) · [Quyết định](DECISIONS.md) · [Nghiệm thu](VALIDATION.md) · [Phiếu và số đo giai đoạn 1–7](https://github.com/trungtn87/Ai-PetServe/blob/1f39136df6ae326182b262dd9f7e98bf6013516e/docs/owner/Z-DEF.md)
 
 [Giai đoạn 8](https://github.com/trungtn87/ai-petserve/blob/c0b66f494d526415b9e5cefed03d4c31fba6428e/docs/owner/Z-DEF.md) · [Lắp lõi vào tháp](#lắp-lõi-vào-tháp) · [Đánh tiếp và gọi máy](#đánh-tiếp-và-gọi-máy) · [Bộ thẻ và ngã rẽ](#bộ-thẻ-và-ngã-rẽ) · [Món ghép và chạy tiếp](#món-ghép-và-chạy-tiếp) · [Ghép tháp bằng lõi](#ghép-tháp-bằng-lõi) · [Bốn máy, mỗi tầng một luật](#bốn-máy-mỗi-tầng-một-luật) · [Đợt cuối có chuyện](#đợt-cuối-có-chuyện) · [Trùm theo khu và ba tháp](#trùm-theo-khu-và-ba-tháp) · [Sửa lỗi 2.16.1](#sửa-lỗi-2161) · [Quà chờ](#quà-chờ) · [Ba trùm mới](#ba-trùm-mới) · [Sinh tồn](#sinh-tồn) · [Lái máy](#lái-máy) · [Căn cứ và các màn mới](#căn-cứ-và-các-màn-mới) · [Bản đồ nhiều đường](#bản-đồ-nhiều-đường) · [Hình ảnh 12B](#hình-ảnh-12b) · [Hình ảnh 12A](#hình-ảnh-12a) · [Bản đồ](#bản-đồ-theo-chương) · [Bảng bot](#bảng-bot) · [42 đặc tính](#42-đặc-tính)
 
 Owner duyệt giai đoạn 11 lúc 00:01 ngày 24/12/2026 và giao Claude viết. Bản 4046 đã đo trên Linux, chờ thử máy. [Bảng theo bản đồ](#giai-đoạn-11--4046) · [Nghiệm thu và quay lại](#nghiệm-thu-4046) · [Bản 4043](https://github.com/trungtn87/ai-petserve/blob/1785bb5/docs/owner/Z-DEF.md)
+
+## Mỗi khu một bầy quái
+
+Bản 1A · 2.25.0+4066. Từ Chương 6, khi mở chương mới, xem hai ô quái ở trinh sát. Chạm để xem luật và cách trị. Trong trận, thẻ gặp lần đầu ở dưới sân tự tắt sau bốn giây. Sổ quan sát giữ tên từng con đã gặp, còn lại là bóng đen.
+
+| Khu | Quái nhỏ | Quái to | Cách xử lý |
+|---|---|---|---|
+| Nhà máy | Bọc nổ | Kẻ ăn sắt | Dồn đạn vào Kẻ ăn sắt trước khi hạ cả cụm. Hạ Bọc nổ xa tường. |
+| Kho lạnh | Trượt băng | Cua băng | Dùng cối phá băng hoặc bắn qua Cua, chặn cú lao bằng băng. |
+| Nhiễm độc | Nấm xác | Sên nhớt | Dùng độc, cối hoặc hũ kết liễu Nấm. Hạ Sên để cả hàng chậm lại. |
+| Lò luyện | Cặp xích | Cầu dung nham | Làm chậm để tăng sát thương và ngắt đà lăn. Cẩn thận con lẻ sau khi đứt xích. |
+| Hang nữ chúa | Bóng ma | Nhện tơ | Đánh dấu để lộ Bóng ma và tăng sát thương. Tránh dồn sức vào một tháp gần Nhện. |
+
+Giữ nguyên thông số Owner giao. Mỗi lần ra quân dùng số thứ tự từ 1 và chỉ số đợt để lọc quái bay rồi xét tỷ lệ 35% trên các loại đủ điều kiện. Đánh tiếp dùng cùng luật. Không thêm lượt rút số ngẫu nhiên. Trùm, đầu đàn, quái bầy và quái gọi giữa trận giữ luật cũ. Chương đã lưu, Chương 1–5, Sinh tồn, Lái máy và phát lại thiếu tỷ lệ đều dùng 0. Loại gốc vẫn quyết định chỉ số, thưởng và mồi ngọc.
+
+Mười tấm WebP từ gói tranh 21 có 144 khung kể cả Cua vỡ băng và con thứ hai của Cặp xích. Đặt tại `assets/herds` với mục lục riêng, ghép khi đọc để giữ nguyên kiểm tra tập khung và giới hạn 5 MiB của `assets/art` ở giai đoạn 12. Khi đánh chỉ cần hai tấm quái của khu. Giảm hiệu ứng dừng vòng nổ động và tắt vệt nhớt.
+
+### Đo bằng bot trên Linux
+
+Dùng cùng chiến lược, trang bị, cách nâng và nới luật của bộ thử cũ. Không thêm luật chọn tháp hay cho bot xem lịch ra quân. Mỗi cột chạy lại tiến trình từ đầu, một bên tắt bầy, một bên bật từ Chương 6. Số đo mô phỏng chưa phản ánh trực tiếp người chơi.
+
+| Chương 12–60 · 245 bài | Tắt | Bật |
+|---|---:|---:|
+| Thường thắng ngay | 158 (64,5%) | 163 (66,5%) |
+| Đội cố định 3★ ngay | 128 (52,2%) | 124 (50,6%) |
+| Giỏi 3★ trong ba lượt | 230 (93,9%) | 225 (91,8%) |
+| Thường nhiều lượt nhất | 8 | 8 |
+
+| Chương 61–120 · 300 bài | Tắt | Bật |
+|---|---:|---:|
+| Thường thắng ngay | 146 (48,7%) | 155 (51,7%) |
+| Giỏi thắng ngay | 218 (72,7%) | 212 (70,7%) |
+| Bài kẹt | 0 | 0 |
+
+Số bài mà mỗi loại tháp dẫn đầu sát thương ở lượt đầu của bot thường, Chương 12–60. Xem toàn bộ thứ hạng trong kết quả `herds_campaign_test.dart`.
+
+| Khu | Tắt | Bật |
+|---|---|---|
+| Nhà máy | cannon 15 | cannon 16 |
+| Kho lạnh | mortar 14 | mortar 16 |
+| Nhiễm độc | mortar 17 | mortar 18 |
+| Lò luyện | gun và mortar cùng 11 | cannon 12 |
+| Hang nữ chúa | gun 14 | gun 13 |
+
+Có ba loại tháp dẫn đầu ở năm khu. So trực tiếp với bản cũ, chỉ Lò luyện đổi ngôi. Chưa đạt ba khu đổi ngôi. Không chỉnh số để ép thứ hạng.
+
+### Kiểm tra 1A
+
+- Chạy `flutter test test/herds_campaign_test.dart test/herds_fixed_test.dart test/herds_skilled_test.dart` trong gói để đo ba chiến lược. Phát lại một trận mỗi khu phải khớp sao và máu tường.
+- Thử bản lưu mở đến Chương 6 trước cập nhật, mở tiếp tới Chương 60, ghi đủ mười loại đã gặp. Kích thước 528.478 byte. Xem phép so v9 và v10 ngay dưới.
+- Xem năm ảnh chuẩn trong `test/goldens/herd_*.png`. Đo 160 quái trên năm sân độc lập, mỗi sân 200 nhịp mỗi khu, không đặt tháp, tính cả lượt đầu. Kiểm tra đủ quân sau mỗi lượt. Trung bình cao nhất 0,567 ms, tối đa 508 lệnh vẽ trên Linux cục bộ. Lần đo ngắn 200 nhịp khi chạy song song có lúc đạt 1,237 ms ở Nhà máy. Cần xác nhận trên CI.
+- Trên điện thoại, thử đổi khu, chạm ô trinh sát, gặp lại quái sau khi thoát, bật giảm hiệu ứng và đánh tiếp. Khi quay lại bản trước, tiến trình mới ở v10 sẽ không xuất hiện trong bản 4065.
 
 ## Bản lưu gọn
 

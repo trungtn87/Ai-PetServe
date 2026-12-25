@@ -133,6 +133,7 @@ extension BossBattle on Game {
 
   static const flame = 8;
 
-  /// Đánh thẳng [damage] máu vào một con, không qua tháp nào. Cho test.
-  void hurt(Robot r, int damage) => _apply(r, damage * 1000, null);
+  /// Đánh thẳng [damage] máu vào một con, có thể chỉ định nguồn để kiểm tra hệ số. Cho test.
+  void hurt(Robot r, int damage, {Tower? source}) =>
+      _apply(r, damage * 1000, source);
 }

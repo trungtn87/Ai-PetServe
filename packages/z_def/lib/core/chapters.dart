@@ -22,8 +22,13 @@ enum Formation {
 }
 
 class Chapter {
-  Chapter._(Map<String, dynamic> data, this.classic, this.maps, this.paths)
-    : name = data['name'] as String,
+  Chapter._(
+    Map<String, dynamic> data,
+    this.classic,
+    this.maps,
+    this.paths,
+    this.herds,
+  ) : name = data['name'] as String,
       story = data['story'] as String,
       main = (data['main'] as List)
           .cast<String>()
@@ -40,7 +45,7 @@ class Chapter {
   // Tắt để đo lại giai đoạn 10 trên cùng chiến dịch không có bản đồ.
   final bool maps;
   // Tắt để đo lại giai đoạn 11 với sáu bản đồ rộng cho mọi bài.
-  final bool paths;
+  final bool paths, herds;
   final String name, story;
   final List<RobotType> main;
   final List<Rule> rules;
@@ -51,6 +56,7 @@ class Chapter {
     bool classic = false,
     bool maps = true,
     bool paths = true,
+    bool herds = false,
   }) {
     final chapters = (jsonDecode(source) as List)
         .cast<Map<String, dynamic>>()
@@ -60,6 +66,7 @@ class Chapter {
             classic,
             maps && !classic,
             paths && maps && !classic,
+            herds && !classic,
           ),
         )
         .toList();
@@ -203,6 +210,7 @@ class Chapter {
         ?specialist: 3,
         if (!classic && chapter >= 14) ...pestRewards,
       },
+      herdShare: herds && chapter >= 6 ? 35 : 0,
       weather: weather,
       // Bài trùm giữ bản đồ rộng vì Nữ chúa to hơn một đường.
       layout: lanes == null ? layout : MapLayout.straight,
@@ -661,6 +669,7 @@ List<Spawn> _unpackWave(String source) {
 
 // Lưu lịch ra quân đã chốt, không sinh lại theo phiên bản của bộ tạo bài.
 Map<String, dynamic> freezeScenario(Scenario s) => {
+  if (s.herdShare > 0) 'herdShare': s.herdShare,
   'name': s.name,
   if (s.gardenRules) 'weather': s.weather.name,
   if (s.layout != MapLayout.straight) 'map': s.layout.name,
@@ -720,6 +729,7 @@ Scenario thawScenario(Map<String, dynamic> data) {
     amounts('rewards'),
     parts: amounts('parts'),
     beamStep: data['beam'] as int,
+    herdShare: data['herdShare'] as int? ?? 0,
     name: data['name'] as String,
     gardenRules: data.containsKey('weather'),
     weather: Weather.values.byName(data['weather'] as String? ?? 'clear'),

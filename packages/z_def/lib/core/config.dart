@@ -369,12 +369,16 @@ class Scenario {
     this.surge = 0,
     this.step = 0,
     this.lanes,
+    this.herdShare = 0,
     this.eased = const [],
   });
 
   /// Bản đồ nhiều đường của bài thường. Có thì thay cho [layout].
   final LaneMap? lanes;
   BattleMap get map => lanes ?? layout;
+
+  /// Tỷ lệ phần trăm quái đủ điều kiện mang luật của khu.
+  final int herdShare;
 
   /// Luật đã bỏ sau nhiều lượt thua, mã theo [hardships].
   final List<String> eased;
@@ -446,9 +450,10 @@ class Scenario {
   Scenario withLanes(LaneMap value) => _copy(limit, challenge, lanes: value);
   Scenario withoutLimit() => _copy(null, challenge);
   Scenario withChallenge(Challenge? value) => _copy(limit, value);
-  Scenario forReplay(String? value, [String? map]) => _copy(
+  Scenario forReplay(String? value, [String? map, int? share]) => _copy(
     limit,
     challenge,
+    share: share,
     replayWeather: Weather.values.byName(value ?? 'clear'),
     replayLayout: MapLayout.values.byName(map ?? 'straight'),
     garden: value != null,
@@ -456,6 +461,7 @@ class Scenario {
   Scenario _copy(
     TowerLimit? limit,
     Challenge? challenge, {
+    int? share,
     Weather? replayWeather,
     MapLayout? replayLayout,
     bool? garden,
@@ -488,6 +494,7 @@ class Scenario {
     surge: surge,
     step: step,
     lanes: lanes ?? this.lanes,
+    herdShare: share ?? herdShare,
     eased: eased ?? this.eased,
   );
   final bool boss;

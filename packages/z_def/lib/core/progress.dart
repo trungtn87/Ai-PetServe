@@ -166,6 +166,7 @@ class Progress {
         old.waves,
         old.restSeconds,
         old.rewards,
+        herdShare: old.herdShare,
         parts: old.parts,
         beamStep: old.beamStep,
         name: old.name,

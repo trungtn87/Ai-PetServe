@@ -29,15 +29,15 @@ extension TacticalChoice on Game {
   void _offer() {
     phase = Phase.choice;
     final counts = <RobotType, int>{};
-    for (final r in scenario.waves[wave]) {
+    final waves = scoutWaves(scenario, level, plan, seed: seed);
+    for (final (type, _) in waves[wave]) {
       final hittable =
           loadout.skills.contains(Skill.strike) ||
           loadout.towers.any(
-            (tower) =>
-                tower != TowerType.ice && (tower.hitsAir || !r.type.flies),
+            (tower) => tower != TowerType.ice && (tower.hitsAir || !type.flies),
           );
       if (!hittable) continue;
-      counts[r.type] = (counts[r.type] ?? 0) + 1;
+      counts[type] = (counts[type] ?? 0) + 1;
     }
     if (counts.isNotEmpty) {
       focusType = counts.keys.reduce(
@@ -51,8 +51,8 @@ extension TacticalChoice on Game {
         ? null
         : cooling.reduce((a, b) => cooldown(a) >= cooldown(b) ? a : b);
     final futureTypes = {
-      for (final group in scenario.waves.skip(wave))
-        for (final spawn in group) spawn.type,
+      for (final group in waves.skip(wave))
+        for (final spawn in group) spawn.$1,
       if (scenario.boss) ...[
         RobotType.soldier, // Thân trùm là mục tiêu mặt đất.
         if (bossKind == BossKind.queen)
@@ -108,7 +108,7 @@ extension TacticalChoice on Game {
       case Tactic.scout:
         _prepareWave(wave);
         // Khóa cánh đã dự báo, kể cả khi người chơi dời tháp sau đó.
-        final preview = <Spawn>[];
+        final preview = <ForecastSpawn>[];
         for (final s in _pending) {
           final column = s.mutation == Mutation.scatter
               ? _spread(
@@ -118,7 +118,14 @@ extension TacticalChoice on Game {
                       .map((r) => r.column),
                 )
               : _entry(s);
-          preview.add((tick: s.tick, column: column, type: s.type));
+          final (type, herd) = Herd.choose(
+            chapterOf(level),
+            scenario.herdShare,
+            wave + 1,
+            preview.length + 1,
+            s.type,
+          );
+          preview.add((tick: s.tick, column: column, type: type, herd: herd));
         }
         forecast = List.unmodifiable(preview);
     }

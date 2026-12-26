@@ -6,7 +6,8 @@ import 'package:material_ui/material_ui.dart';
 import '../core/backup.dart';
 import '../core/chapters.dart';
 import '../core/config.dart';
-import '../core/game.dart' show Herd, BattlePlan, Combo, Deputy, surgeCost;
+import '../core/game.dart'
+    show Herd, scoutWaves, BattlePlan, Combo, Deputy, surgeCost;
 import '../core/catalog.dart';
 import '../core/progress.dart';
 import '../core/storage.dart';
@@ -340,7 +341,7 @@ class _BaseState extends State<Base> {
       fusion = null;
       modules.clear();
       skills.clear();
-      final suggested = suggestion(scenario(n));
+      final suggested = suggestion(n, scenario(n));
       for (final i in widget.items.where((u) => u.unlocked(p))) {
         if (i.category == Category.tower && towers.length < p.towerLimit) {
           final type = TowerType.values.byName(i.id);
@@ -358,10 +359,10 @@ class _BaseState extends State<Base> {
     });
   }
 
-  Set<TowerType>? suggestion(Scenario s) => s.limit?.suggest(
+  Set<TowerType>? suggestion(int n, Scenario s) => s.limit?.suggest(
     p.opened,
     p.towerLimit,
-    air: s.enemies.any((r) => r.flies),
+    air: _enemies(n).any((r) => r.flies),
   );
 
   Future<void> play() async {
@@ -781,8 +782,7 @@ class _BaseState extends State<Base> {
         GiftBar.sheet,
       } else if (level case final n?) ...{
         if (scenario(n).herdShare > 0)
-          for (final h in Herd.zones[BossKind.zone(chapterOf(n))])
-            'herd_${h.name}',
+          for (final h in _herds(n)) 'herd_${h.name}',
         for (final r in _enemies(n)) 'mob_${r.name}',
         if (scenario(n).boss) HubView.parts,
         ..._towerSheets,
@@ -817,10 +817,22 @@ class _BaseState extends State<Base> {
     for (final f in p.recipes) 'fusion_${f.name}',
   };
 
+  Iterable<(RobotType, Herd?)> _roster(int n) {
+    final s = scenario(n);
+    return scoutWaves(
+      s,
+      n,
+      MutationPlan(s, p.evolution.at(n)),
+    ).expand((row) => row);
+  }
+
+  Set<Herd> _herds(int n) =>
+      _roster(n).map((r) => r.$2).whereType<Herd>().toSet();
+
   Set<RobotType> _enemies(int n) {
     final s = scenario(n);
     final all = {
-      ...s.enemies,
+      if (s.herdShare == 0) ...s.enemies else for (final r in _roster(n)) r.$1,
       if (s.gardenRules &&
           chapterOf(n) >= 14 &&
           QueenMove.at(n).contains(QueenMove.eggs))
@@ -1242,6 +1254,7 @@ class _BaseState extends State<Base> {
   Widget _loadout(int n) {
     final scenario = this.scenario(n);
     final enemies = _enemies(n);
+    final herds = scenario.herdShare == 0 ? <Herd>{} : _herds(n);
     final open = widget.items.where(
       (u) => u.unlocked(p) || u.category == Category.module && u.rank(p) > 0,
     );
@@ -1325,15 +1338,12 @@ class _BaseState extends State<Base> {
               ),
           ],
         ),
-        if (scenario.herdShare > 0)
+        if (herds.isNotEmpty)
           Padding(
             padding: const EdgeInsets.only(top: 8),
             child: TileGrid(
               least: 135,
-              children: [
-                for (final h in Herd.zones[BossKind.zone(chapterOf(n))])
-                  HerdTile(h),
-              ],
+              children: [for (final h in herds) HerdTile(h)],
             ),
           ),
         SquadCheck(enemies, towers, fusion),
@@ -1341,7 +1351,7 @@ class _BaseState extends State<Base> {
           Padding(
             padding: const EdgeInsets.only(top: 8),
             child: Text(
-              'Gợi ý · ${suggestion(scenario)!.map((t) => t.label).join(" · ")}',
+              'Gợi ý · ${suggestion(n, scenario)!.map((t) => t.label).join(" · ")}',
             ),
           ),
         _heading('Tháp', slotsUsed, rule?.cap(p.towerLimit) ?? p.towerLimit),

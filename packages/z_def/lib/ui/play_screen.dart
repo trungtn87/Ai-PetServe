@@ -695,9 +695,11 @@ class PlayScreenState extends State<PlayScreen>
   );
 
   Widget _forecast() {
-    final groups = <(int, RobotType), List<int>>{};
+    final groups = <(int, String), List<int>>{};
     for (final r in game.forecast) {
-      (groups[(r.tick ~/ hz, r.type)] ??= []).add(r.column);
+      (groups[(r.tick ~/ hz, r.herd?.label ?? r.type.label)] ??= []).add(
+        r.column,
+      );
     }
     final rows = groups.entries.toList();
     return Padding(
@@ -722,7 +724,7 @@ class PlayScreenState extends State<PlayScreen>
                 final columns = row.value.toSet().toList()..sort();
                 return ListTile(
                   leading: Text('${row.key.$1} s', style: gcNumbers),
-                  title: Text('${row.key.$2.label} × ${row.value.length}'),
+                  title: Text('${row.key.$2} × ${row.value.length}'),
                   subtitle: Text('Cột ${columns.join(", ")}'),
                 );
               },
@@ -828,6 +830,38 @@ class PlayScreenState extends State<PlayScreen>
                 ),
               ),
             ),
+            if (_cards.firstOrNull case final h?)
+              Positioned(
+                left: side + 8,
+                right: side + 8,
+                top: top + size.height * .22,
+                child: IgnorePointer(
+                  child: ColoredBox(
+                    color: const Color(0xe6222f3c),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 5,
+                      ),
+                      child: Row(
+                        children: [
+                          ArtIcon('${h.name}_0', size: 36),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              '${h.label} · ${h.rule.toLowerCase()}, ${h.tip.toLowerCase()}.',
+                              style: const TextStyle(
+                                fontSize: 12,
+                                color: GcColors.text,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
             if (game.extra > 0 && game.phase == Phase.rest)
               Positioned(
                 left: 24,
@@ -1119,31 +1153,6 @@ class PlayScreenState extends State<PlayScreen>
   Widget _play() => Column(
     children: [
       Expanded(child: _stage()),
-      if (_cards.firstOrNull case final h?)
-        IgnorePointer(
-          child: ColoredBox(
-            color: const Color(0xff222f3c),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-              child: Row(
-                children: [
-                  ArtIcon('${h.name}_0', size: 36),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      '${h.label} · ${h.rule.toLowerCase()}, ${h.tip.toLowerCase()}.',
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: GcColors.text,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-
       DecoratedBox(
         decoration: const BoxDecoration(
           border: Border(top: BorderSide(color: GcColors.edge, width: 3)),

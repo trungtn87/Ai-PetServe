@@ -22,6 +22,14 @@ Giữ nguyên thông số Owner giao. Mỗi lần ra quân dùng số thứ tự
 
 Mười tấm WebP từ gói tranh 21 có 144 khung kể cả Cua vỡ băng và con thứ hai của Cặp xích. Đặt tại `assets/herds` với mục lục riêng, ghép khi đọc để giữ nguyên kiểm tra tập khung và giới hạn 5 MiB của `assets/art` ở giai đoạn 12. Khi đánh chỉ cần hai tấm quái của khu. Giảm hiệu ứng dừng vòng nổ động và tắt vệt nhớt.
 
+### Dò hang, Dồn sức và thẻ gặp lần đầu
+
+Trinh sát và kiểm tra đội dùng các loại thật sự ra trong bài. Chỉ hiện ô của quái theo khu có mặt. Game xê dịch nhịp trước khi xếp thứ tự ra quân. Trinh sát mô phỏng thứ tự ấy bằng một bộ sinh riêng với cùng hạt giống, kể cả lượt chọn cánh yếu. Dò hang lấy trực tiếp lịch đã xếp, giữ nhịp và cột, hiện tên quái theo khu. Ở bài 31, đợt 3 có 31 Mắt bay trên lịch gốc, sau đổi còn 0.
+
+Dồn sức và điều kiện Xả năng lượng xét loại sau đổi. Dồn sức vẫn cộng 25% theo loại gốc của quái đã ra sân. Chẳng hạn Bọc nổ từ Lính được tính cùng Lính. Tỷ lệ 0 giữ cách đếm cũ. Các bảng bot dưới đây không đổi sau khi chạy lại.
+
+Thẻ gặp lần đầu phủ phần trên sân trong bốn giây. Chạm xuyên qua thẻ được. Kiểm tra khung vẽ trước, trong và sau khi hiện, đối chiếu [ảnh Nhện tơ 412 × 915](../../packages/z_def/test/goldens/linux/herd_overlay.png). Chạy `flutter test test/forecast_test.dart test/herd_overlay_test.dart` để kiểm tra từng con, nhịp, cột, phát lại hai thẻ ở năm khu và vị trí sân.
+
 ### Đo bằng bot trên Linux
 
 Dùng cùng chiến lược, trang bị, cách nâng và nới luật của bộ thử cũ. Không thêm luật chọn tháp hay cho bot xem lịch ra quân. Mỗi cột chạy lại tiến trình từ đầu, một bên tắt bầy, một bên bật từ Chương 6. Số đo mô phỏng chưa phản ánh trực tiếp người chơi.

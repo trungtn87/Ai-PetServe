@@ -59,6 +59,49 @@ typedef _SpawnPlan = ({
   Mutation? mutation,
 });
 
+typedef ForecastSpawn = ({int tick, int column, RobotType type, Herd? herd});
+
+/// Dự báo theo đúng thứ tự sau khi xê dịch nhịp. Dùng luồng riêng,
+/// kể cả lượt chọn cánh yếu khi nhiều cột cùng sức.
+List<List<(RobotType, Herd?)>> scoutWaves(
+  Scenario scenario,
+  int level,
+  MutationPlan plan, {
+  int seed = 1,
+}) {
+  final rng = SeededRng(seed);
+  final waves = <List<(RobotType, Herd?)>>[];
+  for (final (index, raw) in scenario.waves.indexed) {
+    if (scenario.herdShare == 0) {
+      waves.add([for (final r in raw) (r.type, null)]);
+      continue;
+    }
+    final sorted = <_SpawnPlan>[];
+    Game._schedule(sorted, scenario, plan, waveIndex: index, rng: rng);
+    final row = <(RobotType, Herd?)>[];
+    for (final (i, r) in sorted.indexed) {
+      row.add(
+        Herd.choose(
+          chapterOf(level),
+          scenario.herdShare,
+          index + 1,
+          i + 1,
+          r.type,
+        ),
+      );
+      if (_usesWeakColumn(scenario, r)) rng.nextUint32();
+    }
+    waves.add(row);
+  }
+  return waves;
+}
+
+bool _usesWeakColumn(Scenario s, _SpawnPlan r) =>
+    r.mutation == Mutation.flank ||
+    (r.mutation != Mutation.scatter &&
+        s.chapterName.isEmpty &&
+        r.type == RobotType.runner);
+
 class DamageLabel {
   DamageLabel(this.target, this.tick, this.amount, this.modifier);
   int modifier;
@@ -618,7 +661,7 @@ class Game {
   Tactic? tactic;
   Skill? refreshSkill;
   late RobotType focusType;
-  List<Spawn> forecast = const [];
+  List<ForecastSpawn> forecast = const [];
   int _barrier = 0, _powerSeconds = 0;
   int get barrier => (_barrier + hz - 1) ~/ hz;
   bool _freeOverload = false;
@@ -1234,9 +1277,28 @@ class Game {
   void _prepareWave(int index) {
     _pending.clear();
     _swarmKills.clear();
+    _schedule(
+      _pending,
+      scenario,
+      plan,
+      waveIndex: index,
+      rng: _rng,
+      extra: extra,
+    );
+  }
+
+  static void _schedule(
+    List<_SpawnPlan> pending,
+    Scenario scenario,
+    MutationPlan plan, {
+    required int waveIndex,
+    required SeededRng rng,
+    int extra = 0,
+  }) {
+    final index = waveIndex;
     var swarmIndex = 0;
     for (final (i, spawn) in scenario.waves[index].indexed) {
-      _pending.add((
+      pending.add((
         // Trước khi xáo nhịp, mỗi cụm Đàn là 10 con liên tiếp.
         shield: max(
           scenario.rules.contains(Rule.shield) && i % 5 == 0 ? 40000 : 0,
@@ -1250,12 +1312,12 @@ class Game {
         group: spawn.type == RobotType.swarm ? swarmIndex++ ~/ 10 : 0,
         tick:
             (extra > 0 ? spawn.tick * Extra.pace ~/ 100 : spawn.tick) +
-            _rng.nextInt(4),
+            rng.nextInt(4),
         column: spawn.column,
         type: spawn.type,
       ));
     }
-    _pending.sort((a, b) {
+    pending.sort((a, b) {
       final time = a.tick.compareTo(b.tick);
       if (time != 0) return time;
       final lane = a.column.compareTo(b.column);
@@ -1278,11 +1340,7 @@ class Game {
       spawn.column,
       robots.where((r) => r.y <= splash).map((r) => r.column),
     ),
-    Mutation.flank => _weakColumn(),
-    _ =>
-      scenario.chapterName.isEmpty && spawn.type == RobotType.runner
-          ? _weakColumn()
-          : spawn.column,
+    _ => _usesWeakColumn(scenario, spawn) ? _weakColumn() : spawn.column,
   };
 
   int _weakColumn() {

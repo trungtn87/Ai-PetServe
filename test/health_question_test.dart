@@ -1,0 +1,266 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:petserve/features/health/health_question.dart';
+import 'package:petserve/features/health/health_summary.dart';
+import 'package:petserve/features/health/sleep.dart';
+import 'package:petserve/features/memory/models/chat_message.dart';
+
+void main() {
+  final now = DateTime(2026, 12, 26, 12);
+  const sleep = HealthPart.sleep,
+      steps = HealthPart.steps,
+      rides = HealthPart.rides;
+  final cases = <Set<HealthPart>, List<String>>{
+    {sleep}: [
+      'tuần này mình ngủ thế nào',
+      'phân tích chi tiết giấc ngủ tuần này',
+      'Z ơi tối qua mình ngủ được mấy tiếng',
+      'tuan nay minh ngu the nao',
+      'phan tich chi tiet giac ngu tuan nay',
+      'dem qua ngu duoc may tieng',
+      'em ngủ có đủ không dạo này',
+      'anh ngủ ngon không',
+      'trung bình giờ ngủ',
+      'tháng này mình ngủ ít hơn không',
+      'giấc ngủ của tôi',
+      'Sức khỏe: ngủ',
+      'Suc khoe: gio ngu',
+      'so với tuần trước giấc ngủ thay đổi thế nào',
+      'Đêm qua mình ngủ bao lâu?',
+      'hôm nay tôi ngủ đủ chưa',
+    ],
+    {steps}: [
+      'hôm nay mình đi được bao nhiêu bước',
+      'mục tiêu bước chân mình đạt bao nhiêu ngày',
+      'hom nay minh di duoc bao nhieu buoc',
+      'trung binh so buoc',
+      'bước chân tuần này',
+      'bước chân của anh',
+      'Em đi bộ bao nhiêu',
+      'Sức khỏe: bước',
+      'suc khoe: di bo',
+      'muc tieu buoc chan minh dat bao nhieu ngay',
+      'dạo này tôi đi bộ thế nào',
+      'Tuần này mình đi được mấy bước',
+      'hôm nay mình đi được 5000 bước chưa',
+    ],
+    {rides}: [
+      'tháng này mình đạp nhiều hơn tháng trước không',
+      'thang nay minh dap nhieu hon thang truoc khong',
+      'hôm nay mình đạp xe bao xa',
+      'suc khoe: dap xe',
+      'Sức khỏe: đạp',
+      'chuyến đạp tuần này',
+      'tôi đạp được bao nhiêu km',
+      'hom nay minh dap duoc bao nhieu cay so',
+      'em đạp xe mấy lần',
+      'trung bình đạp xe',
+      'tuần này anh đạp mấy chuyến',
+    ],
+    HealthPart.values.toSet(): [
+      'dạo này sức khỏe mình sao',
+      'Sức khỏe:',
+      'SỨC KHỎE: tổng quan',
+      'dao nay suc khoe minh sao',
+      'vận động tuần này',
+      'suc khoe: xem giup',
+    ],
+    {sleep, steps}: ['tuần này mình ngủ và đi bộ thế nào'],
+    {}: [
+      'ngủ mấy tiếng là đủ',
+      'các bước nấu phở',
+      'bước tiếp theo là gì',
+      'sức khỏe tài chính của mình',
+      'nhắc mình ngủ sớm lúc 22 giờ',
+      'đặt báo thức 6 giờ',
+      'ghi nhớ giúp mình tuần này ngủ ít',
+      'tháng này mình tiêu bao nhiêu',
+      'cac buoc nau pho',
+      'buoc tiep theo la gi',
+      'ngu may tieng la du',
+      'tuần này mình học ngữ pháp',
+      'hôm nay mình cần đáp án',
+      'hôm nay mình buộc dây giày',
+      'dap',
+      'ngu',
+      'buoc',
+      'mình ngu quá',
+      'hom nay minh ngu qua',
+      'hôm nay mình đáp máy bay',
+      'tháng này mình mua xe đạp hết bao nhiêu',
+      'nhớ giúp mình giấc ngủ tuần này',
+      'sân vận động mình đang ở đâu',
+      'tuan nay minh hoc ngoai ngu',
+      'bắt buộc mình phải đi làm hôm nay',
+      'dap an cua toi',
+      'ngon ngu cua minh',
+      'mở nhạc ngủ cho mình hôm nay',
+      'ghi nho giup minh tuan nay ngu it',
+      'hôm nay sức khỏe pin ra sao',
+      'mình muốn các bước cài app',
+      'ngủ ngon nhé',
+      'anh giải đáp giúp tôi',
+      'nhắc mình đạp xe',
+      'đặt lịch đi bộ hôm nay',
+      'sức khỏe doanh nghiệp tháng này',
+      'dịch sang tiếng Anh hôm nay tôi đi bộ',
+      'hôm nay tiêu bao nhiêu tiền',
+      'còn tuần trước thì sao',
+      'còn thời tiết thì sao',
+      'Sáng nay ăn phở 45k',
+      'Vừa nhận lương 20 triệu',
+      'Cho Nam vay 2,5 triệu',
+      'chi 50.000 đ',
+      'chi 50k và 70k',
+      'Còn bao nhiêu tiền trong ví?',
+      '/moneyflow nội dung riêng',
+      'Z ơi mở nhạc',
+      'nhắc uống 2 ly nước',
+      'chuyển 500k',
+      '/moneyflow chi năm nghìn',
+      'Nhắc anh trả thẻ ngày 20',
+    ],
+  };
+  for (final entry in cases.entries) {
+    for (final input in entry.value) {
+      test(
+        'Nhận câu · $input',
+        () => expect(
+          healthQuestion(input, [], now)?.parts ?? <HealthPart>{},
+          entry.key,
+        ),
+      );
+    }
+  }
+  List<ChatMessage> pair(String text, int seconds) => [
+    for (final role in ChatRole.values)
+      ChatMessage(
+        role: role,
+        private: true,
+        content: role == ChatRole.user ? text : 'Trả lời mẫu',
+        createdAt: now
+            .subtract(Duration(seconds: seconds))
+            .millisecondsSinceEpoch,
+      ),
+  ];
+  final history = pair('giấc ngủ của mình', 600);
+  for (final input in [
+    'còn tuần trước',
+    'thế còn tháng này',
+    'vậy nên làm gì',
+    'so với tuần trước thì sao',
+    'vì sao',
+    'tai sao lai it hon',
+  ]) {
+    test('Hỏi nối · $input', () {
+      expect(healthQuestion(input, history, now)?.parts, {sleep});
+      expect(
+        healthQuestion(
+          input,
+          history,
+          now.add(const Duration(milliseconds: 1)),
+        ),
+        isNull,
+      );
+      expect(healthQuestion(input, history.take(1).toList(), now), isNull);
+    });
+  }
+  test('Nối chủ đề và chặn ngữ cảnh ngoài 3 cặp', () {
+    final many = [
+      ...history,
+      for (var i = 3; i > 0; i--) ...pair('vậy thì sao', i),
+    ];
+    final next = healthQuestion('còn đạp xe', many, now)!;
+    expect(next.parts, {rides});
+    expect(next.history, hasLength(6));
+    expect(healthQuestion('còn thời tiết thì sao', many, now), isNull);
+    expect(healthQuestion('vậy giá cà phê', many, now), isNull);
+    expect(healthQuestion('còn tuần này', many, now)?.parts, {sleep});
+    expect(
+      healthQuestion('hôm nay tôi đi bộ bao nhiêu', many, now)?.history,
+      isEmpty,
+    );
+  });
+
+  for (final n in [3, 4]) {
+    test('Bước $n/7, thiếu ngày và hôm nay', () {
+      final data = HealthData(
+        states: {steps: 'ok'},
+        goal: 2000,
+        steps: {
+          DateTime(2026, 12, 26): 9123,
+          for (var i = 1; i <= n; i++) DateTime(2026, 12, 26 - i): 1000 * i,
+          DateTime(2026, 12, 18): 8000,
+        },
+      );
+      final text = summarizeHealth(data, now).text;
+      expect(text, contains('9123 bước, chưa hết ngày'));
+      final week = text.split('\n')[3];
+      expect(
+        week,
+        contains('trung bình ${n == 3 ? 2000 : 2500} bước, có số $n/7'),
+      );
+      expect(week.contains('chưa đủ để so'), n == 3);
+      expect(week, contains('đạt mục tiêu 2000 bước ${n - 1} ngày'));
+      expect(text, contains('7 ngày trước đó: 8000'));
+    });
+  }
+  test('Giờ thức dậy theo offset, bỏ giấc phụ và đếm sửa, thiếu đoạn', () {
+    Sleep span(int hours, int end, int offset) => Sleep.fromMap({
+      'id': hours,
+      'startedAt': DateTime.utc(
+        2026,
+        12,
+        25,
+        end - hours,
+      ).millisecondsSinceEpoch,
+      'endedAt': DateTime.utc(2026, 12, 25, end).millisecondsSinceEpoch,
+      'offset': offset * 3600000,
+      'manual': true,
+      'partial': true,
+    });
+    final result = summarizeHealth(
+      HealthData(
+        states: {sleep: 'on'},
+        sleeps: [span(7, 23, 7), span(1, 30, 7), span(5, 3, -4)],
+      ),
+      now,
+    );
+    expect(result.text, contains('Đêm qua: 7 giờ'));
+    expect(
+      result.text,
+      contains(
+        'trung bình 6 giờ, có số 2/7 đêm, chưa đủ để so, thiếu 5 đêm, 2 đêm tự sửa, 2 đêm máy thiếu đoạn',
+      ),
+    );
+    expect(result.text, isNot(contains('2026')));
+  });
+  test('Mép 7 ngày chuyến đã lưu, không suy đoán khi thiếu', () {
+    SavedRide ride(int day, double km) => (
+      start: DateTime.utc(2026, 12, day),
+      km: km,
+      duration: const Duration(minutes: 25),
+    );
+    final result = summarizeHealth(
+      HealthData(
+        states: {rides: 'ok'},
+        rides: [ride(20, 12), ride(19, 23), ride(26, 1)],
+      ),
+      now,
+    );
+    expect(result.text, contains('7 ngày qua: 2 chuyến, 13.00 km, 50 phút'));
+    expect(result.text, contains('7 ngày trước đó: 1 chuyến, 23.00 km'));
+    final empty = summarizeHealth(
+      const HealthData(
+        states: {rides: 'ok', steps: 'foreground', sleep: 'off'},
+      ),
+      now,
+    );
+    expect(empty.text, isEmpty);
+    expect(empty.notice, contains('không ghi chuyến nào'));
+    expect(
+      empty.notice,
+      contains('Mở app Z rồi hỏi lại để mình đọc bước chân'),
+    );
+    expect(empty.notice, contains('chưa bật'));
+  });
+}

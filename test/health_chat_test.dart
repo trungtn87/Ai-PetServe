@@ -1,0 +1,609 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:crypto/crypto.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:petserve/core/theme/app_theme.dart';
+import 'package:petserve/features/ai_brain/ai_config.dart';
+import 'package:petserve/features/ai_brain/claude_fallback_store.dart';
+import 'package:petserve/features/ai_brain/gemini_ai_brain_provider.dart';
+import 'package:petserve/features/ai_brain/health_prompt.dart';
+import 'package:petserve/features/health/health_chat.dart';
+import 'package:petserve/features/health/health_question.dart';
+import 'package:petserve/features/health/health_screen.dart';
+import 'package:petserve/features/memory/memory_repository.dart';
+import 'package:petserve/features/memory/models/chat_message.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'package:petserve/features/pet_overlay/voice_input.dart';
+
+import 'mini_chat_regressions_test.dart' show panel, host;
+
+const question = 'tuần này mình ngủ thế nào';
+const config = AiConfig(
+  systemPrompt: 'Bạn là Z.',
+  rules: '[core.md]\nTrả lời bằng tiếng Việt.\n\n[phone.md]\nChỉ điện thoại',
+  memoryCore: 'Bộ nhớ chung mẫu',
+);
+const store = ClaudeFallbackStore();
+const fakeAnswer =
+    'Z ước đoán bạn ngủ trung bình 6 giờ 17 phút. Còn thiếu số liệu 2 đêm.';
+final output = Platform.environment['HEALTH_PREVIEW'];
+
+http.Response response(String body, int status) => http.Response.bytes(
+  utf8.encode(body),
+  status,
+  headers: {'content-type': 'application/json; charset=utf-8'},
+);
+
+// Positive numbers are HTTP statuses. Zero is an empty success.
+// Negative cases exercise timeout, offline, tools, unavailable Claude,
+// refund, Claude failure, daily limit and Gemini cooldown (see table below).
+class Server {
+  Server(this.status);
+  final int status;
+  final gemini = <String>[], claude = <String>[], logs = <String>[];
+  late final brain = GeminiAiBrainProvider(
+    apiKeyLoader: () async => 'fake',
+    configLoader: () async => config,
+    claudeStore: store,
+    claudeKeyLoader: () async => status == -4 ? null : 'fake',
+    onErrorLog: (code, model) => logs.add('$code $model'),
+    httpClient: MockClient((request) async {
+      if (request.url.host == 'api.anthropic.com') {
+        claude.add(request.body);
+        if (status == -6) throw const SocketException('6 giờ 17 phút');
+        if (status == -7) {
+          return response('{"error":{"message":"6 giờ 17 phút"}}', 500);
+        }
+        return response(
+          jsonEncode({
+            'content': [
+              {'type': 'text', 'text': fakeAnswer},
+            ],
+          }),
+          200,
+        );
+      }
+      gemini.add(request.body);
+      if (status == -1) throw TimeoutException('6 giờ 17 phút');
+      if (status == -2) throw const SocketException('6 giờ 17 phút');
+      if (status == 0) return response('{}', 200);
+      if (status == 200 || status == -3) {
+        return response(
+          jsonEncode({
+            'candidates': [
+              {
+                'content': {
+                  'parts': [
+                    if (status == 200)
+                      {'text': fakeAnswer}
+                    else
+                      {
+                        'functionCall': {'name': 'manage_alarm', 'args': {}},
+                      },
+                  ],
+                },
+              },
+            ],
+          }),
+          200,
+        );
+      }
+      return response(
+        '{"error":{"message":"6 giờ 17 phút"}}',
+        status < 0 ? 429 : status,
+      );
+    }),
+  );
+}
+
+Map<String, Object> sampleSleep() {
+  final t = DateTime.now();
+  return {
+    'state': 'on',
+    'sleeps': [
+      for (var i = 0; i < 5; i++)
+        {
+          'id': i,
+          'offset': 0,
+          'manual': false,
+          'partial': false,
+          'startedAt': DateTime.utc(
+            t.year,
+            t.month,
+            t.day - i,
+            0,
+            0,
+          ).millisecondsSinceEpoch,
+          'endedAt': DateTime.utc(
+            t.year,
+            t.month,
+            t.day - i,
+            6,
+            17,
+          ).millisecondsSinceEpoch,
+        },
+    ],
+  };
+}
+
+Future<void> prepare(WidgetTester tester, {double scale = 1}) async {
+  tester.view.physicalSize = const Size(375, 667);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+  tester.platformDispatcher.textScaleFactorTestValue = scale;
+  addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+  await tester.runAsync(() async {
+    Future<ByteData> load(String file) async =>
+        ByteData.sublistView(await File(file).readAsBytes());
+    await (FontLoader('BeVietnamPro')
+          ..addFont(load('assets/fonts/BeVietnamPro-Regular.ttf'))
+          ..addFont(load('assets/fonts/BeVietnamPro-Bold.ttf')))
+        .load();
+    await (FontLoader('MaterialIcons')..addFont(
+          load('build/unit_test_assets/fonts/MaterialIcons-Regular.otf'),
+        ))
+        .load();
+  });
+}
+
+Future<void> capture(WidgetTester tester, String name) async {
+  if (output == null) return;
+  final boundary = tester.renderObject<RenderRepaintBoundary>(
+    find.byType(RepaintBoundary).first,
+  );
+  await tester.runAsync(() async {
+    final image = await boundary.toImage(pixelRatio: 2);
+    final png = await image.toByteData(format: ui.ImageByteFormat.png);
+    await File('$output/$name.png').writeAsBytes(png!.buffer.asUint8List());
+    image.dispose();
+  });
+}
+
+Future<void> send(WidgetTester tester, String text) async {
+  await tester.enterText(find.byType(TextField), text);
+  await tester.testTextInput.receiveAction(TextInputAction.send);
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  final messenger =
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+  final reads = <String>[];
+  setUp(() {
+    reads.clear();
+    SharedPreferences.setMockInitialValues({
+      healthChatKey: true,
+      'claude_fallback_enabled': true,
+    });
+    messenger.setMockMethodCallHandler(healthChannel, (call) async {
+      reads.add(call.method);
+      return call.method == 'sleep' ? sampleSleep() : {'state': 'denied'};
+    });
+  });
+  tearDown(() => messenger.setMockMethodCallHandler(healthChannel, null));
+
+  for (final (status, g, c) in [
+    (200, 1, 0),
+    (429, 2, 1),
+    (500, 2, 1),
+    (503, 2, 1),
+    (404, 2, 1),
+    (-1, 1, 1), // Timeout goes directly to Claude per C1.
+    (0, 2, 1),
+    (400, 1, 0),
+    (401, 1, 0),
+    (403, 1, 0),
+    (-2, 1, 0),
+    (-3, 1, 0),
+    (-4, 2, 0),
+    (-5, 2, 0),
+    (-6, 2, 1),
+    (-7, 2, 1),
+    (-8, 2, 0),
+    (-9, 0, 1),
+  ]) {
+    test('C1, dòng đã gửi và nhật ký · $status', () async {
+      if (status == -5) {
+        await (await SharedPreferences.getInstance()).setBool(
+          'claude_fallback_enabled',
+          false,
+        );
+      }
+      if (status == -8) {
+        await (await SharedPreferences.getInstance()).setInt(
+          'claude_fallback_daily_cap',
+          0,
+        );
+      }
+      if (status == -9) await store.startGeminiCooldown();
+      final server = Server(status);
+      final result = await answerHealth(
+        question: healthQuestion(question, [], DateTime.now())!,
+        text: question,
+        brain: server.brain,
+        current: () async => true,
+      );
+      expect(reads, ['sleep']);
+      expect(server.gemini, hasLength(g));
+      expect(server.claude, hasLength(c));
+      expect(await store.usedToday(), status == -6 ? 0 : c);
+      final destinations = [
+        if (g > 0 && status != -2) 'Gemini',
+        if (c > 0 && status != -6) 'Claude',
+      ].join(' và ');
+      if (destinations.isEmpty) {
+        expect(result.sentNote, isNull);
+      } else {
+        expect(
+          result.sentNote,
+          startsWith('Đã gửi $destinations: giờ ngủ, 5 đêm có số ›\n'),
+        );
+      }
+      expect(
+        result.response.isError,
+        status != 200 && (c == 0 || status == -6 || status == -7),
+      );
+      if (status == -4 || status == -5) {
+        expect(result.response.text, contains('Cấu hình AI'));
+      }
+      expect(server.logs.join(), isNot(contains('6 giờ 17 phút')));
+      for (final log in server.logs) {
+        expect(log, matches(r'^[A-Z0-9_]+ (gemini|claude)-[^ ]+$'));
+      }
+      if (g == 0) return;
+      final body = jsonDecode(server.gemini.first);
+      expect(body.keys, unorderedEquals(['contents', 'systemInstruction']));
+      expect(body['contents'], hasLength(1));
+      final system = body['systemInstruction']['parts'].single['text'];
+      expect(
+        system,
+        'Bạn là Z.\n\n[core.md]\nTrả lời bằng tiếng Việt.\n\n$healthRules',
+      );
+      final content = body['contents'].single['parts'].single['text'];
+      expect(content, contains('6 giờ 17 phút'));
+      if (result.sentNote != null) {
+        expect(
+          content,
+          '${result.sentNote!.split('\n').skip(1).join('\n')}\n\n$question',
+        );
+      }
+      if (g == 2) expect(server.gemini.last, server.gemini.first);
+      if (c == 1) {
+        final fallback = jsonDecode(server.claude.single);
+        expect(fallback.containsKey('tools'), isFalse);
+        expect(fallback['system'], system);
+        expect(fallback['messages'], [
+          {'role': 'user', 'content': content},
+        ]);
+        if (status == 429 && output != null) {
+          const encoder = JsonEncoder.withIndent('  ');
+          await File('$output/gemini.json')
+              .writeAsString(encoder.convert(body));
+          await File('$output/claude.json')
+              .writeAsString(encoder.convert(fallback));
+        }
+      }
+    });
+  }
+
+  for (final state in ['off', 'denied', 'unsupported', 'error', 'foreground']) {
+    test('Không có số · $state', () async {
+      messenger.setMockMethodCallHandler(
+        healthChannel,
+        (call) async => {'state': state},
+      );
+      final server = Server(200);
+      final result = await answerHealth(
+        question: const HealthQuestion({HealthPart.steps, HealthPart.sleep}),
+        text: 'Sức khỏe:',
+        brain: server.brain,
+        current: () async => true,
+      );
+      expect(server.gemini, isEmpty);
+      expect(server.claude, isEmpty);
+      expect(result.sentNote, isNull);
+      expect(result.response.text, isNotEmpty);
+    });
+  }
+
+  testWidgets('Hộp cảnh báo, Để sau, Quay lại, chạm ngoài, bật và tắt', (
+    tester,
+  ) async {
+    await prepare(tester);
+    SharedPreferences.setMockInitialValues({});
+    messenger.setMockMethodCallHandler(
+      const MethodChannel('petserve/rides'),
+      (call) async => call.method == 'list'
+          ? []
+          : {'state': 'idle', 'distance': 0.0, 'duration': 0, 'waiting': false},
+    );
+    messenger.setMockMethodCallHandler(
+      const MethodChannel('petserve/sleep'),
+      (call) async => call.method == 'renew' ? true : sampleSleep(),
+    );
+    messenger.setMockMethodCallHandler(
+      const MethodChannel('petserve/steps'),
+      (call) async => {'state': 'ok', 'days': []},
+    );
+    await tester.pumpWidget(
+      RepaintBoundary(
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: AppTheme.light(),
+          home: const HealthScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final tile = find.byKey(const Key('health-chat'));
+    await tester.scrollUntilVisible(
+      tile,
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.ensureVisible(tile);
+    await tester.pumpAndSettle();
+    expect(await healthChatEnabled(), false);
+    await capture(tester, 'switch');
+    for (final how in ['Để sau', 'back', 'outside', 'Bật']) {
+      await tester.tap(tile);
+      await tester.pumpAndSettle();
+      expect(find.text('Gửi số sức khỏe cho Gemini?'), findsOneWidget);
+      expect(
+        find.text(
+          '''Khi bạn hỏi về sức khỏe trong Chat, Z gửi số tổng về bước chân, giờ ngủ hoặc chuyến đạp cho Gemini bản miễn phí.
+Google có thể cho người đọc nội dung này và dùng để cải thiện sản phẩm. Google khuyên không gửi thông tin cá nhân lên bản miễn phí. Số đã gửi không lấy lại được.
+Khi Gemini lỗi hoặc hết lượt, Z gửi các số đó cho Claude nếu bạn đang bật "Dùng Claude khi Gemini lỗi".
+Không gửi bản đồ hay vị trí. Đoạn chat sức khỏe chỉ lưu trên điện thoại này.''',
+        ),
+        findsOneWidget,
+      );
+      if (how == 'Để sau') await capture(tester, 'consent');
+      if (how == 'back') {
+        await tester.binding.handlePopRoute();
+      } else if (how == 'outside') {
+        await tester.tapAt(const Offset(2, 2));
+      } else {
+        await tester.tap(find.text(how).last);
+      }
+      await tester.pumpAndSettle();
+      expect(await healthChatEnabled(), how == 'Bật');
+    }
+    await tester.tap(tile);
+    await tester.pumpAndSettle();
+    expect(await healthChatEnabled(), false);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  for (final overlay in [false, true]) {
+    testWidgets(
+      'Giọng nói, lỗi riêng và tắt ở engine khác · overlay=$overlay',
+      (tester) async {
+        final repo = InMemoryChatRepository();
+        final server = Server(403);
+        messenger.setMockMethodCallHandler(
+          VoiceInput.channel,
+          (call) async => call.method == 'listen'
+              ? 'phan tich chi tiet giac ngu tuan nay'
+              : null,
+        );
+        addTearDown(
+          () => messenger.setMockMethodCallHandler(VoiceInput.channel, null),
+        );
+        await tester.pumpWidget(
+          host(
+            SizedBox(
+              width: 332,
+              height: 430,
+              child: panel(
+                repo,
+                brain: server.brain,
+                open: overlay ? () async => true : null,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('Nói với Z'));
+        await tester.pumpAndSettle();
+        expect(reads, isEmpty);
+        await tester.tap(find.byIcon(Icons.arrow_upward_rounded));
+        await tester.pumpAndSettle();
+        expect(reads, ['sleep']);
+        final turns = await repo.getRecentMessages();
+        expect(turns, hasLength(2));
+        expect(turns.every((m) => m.private), isTrue);
+        expect(turns.last.sentNote, startsWith('Đã gửi Gemini'));
+        expect(server.claude, isEmpty);
+        await (await SharedPreferences.getInstance()).setBool(
+          healthChatKey,
+          false,
+        );
+        await send(tester, question);
+        expect(find.text(healthPrefix), findsNothing);
+        expect(reads, ['sleep']);
+        expect(server.gemini.last, isNot(contains('6 giờ 17 phút')));
+        expect(server.gemini.last, isNot(contains('phan tich')));
+        expect((await repo.getRecentMessages()).last.private, isFalse);
+        await tester.pumpWidget(const SizedBox());
+      },
+    );
+  }
+
+  testWidgets('Dịch một lượt và chế độ phiên dịch không đọc sức khỏe', (
+    tester,
+  ) async {
+    final repo = InMemoryChatRepository();
+    final server = Server(200);
+    await tester.pumpWidget(host(panel(repo, brain: server.brain)));
+    await tester.pumpAndSettle();
+    await send(tester, 'Dịch sang tiếng Anh $question');
+    await send(tester, 'Z, làm phiên dịch Việt–Anh');
+    await send(tester, question);
+    expect(reads, isEmpty);
+    expect((await repo.getRecentMessages()).every((m) => !m.private), isTrue);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  test(
+    'Một nguồn lỗi, hai nguồn khác vẫn được đọc, không lộ lỗi hay tọa độ',
+    () async {
+      final server = Server(200);
+      messenger.setMockMethodCallHandler(healthChannel, (call) async {
+        if (call.method == 'steps') {
+          throw PlatformException(code: 'error', message: 'số giả 765432');
+        }
+        if (call.method == 'sleep') return sampleSleep();
+        return {
+          'state': 'ok',
+          'rides': [
+            {
+              'startedAt': DateTime.now().millisecondsSinceEpoch,
+              'duration': 3600000,
+              'offset': 0,
+              'km': 12.3,
+              'lat': 123456,
+            },
+          ],
+        };
+      });
+      final result = await answerHealth(
+        question: healthQuestion('Sức khỏe:', [], DateTime.now())!,
+        text: 'Sức khỏe:',
+        brain: server.brain,
+        current: () async => true,
+      );
+      expect(result.response.text, contains('Bước chân'));
+      expect(result.sentNote, contains('12.30 km'));
+      expect(result.sentNote, contains('6 giờ 17 phút'));
+      for (final field in [
+        '765432',
+        '123456',
+        'startedAt',
+        'offset',
+        'lat',
+        'endedAt',
+      ]) {
+        expect(server.gemini.single, isNot(contains(field)));
+      }
+    },
+  );
+
+  for (final dark in [false, true]) {
+    testWidgets('Chat và câu thường tiếp theo · tối $dark', (tester) async {
+      await prepare(tester, scale: dark ? 1.4 : 1);
+      final repo = InMemoryChatRepository();
+      final server = Server(200);
+      const ordinary = [
+        'Màu gì hợp với xanh lá?',
+        'Bạn thử phối với màu kem nhé.',
+        'Gợi ý một món ăn nhẹ',
+        'Bạn có thể làm bánh mì nướng.',
+        'Có món nào dễ làm hơn không?',
+        'Bạn thử sữa chua với trái cây nhé.',
+        'Gợi ý một hoạt động cuối tuần',
+        'Bạn có thể đi dã ngoại.',
+        'Mình nên mang theo gì?',
+        'Bạn mang theo nước, đồ ăn nhẹ và một tấm thảm nhé.',
+      ];
+      for (var i = 0; i < 10; i++) {
+        await repo.insertMessage(
+          ChatMessage.now(
+            role: i.isEven ? ChatRole.user : ChatRole.model,
+            content: ordinary[i],
+          ),
+        );
+      }
+      await tester.pumpWidget(
+        RepaintBoundary(
+          child: MaterialApp(
+            debugShowCheckedModeBanner: false,
+            theme: dark ? AppTheme.dark() : AppTheme.light(),
+            home: Scaffold(
+              body: Center(child: panel(repo, brain: server.brain)),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text(healthPrefix), findsOneWidget);
+      await send(tester, question);
+      expect(reads, ['sleep']);
+      expect(server.gemini, hasLength(1));
+      for (final line in ordinary) {
+        expect(server.gemini.first, isNot(contains(line)));
+      }
+      expect(
+        (await repo.getRecentMessages(limit: 2)).every((m) => m.private),
+        true,
+      );
+      final note = find.text('Đã gửi Gemini: giờ ngủ, 5 đêm có số ›');
+      expect(note, findsOneWidget);
+      await tester.ensureVisible(note);
+      await tester.pumpAndSettle();
+      await capture(tester, dark ? 'sent-dark' : 'sent');
+      await tester.tap(note);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('SỐ LIỆU DO ĐIỆN THOẠI TÍNH'), findsOneWidget);
+      await tester.tap(find.text('Đóng'));
+      await tester.pumpAndSettle();
+      await send(tester, 'còn tuần trước thì sao');
+      expect(jsonDecode(server.gemini.last)['contents'], hasLength(3));
+      expect(server.gemini.last, isNot(contains('Đã gửi')));
+      await send(tester, 'Xin chào');
+      final next = server.gemini.last;
+      for (final item in [question, fakeAnswer, '6 giờ 17 phút', 'Đã gửi']) {
+        expect(next, isNot(contains(item)));
+      }
+      for (var i = 0; i < 10; i++) {
+        expect(next, contains(ordinary[i]));
+      }
+      await send(tester, 'mục tiêu bước chân mình đạt bao nhiêu ngày');
+      expect(reads.last, 'steps');
+      expect((await repo.getRecentMessages()).last.private, true);
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
+  testWidgets('Tắt: không đọc, không thêm chip, đi qua chat như cũ', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({'claude_fallback_enabled': true});
+    final repo = InMemoryChatRepository();
+    final server = Server(429);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: panel(repo, brain: server.brain)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text(healthPrefix), findsNothing);
+    await send(tester, question);
+    expect(reads, isEmpty);
+    // Exact request bytes captured with this fixture on main 9bb19ce.
+    String digest(String body) => sha256.convert(utf8.encode(body)).toString();
+    expect(
+      server.gemini.map(digest),
+      List.filled(
+        2,
+        '969df5d9e755094358a5d53d08a842b32d1f75416f2387b4086c873e29e55990',
+      ),
+    );
+    expect(
+      digest(server.claude.single),
+      'e56dec5050817a1edff2f8b74acc6d673bb1148eff3fbe2cdf2d43acf5190634',
+    );
+    expect((await repo.getRecentMessages()).every((m) => !m.private), true);
+    await tester.pumpWidget(const SizedBox());
+  });
+}

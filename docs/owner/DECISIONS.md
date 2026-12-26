@@ -61,6 +61,7 @@ Dùng một dòng cho mỗi thay đổi đã được duyệt. Ghi ngày, mã vi
 
 | Ngày | Mã | Đã chốt | Quyền thực hiện | Cách đối chiếu |
 |---|---|---|---|---|
+| 26/12/2026 09:21 và 09:27 | Hỏi Z về sức khỏe trong Chat · 2.27.0+4068 | Owner duyệt cả giai đoạn. Thay phần “không gửi AI” ngày 23/12/2026 23:45 và 24/12/2026 20:24 bằng gửi số tổng và trung bình cho Gemini miễn phí khi bật và hỏi. Giữ nguyên C1 và áp dụng cả cho sức khỏe, kể cả dự phòng Claude khi Gemini lỗi. Thay “không lời khuyên” bằng “gợi ý thường ngày chỉ khi hỏi”. Giữ nguyên D2 + D4 của Z Desk. | Hai commit trên nhánh riêng, một PR nháp, không tự merge. Mặc định tắt, tin riêng chỉ trên máy, không thêm quyền. | [Thử chữ, giọng, hai engine, dòng Đã gửi và Drive giả](SUC-KHOE.md#hỏi-z-trong-chat) |
 | 12/12/2026 | O1–O5 | Nguyên tắc và mục đích phía trên | Chỉ tài liệu | Có lộ trình, thiết kế, checklist và quy tắc trên GitHub |
 | 12/12/2026 | O6–O7 | Giữ thứ tự, ưu tiên giọng nói sau ổn định, duyệt một lần mỗi giai đoạn | Chốt cách làm, chưa duyệt code | Đối chiếu quy tắc AI và lộ trình |
 | 13/12/2026 | V1.1 · 11-A–11-F | Owner duyệt toàn bộ phiếu V1.1. Sửa lịch giữ công tắc; giờ theo máy; một lần trễ tối đa 10 phút reo một lần. Direct Boot dùng chuông đóng gói, làm nhiệm vụ sau mở khóa. | Code, test bằng dữ liệu mẫu, PR nháp và APK local ký tương thích. Owner tự cài. | T1–T4, đo trước/sau, thử cài đè và kiểm chứng riêng trên điện thoại. |

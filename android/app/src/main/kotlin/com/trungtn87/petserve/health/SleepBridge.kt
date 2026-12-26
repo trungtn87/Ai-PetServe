@@ -2,6 +2,7 @@ package com.trungtn87.petserve.health
 
 import android.Manifest
 import android.app.Activity
+import android.content.Context
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 
@@ -17,7 +18,7 @@ internal class SleepBridge(private val activity: Activity) {
     fun method(call: MethodCall, reply: MethodChannel.Result) {
         try {
             when (call.method) {
-                "read" -> reply.success(mapOf("state" to state(), "sleeps" to db.sleeps()))
+                "read" -> reply.success(mapOf("state" to sleepState(activity), "sleeps" to db.sleeps()))
                 "renew" -> SleepWatcher.renew(activity.applicationContext) { reply.success(it) }
                 "enable" -> enable(reply)
                 "disable" -> { SleepWatcher.disable(activity.applicationContext); reply.success(null) }
@@ -33,13 +34,6 @@ internal class SleepBridge(private val activity: Activity) {
             // Không đưa nội dung lỗi lên vì có thể kèm giờ ngủ.
             reply.error("sleep", "Không mở được dữ liệu giờ ngủ.", null)
         }
-    }
-
-    private fun state() = when {
-        !SleepWatcher.supported(activity) -> "unsupported"
-        !SleepWatcher.enabled(activity) -> "off"
-        !SleepWatcher.allowed(activity) -> "denied"
-        else -> "on"
     }
 
     private fun enable(reply: MethodChannel.Result) {
@@ -63,4 +57,11 @@ internal class SleepBridge(private val activity: Activity) {
         asking = null
         if (SleepWatcher.allowed(activity)) turnOn(reply) else reply.success("denied")
     }
+}
+
+internal fun sleepState(context: Context) = when {
+    !SleepWatcher.supported(context) -> "unsupported"
+    !SleepWatcher.enabled(context) -> "off"
+    !SleepWatcher.allowed(context) -> "denied"
+    else -> "on"
 }

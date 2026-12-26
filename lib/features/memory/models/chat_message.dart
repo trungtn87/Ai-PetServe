@@ -5,6 +5,8 @@ enum ChatRole { user, model }
 class ChatMessage {
   const ChatMessage({
     this.id,
+    this.private = false,
+    this.sentNote,
     required this.role,
     required this.content,
     this.modelUsed,
@@ -17,9 +19,13 @@ class ChatMessage {
     required String content,
     String? modelUsed,
     bool isFallback = false,
+    bool private = false,
+    String? sentNote,
   }) {
     return ChatMessage(
       role: role,
+      private: private,
+      sentNote: sentNote,
       content: content,
       modelUsed: modelUsed,
       isFallback: isFallback,
@@ -39,6 +45,8 @@ class ChatMessage {
 
     return ChatMessage(
       id: map['id'] as int?,
+      private: map['private'] == 1,
+      sentNote: map['sent_note'] as String?,
       role: role,
       content: (map['content'] as String?) ?? '',
       modelUsed: map['model_used'] as String?,
@@ -48,6 +56,8 @@ class ChatMessage {
   }
 
   final int? id;
+  final bool private;
+  final String? sentNote;
   final ChatRole role;
   final String content;
   final String? modelUsed;
@@ -64,6 +74,8 @@ class ChatMessage {
   }) {
     return ChatMessage(
       id: id ?? this.id,
+      private: private,
+      sentNote: sentNote,
       role: role ?? this.role,
       content: content ?? this.content,
       modelUsed: modelUsed ?? this.modelUsed,
@@ -76,6 +88,8 @@ class ChatMessage {
     return <String, Object?>{
       if (id != null) 'id': id,
       'role': role.name,
+      if (private) 'private': 1,
+      if (sentNote != null) 'sent_note': sentNote,
       'content': content,
       'model_used': modelUsed,
       'is_fallback': isFallback ? 1 : 0,

@@ -15,6 +15,7 @@ class ChatLogEntry {
     required this.day,
     this.modelUsed,
     this.synced = false,
+    this.private = false,
   });
 
   factory ChatLogEntry.fromRow(Map<String, Object?> row) => ChatLogEntry(
@@ -25,6 +26,7 @@ class ChatLogEntry {
     createdAt: row['created_at'] as int? ?? 0,
     day: row['day'] as String,
     modelUsed: row['model_used'] as String?,
+    private: row['private'] == 1,
     synced: (row['synced'] as int? ?? 0) == 1,
   );
 
@@ -40,6 +42,7 @@ class ChatLogEntry {
   final String day;
   final String? modelUsed;
   final bool synced;
+  final bool private;
 }
 
 class ChatLogSession {
@@ -50,12 +53,16 @@ class ChatLogSession {
     required this.count,
     required this.preview,
     required this.pending,
+    this.onlyPrivate = false,
+    this.privatePreview = false,
   });
 
   final String id;
   final int startedAt;
   final int endedAt;
   final int count;
+  final bool onlyPrivate;
+  final bool privatePreview;
 
   /// Câu đầu của phiên, hoặc câu khớp với từ tìm kiếm.
   final String preview;

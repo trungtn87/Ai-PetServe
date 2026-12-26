@@ -67,7 +67,10 @@ class _ChatHistoryScreenState extends State<ChatHistoryScreen> {
 
   void _onSearch(String _) {
     _debounce?.cancel();
-    _debounce = Timer(const Duration(milliseconds: 250), () => unawaited(_load()));
+    _debounce = Timer(
+      const Duration(milliseconds: 250),
+      () => unawaited(_load()),
+    );
   }
 
   Future<void> _open(ChatLogSession session) async {
@@ -88,7 +91,9 @@ class _ChatHistoryScreenState extends State<ChatHistoryScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            waiting
+            session.onlyPrivate
+                ? 'Đã xóa phiên chat trên máy.'
+                : waiting
                 ? 'Đã xóa trên máy, đang chờ xóa trên Drive.'
                 : 'Đã xóa phiên chat trên máy và trên Drive.',
           ),
@@ -139,7 +144,8 @@ class _ChatHistoryScreenState extends State<ChatHistoryScreen> {
               onChanged: _onSearch,
               decoration: const InputDecoration(
                 prefixIcon: Icon(Icons.search_rounded),
-                hintText: 'Tìm trong lịch sử (gõ có dấu hay không dấu đều được)',
+                hintText:
+                    'Tìm trong lịch sử (gõ có dấu hay không dấu đều được)',
                 border: OutlineInputBorder(),
                 isDense: true,
               ),
@@ -175,6 +181,12 @@ class _ChatHistoryScreenState extends State<ChatHistoryScreen> {
                       final s = sessions[i];
                       return ListTile(
                         key: ValueKey('chat_session_${s.id}'),
+                        leading: s.privatePreview
+                            ? const Tooltip(
+                                message: "Chỉ trên máy",
+                                child: Icon(Icons.lock_outline, size: 16),
+                              )
+                            : null,
                         title: Text(
                           s.preview.isEmpty ? '(trống)' : s.preview,
                           maxLines: 2,
@@ -235,8 +247,10 @@ class _ChatSessionScreenState extends State<ChatSessionScreen> {
       builder: (context) => AlertDialog(
         title: const Text('Xóa phiên chat này?'),
         content: Text(
-          'Xóa ${widget.session.count} tin của phiên trên điện thoại và trong '
-          'thư mục PetServe Z trên Drive. Không lấy lại được.',
+          widget.session.onlyPrivate
+              ? 'Xóa phiên chỉ lưu trên điện thoại này? Không lấy lại được.'
+              : 'Xóa ${widget.session.count} tin của phiên trên điện thoại và trong '
+                    'thư mục PetServe Z trên Drive. Không lấy lại được.',
         ),
         actions: [
           TextButton(
@@ -254,7 +268,7 @@ class _ChatSessionScreenState extends State<ChatSessionScreen> {
     setState(() => _deleting = true);
     final changed = await widget.store.deleteSession(widget.session.id);
     await widget.onChanged?.call(changed);
-    await widget.sync?.syncNow();
+    if (!widget.session.onlyPrivate) await widget.sync?.syncNow();
     if (mounted) Navigator.of(context).pop(true);
   }
 
@@ -283,7 +297,9 @@ class _ChatSessionScreenState extends State<ChatSessionScreen> {
                 final e = entries[i];
                 final mine = e.role == 'user';
                 return Align(
-                  alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
+                  alignment: mine
+                      ? Alignment.centerRight
+                      : Alignment.centerLeft,
                   child: Container(
                     margin: const EdgeInsets.only(bottom: PetServeSpace.sm),
                     padding: const EdgeInsets.all(PetServeSpace.md),
@@ -301,10 +317,21 @@ class _ChatSessionScreenState extends State<ChatSessionScreen> {
                           style: TextStyle(color: tokens.textPrimary),
                         ),
                         const SizedBox(height: 4),
+                        if (e.private)
+                          const Wrap(
+                            spacing: 4,
+                            children: [
+                              Icon(Icons.lock_outline, size: 14),
+                              Text(
+                                'Chỉ trên máy',
+                                style: TextStyle(fontSize: 11),
+                              ),
+                            ],
+                          ),
                         Text(
                           '${formatLogTime(e.createdAt, withDate: false)}'
                           '${e.modelUsed != null && !mine ? ' · ${e.modelUsed}' : ''}'
-                          '${e.synced ? '' : ' · chờ lưu'}',
+                          '${e.private || e.synced ? '' : ' · chờ lưu'}',
                           style: TextStyle(
                             fontSize: 11,
                             color: tokens.textSecondary,

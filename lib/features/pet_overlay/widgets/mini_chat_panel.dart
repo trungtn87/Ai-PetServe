@@ -743,7 +743,7 @@ class _MiniChatPanelState extends State<MiniChatPanel>
     final brain = widget.aiBrain;
     final bridge = widget.bridge;
     try {
-      final snapshot = await repository.readConversation(limit: 10);
+      final snapshot = await repository.forReply();
       if (!mounted || requestId != _requestId) return;
       if (displayedSession != null && snapshot.session != displayedSession) {
         await _loadHistory();
@@ -794,9 +794,7 @@ class _MiniChatPanelState extends State<MiniChatPanel>
               },
               confirm: _confirm,
             ),
-            contextMemories: snapshot.messages
-                .map((m) => m.toContextMemory())
-                .toList(),
+            contextMemories: snapshot.contextMemories,
           );
       if (local == null &&
           translation == null &&

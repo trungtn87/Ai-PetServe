@@ -139,7 +139,9 @@ void main() {
         }
         final real = p.payFor(
           n,
-          g.partsFromKills ~/ 2 + 20 * g.durations.length + 50,
+          ((g.partsFromKills ~/ 2 + 20 * g.durations.length) * s.rewardScale)
+                  .round() +
+              50,
           p.battle(n),
         );
         expect(p.battleWorth(n, s), closeTo(real, real * .12));

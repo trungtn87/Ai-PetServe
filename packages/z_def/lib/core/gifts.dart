@@ -180,6 +180,7 @@ typedef DeputyPay = ({int parts, bool full, int left});
 extension GiftRules on Progress {
   /// Linh kiện của một trận thắng lại ở bài [s], không tính sao mới.
   int battleWorth(int level, Scenario s) {
+    s = s.original;
     var kills = 0, swarm = 0;
     for (final wave in s.waves) {
       for (final spawn in wave) {
@@ -284,10 +285,12 @@ extension GiftRules on Progress {
       throw ArgumentError('Chỉ đánh giúp bài đã thắng');
     }
     final full = gifts.deputy.spend(now);
+    final played = battle(level);
     final whole = payFor(
       level,
-      killsReward ~/ 2 + 20 * waves + (won ? 50 : 0),
-      battle(level),
+      ((killsReward ~/ 2 + 20 * waves) * (played?.rewardScale ?? 1)).round() +
+          (won ? 50 : 0),
+      played,
     );
     final reward = full ? whole : whole ~/ 3;
     parts += reward;

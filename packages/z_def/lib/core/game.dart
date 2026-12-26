@@ -11,6 +11,7 @@ import 'progress.dart';
 
 part 'element_combat.dart';
 part 'garden.dart';
+part 'fusion.dart';
 part 'herd_battle.dart';
 part 'gadgets.dart';
 part 'challenge_result.dart';
@@ -42,6 +43,7 @@ enum Order {
   call,
   steer,
   switchModule,
+  fuse,
 }
 
 typedef Command = ({
@@ -173,6 +175,9 @@ class Robot {
   final bool leader;
   final int born;
   int get baseArmor => type.armor + (mutation == Mutation.armor ? 3 + step : 0);
+  int gustUntil = 0;
+  int frostTicks = 0, frost = 0;
+  Tower? frostSource;
   int cracked = 0;
   int get armor =>
       max(0, openArmor - cracked - (shredded && burnTicks > 0 ? 3 : 0));
@@ -316,7 +321,16 @@ class Tower {
   int get _behind => depth ~/ 3;
   // Biến thể giảm sát thương tháp. 1 khi bài không có biến thể này.
   final double scale;
-  final Fusion? fusion;
+  Fusion? fusion;
+  TowerType? absorbed;
+  Tower? gift;
+  bool isGift = false, consumed = false;
+  int stored = 0, pulse = 0, sinceAttack = 0;
+  int mergedAt = -100, mergedFrom = 0;
+  bool get paired => absorbed != null || fusion != null;
+  bool get doubled => absorbed == type;
+  bool get readyToFuse => battleLevel == 3 && offline == 0 && !paired;
+
   final Enhancements? enhancements;
   final int resistance;
   final Weather weather;
@@ -326,7 +340,9 @@ class Tower {
   int coreBeat = 0;
   int venom = 0, speedCarry = 0, pollen = 0;
   bool get fog => weather == Weather.fog && type != TowerType.beam;
-  String get label => fusion?.label ?? type.label;
+  String get label =>
+      fusion?.label ??
+      (isGift ? 'Quà · ${type.giftName}' : pairedName(type, absorbed));
   bool has(Trait trait) => enhancements?.skills.contains(trait) ?? false;
   bool get skipsAttack =>
       venom > 0 && venom.isEven || pollen > 0 && pollen % 10 < 3;
@@ -351,10 +367,10 @@ class Tower {
         : max(own, r.type.modifier(fusion!.other.element));
   }
 
-  final Apex? apex;
+  Apex? apex;
   final int refinement;
   int rapidRemainder = 0, sweepClock = 0;
-  final int level, ammo;
+  int level, ammo;
   int rank;
   Module? module;
   int iceTicks = 0;
@@ -417,7 +433,8 @@ class Tower {
             (battleLevel >= 2 ? 5 : 0) +
             (has(Trait.mark) ? 2 : 0),
       ) +
-      (surged ? 30 : 0);
+      (surged ? 30 : 0) +
+      (doubled ? 12 : 0);
 
   /// Số bình để dành của Máy thả bình độc.
   int get stock => apex == Apex.stock ? 6 : 3;
@@ -507,7 +524,7 @@ class Tower {
 
   // Luật 12 thưởng một lần từ lúc xây nếu đã nghiên cứu module.
   double get modulePower =>
-      (battleModules ? 1.6 : 1.0) *
+      (battleModules && fusion == null ? 1.6 : 1.0) *
       switch (module) {
         Module.toxin || Module.silt => 1 + rank * .1,
         Module.barb => 1 + rank * .2,
@@ -531,7 +548,13 @@ class Tower {
       (type == TowerType.swamp ? 1 + .1 * (ammo - 1) : 1) *
       power *
       (1 + (enhancements?.damage ?? 0) / 100) *
-      (fusion == null ? 1 : 1.6) *
+      (doubled
+          ? 1.7
+          : fusion == null
+          ? 1
+          : absorbed == null
+          ? 1.6
+          : fusion!.power) *
       (surged ? surgePower : 1);
   int slot;
   int get column => slotColumn(slot);
@@ -612,10 +635,11 @@ class Tower {
 /// Cột và hàng đếm từ 1. Tick toàn ván gồm cả nghỉ, trừ chuẩn bị và tạm dừng.
 class Game {
   Game(
-    this.scenario, {
+    Scenario scenario, {
     required this.seed,
     this.effects = false,
     this.legacyRules = false,
+    this.freeFusion = false,
     this.battleModules = false,
     this.synergies = true,
     this.tacticSeed,
@@ -623,7 +647,8 @@ class Game {
     List<Mutation>? mutations,
     Loadout? loadout,
     Progress? progress,
-  }) : mutations = List.unmodifiable(
+  }) : scenario = freeFusion ? scenario : scenario.original,
+       mutations = List.unmodifiable(
          mutations ?? progress?.evolution.at(level) ?? const <Mutation>[],
        ),
        _rng = SeededRng(seed),
@@ -649,7 +674,8 @@ class Game {
   }
 
   final int level;
-  final bool legacyRules, battleModules;
+  final bool legacyRules, battleModules, freeFusion;
+  final _giftFires = <(int, int), ({Tower source, int until, double rate})>{};
   bool get gardenRules => !legacyRules && scenario.gardenRules;
   late final _gardenRng = SeededRng(seed ^ (level * 8191) ^ 0xd01);
   late final _windRng = SeededRng(seed ^ (level * 313) ^ 0x51d);
@@ -687,7 +713,18 @@ class Game {
   int? _queenKilled;
   int _skillDamage = 0;
 
+  int? _quietSince;
+  int get rage {
+    if (_quietSince == null) return 0;
+    return ((tick - _quietSince!) ~/ (30 * hz) - 1).clamp(0, 30);
+  }
+
+  int get waveHealth =>
+      (scenario.robotHp * (extra > 0 ? extraHealth : scenario.wavePower(wave)))
+          .round();
+
   void _hurtWall(int damage, [Robot? r]) {
+    if (_quietSince != null) damage <<= rage;
     final absorbed = min(damage, _barrier);
     _barrier -= absorbed;
     _gates[r == null ? 0 : _gateFor(r)] -= damage - absorbed;
@@ -703,6 +740,7 @@ class Game {
 
   MatchStats get matchStats {
     final result = MatchStats(
+      rewardScale: scenario.rewardScale,
       slowTicks: history.fold<int>(0, (sum, t) => sum + t.slowTicks),
       overloads: overloads,
     );
@@ -714,6 +752,7 @@ class Game {
       }
       result.damage[t.type] =
           (result.damage[t.type] ?? 0) + t.damage * 1000 + t.damageFraction;
+      if (t.isGift) continue;
       result.built[t.type] = (result.built[t.type] ?? 0) + 1;
     }
     for (final c in commands) {
@@ -963,8 +1002,10 @@ class Game {
   final numbers = <DamageLabel>[];
   bool stoneAt(int c, int row) =>
       _fires[(c, row)]?.source.fusion == Fusion.grove;
-  Iterable<(int, int)> get fireCells =>
-      _fires.entries.where((e) => e.value.until > tick).map((e) => e.key);
+  Iterable<(int, int)> get fireCells => _fires.entries
+      .where((e) => e.value.until > tick)
+      .map((e) => e.key)
+      .followedBy(_giftFires.keys);
   final shots = <Shot>[];
   final traces = <({int tick, int column, double y})>[];
   final durations = <int>[];
@@ -1048,7 +1089,9 @@ class Game {
   bool build(int column, TowerType type) =>
       issue(Order.build, column, type.index);
   bool get canBuildFusion =>
-      loadout.fusion != null && !towers.any((t) => t.fusion != null);
+      !freeFusion &&
+      loadout.fusion != null &&
+      !towers.any((t) => t.fusion != null);
   bool buildFusion(int slot) =>
       issue(Order.build, slot, TowerType.values.length);
   bool move(int from, int to) => issue(Order.move, from, to);
@@ -1074,7 +1117,7 @@ class Game {
 
   bool canSwitch(Tower t, Module m) =>
       battleModules &&
-      t.fusion == null &&
+      (t.fusion == null || t.absorbed != null && freeFusion) &&
       t.battleLevel == 3 &&
       t.offline == 0 &&
       t.module != null &&
@@ -1187,11 +1230,18 @@ class Game {
         if (!canSwitch(tower, m)) return false;
         _equip(tower, m);
         tower.offline = max(tower.offline, hz);
+      case Order.fuse:
+        final other = at(argument);
+        if (tower == null || other == null || !canFuse(tower, other)) {
+          return false;
+        }
+        _merge(tower, other);
       case Order.sell:
         if (tower == null) return false;
         energy += tower.refund;
         tower.sold = true;
         _scrap(tower);
+        if (tower.gift case final gift?) _scrap(gift);
         towers.remove(tower);
       case Order.move:
         if (tower == null ||
@@ -1215,6 +1265,8 @@ class Game {
         tower.exposure.clear();
         other?.exposure.clear();
         tower.slot = argument;
+        tower.gift?.slot = tower.slot;
+        if (other != null) other.gift?.slot = other.slot;
       case Order.aim:
         if (tower == null || tower.type == TowerType.ice) return false;
         final priority = Priority.values[argument];
@@ -1324,6 +1376,8 @@ class Game {
 
   void _begin() {
     clouds.clear();
+    _quietSince = null;
+    _giftFires.clear();
     waveTick = 0;
     rest = 0;
     movesLeft = 0;
@@ -1537,12 +1591,16 @@ class Game {
           ([0, 15, 25, 35][brittle] * (source.has(Trait.brittle) ? 1.08 : 1))
               .round();
     }
-    return min(
+    final strength =
+        min(
           75,
           (slow * (source.has(Trait.chill) ? 1.05 : 1)).round() +
               (source.battleLevel >= 2 ? 10 : 0),
         ) +
         (source.surged ? 20 : 0);
+    // Giữ trần 75 + 20 của Siêu tháp cũ. Vượt 100% sẽ khiến
+    // quái đi lùi sau khi tan băng.
+    return source.doubled ? min(95, strength + 12) : strength;
   }
 
   void step() {
@@ -1576,13 +1634,12 @@ class Game {
           mutation: spawn.mutation,
           born: tick,
           group: spawn.group,
-          hpPercent: extra == 0
-              ? scenario.robotHp
-              : (scenario.robotHp * extraHealth).round(),
+          hpPercent: waveHealth,
           step: scenario.step,
         )..shield += spawn.shield,
       );
     }
+    if (freeFusion && _next == _pending.length) _quietSince ??= tick;
     if (scenario.herdShare > 0) _herdStep();
     if (_leading && _next * 2 >= _pending.length) _lead();
     for (final t in towers) {
@@ -1600,6 +1657,7 @@ class Game {
         }
       }
     }
+    if (freeFusion) _chargeGifts();
     if (_fires.isNotEmpty) _burnCells();
     if (clouds.isNotEmpty) _drift();
     if (dogs.isNotEmpty) _hunt();
@@ -1641,7 +1699,12 @@ class Game {
           continue;
         }
       }
-      final smoke = max(r.mud, r.smokeTicks > 0 ? r.smoke : 0);
+      var smoke = max(r.mud, r.smokeTicks > 0 ? r.smoke : 0);
+      if (r.frostTicks > 0) {
+        r.frostTicks--;
+        smoke = max(smoke, r.frost);
+        r.frostSource!.slowTicks++;
+      }
       if (r.smokeTicks > 0) r.smokeTicks--;
       r.wet = false;
       r.slowed = smoke > 0;
@@ -1747,6 +1810,7 @@ class Game {
           _fire(t)) {
         t.reload = t.nextReload();
       }
+      if (t.gift != null && !skip && t.offline == 0) _autoGift(t);
       if (!skip && t.reload > 0) t.reload--;
       if (t.offline > 0) t.offline--;
       if (t.cooldown > 0) t.cooldown--;
@@ -1795,6 +1859,7 @@ class Game {
     if (t.type == TowerType.kennel) return _run(t);
     final target = t.target(robots);
     if (target == null) return false;
+    if (t.gift != null) _releaseGift(t, target);
     if (t.type == TowerType.spore ||
         t.type == TowerType.vine ||
         t.type == TowerType.swamp) {
@@ -1892,7 +1957,7 @@ class Game {
           r.smoke = 50;
         }
         if (fire.source.fusion == Fusion.lava) {
-          r.cracked = 3;
+          r.cracked = max(r.cracked, 3);
         }
         final n = fire.until - tick;
         final rate = (10000 * scenario.weather.damage(fire.source.type))
@@ -1920,7 +1985,7 @@ class Game {
           !_near(r, target, radius(t))) {
         continue;
       }
-      if (t.fusion == Fusion.lava) r.cracked = 3;
+      if (t.fusion == Fusion.lava) r.cracked = max(r.cracked, 3);
       _hit(r, damage, t);
       if (t.module == Module.smoke && r.hp > 0) {
         r.smokeTicks = t.has(Trait.smoke) ? 99 : 3 * hz;
@@ -2161,6 +2226,7 @@ class Game {
         }
       }
     }
+    if (dealt > 0) _quietSince = null;
     r.fraction += dealt;
     r.hp -= r.fraction ~/ 1000;
     r.fraction %= 1000;

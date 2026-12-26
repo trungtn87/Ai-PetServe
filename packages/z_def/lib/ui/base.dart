@@ -141,8 +141,7 @@ class _BaseState extends State<Base> {
   bool selecting = false, saveError = false;
   int? picked;
   bool resetting = false;
-  Fusion? fusion;
-  int get slotsUsed => towers.length + (fusion == null ? 0 : 1);
+  int get slotsUsed => towers.length;
   final towers = <TowerType>{};
   final skills = <Skill>{};
 
@@ -337,7 +336,6 @@ class _BaseState extends State<Base> {
     setState(() {
       level = n;
       towers.clear();
-      fusion = null;
       skills.clear();
       final suggested = suggestion(n, scenario(n));
       for (final i in widget.items.where((u) => u.unlocked(p))) {
@@ -362,7 +360,6 @@ class _BaseState extends State<Base> {
   Future<void> play() async {
     final n = level!;
     final loadout = Loadout(
-      fusion: fusion,
       towers: towers,
       skills: skills,
       modules: p.defaultsFor(towers),
@@ -709,7 +706,7 @@ class _BaseState extends State<Base> {
     }
     if (level case final n?) {
       return [
-        if (scenario(n).challenge case final c? when !c.accepts(towers, fusion))
+        if (scenario(n).challenge case final c? when !c.accepts(towers, null))
           const Padding(
             padding: EdgeInsets.only(top: 8),
             child: Text(
@@ -1340,7 +1337,7 @@ class _BaseState extends State<Base> {
               children: [for (final h in herds) HerdTile(h)],
             ),
           ),
-        SquadCheck(enemies, towers, fusion),
+        SquadCheck(enemies, towers, null),
         if (rule != null)
           Padding(
             padding: const EdgeInsets.only(top: 8),
@@ -1353,17 +1350,6 @@ class _BaseState extends State<Base> {
           children: [
             for (final u in open.where((u) => u.category == Category.tower))
               _tower(TowerType.values.byName(u.id)),
-            for (final f in p.recipes)
-              TowerTile(
-                f.base,
-                key: ValueKey('pick-${f.name}'),
-                fusion: f,
-                progress: p,
-                selected: fusion == f,
-                onTap: towers.length >= p.towerLimit || !f.allowed(rule, towers)
-                    ? null
-                    : () => setState(() => fusion = fusion == f ? null : f),
-              ),
           ],
         ),
         for (final combo in Combo.available(towers, {
@@ -1591,10 +1577,7 @@ class _BaseState extends State<Base> {
   Widget _tower(TowerType t) {
     final selected = towers.contains(t);
     final rule = scenario(level!).limit;
-    final blocked =
-        !(fusion?.allowed(rule, {...towers, t}) ??
-            rule?.allows({...towers, t}) ??
-            true);
+    final blocked = !(rule?.allows({...towers, t}) ?? true);
     return TowerTile(
       t,
       key: ValueKey('pick-${t.name}'),

@@ -6,12 +6,32 @@ import 'catalog.dart';
 import 'game.dart';
 import 'progress.dart';
 
+/// Đội chỉ đánh đất có thể phải dùng nhiều lượt Không kích mới hạ xong
+/// quái bay. Sau ngân sách ban đầu, chỉ tiếp tục khi trận còn tiến triển.
+class BattleWatch {
+  BattleWatch(int seconds) : _deadline = seconds * hz;
+  int _deadline, _wave = 0, _kills = 0, _hp = 0;
+
+  bool stalled(Game game) {
+    if (game.tick <= _deadline) return false;
+    if (!game.freeFusion || game.tick > 3 * 3600 * hz) return true;
+    final hp = game.robots.fold<int>(0, (sum, r) => sum + r.hp);
+    final stuck = game.wave == _wave && game.killed == _kills && hp >= _hp;
+    _wave = game.wave;
+    _kills = game.killed;
+    _hp = hp;
+    _deadline += 300 * hz;
+    return stuck;
+  }
+}
+
 /// Dùng cùng lệnh, đồ mang theo và tiến trình như người chơi.
 class ChapterBot {
   ChapterBot(this.items, {this.seed = 1, this.legacyRules = false});
   final bool legacyRules;
   final List<Upgrade> items;
-  final int seed;
+  int seed;
+  bool freeFusion = false;
   bool battleModules = false;
   void Function(Game)? onDecision;
 
@@ -39,7 +59,7 @@ class ChapterBot {
     if (battleModules) {
       kit = Loadout(
         towers: kit.towers,
-        fusion: kit.fusion,
+        fusion: freeFusion ? null : kit.fusion,
         skills: kit.skills,
         modules: progress.defaultsFor(kit.towers),
       );
@@ -49,12 +69,14 @@ class ChapterBot {
       seed: seed,
       legacyRules: legacyRules,
       battleModules: battleModules,
+      freeFusion: freeFusion,
       tacticSeed: tacticSeed,
       progress: progress,
       loadout: kit,
       level: number,
       mutations: mutations,
     );
+    level = game.scenario;
     final buildOrder = level.lanes != null
         ? [...game.positions]
         : [
@@ -67,11 +89,14 @@ class ChapterBot {
             ...game.positions.where((s) => slotRow(s) == 13),
           ];
     final types = kit.towers.toList();
+    final watch = BattleWatch(level.waves.length * 300);
     var built = 0;
     while (!game.over) {
       if (tickLimit != null && game.tick >= tickLimit) break;
-      if (game.tick > level.waves.length * hz * 300) {
-        throw StateError('Không kết thúc được trận');
+      if (watch.stalled(game)) {
+        throw StateError(
+          'Không kết thúc được trận $number · hạt $seed · đợt ${game.wave} · tường ${game.wall} · giận ${game.rage} · ${game.towers.map((t) => t.label).toList()} · ${game.robots.take(6).map((r) => (r.type, r.hp, r.distance, r.submerged, r.frozen, r.bound)).toList()}',
+        );
       }
       if (game.phase == Phase.choice) {
         game.choose(
@@ -106,7 +131,7 @@ class ChapterBot {
               ? types[const [0, 1, 2, 3, 1, 0, 0, 1][built]]
               : types[built % types.length];
           final slot = buildOrder[built];
-          if (fusionIndex == built) {
+          if (!freeFusion && fusionIndex == built) {
             if (!game.buildFusion(slot)) break;
           } else if (!game.build(slot, type)) {
             break;

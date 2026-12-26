@@ -64,7 +64,16 @@ extension Overtime on Game {
 
   /// Số đợt thêm đã qua.
   int get cleared => phase == Phase.won ? extra : max(0, extra - 1);
-  double get extraHealth => extra == 0 ? 1 : Extra.health(level, extra);
+  double get extraHealth {
+    if (extra == 0) return 1;
+    if (scenario.addedWaves == 0) return Extra.health(level, extra);
+    final growth = switch (chapterOf(level)) {
+      < 12 => 2.0,
+      <= 60 => 1.8,
+      _ => 2.1,
+    };
+    return scenario.finalPower * pow(growth, extra);
+  }
 
   /// Phần máy chiến đấu gánh trong toàn trận.
   int get mechShare {

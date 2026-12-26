@@ -63,7 +63,9 @@ int _sum(Iterable<int> values) => values.fold(0, (a, b) => a + b);
 
 /// Lưu số gốc để tính tỷ lệ theo tổng sát thương, không lấy trung bình các %.
 class MatchStats {
-  MatchStats({this.slowTicks = 0, this.overloads = 0});
+  MatchStats({this.slowTicks = 0, this.overloads = 0, this.rewardScale = 1});
+  // Chỉ dùng khi chốt trận, không ghi vào lịch sử.
+  final double rewardScale;
   final int slowTicks, overloads;
   // Chỉ cộng một lần khi chốt trận, tách khỏi lịch sử hành vi.
   final samples = <Mutation, int>{};

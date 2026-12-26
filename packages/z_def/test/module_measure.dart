@@ -118,7 +118,7 @@ List<LaneReport> measure(Strategy strategy, Mode mode, bool far) {
   baseline.player.battleModules = fresh;
   final from = far ? 61 : 12;
   for (var n = 6; n <= (far ? 600 : 300); n++) {
-    if (stageOf(n) == 1) p.prepare(chapters, levels.last);
+    if (stageOf(n) == 1) p.prepare(chapters, levels.last, legacyFusion: true);
     final chapter = chapterOf(n);
     final report = chapter < 12 ? early : main;
     final usageNow = chapter < 12 ? opening : usage;

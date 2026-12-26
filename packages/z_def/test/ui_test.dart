@@ -787,6 +787,7 @@ void main() {
     for (var i = 1; i <= 21; i++) {
       p.stars[i] = 3;
     }
+    p.modules.addAll({'chain': 3, 'cluster': 3, 'twin': 3});
     p.chapter = 5;
     for (final t in TowerType.values) {
       if (p.owns(t)) p.towers[t] = 10;
@@ -835,6 +836,18 @@ void main() {
       await tester.pump();
     }
 
+    // Cùng bài 22. Ghép đôi, xây lại và lên Siêu tháp để trụ qua
+    // hai đợt mới và đợt cuối đã tăng máu.
+    expect(g.scenario.addedWaves, 2);
+    await fight(() => g.towers.every((t) => t.readyToFuse));
+    for (final type in g.loadout.towers) {
+      final pair = g.towers.where((t) => t.type == type).toList();
+      final add = pair.last.slot;
+      expect(g.fuse(pair.first.slot, add), isTrue);
+      expect(g.build(add, type), isTrue);
+    }
+    await fight(() => g.surgeOpen);
+    expect(g.surge(g.surgePick!.slot), isTrue);
     await fight();
     expect(
       g.phase,
@@ -854,7 +867,7 @@ void main() {
     await shot('extra_result');
   });
 
-  testWidgets('Ngọc, thông thạo, mở ghép, mang tháp ghép và trinh sát', (
+  testWidgets('Ngọc, thông thạo, mở ghép, chỉ mang tháp thường và trinh sát', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(412, 915);
@@ -938,19 +951,13 @@ void main() {
     await tester.ensureVisible(tile);
     await tester.tap(tile);
     await tester.pumpAndSettle();
-    final fused = find.byKey(const ValueKey('pick-lava'));
-    await tester.ensureVisible(fused);
-    await tester.tap(fused);
-    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('pick-lava')), findsNothing);
     await tap(tester, 'Vào trận');
     await tester.pumpAndSettle();
     final game = tester.state<PlayScreenState>(find.byType(PlayScreen)).game;
-    expect(game.loadout.fusion, Fusion.lava);
-    await tester.tapAt(cell(tester, 2, 14));
-    await tester.pump();
-    await card(tester, 'lava');
-    await tap(tester, 'Đặt · 110');
-    expect(game.at(2)!.fusion, Fusion.lava);
+    expect(game.loadout.fusion, isNull);
+    expect(game.progress.recipes, contains(Fusion.lava));
+    expect(find.byKey(const ValueKey('card-lava')), findsNothing);
   });
 
   for (final type in TowerType.values) {

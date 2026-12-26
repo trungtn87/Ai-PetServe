@@ -99,6 +99,7 @@ class Chapter {
     Set<TowerType>? opened,
     String? mainTower,
     Set<Fusion> recipes = const {},
+    bool legacyFusion = false,
   }) {
     final chapter = chapterOf(level), stage = stageOf(level);
     final open =
@@ -128,6 +129,7 @@ class Chapter {
           mainTower,
           recipes,
           classic ? BossKind.queen : BossKind.of(chapter),
+          legacyFusion,
         ),
       );
     }
@@ -691,7 +693,7 @@ Map<String, dynamic> freezeScenario(Scenario s) => {
   'beam': s.beamStep,
   'rewards': {for (final e in s.rewards.entries) e.key.name: e.value},
   'parts': {for (final e in s.parts.entries) e.key.name: e.value},
-  'waves': [for (final wave in s.waves) _packWave(wave)],
+  'waves': [for (final wave in s.original.waves) _packWave(wave)],
 };
 
 Scenario thawScenario(Map<String, dynamic> data) {

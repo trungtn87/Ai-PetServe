@@ -32,7 +32,7 @@ class Relief {
 extension Rescue on Progress {
   /// Bài sẽ chơi, đã tính các luật được bỏ. Bài 1–5 không có trong [generated].
   Scenario? battle(int level) =>
-      generated[level]?.ease(relief[level]?.eased ?? const []);
+      generated[level]?.ease(relief[level]?.eased ?? const []).campaign(level);
 
   bool easeRule(int level, String code) {
     final r = relief[level], s = battle(level);

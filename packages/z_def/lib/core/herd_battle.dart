@@ -130,6 +130,7 @@ extension HerdBattle on Game {
   void _direct(Robot r, int amount, Tower? source, {bool blast = false}) {
     final dealt = min(amount, r.hp * 1000 - r.fraction);
     source?.credit(dealt);
+    if (dealt > 0) _quietSince = null;
     r.fraction += dealt;
     r.hp -= r.fraction ~/ 1000;
     r.fraction %= 1000;

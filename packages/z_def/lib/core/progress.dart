@@ -168,7 +168,11 @@ class Progress {
     return leader;
   }
 
-  bool prepare(List<Chapter> chapters, Scenario economy) {
+  bool prepare(
+    List<Chapter> chapters,
+    Scenario economy, {
+    bool legacyFusion = false,
+  }) {
     var migrated = false;
     final leader = mainTower;
     final open = opened;
@@ -207,6 +211,7 @@ class Progress {
               leader,
               recipes,
               old.bossKind,
+              legacyFusion,
             ),
         variants: old.variants,
         surge: old.surge,
@@ -233,6 +238,7 @@ class Progress {
           economy,
           opened: open,
           mainTower: leader,
+          legacyFusion: legacyFusion,
           recipes: recipes,
         ),
       );
@@ -297,8 +303,7 @@ class Progress {
     if (gained > 0) stars[level] = earnedStars;
     // Chia một lần trên tổng cả trận, kể cả khi thua.
     final base =
-        killsReward ~/ 2 +
-        20 * waves +
+        ((killsReward ~/ 2 + 20 * waves) * (stats?.rewardScale ?? 1)).round() +
         (earnedStars > 0 ? 50 : 0) +
         30 * gained;
     final reward = payFor(level, base, played);

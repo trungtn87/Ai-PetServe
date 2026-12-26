@@ -70,6 +70,10 @@ Set<String> sheetsFor(Game game) {
     for (final t in loadout.towers)
       if (towerTier(game.progress.level(t)) > 0 || t.ownSheet)
         'tower_${t.name}',
+    if (game.freeFusion)
+      for (final f in game.progress.recipes)
+        if (loadout.towers.contains(f.base) && loadout.towers.contains(f.other))
+          'fusion_${f.name}',
     if (loadout.fusion case final f?) 'fusion_${f.name}',
   };
 }

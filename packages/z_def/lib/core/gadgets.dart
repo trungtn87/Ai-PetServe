@@ -48,6 +48,7 @@ extension Gadgets on Game {
         t.target(robots.where((r) => r.markTicks < 3 || r.marker == t)) ??
         t.target(robots);
     if (target == null) return false;
+    if (t.gift != null) _releaseGift(t, target);
     _stare(t, target);
     if (t.battleLevel == 3) {
       final second = t.target(
@@ -181,6 +182,7 @@ extension Gadgets on Game {
             robots.any(
               (r) =>
                   _steps(r) &&
+                  (!j.source.isGift || r.visibleTo(j.source.type)) &&
                   (r.x - j.column).abs() <= .6 &&
                   (r.y - j.y).abs() <= .5,
             ))
@@ -213,6 +215,17 @@ extension Gadgets on Game {
         type: t.type,
       ));
     }
+    if (t.gift != null) {
+      final r = robots
+          .where(
+            (r) =>
+                _steps(r) &&
+                (r.x - j.column).abs() <= .6 &&
+                (r.y - j.y).abs() <= .5,
+          )
+          .firstOrNull;
+      if (r != null) _releaseGift(t, r, jar: j);
+    }
     if (t.fusion == Fusion.fireMine) {
       for (var c = max(1, j.column - 1); c <= min(columns, j.column + 1); c++) {
         for (var row = max(1, j.row - 1); row <= min(13, j.row + 1); row++) {
@@ -221,7 +234,12 @@ extension Gadgets on Game {
       }
     }
     for (final r in robots) {
-      if (r.hp <= 0 || r.airborne || r.submerged) continue;
+      if (r.hp <= 0 ||
+          r.airborne ||
+          r.submerged ||
+          t.isGift && !r.visibleTo(t.type)) {
+        continue;
+      }
       final dx = r.column - j.column, dy = r.y - j.y;
       if (dx * dx + dy * dy > reach * reach) continue;
       _hit(r, t.type.damage * t.factor, t);
@@ -279,6 +297,7 @@ extension Gadgets on Game {
   void _scrap(Tower t) {
     jars.removeWhere((j) => j.source == t);
     dogs.removeWhere((d) => d.home == t);
+    _giftFires.removeWhere((_, f) => f.source == t);
   }
 
   void _hunt() {
@@ -299,7 +318,9 @@ extension Gadgets on Game {
             _grab(d);
           }
         case DogState.bite:
-          d.held.removeWhere((r) => !_steps(r));
+          d.held.removeWhere(
+            (r) => !_steps(r) || d.home.isGift && !r.visibleTo(d.home.type),
+          );
           if (d.held.isEmpty) _grab(d);
           if (d.held.isEmpty || --d.left <= 0) {
             d.held.clear();
@@ -364,6 +385,7 @@ extension Gadgets on Game {
 
   void _chew(Dog d) {
     final t = d.home;
+    if (t.gift != null) _releaseGift(t, d.held.first);
     for (final r in d.held) {
       if (r.hp <= 0) continue;
       _hit(r, t.type.damage * t.factor * (d.fierce ? 2 : 1), t);

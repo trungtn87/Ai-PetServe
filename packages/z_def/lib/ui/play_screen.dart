@@ -26,6 +26,7 @@ import 'mech_painter.dart' show RigLook;
 import '../core/evolution.dart';
 
 part 'deputy_play.dart';
+part 'fusion_drag.dart';
 part 'siege_play.dart';
 
 enum _Mode { select, move, strike, focus }
@@ -103,6 +104,8 @@ class PlayScreenState extends State<PlayScreen>
   int? selected;
   BoardFx _fx = BoardFx();
   Fusion? fusion;
+  final _drag = _FusionDrag();
+  void _updateDrag(VoidCallback change) => setState(change);
   TowerType preview = TowerType.gun;
   _Mode _mode = _Mode.select;
 
@@ -134,9 +137,9 @@ class PlayScreenState extends State<PlayScreen>
     effects: true,
     progress: widget.campaign.progress,
     battleModules: true,
+    freeFusion: true,
     loadout: Loadout(
       towers: widget.loadout.towers,
-      fusion: widget.loadout.fusion,
       skills: widget.loadout.skills,
       modules: widget.campaign.progress.defaultsFor(widget.loadout.towers),
     ),
@@ -216,6 +219,7 @@ class PlayScreenState extends State<PlayScreen>
   bool get _done => game.over || _left;
 
   void _pause() {
+    _drag.clear();
     paused = true;
     _ticker.stop();
   }
@@ -291,6 +295,7 @@ class PlayScreenState extends State<PlayScreen>
   }
 
   void advance(int micros) {
+    if (_drag.source != null) return;
     if (_linger(micros)) return;
     if (!paused && _greet(micros)) return;
     if (paused ||
@@ -566,6 +571,15 @@ class PlayScreenState extends State<PlayScreen>
         TowerType.beam => 'Xuyên cột · $damage–${_number(60 * tower.factor * tower.speedFactor)} mỗi giây',
       }}';
     }
+    if (t.absorbed case final gift?) {
+      return '${t.label} · ${gift.effectOn(t.type)}';
+    }
+    if (game.fusionOpen &&
+        t.readyToFuse &&
+        !t.surged &&
+        game.towers.any((keep) => game.canFuse(keep, t))) {
+      return 'Kéo lên tháp cấp 3 khác để ghép';
+    }
     if (game.phase == Phase.rest) {
       return game.freeMove
           ? 'Dời hoặc đổi chỗ miễn phí ${game.movesLeft} lần'
@@ -802,41 +816,51 @@ class PlayScreenState extends State<PlayScreen>
               top: top,
               width: size.width,
               height: size.height,
-              child: GestureDetector(
-                key: const Key('z-board'),
-                behavior: HitTestBehavior.opaque,
-                onTapUp: (e) => setState(() => _touch(e.localPosition, size)),
-                onLongPressStart: (e) =>
-                    setState(() => _touch(e.localPosition, size, hold: true)),
-                onHorizontalDragStart: _driving
-                    ? (e) => _drive(e.localPosition, size)
-                    : null,
-                onHorizontalDragUpdate: _driving
-                    ? (e) => _drive(e.localPosition, size)
-                    : null,
-                // Chờ đủ tranh của trận rồi mới hiện để không nháy hình thay.
-                child: ValueListenableBuilder(
-                  valueListenable: ZArt.current,
-                  builder: (context, art, board) => AnimatedOpacity(
-                    opacity: art?.busy ?? false ? 0 : 1,
-                    duration: const Duration(milliseconds: 150),
-                    child: board,
-                  ),
-                  child: CustomPaint(
-                    size: size,
-                    painter: BoardPainter(
-                      game,
-                      selected,
-                      preview,
-                      DefaultTextStyle.of(context).style,
-                      fusion: fusion,
-                      fx: _fx,
+              child: Listener(
+                onPointerDown: _down,
+                onPointerMove: (e) => _movePointer(e, size),
+                onPointerUp: (e) => _dropPointer(e.pointer),
+                onPointerCancel: (e) => _dropPointer(e.pointer, cancel: true),
+                child: GestureDetector(
+                  key: const Key('z-board'),
+                  behavior: HitTestBehavior.opaque,
+                  onTapUp: (e) {
+                    if (!_drag.moved) {
+                      setState(() => _touch(e.localPosition, size));
+                    }
+                  },
+                  onLongPressStart: (e) {
+                    if (_drag.moved) return;
+                    _drag.pointer = null;
+                    setState(() => _touch(e.localPosition, size, hold: true));
+                  },
+                  // Chờ đủ tranh của trận rồi mới hiện để không nháy hình thay.
+                  child: ValueListenableBuilder(
+                    valueListenable: ZArt.current,
+                    builder: (context, art, board) => AnimatedOpacity(
+                      opacity: art?.busy ?? false ? 0 : 1,
+                      duration: const Duration(milliseconds: 150),
+                      child: board,
+                    ),
+                    child: CustomPaint(
+                      size: size,
+                      painter: BoardPainter(
+                        game,
+                        selected,
+                        preview,
+                        DefaultTextStyle.of(context).style,
+                        fusion: fusion,
+                        dragging: _drag.source,
+                        hover: _drag.target,
+                        finger: _drag.finger,
+                        fx: _fx,
+                      ),
                     ),
                   ),
                 ),
               ),
             ),
-            if (_cards.firstOrNull case final h?)
+            if (_cards.firstOrNull case final h? when _drag.source == null)
               Positioned(
                 left: side + 8,
                 right: side + 8,
@@ -1179,7 +1203,11 @@ class PlayScreenState extends State<PlayScreen>
   /// Bảng điều khiển dưới bàn: gợi ý, thẻ tháp và hàng nút.
   Widget _controls() {
     final t = _mode == _Mode.select ? _tower : null;
-    final options = !game.battleModules || t == null || t.fusion != null
+    if (_drag.source case final add?) return _fusionPanel(add);
+    final options =
+        !game.battleModules ||
+            t == null ||
+            (t.fusion != null && t.absorbed == null)
         ? const <Module>[]
         : game.progress.researched(t.type).toList();
     final next = t?.battleLevel == 2 && options.isNotEmpty
@@ -1193,7 +1221,9 @@ class PlayScreenState extends State<PlayScreen>
           height: 26,
           child: _fit(
             Text(
-              locked
+              game.rage > 0 && game.fighting
+                  ? 'Quái nổi giận · Sát thương lên tường ×${1 << game.rage}'
+                  : locked && _notice == null
                   ? (next == null
                         ? 'Module mở ở cấp 3'
                         : 'Module mở ở cấp 3 · Nâng 3 gắn ${next.label}')
@@ -1616,7 +1646,8 @@ class PlayScreenState extends State<PlayScreen>
       return Row(
         children: [
           for (final type in game.loadout.towers) _card(type),
-          if (game.loadout.fusion case final f?) _card(f.base, fused: f),
+          if (game.loadout.fusion case final f? when !game.freeFusion)
+            _card(f.base, fused: f),
         ],
       );
     }
@@ -1654,6 +1685,9 @@ class PlayScreenState extends State<PlayScreen>
                       if (t.module case final m? when game.battleModules) {
                         _remember(t);
                         _notice = 'Đã gắn ${m.label}';
+                      } else if (game.battleModules &&
+                          game.progress.researched(t.type).isNotEmpty) {
+                        _notice = null;
                       } else {
                         _notice =
                             'Cấp trận ${t.battleLevel} · Ngừng bắn 1 giây';
@@ -1959,7 +1993,11 @@ class PlayScreenState extends State<PlayScreen>
               apex: t.apex,
             ),
             label:
-                '${t.label} · ${t.fusion?.pair ?? t.type.element.label} · Cột ${t.column}${t.slot > columns ? " · H${slotRow(t.slot)}" : ""}${t.sold ? " (đã bán)" : ""}',
+                '${t.label} · ${t.fusion?.pair ?? t.type.element.label} · Cột ${t.column}${t.slot > columns ? " · H${slotRow(t.slot)}" : ""}${t.consumed
+                    ? " (đã nhập)"
+                    : t.sold
+                    ? " (đã bán)"
+                    : ""}',
             value: t.type == TowerType.ice
                 ? '${(t.slowTicks / hz).toStringAsFixed(1)} s làm chậm'
                 : '${_number(t.damage + t.damageFraction / 1000)} sát thương · ${game.contribution(t)}%',

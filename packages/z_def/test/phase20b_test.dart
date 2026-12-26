@@ -164,7 +164,7 @@ void main() {
       expect(opened.fitted, isEmpty);
       expect(opened.parts, p.parts);
       expect(opened.stars, p.stars);
-      expect((jsonDecode(opened.encode()) as Map)['schema'], 9);
+      expect((jsonDecode(opened.encode()) as Map)['schema'], 10);
     });
 
     test('Mục hỏng hoặc quá số lõi thì bỏ riêng, phần khác giữ nguyên', () {

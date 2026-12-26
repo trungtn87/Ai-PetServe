@@ -285,7 +285,7 @@ extension Gadgets on Game {
     dogs.removeWhere((d) {
       switch (d.state) {
         case DogState.run:
-          if (!_steps(d.prey)) {
+          if (!_steps(d.prey) || !d.prey.visibleTo(d.home.type)) {
             final next = d.home.target(robots.where(_steps));
             if (next == null) {
               d.state = DogState.back;
@@ -347,7 +347,13 @@ extension Gadgets on Game {
     };
     final around =
         robots
-            .where((r) => _steps(r) && away(r) <= 1.7 && !taken.contains(r))
+            .where(
+              (r) =>
+                  _steps(r) &&
+                  r.visibleTo(d.home.type) &&
+                  away(r) <= 1.7 &&
+                  !taken.contains(r),
+            )
             .toList()
           ..sort((a, b) {
             final n = away(a).compareTo(away(b));

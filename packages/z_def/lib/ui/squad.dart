@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../core/config.dart' hide Element;
 import '../core/evolution.dart';
 import '../core/progress.dart';
+import '../core/herds.dart';
 import 'board_painter.dart' show TowerIcon;
 import 'evolution_view.dart';
 import 'palette.dart';
@@ -274,6 +275,81 @@ class SquadCheck extends StatelessWidget {
               style: const TextStyle(fontSize: 12.5, color: GcColors.textMuted),
             ),
         ],
+      ),
+    );
+  }
+}
+
+class HerdTile extends StatefulWidget {
+  const HerdTile(this.herd, {super.key, this.known = true});
+  final Herd herd;
+  final bool known;
+  @override
+  State<HerdTile> createState() => _HerdTileState();
+}
+
+class _HerdTileState extends State<HerdTile> {
+  bool expanded = false;
+  @override
+  void didUpdateWidget(HerdTile oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.herd != widget.herd) expanded = false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final h = widget.herd;
+    final icon = ArtIcon('${h.name}_0', size: 62, zoom: 1.25);
+    Widget line(bool fear) => FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Text(
+        '${fear ? "Sợ" : "Chịu"} ${h.ranked(fear: fear).map((t) => t.label).join(" · ")}',
+        style: TextStyle(
+          fontSize: 12,
+          color: fear ? GcColors.energy : GcColors.textMuted,
+        ),
+      ),
+    );
+    return Semantics(
+      button: widget.known,
+      expanded: expanded,
+      child: GestureDetector(
+        onTap: widget.known ? () => setState(() => expanded = !expanded) : null,
+        child: SteelPlate(
+          radius: 14,
+          padding: const EdgeInsets.all(7),
+          child: Column(
+            children: [
+              if (widget.known)
+                icon
+              else
+                ColorFiltered(
+                  colorFilter: const ColorFilter.mode(
+                    Colors.black,
+                    BlendMode.srcIn,
+                  ),
+                  child: icon,
+                ),
+              Text(
+                widget.known ? h.label : 'Chưa gặp',
+                style: const TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 13,
+                ),
+              ),
+              if (widget.known) ...[
+                line(true),
+                line(false),
+                if (expanded)
+                  Text(
+                    '${h.rule}. ${h.tip}.',
+                    style: const TextStyle(fontSize: 12),
+                    textAlign: TextAlign.center,
+                  ),
+              ],
+            ],
+          ),
+        ),
       ),
     );
   }

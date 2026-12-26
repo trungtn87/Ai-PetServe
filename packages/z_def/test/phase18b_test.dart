@@ -124,7 +124,7 @@ void main() {
       expect(c.corrupt, isFalse);
       expect(c.progress.recipes, {Fusion.snow});
       final after = jsonDecode(save.value!) as Map<String, dynamic>;
-      expect(after.remove('schema'), 9);
+      expect(after.remove('schema'), 10);
       expect(after, old..remove('schema'));
     });
   });

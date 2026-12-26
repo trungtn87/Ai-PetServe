@@ -60,6 +60,11 @@ Set<String> sheetsFor(Game game) {
   final loadout = game.loadout;
   return {
     Zone.of(chapterOf(game.level)).board,
+    if (game.scenario.herdShare > 0) ...{
+      'mob_soldier',
+      for (final h in Herd.zones[BossKind.zone(chapterOf(game.level))])
+        'herd_${h.name}',
+    },
     for (final m in mobs) 'mob_${m.name}',
     if (boss) game.bossKind.sheet,
     for (final t in loadout.towers)

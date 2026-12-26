@@ -11,6 +11,7 @@ import 'package:z_def/core/replay.dart';
 
 import 'core_rules_test.dart' show put;
 import 'helpers.dart';
+import 'save_comparison.dart';
 import 'phase9_test.dart' show garden;
 
 const spore = TowerType.spore, vine = TowerType.vine, swamp = TowerType.swamp;
@@ -399,7 +400,10 @@ void main() {
         p.generated.values.map((s) => s.weather),
         everyElement(Weather.clear),
       );
-      expect(jsonDecode(p.encode()), {...jsonDecode(raw) as Map, 'schema': 9});
+      expect(expandSave(jsonDecode(p.encode())), {
+        ...jsonDecode(raw) as Map,
+        'schema': 10,
+      });
       expect(Progress.decode(p.encode()).encode(), p.encode());
       expect(p.owns(swamp), isTrue);
       expect(p.towerLimit, 5);

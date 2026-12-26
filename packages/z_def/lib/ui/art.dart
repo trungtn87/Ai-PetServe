@@ -113,6 +113,15 @@ class ZArt {
       final index = jsonDecode(
         await bundle.loadString('packages/z_def/assets/art/index.json'),
       ) as Map<String, dynamic>;
+      try {
+        index.addAll(
+          jsonDecode(
+            await bundle.loadString('packages/z_def/assets/herds/index.json'),
+          ) as Map<String, dynamic>,
+        );
+      } catch (e) {
+        debugPrint('Z def thiếu mục lục quái theo khu: ${e.runtimeType}');
+      }
       for (final sheet in index.entries) {
         names.add(sheet.key);
         for (final e in (sheet.value as Map<String, dynamic>).entries) {
@@ -142,7 +151,10 @@ class ZArt {
     return _loading[name] ??= () async {
       ui.Image? image;
       try {
-        final data = await _bundle.load('packages/z_def/assets/art/$name.webp');
+        final folder = name.startsWith('herd_') ? 'herds' : 'art';
+        final data = await _bundle.load(
+          'packages/z_def/assets/$folder/$name.webp',
+        );
         final codec = await ui.instantiateImageCodec(
           data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
         );

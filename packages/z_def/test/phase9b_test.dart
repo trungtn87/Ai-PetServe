@@ -11,6 +11,7 @@ import 'package:z_def/core/replay.dart';
 
 import 'core_rules_test.dart' show put;
 import 'helpers.dart';
+import 'save_comparison.dart';
 import 'phase9_test.dart' show garden;
 
 const gun = TowerType.gun, cannon = TowerType.cannon, ice = TowerType.ice;
@@ -327,7 +328,7 @@ void main() {
       expect(p.prepare(templates, economy), isTrue);
       for (final e in p.generated.entries) {
         expect(
-          freezeScenario(e.value)..remove('challenge'),
+          expandScenario(freezeScenario(e.value))..remove('challenge'),
           old['generated']['${e.key}'],
         );
         expect(

@@ -1,5 +1,7 @@
 # PetServe Z · Lộ trình trợ lý cá nhân
 
+[Z def · 1A · 2.25.0+4066](owner/Z-DEF.md#mỗi-khu-một-bầy-quái) · Mỗi khu có hai quái riêng từ Chương 6 mở mới. Xem cách trị ở trinh sát và Sổ quan sát. [Bản lưu gọn](owner/Z-DEF.md#bản-lưu-gọn) giữ lịch cũ. Chờ Owner duyệt merge và thử máy.
+
 [Z def · Giai đoạn 20B · 2.24.0+4065](owner/Z-DEF.md#lắp-lõi-vào-tháp) · Mỗi tháp lắp được một lõi trùm, bốn loại bốn kiểu đánh, ba cấp. Tháo ra lấy lại đủ lõi. Tháp có lõi có vòng sáng và huy hiệu trong trận. Bản lưu chuyển sang kiểu 9, giữ lại bản trước cập nhật. Đã kiểm tra trên Linux, chờ Owner duyệt merge và thử máy.
 
 [Z def · Giai đoạn 20A · 2.23.0+4064](owner/Z-DEF.md#đánh-tiếp-và-gọi-máy) · Từ Chương 2, thắng xong được đánh tiếp tối đa năm đợt thêm để lấy thêm tới 300% thưởng, vỡ tường thì mất hai phần ba phần thêm. Trong đợt thêm gọi được máy của Lái máy ra giữ tường. Sao và thưởng của bài chốt từ lúc thắng. Đã kiểm tra trên Linux, chờ Owner duyệt merge và thử máy.

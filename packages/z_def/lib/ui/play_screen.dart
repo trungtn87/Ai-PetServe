@@ -116,9 +116,11 @@ class PlayScreenState extends State<PlayScreen>
     _reset();
   }
 
-  Future<void> _save() async {
+  Future<void> _save() => _saveProgress(upload: true);
+
+  Future<void> _saveProgress({required bool upload}) async {
     try {
-      await widget.campaign.save();
+      await widget.campaign.save(upload: upload);
       if (mounted) setState(() => _storageError = false);
     } catch (_) {
       if (mounted) setState(() => _storageError = true);
@@ -139,7 +141,19 @@ class PlayScreenState extends State<PlayScreen>
     if (_extendable) widget.campaign.progress.hangar.rig.sheet,
   };
 
+  final _cards = <Herd>[];
+  Timer? _cardTimer;
+  void _nextCard() {
+    _cardTimer = Timer(const Duration(seconds: 4), () {
+      if (!mounted) return;
+      setState(() => _cards.removeAt(0));
+      if (_cards.isNotEmpty) _nextCard();
+    });
+  }
+
   void _reset() {
+    _cards.clear();
+    _cardTimer?.cancel();
     payout = null;
     discovery = null;
     _offering = _left = false;
@@ -168,6 +182,7 @@ class PlayScreenState extends State<PlayScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _cardTimer?.cancel();
     _ticker.dispose();
     ZArt.release(this);
     super.dispose();
@@ -258,7 +273,16 @@ class PlayScreenState extends State<PlayScreen>
     _ticker.start();
   }
 
-  void _step() => game.step();
+  void _step() {
+    game.step();
+    final before = _cards.length;
+    for (final h in game.encountered) {
+      if (!widget.campaign.progress.herds.add(h.name)) continue;
+      _cards.add(h);
+      if (_cards.length == 1) _nextCard();
+    }
+    if (_cards.length > before) unawaited(_saveProgress(upload: false));
+  }
 
   void advance(int micros) {
     if (_linger(micros)) return;
@@ -671,9 +695,11 @@ class PlayScreenState extends State<PlayScreen>
   );
 
   Widget _forecast() {
-    final groups = <(int, RobotType), List<int>>{};
+    final groups = <(int, String), List<int>>{};
     for (final r in game.forecast) {
-      (groups[(r.tick ~/ hz, r.type)] ??= []).add(r.column);
+      (groups[(r.tick ~/ hz, r.herd?.label ?? r.type.label)] ??= []).add(
+        r.column,
+      );
     }
     final rows = groups.entries.toList();
     return Padding(
@@ -698,7 +724,7 @@ class PlayScreenState extends State<PlayScreen>
                 final columns = row.value.toSet().toList()..sort();
                 return ListTile(
                   leading: Text('${row.key.$1} s', style: gcNumbers),
-                  title: Text('${row.key.$2.label} × ${row.value.length}'),
+                  title: Text('${row.key.$2} × ${row.value.length}'),
                   subtitle: Text('Cột ${columns.join(", ")}'),
                 );
               },
@@ -804,6 +830,38 @@ class PlayScreenState extends State<PlayScreen>
                 ),
               ),
             ),
+            if (_cards.firstOrNull case final h?)
+              Positioned(
+                left: side + 8,
+                right: side + 8,
+                top: top + size.height * .22,
+                child: IgnorePointer(
+                  child: ColoredBox(
+                    color: const Color(0xe6222f3c),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 5,
+                      ),
+                      child: Row(
+                        children: [
+                          ArtIcon('${h.name}_0', size: 36),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              '${h.label} · ${h.rule.toLowerCase()}, ${h.tip.toLowerCase()}.',
+                              style: const TextStyle(
+                                fontSize: 12,
+                                color: GcColors.text,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
             if (game.extra > 0 && game.phase == Phase.rest)
               Positioned(
                 left: 24,

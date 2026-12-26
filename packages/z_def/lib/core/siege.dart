@@ -1111,6 +1111,9 @@ class SiegeCommander {
       _skills();
       _upgrade();
       _surge();
+      if (g.fusionOpen && !g.surgeOpen && g.towers.length == g.seats.length) {
+        if (g.mergeWeakest()) _build();
+      }
     }
     return g.commands.length != before;
   }
@@ -1125,7 +1128,7 @@ class SiegeCommander {
       }
       final left = [...plan];
       for (final t in g.towers) {
-        if (t.fusion == null) left.remove(t.type);
+        if (g.freeFusion || t.fusion == null) left.remove(t.type);
       }
       final type = left.firstOrNull ?? plan.first;
       if (!g.build(slot, type)) return;

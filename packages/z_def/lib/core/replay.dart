@@ -7,7 +7,12 @@ import 'progress.dart';
 
 /// Bản ghi nằm trong bộ nhớ, gồm cả lúc bỏ qua nghỉ và lệnh giữa hai nhịp.
 String record(Game game) => jsonEncode({
-  if (!game.legacyRules) 'rules': game.battleModules ? 12 : 11,
+  if (!game.legacyRules)
+    'rules': game.freeFusion
+        ? 13
+        : game.battleModules
+        ? 12
+        : 11,
   if (game.scenario.herdShare > 0) 'herdShare': game.scenario.herdShare,
   if (game.gardenRules) 'weather': game.scenario.weather.name,
   if (game.scenario.layout != MapLayout.straight)
@@ -47,6 +52,7 @@ Game replay(Scenario scenario, String source) {
               : Challenge.read(data['challenge'] as Map<String, dynamic>),
         )
         .ease(((data['eased'] as List?) ?? const []).cast<String>()),
+    freeFusion: (data['rules'] as int? ?? 0) >= 13,
     legacyRules: data['rules'] == null,
     battleModules: (data['rules'] as int? ?? 0) >= 12,
     synergies: data['synergies'] != false,

@@ -567,7 +567,7 @@ class _TreeState extends State<EvolutionTree>
                 children: [
                   title(f.label, accent),
                   Text(f.pair),
-                  Text('${f.cost} năng lượng'),
+                  Text('Ghép hiếm: kéo ${f.other.label} lên ${f.base.label}'),
                 ],
               ),
             ),
@@ -576,7 +576,7 @@ class _TreeState extends State<EvolutionTree>
         Text(f.effect),
         if (known)
           const Text(
-            'Đã mở · Chọn ở Mang theo',
+            'Đã học · Ghép trong trận',
             style: TextStyle(color: GcColors.pulse),
           )
         else ...[

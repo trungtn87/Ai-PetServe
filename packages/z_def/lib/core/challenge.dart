@@ -94,7 +94,7 @@ class Challenge {
     if (chapterOf(level) < 4) return null;
     final weak = primary.affinity.$1;
     final allowed = open.where((t) => t != limit?.banned).toSet();
-    final fusion = Fusion.values.where((f) => f.name == main).firstOrNull;
+
     // Súng băng chỉ làm chậm. Kể cả Giòn lạnh tối đa cũng đóng góp
     // dưới 28% sát thương. Chất lỏng cần Bể axit hoặc tháp ghép gây sát thương.
     final feared = Challenge(ChallengeId.feared, element: weak);
@@ -112,9 +112,7 @@ class Challenge {
     final pool = [
       if (capacity > 3 && (limit?.cap(5) ?? 5) > 3)
         const Challenge(ChallengeId.threeTowers),
-      if (main != null &&
-          (fusion?.allowed(limit, const []) ??
-              allowed.any((t) => t.name == main)))
+      if (main != null && allowed.any((t) => t.name == main))
         Challenge(ChallengeId.noMain, main: main),
       const Challenge(ChallengeId.noRoots),
       const Challenge(ChallengeId.noSkills),

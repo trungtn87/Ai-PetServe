@@ -854,7 +854,7 @@ void main() {
     await shot('extra_result');
   });
 
-  testWidgets('Ngọc, thông thạo, mở ghép, mang tháp ghép và trinh sát', (
+  testWidgets('Ngọc, thông thạo, mở ghép, chỉ mang tháp thường và trinh sát', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(412, 915);
@@ -938,19 +938,13 @@ void main() {
     await tester.ensureVisible(tile);
     await tester.tap(tile);
     await tester.pumpAndSettle();
-    final fused = find.byKey(const ValueKey('pick-lava'));
-    await tester.ensureVisible(fused);
-    await tester.tap(fused);
-    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('pick-lava')), findsNothing);
     await tap(tester, 'Vào trận');
     await tester.pumpAndSettle();
     final game = tester.state<PlayScreenState>(find.byType(PlayScreen)).game;
-    expect(game.loadout.fusion, Fusion.lava);
-    await tester.tapAt(cell(tester, 2, 14));
-    await tester.pump();
-    await card(tester, 'lava');
-    await tap(tester, 'Đặt · 110');
-    expect(game.at(2)!.fusion, Fusion.lava);
+    expect(game.loadout.fusion, isNull);
+    expect(game.progress.recipes, contains(Fusion.lava));
+    expect(find.byKey(const ValueKey('card-lava')), findsNothing);
   });
 
   for (final type in TowerType.values) {

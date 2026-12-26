@@ -18,34 +18,55 @@ class Deputy {
   /// Các cách đánh theo thứ tự nên thử.
   late final List<BattlePlan> plans = () {
     final air = scenario.enemies.any((r) => r.flies);
-    final kits = <Loadout>[], seen = <String>{};
-    void add({bool merge = true, TowerType? star}) {
-      final kit = SiegeRun.team(
-        progress,
-        limit: scenario.limit,
-        air: air,
-        merge: merge,
-        star: star,
-      );
-      final key = '${kit.fusion?.name} ${kit.towers.map((t) => t.name)}';
-      if (kit.legal(progress, scenario.limit) && seen.add(key)) kits.add(kit);
+    final plans = <BattlePlan>[], seen = <String>{};
+    void add(Loadout kit, int lead) {
+      if (!kit.legal(progress, scenario.limit)) return;
+      final key = SiegeCommander._plan(kit, lead).join(',');
+      if (seen.add(key)) plans.add((kit: kit, lead: lead));
     }
 
-    add();
-    if (progress.recipes.isNotEmpty) add(merge: false);
-    for (final t in progress.opened) {
-      if (t != TowerType.antiAir) add(merge: false, star: t);
+    Loadout team({TowerType? star, bool coverAir = false}) => SiegeRun.team(
+      progress,
+      limit: scenario.limit,
+      air: coverAir,
+      merge: false,
+      star: star,
+    );
+    // Thử cả đội dùng điện và laser chống bay để dành khe cho độc.
+    add(team(coverAir: air), 0);
+    add(team(), 0);
+    if (progress.owns(TowerType.spore)) {
+      add(team(star: TowerType.spore), 2);
+      const four = {
+        TowerType.gun,
+        TowerType.cannon,
+        TowerType.antiAir,
+        TowerType.spore,
+      };
+      if (progress.opened.containsAll(four)) {
+        add(
+          Loadout(
+            towers: four,
+            skills: team().skills,
+            modules: progress.defaultsFor(four),
+          ),
+          0,
+        );
+      }
     }
-    return <BattlePlan>[
-      for (var lead = 0; lead < 3; lead++)
-        for (final kit in kits) (kit: kit, lead: lead),
-    ].take(tries).toList();
+    for (final lead in [1, 0, 2]) {
+      for (final star in <TowerType?>[null, ...progress.opened]) {
+        add(team(star: star, coverAir: air), lead);
+      }
+    }
+    return plans.take(tries).toList();
   }();
 
   Game open(BattlePlan plan, {bool effects = false}) => Game(
     scenario,
     seed: 1,
     battleModules: true,
+    freeFusion: true,
     level: level,
     effects: effects,
     progress: progress,

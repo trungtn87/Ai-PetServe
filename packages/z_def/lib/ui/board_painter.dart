@@ -30,6 +30,9 @@ class BoardPainter extends CustomPainter {
     this.textStyle, {
     this.fusion,
     this.fx,
+    this.dragging,
+    this.hover,
+    this.finger,
   }) : super(repaint: ZArt.current);
   final Fusion? fusion;
   final Game game;
@@ -37,6 +40,9 @@ class BoardPainter extends CustomPainter {
   final TowerType preview;
   final TextStyle textStyle;
   final BoardFx? fx;
+  final Tower? dragging, hover;
+  final Offset? finger;
+  late double _width, _height;
 
   // Tấm sàn vẽ cho khung 412 × 748, lưới bắt đầu ở (24, 54), ô 52 × 49,6.
   static const sheet = Size(412, 748);
@@ -59,6 +65,8 @@ class BoardPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final w = size.width / columns, h = size.height / wallRow;
+    _width = w;
+    _height = h;
     final cell = math.min(w, h);
     Offset center(int c, int r) => Offset((c - .5) * w, (r - .5) * h);
     _floor(canvas, size, w, h);
@@ -217,6 +225,23 @@ class BoardPainter extends CustomPainter {
     }
     if (game.layout case final m when m != MapLayout.straight) {
       _badge(canvas, size, mapIcon(m), m.label);
+    }
+    if (dragging case final add?) {
+      canvas.drawRect(
+        Offset.zero & size,
+        Paint()..color = const Color(0x95041320),
+      );
+      for (final keep in game.towers) {
+        if (!game.canFuse(keep, add)) continue;
+        final p = center(keep.column, slotRow(keep.slot));
+        final color = keep == hover ? GcColors.energy : const Color(0xff68fff0);
+        _glow(canvas, p, cell * .85, color, keep == hover ? 1 : .5);
+        _placed(canvas, p, cell, keep);
+        _corners(canvas, p, w, h, color);
+      }
+      final p = finger! - Offset(0, cell * 1.32);
+      _glow(canvas, p, cell, GcColors.energy, .7);
+      _tower(canvas, p, cell * 1.18, add);
     }
   }
 
@@ -930,6 +955,35 @@ class BoardPainter extends CustomPainter {
     final age = game.tick - t.firedAt;
     final recoil = game.progress.reduced ? 0.0 : math.max(0.0, 1 - age / 4);
     if (t.surged) _halo(canvas, p, cell);
+    if (t.absorbed case final other?) {
+      final color = GcColors.tower(other);
+      if (t.fusion == null) {
+        canvas.drawCircle(
+          p - Offset(0, cell * .12),
+          cell * .53,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 3
+            ..color = color,
+        );
+      }
+      final fade = 1 - (game.tick - t.mergedAt) / hz;
+      if (fade > 0 && !game.progress.reduced) {
+        final from = Offset(
+          (slotColumn(t.mergedFrom) - .5) * _width,
+          (slotRow(t.mergedFrom) - .5) * _height,
+        );
+        canvas.drawLine(
+          from,
+          p,
+          Paint()
+            ..color = color.withValues(alpha: fade)
+            ..strokeWidth = 6 * fade
+            ..strokeCap = StrokeCap.round,
+        );
+        _glow(canvas, p, cell * 1.3, color, fade);
+      }
+    }
     if (t.core case final core?) _coreRing(canvas, p, cell, core);
     if (game.canSurge(t)) _offer(canvas, p, cell);
     _tower(

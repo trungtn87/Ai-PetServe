@@ -1,4 +1,4 @@
-# Z def · Ghép tự do và hai đợt mới · 2.28.0+4069
+# Z def · Sinh tồn · Đánh một khu · 2.29.0+4070
 
 [Lộ trình](../ROADMAP.md) · [Quyết định](DECISIONS.md) · [Nghiệm thu](VALIDATION.md) · [Phiếu và số đo giai đoạn 1–7](https://github.com/trungtn87/Ai-PetServe/blob/1f39136df6ae326182b262dd9f7e98bf6013516e/docs/owner/Z-DEF.md)
 
@@ -6,9 +6,53 @@
 
 Owner duyệt giai đoạn 11 lúc 00:01 ngày 24/12/2026 và giao Claude viết. Bản 4046 đã đo trên Linux, chờ thử máy. [Bảng theo bản đồ](#giai-đoạn-11--4046) · [Nghiệm thu và quay lại](#nghiệm-thu-4046) · [Bản 4043](https://github.com/trungtn87/ai-petserve/blob/1785bb5/docs/owner/Z-DEF.md)
 
+## Sinh tồn · Đánh một khu
+
+**2.29.0+4070 · PR a, chờ thử điện thoại.** “Đi mở từng khu” thay “Nuôi tháp tới khi tiến hóa” trong lộ trình. Từ **Z def → Sinh tồn → Đánh thử khu mới**, máy chọn khu thường vùng 1. Bản thử không ghi ván, trả thưởng hay dùng lượt trong ngày. Có thể về sảnh để chơi tiếp ván cũ.
+
+### Thử một tay
+
+1. Bật chữ 1,3. Chờ máy đánh thử, xem điểm cần qua, Bạc và Vàng. Trong [màn xếp](../../packages/z_def/test/goldens/linux/area_360_setup.png), chạm súng rồi chạm ô hoặc [kéo lên sân](../../packages/z_def/test/goldens/linux/area_360_drag.png). Xem ô đường sáng và số ô trong tầm. Phải xếp hoặc bỏ bớt để khay còn tối đa ba súng.
+2. Mỗi đợt thắng thêm một súng và một lượt nâng, để dành được. Thả vào súng cùng loại dưới cấp trận 3 để nâng. Chạm tháp cấp 3 để đổi module đã nghiên cứu. Chạm **Đổi chỗ** trước khi chạm tháp kia nếu muốn đổi hai súng cấp 3.
+3. [Kéo hai tháp cấp 3](../../packages/z_def/test/goldens/linux/area_360_fusion.png), xem tên và quà rồi thả. Nếu kéo quá nhanh hoặc dùng cách chạm, bấm **Ghép** để xác nhận. Luật ghép tự do, quà và công thức đã học dùng chung với chiến dịch. Ghép lúc xếp không phải chờ một giây và được thêm hai lượt nâng. Chiến dịch vẫn cấm ghép khi chuẩn bị.
+4. Chạm **Gộp** để chọn 1, 2 hay 3 đợt. Khi [đang đánh](../../packages/z_def/test/goldens/linux/area_390_battle.png), thử ×1, ×2, ×3. Tốc độ được nhớ trong phiên mở ứng dụng. Các đợt gộp cách nhau 6 giây, dùng máu đợt đầu và nhân toàn bộ điểm lượt đó với 1,5. Từng cổng giữ nguyên máu qua lượt. Sau 180 giây quái đi gấp đôi và miễn khống chế. Tới 300 giây tính vỡ tường.
+5. Hạ ở hàng 1–7 được gấp đôi. Bấm **Dừng** giữa đợt để xem [điểm từ đâu](../../packages/z_def/test/goldens/linux/area_390_result.png). Thử đánh lại để so cách đặt với cùng thứ tự phát, rồi chọn **Khu khác**. Kiểm tra cả khi giảm hiệu ứng. Thử lại ván Sinh tồn cũ và đối chiếu linh kiện, lượt thưởng, kỷ lục.
+
+### Đo khu thường vùng 1
+
+Máy tính mốc trong isolate, mỗi lần một khu. Bạc là điểm cao nhất của một ván tính kỹ và năm ván sai ngẫu nhiên khoảng một phần ba số lần đặt hoặc nâng. Qua khu bằng 65% Bạc, Vàng bằng 120%. Máy lấp ô lấy trung vị ba ván. Nếu ván Bạc qua dưới 8 đợt, thử tối đa 8 khu và giữ khu trụ lâu nhất nếu cả tám đều thiếu.
+
+Từ `packages/z_def`, chạy `dart tool/area_balance.dart 1 60`, thay 1 bằng 2 rồi 3. Dùng tiến trình giả như bộ đo 15B, hạt 10000–10059. Các ván đo đánh từng đợt. Ván hay sai dùng hạt khác với máy tính mốc. Điểm mất so theo tổng điểm với máy tính kỹ. Khi đo sai chỗ, đảo ô trước khi đánh, trả về vị trí đã tính trước khi chọn nước tiếp theo. Thời gian là trung vị của 60 ván tính kỹ ở ×2, bỏ thời gian xếp.
+
+| 60 khu mỗi đội | Chương 3 | Chương 10 | Chương 45 |
+|---|---:|---:|---:|
+| Đặt bừa qua ngay | 10/60 · 16,7% | 16/60 · 26,7% | 17/60 · 28,3% |
+| Tính kỹ qua ngay | 51/60 · 85,0% | 45/60 · 75,0% | 50/60 · 83,3% |
+| Hay sai qua ngay | 36/60 · 60,0% | 32/60 · 53,3% | 33/60 · 55,0% |
+| Hay sai qua trong 3 lần | 50/60 · 83,3% | 51/60 · 85,0% | 50/60 · 83,3% |
+| Mất điểm nếu không ghép | 35,0% | 26,6% | 14,0% |
+| Mất điểm nếu đảo ô | 49,8% | 40,4% | 40,0% |
+| Phút ở ×2 | 3,95 | 3,26 | 4,10 |
+| Phải bốc lại | 3 | 10 | 3 |
+| Vẫn dưới 8 đợt sau 8 lần | 0 | 0 | 0 |
+
+Đặt bừa qua trung bình 43/180 (23,9%). Đội Chương 10 tính kỹ vừa chạm mốc 75%. Không chỉnh ngân sách, hệ số máu, mốc, điểm giữ tường hay hai lượt nâng sau ghép.
+
+Chạy thêm `dart tool/area_balance.dart starters 60` cho đội mới. Nếu chỉ mở Liên thanh, Đại bác và Băng, không có ba súng khác nhau cùng bắn chính hoặc phòng không. Phát cả ba để không trùng và không phải chờ mở thêm tháp.
+
+| Đội mới | Vào được | Qua đợt 1 khi tính kỹ | Bốc lại | Vẫn dưới 8 đợt |
+|---|---:|---:|---:|---:|
+| 3 tháp | 60/60 | 60/60 | 31 | 0 |
+| 4 tháp | 60/60 | 60/60 | 8 | 0 |
+| 5 tháp | 60/60 | 60/60 | 8 | 0 |
+
+Kiểm trên Linux với Flutter 3.50.1. Phân tích tĩnh sạch, 31 test khu và ghép tự do, 78 test giao diện đạt. Cảnh 160 quái trung bình 0,194 ms/nhịp khi chạy nhóm test khu. Không gỡ test cũ. Chưa thử tốc độ tính mốc, cảm giác kéo và độ mượt ×3 trên điện thoại.
+
+**Hoãn tới PR b** sau khi a đã merge. Bản đồ, xếp hạng, khu trùm, vùng sau, bản lưu, thưởng và chuyển ván dở đi cùng việc thay hẳn phần cũ. Bản a không thay schema hay khóa lưu. Có thể bỏ qua nút thử, hoặc hoàn tác PR a trên một nhánh mới để gỡ phần thử.
+
 ## Ghép tự do và hai đợt mới
 
-**2.28.0+4069 · Bản nháp.** Hai thay đổi đi cùng một bản cài. Chưa đạt mốc của 16 cặp thường. [PR nháp #121 và bảng bot](https://github.com/trungtn87/Ai-PetServe/pull/121). Chờ thử trên điện thoại.
+**2.28.0+4069 · Đã merge.** Hai thay đổi đi cùng một bản cài. Chưa đạt mốc của 16 cặp thường. [PR #121 và bảng bot](https://github.com/trungtn87/Ai-PetServe/pull/121). Chờ thử trên điện thoại.
 
 1. Từ Chương 4, vào [Chuẩn bị](../../packages/z_def/test/goldens/linux/fusion_prepare.png) và mang tối đa năm loại tháp thường theo giới hạn của bài. Mua công thức cũ trong Cây tiến hóa để mở đòn hiếm. Công thức và lõi đã mua vẫn còn.
 2. Nâng hai tháp lên cấp trận 3. Khi đang đánh hoặc nghỉ, [kéo tháp nhập lên tháp giữ](../../packages/z_def/test/goldens/linux/fusion_drag.png). Xem tên, tác dụng và chiều ngược ở dưới sân. Lúc kéo, cả trận dừng. Thả ngoài để hủy. Chạm để chọn, giữ yên để Bùng sức, dùng nút Dời để chuyển ô.

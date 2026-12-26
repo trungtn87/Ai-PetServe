@@ -65,20 +65,17 @@ Fusion? recipeFor(TowerType base, TowerType other) =>
     Fusion.values.where((f) => f.base == base && f.other == other).firstOrNull;
 
 extension FreeFusion on Game {
-  bool get fusionOpen =>
-      freeFusion &&
-      !legacyRules &&
-      chapterOf(level) >= 4 &&
-      (phase == Phase.rest || fighting);
+  bool get fusionOpen => freeFusion && !legacyRules && _fusionPhase;
 
-  bool canFuse(Tower keep, Tower add) =>
+  bool _pairReady(Tower keep, Tower add) =>
       fusionOpen &&
       keep != add &&
       keep.readyToFuse &&
       add.readyToFuse &&
-      !add.surged &&
-      towers.contains(keep) &&
-      towers.contains(add);
+      !add.surged;
+
+  bool canFuse(Tower keep, Tower add) =>
+      _pairReady(keep, add) && towers.contains(keep) && towers.contains(add);
 
   bool fuse(int keep, int add) => issue(Order.fuse, keep, add);
 
@@ -98,15 +95,20 @@ extension FreeFusion on Game {
   }
 
   void _merge(Tower keep, Tower add) {
-    final f = recipeFor(keep.type, add.type);
     _scrap(add);
     towers.remove(add);
     add.consumed = true;
+    _attach(keep, add);
     keep
       ..offline = hz
       ..mergedAt = tick
-      ..mergedFrom = add.slot
-      ..absorbed = add.type;
+      ..mergedFrom = add.slot;
+  }
+
+  // Dùng chung khi ghép trực tiếp và dựng lại tháp ở đầu một lượt.
+  void _attach(Tower keep, Tower add) {
+    final f = recipeFor(keep.type, add.type);
+    keep.absorbed = add.type;
     if (keep.doubled) return;
 
     // Nguồn riêng trong bảng đóng góp, không có lõi, nhánh đỉnh hay module.
@@ -317,6 +319,7 @@ extension FreeFusion on Game {
         if (target is BossPart ||
             target.type == RobotType.worm ||
             target.type == RobotType.nest ||
+            _unstoppable ||
             tick < target.gustUntil) {
           return;
         }

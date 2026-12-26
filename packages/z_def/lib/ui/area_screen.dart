@@ -1,0 +1,687 @@
+import 'dart:math';
+
+import 'package:flutter/scheduler.dart' show Ticker;
+import 'package:material_ui/material_ui.dart';
+
+import '../core/area_bot.dart';
+import '../core/catalog.dart';
+import '../core/config.dart';
+import '../core/game.dart';
+import '../core/progress.dart';
+import 'art.dart';
+import 'board_fx.dart';
+import 'board_painter.dart';
+import 'palette.dart';
+import 'pieces.dart';
+import 'steel.dart';
+import 'zones.dart';
+
+/// Chỉ giữ tốc độ trong phiên mở ứng dụng. Bản thử không ghi bản lưu.
+int _speed = 2;
+
+class AreaScreen extends StatefulWidget {
+  const AreaScreen({super.key, required this.progress, this.initial});
+  final Progress progress;
+  final (AreaRun, AreaMarks)? initial;
+  @override
+  State<AreaScreen> createState() => _AreaScreenState();
+}
+
+class _AreaScreenState extends State<AreaScreen>
+    with SingleTickerProviderStateMixin {
+  late final Ticker _ticker = createTicker(_frame);
+  final _grid = GlobalKey();
+  late AreaRun run;
+  late AreaMarks marks;
+  AreaGame get game => run.board;
+  BoardFx fx = BoardFx();
+  bool loading = true, failed = false, swapping = false, upgrading = false;
+  int count = 1, units = 0;
+  Duration last = Duration.zero;
+  int? slot, card, hover, pointer, confirm;
+  Offset origin = Offset.zero;
+  Offset? finger;
+  Tower? get selected => slot == null ? null : game.at(slot!);
+  Tower? get source => card == null ? selected : run.tray[card!];
+  RenderBox get box => _grid.currentContext!.findRenderObject()! as RenderBox;
+  bool get passed => run.score.total >= marks.pass;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.initial case final pair?) {
+      _open(pair.$1, pair.$2);
+    } else {
+      _roll();
+    }
+  }
+
+  void _open(AreaRun next, AreaMarks goals) {
+    run = next;
+    marks = goals;
+    count = 1;
+    loading = false;
+    fx = BoardFx();
+    _clear();
+    ZArt.focus(this, sheetsFor(game));
+  }
+
+  Future<void> _roll() async {
+    setState(() {
+      loading = true;
+      failed = false;
+    });
+    try {
+      final goals = await rateInBackground(
+        Random().nextInt(0x7fffffff),
+        widget.progress,
+      );
+      if (!mounted) return;
+      final area = Area(goals.seed, widget.progress);
+      setState(() => _open(AreaRun(area, effects: true), goals));
+    } catch (_) {
+      if (mounted) setState(() => failed = true);
+    }
+  }
+
+  @override
+  void dispose() {
+    _ticker.dispose();
+    ZArt.release(this);
+    super.dispose();
+  }
+
+  void _clear() {
+    _shown = pointer = card = slot = hover = confirm = null;
+    finger = null;
+    upgrading = swapping = false;
+  }
+
+  void _begin() {
+    if (!run.begin(count)) return;
+    _clear();
+    ZArt.focus(this, sheetsFor(game));
+    units = 0;
+    last = Duration.zero;
+    _ticker.start();
+    setState(() {});
+  }
+
+  void _frame(Duration elapsed) {
+    // Khi máy chậm chỉ chạy tối đa 6 nhịp liên tục. Mọi nhịp luật
+    // vẫn đi qua step, không nhảy tick theo đồng hồ.
+    units += min(100000, (elapsed - last).inMicroseconds) * hz * _speed;
+    last = elapsed;
+    if (units < 1000000) return;
+    final before = passed;
+    for (
+      var i = 0;
+      i < 6 && units >= 1000000 && !run.done && game.fighting;
+      i++
+    ) {
+      units -= 1000000;
+      run.step();
+    }
+    if (!before && passed) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Đủ điểm qua khu!'),
+          duration: Duration(seconds: 2),
+        ),
+      );
+    }
+    if (run.done || run.arranging) {
+      _ticker.stop();
+      fx = BoardFx();
+      ZArt.focus(this, sheetsFor(game));
+    } else if (!game.progress.reduced) {
+      fx.observe(game);
+    }
+    setState(() {});
+  }
+
+  void _stop() {
+    _ticker.stop();
+    setState(() {
+      _clear();
+      run.stop();
+    });
+  }
+
+  int? _hit(Offset p) {
+    final size = box.size;
+    if (!(Offset.zero & size).contains(p)) return null;
+    int? pick;
+    var distance = .8;
+    for (final s in game.positions) {
+      final d = Offset(
+        p.dx * columns / size.width - slotColumn(s) + .5,
+        p.dy * wallRow / size.height - slotRow(s) + .5,
+      ).distance;
+      if (d < distance) {
+        distance = d;
+        pick = s;
+      }
+    }
+    return pick;
+  }
+
+  void _down(PointerDownEvent e, {int? index}) {
+    if (!run.arranging || pointer != null) return;
+    pointer = e.pointer;
+    origin = e.position;
+    if (index != null) {
+      setState(() {
+        card = index;
+        slot = confirm = null;
+        swapping = upgrading = false;
+      });
+    }
+  }
+
+  void _drag(PointerMoveEvent e) {
+    if (e.pointer != pointer ||
+        (finger == null && (origin - e.position).distance <= 12)) {
+      return;
+    }
+    final p = box.globalToLocal(e.position);
+    setState(() {
+      if (finger == null && card == null) {
+        final start = _hit(box.globalToLocal(origin));
+        if (start == null || game.at(start) == null) return;
+        slot = start;
+      }
+      if (source == null) return;
+      finger = p;
+      hover = _hit(p);
+      confirm = null;
+    });
+  }
+
+  void _up(PointerUpEvent e, {bool tray = false}) {
+    if (pointer != e.pointer) return;
+    pointer = null;
+    final drag = finger != null;
+    if (!drag && tray) return;
+    final to = _hit(box.globalToLocal(e.position));
+    setState(() {
+      if (to == null) {
+        _clear();
+      } else if (upgrading) {
+        run.upgrade(to);
+        _clear();
+      } else if (source == null || to == slot) {
+        _clear();
+        if (game.at(to) != null) slot = to;
+      } else {
+        final keep = game.at(to);
+        if (!swapping &&
+            keep != null &&
+            run.canCombine(keep, source!) &&
+            (!drag || hover != to || _shown != to)) {
+          confirm = to;
+        } else {
+          _place(to);
+        }
+      }
+      finger = null;
+      hover = null;
+      _shown = null;
+    });
+  }
+
+  void _place(int to) {
+    if (card != null) {
+      run.put(card!, to, swap: swapping);
+    } else {
+      run.move(slot!, to, swap: swapping);
+    }
+    _clear();
+  }
+
+  // Kéo quá nhanh để bảng quà kịp hiện thì cần bấm Ghép.
+  int? _shown;
+  Widget _listener(Widget child, {int? index}) => Listener(
+    behavior: HitTestBehavior.opaque,
+    onPointerDown: (e) => _down(e, index: index),
+    onPointerMove: _drag,
+    onPointerUp: (e) => _up(e, tray: index != null),
+    onPointerCancel: (e) {
+      if (e.pointer == pointer) setState(_clear);
+    },
+    child: child,
+  );
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: GcColors.background,
+    body: SafeArea(
+      child: DefaultTextStyle(
+        style: Theme.of(context).textTheme.bodyMedium!.copyWith(
+          color: GcColors.text,
+          fontSize: 14,
+          fontWeight: FontWeight.w600,
+        ),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 520),
+            child: loading
+                ? _waiting()
+                : run.done
+                ? _result()
+                : Column(
+                    children: [
+                      _status(),
+                      Expanded(
+                        child: ClipRect(
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(12, 18, 12, 2),
+                            child: _board(),
+                          ),
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(7, 2, 7, 5),
+                        child: game.fighting ? _battle() : _setup(),
+                      ),
+                    ],
+                  ),
+          ),
+        ),
+      ),
+    ),
+  );
+
+  Widget _waiting() => Column(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      if (!failed) ...[
+        const CircularProgressIndicator(color: GcColors.core),
+        const SizedBox(height: 18),
+        const Text('Máy đang đánh thử'),
+      ] else ...[
+        const Text('Chưa tính được mốc'),
+        MainButton('Thử lại', onTap: _roll),
+      ],
+      _button('Về sảnh', () => Navigator.pop(context)),
+    ],
+  );
+  Widget _line(String text, {double size = 14, Color color = GcColors.text}) =>
+      FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(
+          text,
+          maxLines: 1,
+          style: TextStyle(
+            color: color,
+            fontSize: size,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+      );
+  Widget _button(String title, VoidCallback? tap, {bool on = false}) =>
+      SteelTap(
+        padding: const EdgeInsets.symmetric(horizontal: 7),
+        onTap: tap,
+        outline: on ? GcColors.core : null,
+        child: Center(
+          heightFactor: 1,
+          child: _line(title, color: on ? GcColors.core : GcColors.text),
+        ),
+      );
+
+  Widget _status() => SteelPlate(
+    radius: 12,
+    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+    child: Column(
+      children: [
+        Row(
+          children: [
+            Expanded(
+              flex: 4,
+              child: _line(
+                '${run.score.total} điểm',
+                size: 19,
+                color: GcColors.energy,
+              ),
+            ),
+            Expanded(flex: 3, child: _line('Đợt ${run.wave}')),
+            Expanded(
+              flex: 4,
+              child: _line(
+                'Tường ${game.wall}/${game.maxWall}',
+                color: GcColors.core,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 5),
+        _milestones(),
+      ],
+    ),
+  );
+  Widget _milestones() {
+    final goals = [marks.pass, marks.silver, marks.gold];
+    return Row(
+      children: [
+        for (final (i, goal) in goals.indexed)
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 2),
+              child: Column(
+                children: [
+                  LinearProgressIndicator(
+                    value:
+                        ((run.score.total - (i == 0 ? 0 : goals[i - 1])) /
+                                max(1, goal - (i == 0 ? 0 : goals[i - 1])))
+                            .clamp(0.0, 1.0),
+                    minHeight: 5,
+                    color: [GcColors.core, GcColors.text, GcColors.energy][i],
+                    backgroundColor: GcColors.edge,
+                  ),
+                  _line(
+                    '${const ["Qua", "Bạc", "Vàng"][i]} $goal',
+                    size: 12,
+                    color: run.score.total >= goal
+                        ? GcColors.pulse
+                        : GcColors.text,
+                  ),
+                ],
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _board() => _listener(
+    CustomPaint(
+      key: _grid,
+      size: Size.infinite,
+      painter: BoardPainter(
+        game,
+        finger == null ? slot : hover,
+        source?.type ?? run.next,
+        Theme.of(context).textTheme.bodyMedium!,
+        fx: fx,
+        dragging: finger == null ? null : source,
+        hover: hover == null ? null : game.at(hover!),
+        finger: finger,
+      ),
+    ),
+  );
+
+  Widget _battle() => Row(
+    children: [
+      Expanded(flex: 2, child: _button('Dừng', _stop)),
+      for (var i = 1; i <= 3; i++)
+        Expanded(
+          child: _button(
+            '×$i',
+            () => setState(() => _speed = i),
+            on: _speed == i,
+          ),
+        ),
+    ],
+  );
+
+  Widget _setup() {
+    final w = run.wave;
+    final waves = switch (count) {
+      1 => '$w',
+      2 => '$w và ${w + 1}',
+      _ => '$w, ${w + 1} và ${w + 2}',
+    };
+    return Column(
+      children: [
+        SizedBox(height: 53, child: _actions()),
+        Row(
+          children: [
+            for (var i = 0; i < max(3, run.tray.length); i++)
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 1),
+                  child: i >= run.tray.length
+                      ? const SteelPlate(child: SizedBox(height: 46))
+                      : _listener(
+                          Semantics(
+                            button: true,
+                            label: run.tray[i].label,
+                            child: SteelPlate(
+                              key: Key('area-card-$i'),
+                              radius: 12,
+                              outline: card == i ? GcColors.core : null,
+                              child: Center(
+                                child: Stack(
+                                  children: [
+                                    _icon(run.tray[i].type, 46),
+                                    if (run.tray[i].battleLevel > 1)
+                                      Positioned(
+                                        right: 0,
+                                        bottom: 0,
+                                        child: ColoredBox(
+                                          color: GcColors.edge,
+                                          child: _line(
+                                            ' ${run.tray[i].battleLevel} ',
+                                            size: 12,
+                                            color: GcColors.energy,
+                                          ),
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                          index: i,
+                        ),
+                ),
+              ),
+            SizedBox(
+              width: 53,
+              child: Column(
+                children: [_line('Kế tiếp', size: 11), _icon(run.next, 34)],
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        Row(
+          children: [
+            Expanded(
+              child: _button(
+                'Nâng · ${run.chips}',
+                run.chips == 0
+                    ? null
+                    : () => setState(() {
+                        if (slot != null && run.upgrade(slot!)) {
+                          _clear();
+                          return;
+                        }
+                        final enable = !upgrading;
+                        _clear();
+                        upgrading = enable;
+                      }),
+                on: upgrading,
+              ),
+            ),
+            Expanded(
+              child: _button(
+                'Gộp $count',
+                () => setState(() => count = count % 3 + 1),
+                on: count > 1,
+              ),
+            ),
+            Expanded(child: _button('Dừng', _stop)),
+          ],
+        ),
+        MainButton(
+          'Đánh đợt $waves${count == 1 ? "" : ", điểm ×1,5"}',
+          onTap: run.ready ? _begin : null,
+        ),
+      ],
+    );
+  }
+
+  Widget _icon(TowerType t, double size) =>
+      TowerIcon(t, size: size, tier: towerTier(game.progress.level(t)));
+
+  Widget _actions() {
+    final t = source, to = confirm ?? hover;
+    final keep = to == null ? null : game.at(to);
+    if (!swapping && keep != null && t != null && run.canCombine(keep, t)) {
+      if (hover != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && hover == to && source == t) _shown = to;
+        });
+      }
+      final f = recipeFor(keep.type, t.type);
+      final name = f != null && game.progress.recipes.contains(f)
+          ? f.label
+          : pairedName(keep.type, t.type);
+      return Row(
+        children: [
+          Expanded(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                _line('$name · +2 lượt nâng', color: GcColors.energy),
+                _line(t.type.effectOn(keep.type), size: 12),
+              ],
+            ),
+          ),
+          if (confirm != null) ...[
+            _button('Hủy', () => setState(_clear)),
+            _button(
+              'Ghép',
+              () => setState(() {
+                _place(to!);
+              }),
+              on: true,
+            ),
+          ],
+        ],
+      );
+    }
+    if (finger != null && hover != null) {
+      final type = source!.type;
+      final n = game.coverage(game.preview(hover!, type)).length;
+      final action = keep == null
+          ? 'Đặt'
+          : keep.type == type &&
+                keep.battleLevel < 3 &&
+                source!.paired == false &&
+                !swapping
+          ? 'Nâng'
+          : 'Đổi chỗ';
+      return _line(
+        '$action · ${type.label} · $n ô đường',
+        color: GcColors.core,
+      );
+    }
+    if (upgrading || swapping) {
+      return _line(
+        upgrading ? 'Chạm súng cần nâng' : 'Chạm ô muốn đổi',
+        color: GcColors.core,
+      );
+    }
+    if (card != null) {
+      return Row(
+        children: [
+          Expanded(child: _line(run.tray[card!].label)),
+          if (run.tray[card!].battleLevel == 3)
+            _button('Đổi chỗ', () => setState(() => swapping = true)),
+          _button(
+            'Bỏ súng',
+            () => setState(() {
+              run.discard(card!);
+              _clear();
+            }),
+          ),
+        ],
+      );
+    }
+    if (t != null) {
+      final options = Module.values.where((m) => game.canSwitch(t, m));
+      return Row(
+        children: [
+          Expanded(child: _line('${t.label} · ${t.battleLevel}')),
+          if (t.module != null)
+            Expanded(
+              child: _button(
+                '↻ ${t.module!.label}',
+                options.isEmpty
+                    ? null
+                    : () => setState(() => run.equip(slot!, options.first)),
+              ),
+            ),
+          _button('Đổi chỗ', () => setState(() => swapping = true)),
+        ],
+      );
+    }
+    return _line(
+      run.ready
+          ? '${run.area.map.label} · Trên vạch ×2'
+          : 'Xếp hoặc bỏ bớt · Khay giữ 3 súng',
+      color: run.ready ? GcColors.textMuted : GcColors.energy,
+    );
+  }
+
+  Widget _result() {
+    final s = run.score;
+    Widget row(String label, int score) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: 7),
+      child: Row(
+        children: [
+          Expanded(
+            child: Align(alignment: Alignment.centerLeft, child: _line(label)),
+          ),
+          _line('$score', color: GcColors.core),
+        ],
+      ),
+    );
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Center(
+            child: _line(
+              passed ? 'Đủ điểm qua khu!' : 'Đã qua ${run.wave - 1} đợt',
+              size: 21,
+            ),
+          ),
+          Center(
+            child: _line('${s.total} điểm', size: 32, color: GcColors.energy),
+          ),
+          const SizedBox(height: 14),
+          _milestones(),
+          const SizedBox(height: 20),
+          SteelPlate(
+            padding: const EdgeInsets.all(15),
+            child: Column(
+              children: [
+                _line('Điểm từ đâu', size: 18),
+                row('Hạ trên vạch ×2', s.above.round()),
+                row('Hạ dưới vạch', s.total - s.wall - s.above.round()),
+                row('Giữ tường', s.wall),
+              ],
+            ),
+          ),
+          const SizedBox(height: 18),
+          MainButton(
+            'Đánh lại cùng súng',
+            onTap: () =>
+                setState(() => _open(AreaRun(run.area, effects: true), marks)),
+          ),
+          MainButton(
+            'Khu khác',
+            colors: const [GcColors.tealTop, GcColors.tealBottom],
+            onTap: _roll,
+          ),
+          _button('Về sảnh', () => Navigator.pop(context)),
+        ],
+      ),
+    );
+  }
+}

@@ -253,7 +253,7 @@ extension _Effects on BoardPainter {
           );
         }
       }
-      if (age >= 4 && age < 24 && d.size > .5) {
+      if (game is! AreaGame && age >= 4 && age < 24 && d.size > .5) {
         final u = (age - 4) / 20;
         final goal = Offset(size.width * .74, -h * .7);
         final p =

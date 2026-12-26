@@ -1,6 +1,8 @@
 # PetServe Z · Lộ trình trợ lý cá nhân
 
-[Z def · 2.28.0+4069](owner/Z-DEF.md#ghép-tự-do-và-hai-đợt-mới) · Từ Chương 4, kéo hai tháp cấp trận 3 để ghép, xây lại ô vừa trống và đánh thêm hai đợt trước đợt cuối. [PR nháp #121](https://github.com/trungtn87/Ai-PetServe/pull/121) có cả hai phần. 12/12 công thức hiếm đạt. Còn 16/169 cặp thường ngoài mốc, chưa thử máy, chưa duyệt merge.
+[Z def · Sinh tồn · Đánh một khu · 2.29.0+4070](owner/Z-DEF.md#sinh-tồn--đánh-một-khu) · Bản “Đi mở từng khu” thay “Nuôi tháp tới khi tiến hóa” trong lộ trình. PR a cho đánh thử khu thường vùng 1 từ sảnh cũ, chưa lưu và chưa thưởng. Chờ thử điện thoại. Sau khi a được merge, PR b mới thay hẳn Sinh tồn cũ, thêm bản đồ, xếp hạng, khu trùm, các vùng sau, chuyển ván dở và thưởng.
+
+[Z def · 2.28.0+4069](owner/Z-DEF.md#ghép-tự-do-và-hai-đợt-mới) · Từ Chương 4, kéo hai tháp cấp trận 3 để ghép, xây lại ô vừa trống và đánh thêm hai đợt trước đợt cuối. [PR #121](https://github.com/trungtn87/Ai-PetServe/pull/121) đã merge. 12/12 công thức hiếm đạt. Còn 16/169 cặp thường ngoài mốc, chưa thử máy.
 
 [Z def · 2.26.0+4067](owner/Z-DEF.md#module-mở-ở-cấp-3) · Tháp tự gắn module ở cấp trận 3, đổi ngay trên sân. PR nháp #119 đạt mốc bot với thưởng nghiên cứu 60% từ khi xây, không bài kẹt tới Chương 120. Chưa thử máy, chưa duyệt merge.
 

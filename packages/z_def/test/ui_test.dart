@@ -6,6 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:z_def/core/catalog.dart';
+import 'package:z_def/core/area_bot.dart';
+import 'package:z_def/ui/area_screen.dart';
 import 'package:z_def/core/config.dart' hide Element;
 import 'package:z_def/core/backup.dart';
 import 'package:z_def/core/game.dart';
@@ -2086,6 +2088,96 @@ void main() {
     );
   }, skip: !Platform.isLinux);
 
+  for (final size in const [Size(360, 640), Size(390, 844)]) {
+    testWidgets('Ảnh chuẩn khu mới ${size.width}', (tester) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final p = Progress();
+      for (var i = 1; i <= 20; i++) {
+        p.stars[i] = 2;
+      }
+      for (final t in TowerType.values) {
+        p.towers[t] = 7;
+      }
+      final area = Area(17, p);
+      final run = AreaRun(area, effects: true);
+      await tester.pumpWidget(
+        _app(
+          Builder(
+            builder: (context) => MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: const TextScaler.linear(1.3)),
+              child: AreaScreen(
+                progress: p,
+                initial: (run, const AreaMarks(17, 11200, 4100, 11, 1)),
+              ),
+            ),
+          ),
+        ),
+      );
+      final screen = find.byType(AreaScreen);
+      Future<void> shot(String name) => expectLater(
+        screen,
+        matchesGoldenFile(_golden('area_${size.width.toInt()}_$name')),
+      );
+      final board = find.byWidgetPredicate(
+        (w) => w is CustomPaint && w.painter is BoardPainter,
+      );
+      Offset seat(int i) {
+        final r = tester.getRect(board), s = area.seats[i];
+        return r.topLeft +
+            Offset(
+              (slotColumn(s) - .5) * r.width / columns,
+              (slotRow(s) - .5) * r.height / wallRow,
+            );
+      }
+
+      final first = find.byKey(const Key('area-card-0'));
+      await shot('setup');
+      final drag = await tester.startGesture(tester.getCenter(first));
+      await drag.moveTo(seat(4));
+      await tester.pump();
+      await shot('drag');
+      await drag.up();
+      await tester.pump();
+      expect(run.board.at(area.seats[4]), isNotNull);
+      for (final i in [0, 2, 3]) {
+        await tester.tap(first);
+        await tester.pump();
+        await tester.tapAt(seat(i));
+        await tester.pump();
+      }
+      expect(run.tray, isEmpty);
+      run.chips = 4;
+      for (final i in [0, 4]) {
+        for (var j = 0; j < 2; j++) {
+          expect(run.upgrade(area.seats[i]), isTrue);
+        }
+      }
+      final merge = await tester.startGesture(seat(0));
+      await merge.moveTo(seat(4));
+      await tester.pump();
+      await shot('fusion');
+      await merge.up();
+      await tester.pump();
+      expect(run.chips, 2);
+      await tester.tap(find.text('Gộp 1'));
+      await tester.pump();
+      await tester.tap(find.text('Đánh đợt 1 và 2, điểm ×1,5'));
+      await tester.pump();
+      for (var i = 0; i < 43; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      await shot('battle');
+      await tester.tap(find.text('Dừng'));
+      await tester.pump();
+      await shot('result');
+      await tester.tap(find.text('Đánh lại cùng súng'));
+      await tester.pump();
+      expect(find.text('Đánh đợt 1'), findsOneWidget);
+    }, skip: !Platform.isLinux);
+  }
   testWidgets('Ảnh chuẩn: sảnh, chọn thẻ và kết quả Sinh tồn', (tester) async {
     tester.view.physicalSize = const Size(412, 915);
     tester.view.devicePixelRatio = 1;

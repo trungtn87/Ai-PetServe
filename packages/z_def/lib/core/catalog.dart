@@ -184,6 +184,11 @@ enum Module {
   final TowerType owner;
   final String label, description;
   final int color;
+
+  String atRank(int rank) => description.replaceFirstMapped(
+    RegExp(r'(\d+(?:,\d+)?) / (\d+(?:,\d+)?) / (\d+(?:,\d+)?)'),
+    (match) => match[rank]!,
+  );
 }
 
 final catalog = <Upgrade>[

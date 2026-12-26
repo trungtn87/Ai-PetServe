@@ -35,6 +35,13 @@ class DeputyPlayState extends PlayScreenState {
   }
 
   @override
+  Game _create() => Deputy(
+    widget.campaign.progress,
+    widget.scenario,
+    widget.level,
+  ).open((widget as DeputyPlay).plan, effects: true);
+
+  @override
   void _reset() {
     super._reset();
     speed = 2;

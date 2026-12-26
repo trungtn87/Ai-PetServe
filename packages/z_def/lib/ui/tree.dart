@@ -767,6 +767,7 @@ class _TreeState extends State<EvolutionTree>
       u.price(p),
       '${u.category.name}-${u.id}',
       () => u.buy(p),
+      module: u.category == Category.module,
     );
   }
 
@@ -798,14 +799,16 @@ class _TreeState extends State<EvolutionTree>
     List<String> needs,
     int? cost,
     String id,
-    bool Function() buy,
-  ) => panel(accent, [
+    bool Function() buy, {
+    bool module = false,
+  }) => panel(accent, [
     Row(
       children: [
         Expanded(child: title(name, accent)),
         Text(cap == null ? 'Bậc $n' : '$n / $cap', style: gcNumbers),
       ],
     ),
+    if (module) const Text('Có tác dụng khi tháp lên cấp 3 trong trận'),
     const SizedBox(height: 8),
     LinearProgressIndicator(
       value: cap == null ? math.min(1, p.parts / cost!) : n / cap,
@@ -948,11 +951,7 @@ class _TreeState extends State<EvolutionTree>
         };
       case Category.module:
         final m = Module.values.byName(u.id);
-        // Bảng ba cấp trong catalog cũng là nguồn số cho thẻ.
-        return m.description.replaceFirstMapped(
-          RegExp(r'(\d+(?:,\d+)?) / (\d+(?:,\d+)?) / (\d+(?:,\d+)?)'),
-          (match) => match[n]!,
-        );
+        return m.atRank(n);
       case Category.passive:
         return switch (Passive.values.byName(u.id)) {
           Passive.wall => '+${10 * n}% máu tường thép',

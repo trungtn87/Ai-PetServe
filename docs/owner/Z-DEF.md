@@ -1,10 +1,102 @@
-# Z def · Mỗi khu một bầy quái · 2.25.0+4066
+# Z def · Module mở ở cấp 3 · 2.26.0+4067
 
 [Lộ trình](../ROADMAP.md) · [Quyết định](DECISIONS.md) · [Nghiệm thu](VALIDATION.md) · [Phiếu và số đo giai đoạn 1–7](https://github.com/trungtn87/Ai-PetServe/blob/1f39136df6ae326182b262dd9f7e98bf6013516e/docs/owner/Z-DEF.md)
 
 [Giai đoạn 8](https://github.com/trungtn87/ai-petserve/blob/c0b66f494d526415b9e5cefed03d4c31fba6428e/docs/owner/Z-DEF.md) · [Lắp lõi vào tháp](#lắp-lõi-vào-tháp) · [Đánh tiếp và gọi máy](#đánh-tiếp-và-gọi-máy) · [Bộ thẻ và ngã rẽ](#bộ-thẻ-và-ngã-rẽ) · [Món ghép và chạy tiếp](#món-ghép-và-chạy-tiếp) · [Ghép tháp bằng lõi](#ghép-tháp-bằng-lõi) · [Bốn máy, mỗi tầng một luật](#bốn-máy-mỗi-tầng-một-luật) · [Đợt cuối có chuyện](#đợt-cuối-có-chuyện) · [Trùm theo khu và ba tháp](#trùm-theo-khu-và-ba-tháp) · [Sửa lỗi 2.16.1](#sửa-lỗi-2161) · [Quà chờ](#quà-chờ) · [Ba trùm mới](#ba-trùm-mới) · [Sinh tồn](#sinh-tồn) · [Lái máy](#lái-máy) · [Căn cứ và các màn mới](#căn-cứ-và-các-màn-mới) · [Bản đồ nhiều đường](#bản-đồ-nhiều-đường) · [Hình ảnh 12B](#hình-ảnh-12b) · [Hình ảnh 12A](#hình-ảnh-12a) · [Bản đồ](#bản-đồ-theo-chương) · [Bảng bot](#bảng-bot) · [42 đặc tính](#42-đặc-tính)
 
 Owner duyệt giai đoạn 11 lúc 00:01 ngày 24/12/2026 và giao Claude viết. Bản 4046 đã đo trên Linux, chờ thử máy. [Bảng theo bản đồ](#giai-đoạn-11--4046) · [Nghiệm thu và quay lại](#nghiệm-thu-4046) · [Bản 4043](https://github.com/trungtn87/ai-petserve/blob/1785bb5/docs/owner/Z-DEF.md)
+
+## Module mở ở cấp 3
+
+2.26.0+4067 · **Nháp, chưa đạt cân bằng.** Chương 12–60 bot giỏi đạt 90,6% khi đổi module, hơn 2,45 điểm phần trăm so với khi giữ nguyên. Bot thường còn 57,6% thắng ngay và có bài kẹt. Chưa duyệt merge hay phát hành.
+
+### Cách chơi và cách thử
+
+1. Nghiên cứu Đạn nảy và Đạn xuyên giáp ở căn cứ. Ở [Chuẩn bị](../../packages/z_def/test/goldens/linux/modules_prepare.png), chọn tháp và kỹ năng. Cặp phụ thuộc module ghi điều kiện khi đã có đủ hai tháp và đã nghiên cứu module đó.
+2. Chọn Súng liên thanh vừa xây. [Cấp trận 2](../../packages/z_def/test/goldens/linux/modules_level2.png) báo trước module. Nâng lên [cấp trận 3](../../packages/z_def/test/goldens/linux/modules_level3.png) để gắn. Cấp Thân ở căn cứ không mở module trong trận. Chưa dùng lần nào thì chọn cấp nghiên cứu cao nhất, hòa thì theo thứ tự trong Module.
+3. Chạm tên còn lại để đổi miễn phí. Tháp ngừng bắn một giây. Chạm lại nút sáng hoặc lúc đang nâng, dời hay bị trói sẽ không đổi. Đổi xóa điện tích và nhịp Đóng băng. Quái đã trúng đòn tiếp tục chịu hiệu ứng. [Siêu tháp](../../packages/z_def/test/goldens/linux/modules_surge.png) vẫn nằm ở hàng lệnh cũ.
+4. Đổi ở một tháp rồi kiểm tra tháp cùng loại đã cấp 3 vẫn giữ module riêng. Tháp tiếp theo lên cấp 3 dùng lựa chọn vừa đổi. Bán rồi xây lại về cấp 1. Đánh tiếp giữ tháp. Thử thắng, thua hoặc thoát, đóng và mở lại để kiểm tra lựa chọn được nhớ.
+5. Máy chỉ huy dùng module cấp cao nhất và thử thêm đội dọn bầy mặt đất khi có tháp bắn được quái bay. Chạy thử và đánh thật cùng luật. Tháp ghép không gắn module.
+
+Bản lưu vẫn dùng schema 10 và khóa `z_def.save.v10`. Trường `lastModules` không bắt buộc, bỏ qua tên lạ và sai loại tháp. Ghi vào máy khi gắn hoặc đổi, không gọi thêm mạng. Bản sao Drive cũ vẫn đọc được. Bản ghi chiến dịch mới dùng luật 12, lưu bộ ban đầu và lệnh đổi. Sinh tồn, Lái máy và bản ghi đến luật 11 giữ luật cũ. Giữ nguyên bầy quái, tỷ lệ, Dò hang và thẻ gặp lần đầu của 1A.
+
+### Đối chiếu bot
+
+Hai bên dùng hạt giống 1 và quái theo khu từ Chương 6. Chương 1 đo riêng với nâng tháp trong trận ở cả hai bên. Từ bài 6 dùng cùng tiến trình mẫu sau bài 5 như phép đo 1A. Đến Chương 11 dùng đội hình đối chứng. Chương 61–120 chạy lại từ đầu như 1A, kể cả lượt tích lũy của bot giỏi. Đổi module chỉ dựa vào quái hiện trên sân trong tầm tháp. Ví dụ, gặp nhóm từ ba con hoặc có màng thì dùng Đạn nảy, gặp một con có giáp hoặc trùm thì dùng Đạn xuyên giáp. Bot thường và đội cố định không đổi.
+
+Kẹt là chưa thắng sau 40 lượt, gồm cả các lần nới luật. Như phép đo giai đoạn 13, sau khi ghi kẹt, bộ đo mở bài tiếp theo bằng một sao giả để đo hết chặng. Không cộng lần mở đó vào tỷ lệ thắng. Số sau bài kẹt là mô phỏng tiếp, không chứng minh đi được hết chiến dịch. Dòng lâu nhất ghi số bài và số lượt của bot thường, đội cố định, bot giỏi theo thứ tự đó.
+
+| Chương 1–11 · 55 bài | 2.25.0 | 2.26.0 |
+|---|---:|---:|
+| Thường thắng ngay | 51 (92,7%) | 46 (83,6%) |
+| Cố định 3★ ngay | 29 (52,7%) | 28 (50,9%) |
+| Giỏi 3★ trong ba lượt | 42 (76,4%) | 37 (67,3%) |
+| Giỏi giữ module 3★ trong ba lượt | 42 | 36 |
+| Lâu nhất | 36 × 7, 36 × 7, 54 × 4 | 31 × 11, 31 × 11, 37 × 4 |
+| Bài kẹt | 0 | 0 |
+
+| Chương 12–60 · 245 bài | 2.25.0 | 2.26.0 |
+|---|---:|---:|
+| Thường thắng ngay | 163 (66,5%) | 141 (57,6%) |
+| Cố định 3★ ngay | 124 (50,6%) | 108 (44,1%) |
+| Giỏi 3★ trong ba lượt | 225 (91,8%) | 222 (90,6%) |
+| Giỏi giữ module 3★ trong ba lượt | 225 | 216 (88,2%) |
+| Lâu nhất | 215 × 8, 222 × 7, 229 × 38 | 175 × 24, 175 × 40, 229 × 38 |
+| Bài kẹt | 0 | 1 · đội cố định tại 175 |
+
+| Chương 61–120 · 300 bài | 2.25.0 | 2.26.0 |
+|---|---:|---:|
+| Thường thắng ngay | 155 (51,7%) | 124 (41,3%) |
+| Cố định 3★ ngay | 96 (32,0%) | 73 (24,3%) |
+| Giỏi 3★ trong ba lượt | 214 (71,3%) | 188 (62,7%) |
+| Giỏi giữ module 3★ trong ba lượt | 214 | 180 (60,0%) |
+| Lâu nhất | 477 × 23, 419 × 21, 501 × 36 | 420 × 40, 420 × 40, 419 × 40 |
+| Bài kẹt khác nhau | 0 | 6 |
+
+Chặng xa, bot thường kẹt 420, 465, 485. Đội cố định kẹt 420, 460, 465, 485. Bot giỏi đổi module kẹt 419, 469. Bot giỏi giữ module không kẹt. Mức tăng khi đổi là 1,82 điểm ở Chương 1–11, 2,45 điểm ở 12–60 và 2,67 điểm ở 61–120. Chặng đầu chưa đạt 2 điểm. Không thể kết luận đổi luôn có lợi.
+
+**Đã dừng chỉnh số.** Lượt thăm dò ở giá 1,5 lần, bot thường thắng 142/245 và đội cố định kẹt 175. Hạ xuống 1,2 lần vẫn kẹt. Bản nháp dùng giá 1,2 lần cho tháp thường có module nghiên cứu, bán hoàn nửa số đã chi. Khi gắn module, hệ số sát thương của tháp tăng 30%. Không tăng thêm tầm, thời gian giữ chân hay sức đốt mỗi giây. Giữ giá cũ cho tháp ghép và tháp chưa có module. Không chỉnh máu quái. Ở bài 175, đội cố định có thể vỡ tường ngay đợt đầu khi tháp chỉ mới cấp 1–2. Bot thường giảm 9,09 điểm ở Chương 1–11, vượt mức 5 điểm, và còn thiếu 6 trận thắng ngay để đạt 60% ở 12–60.
+
+### Lượt gắn và sát thương
+
+Bảng tính tất cả lượt của bot thường, cố định và giỏi có đổi, từ Chương 12 đến 120. Mỗi cột là lượt gắn tự động cộng lượt đổi sang module đó, rồi đến phần trăm sát thương tháp ghi được trong thời gian gắn. Mẫu số gồm cả tháp chưa có module và tháp ghép. Đây không phải mức sát thương tăng thêm do riêng module. Tháp hỗ trợ có thể hữu ích dù ít sát thương.
+
+| Module | 12–60 | 61–120 |
+|---|---:|---:|
+| Đạn xuyên giáp | 4370 · 15,49% | 6297 · 10,83% |
+| Đạn nảy | 2877 · 11,04% | 3972 · 9,31% |
+| Đạn chùm | 804 · 7,85% | 932 · 5,90% |
+| Đạn cháy | 0 · 0,00% | 0 · 0,00% |
+| Đóng băng | 0 · 0,00% | 0 · 0,00% |
+| Giòn lạnh | 192 · 0,50% | 202 · 0,33% |
+| Quạt đôi | 1116 · 6,63% | 1496 · 4,42% |
+| Luồng xoáy | 0 · 0,00% | 0 · 0,00% |
+| Laser phá màng | 0 · 0,00% | 0 · 0,00% |
+| Tách tia | 97 · 0,76% | 94 · 0,33% |
+| Giật choáng | 190 · 0,99% | 322 · 0,71% |
+| Tụ điện | 219 · 0,52% | 305 · 0,44% |
+| Đầu nổ xuyên | 122 · 1,25% | 121 · 0,60% |
+| Khói mù | 0 · 0,00% | 0 · 0,00% |
+| Độc đậm đặc | 124 · 1,01% | 171 · 0,85% |
+| Vòi phun dài | 0 · 0,00% | 0 · 0,00% |
+| Khóa cáp | 1 · <0,01% | 0 · 0,00% |
+| Móc thép | 31 · 0,03% | 18 · 0,01% |
+| Axit mạnh | 69 · 0,23% | 103 · 0,18% |
+| Axit đặc | 0 · 0,00% | 0 · 0,00% |
+| Kính khuếch đại | 0 · 0,00% | 0 · 0,00% |
+| Soi khe giáp | 0 · 0,00% | 0 · 0,00% |
+| Bình nén | 0 · 0,00% | 0 · 0,00% |
+| Bình keo | 0 · 0,00% | 0 · 0,00% |
+| Răng lửa | 0 · 0,00% | 0 · 0,00% |
+| Pin lớn | 0 · 0,00% | 0 · 0,00% |
+
+Không thấy bot gắn Đạn cháy, Đóng băng, Luồng xoáy, Laser phá màng, Khói mù, Vòi phun dài hay Axit đặc ở hai chặng này. Khóa cáp rất hiếm. Bot giữ lựa chọn cũ và không thử hết hai nhánh. Chưa có đối chứng để kết luận các module này yếu. Sáu module của Mắt thần, Máy thả bình độc và Chuồng chó máy nằm ngoài đội hình của phép đo.
+
+### Kiểm tra và quay lại
+
+Trong `packages/z_def`, chạy `flutter test test/battle_modules_test.dart test/battle_modules_ui_test.dart` và `flutter test -r expanded test/module_*_test.dart`. Sáu tệp bot tách theo chiến lược và chặng, có kiểm ngưỡng. Giữ nguyên các bài đo cũ. Test cũ duy nhất sửa là `ui_test.dart` ở bước kiểm tra nút chọn Đạn xuyên giáp sau khi mua. Ảnh chuẩn cũ cập nhật là `loadout.png`. Các ảnh mới 412 × 915 ở trên. Ảnh `phase6.png` và `tree_card.png` vẫn mô tả giao diện cũ, đang chờ cho phép cập nhật.
+
+Chưa thử điện thoại. Muốn quay lại thì dùng mã 2.25.0 trước PR, giữ nguyên dữ liệu v10. Bản cũ bỏ qua trường mới và không hiểu lệnh đổi trong bản ghi luật 12.
 
 ## Mỗi khu một bầy quái
 

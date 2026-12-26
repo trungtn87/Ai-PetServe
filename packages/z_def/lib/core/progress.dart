@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:math';
 
+import 'catalog.dart' show Module;
 import 'config.dart';
 import 'chapters.dart';
 import 'evolution.dart';
@@ -133,10 +134,28 @@ class Progress {
   final towers = <TowerType, int>{};
   final ammo = <TowerType, int>{};
   final modules = <String, int>{};
+  final lastModules = <TowerType, Module>{};
   final skills = <Skill, int>{};
   final passives = <Passive, int>{};
   final stars = <int, int>{};
 
+  Iterable<Module> researched(TowerType type) =>
+      Module.values.where((m) => m.owner == type && (modules[m.name] ?? 0) > 0);
+
+  Module? preferredModule(TowerType type) {
+    final last = lastModules[type];
+    if (last != null && (modules[last.name] ?? 0) > 0) return last;
+    Module? best;
+    for (final m in researched(type)) {
+      if (best == null || modules[m.name]! > modules[best.name]!) best = m;
+    }
+    return best;
+  }
+
+  Map<TowerType, String> defaultsFor(Iterable<TowerType> types) => {
+    for (final type in types)
+      if (preferredModule(type) case final m?) type: m.name,
+  };
   int chapter = 1;
   final generated = <int, Scenario>{};
   String? get mainTower {
@@ -359,6 +378,10 @@ class Progress {
         'skills': {for (final e in skills.entries) e.key.name: e.value},
         'passives': {for (final e in passives.entries) e.key.name: e.value},
         'modules': modules,
+        if (lastModules.isNotEmpty)
+          'lastModules': {
+            for (final e in lastModules.entries) e.key.name: e.value.name,
+          },
         'stars': {for (final e in stars.entries) e.key.toString(): e.value},
         'won': stars.keys.toList(),
       });
@@ -393,6 +416,13 @@ class Progress {
       throw const FormatException('Sai cấp bị động');
     }
     read('modules', p.modules, (s) => s, 3);
+    if (data['lastModules'] case final Map saved) {
+      for (final m in Module.values) {
+        if (saved[m.owner.name] == m.name && p.modules.containsKey(m.name)) {
+          p.lastModules[m.owner] = m;
+        }
+      }
+    }
     if (data.containsKey('samples')) {
       read('samples', p.samples, Mutation.values.byName, 0x7fffffffffffffff);
     }

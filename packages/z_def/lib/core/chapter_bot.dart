@@ -12,6 +12,8 @@ class ChapterBot {
   final bool legacyRules;
   final List<Upgrade> items;
   final int seed;
+  bool battleModules = false;
+  void Function(Game)? onDecision;
 
   Game play(
     Scenario level,
@@ -34,10 +36,19 @@ class ChapterBot {
     if (!kit.allowed(progress, items, level.limit)) {
       throw ArgumentError('Món chưa mở');
     }
+    if (battleModules) {
+      kit = Loadout(
+        towers: kit.towers,
+        fusion: kit.fusion,
+        skills: kit.skills,
+        modules: progress.defaultsFor(kit.towers),
+      );
+    }
     final game = Game(
       level,
       seed: seed,
       legacyRules: legacyRules,
+      battleModules: battleModules,
       tacticSeed: tacticSeed,
       progress: progress,
       loadout: kit,
@@ -139,6 +150,7 @@ class ChapterBot {
             }
           }
         }
+        onDecision?.call(game);
         if (!novice && game.tick > level.waves.length * hz * 150) _cover(game);
         final saving = upgrades && game.surgeOpen && game.surgePick != null;
         if (saving) game.surge(game.surgePick!.slot);
@@ -211,6 +223,7 @@ class ChapterBot {
   List<Attempt> campaign(
     List<Scenario> levels,
     Loadout Function(int, Progress) pick, {
+    bool upgrades = false,
     required bool novice,
     required int Function(int, Progress) upgrade,
   }) {
@@ -224,6 +237,7 @@ class ChapterBot {
           p,
           pick(level, p),
           novice: novice,
+          upgrades: upgrades,
           number: level,
         );
         final result = p.finish(
@@ -309,8 +323,11 @@ class ChapterReport {
     List<Scenario> levels, {
     this.legacyRules = false,
     bool compare = true,
+    bool battleModules = false,
+    bool upgrades = false,
   }) {
-    final bot = ChapterBot(catalog, legacyRules: legacyRules);
+    final bot = ChapterBot(catalog, legacyRules: legacyRules)
+      ..battleModules = battleModules;
     final plan = [
       for (final id in [
         'battery',
@@ -327,12 +344,14 @@ class ChapterReport {
       levels,
       (n, p) => _kit(n, p, novice: true),
       novice: true,
+      upgrades: upgrades,
       upgrade: (_, p) => bot.spend(p, plan),
     );
     experts = bot.campaign(
       levels,
       (n, p) => _kit(n, p, novice: false),
       novice: false,
+      upgrades: upgrades,
       upgrade: _standard,
     );
     if (!compare) return;

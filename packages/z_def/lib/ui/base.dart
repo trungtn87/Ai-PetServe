@@ -145,7 +145,6 @@ class _BaseState extends State<Base> {
   int get slotsUsed => towers.length + (fusion == null ? 0 : 1);
   final towers = <TowerType>{};
   final skills = <Skill>{};
-  final modules = <TowerType, String>{};
 
   /// Máy chỉ huy đang đánh thử trong đầu để tìm cách thắng.
   bool planning = false;
@@ -339,7 +338,6 @@ class _BaseState extends State<Base> {
       level = n;
       towers.clear();
       fusion = null;
-      modules.clear();
       skills.clear();
       final suggested = suggestion(n, scenario(n));
       for (final i in widget.items.where((u) => u.unlocked(p))) {
@@ -347,10 +345,6 @@ class _BaseState extends State<Base> {
           final type = TowerType.values.byName(i.id);
           if (suggested != null && !suggested.contains(type)) continue;
           towers.add(type);
-          final available = Module.values.where(
-            (m) => m.owner == type && p.modules.containsKey(m.name),
-          );
-          if (available.length == 1) modules[type] = available.single.name;
         }
         if (i.category == Category.active && skills.length < 2) {
           skills.add(Skill.values.byName(i.id));
@@ -371,7 +365,7 @@ class _BaseState extends State<Base> {
       fusion: fusion,
       towers: towers,
       skills: skills,
-      modules: modules,
+      modules: p.defaultsFor(towers),
     );
     if (!p.available(n) ||
         !loadout.allowed(p, widget.items, scenario(n).limit)) {
@@ -1372,12 +1366,17 @@ class _BaseState extends State<Base> {
               ),
           ],
         ),
-        ..._modules(open),
-        for (final combo in Combo.available(towers, modules))
-          Text(
-            '${combo.label} · ${combo.detail}',
-            style: const TextStyle(color: GcColors.core),
-          ),
+        for (final combo in Combo.available(towers, {
+          for (final m in [Module.fire, Module.ion])
+            if ((p.modules[m.name] ?? 0) > 0) m.owner: m.name,
+        }))
+          Text(switch (combo) {
+            Combo.burn =>
+              'Đại bác + Súng liên thanh · ${combo.detail} (khi gắn Đạn cháy)',
+            Combo.ion =>
+              'Cột điện + Tia laser · ${combo.detail} (khi gắn Laser phá màng)',
+            _ => '${combo.label} · ${combo.detail}',
+          }, style: const TextStyle(color: GcColors.core)),
         _heading('Kỹ năng chủ động', skills.length, 2),
         Wrap(
           spacing: 10,
@@ -1607,66 +1606,11 @@ class _BaseState extends State<Base> {
           : () => setState(() {
               if (selected) {
                 towers.remove(t);
-                modules.remove(t);
               } else {
                 towers.add(t);
               }
             }),
     );
-  }
-
-  /// Mỗi tháp đang mang có một dòng chọn module, tháp chưa có module thì ẩn.
-  List<Widget> _modules(Iterable<Upgrade> open) {
-    final rows = [
-      for (final t in towers)
-        (
-          t,
-          [
-            ...open.where(
-              (u) =>
-                  u.category == Category.module &&
-                  u.owner == t &&
-                  u.rank(p) > 0,
-            ),
-          ],
-        ),
-    ].where((r) => r.$2.isNotEmpty);
-    if (rows.isEmpty) return const [];
-    return [
-      const Padding(
-        padding: EdgeInsets.symmetric(vertical: 6),
-        child: Text(
-          'Chọn tối đa 1 module cho mỗi tháp.',
-          style: TextStyle(color: GcColors.textMuted),
-        ),
-      ),
-      for (final (t, options) in rows)
-        Wrap(
-          spacing: 8,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            Text(
-              t.label,
-              style: TextStyle(
-                color: GcColors.tower(t),
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            for (final m in options)
-              ChoiceChip(
-                label: Text('${m.label} · ${m.rank(p)}'),
-                selected: modules[t] == m.id,
-                onSelected: (v) => setState(() {
-                  if (v) {
-                    modules[t] = m.id;
-                  } else {
-                    modules.remove(t);
-                  }
-                }),
-              ),
-          ],
-        ),
-    ];
   }
 }
 

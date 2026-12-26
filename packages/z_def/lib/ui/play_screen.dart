@@ -133,7 +133,13 @@ class PlayScreenState extends State<PlayScreen>
     level: widget.level,
     effects: true,
     progress: widget.campaign.progress,
-    loadout: widget.loadout,
+    battleModules: true,
+    loadout: Loadout(
+      towers: widget.loadout.towers,
+      fusion: widget.loadout.fusion,
+      skills: widget.loadout.skills,
+      modules: widget.campaign.progress.defaultsFor(widget.loadout.towers),
+    ),
   );
 
   Set<String> _sheets() => {
@@ -1172,6 +1178,14 @@ class PlayScreenState extends State<PlayScreen>
 
   /// Bảng điều khiển dưới bàn: gợi ý, thẻ tháp và hàng nút.
   Widget _controls() {
+    final t = _mode == _Mode.select ? _tower : null;
+    final options = !game.battleModules || t == null || t.fusion != null
+        ? const <Module>[]
+        : game.progress.researched(t.type).toList();
+    final next = t?.battleLevel == 2 && options.isNotEmpty
+        ? game.nextModule(t!.type)
+        : null;
+    final locked = options.isNotEmpty && t!.battleLevel < 3;
     final prepare = game.phase == Phase.prepare;
     return Column(
       children: [
@@ -1179,7 +1193,11 @@ class PlayScreenState extends State<PlayScreen>
           height: 26,
           child: _fit(
             Text(
-              _hint,
+              locked
+                  ? (next == null
+                        ? 'Module mở ở cấp 3'
+                        : 'Module mở ở cấp 3 · Nâng 3 gắn ${next.label}')
+                  : _hint,
               style: const TextStyle(
                 color: GcColors.text,
                 fontWeight: FontWeight.w600,
@@ -1187,7 +1205,15 @@ class PlayScreenState extends State<PlayScreen>
             ),
           ),
         ),
-        SizedBox(height: 92, child: _actions()),
+        // Chia lại đúng 92 điểm, giữ nguyên sân và hàng kỹ năng.
+        if (options.isNotEmpty)
+          SizedBox(
+            height: 44,
+            child: Row(
+              children: [for (final m in options) _moduleButton(t!, m)],
+            ),
+          ),
+        SizedBox(height: options.isEmpty ? 92 : 48, child: _actions()),
         const SizedBox(height: 6),
         SizedBox(
           height: 48,
@@ -1317,7 +1343,10 @@ class PlayScreenState extends State<PlayScreen>
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(fill == null ? 12 : 20),
                   ),
-                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  padding: EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: sub == null ? 0 : 5,
+                  ),
                 ),
                 onPressed: enabled
                     ? () => setState(() {
@@ -1360,30 +1389,39 @@ class PlayScreenState extends State<PlayScreen>
     );
   }
 
-  Widget _stacked(String label, String sub, bool cost) => Column(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      Text(
-        label,
-        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
-      ),
-      const SizedBox(height: 3),
-      Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (cost) const Icon(Icons.bolt, size: 18, color: GcColors.energy),
-          Text(
-            sub,
-            style: gcNumbers.copyWith(
-              fontSize: cost ? 17 : 14,
-              color: GcColors.text,
-              fontWeight: FontWeight.w800,
-            ),
+  Widget _stacked(String label, String sub, bool cost) {
+    final compact = _tower?.battleModules == true;
+    final height = compact ? 1.1 : null;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          label,
+          style: TextStyle(
+            height: height,
+            fontSize: 14,
+            fontWeight: FontWeight.w700,
           ),
-        ],
-      ),
-    ],
-  );
+        ),
+        SizedBox(height: compact ? 1 : 3),
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (cost) const Icon(Icons.bolt, size: 18, color: GcColors.energy),
+            Text(
+              sub,
+              style: gcNumbers.copyWith(
+                height: height,
+                fontSize: cost ? 17 : 14,
+                color: GcColors.text,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
 
   static const _lift = [
     Shadow(color: Color(0x99000000), offset: Offset(0, 1.5)),
@@ -1487,6 +1525,79 @@ class PlayScreenState extends State<PlayScreen>
     );
   }
 
+  void _remember(Tower t) {
+    final p = widget.campaign.progress;
+    if (p.lastModules[t.type] == t.module) return;
+    p.lastModules[t.type] = t.module!;
+    unawaited(_saveProgress(upload: false));
+  }
+
+  Widget _moduleButton(Tower t, Module m) {
+    final active = t.module == m;
+    final enabled = game.canSwitch(t, m);
+    final color = Color(m.color);
+    final rank = game.progress.modules[m.name]!;
+    return Expanded(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 3),
+        child: Semantics(
+          selected: active,
+          child: Opacity(
+            opacity: active || enabled ? 1 : .55,
+            child: TextButton(
+              key: ValueKey('battle-${m.name}'),
+              style: TextButton.styleFrom(
+                minimumSize: const Size.fromHeight(44),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                backgroundColor: GcColors.background,
+                disabledBackgroundColor: active ? color : GcColors.background,
+                foregroundColor: color,
+                disabledForegroundColor: active
+                    ? GcColors.background
+                    : GcColors.text,
+                side: BorderSide(color: active ? Colors.white : color),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+              onPressed: enabled
+                  ? () => setState(() {
+                      if (!game.switchModule(t.slot, m)) return;
+                      _remember(t);
+                      _notice =
+                          '${m.label} · ${m.atRank(rank).split(".").first}';
+                    })
+                  : null,
+              child: _fit(
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (active) ...[
+                      const Icon(
+                        Icons.check_circle,
+                        color: GcColors.background,
+                        size: 17,
+                      ),
+                      const SizedBox(width: 4),
+                    ],
+                    Text(
+                      '${m.label} · Cấp $rank',
+                      style: TextStyle(
+                        color: active ? GcColors.background : GcColors.text,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _actions() {
     final t = _tower;
     if (_mode != _Mode.select) {
@@ -1540,7 +1651,13 @@ class PlayScreenState extends State<PlayScreen>
             upgrade != null && t.offline == 0 && game.energy >= upgrade
                 ? () {
                     if (game.upgrade(t.slot)) {
-                      _notice = 'Cấp trận ${t.battleLevel} · Ngừng bắn 1 giây';
+                      if (t.module case final m? when game.battleModules) {
+                        _remember(t);
+                        _notice = 'Đã gắn ${m.label}';
+                      } else {
+                        _notice =
+                            'Cấp trận ${t.battleLevel} · Ngừng bắn 1 giây';
+                      }
                     }
                   }
                 : null,
@@ -1549,7 +1666,13 @@ class PlayScreenState extends State<PlayScreen>
             cost: upgrade != null,
             tooltip: upgrade == null
                 ? null
-                : '${t.nextEffect} · Ngừng bắn 1 giây',
+                : [
+                    t.nextEffect,
+                    if (t.battleLevel == 2 && t.fusion == null)
+                      if (game.nextModule(t.type) case final m?)
+                        'Gắn ${m.label}',
+                    'Ngừng bắn 1 giây',
+                  ].join(' · '),
           ),
         if (game.fighting)
           _button(
@@ -1872,10 +1995,13 @@ class PlayScreenState extends State<PlayScreen>
         ),
         Text('Bùng sức ${game.overloads} lần'),
         for (final pair in game.combos)
-          Text(
-            '${pair.label} thêm ${((game.bonus[pair] ?? 0) / 1000).round()} ${pair == Combo.ion ? "sát thương màng nhầy" : "sát thương"}',
-            style: const TextStyle(color: GcColors.core),
-          ),
+          if (!game.battleModules ||
+              pair != Combo.burn && pair != Combo.ion ||
+              game.bonus.containsKey(pair))
+            Text(
+              '${pair.label} thêm ${((game.bonus[pair] ?? 0) / 1000).round()} ${pair == Combo.ion ? "sát thương màng nhầy" : "sát thương"}',
+              style: const TextStyle(color: GcColors.core),
+            ),
       ],
     ),
   );

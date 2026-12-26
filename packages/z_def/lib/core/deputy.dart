@@ -45,6 +45,7 @@ class Deputy {
   Game open(BattlePlan plan, {bool effects = false}) => Game(
     scenario,
     seed: 1,
+    battleModules: true,
     level: level,
     effects: effects,
     progress: progress,

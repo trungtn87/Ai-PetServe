@@ -116,15 +116,16 @@ extension GardenBattle on Game {
     // Giữ nguồn mỗi lớp để chia đúng sát thương, kháng và thông thạo.
     for (var i = 0; i < layers; i++) {
       if (r.poison.length == 5) r.poison.removeAt(0);
-      r.poison.add(t);
+      r.poison.add((source: t, power: t.modulePower));
     }
   }
 
   void _poisonTick(Robot r) {
     if (++r.poisonClock == hz) {
       r.poisonClock = 0;
-      for (final t in r.poison) {
-        _hit(r, TowerType.spore.damage * t.factor, t, true);
+      for (final layer in r.poison) {
+        final t = layer.source;
+        _hit(r, TowerType.spore.damage * t.factorWith(layer.power), t, true);
         if (r.hp <= 0) return;
       }
     }
@@ -132,7 +133,7 @@ extension GardenBattle on Game {
   }
 
   void _spreadPoison(Robot dead) {
-    final source = dead.poison.last;
+    final source = dead.poison.last.source;
     final radius = source.apex == Apex.colony ? 2.0 : 1.0;
     var best = radius * radius;
     Robot? next;

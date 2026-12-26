@@ -370,6 +370,7 @@ extension Gadgets on Game {
       if (t.fusion == Fusion.venomPack) _poison(r, t);
       if (t.module == Module.fangs && r.hp > 0) {
         r.burning = t;
+        r.burnRank = t.rank;
         if (r.burnTicks == 0) r.burnClock = 0;
         r.burnTicks = 4 * hz;
       }

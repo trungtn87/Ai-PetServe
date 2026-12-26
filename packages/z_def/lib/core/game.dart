@@ -41,6 +41,7 @@ enum Order {
   more,
   call,
   steer,
+  switchModule,
 }
 
 typedef Command = ({
@@ -195,7 +196,7 @@ class Robot {
   int maxHp;
   final int group;
   int poisonTicks = 0, poisonClock = 0, bound = 0;
-  late final poison = <Tower>[];
+  late final poison = <({Tower source, double power})>[];
   bool surfaced = false;
 
   /// Tháp hạ con này, chỉ để vẽ vụ nổ đúng màu.
@@ -207,6 +208,7 @@ class Robot {
   // Cùng đơn vị phần nghìn máu với sát thương tích lũy.
   int shield;
   int burnTicks = 0, burnClock = 0, vulnerability = 0, slowLeft = 0;
+  int burnRank = 0, brittleRank = 0;
   Tower? burning, chilling;
   bool get canRepair => burnTicks == 0;
   final int id;
@@ -301,6 +303,7 @@ class Tower {
     this.scale = 1,
     this.weather = Weather.clear,
     this.open = false,
+    this.battleModules = false,
     this.core,
   }) : priority = switch (type) {
          TowerType.antiAir => Priority.air,
@@ -308,7 +311,7 @@ class Tower {
          _ => Priority.nearest,
        };
   // Bản đồ nhiều đường: ô giữa bàn bắn được cả phía dưới ô.
-  final bool open;
+  final bool open, battleModules;
   bool get inner => open && slotRow(slot) < wallRow && !type.everyColumn;
   int get _behind => depth ~/ 3;
   // Biến thể giảm sát thương tháp. 1 khi bài không có biến thể này.
@@ -351,8 +354,9 @@ class Tower {
   final Apex? apex;
   final int refinement;
   int rapidRemainder = 0, sweepClock = 0;
-  final int level, ammo, rank;
-  final Module? module;
+  final int level, ammo;
+  int rank;
+  Module? module;
   int iceTicks = 0;
   int battleLevel = 1, charge = 0;
   int get appearance => (level - 1) ~/ 3;
@@ -376,9 +380,11 @@ class Tower {
           TowerType.jar => 'Mỗi lượt thả 2 bình',
           TowerType.kennel => 'Giữ chân thêm 1 quái',
         };
+  // Tháp ghép và tháp chưa nghiên cứu module giữ giá cũ.
+  double get _thirdPrice => battleModules ? 1.2 : 1.5;
   double? get upgradeCost => switch (battleLevel) {
     1 => type.cost.toDouble(),
-    2 => 1.5 * type.cost,
+    2 => _thirdPrice * type.cost,
     _ => null,
   };
 
@@ -389,7 +395,8 @@ class Tower {
     TowerType.seer => 'Sát thương ×2,5 và soi thêm 30 điểm % tới hết trận',
     _ => 'Sát thương ×2,5 tới hết trận',
   };
-  double get refund => type.cost * const <double>[0, .5, 1, 1.75][battleLevel];
+  double get refund =>
+      type.cost * (battleLevel == 3 ? 1 + _thirdPrice / 2 : battleLevel / 2);
   int get mudStrength {
     final slow =
         30 +
@@ -498,7 +505,16 @@ class Tower {
     return ticks;
   }
 
-  double get factor =>
+  // Luật 12 thưởng một lần từ lúc xây nếu đã nghiên cứu module.
+  double get modulePower =>
+      (battleModules ? 1.6 : 1.0) *
+      switch (module) {
+        Module.toxin || Module.silt => 1 + rank * .1,
+        Module.barb => 1 + rank * .2,
+        _ => 1.0,
+      };
+  double get factor => factorWith(modulePower);
+  double factorWith(double power) =>
       (1 + (level - 1) * .1) *
       (battleLevel >= 2 ? 1.25 : 1) *
       (1 + refinement * .03) *
@@ -513,11 +529,7 @@ class Tower {
       scale *
       weather.damage(type) *
       (type == TowerType.swamp ? 1 + .1 * (ammo - 1) : 1) *
-      switch (module) {
-        Module.toxin || Module.silt => 1 + rank * .1,
-        Module.barb => 1 + rank * .2,
-        _ => 1.0,
-      } *
+      power *
       (1 + (enhancements?.damage ?? 0) / 100) *
       (fusion == null ? 1 : 1.6) *
       (surged ? surgePower : 1);
@@ -604,6 +616,7 @@ class Game {
     required this.seed,
     this.effects = false,
     this.legacyRules = false,
+    this.battleModules = false,
     this.synergies = true,
     this.tacticSeed,
     this.level = 0,
@@ -636,7 +649,7 @@ class Game {
   }
 
   final int level;
-  final bool legacyRules;
+  final bool legacyRules, battleModules;
   bool get gardenRules => !legacyRules && scenario.gardenRules;
   late final _gardenRng = SeededRng(seed ^ (level * 8191) ^ 0xd01);
   late final _windRng = SeededRng(seed ^ (level * 313) ^ 0x51d);
@@ -751,7 +764,7 @@ class Game {
         },
       );
     }
-    final id = loadout.modules[type];
+    final id = battleModules ? null : loadout.modules[type];
     final rank = progress.modules[id] ?? 0;
     final module = rank > 0 ? Module.values.byName(id!) : null;
     return Tower(
@@ -763,6 +776,7 @@ class Game {
       apex: progress.apex[type],
       refinement: progress.refinement(type),
       ammo: progress.rounds(type),
+      battleModules: battleModules && progress.researched(type).isNotEmpty,
       module: module,
       rank: rank,
       scale: scenario.damageScale,
@@ -871,6 +885,13 @@ class Game {
       : ((t.damage + t.damageFraction / 1000) * 100 / totalDamage).round();
 
   String get lossHint {
+    final suggestPierce =
+        contacts.containsKey(RobotType.heavy) &&
+        (!battleModules ||
+            loadout.towers.contains(TowerType.gun) &&
+                (progress.modules['pierce'] ?? 0) > 0);
+    const pierceHint =
+        'Nâng Súng liên thanh lên cấp 3 rồi đổi sang Đạn xuyên giáp.';
     if (contacts.containsKey(RobotType.breaker) &&
         !towers.any((t) => t.priority == Priority.danger)) {
       return 'Quái húc tường đã tới đích. Chọn ưu tiên Nguy hiểm để chặn sớm.';
@@ -879,9 +900,10 @@ class Game {
         !towers.any((t) => t.type == TowerType.antiAir)) {
       return 'Mắt bay đã áp sát tường thép. Hãy bổ sung Quạt lốc.';
     }
-    if (contacts.containsKey(RobotType.heavy) &&
-        !towers.any((t) => t.module == Module.pierce)) {
-      return 'Gã khổng lồ đã tới tường thép. Gắn Đạn xuyên giáp để xuyên giáp.';
+    if (suggestPierce && !towers.any((t) => t.module == Module.pierce)) {
+      return battleModules
+          ? 'Gã khổng lồ đã tới tường thép. $pierceHint'
+          : 'Gã khổng lồ đã tới tường thép. Gắn Đạn xuyên giáp để xuyên giáp.';
     }
     if (scenario.lanes != null &&
         towers.isNotEmpty &&
@@ -907,8 +929,10 @@ class Game {
     if (contacts.containsKey(RobotType.flying)) {
       return 'Đặt thêm Quạt lốc để chặn Mắt bay.';
     }
-    if (contacts.containsKey(RobotType.heavy)) {
-      return 'Gắn Đạn xuyên giáp để xuyên giáp Gã khổng lồ.';
+    if (suggestPierce) {
+      return battleModules
+          ? pierceHint
+          : 'Gắn Đạn xuyên giáp để xuyên giáp Gã khổng lồ.';
     }
     if (contacts.containsKey(RobotType.breaker)) {
       return 'Hãy ưu tiên Quái húc tường ngay khi chúng vào tầm.';
@@ -920,7 +944,7 @@ class Game {
   final int seed;
   final bool effects, synergies;
   late final combos = synergies
-      ? Combo.available(loadout.towers, loadout.modules)
+      ? Combo.available(loadout.towers, battleModules ? null : loadout.modules)
       : <Combo>{};
   final bonus = <Combo, int>{};
   void _credit(Combo pair, Tower t, int amount) {
@@ -1029,6 +1053,38 @@ class Game {
       issue(Order.build, slot, TowerType.values.length);
   bool move(int from, int to) => issue(Order.move, from, to);
   bool upgrade(int column) => issue(Order.upgrade, column);
+  // Giữ nguyên bộ mang vào trận để phát lại từ đúng lựa chọn ban đầu.
+  final equipped = <TowerType, Module>{};
+  Module? nextModule(TowerType type) {
+    if (!battleModules) return null;
+    if (equipped[type] case final m?) return m;
+    return progress
+            .researched(type)
+            .where((m) => m.name == loadout.modules[type])
+            .firstOrNull ??
+        progress.preferredModule(type);
+  }
+
+  void _equip(Tower tower, Module module) {
+    tower.module = module;
+    tower.rank = progress.modules[module.name]!;
+    tower.charge = tower.iceTicks = 0;
+    equipped[tower.type] = module;
+  }
+
+  bool canSwitch(Tower t, Module m) =>
+      battleModules &&
+      t.fusion == null &&
+      t.battleLevel == 3 &&
+      t.offline == 0 &&
+      t.module != null &&
+      t.module != m &&
+      m.owner == t.type &&
+      (progress.modules[m.name] ?? 0) > 0;
+
+  bool switchModule(int slot, Module m) =>
+      issue(Order.switchModule, slot, m.index);
+
   bool sell(int column) => issue(Order.sell, column);
   bool aim(int column, Priority priority, [int? target]) =>
       issue(Order.aim, column, priority.index, target);
@@ -1119,6 +1175,18 @@ class Game {
         _spend(cost);
         tower.battleLevel++;
         tower.offline = hz;
+        if (battleModules && tower.battleLevel == 3 && tower.fusion == null) {
+          final m = nextModule(tower.type);
+          if (m != null) _equip(tower, m);
+        }
+      case Order.switchModule:
+        if (tower == null || argument < 0 || argument >= Module.values.length) {
+          return false;
+        }
+        final m = Module.values[argument];
+        if (!canSwitch(tower, m)) return false;
+        _equip(tower, m);
+        tower.offline = max(tower.offline, hz);
       case Order.sell:
         if (tower == null) return false;
         energy += tower.refund;
@@ -1450,6 +1518,7 @@ class Game {
     if (source != null) {
       if (effects) _trace(source, r);
       r.chilling = source;
+      r.brittleRank = source.module == Module.brittle ? source.rank : 0;
       r.slowLeft =
           progress.iceHold * (source.has(Trait.hold) ? 110 : 100) ~/ 100;
     } else if (r.slowLeft > 0) {
@@ -1460,10 +1529,12 @@ class Game {
     r.wet = true;
     r.slowed = true;
     if (r.distance != end) source.slowTicks++;
-    if (source.module == Module.brittle) {
+    final brittle = battleModules
+        ? r.brittleRank
+        : (source.module == Module.brittle ? source.rank : 0);
+    if (brittle > 0) {
       r.vulnerability =
-          ([0, 15, 25, 35][source.rank] *
-                  (source.has(Trait.brittle) ? 1.08 : 1))
+          ([0, 15, 25, 35][brittle] * (source.has(Trait.brittle) ? 1.08 : 1))
               .round();
     }
     return min(
@@ -1552,7 +1623,9 @@ class Game {
           r.burnClock = 0;
           _apply(
             r,
-            t.fusion == Fusion.twister ? 8000 : [0, 5, 8, 12][t.rank] * 1000,
+            t.fusion == Fusion.twister
+                ? 8000
+                : [0, 5, 8, 12][battleModules ? r.burnRank : t.rank] * 1000,
             t,
           );
           if (r.hp == 0) continue;
@@ -1857,6 +1930,7 @@ class Game {
       if (t.module == Module.fire && r.hp > 0) {
         r.shredded = combos.contains(Combo.burn);
         r.burning = t;
+        r.burnRank = t.rank;
         // Làm mới hiệu lực, giữ mốc sát thương mỗi giây.
         if (r.burnTicks == 0) r.burnClock = 0;
         r.burnTicks = 4 * hz;
@@ -2144,6 +2218,7 @@ class Game {
               (r.column - other.column).abs() <= 1 &&
               (r.row - other.row).abs() <= 1) {
             other.chilling = ice;
+            other.brittleRank = ice.module == Module.brittle ? ice.rank : 0;
             other.slowLeft = max(other.slowLeft, progress.iceHold);
             other.slowed = true;
           }

@@ -13,7 +13,7 @@ enum Combo {
   final String label, detail;
   static Set<Combo> available(
     Set<TowerType> towers,
-    Map<TowerType, String> modules,
+    Map<TowerType, String>? modules,
   ) {
     bool has(TowerType a, TowerType b) =>
         towers.contains(a) && towers.contains(b);
@@ -21,10 +21,10 @@ enum Combo {
       if (has(TowerType.ice, TowerType.cannon)) blast,
       if (has(TowerType.ice, TowerType.beam)) ramp,
       if (has(TowerType.cannon, TowerType.gun) &&
-          modules[TowerType.cannon] == 'fire')
+          (modules == null || modules[TowerType.cannon] == 'fire'))
         burn,
       if (has(TowerType.coil, TowerType.beam) &&
-          modules[TowerType.beam] == 'ion')
+          (modules == null || modules[TowerType.beam] == 'ion'))
         ion,
     };
   }

@@ -1684,7 +1684,7 @@ void main() {
       expect(find.text(change.mutation.label), findsOneWidget);
       expect(find.text(change.mutation.hint), findsOneWidget);
       expect(find.text('Súng băng'), findsOneWidget);
-      expect(find.text('Đạn xuyên giáp · 1'), findsOneWidget);
+      expect(find.text('Đạn xuyên giáp · 1'), findsNothing);
       expect(find.text('Quạt lốc'), findsNothing);
       await tap(tester, 'Vào trận');
       await tester.pumpAndSettle();

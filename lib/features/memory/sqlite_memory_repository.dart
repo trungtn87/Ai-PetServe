@@ -16,7 +16,7 @@ class SqliteMemoryRepository implements ChatMemoryRepository, ChatLogStore {
 
   static const String databaseName = 'petserve.db';
   static const String tableName = 'chat_messages';
-  static const int _databaseVersion = 4;
+  static const int _databaseVersion = 5;
   static const String logTable = 'chat_log';
   static const String logOpsTable = 'chat_log_ops';
 
@@ -81,8 +81,9 @@ class SqliteMemoryRepository implements ChatMemoryRepository, ChatLogStore {
         }
         if (oldVersion < 4) {
           await _createChatLog(db);
-          await _backfillChatLog(db);
         }
+        if (oldVersion < 5) await _addPrivacy(db);
+        if (oldVersion < 4) await _backfillChatLog(db);
       },
       onCreate: (db, version) async {
         await db.execute('''
@@ -101,6 +102,7 @@ class SqliteMemoryRepository implements ChatMemoryRepository, ChatLogStore {
           ON $tableName (created_at DESC, id DESC)
         ''');
         await _createChatLog(db);
+        await _addPrivacy(db);
       },
     );
   }
@@ -147,6 +149,15 @@ class SqliteMemoryRepository implements ChatMemoryRepository, ChatLogStore {
           ],
         ) ==
         1;
+  }
+
+  static Future<void> _addPrivacy(DatabaseExecutor db) async {
+    for (final table in [tableName, logTable]) {
+      await db.execute(
+        'ALTER TABLE $table ADD COLUMN private INTEGER NOT NULL DEFAULT 0',
+      );
+    }
+    await db.execute('ALTER TABLE $tableName ADD COLUMN sent_note TEXT');
   }
 
   static Future<void> _createChatLog(DatabaseExecutor db) async {
@@ -253,6 +264,7 @@ class SqliteMemoryRepository implements ChatMemoryRepository, ChatLogStore {
     'created_at': message.createdAt,
     'day': logDay(message.createdAt),
     'synced': 0,
+    'private': message.private ? 1 : 0,
   };
 
   static Future<void> _createSession(DatabaseExecutor db) async {
@@ -281,7 +293,16 @@ class SqliteMemoryRepository implements ChatMemoryRepository, ChatLogStore {
   }
 
   @override
-  Future<ConversationSnapshot> readConversation({int limit = 50}) async {
+  Future<ConversationSnapshot> forReply() => _snapshot(10, forReply: true);
+
+  @override
+  Future<ConversationSnapshot> readConversation({int limit = 50}) =>
+      _snapshot(limit);
+
+  Future<ConversationSnapshot> _snapshot(
+    int limit, {
+    bool forReply = false,
+  }) async {
     final db = await _getDb();
     return db.transaction((txn) async {
       final version = (await txn.rawQuery(
@@ -292,11 +313,16 @@ class SqliteMemoryRepository implements ChatMemoryRepository, ChatLogStore {
         orderBy: 'created_at DESC, id DESC',
         limit: limit,
       );
+      final messages = rows.reversed.map(ChatMessage.fromMap).toList();
+      final ordinary = forReply && messages.any((m) => m.private)
+          ? (await _ordinary(txn, limit)).reversed
+          : messages;
       return ConversationSnapshot(
         version['session'] as int,
-        rows.reversed.map(ChatMessage.fromMap).toList(),
+        messages,
         version['last_id'] as int? ?? 0,
         version['interpreter'] as String?,
+        forReply ? ordinary.map((m) => m.toContextMemory()).toList() : const [],
       );
     });
   }
@@ -405,10 +431,21 @@ class SqliteMemoryRepository implements ChatMemoryRepository, ChatLogStore {
     );
   }
 
+  Future<List<ChatMessage>> _ordinary(DatabaseExecutor db, int limit) async {
+    final rows = await db.query(
+      tableName,
+      where: 'private = 0',
+      orderBy: 'created_at DESC, id DESC',
+      limit: limit,
+    );
+    return rows.map(ChatMessage.fromMap).toList();
+  }
+
   @override
   Future<List<MemoryEntry>> getRecent({int limit = 10}) async {
-    final recent = await getRecentMessages(limit: limit);
-    return recent.reversed
+    if (limit <= 0) return const [];
+    final db = await _getDb();
+    return (await _ordinary(db, limit))
         .map(
           (m) => MemoryEntry(
             id: '${m.id ?? 0}',
@@ -434,7 +471,7 @@ class SqliteMemoryRepository implements ChatMemoryRepository, ChatLogStore {
     final db = await _getDb();
     final rows = await db.query(
       logTable,
-      where: 'synced = 0',
+      where: 'private = 0 AND synced = 0',
       orderBy: 'created_at ASC, uid ASC',
       limit: limit,
     );
@@ -481,7 +518,7 @@ class SqliteMemoryRepository implements ChatMemoryRepository, ChatLogStore {
   Future<ChatLogCounts> counts() async {
     final db = await _getDb();
     final row = (await db.rawQuery(
-      'SELECT (SELECT COUNT(*) FROM $logTable WHERE synced = 0) AS pending, '
+      'SELECT (SELECT COUNT(*) FROM $logTable WHERE private = 0 AND synced = 0) AS pending, '
       '(SELECT COUNT(*) FROM $logOpsTable) AS deletes',
     )).single;
     return ChatLogCounts(
@@ -504,7 +541,7 @@ class SqliteMemoryRepository implements ChatMemoryRepository, ChatLogStore {
         : "WHERE session IN (SELECT session FROM $logTable WHERE plain LIKE ? ESCAPE '\\')";
     final rows = await db.rawQuery(
       'SELECT session, MIN(created_at) AS started, MAX(created_at) AS ended, '
-      'COUNT(*) AS n, SUM(CASE WHEN synced = 0 THEN 1 ELSE 0 END) AS pending '
+      'MIN(private) AS only_private, COUNT(*) AS n, SUM(CASE WHEN private = 0 AND synced = 0 THEN 1 ELSE 0 END) AS pending '
       'FROM $logTable $filter GROUP BY session ORDER BY ended DESC LIMIT ?',
       [if (folded.isNotEmpty) like, limit],
     );
@@ -513,7 +550,7 @@ class SqliteMemoryRepository implements ChatMemoryRepository, ChatLogStore {
       final id = row['session'] as String;
       final previewRows = await db.query(
         logTable,
-        columns: ['content'],
+        columns: ['content', 'private'],
         where: folded.isEmpty
             ? "session = ? AND role = 'user'"
             : "session = ? AND plain LIKE ? ESCAPE '\\'",
@@ -524,7 +561,7 @@ class SqliteMemoryRepository implements ChatMemoryRepository, ChatLogStore {
       final fallback = previewRows.isEmpty
           ? await db.query(
               logTable,
-              columns: ['content'],
+              columns: ['content', 'private'],
               where: 'session = ?',
               whereArgs: [id],
               orderBy: 'created_at ASC',
@@ -537,6 +574,8 @@ class SqliteMemoryRepository implements ChatMemoryRepository, ChatLogStore {
           startedAt: row['started'] as int,
           endedAt: row['ended'] as int,
           count: row['n'] as int,
+          privatePreview: fallback.isNotEmpty && fallback.first['private'] == 1,
+          onlyPrivate: row['only_private'] == 1,
           pending: row['pending'] as int? ?? 0,
           preview: fallback.isEmpty
               ? ''
@@ -564,20 +603,21 @@ class SqliteMemoryRepository implements ChatMemoryRepository, ChatLogStore {
     final db = await _getDb();
     return db.transaction((txn) async {
       final days = (await txn.rawQuery(
-        'SELECT DISTINCT day FROM $logTable WHERE session = ? ORDER BY day',
+        'SELECT DISTINCT day FROM $logTable WHERE session = ? AND private = 0 ORDER BY day',
         [session],
       )).map((row) => row['day'] as String).toList();
-      if (days.isEmpty) return false;
       final removedFromChat = await txn.rawDelete(
         'DELETE FROM $tableName WHERE log_uid IN (SELECT uid FROM $logTable WHERE session = ?)',
         [session],
       );
       await txn.delete(logTable, where: 'session = ?', whereArgs: [session]);
-      await txn.insert(logOpsTable, {
-        'session': session,
-        'days': jsonEncode(days),
-        'created_at': DateTime.now().millisecondsSinceEpoch,
-      });
+      if (days.isNotEmpty) {
+        await txn.insert(logOpsTable, {
+          'session': session,
+          'days': jsonEncode(days),
+          'created_at': DateTime.now().millisecondsSinceEpoch,
+        });
+      }
       if (removedFromChat > 0) {
         await txn.rawUpdate(
           'UPDATE conversation_state SET session = session + 1 WHERE id = 1',
@@ -621,7 +661,7 @@ class _SqliteChatLogLease implements ChatLogLease {
   @override
   Future<bool> canWrite(String session) => _guarded((txn) async {
     final rows = await txn.rawQuery(
-      'SELECT 1 FROM chat_log WHERE session = ? '
+      'SELECT 1 FROM chat_log WHERE private = 0 AND session = ? '
       'AND NOT EXISTS (SELECT 1 FROM chat_log_ops WHERE session = ?) LIMIT 1',
       [session, session],
     );

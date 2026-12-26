@@ -16,6 +16,7 @@ import '../alarm/domain/countdown_tool.dart';
 import '../pet_overlay/state/pet_state.dart';
 import 'ai_brain_provider.dart';
 import 'ai_config.dart';
+import 'health_prompt.dart';
 import 'claude_fallback_store.dart';
 import 'claude_transport.dart';
 import 'model_catalog.dart';
@@ -125,6 +126,7 @@ class GeminiAiBrainProvider implements AiBrainProvider {
   Future<AiResponse> generateReply({
     required String prompt,
     ChatActionContext? actions,
+    HealthPrompt? health,
     List<String> contextMemories = const <String>[],
   }) async {
     final trimmedPrompt = prompt.trim();
@@ -137,7 +139,7 @@ class GeminiAiBrainProvider implements AiBrainProvider {
       );
     }
 
-    final hubService = driveHubService;
+    final hubService = health == null ? driveHubService : null;
     final connection = await hubService?.configLoader();
     final hubConfigured = connection?.isConfigured == true;
     Future<bool> current() async {
@@ -155,7 +157,8 @@ class GeminiAiBrainProvider implements AiBrainProvider {
     );
 
     final interpreter = actions?.interpreter;
-    if (interpreter == null &&
+    if (health == null &&
+        interpreter == null &&
         !hubConfigured &&
         _looksLikeDriveHubCommand(trimmedPrompt)) {
       return const AiResponse(
@@ -172,7 +175,10 @@ class GeminiAiBrainProvider implements AiBrainProvider {
     final apiKey = (await apiKeyLoader())?.trim();
     if (apiKey == null || apiKey.isEmpty) {
       const code = 'MISSING_API_KEY';
-      onErrorLog?.call(code, 'Chưa cấu hình Gemini API Key.');
+      onErrorLog?.call(
+        code,
+        health == null ? 'Chưa cấu hình Gemini API Key.' : 'gemini',
+      );
       return const AiResponse(
         text: 'Z chưa có Gemini API Key nè. Bạn mở app chính PetServe và dán API Key vào phần Cấu hình AI giúp Z nhé!',
         suggestedMood: PetMood.idle,
@@ -188,25 +194,31 @@ class GeminiAiBrainProvider implements AiBrainProvider {
       ModelVendor.gemini,
       config.primaryModel,
       AiConfig.defaultPrimaryModel,
+      health != null,
     );
     final fallbackModel = await _checkedModel(
       ModelVendor.gemini,
       config.fallbackModel,
       AiConfig.defaultFallbackModel,
+      health != null,
     );
 
-    final body = _buildRequestBody(
-      prompt: trimmedPrompt,
-      contextMemories: contextMemories,
-      systemPrompt: config.systemPrompt,
-      memoryCore: config.memoryCore,
-      ownerRules: config.rules,
-      includeDriveTools: hubConfigured,
-      includeMusic: actions?.music != null && interpreter == null,
-      playbackContext: interpreter == null ? await actions?.playbackContext?.call() : null,
-    );
+    final body =
+        health?.body(config, trimmedPrompt) ??
+        _buildRequestBody(
+          prompt: trimmedPrompt,
+          contextMemories: contextMemories,
+          systemPrompt: config.systemPrompt,
+          memoryCore: config.memoryCore,
+          ownerRules: config.rules,
+          includeDriveTools: hubConfigured,
+          includeMusic: actions?.music != null && interpreter == null,
+          playbackContext: interpreter == null
+              ? await actions?.playbackContext?.call()
+              : null,
+        );
 
-    if (interpreter != null) {
+    if (health == null && interpreter != null) {
       body.remove('tools');
       body['systemInstruction'] = {
         'parts': [
@@ -220,7 +232,8 @@ class GeminiAiBrainProvider implements AiBrainProvider {
         ],
       };
     }
-    final claude = await _claudeSetup();
+    final private = health != null;
+    final claude = await _claudeSetup(private);
     final geminiModels = <String>[
       primaryModel,
       if (fallbackModel != primaryModel) fallbackModel,
@@ -233,7 +246,9 @@ class GeminiAiBrainProvider implements AiBrainProvider {
     if (skipGemini) {
       onErrorLog?.call(
         'GEMINI_COOLDOWN',
-        'Gemini vừa hết lượt, gọi thẳng ${claude.model}',
+        private
+            ? claude.model
+            : 'Gemini vừa hết lượt, gọi thẳng ${claude.model}',
       );
     }
 
@@ -252,10 +267,16 @@ class GeminiAiBrainProvider implements AiBrainProvider {
           apiKey: apiKey,
           body: body,
         );
+        if (outcome.errorCode != 'NETWORK_ERROR') {
+          health?.recipients.add('Gemini');
+        }
         if (!await current()) return _cancelled();
         geminiTried++;
 
         if (outcome.isSuccess) {
+          if (private && outcome.functionCalls.isNotEmpty) {
+            return _healthToolError;
+          }
           if (interpreter != null && outcome.functionCalls.isNotEmpty) {
             return _translationError;
           }
@@ -278,6 +299,7 @@ class GeminiAiBrainProvider implements AiBrainProvider {
         if (outcome.statusCode != 429) allGemini429 = false;
         if (!_canMoveOn(outcome)) {
           return _buildErrorResponse(
+            private: private,
             outcome: outcome,
             model: model,
             isFallbackAttempted: i > 0,
@@ -292,12 +314,14 @@ class GeminiAiBrainProvider implements AiBrainProvider {
             await claude.underCap()) {
           break;
         }
-        _logFallback(outcome, model, geminiModels[i + 1]);
+        _logFallback(outcome, model, geminiModels[i + 1], private);
       }
     }
 
     if (claude == null) {
       return _buildErrorResponse(
+        private: private,
+        suggestClaude: private,
         outcome: lastOutcome!,
         model: lastModel,
         isFallbackAttempted: geminiTried > 1,
@@ -309,9 +333,11 @@ class GeminiAiBrainProvider implements AiBrainProvider {
     }
     if (!await claude.underCap()) {
       return _buildErrorResponse(
+        private: private,
         outcome: _CallOutcome(
           errorCode: 'CLAUDE_DAILY_CAP',
-          detail: 'Đã dùng hết ${claude.settings.dailyCap} lượt Claude hôm nay.',
+          detail:
+              'Đã dùng hết ${claude.settings.dailyCap} lượt Claude hôm nay.',
         ),
         model: claude.model,
         geminiError: lastOutcome?.errorCode,
@@ -321,7 +347,7 @@ class GeminiAiBrainProvider implements AiBrainProvider {
 
     if (!await current()) return _cancelled();
     if (lastOutcome != null) {
-      _logFallback(lastOutcome, lastModel, claude.model);
+      _logFallback(lastOutcome, lastModel, claude.model, private);
     }
     final callDay = await claude.store.recordClaudeCall();
     final claudeOutcome = await _callClaude(
@@ -331,9 +357,14 @@ class GeminiAiBrainProvider implements AiBrainProvider {
     );
     if (claudeOutcome.errorCode == 'NETWORK_ERROR') {
       await claude.store.refundClaudeCall(callDay);
+    } else {
+      health?.recipients.add('Claude');
     }
     if (!await current()) return _cancelled();
     if (claudeOutcome.isSuccess) {
+      if (private && claudeOutcome.functionCalls.isNotEmpty) {
+        return _healthToolError;
+      }
       if (interpreter != null && claudeOutcome.functionCalls.isNotEmpty) {
         return _translationError;
       }
@@ -350,6 +381,7 @@ class GeminiAiBrainProvider implements AiBrainProvider {
       );
     }
     return _buildErrorResponse(
+      private: private,
       outcome: claudeOutcome,
       model: claude.model,
       isFallbackAttempted: true,
@@ -367,10 +399,17 @@ class GeminiAiBrainProvider implements AiBrainProvider {
         outcome.errorCode == 'EMPTY_RESPONSE';
   }
 
-  void _logFallback(_CallOutcome outcome, String model, String next) {
+  void _logFallback(
+    _CallOutcome outcome,
+    String model,
+    String next,
+    bool private,
+  ) {
     onErrorLog?.call(
       _fallbackCode(outcome),
-      '$model trả về ${outcome.statusCode ?? outcome.errorCode}, chuyển sang $next',
+      private
+          ? model
+          : '$model trả về ${outcome.statusCode ?? outcome.errorCode}, chuyển sang $next',
     );
   }
 
@@ -390,6 +429,7 @@ class GeminiAiBrainProvider implements AiBrainProvider {
     ModelVendor vendor,
     String configured,
     String fallback,
+    bool private,
   ) async {
     final name = configured.trim();
     if (name.isEmpty) return fallback;
@@ -402,12 +442,12 @@ class GeminiAiBrainProvider implements AiBrainProvider {
     }
     onErrorLog?.call(
       'MODEL_NOT_IN_LIST',
-      '$name không có trong danh sách model, dùng $fallback',
+      private ? name : '$name không có trong danh sách model, dùng $fallback',
     );
     return fallback;
   }
 
-  Future<_ClaudeSetup?> _claudeSetup() async {
+  Future<_ClaudeSetup?> _claudeSetup(bool private) async {
     final store = claudeStore;
     final loader = claudeKeyLoader;
     if (store == null || loader == null) return null;
@@ -420,6 +460,7 @@ class GeminiAiBrainProvider implements AiBrainProvider {
         ModelVendor.claude,
         settings.model,
         ClaudeFallbackSettings.defaultModel,
+        private,
       );
       return _ClaudeSetup(
         store: store,
@@ -517,6 +558,12 @@ class GeminiAiBrainProvider implements AiBrainProvider {
       },
     );
   }
+
+  static const _healthToolError = AiResponse(
+    text: 'Z chưa nhận được câu trả lời về sức khỏe. Bạn thử hỏi lại nhé.',
+    isError: true,
+    errorCode: 'HEALTH_TOOL_CALL',
+  );
 
   static const _translationError = AiResponse(
     text: 'Z chưa nhận được bản dịch. Hãy thử gửi lại câu.',
@@ -971,10 +1018,15 @@ class GeminiAiBrainProvider implements AiBrainProvider {
     required _CallOutcome outcome,
     required String model,
     required bool isFallbackAttempted,
+    required bool private,
+    bool suggestClaude = false,
     String? geminiError,
   }) {
     final code = outcome.errorCode ?? 'UNKNOWN_ERROR';
-    onErrorLog?.call(code, '$model: ${outcome.detail ?? code}');
+    onErrorLog?.call(
+      code,
+      private ? model : '$model: ${outcome.detail ?? code}',
+    );
 
     final vendor = _isClaudeModel(model) ? 'Claude' : 'Gemini';
     final String message;
@@ -1017,7 +1069,9 @@ class GeminiAiBrainProvider implements AiBrainProvider {
     }
 
     return AiResponse(
-      text: message,
+      text: suggestClaude
+          ? '$message Bạn có thể bật "Dùng Claude khi Gemini lỗi" và nhập khóa Claude trong Cấu hình AI.'
+          : message,
       suggestedMood: PetMood.idle,
       modelUsed: model,
       isFallbackUsed: isFallbackAttempted,
@@ -1028,7 +1082,7 @@ class GeminiAiBrainProvider implements AiBrainProvider {
         'model': model,
         'errorCode': code,
         'geminiError': ?geminiError,
-        'detail': outcome.detail,
+        if (!private) 'detail': outcome.detail,
       },
     );
   }

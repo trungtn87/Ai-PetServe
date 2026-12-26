@@ -14,6 +14,9 @@ import 'package:flutter/services.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/bridge/overlay_bridge.dart';
 import '../../../core/bridge/overlay_message.dart';
+import '../../health/health_chat.dart';
+import '../../health/health_chat_widgets.dart';
+import '../../health/health_question.dart';
 import '../../memory/conversation_events.dart';
 import '../../music/music_commands.dart';
 import '../../memory/interpreter_mode.dart';
@@ -92,6 +95,16 @@ class _MiniChatPanelState extends State<MiniChatPanel>
     with WidgetsBindingObserver {
   static const double _peekPetSize = 76;
   static const double _topOverflow = 28;
+
+  bool _healthEnabled = false;
+
+  Future<bool> _refreshHealth() async {
+    final enabled = await healthChatEnabled();
+    if (mounted && _healthEnabled != enabled) {
+      setState(() => _healthEnabled = enabled);
+    }
+    return enabled;
+  }
 
   List<String> get _effectiveQuickChips {
     final custom = widget.quickChips;
@@ -412,6 +425,7 @@ class _MiniChatPanelState extends State<MiniChatPanel>
 
   void _watchHistory() {
     _historyPoll?.cancel();
+    unawaited(_refreshHealth().catchError((Object _) => false));
     _historyPoll = Timer.periodic(const Duration(seconds: 5), (_) async {
       try {
         await _syncPlan();
@@ -419,6 +433,7 @@ class _MiniChatPanelState extends State<MiniChatPanel>
         if (mounted && revision != (_session, _lastInsertedId)) {
           await _loadHistory();
         }
+        if (mounted) await _refreshHealth();
       } catch (_) {
         /* Read again on the next event or visibility change. */
       }
@@ -701,7 +716,40 @@ class _MiniChatPanelState extends State<MiniChatPanel>
 
     if (await _routeActions(text) || !mounted) return;
     if (overrideText == null && _inputController.text.trim() != text) return;
-    if (MoneyCommand.parse(text) != null) {
+    final repository = widget.memoryRepository;
+    ConversationSnapshot? checked;
+    HealthQuestion? health;
+    if (!_deskOn && !InterpreterMode.oneTurn(text) && mayAskHealth(text)) {
+      _working = true;
+      try {
+        if (await _refreshHealth()) {
+          final snapshot = await repository.forReply();
+          if (!mounted || (_session != null && snapshot.session != _session)) {
+            return;
+          }
+          if (snapshot.interpreter == null &&
+              InterpreterMode.after(null, text) == null &&
+              !_deskOn) {
+            health = healthQuestion(text, snapshot.messages, DateTime.now());
+            checked = snapshot;
+          }
+        }
+      } catch (_) {
+        if (mounted) {
+          setState(
+            () => _voiceNotice = 'Chưa kiểm tra được phiên Chat. Hãy thử lại.',
+          );
+        }
+        return;
+      } finally {
+        _working = false;
+      }
+      if (!mounted ||
+          overrideText == null && _inputController.text.trim() != text) {
+        return;
+      }
+    }
+    if (health == null && MoneyCommand.parse(text) != null) {
       setState(() => _isSending = true);
       final opened = await openMoney(text);
       if (!mounted) return;
@@ -739,11 +787,10 @@ class _MiniChatPanelState extends State<MiniChatPanel>
 
     final requestId = ++_requestId;
     final displayedSession = _session;
-    final repository = widget.memoryRepository;
     final brain = widget.aiBrain;
     final bridge = widget.bridge;
     try {
-      final snapshot = await repository.readConversation(limit: 10);
+      final snapshot = checked ?? await repository.forReply();
       if (!mounted || requestId != _requestId) return;
       if (displayedSession != null && snapshot.session != displayedSession) {
         await _loadHistory();
@@ -751,7 +798,11 @@ class _MiniChatPanelState extends State<MiniChatPanel>
       }
       _session = snapshot.session;
       final user = await repository.insertMessageIfSession(
-        ChatMessage.now(role: ChatRole.user, content: text),
+        ChatMessage.now(
+          role: ChatRole.user,
+          content: text,
+          private: health != null,
+        ),
         snapshot.session,
       );
       if (user == null) {
@@ -764,7 +815,23 @@ class _MiniChatPanelState extends State<MiniChatPanel>
       final mode = InterpreterMode.after(snapshot.interpreter, text);
       final stop = snapshot.interpreter != null && InterpreterMode.stops(text);
       final translation = mode ?? (InterpreterMode.oneTurn(text) ? text : null);
-      var local = stop
+      Future<bool> current() async {
+        if (requestId != _requestId) return false;
+        final latest = await repository.readConversation(limit: 0);
+        return latest.session == snapshot.session && latest.interpreter == mode;
+      }
+
+      final result = health == null
+          ? null
+          : await answerHealth(
+              question: health,
+              text: text,
+              brain: brain,
+              current: current,
+            );
+      var local = health != null
+          ? null
+          : stop
           ? const AiResponse(text: 'Đã dừng phiên dịch.')
           : mounted &&
                 (translation == null ||
@@ -779,6 +846,7 @@ class _MiniChatPanelState extends State<MiniChatPanel>
             )
           : null;
       var reply =
+          result?.response ??
           local ??
           await brain.generateReply(
             prompt: text,
@@ -786,19 +854,13 @@ class _MiniChatPanelState extends State<MiniChatPanel>
               interpreter: translation,
               music: dispatchMusicCommand,
               playbackContext: musicPlaybackContext,
-              current: () async {
-                if (requestId != _requestId) return false;
-                final latest = await repository.readConversation(limit: 0);
-                return latest.session == snapshot.session &&
-                    latest.interpreter == mode;
-              },
+              current: current,
               confirm: _confirm,
             ),
-            contextMemories: snapshot.messages
-                .map((m) => m.toContextMemory())
-                .toList(),
+            contextMemories: snapshot.contextMemories,
           );
-      if (local == null &&
+      if (health == null &&
+          local == null &&
           translation == null &&
           reply.isError &&
           (const {
@@ -821,6 +883,8 @@ class _MiniChatPanelState extends State<MiniChatPanel>
         ChatMessage.now(
           role: ChatRole.model,
           content: reply.text,
+          private: health != null,
+          sentNote: result?.sentNote,
           modelUsed: local == null ? reply.modelUsed : 'petserve.local',
           isFallback: reply.isFallbackUsed,
         ),
@@ -1325,6 +1389,8 @@ class _MiniChatPanelState extends State<MiniChatPanel>
                       height: 1.38,
                     ),
                   ),
+                  if (message.private && message.sentNote != null)
+                    SentNote(message.sentNote!),
                   const SizedBox(height: 2),
                   Align(
                     alignment: Alignment.bottomRight,
@@ -1402,7 +1468,7 @@ class _MiniChatPanelState extends State<MiniChatPanel>
   }
 
   Widget _buildQuickChips(MiniChatPalette palette) {
-    final chips = _effectiveQuickChips;
+    final chips = [if (_healthEnabled) healthPrefix, ..._effectiveQuickChips];
     return SizedBox(
       height: 36,
       child: ListView.separated(
@@ -1414,7 +1480,9 @@ class _MiniChatPanelState extends State<MiniChatPanel>
           final rawChip = chips[index];
           return ActionChip(
             label: Text(
-              _chipLabel(rawChip),
+              rawChip == healthPrefix && _healthEnabled
+                  ? rawChip
+                  : _chipLabel(rawChip),
               style: TextStyle(
                 color: palette.chipText,
                 fontSize: 12,

@@ -30,6 +30,7 @@ Mỗi thay đổi bắt đầu từ một việc Owner thường làm. Xem Owner
 | Việc | Phương án ít thay đổi nhất | Phương án thử khi được duyệt |
 |---|---|---|
 | Nói với Z | Nút mic trong chat | Giữ pet để nói, nhả để xem bản chép. Chạm đúp vẫn mở chat. |
+| Hỏi sức khỏe | Bật ở cuối màn Sức khỏe sau khi đọc cảnh báo. Gợi ý “Sức khỏe:” đứng đầu Chat. | Gõ hoặc nói trong app hay Z nổi. Chạm “Đã gửi” dưới câu trả lời để xem số và nơi nhận. Khóa “Chỉ trên máy” trong lịch sử đánh dấu tin riêng. |
 | Xem nhanh công việc | Chạm “Hôm nay” trong chat | Vuốt lên nếu không gây nhầm với kéo pet. |
 | Bớt che màn hình | Tự nép cạnh sau 5 giây, kéo sát mép để nép ngay. | Chạm để hiện, chạm đúp mở chat, kéo ra để di chuyển. |
 | Xem video hoặc chơi game | Menu nhanh → Tạm ẩn Z. | Tự ẩn nếu Android 11 trở lên báo cả hai thanh hệ thống đang ẩn. |

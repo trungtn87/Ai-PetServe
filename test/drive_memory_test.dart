@@ -273,6 +273,83 @@ void main() {
     ChatMessage msg(String text, DateTime at, {ChatRole role = ChatRole.user}) =>
         ChatMessage(role: role, content: text, createdAt: at.millisecondsSinceEpoch);
 
+    test('v4 lên v5 giữ uid, tin thường đã đồng bộ và hàng chờ', () async {
+      await repo.insertMessage(ChatMessage.now(role: ChatRole.user, content: 'cũ'));
+      final lease = (await repo.tryAcquireSyncLease())!;
+      final uid = (await repo.pendingEntries()).single.uid;
+      await lease.markSynced([uid]);
+      await lease.release();
+      await repo.insertMessage(ChatMessage.now(role: ChatRole.model, content: 'chờ'));
+      await repo.close();
+      final db = await openDatabase(repo.customPath!);
+      Future<List<Object>> schema(Database db) async => [
+        await db.rawQuery('PRAGMA table_info(chat_messages)'),
+        await db.rawQuery('PRAGMA table_info(chat_log)'),
+      ];
+      final fresh = await schema(db);
+      await db.execute('ALTER TABLE chat_messages DROP COLUMN sent_note');
+      await db.execute('ALTER TABLE chat_messages DROP COLUMN private');
+      await db.execute('ALTER TABLE chat_log DROP COLUMN private');
+      await db.setVersion(4);
+      await db.close();
+      expect((await repo.pendingEntries()).single.content, 'chờ');
+      expect((await repo.getAllMessages()).length, 2);
+      expect((await repo.entries((await repo.sessions()).single.id))
+          .singleWhere((e) => e.synced).uid, uid);
+      await repo.close();
+      final upgraded = await openDatabase(repo.customPath!);
+      expect(await upgraded.getVersion(), 5);
+      expect(await schema(upgraded), fresh);
+      await upgraded.close();
+    });
+
+    test('tin riêng tìm được nhưng không lên Drive hay vào 10 tin thường', () async {
+      final script = _FakeScript();
+      ChatLogSync connect(_FakeScript drive) => ChatLogSync(
+        store: repo,
+        hub: DriveHubService(configLoader: () async => _hub, httpClient: MockClient(drive.handle)),
+      );
+      final sync = connect(script);
+      addTearDown(sync.dispose);
+      final private = ChatMessage.now(role: ChatRole.model, content: 'đêm riêng', private: true, sentNote: '12345');
+      await repo.insertMessage(private);
+      final only = (await repo.sessions()).single;
+      expect(only.onlyPrivate, isTrue);
+      expect(only.pending, 0);
+      await sync.syncNow();
+      expect(script.appendCalls, 0);
+      expect(await repo.deleteSession(only.id), isTrue);
+      expect(await repo.pendingDeletes(), isEmpty);
+      for (var i = 0; i < 11; i++) {
+        await repo.insertMessage(ChatMessage.now(role: ChatRole.user, content: 'tin $i'));
+      }
+      for (var i = 0; i < 12; i++) {
+        await repo.insertMessage(ChatMessage.now(role: ChatRole.model, content: private.content,
+            private: true, sentNote: private.sentNote));
+      }
+      final mixed = (await repo.sessions(query: 'dem rieng')).single;
+      expect(mixed.privatePreview, isTrue);
+      expect(mixed.pending, 11);
+      expect((await repo.counts()).pending, 11);
+      expect((await repo.entries(mixed.id)).where((e) => e.private).length, 12);
+      expect((await repo.forReply()).contextMemories, [for (var i = 1; i <= 10; i++) 'user: tin $i']);
+      expect((await repo.getRecent()).length, 10);
+      await sync.syncNow();
+      expect(script.lines, 11);
+      expect(jsonEncode(script.files), isNot(contains('riêng')));
+      await repo.close();
+      final next = _FakeScript();
+      final reconnected = connect(next);
+      addTearDown(reconnected.dispose);
+      await reconnected.syncNow();
+      expect(next.appendCalls, 0);
+      expect((await repo.getRecentMessages()).last.sentNote, '12345');
+      expect(await repo.deleteSession(mixed.id), isTrue);
+      await sync.syncNow();
+      expect(script.lines, 0);
+      expect(await repo.countMessages(), 0);
+    });
+
     test('20 tin gửi khi mất mạng lên Drive đúng 20 dòng, gửi lại vẫn 20', () async {
       final script = _FakeScript()..offline = true;
       final sync = ChatLogSync(

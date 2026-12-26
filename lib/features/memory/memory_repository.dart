@@ -35,6 +35,7 @@ abstract interface class ChatMemoryRepository implements MemoryRepository {
   Future<int> countMessages();
   Future<(int, int)> revision();
   Future<ConversationSnapshot> readConversation({int limit = 50});
+  Future<ConversationSnapshot> forReply();
   Future<ChatMessage?> insertMessageIfSession(ChatMessage message, int session);
 }
 
@@ -44,7 +45,9 @@ class ConversationSnapshot {
     this.messages,
     this.lastInsertedId, [
     this.interpreter,
+    this.contextMemories = const [],
   ]);
+  final List<String> contextMemories;
   final String? interpreter;
   final int lastInsertedId;
   final int session;
@@ -90,13 +93,31 @@ class InMemoryChatRepository implements ChatMemoryRepository {
       (_session, _messages.lastOrNull?.id ?? 0);
 
   @override
-  Future<ConversationSnapshot> readConversation({int limit = 50}) async {
+  Future<ConversationSnapshot> forReply() => _snapshot(10, forReply: true);
+
+  @override
+  Future<ConversationSnapshot> readConversation({int limit = 50}) =>
+      _snapshot(limit);
+
+  Future<ConversationSnapshot> _snapshot(
+    int limit, {
+    bool forReply = false,
+  }) async {
     final start = (_messages.length - limit).clamp(0, _messages.length);
     return ConversationSnapshot(
       _session,
       List.unmodifiable(_messages.sublist(start)),
       _messages.lastOrNull?.id ?? 0,
       _interpreter,
+      forReply
+          ? _messages.reversed
+                .where((m) => !m.private)
+                .take(10)
+                .map((m) => m.toContextMemory())
+                .toList()
+                .reversed
+                .toList()
+          : const [],
     );
   }
 
@@ -151,8 +172,9 @@ class InMemoryChatRepository implements ChatMemoryRepository {
 
   @override
   Future<List<MemoryEntry>> getRecent({int limit = 10}) async {
-    final recent = await getRecentMessages(limit: limit);
-    return recent.reversed
+    return _messages.reversed
+        .where((m) => !m.private)
+        .take(limit)
         .map(
           (m) => MemoryEntry(
             id: '${m.id ?? 0}',

@@ -19,6 +19,7 @@ public final class PetserveAndroidPlugin implements FlutterPlugin {
     private static final String MAIN_ACTIVITY = "com.trungtn87.petserve.MainActivity";
     private static final String MONEY_ACTIVITY = "com.trungtn87.petserve.MoneyActivity";
     private MethodChannel channel;
+    private MethodChannel healthChannel;
     private MethodChannel alarmChannel;
     private MethodChannel voiceChannel;
     private static boolean appResumed;
@@ -101,6 +102,13 @@ public final class PetserveAndroidPlugin implements FlutterPlugin {
     @Override
     public void onAttachedToEngine(FlutterPluginBinding binding) {
         Context context = binding.getApplicationContext();
+        try {
+            Class<?> health = Class.forName("com.trungtn87.petserve.health.HealthChatHandler");
+            healthChannel = (MethodChannel) health.getMethod("register", io.flutter.plugin.common.BinaryMessenger.class, Context.class)
+                .invoke(null, binding.getBinaryMessenger(), context);
+        } catch (ReflectiveOperationException error) {
+            android.util.Log.e("PetServe", "Health chat registration failed");
+        }
         // The app-owned alarm bridge must also be available to the overlay engine.
         try {
             Class<?> alarm = Class.forName("com.trungtn87.petserve.alarm.AlarmMethodHandler");
@@ -227,6 +235,10 @@ public final class PetserveAndroidPlugin implements FlutterPlugin {
     @Override
     public void onDetachedFromEngine(FlutterPluginBinding binding) {
         finishOpen(false);
+        if (healthChannel != null) {
+            healthChannel.setMethodCallHandler(null);
+            healthChannel = null;
+        }
         if (voiceChannel != null) {
             try {
                 Class.forName("com.trungtn87.petserve.voice.VoiceBridge").getMethod("unregister", MethodChannel.class).invoke(null, voiceChannel);

@@ -1,10 +1,79 @@
-# Z def · Module mở ở cấp 3 · 2.26.0+4067
+# Z def · Ghép tự do và hai đợt mới · 2.28.0+4069
 
 [Lộ trình](../ROADMAP.md) · [Quyết định](DECISIONS.md) · [Nghiệm thu](VALIDATION.md) · [Phiếu và số đo giai đoạn 1–7](https://github.com/trungtn87/Ai-PetServe/blob/1f39136df6ae326182b262dd9f7e98bf6013516e/docs/owner/Z-DEF.md)
 
 [Giai đoạn 8](https://github.com/trungtn87/ai-petserve/blob/c0b66f494d526415b9e5cefed03d4c31fba6428e/docs/owner/Z-DEF.md) · [Lắp lõi vào tháp](#lắp-lõi-vào-tháp) · [Đánh tiếp và gọi máy](#đánh-tiếp-và-gọi-máy) · [Bộ thẻ và ngã rẽ](#bộ-thẻ-và-ngã-rẽ) · [Món ghép và chạy tiếp](#món-ghép-và-chạy-tiếp) · [Ghép tháp bằng lõi](#ghép-tháp-bằng-lõi) · [Bốn máy, mỗi tầng một luật](#bốn-máy-mỗi-tầng-một-luật) · [Đợt cuối có chuyện](#đợt-cuối-có-chuyện) · [Trùm theo khu và ba tháp](#trùm-theo-khu-và-ba-tháp) · [Sửa lỗi 2.16.1](#sửa-lỗi-2161) · [Quà chờ](#quà-chờ) · [Ba trùm mới](#ba-trùm-mới) · [Sinh tồn](#sinh-tồn) · [Lái máy](#lái-máy) · [Căn cứ và các màn mới](#căn-cứ-và-các-màn-mới) · [Bản đồ nhiều đường](#bản-đồ-nhiều-đường) · [Hình ảnh 12B](#hình-ảnh-12b) · [Hình ảnh 12A](#hình-ảnh-12a) · [Bản đồ](#bản-đồ-theo-chương) · [Bảng bot](#bảng-bot) · [42 đặc tính](#42-đặc-tính)
 
 Owner duyệt giai đoạn 11 lúc 00:01 ngày 24/12/2026 và giao Claude viết. Bản 4046 đã đo trên Linux, chờ thử máy. [Bảng theo bản đồ](#giai-đoạn-11--4046) · [Nghiệm thu và quay lại](#nghiệm-thu-4046) · [Bản 4043](https://github.com/trungtn87/ai-petserve/blob/1785bb5/docs/owner/Z-DEF.md)
+
+## Ghép tự do và hai đợt mới
+
+**2.28.0+4069 · Bản nháp.** Hai thay đổi đi cùng một bản cài. Chưa đạt mốc của 16 cặp thường. [PR nháp #121 và bảng bot](https://github.com/trungtn87/Ai-PetServe/pull/121). Chờ thử trên điện thoại.
+
+1. Từ Chương 4, vào [Chuẩn bị](../../packages/z_def/test/goldens/linux/fusion_prepare.png) và mang tối đa năm loại tháp thường theo giới hạn của bài. Mua công thức cũ trong Cây tiến hóa để mở đòn hiếm. Công thức và lõi đã mua vẫn còn.
+2. Nâng hai tháp lên cấp trận 3. Khi đang đánh hoặc nghỉ, [kéo tháp nhập lên tháp giữ](../../packages/z_def/test/goldens/linux/fusion_drag.png). Xem tên, tác dụng và chiều ngược ở dưới sân. Lúc kéo, cả trận dừng. Thả ngoài để hủy. Chạm để chọn, giữ yên để Bùng sức, dùng nút Dời để chuyển ô.
+3. [Tháp giữ](../../packages/z_def/test/goldens/linux/fusion_selected.png) nghỉ một giây. Xây lại trên ô trống. Cùng loại được ×1,7 sát thương. Khác loại có quà của tháp nhập. Đúng chiều và đã học thì có thêm đòn riêng của [ghép hiếm](../../packages/z_def/test/goldens/linux/fusion_rare.png). Đổi module được, không thể tách hay ghép tiếp. Bán chỉ hoàn phần tháp giữ. Siêu tháp chỉ được giữ, quà không hưởng hệ số Siêu tháp.
+4. Mở một bài đã lưu, xem Trinh sát, chơi rồi mở lại. Hai đợt mới lật cột của hai đợt cuối. Đầu đàn và trùm chỉ ra ở đợt cuối thật. Ba đợt cuối tăng dần tới ×2 ở Chương 4–11, ×4,3 ở 12–60, ×2 từ 61. Trùm và quái do trùm gọi giữ máu cũ. Đánh tiếp dùng hệ số cuối nhân lũy thừa 2,0 / 1,8 / 2,1 cho quái thường. Đầu đàn giữ hệ số cuối như khi vừa thắng.
+5. Kiểm tra kho và phần thưởng theo số đợt gốc. Khi đợt đã ra hết và không con nào mất máu suốt 60 giây, quái nổi giận. Sát thương lên tường tăng gấp đôi và tiếp tục gấp đôi mỗi 30 giây cho tới khi quái mất máu.
+
+### Cân bằng trong bản nháp
+
+Chỉ tăng máu ở ba đợt cuối. Đo bot thường trên 245 bài × 3 hạt giống tại mỗi mốc thử. Do kết quả từng trận ảnh hưởng tới mua nâng cấp, tỉ lệ thắng không nhất thiết giảm ở mỗi nấc.
+
+| M ở Chương 12–60 | Thắng ngay | Tỉ lệ |
+|---|---|---|
+| 4 | 515/735 | 70,07% |
+| 4,1 | 521/735 | 70,88% |
+| 4,3 | 510/735 | 69,39% |
+
+Giữ ×1,7 cho cặp đôi. Súng băng đôi lên Siêu tháp giới hạn chậm ở 95% như mức tối đa của Siêu tháp cũ. Gió đi với Súng băng hoặc Bể axit giảm lực đẩy từ 0,4 xuống 0,28 ô. Với Bể axit, sát thương đất giảm từ 16 xuống 11,2. Quái đang chậm vì Súng băng đôi cũng chỉ lùi 0,28 ô, cách nhau ít nhất 2,6 giây. Khổng lồ và đầu đàn vẫn lùi nửa đoạn. Khi hiệu chỉnh ở M = 4, Bể axit Gió giảm từ 3,77 xuống 2,41. **Cáp móc đôi chưa đạt**. Đo ở M = 3 / 4 / 4,3 / 5 lần lượt được 0,98 / 1,08 / 1,13 / 1,02. Cặp đôi không có quà để chỉnh. Giữ nguyên tháp gốc, chờ quyết định trước khi vượt phạm vi.
+
+### 169 cách ghép
+
+Hạt giống 1 trên tám bài với M = 4,3. Hàng là tháp giữ, cột là tháp nhập. **153/169 cặp đạt 1,15–2,50.** In đậm 13 cặp dưới mốc và 3 cặp trên mốc, xét trước khi làm tròn. Bể axit Gió đạt 2,34 và Máy thả bình độc Lạnh đạt 1,55. Tia laser đôi, Cột điện đôi và Cáp móc đôi đều dưới mốc. Cặp đôi không có quà và không dùng hệ số hiếm. Giữ nguyên ×1,7 và tháp gốc, chưa duyệt thay luật.
+
+| Giữ / Nhập | Súng liên thanh | Đại bác | Súng băng | Quạt lốc | Tia laser | Cột điện | Súng cối lửa | Máy phun độc | Cáp móc | Bể axit | Tháp mắt thần | Máy thả bình độc | Chuồng chó máy |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Súng liên thanh | 1,26 | 1,43 | 1,62 | 1,68 | 1,27 | 1,24 | 1,35 | 1,26 | 1,38 | 1,45 | 1,30 | 1,41 | 2,02 |
+| Đại bác | 1,18 | 1,40 | 1,90 | 1,86 | 1,24 | 1,20 | 1,32 | 1,20 | 1,45 | 1,36 | 1,30 | 1,23 | 1,73 |
+| Súng băng | 1,53 | 2,42 | 1,47 | **2,63** | 1,89 | 1,66 | 1,63 | 1,83 | 1,76 | 2,41 | 1,74 | 1,61 | 2,09 |
+| Quạt lốc | 1,29 | 1,76 | 1,81 | 1,34 | 1,49 | 1,33 | 1,38 | 1,31 | 1,56 | 1,77 | 1,42 | 1,53 | 2,01 |
+| Tia laser | 1,27 | 1,56 | 1,79 | 1,90 | **1,12** | 1,29 | 1,51 | 1,38 | 1,51 | 1,59 | 1,32 | 1,53 | 2,30 |
+| Cột điện | **1,13** | 1,28 | 1,53 | 2,42 | 1,16 | **0,99** | 1,22 | **1,06** | **1,02** | 1,27 | **0,95** | 1,26 | 2,30 |
+| Súng cối lửa | **1,09** | 1,41 | 1,57 | 1,58 | 1,24 | 1,15 | 1,51 | **1,09** | 1,48 | 1,31 | 1,30 | 1,23 | 1,68 |
+| Máy phun độc | 1,26 | 1,48 | 1,66 | 1,97 | 1,26 | 1,27 | 1,25 | 1,39 | 1,65 | 1,59 | 1,34 | **1,13** | 2,06 |
+| Cáp móc | 1,43 | 2,47 | **1,12** | 1,16 | 1,95 | 1,62 | **2,55** | 1,68 | **1,13** | 2,46 | 1,51 | **2,77** | 1,84 |
+| Bể axit | 1,38 | 1,50 | 1,34 | 2,34 | 1,37 | 1,32 | 1,56 | 1,55 | 1,61 | 1,20 | 1,49 | 1,49 | 2,45 |
+| Tháp mắt thần | 1,56 | 2,33 | 1,45 | 1,64 | 2,01 | 1,50 | 1,74 | 1,56 | 1,57 | 2,32 | 1,33 | 1,76 | 1,70 |
+| Máy thả bình độc | 1,21 | 1,27 | 1,55 | 1,59 | 1,21 | 1,22 | 1,34 | **1,08** | 1,45 | 1,23 | 1,26 | 1,38 | 2,06 |
+| Chuồng chó máy | 1,32 | 1,73 | 1,39 | 1,37 | 1,55 | 1,28 | 1,57 | 1,34 | **1,13** | 1,59 | 1,43 | 1,63 | 1,29 |
+
+### 12 công thức hiếm
+
+Hệ số riêng thay hệ số 1,6 chung và chỉ áp dụng cho phần giữ trong chiến dịch luật 13. Đòn riêng và module vẫn hoạt động. Ở M = 4,3, Lưới điện hơn ghép thường 14,24% khi dùng hệ số 2,6. Tăng riêng hệ số này lên 3,2 cho mức chênh 29,40%. Cả 12 công thức đạt khoảng 20–60%.
+
+| Công thức | Hệ số | Thường / gốc | Hiếm / gốc | Hiếm hơn thường |
+|---|---:|---:|---:|---:|
+| Đạn napalm | 4,8 | 1,41 | 1,79 | 27,10% |
+| Bão lạnh | 1,6 | 1,81 | 2,51 | 38,24% |
+| Lưới điện | 3,2 | 1,53 | 1,98 | 29,40% |
+| Laser hồi năng | 4,2 | 1,27 | 1,55 | 22,32% |
+| Lốc lửa | 1,6 | 1,38 | 1,97 | 42,22% |
+| Bãi chông | 0,95 | 1,18 | 1,73 | 46,54% |
+| Bom khí độc | 3,5 | 1,97 | 2,56 | 29,82% |
+| Bể độc | 2,6 | 1,55 | 2,23 | 43,93% |
+| Đạn tẩm độc | 1,6 | 1,26 | 1,62 | 28,48% |
+| Mắt sấm | 1,6 | 1,50 | 2,29 | 52,84% |
+| Bãi mìn lửa | 2,3 | 1,34 | 1,74 | 29,79% |
+| Bầy chó độc | 2 | 1,34 | 2,04 | 52,14% |
+
+### Đo và thử lại
+
+Trong `packages/z_def`, chạy `flutter test -r expanded` trên Linux. Đo ba hạt giống 1, 2, 3 bằng `FUSION_REPORT=1 flutter test -r expanded test/fusion_{normal,skilled}_{near,far}_test.dart test/fusion_fixed_near_test.dart`. Mỗi hàng in số thắng ngay, 3★ ngay, 3★ trong ba lượt, số trận, số ghép, tổng nhịp, nhịp hết việc, số lần Đánh tiếp, số đợt vượt qua và bài kẹt. Các nhóm có 40, 245, 300 bài. So sánh luật 12, ghép theo sát thương và ghép ngẫu nhiên. Mặc định CI chạy riêng từng chặng, một hạt giống, không chạy bảng 169 cặp. Tập hợp đầu ra thành bảng Markdown bằng `dart run tool/fusion_report.dart log-bot.txt log-cap.txt`. Ô chưa đo ghi dấu gạch ngang.
+
+Chạy `dart run tool/fusion_pairs.dart` hoặc thêm `rare` để chỉ đo công thức. Mẫu gồm bài 116, 132, 148, 163, 181, 207, 229, 251. Mỗi bài giữ sáu ghế cố định, đặt Súng liên thanh và Cột điện ở hai ghế đầu để chống bay, Đại bác ở ghế cuối. Ba ghế còn lại dùng cùng một loại tháp giữ. Đo ngưỡng máu vẫn thắng bằng chia đôi, lấy trung bình tám ngưỡng rồi chia cho đội chưa ghép. Các cột lần lượt là tháp giữ, tháp nhập, ghép thường so với đội gốc, ghép hiếm so với đội gốc và hiếm so với thường.
+
+Giữ `z_def.save.v10` và lịch gốc 4–5 đợt. Chỉ tạo hai đợt khi lấy bài sau giảm khó. Bản ghi 13 lưu lệnh ghép, số đợt thêm và hệ số cuối. Bản ghi 9–12, Sinh tồn và Lái máy dùng luật cũ. Khi cần quay lại, hoàn tác cả hai commit và dựng bản có số build cao hơn. Giữ bản lưu, không dùng bản ghi 13 với trình phát cũ.
 
 ## Module mở ở cấp 3
 

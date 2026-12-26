@@ -635,7 +635,7 @@ class Tower {
 /// Cột và hàng đếm từ 1. Tick toàn ván gồm cả nghỉ, trừ chuẩn bị và tạm dừng.
 class Game {
   Game(
-    this.scenario, {
+    Scenario scenario, {
     required this.seed,
     this.effects = false,
     this.legacyRules = false,
@@ -647,7 +647,8 @@ class Game {
     List<Mutation>? mutations,
     Loadout? loadout,
     Progress? progress,
-  }) : mutations = List.unmodifiable(
+  }) : scenario = freeFusion ? scenario : scenario.original,
+       mutations = List.unmodifiable(
          mutations ?? progress?.evolution.at(level) ?? const <Mutation>[],
        ),
        _rng = SeededRng(seed),
@@ -712,7 +713,18 @@ class Game {
   int? _queenKilled;
   int _skillDamage = 0;
 
+  int? _quietSince;
+  int get rage {
+    if (_quietSince == null) return 0;
+    return ((tick - _quietSince!) ~/ (30 * hz) - 1).clamp(0, 30);
+  }
+
+  int get waveHealth =>
+      (scenario.robotHp * (extra > 0 ? extraHealth : scenario.wavePower(wave)))
+          .round();
+
   void _hurtWall(int damage, [Robot? r]) {
+    if (_quietSince != null) damage <<= rage;
     final absorbed = min(damage, _barrier);
     _barrier -= absorbed;
     _gates[r == null ? 0 : _gateFor(r)] -= damage - absorbed;
@@ -728,6 +740,7 @@ class Game {
 
   MatchStats get matchStats {
     final result = MatchStats(
+      rewardScale: scenario.rewardScale,
       slowTicks: history.fold<int>(0, (sum, t) => sum + t.slowTicks),
       overloads: overloads,
     );
@@ -1363,6 +1376,8 @@ class Game {
 
   void _begin() {
     clouds.clear();
+    _quietSince = null;
+    _giftFires.clear();
     waveTick = 0;
     rest = 0;
     movesLeft = 0;
@@ -1576,13 +1591,16 @@ class Game {
           ([0, 15, 25, 35][brittle] * (source.has(Trait.brittle) ? 1.08 : 1))
               .round();
     }
-    return min(
+    final strength =
+        min(
           75,
           (slow * (source.has(Trait.chill) ? 1.05 : 1)).round() +
               (source.battleLevel >= 2 ? 10 : 0),
         ) +
-        (source.surged ? 20 : 0) +
-        (source.doubled ? 12 : 0);
+        (source.surged ? 20 : 0);
+    // Giữ trần 75 + 20 của Siêu tháp cũ. Vượt 100% sẽ khiến
+    // quái đi lùi sau khi tan băng.
+    return source.doubled ? min(95, strength + 12) : strength;
   }
 
   void step() {
@@ -1616,13 +1634,12 @@ class Game {
           mutation: spawn.mutation,
           born: tick,
           group: spawn.group,
-          hpPercent: extra == 0
-              ? scenario.robotHp
-              : (scenario.robotHp * extraHealth).round(),
+          hpPercent: waveHealth,
           step: scenario.step,
         )..shield += spawn.shield,
       );
     }
+    if (freeFusion && _next == _pending.length) _quietSince ??= tick;
     if (scenario.herdShare > 0) _herdStep();
     if (_leading && _next * 2 >= _pending.length) _lead();
     for (final t in towers) {
@@ -1706,9 +1723,7 @@ class Game {
         continue;
       }
       // Phần dư theo 1/2000 để giữ chính xác nửa mức chậm cả ở cấp lẻ.
-      final strength = freeFusion
-          ? min(99, max(chill, smoke))
-          : max(chill, smoke);
+      final strength = max(chill, smoke);
       // Miễn chậm giữ 50% sức chậm, ít hơn 10 điểm mỗi bậc, tối thiểu 20%.
       final reduction = r.mutation == Mutation.resist
           ? strength * 2 * max(2, 5 - r.step) ~/ 10 +
@@ -2211,6 +2226,7 @@ class Game {
         }
       }
     }
+    if (dealt > 0) _quietSince = null;
     r.fraction += dealt;
     r.hp -= r.fraction ~/ 1000;
     r.fraction %= 1000;

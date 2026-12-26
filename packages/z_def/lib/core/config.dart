@@ -371,7 +371,48 @@ class Scenario {
     this.lanes,
     this.herdShare = 0,
     this.eased = const [],
+    this.addedWaves = 0,
+    this.finalPower = 1,
   });
+
+  // Chỉ ở bản đem đánh. Lịch đã tạo và dữ liệu v10 luôn giữ các đợt gốc.
+  final int addedWaves;
+  final double finalPower;
+  double get rewardScale =>
+      addedWaves == 0 ? 1 : (waves.length - addedWaves) / waves.length;
+  Scenario get original => addedWaves == 0
+      ? this
+      : _copy(
+          limit,
+          challenge,
+          schedule: [...waves.take(waves.length - addedWaves - 1), waves.last],
+          added: 0,
+          power: 1,
+        );
+
+  Scenario campaign(int level, {double? power}) {
+    final chapter = chapterOf(level);
+    if (chapter < 4 || addedWaves != 0 || waves.length < 2) return this;
+    List<Spawn> mirror(List<Spawn> wave) => [
+      for (final r in wave) (tick: r.tick, column: 8 - r.column, type: r.type),
+    ];
+    return _copy(
+      limit,
+      challenge,
+      schedule: [
+        ...waves.take(waves.length - 1),
+        mirror(waves[waves.length - 2]),
+        mirror(waves.last),
+        waves.last,
+      ],
+      added: 2,
+      power: power ?? (chapter >= 12 && chapter <= 60 ? 4.3 : 2),
+    );
+  }
+
+  double wavePower(int wave) => addedWaves == 0
+      ? 1
+      : 1 + (finalPower - 1) * (wave - waves.length + 3).clamp(0, 3) / 3;
 
   /// Bản đồ nhiều đường của bài thường. Có thì thay cho [layout].
   final LaneMap? lanes;
@@ -461,6 +502,9 @@ class Scenario {
   Scenario _copy(
     TowerLimit? limit,
     Challenge? challenge, {
+    List<List<Spawn>>? schedule,
+    int? added,
+    double? power,
     int? share,
     Weather? replayWeather,
     MapLayout? replayLayout,
@@ -470,7 +514,7 @@ class Scenario {
     List<Variant>? variants,
     List<String>? eased,
   }) => Scenario(
-    waves,
+    schedule ?? waves,
     restSeconds,
     rewards,
     parts: parts,
@@ -496,6 +540,8 @@ class Scenario {
     lanes: lanes ?? this.lanes,
     herdShare: share ?? herdShare,
     eased: eased ?? this.eased,
+    addedWaves: added ?? addedWaves,
+    finalPower: power ?? finalPower,
   );
   final bool boss;
 
@@ -506,7 +552,8 @@ class Scenario {
   /// Quái đầu đàn giữa đợt cuối, máu gấp mấy lần Gã khổng lồ. 0 là không có.
   /// Bài tạo trước 2.18.0 không có con này.
   final int leader;
-  int get leaderHealth => RobotType.heavy.hp * robotHp ~/ 100 * leader;
+  int get baseLeaderHealth => RobotType.heavy.hp * robotHp ~/ 100 * leader;
+  int get leaderHealth => (baseLeaderHealth * finalPower).round();
 
   /// Máu trùm trước khi chia cho các bộ phận.
   int get bossHealth => 30 * robotHp * bossHp ~/ 100;

@@ -787,6 +787,7 @@ void main() {
     for (var i = 1; i <= 21; i++) {
       p.stars[i] = 3;
     }
+    p.modules.addAll({'chain': 3, 'cluster': 3, 'twin': 3});
     p.chapter = 5;
     for (final t in TowerType.values) {
       if (p.owns(t)) p.towers[t] = 10;
@@ -835,6 +836,18 @@ void main() {
       await tester.pump();
     }
 
+    // Cùng bài 22. Ghép đôi, xây lại và lên Siêu tháp để trụ qua
+    // hai đợt mới và đợt cuối đã tăng máu.
+    expect(g.scenario.addedWaves, 2);
+    await fight(() => g.towers.every((t) => t.readyToFuse));
+    for (final type in g.loadout.towers) {
+      final pair = g.towers.where((t) => t.type == type).toList();
+      final add = pair.last.slot;
+      expect(g.fuse(pair.first.slot, add), isTrue);
+      expect(g.build(add, type), isTrue);
+    }
+    await fight(() => g.surgeOpen);
+    expect(g.surge(g.surgePick!.slot), isTrue);
     await fight();
     expect(
       g.phase,

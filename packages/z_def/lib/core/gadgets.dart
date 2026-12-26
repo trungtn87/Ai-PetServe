@@ -182,6 +182,7 @@ extension Gadgets on Game {
             robots.any(
               (r) =>
                   _steps(r) &&
+                  (!j.source.isGift || r.visibleTo(j.source.type)) &&
                   (r.x - j.column).abs() <= .6 &&
                   (r.y - j.y).abs() <= .5,
             ))
@@ -317,7 +318,9 @@ extension Gadgets on Game {
             _grab(d);
           }
         case DogState.bite:
-          d.held.removeWhere((r) => !_steps(r));
+          d.held.removeWhere(
+            (r) => !_steps(r) || d.home.isGift && !r.visibleTo(d.home.type),
+          );
           if (d.held.isEmpty) _grab(d);
           if (d.held.isEmpty || --d.left <= 0) {
             d.held.clear();

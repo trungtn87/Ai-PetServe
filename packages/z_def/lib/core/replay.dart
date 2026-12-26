@@ -13,6 +13,10 @@ String record(Game game) => jsonEncode({
         : game.battleModules
         ? 12
         : 11,
+  if (game.freeFusion) ...{
+    'addedWaves': game.scenario.addedWaves,
+    'M': game.scenario.finalPower,
+  },
   if (game.scenario.herdShare > 0) 'herdShare': game.scenario.herdShare,
   if (game.gardenRules) 'weather': game.scenario.weather.name,
   if (game.scenario.layout != MapLayout.straight)
@@ -36,6 +40,13 @@ String record(Game game) => jsonEncode({
 
 Game replay(Scenario scenario, String source) {
   final data = jsonDecode(source) as Map<String, dynamic>;
+  scenario = scenario.original;
+  if ((data['rules'] as int? ?? 0) >= 13 && data['addedWaves'] == 2) {
+    scenario = scenario.campaign(
+      data['level'] as int,
+      power: (data['M'] as num).toDouble(),
+    );
+  }
   if (data['lanes'] case final Map<String, dynamic> lanes) {
     scenario = scenario.withLanes(LaneMap.read(lanes));
   }

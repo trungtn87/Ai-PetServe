@@ -1221,7 +1221,9 @@ class PlayScreenState extends State<PlayScreen>
           height: 26,
           child: _fit(
             Text(
-              locked && _notice == null
+              game.rage > 0 && game.fighting
+                  ? 'Quái nổi giận · Sát thương lên tường ×${1 << game.rage}'
+                  : locked && _notice == null
                   ? (next == null
                         ? 'Module mở ở cấp 3'
                         : 'Module mở ở cấp 3 · Nâng 3 gắn ${next.label}')
@@ -1683,6 +1685,9 @@ class PlayScreenState extends State<PlayScreen>
                       if (t.module case final m? when game.battleModules) {
                         _remember(t);
                         _notice = 'Đã gắn ${m.label}';
+                      } else if (game.battleModules &&
+                          game.progress.researched(t.type).isNotEmpty) {
+                        _notice = null;
                       } else {
                         _notice =
                             'Cấp trận ${t.battleLevel} · Ngừng bắn 1 giây';

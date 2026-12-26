@@ -2,13 +2,13 @@ part of 'game.dart';
 
 extension RecipePower on Fusion {
   double get power => switch (this) {
-    Fusion.lava => 2.35,
+    Fusion.lava => 4.8,
     Fusion.snow => 1.6,
-    Fusion.rain => 2.6,
-    Fusion.light => 2.5,
+    Fusion.rain => 3.2,
+    Fusion.light => 4.2,
     Fusion.twister => 1.6,
     Fusion.grove => .95,
-    Fusion.toxicCloud => 3.1,
+    Fusion.toxicCloud => 3.5,
     Fusion.toxicSwamp => 2.6,
     Fusion.thornPoison => 1.6,
     Fusion.stormEye => 1.6,
@@ -212,7 +212,17 @@ extension FreeFusion on Game {
     if (t.stored == 0) return;
     final continuous = t.type == TowerType.beam || t.type == TowerType.ice;
     if (t.sinceAttack < (continuous ? hz ~/ 2 : hz)) return;
-    final target = t.target(robots);
+    var target = t.target(robots);
+    if (target == null &&
+        t.module == Module.split &&
+        t.type == TowerType.beam) {
+      final column = t.targetSide(robots);
+      if (column != null) {
+        target = robots
+            .where((r) => r.column == column && _visible(t.gift!, r))
+            .firstOrNull;
+      }
+    }
     if (continuous && target != null && _visible(t.gift!, target)) {
       _releaseGift(t, target);
       return;
@@ -289,18 +299,30 @@ extension FreeFusion on Game {
                     .round();
         }
       case TowerType.antiAir:
-        _giftDamage(g, target, target.airborne ? 26 : 16, seconds);
+        // Gió đẩy nhanh hơn tốc độ quái đi tới khi chồng vùng chậm.
+        // Súng băng đôi còn có thể giữ quái ở mép vùng bắn nhiều phút.
+        final acid = t.type == TowerType.swamp;
+        final frost = target.chilling?.doubled == true && target.slowed;
+        final control = acid || t.type == TowerType.ice || frost;
+        _giftDamage(
+          g,
+          target,
+          target.airborne
+              ? 26
+              : acid
+              ? 11.2
+              : 16,
+          seconds,
+        );
         if (target is BossPart ||
             target.type == RobotType.worm ||
             target.type == RobotType.nest ||
             tick < target.gustUntil) {
           return;
         }
-        target.gustUntil = tick + 2 * hz;
-        final back =
-            units *
-            (target.leader || target.type == RobotType.heavy ? 2 : 4) ~/
-            10;
+        target.gustUntil = tick + (frost ? 26 * hz ~/ 10 : 2 * hz);
+        final heavy = target.leader || target.type == RobotType.heavy;
+        final back = units * (control ? 28 : 40) ~/ (heavy ? 200 : 100);
         if (target.path == null) {
           target.distance = max(0, target.distance - back);
           if (target.landing != null) target.glide();
@@ -314,22 +336,30 @@ extension FreeFusion on Game {
           }
         }
       case TowerType.coil:
-        final used = <Robot>{};
+        final first = target;
+        Robot? second;
         var power = 24.0;
         for (var i = 0; i < 4; i++) {
-          used.add(target);
+          if (i == 1) second = target;
           if (effects && i > 0) _trace(g, target);
           _giftDamage(g, target, power, seconds);
           if (i == 3) break;
           Robot? next;
           var best = 9.0;
-          for (final r in robots) {
-            if (used.contains(r) || !_visible(g, r)) continue;
-            final dx = r.column - target.column, dy = r.y - target.y;
+          // Khi bằng khoảng cách thì lấy con sau cùng như đòn điện.
+          // Quét ngược để dừng ngay khi đã có mục tiêu cùng vị trí.
+          final x = target.column, y = target.y;
+          for (int j = robots.length - 1; j >= 0; j--) {
+            final r = robots[j];
+            if (r == first || r == second || r == target) continue;
+            final dx = r.column - x;
+            if (dx * dx > best) continue;
+            final dy = r.y - y;
             final d = dx * dx + dy * dy;
-            if (d <= best) {
+            if ((d < best || next == null && d == best) && _visible(g, r)) {
               best = d;
               next = r;
+              if (d == 0) break;
             }
           }
           if (next == null) break;

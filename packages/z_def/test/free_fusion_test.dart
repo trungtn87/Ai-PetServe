@@ -282,6 +282,39 @@ void main() {
     ghost.steps(4 * hz);
     expect(ghost.at(3)!.gift!.damage, 0);
   });
+  test('Gió trên vùng làm chậm, Khổng lồ lùi nửa đoạn', () {
+    for (final base in [TowerType.ice, TowerType.swamp]) {
+      for (final type in [RobotType.soldier, RobotType.heavy]) {
+        final g = pair(base, fan)
+          ..start()
+          ..fuse(3, 2);
+        final r = dummy(g, type: type, row: 12);
+        final initial = r.distance;
+        g.steps(hz * 2);
+        expect(
+          initial - r.distance,
+          units * (type == RobotType.heavy ? 14 : 28) ~/ 100,
+        );
+      }
+    }
+  });
+  test('Gió gặp Súng băng đôi, cùng một con phải đợi 2,6 giây', () {
+    final g = pair(TowerType.ice, TowerType.ice)
+      ..start()
+      ..fuse(3, 2);
+    for (final t in [Tower(1, gun), Tower(2, fan)]) {
+      t.battleLevel = 3;
+      g.towers.add(t);
+      g.history.add(t);
+    }
+    expect(g.fuse(1, 2), isTrue);
+    final r = dummy(g)
+      ..column = 2
+      ..frozen = 0;
+    g.steps(hz + 1);
+    expect(r.chilling?.doubled, isTrue);
+    expect(r.gustUntil, g.tick + 26 * hz ~/ 10);
+  });
   test('160 quái, sáu tháp ghép dưới 1 ms mỗi nhịp', () {
     final g = Game(field, level: 16, seed: 1, freeFusion: true)..start();
     for (final c in slots) {
@@ -292,7 +325,7 @@ void main() {
       expect(g.fuse(c, 100 + c), isTrue);
     }
     for (var i = 0; i < 160; i++) {
-      dummy(g, health: 1000000)..column = i % 7 + 1;
+      dummy(g, health: 1000000).column = i % 7 + 1;
     }
     g.steps(300);
     final sw = Stopwatch()..start();

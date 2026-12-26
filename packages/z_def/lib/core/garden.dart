@@ -83,7 +83,9 @@ extension GardenBattle on Game {
               r.column,
               born: tick + 1,
               summoned: true,
-              hpPercent: scenario.robotHp,
+              hpPercent: scenario.addedWaves == 0
+                  ? scenario.robotHp
+                  : waveHealth,
             )..trail(r),
           );
         }
@@ -94,7 +96,11 @@ extension GardenBattle on Game {
         r.type = _gardenRng.nextInt(10) < 7
             ? RobotType.soldier
             : RobotType.heavy;
-        final hp = (r.type.hp * scenario.robotHp / 100).round();
+        final hp =
+            (r.type.hp *
+                    (scenario.addedWaves == 0 ? scenario.robotHp : waveHealth) /
+                    100)
+                .round();
         r.hp = max(1, (hp * r.hp / r.maxHp).round());
         r.maxHp = hp;
       case RobotType.moth:
@@ -138,7 +144,9 @@ extension GardenBattle on Game {
     var best = radius * radius;
     Robot? next;
     for (final r in robots) {
-      if (r.hp <= 0 || r.submerged) continue;
+      if (r.hp <= 0 || r.submerged || source.isGift && !_visible(source, r)) {
+        continue;
+      }
       final dx = r.column - dead.column, dy = r.y - dead.y;
       final d = dx * dx + dy * dy;
       if (d < best || next == null && d == best) {

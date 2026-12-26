@@ -505,9 +505,9 @@ class Tower {
     return ticks;
   }
 
-  // Thưởng sát thương khi có module, chỉ cho chiến dịch theo luật 12.
+  // Luật 12 thưởng một lần từ lúc xây nếu đã nghiên cứu module.
   double get modulePower =>
-      (battleModules && module != null ? 1.3 : 1.0) *
+      (battleModules ? 1.6 : 1.0) *
       switch (module) {
         Module.toxin || Module.silt => 1 + rank * .1,
         Module.barb => 1 + rank * .2,

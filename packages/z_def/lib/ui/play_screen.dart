@@ -1343,7 +1343,10 @@ class PlayScreenState extends State<PlayScreen>
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(fill == null ? 12 : 20),
                   ),
-                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  padding: EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: sub == null ? 0 : 5,
+                  ),
                 ),
                 onPressed: enabled
                     ? () => setState(() {
@@ -1386,30 +1389,39 @@ class PlayScreenState extends State<PlayScreen>
     );
   }
 
-  Widget _stacked(String label, String sub, bool cost) => Column(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      Text(
-        label,
-        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
-      ),
-      const SizedBox(height: 3),
-      Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (cost) const Icon(Icons.bolt, size: 18, color: GcColors.energy),
-          Text(
-            sub,
-            style: gcNumbers.copyWith(
-              fontSize: cost ? 17 : 14,
-              color: GcColors.text,
-              fontWeight: FontWeight.w800,
-            ),
+  Widget _stacked(String label, String sub, bool cost) {
+    final compact = _tower?.battleModules == true;
+    final height = compact ? 1.1 : null;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          label,
+          style: TextStyle(
+            height: height,
+            fontSize: 14,
+            fontWeight: FontWeight.w700,
           ),
-        ],
-      ),
-    ],
-  );
+        ),
+        SizedBox(height: compact ? 1 : 3),
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (cost) const Icon(Icons.bolt, size: 18, color: GcColors.energy),
+            Text(
+              sub,
+              style: gcNumbers.copyWith(
+                height: height,
+                fontSize: cost ? 17 : 14,
+                color: GcColors.text,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
 
   static const _lift = [
     Shadow(color: Color(0x99000000), offset: Offset(0, 1.5)),

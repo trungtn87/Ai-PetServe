@@ -19,11 +19,11 @@ class Deputy {
   late final List<BattlePlan> plans = () {
     final air = scenario.enemies.any((r) => r.flies);
     final kits = <Loadout>[], seen = <String>{};
-    void add({bool merge = true, TowerType? star, bool? prioritizeAir}) {
+    void add({bool merge = true, TowerType? star}) {
       final kit = SiegeRun.team(
         progress,
         limit: scenario.limit,
-        air: prioritizeAir ?? air,
+        air: air,
         merge: merge,
         star: star,
       );
@@ -35,14 +35,6 @@ class Deputy {
     if (progress.recipes.isNotEmpty) add(merge: false);
     for (final t in progress.opened) {
       if (t != TowerType.antiAir) add(merge: false, star: t);
-    }
-    // Đầu trận chưa có module. Thử thêm đội dọn bầy đi đất nếu
-    // Tia laser hoặc Cột điện có thể lo phần quái bay.
-    if (air &&
-        (progress.owns(TowerType.beam) || progress.owns(TowerType.coil))) {
-      for (final t in [TowerType.spore, TowerType.jar]) {
-        if (progress.owns(t)) add(merge: false, star: t, prioritizeAir: false);
-      }
     }
     return <BattlePlan>[
       for (var lead = 0; lead < 3; lead++)

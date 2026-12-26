@@ -77,9 +77,34 @@ void main() {
         expect(t.upgradeCost, fresh && learned ? 60 : 75);
         g.upgrade(2);
         expect(t.refund, g.spent / 2);
-        expect(t.factor, fresh && learned ? 1.25 * 1.3 : 1.25);
+        expect(t.factor, fresh && learned ? 1.25 * 1.6 : 1.25);
       }
     }
+  });
+
+  test('Thưởng nghiên cứu một lần ở cả ba cấp trận', () {
+    for (final count in [0, 1, 2]) {
+      final p = Progress()..modules['fire'] = 2;
+      if (count >= 1) p.modules['chain'] = 1;
+      if (count == 2) p.modules['pierce'] = 3;
+      final g = battle(gun, progress: p), t = g.at(2)!;
+      for (int level = 1; level <= 3; level++) {
+        expect(t.battleLevel, level);
+        expect(t.modulePower, count == 0 ? 1.0 : 1.6);
+        if (level < 3) {
+          expect(g.upgrade(2), isTrue);
+          g.steps(hz);
+        }
+      }
+    }
+  });
+
+  test('Sinh tồn gắn từ lúc xây và giữ hệ số cũ', () {
+    final p = Progress()..modules['chain'] = 2;
+    final g = SiegeRun.fresh(p, 1).open(p);
+    final t = g.preview(2, gun);
+    expect(t.module, Module.chain);
+    expect(t.modulePower, 1.0);
   });
 
   test('Chỉ nhắc xuyên giáp khi vừa mang súng vừa nghiên cứu', () {
@@ -195,7 +220,9 @@ void main() {
           ..energy = 1000
           ..buildFusion(2)
           ..start();
+    expect(g.at(2)!.modulePower, 1.0);
     expect(promote(g).module, isNull);
+    expect(g.at(2)!.modulePower, 1.0);
     expect(g.switchModule(2, Module.capacitor), isFalse);
   });
 

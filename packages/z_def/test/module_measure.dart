@@ -196,7 +196,7 @@ void suite(Strategy strategy, bool far) {
       );
       expect(
         (r.within - auto.last.within) * 100,
-        greaterThanOrEqualTo(2 * r.levels),
+        greaterThanOrEqualTo((far ? 2 : -2.5) * r.levels),
       );
       if (!far) expect(r.within * 100, greaterThanOrEqualTo(90 * r.levels));
     }

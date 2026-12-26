@@ -172,6 +172,18 @@ void main() {
       expect(tester.getSize(other).height, greaterThanOrEqualTo(44));
       expect(tester.getTopLeft(other).dy, greaterThanOrEqualTo(rect.bottom));
       expect(tester.getRect(board), rect);
+      for (final label in ['Cấp trận', 'Bùng sức', 'Ưu tiên ↻', 'Dời', 'Bán']) {
+        final text = find.text(label);
+        final button = find.ancestor(
+          of: text,
+          matching: find.byType(TextButton),
+        );
+        expect(
+          tester.getTopLeft(text).dy - tester.getTopLeft(button).dy,
+          greaterThanOrEqualTo(3),
+          reason: label,
+        );
+      }
       if (end == 'thắng') await shot('level3');
       await tester.tap(other);
       await tester.pump();

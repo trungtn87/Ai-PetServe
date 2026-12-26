@@ -1,6 +1,6 @@
 # PetServe Z · Lộ trình trợ lý cá nhân
 
-[Z def · 2.26.0+4067](owner/Z-DEF.md#module-mở-ở-cấp-3) · Tháp tự gắn module ở cấp trận 3, đổi ngay trên sân. Nháp, chưa đạt cân bằng đầu trận và còn bài kẹt. Chưa thử máy, chưa duyệt merge.
+[Z def · 2.26.0+4067](owner/Z-DEF.md#module-mở-ở-cấp-3) · Tháp tự gắn module ở cấp trận 3, đổi ngay trên sân. PR nháp #119 đạt mốc bot với thưởng nghiên cứu 60% từ khi xây, không bài kẹt tới Chương 120. Chưa thử máy, chưa duyệt merge.
 
 [Z def · 1A · 2.25.0+4066](owner/Z-DEF.md#mỗi-khu-một-bầy-quái) · Mỗi khu có hai quái riêng từ Chương 6 mở mới. Xem cách trị ở trinh sát và Sổ quan sát. [Bản lưu gọn](owner/Z-DEF.md#bản-lưu-gọn) giữ lịch cũ. Chờ Owner duyệt merge và thử máy.
 

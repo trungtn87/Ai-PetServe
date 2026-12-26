@@ -808,7 +808,10 @@ class _TreeState extends State<EvolutionTree>
         Text(cap == null ? 'Bậc $n' : '$n / $cap', style: gcNumbers),
       ],
     ),
-    if (module) const Text('Có tác dụng khi tháp lên cấp 3 trong trận'),
+    if (module)
+      const Text(
+        'Nghiên cứu xong, tháp mạnh thêm 60% ngay khi xây. Module gắn ở cấp 3.',
+      ),
     const SizedBox(height: 8),
     LinearProgressIndicator(
       value: cap == null ? math.min(1, p.parts / cost!) : n / cap,

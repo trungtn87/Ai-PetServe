@@ -107,6 +107,25 @@ void main() {
   tearDownAll(ZArt.close);
   for (final small in [false, true]) {
     final suffix = small ? '_360' : '';
+    testWidgets('Trùm giận$suffix', (tester) async {
+      final state = await openGarage(tester, small: small);
+      await tester.tap(find.text('Vào trận'));
+      await tester.pump();
+      final r = state.run!..tick = bossSecond * pilotHz - 1;
+      r.step();
+      r.boss!
+        ..y = 2.6
+        ..hp = r.boss!.maxHp * .4;
+      r.tick += 4 * pilotHz - 1;
+      r.step();
+      for (int i = 0; i < 40; i++) {
+        r.step();
+      }
+      state.advance(0);
+      state.advance(1600000);
+      await tester.pump();
+      await shot('rage$suffix');
+    });
     for (final name in ['crate', 'drum', 'block']) {
       testWidgets('Đường $name$suffix', (tester) async {
         final state = await openGarage(tester, small: small);

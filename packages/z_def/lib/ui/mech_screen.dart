@@ -795,6 +795,7 @@ class MechScreenState extends State<MechScreen>
               BossIntro(
                 run.bossKind,
                 tip: run.bossKind.dodge,
+                extra: 'Phá hai bộ phận bên hông trước',
                 time: 1 - _intro / BossIntro.length,
                 still: progress.reduced,
                 onSkip: () => setState(() => _intro = 0),

@@ -208,7 +208,7 @@ extension Road on PilotRun {
           if (q.hp <= 0 || dx * dx + dy * dy >= 1.9 * 1.9) continue;
           _hit(q, e.maxHp * 2.6);
         }
-      case Prey.crate || Prey.thief:
+      case Prey.crate || Prey.thief || Prey.pod:
         boxes++;
         _spark(SparkKind.blast, e.x, e.y);
         _take(e.gift ?? _loot(), e.x, e.y);
@@ -228,5 +228,44 @@ extension Road on PilotRun {
       }
     }
     return 1;
+  }
+
+  void _guard(PreyUnit e) {
+    if (!armed && e.y > 1.5) {
+      armed = true;
+      for (final side in const [-1.0, 1.0]) {
+        prey.add(PreyUnit(_id++, Prey.pod, side, e.y, e.maxHp * .25));
+      }
+    }
+    for (final q in prey) {
+      if (q.kind != Prey.pod) continue;
+      q.x = (e.x + q.lane * 1.9).clamp(.7, pilotWidth - .7);
+      q.y = e.y + .4;
+    }
+    if (raging || e.hp > e.maxHp * rageAt) return;
+    raging = true;
+    _spark(SparkKind.roar, e.x, e.y);
+  }
+
+  void _lay(PreyUnit e) {
+    for (final c in const [1.3, 3.5, 5.7]) {
+      prey.add(PreyUnit(_id++, Prey.egg, c, 6.5, _health(Prey.egg)));
+    }
+  }
+
+  void _hatch(PreyUnit e) {
+    if (++e.age < 3.5 * pilotHz) return;
+    e.hp = 0;
+    for (var i = 0; i < 5; i++) {
+      prey.add(
+        PreyUnit(
+          _id++,
+          Prey.swarm,
+          (e.x + (i - 2) * .4).clamp(.6, pilotWidth - .6),
+          e.y + (i % 2) * .4,
+          _health(Prey.swarm),
+        ),
+      );
+    }
   }
 }

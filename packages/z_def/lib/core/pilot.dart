@@ -90,7 +90,9 @@ enum Prey {
   crate(null, hp: 230, speed: .95, span: 1.5, damage: 0, prop: true),
   drum(null, hp: 60, speed: 1, span: 1.2, damage: 9, prop: true),
   block(null, hp: 1, speed: 1.35, span: 1.9, damage: 9, prop: true),
-  thief(null, hp: 260, speed: 1.3, span: 1.5, damage: 0, prop: true);
+  thief(null, hp: 260, speed: 1.3, span: 1.5, damage: 0, prop: true),
+  pod(null, hp: 1, speed: 0, span: 2.1, damage: 0, prop: true),
+  egg(null, hp: 110, speed: 0, span: 1.9, damage: 0, prop: true);
 
   const Prey(
     this.type, {
@@ -145,7 +147,7 @@ class PreyUnit {
   final bool elite;
   final double maxHp, lane;
   double x, y, hp;
-  int hitAt = -100, slow = 0;
+  int hitAt = -100, slow = 0, age = 0;
   double get span => kind.span * (elite && !steel ? 1.45 : 1);
   double get radius => span * .34;
   bool get boss => kind == Prey.queen;
@@ -465,6 +467,10 @@ class PilotRun {
   int combo = 0, comboAt = -1000;
   int? bossAt;
   int _id = 0;
+  bool armed = false, raging = false;
+  double get rageAt => .5;
+  bool podAlive(int side) =>
+      prey.any((q) => q.kind == Prey.pod && q.lane == side && q.hp > 0);
 
   bool get over => won || lost;
   double get seconds => tick / pilotHz;
@@ -628,7 +634,14 @@ class PilotRun {
   }
 
   void _advance() {
-    for (final e in prey) {
+    // Trứng và bộ phận mới sinh bắt đầu di chuyển ở nhịp sau.
+    for (int i = 0, n = prey.length; i < n; i++) {
+      final e = prey[i];
+      if (e.kind == Prey.pod) continue;
+      if (e.kind == Prey.egg) {
+        _hatch(e);
+        continue;
+      }
       var speed = e.kind.speed;
       if (e.slow > 0) {
         e.slow--;
@@ -638,6 +651,11 @@ class PilotRun {
         speed = _flee(e);
       } else if (e.boss) {
         speed = _queen(e);
+        if (raging &&
+            bossKind == BossKind.queen &&
+            (tick - bossAt!) % (8 * pilotHz) == 0) {
+          _lay(e);
+        }
       } else if (e.kind.flies) {
         e.x = (e.lane + math.sin(tick / 32 + e.id) * .6).clamp(
           .5,
@@ -690,6 +708,8 @@ class PilotRun {
             ? 6
             : bossKind == BossKind.hound
             ? 12
+            : raging && bossKind == BossKind.eye
+            ? 11
             : 16,
       );
       _spark(SparkKind.struck, x, mechRow);
@@ -703,6 +723,7 @@ class PilotRun {
   double _queen(PreyUnit e) {
     final since = tick - bossAt!;
     e.x = pilotWidth / 2 + math.sin(since / 76) * 1.5;
+    _guard(e);
     if (bossKind != BossKind.queen) {
       if (e.y > 2) _bossMove(e, since);
     } else if (e.y > 2 && _every(2)) {
@@ -772,6 +793,16 @@ class PilotRun {
           last: 1.2,
           sweep: left ? 3.7 : -3.7,
         );
+        if (raging) {
+          add(
+            left ? pilotWidth - .3 : .3,
+            .9,
+            wait: 1,
+            last: 1.1,
+            delay: 1.8,
+            sweep: left ? -3.7 : 3.7,
+          );
+        }
       // Hai tay đập hai bên, chừa một khe.
       case BossKind.giant:
         final gap = 1.3 + _rng.nextDouble() * 4.4;
@@ -783,12 +814,22 @@ class PilotRun {
           wait: 1.3,
           last: .25,
         );
-      // Ba luồng lửa rơi lần lượt, luồng nào cũng nhắm gần chỗ máy đứng.
+        // Ba luồng lửa rơi lần lượt, luồng nào cũng nhắm gần chỗ máy đứng.
+        if (raging) {
+          add(
+            gap > pilotWidth / 2 ? 1.2 : 5.8,
+            1.7,
+            wait: 1.3,
+            last: 1.2,
+            delay: .6,
+          );
+        }
       case BossKind.hound:
         final columns = [1.2, 3.5, 5.8];
         _rng.shuffle(columns);
+        if (raging) columns.addAll([columns[1], columns[0]]);
         for (final (i, c) in columns.indexed) {
-          add(c, 1.5, wait: .9, last: .4, delay: i * .8);
+          add(c, 1.5, wait: .9, last: .4, delay: i * (raging ? .6 : .8));
         }
       case BossKind.queen:
         break;
@@ -1172,6 +1213,7 @@ class PilotRun {
 
   void _hit(PreyUnit e, double amount) {
     if (e.steel || e.hp <= 0) return;
+    if (e.boss && (podAlive(-1) || podAlive(1))) amount *= .55;
     e.hp -= amount;
     e.hitAt = tick;
     if (e.hp > 0) return;
@@ -1365,6 +1407,8 @@ class PilotBot {
           ? -far
           : e.kind.prop
           ? switch (e.kind) {
+              Prey.egg => 2.0,
+              Prey.pod => .95,
               Prey.crate || Prey.thief => e.y < 10 ? 2.2 : 0.0,
               Prey.drum =>
                 skill == 1

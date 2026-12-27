@@ -77,6 +77,7 @@ Set<String> mechSheets(int floor) => {
   for (final r in Rig.values) r.sheet,
   'hub_parts',
   'road_props',
+  if (BossKind.at(floor - 1) == BossKind.queen) 'mob_larva',
   BossKind.at(floor - 1).sheet,
   zoneOf(floor).board,
   for (final p in Prey.values)
@@ -745,9 +746,19 @@ class MechPainter extends CustomPainter {
           : (Paint()
               ..filterQuality = FilterQuality.medium
               ..colorFilter = ColorFilter.mode(tint, BlendMode.srcATop));
+      if (e.kind == Prey.pod) continue;
+      if (e.boss && run.raging) {
+        _glow(
+          canvas,
+          p,
+          cell * 3,
+          const Color(0xfffa2020),
+          still ? .7 : .7 + .14 * math.sin(run.tick * .12),
+        );
+      }
       if (e.boss && run.bossKind != BossKind.queen) {
         final art = _art, age = run.tick - (roar ?? -100);
-        final hurt = e.hp / e.maxHp;
+
         if (art != null &&
             run.bossKind.paint(
               canvas,
@@ -756,16 +767,17 @@ class MechPainter extends CustomPainter {
               (e.kind.span + .7) * cell,
               beat: run.tick ~/ 8,
               paint: paint,
-              // Bộ phận rụng dần theo máu, chỉ để nhìn.
-              split: hurt < .5,
-              left: hurt > .66,
-              right: hurt > .33,
+
+              split: run.raging,
+              left: !run.armed || run.podAlive(-1),
+              right: !run.armed || run.podAlive(1),
               roar: age < 32 ? (age + 1) / 33 : 0,
             )) {
           continue;
         }
       }
       final prop = switch (e.kind) {
+        Prey.egg => ('hatch_h${run.tick ~/ 7 % 4}', 1.9),
         Prey.crate => ('road_crate', 2.2),
         Prey.drum => ('road_drum_${run.tick ~/ 15 % 2}', 1.9),
         Prey.block => (e.elite ? 'road_anvil' : 'road_block', 2.55),
@@ -820,6 +832,30 @@ class MechPainter extends CustomPainter {
           ),
           Paint()..color = GcColors.enemy,
         );
+    }
+    for (final e in all.where((e) => e.kind == Prey.pod)) {
+      final center = Offset(e.x, e.y + sink) * cell;
+      if (run.bossKind == BossKind.eye || run.bossKind == BossKind.queen) {
+        _art?.draw(canvas, 'road_pod', center, 2.1 * cell, paint: _smooth);
+      }
+      canvas.drawCircle(
+        center,
+        cell * .79,
+        Paint()
+          ..color = const Color(0xffff982f)
+          ..strokeWidth = 2
+          ..style = PaintingStyle.stroke,
+      );
+      final bar = Rect.fromCenter(
+        center: center - Offset(0, cell * .98),
+        width: cell * 1.35,
+        height: 5,
+      );
+      canvas.drawRect(bar, Paint()..color = GcColors.background);
+      canvas.drawRect(
+        Rect.fromLTWH(bar.left, bar.top, bar.width * e.hp / e.maxHp, 5),
+        Paint()..color = GcColors.enemy,
+      );
     }
   }
 

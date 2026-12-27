@@ -265,6 +265,11 @@ class AreaScore {
   }
 }
 
+enum AreaAction { place, swap, upgrade, fuse }
+
+/// Tháp sẽ ở ô đích và cấp của nó sau khi thả.
+typedef AreaDrop = ({AreaAction action, Tower tower, int level});
+
 /// Bàn đang xếp là một trận ở pha chuẩn bị. Khi bấm Đánh dựng lại theo
 /// thứ tự ô cố định, kể cả khi hai người kéo theo thứ tự khác nhau.
 class AreaRun {
@@ -300,6 +305,30 @@ class AreaRun {
       board.towers.contains(keep) &&
       (tray.contains(add) || board.towers.contains(add));
 
+  AreaDrop planDrop(Tower add, Tower? keep, {bool swap = false}) {
+    if (keep != null && keep != add && !swap) {
+      if (canCombine(keep, add)) {
+        return (action: AreaAction.fuse, tower: keep, level: keep.battleLevel);
+      }
+      if (keep.type == add.type &&
+          !keep.paired &&
+          !add.paired &&
+          keep.battleLevel < 3 &&
+          add.battleLevel < 3) {
+        return (
+          action: AreaAction.upgrade,
+          tower: keep,
+          level: min(3, keep.battleLevel + add.battleLevel),
+        );
+      }
+    }
+    return (
+      action: keep == null || keep == add ? AreaAction.place : AreaAction.swap,
+      tower: add,
+      level: add.battleLevel,
+    );
+  }
+
   bool put(int index, int slot, {bool swap = false}) {
     if (!arranging ||
         !area.seats.contains(slot) ||
@@ -308,18 +337,17 @@ class AreaRun {
       return false;
     }
     final add = tray[index], keep = board.at(slot);
-    if (keep != null && !swap) {
-      if (canCombine(keep, add)) {
-        board._merge(keep, add);
-        board._reward(keep);
-        tray.removeAt(index);
-        return true;
-      }
-      if (keep.type == add.type && keep.battleLevel < 3 && !add.paired) {
-        board._raise(keep);
-        tray.removeAt(index);
-        return true;
-      }
+    final drop = planDrop(add, keep, swap: swap);
+    if (drop.action == AreaAction.fuse) {
+      board._merge(drop.tower, add);
+      board._reward(drop.tower);
+      tray.removeAt(index);
+      return true;
+    }
+    if (drop.action == AreaAction.upgrade) {
+      board._raise(drop.tower, to: drop.level);
+      tray.removeAt(index);
+      return true;
     }
     if (keep == null) {
       tray.removeAt(index);
@@ -349,13 +377,12 @@ class AreaRun {
     if (!arranging || from == to || add == null || !area.seats.contains(to)) {
       return false;
     }
-    if (!swap && keep != null) {
-      if (board.canFuse(keep, add)) return board.fuse(to, from);
-      if (keep.type == add.type && keep.battleLevel < 3 && !add.paired) {
-        board.towers.remove(add);
-        board._raise(keep);
-        return true;
-      }
+    final drop = planDrop(add, keep, swap: swap);
+    if (drop.action == AreaAction.fuse) return board.fuse(to, from);
+    if (drop.action == AreaAction.upgrade) {
+      board.towers.remove(add);
+      board._raise(drop.tower, to: drop.level);
+      return true;
     }
     add.slot = to;
     add.gift?.slot = to;
@@ -415,6 +442,23 @@ class AreaGame extends Game {
       }
     }
   }
+
+  /// Không dời tháp thật hay ghi vào danh sách module lúc người chơi còn kéo.
+  Tower previewDrop(AreaDrop drop, int slot) {
+    final t = drop.tower;
+    if (drop.action == AreaAction.fuse) return t;
+    final module = drop.level == 3
+        ? t.module ?? progress.preferredModule(t.type)
+        : null;
+    return preview(slot, t.type)
+      ..level = t.level
+      ..ammo = t.ammo
+      ..apex = t.apex
+      ..battleLevel = drop.level
+      ..module = module
+      ..rank = progress.modules[module?.name] ?? 0;
+  }
+
   Iterable<Cell> coverage(Tower tower) => run.area.map.cells.where(
     (c) =>
         c.column >= tower.left &&
@@ -443,8 +487,9 @@ class AreaGame extends Game {
     return t;
   }
 
-  void _raise(Tower t) {
-    if (++t.battleLevel == 3) _autoEquip(t, null);
+  void _raise(Tower t, {int? to}) {
+    t.battleLevel = to ?? t.battleLevel + 1;
+    if (t.battleLevel == 3) _autoEquip(t, null);
   }
 
   void _autoEquip(Tower t, Module? choice) {

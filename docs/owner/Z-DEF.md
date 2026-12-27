@@ -12,11 +12,11 @@ Owner duyệt giai đoạn 11 lúc 00:01 ngày 24/12/2026 và giao Claude viết
 
 ### Thử một tay
 
-1. Bật chữ 1,3. Chờ máy đánh thử, xem điểm cần qua, Bạc và Vàng. Trong [màn xếp](../../packages/z_def/test/goldens/linux/area_360_setup.png), chạm súng rồi chạm ô hoặc [kéo lên sân](../../packages/z_def/test/goldens/linux/area_360_drag.png). Xem ô đường sáng và số ô trong tầm. Phải xếp hoặc bỏ bớt để khay còn tối đa ba súng.
-2. Mỗi đợt thắng thêm một súng và một lượt nâng, để dành được. Thả vào súng cùng loại dưới cấp trận 3 để nâng. Chạm tháp cấp 3 để đổi module đã nghiên cứu. Chạm **Đổi chỗ** trước khi chạm tháp kia nếu muốn đổi hai súng cấp 3.
-3. [Kéo hai tháp cấp 3](../../packages/z_def/test/goldens/linux/area_360_fusion.png), xem tên và quà rồi thả. Nếu kéo quá nhanh hoặc dùng cách chạm, bấm **Ghép** để xác nhận. Luật ghép tự do, quà và công thức đã học dùng chung với chiến dịch. Ghép lúc xếp không phải chờ một giây và được thêm hai lượt nâng. Chiến dịch vẫn cấm ghép khi chuẩn bị.
-4. Chạm **Gộp** để chọn 1, 2 hay 3 đợt. Khi [đang đánh](../../packages/z_def/test/goldens/linux/area_390_battle.png), thử ×1, ×2, ×3. Tốc độ được nhớ trong phiên mở ứng dụng. Các đợt gộp cách nhau 6 giây, dùng máu đợt đầu và nhân toàn bộ điểm lượt đó với 1,5. Từng cổng giữ nguyên máu qua lượt. Sau 180 giây quái đi gấp đôi và miễn khống chế. Tới 300 giây tính vỡ tường.
-5. Hạ ở hàng 1–7 được gấp đôi. Bấm **Dừng** giữa đợt để xem [điểm từ đâu](../../packages/z_def/test/goldens/linux/area_390_result.png). Thử đánh lại để so cách đặt với cùng thứ tự phát, rồi chọn **Khu khác**. Kiểm tra cả khi giảm hiệu ứng. Thử lại ván Sinh tồn cũ và đối chiếu linh kiện, lượt thưởng, kỷ lục.
+1. Bật chữ 1,3. Chờ máy đánh thử, xem điểm cần qua, Bạc và Vàng. Khi chưa chọn súng, xem túi súng và quái chính ngay trên khay. Trong [màn xếp](../../packages/z_def/test/goldens/linux/area_360_setup.png), chạm súng rồi chạm ô hoặc [kéo lên sân](../../packages/z_def/test/goldens/linux/area_360_drag.png). Xem ô đường sáng và số ô trong tầm. Phải xếp hoặc bỏ bớt để khay còn tối đa ba súng.
+2. Mỗi đợt thắng thêm một súng và một lượt nâng, để dành được. Thử kéo từ khay và từ sân. Hai súng cùng loại chưa ghép, đều dưới cấp 3 thì cộng cấp, tối đa 3. Kéo cấp 3 lên cấp 1 hoặc ngược lại thì đổi chỗ. So số ô sáng trước khi thả với tầm của tháp sau khi nâng. Chạm tháp cấp 3 để đổi module đã nghiên cứu. Chạm **Đổi chỗ** trước khi chạm tháp kia nếu muốn đổi hai súng cấp 3.
+3. [Kéo hai tháp cấp 3](../../packages/z_def/test/goldens/linux/area_360_fusion.png), xem tên, quà và tầm của tháp giữ rồi thả. Nếu kéo quá nhanh hoặc dùng cách chạm, bấm **Ghép** để xác nhận. Luật ghép tự do, quà và công thức đã học dùng chung với chiến dịch. Ghép lúc xếp không phải chờ một giây và được thêm hai lượt nâng. Chiến dịch vẫn cấm ghép khi chuẩn bị.
+4. Chạm **Gộp** để chọn 1, 2 hay 3 đợt. Sau mỗi lượt, kiểm tra nút trở về **Gộp 1**. Khi [đang đánh](../../packages/z_def/test/goldens/linux/area_390_battle.png), thử ×1, ×2, ×3. Tốc độ được nhớ trong phiên mở ứng dụng. Các đợt gộp cách nhau 6 giây, dùng máu đợt đầu và nhân toàn bộ điểm lượt đó với 1,5. Từng cổng giữ nguyên máu qua lượt. Sau 180 giây quái đi gấp đôi và miễn khống chế. Tới 300 giây tính vỡ tường.
+5. Hạ ở hàng 1–7 được gấp đôi. Khi xếp hoặc đang đánh, chạm **Dừng** rồi chờ 3 giây. Trận vẫn chạy và nút trở lại như cũ. Thử nút quay lại rồi chọn **Chơi tiếp**. Chạm **Dừng** rồi **Chốt ván?** trong 3 giây để xem [điểm từ đâu](../../packages/z_def/test/goldens/linux/area_390_result.png). Thử đánh lại để so cách đặt với cùng thứ tự phát, rồi chọn **Khu khác**. Kiểm tra cả khi giảm hiệu ứng. Thử lại ván Sinh tồn cũ và đối chiếu linh kiện, lượt thưởng, kỷ lục.
 
 ### Đo khu thường vùng 1
 
@@ -46,7 +46,7 @@ Chạy thêm `dart tool/area_balance.dart starters 60` cho đội mới. Nếu c
 | 4 tháp | 60/60 | 60/60 | 8 | 0 |
 | 5 tháp | 60/60 | 60/60 | 8 | 0 |
 
-Kiểm trên Linux với Flutter 3.50.1. Phân tích tĩnh sạch, 31 test khu và ghép tự do, 78 test giao diện đạt. Cảnh 160 quái trung bình 0,194 ms/nhịp khi chạy nhóm test khu. Không gỡ test cũ. Chưa thử tốc độ tính mốc, cảm giác kéo và độ mượt ×3 trên điện thoại.
+Kiểm trên Linux với Flutter 3.50.1. Phân tích tĩnh sạch, 114 test khu, giao diện và ghép súng đều đạt. Đã kiểm tra tầm của 13 tháp ở cấp 1 và 3, thao tác kéo và chạm, khung hình chậm 500 ms và cả hai khổ màn ở cỡ chữ 1,3. Cảnh 160 quái trung bình 0,142 ms/nhịp. Đo lại sau khi sửa thao tác chơi tay, mọi số trong hai bảng trên giữ nguyên. Không gỡ test cũ. Chưa thử tốc độ tính mốc, cảm giác kéo và độ mượt ×3 trên điện thoại.
 
 **Hoãn tới PR b** sau khi a đã merge. Bản đồ, xếp hạng, khu trùm, vùng sau, bản lưu, thưởng và chuyển ván dở đi cùng việc thay hẳn phần cũ. Bản a không thay schema hay khóa lưu. Có thể bỏ qua nút thử, hoặc hoàn tác PR a trên một nhánh mới để gỡ phần thử.
 

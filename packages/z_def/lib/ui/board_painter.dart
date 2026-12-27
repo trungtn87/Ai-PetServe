@@ -30,6 +30,7 @@ class BoardPainter extends CustomPainter {
     this.textStyle, {
     this.fusion,
     this.fx,
+    this.rangePreview,
     this.dragging,
     this.hover,
     this.finger,
@@ -40,7 +41,7 @@ class BoardPainter extends CustomPainter {
   final TowerType preview;
   final TextStyle textStyle;
   final BoardFx? fx;
-  final Tower? dragging, hover;
+  final Tower? dragging, hover, rangePreview;
   final Offset? finger;
   late double _width, _height;
 
@@ -84,9 +85,10 @@ class BoardPainter extends CustomPainter {
     _zones(canvas, w, h, cell);
     final slot = selected;
     if (slot != null) {
-      final tower = game is AreaGame && dragging != null
-          ? game.preview(slot, dragging!.type)
-          : game.at(slot) ?? game.preview(slot, preview, fusion: fusion);
+      final tower =
+          rangePreview ??
+          game.at(slot) ??
+          game.preview(slot, preview, fusion: fusion);
       _range(canvas, size, tower, w, h);
     }
     _fires(canvas, w, h, cell);

@@ -2172,6 +2172,8 @@ void main() {
       await shot('battle');
       await tester.tap(find.text('Dừng'));
       await tester.pump();
+      await tester.tap(find.text('Chốt ván?'));
+      await tester.pump();
       await shot('result');
       await tester.tap(find.text('Đánh lại cùng súng'));
       await tester.pump();

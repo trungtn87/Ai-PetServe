@@ -44,6 +44,83 @@ void _finish(AreaRun run) {
 }
 
 void main() {
+  test('Cùng loại từ khay và từ sân · cộng cấp, đổi chỗ, giữ quà', () {
+    for (final fromTray in [true, false]) {
+      for (final (a, b, result) in [
+        (1, 1, 2),
+        (1, 2, 3),
+        (2, 1, 3),
+        (2, 2, 3),
+        (3, 1, 0),
+        (1, 3, 0),
+        (2, 3, 0),
+        (3, 2, 0),
+        (3, 3, 3),
+      ]) {
+        for (final withGift in [false, if (a == 3 || b == 3) true]) {
+          final r = _setup(), s = r.area.seats;
+          r.tray.clear();
+          Tower gun(int slot, int rank) {
+            final t = r.board.preview(slot, TowerType.gun);
+            r.board.towers.add(t);
+            r.chips = rank - 1;
+            while (t.battleLevel < rank) {
+              expect(r.upgrade(slot), isTrue);
+            }
+            return t;
+          }
+
+          final add = gun(s[0], a), keep = gun(s[1], b);
+          final paired = a == 3 ? add : keep;
+          if (withGift) {
+            r.board.towers.add(
+              r.board.preview(s[2], TowerType.cannon)..battleLevel = 3,
+            );
+            expect(r.move(s[2], paired.slot), isTrue);
+            r.chips = 0;
+          }
+          if (fromTray) {
+            r.board.towers.remove(add);
+            r.tray.add(add);
+          }
+          final drop = r.planDrop(add, keep);
+          final fusion = a == 3 && b == 3 && !withGift;
+          final swap = result == 0 || withGift;
+          expect(
+            drop.action,
+            swap
+                ? AreaAction.swap
+                : fusion
+                ? AreaAction.fuse
+                : AreaAction.upgrade,
+          );
+          expect(fromTray ? r.put(0, s[1]) : r.move(s[0], s[1]), isTrue);
+          final at = r.board.at(s[1])!;
+          expect(at, same(drop.tower));
+          expect(at.battleLevel, drop.level);
+          expect(r.chips, fusion ? 2 : 0);
+          if (swap) {
+            expect(at, same(add));
+            expect(at.battleLevel, a);
+            expect(fromTray ? r.tray.single : r.board.at(s[0]), same(keep));
+            expect(keep.battleLevel, b);
+            if (withGift) {
+              expect(paired.gift!.type, TowerType.cannon);
+              expect(paired.gift!.slot, paired.slot);
+            }
+          } else {
+            expect(at, same(keep));
+            expect(at.battleLevel, result);
+            expect(at.doubled, fusion);
+            expect(at.module != null, result == 3);
+            expect(r.tray, isEmpty);
+            expect(r.board.at(s[0]), isNull);
+          }
+        }
+      }
+    }
+  });
+
   test('500 khu · rút đủ loại, đúng túi và phát lại cùng thứ tự', () {
     final p = _team();
     for (var seed = 0; seed < 500; seed++) {

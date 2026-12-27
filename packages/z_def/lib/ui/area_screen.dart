@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/scheduler.dart' show Ticker;
@@ -37,6 +38,7 @@ class _AreaScreenState extends State<AreaScreen>
   BoardFx fx = BoardFx();
   bool loading = true, failed = false, swapping = false, upgrading = false;
   int count = 1, units = 0;
+  Timer? _stopTimer;
   Duration last = Duration.zero;
   int? slot, card, hover, pointer, confirm;
   Offset origin = Offset.zero;
@@ -86,6 +88,7 @@ class _AreaScreenState extends State<AreaScreen>
 
   @override
   void dispose() {
+    _stopTimer?.cancel();
     _ticker.dispose();
     ZArt.release(this);
     super.dispose();
@@ -122,6 +125,8 @@ class _AreaScreenState extends State<AreaScreen>
       units -= 1000000;
       run.step();
     }
+    // Máy vừa hết chậm chỉ được bù tối đa một nhịp.
+    units = min(units, 1000000);
     if (!before && passed) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -132,6 +137,8 @@ class _AreaScreenState extends State<AreaScreen>
     }
     if (run.done || run.arranging) {
       _ticker.stop();
+      count = 1;
+      if (run.done) _cancelStop();
       fx = BoardFx();
       ZArt.focus(this, sheetsFor(game));
     } else if (!game.progress.reduced) {
@@ -140,7 +147,28 @@ class _AreaScreenState extends State<AreaScreen>
     setState(() {});
   }
 
+  void _cancelStop() {
+    _stopTimer?.cancel();
+    _stopTimer = null;
+  }
+
+  Widget _stopButton() => _button(
+    _stopTimer == null ? 'Dừng' : 'Chốt ván?',
+    _stop,
+    on: _stopTimer != null,
+  );
+
   void _stop() {
+    if (_stopTimer == null) {
+      setState(() {
+        _stopTimer = Timer(
+          const Duration(seconds: 3),
+          () => setState(_cancelStop),
+        );
+      });
+      return;
+    }
+    _cancelStop();
     _ticker.stop();
     setState(() {
       _clear();
@@ -214,10 +242,8 @@ class _AreaScreenState extends State<AreaScreen>
         _clear();
         if (game.at(to) != null) slot = to;
       } else {
-        final keep = game.at(to);
-        if (!swapping &&
-            keep != null &&
-            run.canCombine(keep, source!) &&
+        final drop = run.planDrop(source!, game.at(to), swap: swapping);
+        if (drop.action == AreaAction.fuse &&
             (!drag || hover != to || _shown != to)) {
           confirm = to;
         } else {
@@ -269,28 +295,64 @@ class _AreaScreenState extends State<AreaScreen>
                 ? _waiting()
                 : run.done
                 ? _result()
-                : Column(
-                    children: [
-                      _status(),
-                      Expanded(
-                        child: ClipRect(
-                          child: Padding(
-                            padding: const EdgeInsets.fromLTRB(12, 18, 12, 2),
-                            child: _board(),
-                          ),
-                        ),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(7, 2, 7, 5),
-                        child: game.fighting ? _battle() : _setup(),
-                      ),
-                    ],
-                  ),
+                : _playing(),
           ),
         ),
       ),
     ),
   );
+
+  Future<void> _askLeave() async {
+    final leave = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        backgroundColor: GcColors.panel,
+        title: const Text('Bỏ ván này?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog, false),
+            child: const Text('Chơi tiếp'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialog, true),
+            child: const Text('Bỏ ván'),
+          ),
+        ],
+      ),
+    );
+    if (mounted && leave == true) Navigator.pop(context);
+  }
+
+  Widget _playing() {
+    final to = confirm ?? hover, add = source;
+    final drop = to == null || add == null
+        ? null
+        : run.planDrop(add, game.at(to), swap: swapping);
+    final range = drop == null ? null : game.previewDrop(drop, to!);
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _askLeave();
+      },
+      child: Column(
+        children: [
+          _status(),
+          Expanded(
+            child: ClipRect(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 18, 12, 2),
+                child: _board(range),
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(7, 2, 7, 5),
+            child: game.fighting ? _battle() : _setup(drop?.action, range),
+          ),
+        ],
+      ),
+    );
+  }
 
   Widget _waiting() => Column(
     mainAxisSize: MainAxisSize.min,
@@ -394,16 +456,17 @@ class _AreaScreenState extends State<AreaScreen>
     );
   }
 
-  Widget _board() => _listener(
+  Widget _board(Tower? range) => _listener(
     CustomPaint(
       key: _grid,
       size: Size.infinite,
       painter: BoardPainter(
         game,
-        finger == null ? slot : hover,
+        confirm ?? (finger == null ? slot : hover),
         source?.type ?? run.next,
         Theme.of(context).textTheme.bodyMedium!,
         fx: fx,
+        rangePreview: range,
         dragging: finger == null ? null : source,
         hover: hover == null ? null : game.at(hover!),
         finger: finger,
@@ -413,7 +476,7 @@ class _AreaScreenState extends State<AreaScreen>
 
   Widget _battle() => Row(
     children: [
-      Expanded(flex: 2, child: _button('Dừng', _stop)),
+      Expanded(flex: 2, child: _stopButton()),
       for (var i = 1; i <= 3; i++)
         Expanded(
           child: _button(
@@ -425,7 +488,7 @@ class _AreaScreenState extends State<AreaScreen>
     ],
   );
 
-  Widget _setup() {
+  Widget _setup(AreaAction? action, Tower? range) {
     final w = run.wave;
     final waves = switch (count) {
       1 => '$w',
@@ -434,7 +497,7 @@ class _AreaScreenState extends State<AreaScreen>
     };
     return Column(
       children: [
-        SizedBox(height: 53, child: _actions()),
+        SizedBox(height: 53, child: _actions(action, range)),
         Row(
           children: [
             for (var i = 0; i < max(3, run.tray.length); i++)
@@ -512,7 +575,7 @@ class _AreaScreenState extends State<AreaScreen>
                 on: count > 1,
               ),
             ),
-            Expanded(child: _button('Dừng', _stop)),
+            Expanded(child: _stopButton()),
           ],
         ),
         MainButton(
@@ -526,10 +589,11 @@ class _AreaScreenState extends State<AreaScreen>
   Widget _icon(TowerType t, double size) =>
       TowerIcon(t, size: size, tier: towerTier(game.progress.level(t)));
 
-  Widget _actions() {
+  Widget _actions(AreaAction? action, Tower? range) {
     final t = source, to = confirm ?? hover;
-    final keep = to == null ? null : game.at(to);
-    if (!swapping && keep != null && t != null && run.canCombine(keep, t)) {
+    final n = range == null ? 0 : game.coverage(range).length;
+    if (action == AreaAction.fuse && t != null) {
+      final keep = range!;
       if (hover != null) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted && hover == to && source == t) _shown = to;
@@ -545,7 +609,10 @@ class _AreaScreenState extends State<AreaScreen>
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                _line('$name · +2 lượt nâng', color: GcColors.energy),
+                _line(
+                  '$name · +2 lượt nâng · $n ô đường',
+                  color: GcColors.energy,
+                ),
                 _line(t.type.effectOn(keep.type), size: 12),
               ],
             ),
@@ -563,19 +630,14 @@ class _AreaScreenState extends State<AreaScreen>
         ],
       );
     }
-    if (finger != null && hover != null) {
-      final type = source!.type;
-      final n = game.coverage(game.preview(hover!, type)).length;
-      final action = keep == null
-          ? 'Đặt'
-          : keep.type == type &&
-                keep.battleLevel < 3 &&
-                source!.paired == false &&
-                !swapping
-          ? 'Nâng'
-          : 'Đổi chỗ';
+    if (range != null) {
+      final label = switch (action) {
+        AreaAction.upgrade => 'Nâng lên cấp ${range.battleLevel}',
+        AreaAction.swap => 'Đổi chỗ',
+        _ => 'Đặt',
+      };
       return _line(
-        '$action · ${type.label} · $n ô đường',
+        '$label · ${range.type.label} · $n ô đường',
         color: GcColors.core,
       );
     }
@@ -619,11 +681,29 @@ class _AreaScreenState extends State<AreaScreen>
         ],
       );
     }
-    return _line(
-      run.ready
-          ? '${run.area.map.label} · Trên vạch ×2'
-          : 'Xếp hoặc bỏ bớt · Khay giữ 3 súng',
-      color: run.ready ? GcColors.textMuted : GcColors.energy,
+    return Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            for (final type in run.area.kinds)
+              Semantics(label: type.label, child: _icon(type, 30)),
+            const SizedBox(width: 8),
+            Flexible(
+              child: _line('Quái chính · ${run.area.lead.label}', size: 13),
+            ),
+          ],
+        ),
+        if (!run.ready)
+          Flexible(
+            child: _line(
+              'Xếp hoặc bỏ bớt · Khay giữ 3 súng',
+              size: 11,
+              color: GcColors.energy,
+            ),
+          ),
+      ],
     );
   }
 

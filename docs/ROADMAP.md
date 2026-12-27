@@ -1,5 +1,7 @@
 # PetServe Z · Lộ trình trợ lý cá nhân
 
+[Hỏi Z về sức khỏe trong Chat · 2.32.0+4073](owner/SUC-KHOE.md#hỏi-z-trong-chat) · Mặc định tắt. Khi bật và hỏi, điện thoại tính số tổng và trung bình cho Gemini miễn phí. Claude dự phòng theo C1. Tin riêng chỉ lưu trên máy. Chờ Owner thử trong app và Z nổi.
+
 [Z def · Sinh tồn · Bản đồ khu · 2.30.0+4071](owner/Z-DEF.md#sinh-tồn--bản-đồ-khu) · PR a đã vào main qua #122. PR b thay sảnh thẻ bằng bản đồ, mở vùng mới qua khu trùm, xếp hạng, lưu ván và chốt ván cũ một lần. Đã đo 720 khu và so Máy đánh giúp trên 20 bài. Chờ chơi thử trên điện thoại và duyệt merge.
 
 [Z def · 2.28.0+4069](owner/Z-DEF.md#ghép-tự-do-và-hai-đợt-mới) · Từ Chương 4, kéo hai tháp cấp trận 3 để ghép, xây lại ô vừa trống và đánh thêm hai đợt trước đợt cuối. [PR #121](https://github.com/trungtn87/Ai-PetServe/pull/121) đã merge. 12/12 công thức hiếm đạt. Còn 16/169 cặp thường ngoài mốc, chưa thử máy.

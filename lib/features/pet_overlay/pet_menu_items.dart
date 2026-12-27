@@ -14,7 +14,8 @@ enum PetMenuItem {
   openApp('app', 'Mở app', Icons.open_in_new),
 
   /// Mở màn Sức khỏe để bắt đầu hoặc kết thúc một chuyến đạp.
-  ride('ride', 'Đạp xe', Icons.directions_bike);
+  ride('ride', 'Đạp xe', Icons.directions_bike),
+  zDef('zdef', 'Z def', Icons.yard_outlined);
 
   const PetMenuItem(this.id, this.label, this.icon);
 
@@ -61,6 +62,7 @@ class PetMenuSetup {
     PetMenuItem.voice,
     PetMenuItem.desk,
     PetMenuItem.money,
+    PetMenuItem.zDef,
     PetMenuItem.music,
   ];
 
@@ -117,12 +119,13 @@ class PetMenuSetup {
       // Mục Nhạc bật khi bản cũ bật ít nhất một nút nhạc.
       if (!off) shown.add(item);
     }
-    // Mục mới ở bản sau thêm vào cuối. MoneyFlow (từ 1.4.0+4024) bật sẵn,
-    // các mục mới khác tắt sẵn.
+    // Chỉ bật sẵn MoneyFlow và Z def khi cấu hình cũ chưa có mục đó.
     for (final item in PetMenuItem.values) {
       if (order.contains(item)) continue;
       order.add(item);
-      if (item == PetMenuItem.money) shown.add(item);
+      if (item == PetMenuItem.money || item == PetMenuItem.zDef) {
+        shown.add(item);
+      }
     }
     if (shown.isEmpty) return standard;
     return PetMenuSetup(order, shown);

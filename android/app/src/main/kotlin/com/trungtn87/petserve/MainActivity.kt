@@ -38,6 +38,7 @@ class MainActivity : AudioServiceActivity() {
 
     private fun receiveTasksRoute(intent: android.content.Intent?) {
         if (intent?.action == TransferService.OPEN) { tasksRoute = "transfers"; return }
+        if (intent?.action == "com.trungtn87.petserve.Z_DEF") { tasksRoute = "z_def"; return }
         if (intent?.action == RideService.OPEN) { tasksRoute = "health"; return }
         if (intent?.action == DeskNotices.OPEN) { tasksRoute = "notices"; return }
         if (intent?.action != TaskReminders.OPEN_TASKS) return

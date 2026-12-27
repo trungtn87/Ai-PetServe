@@ -54,6 +54,25 @@ class Deputy {
         );
       }
     }
+    // Đội gọn xoay vòng hai tháp để giữ quái trong vùng máy
+    // hoặc chặn bầy bay trên các nhánh đường xa nhau.
+    if (chapterOf(level) >= 6) {
+      for (final pair in const [
+        {TowerType.spore, TowerType.ice},
+        {TowerType.coil, TowerType.ice},
+        {TowerType.coil, TowerType.kennel},
+      ]) {
+        if (!progress.opened.containsAll(pair)) continue;
+        add(
+          Loadout(
+            towers: pair,
+            skills: team().skills,
+            modules: progress.defaultsFor(pair),
+          ),
+          0,
+        );
+      }
+    }
     for (final lead in [1, 0, 2]) {
       for (final star in <TowerType?>[null, ...progress.opened]) {
         add(team(star: star, coverAir: air), lead);
@@ -67,6 +86,7 @@ class Deputy {
     seed: 1,
     battleModules: true,
     freeFusion: true,
+    machines: true,
     level: level,
     effects: effects,
     progress: progress,

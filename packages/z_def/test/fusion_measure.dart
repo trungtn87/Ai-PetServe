@@ -17,7 +17,13 @@ import 'phase9b_campaign_test.dart' show Strategy, finish, expert;
 
 enum Pairing { old, damage, random }
 
+enum Timing { save, now, off, previous }
+
 class Sample {
+  final zones = List.filled(5, 0),
+      uses = List.filled(5, 0),
+      boards = List.filled(5, 0);
+  int runs = 0;
   int wins = 0,
       triples = 0,
       within = 0,
@@ -29,7 +35,7 @@ class Sample {
   final stuck = <int>[];
   void show(String name) {
     print(
-      '$name | $wins | $triples | $within | $games | $pairs | $ticks | $idle | $extended | $cleared | $stuck',
+      '$name | $wins | $triples | $within | $games | $pairs | $ticks | $idle | $extended | $cleared | $stuck | $runs | $zones | $uses | $boards',
     );
   }
 }
@@ -96,6 +102,7 @@ class Decisions {
           for (final t in g.towers) {
             if (t.battleLevel < 3) g.upgrade(t.slot);
           }
+          g.machine?.decide();
           think(g);
           for (final t in g.towers) {
             if (t.cooldown == 0 && g.robots.any(t.covers)) g.overload(t.slot);
@@ -114,6 +121,7 @@ List<Sample> measureFusion(
   int seed, {
   bool far = false,
   bool overtime = true,
+  Timing timing = Timing.save,
 }) {
   final chapters = Chapter.parse(
     File('${packageRoot()}/assets/chapters.json').readAsStringSync(),
@@ -126,6 +134,14 @@ List<Sample> measureFusion(
   final skilled = strategy == Strategy.skilled;
   baseline.player
     ..seed = seed
+    ..machines = mode != Pairing.old && timing != Timing.previous
+    ..machinePolicy = switch (timing) {
+      Timing.off => (m) {},
+      Timing.now => (m) {
+        if (m.ready) m.game.issue(Order.machine);
+      },
+      _ => null,
+    }
     ..freeFusion = mode != Pairing.old
     ..battleModules = true;
   for (int n = 6; n <= (far ? 600 : 300); n++) {
@@ -150,7 +166,13 @@ List<Sample> measureFusion(
           p.easeRule(n, code);
         }
       }
-      final s = p.battle(n)!;
+      final level = p.battle(n)!;
+      final s = timing == Timing.previous
+          ? level.original.campaign(
+              n,
+              power: chapter < 12 || chapter > 60 ? 2 : 4.3,
+            )
+          : level;
       baseline.prepare(p, expanded: skilled);
       final k = 1 + (attempt - 1) % 3;
       final bot = Decisions(mode, skilled, SeededRng(n * 101 + seed));
@@ -163,7 +185,12 @@ List<Sample> measureFusion(
       p.lastModules.addAll(g.equipped);
       finish(p, g);
       if (count) {
+        final zone = BossKind.zone(chapter);
+        report.runs += g.machine?.uses ?? 0;
+        report.uses[zone] += g.machine?.uses ?? 0;
+        report.boards[zone]++;
         if (attempt == 1) {
+          if (g.stars > 0) report.zones[zone]++;
           if (g.stars > 0) report.wins++;
           if (g.stars == 3) report.triples++;
         }

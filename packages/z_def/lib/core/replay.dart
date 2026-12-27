@@ -8,11 +8,14 @@ import 'progress.dart';
 /// Bản ghi nằm trong bộ nhớ, gồm cả lúc bỏ qua nghỉ và lệnh giữa hai nhịp.
 String record(Game game) => jsonEncode({
   if (!game.legacyRules)
-    'rules': game.freeFusion
+    'rules': game.machines
+        ? 14
+        : game.freeFusion
         ? 13
         : game.battleModules
         ? 12
         : 11,
+  if (game.machines) 'machines': true,
   if (game.freeFusion) ...{
     'addedWaves': game.scenario.addedWaves,
     'M': game.scenario.finalPower,
@@ -63,6 +66,7 @@ Game replay(Scenario scenario, String source) {
               : Challenge.read(data['challenge'] as Map<String, dynamic>),
         )
         .ease(((data['eased'] as List?) ?? const []).cast<String>()),
+    machines: (data['rules'] as int? ?? 0) >= 14 && data['machines'] == true,
     freeFusion: (data['rules'] as int? ?? 0) >= 13,
     legacyRules: data['rules'] == null,
     battleModules: (data['rules'] as int? ?? 0) >= 12,

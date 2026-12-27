@@ -32,6 +32,8 @@ class ChapterBot {
   final List<Upgrade> items;
   int seed;
   bool freeFusion = false;
+  bool machines = false;
+  void Function(ZoneMachine)? machinePolicy;
   bool battleModules = false;
   void Function(Game)? onDecision;
 
@@ -70,6 +72,7 @@ class ChapterBot {
       legacyRules: legacyRules,
       battleModules: battleModules,
       freeFusion: freeFusion,
+      machines: machines,
       tacticSeed: tacticSeed,
       progress: progress,
       loadout: kit,
@@ -173,6 +176,13 @@ class ChapterBot {
                 break;
               }
             }
+          }
+        }
+        if (game.machine case final machine?) {
+          if (machinePolicy case final decide?) {
+            decide(machine);
+          } else {
+            machine.decide();
           }
         }
         onDecision?.call(game);

@@ -7,6 +7,7 @@ extension HerdBattle on Game {
     _eaters.clear();
     for (final r in robots) {
       if (r.prone && tick >= r.wakeAt) {
+        machine?._sample = -1;
         r
           ..wakeAt = 0
           ..revived = true
@@ -90,7 +91,7 @@ extension HerdBattle on Game {
           _interceptable(t) &&
           _crabs.any((c) => c.iceBlock > 0 && _behind(r, c, .6, 4)));
 
-  int _herdDamage(Robot r, int amount, Tower? t) {
+  int _herdDamage(Robot r, int amount, Tower? t, ZoneMachine? device) {
     final h = r.herd;
     if (h != null) {
       if (t != null) amount = (amount * h.factor(t.type)).round();
@@ -120,23 +121,35 @@ extension HerdBattle on Game {
     final other = r.partner;
     if (other != null && other.hp > 0) {
       final half = amount ~/ 2;
-      _direct(other, half, t);
+      _direct(other, half, t, device: device);
       amount -= half;
     }
     return amount;
   }
 
   // Nổ và phần chuyển qua xích đã tính xong hệ số, bỏ qua cả giáp và khiên.
-  void _direct(Robot r, int amount, Tower? source, {bool blast = false}) {
+  void _direct(
+    Robot r,
+    int amount,
+    Tower? source, {
+    bool blast = false,
+    ZoneMachine? device,
+  }) {
     final dealt = min(amount, r.hp * 1000 - r.fraction);
     source?.credit(dealt);
+    if (device != null) device.damage += dealt;
     if (dealt > 0) _quietSince = null;
     r.fraction += dealt;
     r.hp -= r.fraction ~/ 1000;
     r.fraction %= 1000;
     if (r.hp == 0) {
       r.slayer = source?.type;
-      _defeated(r, source, blast: blast);
+      _defeated(
+        r,
+        source,
+        blast: blast,
+        acid: device?.kind == MachineKind.acid,
+      );
     }
   }
 

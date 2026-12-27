@@ -16,6 +16,7 @@ part 'growth.dart';
 part 'advancement.dart';
 part 'relief.dart';
 part 'gifts.dart';
+part 'chests.dart';
 part 'hangar.dart';
 part 'area_book.dart';
 part 'extra.dart';
@@ -141,6 +142,7 @@ class Progress {
   final skills = <Skill, int>{};
   final passives = <Passive, int>{};
   final stars = <int, int>{};
+  final chests = <int, int>{};
 
   Iterable<Module> researched(TowerType type) =>
       Module.values.where((m) => m.owner == type && (modules[m.name] ?? 0) > 0);
@@ -391,6 +393,8 @@ class Progress {
           'lastModules': {
             for (final e in lastModules.entries) e.key.name: e.value.name,
           },
+        if (chests.isNotEmpty)
+          'chests': {for (final e in chests.entries) e.key.toString(): e.value},
         'stars': {for (final e in stars.entries) e.key.toString(): e.value},
         'won': stars.keys.toList(),
       });
@@ -448,6 +452,7 @@ class Progress {
         !p.stars.keys.every(p.available)) {
       throw const FormatException('Sai bài đã thắng');
     }
+    p._readChests(data['chests']);
     // 4038 và cũ hơn mở tháp chỉ theo bài thắng. Chốt một lần,
     // kể cả khi lưu lại với danh sách trống.
     final old = towerUnlock.entries

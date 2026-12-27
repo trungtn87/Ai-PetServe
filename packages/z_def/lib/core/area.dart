@@ -635,6 +635,8 @@ class AreaGame extends Game {
   @override
   double get income => 0;
   @override
+  bool get surgeOpen => false;
+  @override
   bool get _fusionPhase => run.arranging;
   @override
   bool get _unstoppable => tick >= 180 * hz;

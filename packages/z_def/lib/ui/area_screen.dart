@@ -131,7 +131,7 @@ class _AreaScreenState extends State<AreaScreen>
     }
     units += delta * hz * _speed;
     if (units < 1000000) return;
-    final before = passed;
+    final before = passed, turn = game;
     for (
       var i = 0;
       i < 6 && units >= 1000000 && !run.done && game.fighting;
@@ -142,6 +142,15 @@ class _AreaScreenState extends State<AreaScreen>
     }
     // Máy vừa hết chậm chỉ được bù tối đa một nhịp.
     units = min(units, 1000000);
+    if (session != null && (turn.over || turn.mother?.core.hp == 0)) {
+      if (session!.recordTurn(turn)) {
+        widget.progress.buzzHard();
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Đã hạ ${turn.bossKind.label}')));
+        if (!turn.over && (before || !passed)) _save();
+      }
+    }
     if (!before && passed) {
       session?.checkPass(run);
       if (!run.done && !run.arranging) _save();

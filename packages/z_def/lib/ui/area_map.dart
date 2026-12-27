@@ -55,7 +55,16 @@ class _AreaMapState extends State<AreaMap> {
   @override
   void initState() {
     super.initState();
-    session.open();
+    final old = session.open();
+    if (old != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Đã chốt ván cũ · +${old.parts} linh kiện')),
+          );
+        }
+      });
+    }
     selected = book.newest;
     awaitingMarks = book.entries[selected]!.pending != null;
     visible = regionOf(selected);

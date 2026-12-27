@@ -201,10 +201,13 @@ class AreaBook {
         final e = entries[run['id']]!;
         _valid(e.marks != null);
         _numberIn(run['score'], 0, 1 << 40);
+        _numberIn(run['kills'] ?? 0, 0, 1 << 30);
+        _valid((run['felled'] ?? false) is bool);
         _valid(run['first'] is bool && (!(run['first'] as bool) || e.passed));
-        for (final id in run['opened'] as List) {
-          _valid(entries.containsKey(id));
-        }
+        // Hỏng một ô mới mở không làm mất ván ở ô khác.
+        run['opened'] = List<int>.from(run['opened'] as List)
+            .where(entries.containsKey)
+            .toList();
         AreaRun.restore(e, run);
         active = run;
       } on Object {
@@ -294,6 +297,7 @@ class AreaBook {
     final a = active!, e = entries[current]!;
     final points = max(score, run?.score.total ?? 0);
     final record = points > e.best;
+    if (record) p.tally(now, {Quest.slay: 1});
     final result = (score: points, day: now.millisecondsSinceEpoch);
     final i = e.top.indexWhere((x) => x.score < points);
     final rank = i < 0 ? e.top.length : i;

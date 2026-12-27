@@ -232,19 +232,12 @@ void main() {
       },
     );
 
-    test('Ván Sinh tồn đang dở mở lại đủ và chơi tiếp được', () {
+    test('Ván Sinh tồn đang dở đọc đủ và chốt đúng thưởng', () {
       final p = Progress.decode(raw);
-      final run = SiegeRun.read(p.siege.run)!;
-      expect(run.toJson(), p.siege.run);
-      expect(run.choosing, isTrue);
-      run.pick(run.suggested);
-      final g = run.open(p), c = SiegeCommander(g)..think();
-      g.start();
-      while (!g.over && g.tick < 300 * hz) {
-        c.think();
-        g.step();
-      }
-      expect(g.over, isTrue);
+      expect(p.siege.run, jsonDecode(raw)['siege']['run']);
+      expect(p.siege.run!['choosing'], isTrue);
+      expect(p.closeLegacy(DateTime(2026, 12, 27))!.parts, 30);
+      expect(p.siege.run, isNull);
     });
 
     test('Mở bằng Campaign thì ghi lại kiểu mới một lần', () async {
@@ -639,12 +632,26 @@ void main() {
     expect(used, containsAll([seer, jar, kennel]));
     final team = SiegeRun.team(p);
     expect(team.towers.intersection({seer, jar, kennel}), isNotEmpty);
-    final run = SiegeRun(seed: 3, loadout: team);
-    final g = run.open(p), c = SiegeCommander(g)..think();
-    g.start();
+    final run = AreaRun(
+      Area.fromSnapshot(
+        3,
+        p,
+        weapons: [seer, jar, kennel, gun, TowerType.cannon],
+      ),
+    );
+    run.tray
+      ..clear()
+      ..addAll([
+        for (final t in [seer, jar, kennel])
+          run.board.preview(run.area.seats.first, t),
+      ]);
+    for (final seat in run.area.seats.take(3)) {
+      expect(run.put(0, seat), isTrue);
+    }
+    expect(run.begin(), isTrue);
+    final g = run.board;
     while (!g.over) {
-      c.think();
-      g.step();
+      run.step();
     }
     expect(g.phase, Phase.won);
   });

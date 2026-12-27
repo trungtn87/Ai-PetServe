@@ -99,9 +99,9 @@ void main() {
     }
   });
 
-  test('Sinh tồn gắn từ lúc xây và giữ hệ số cũ', () {
+  test('Trận dùng bộ module cũ gắn từ lúc xây và giữ hệ số cũ', () {
     final p = Progress()..modules['chain'] = 2;
-    final g = SiegeRun.fresh(p, 1).open(p);
+    final g = Game(field, seed: 1, progress: p, loadout: SiegeRun.team(p));
     final t = g.preview(2, gun);
     expect(t.module, Module.chain);
     expect(t.modulePower, 1.0);

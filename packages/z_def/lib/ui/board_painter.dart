@@ -229,7 +229,6 @@ class BoardPainter extends CustomPainter {
     _bossMoves(canvas, w, h, cell);
     _numbers(canvas, size, cell);
     _skill(canvas, size, cell);
-    _meteors(canvas, w, h, cell);
     _combo(canvas, size, cell);
     if (chapterOf(game.level) >= 12 &&
         !(game is AreaGame && (game as AreaGame).run.area.region == 1)) {

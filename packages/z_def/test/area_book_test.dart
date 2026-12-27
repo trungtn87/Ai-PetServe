@@ -1,6 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:z_def/core/backup.dart';
+import 'package:z_def/ui/mech_screen.dart';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:z_def/core/area_bot.dart';
 import 'package:z_def/core/catalog.dart';
@@ -317,6 +320,7 @@ void main() {
       expect(q.parts, 300);
     }
     final data = jsonDecode(raw);
+    data['areas']['run']['opened'] = [2];
     data['areas']['open'][1][3][0] = '?';
     final q = Progress.decode(jsonEncode(data));
     expect(q.areas.entries.keys, [1]);
@@ -365,5 +369,70 @@ void main() {
     expect(loaded.parts, pay.parts);
     expect(loaded.siege.runs, 1);
     s.dispose();
+  });
+  test('Việc hôm nay tính đủ đợt gộp, hạ quái và kỷ lục, không cộng lại khi phát lại', () async {
+    final p = _setup();
+    final s = AreaSession(
+      Campaign(_Memory(), p),
+      clock: () => _day,
+      rate: (seed, _, _, _) async => AreaMarks(seed, 1000, 450, 10, 1),
+    );
+    final run = s.start(1);
+    AreaBot(run.area).plan(run, AreaStyle.careful, SeededRng(1));
+    expect(run.begin(2), isTrue);
+    s.checkpoint(run);
+    while (run.board.fighting && run.board.killed == 0) {
+      run.step();
+    }
+    s.checkpoint(run);
+    expect(p.questCount(Quest.purge, _day), greaterThan(0));
+    final again = s.start(1);
+    final turn = again.board;
+    while (turn.fighting) {
+      again.step();
+    }
+    expect(turn.phase, Phase.won);
+    s.recordTurn(turn);
+    s.checkpoint(again);
+    expect(Quest.purge.goal, 400);
+    expect(p.questCount(Quest.hold, _day), 2);
+    expect(p.questCount(Quest.purge, _day), turn.killed);
+    expect(s.finish(again)!.record, isTrue);
+    expect(p.questCount(Quest.slay, _day), 1);
+    final next = s.start(1);
+    expect(s.finish(next)!.record, isFalse);
+    final copy = DriveCopy(p.encode(), _day).progress;
+    expect(copy.gifts.daily.done[Quest.slay], 1);
+    expect(copy.areas.entries[1]!.top.first.score, again.score.total);
+    expect(copy.siege.best, 0);
+    s.dispose();
+  });
+  test('Cửa căn cứ và huy hiệu theo khu, giữ bậc kiểu cũ', () {
+    final p = Progress();
+    String door() => ModeDoor.siege(p, onTap: () {}).sub;
+    expect(door(), 'Đi mở từng khu');
+    for (final (best, tier) in [(10, 1), (20, 2), (30, 3), (0, 0)]) {
+      p.siege.best = best;
+      expect(Medal.holdout.tier(p), tier);
+    }
+    p.areas.unlock(List.generate(50, (i) => i + 1), p, _seed);
+    _ready(p);
+    p.areas.start(1, p);
+    expect(door(), 'Đang chơi dở');
+    p.areas.settle(p, _day);
+    for (final (n, tier) in [
+      (4, 0),
+      (5, 1),
+      (19, 1),
+      (20, 2),
+      (49, 2),
+      (50, 3),
+    ]) {
+      for (final e in p.areas.entries.values.take(n)) {
+        e.passed = true;
+      }
+      expect(Medal.holdout.tier(p), tier);
+      expect(door(), 'Vùng 5 · Đã qua $n khu');
+    }
   });
 }

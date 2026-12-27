@@ -278,8 +278,7 @@ void main() {
 
     test('Có tác dụng trong Sinh tồn', () {
       final p = _rich()..fitCore(gun, BossKind.giant);
-      final run = SiegeRun.fresh(p, 1);
-      final g = run.open(p);
+      final g = AreaRun(Area(1, p)).board;
       expect(g.preview(g.positions.first, gun).core, p.fitted[gun]);
     });
 

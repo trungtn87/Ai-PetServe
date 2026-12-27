@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
@@ -54,11 +55,14 @@ class AreaSession extends ChangeNotifier {
     }
   }
 
-  void open() {
+  SiegePay? open() {
+    final legacy = p.siege.run != null;
+    final pay = p.closeLegacy(now());
     final before = book.entries.length;
     book.enter(p, _seed);
-    if (before != book.entries.length) unawaited(save());
-    prioritize(book.current ?? book.newest);
+    if (legacy || before != book.entries.length) unawaited(save());
+    prioritize(book.newest);
+    return pay;
   }
 
   void prioritize(int id) {
@@ -70,6 +74,19 @@ class AreaSession extends ChangeNotifier {
     failed.remove(id);
     notifyListeners();
     prioritize(id);
+  }
+
+  // Việc trong ngày và sổ trùm thay đổi ngay khi đánh. Chúng không
+  // thay đổi sức đội nên không làm mất kết quả đánh thử.
+  bool _sameTeam(String? a, String? b) {
+    if (a == b) return true;
+    if (a == null || b == null) return false;
+    String team(String raw) => jsonEncode(
+      (jsonDecode(raw) as Map)
+        ..remove('gifts')
+        ..remove('bosses'),
+    );
+    return team(a) == team(b);
   }
 
   Future<void> _drain() async {
@@ -97,7 +114,8 @@ class AreaSession extends ChangeNotifier {
           final opened = book.entries[e.id];
           if (opened == null) {
             if (_warm[e.id] == e) _rated[e.id] = marks;
-          } else if (opened.seed == e.seed && opened.pending == e.pending) {
+          } else if (opened.seed == e.seed &&
+              _sameTeam(opened.pending, e.pending)) {
             opened.complete(marks);
             notifyListeners();
             unawaited(save());
@@ -145,7 +163,7 @@ class AreaSession extends ChangeNotifier {
     for (final id in added) {
       final entry = book.entries[id]!;
       final marks = _rated[id];
-      if (marks != null && _warm[id]?.pending == entry.pending) {
+      if (marks != null && _sameTeam(_warm[id]?.pending, entry.pending)) {
         entry.complete(marks);
       }
     }
@@ -153,12 +171,40 @@ class AreaSession extends ChangeNotifier {
     prioritize(book.newest);
   }
 
+  // Tính phần mới kể cả khi quay về bản đồ rồi đánh lại đầu lượt.
+  bool recordTurn(AreaGame turn) {
+    final a = book.active!;
+    final counted = a['kills'] as int? ?? 0;
+    final dead = turn.mother?.core.hp == 0 && a['felled'] != true;
+    if (dead) {
+      p.felled(turn.bossKind);
+      a['felled'] = true;
+    }
+    final won = turn.phase == Phase.won;
+    if (turn.killed > counted || won) {
+      p.tally(now(), {
+        Quest.purge: turn.killed - counted,
+        if (won) Quest.hold: turn.count,
+      });
+      a['kills'] = max(counted, turn.killed);
+    }
+    if (won) {
+      a.remove('kills');
+      a.remove('felled');
+    }
+    return dead;
+  }
+
   void checkpoint(AreaRun run) {
+    if (run.board.fighting) recordTurn(run.board);
     book.checkpoint(run);
     unawaited(save());
   }
 
   AreaPay? finish([AreaRun? run]) {
+    if (book.active != null && run != null && run.board.fighting) {
+      recordTurn(run.board);
+    }
     final pay = book.settle(p, now(), run: run);
     if (pay != null) {
       _warm.clear();

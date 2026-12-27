@@ -1,10 +1,67 @@
-# Z def · Sinh tồn · Bản đồ khu · 2.30.0+4071
+# Z def · Lái máy mới và Săn trùm · 2.35.0+4076
 
 [Lộ trình](../ROADMAP.md) · [Quyết định](DECISIONS.md) · [Nghiệm thu](VALIDATION.md) · [Phiếu và số đo giai đoạn 1–7](https://github.com/trungtn87/Ai-PetServe/blob/1f39136df6ae326182b262dd9f7e98bf6013516e/docs/owner/Z-DEF.md)
 
 [Giai đoạn 8](https://github.com/trungtn87/ai-petserve/blob/c0b66f494d526415b9e5cefed03d4c31fba6428e/docs/owner/Z-DEF.md) · [Lắp lõi vào tháp](#lắp-lõi-vào-tháp) · [Đánh tiếp và gọi máy](#đánh-tiếp-và-gọi-máy) · [Bộ thẻ và ngã rẽ](#bộ-thẻ-và-ngã-rẽ) · [Món ghép và chạy tiếp](#món-ghép-và-chạy-tiếp) · [Ghép tháp bằng lõi](#ghép-tháp-bằng-lõi) · [Bốn máy, mỗi tầng một luật](#bốn-máy-mỗi-tầng-một-luật) · [Đợt cuối có chuyện](#đợt-cuối-có-chuyện) · [Trùm theo khu và ba tháp](#trùm-theo-khu-và-ba-tháp) · [Sửa lỗi 2.16.1](#sửa-lỗi-2161) · [Quà chờ](#quà-chờ) · [Ba trùm mới](#ba-trùm-mới) · [Sinh tồn](#sinh-tồn) · [Lái máy](#lái-máy) · [Căn cứ và các màn mới](#căn-cứ-và-các-màn-mới) · [Bản đồ nhiều đường](#bản-đồ-nhiều-đường) · [Hình ảnh 12B](#hình-ảnh-12b) · [Hình ảnh 12A](#hình-ảnh-12a) · [Bản đồ](#bản-đồ-theo-chương) · [Bảng bot](#bảng-bot) · [42 đặc tính](#42-đặc-tính)
 
 Owner duyệt giai đoạn 11 lúc 00:01 ngày 24/12/2026 và giao Claude viết. Bản 4046 đã đo trên Linux, chờ thử máy. [Bảng theo bản đồ](#giai-đoạn-11--4046) · [Nghiệm thu và quay lại](#nghiệm-thu-4046) · [Bản 4043](https://github.com/trungtn87/ai-petserve/blob/1785bb5/docs/owner/Z-DEF.md)
+
+## Lái máy mới và Săn trùm
+
+**2.35.0+4076** · [Phiếu](z-def-mot-luot/lai-may/cau-lenh.md) · Chờ Owner duyệt, chưa thử điện thoại.
+
+- Mỗi ván rút bốn cảnh. Bắn hộp hoặc kẻ trộm để nhận món, bắn thùng để nổ lan, tránh thép nặng khi đứng ì. Đứng thẳng một cửa 3,5 giây để nhân đôi món, trong lúc nạp hỏa lực chính còn 30%.
+- Trùm còn bộ phận bên hông chỉ nhận 55% sát thương vào thân. Giận thì quét tia ngược, đập kèm vũng độc, phun lửa lặp cột hoặc đẻ trứng tùy trùm.
+- Qua Tầng 4, vào **Gara → Săn trùm**. Dọn đường 16 giây mỗi chặng, hạ bốn trùm liền để mở bậc tiếp và nhận lõi lần đầu. Dùng chung ba lượt đủ thưởng mỗi ngày. Bỏ ván không tốn lượt, không thay chuỗi Leo tầng.
+- Giữ khóa lưu và schema 10. Trong `mech` chỉ thêm `hunt` và `hunted` tùy chọn. Chuỗi cũ tiếp tục theo luật mới. Thử lại bằng cách để dành chuỗi, săn tới trùm thứ ba, thoát về gara và chơi tiếp chuỗi. Muốn quay lại, giữ bản sao trước thử và dùng main trước PR. Bản cũ có thể bỏ hai số mới và nguồn lõi tương ứng khi lưu lại.
+
+### Đo Lái máy
+
+So main `ef6c4a6` với bản này bằng `dart run tool/pilot_measure.dart` trong `packages/z_def` (trên main dùng số quái thật cho thưởng). Cùng seed 1–12 mỗi tầng 3, 4, 5, 6, 7, 8, 12, 15, 20. Mỗi ô tỷ lệ tính trên 108 ván. Cấp máy bằng 1 cộng phần làm tròn của 1,7 × (tầng − 1), thấp nhất là 1.
+
+| Thắng (%) trước → sau | Súng | Tia | Cối | Lửa | Mốc |
+|---|---:|---:|---:|---:|---|
+| Thường | 98,15 → 97,22 | 97,22 → 95,37 | 97,22 → 100 | 99,07 → 100 | ≥90 |
+| Giỏi | 98,15 → 99,07 | 100 → 98,15 | 98,15 → 99,07 | 100 → 100 | ≥ thường − 3 điểm |
+| Thiếu 4 cấp | 69,44 → 80,56 | 64,81 → 78,70 | 72,22 → 82,41 | 86,11 → 90,74 | 60–92 |
+| Tay mơ | 62,04 → 54,63 | 75,93 → 46,30 | 50,93 → 62,04 | 53,70 → 65,74 | ≥35 |
+| Đứng yên | 0 → 0 | 0 → 0 | 0 → 0 | 0 → 0 | 0 |
+
+| Người thường | Súng | Tia | Cối | Lửa | Mốc |
+|---|---:|---:|---:|---:|---|
+| Giây mỗi ván thắng | 126,94 | 130,44 | 127,59 | 127,84 | 120–140 |
+| Giây đánh trùm | 14,94 | 18,44 | 15,59 | 15,84 | 14–25 |
+| Số chặng thắng trung bình | 2,28 | 2,51 | 3,23 | 3,00 | 2–3,5 |
+| Dài nhất | 3 | 4 | 4 | 4 | Có hồi kết |
+| Linh kiện mỗi ván đủ thưởng, bỏ thưởng lần đầu | 134,79 → 135,94 | 138,62 → 138,14 | 137,17 → 137,81 | 138,19 → 138,28 | Lệch ≤10% |
+
+Seed 7 trên 50 tầng cho **50** bộ cảnh có thứ tự khác nhau, yêu cầu ít nhất 40. Khung đông nhất khi đo bốn máy Tầng 7 seed 3 có **522** lệnh vẽ. Trên Linux, 29.689 nhịp trung bình 15,75 µs. Test kiểm tra dưới 900 lệnh và dưới 500 µs mỗi nhịp.
+
+| Bậc | Súng /12 | Tia /12 | Cối /12 | Lửa /12 | Thắng /48 | Mốc |
+|---|---:|---:|---:|---:|---:|---:|
+| 1 | 11 | 11 | 12 | 12 | 95,83% | ≥80% |
+| 2 | 10 | 7 | 12 | 11 | 83,33% | ≥80% |
+| 3 | 11 | 9 | 12 | 10 | 87,50% | ≥80% |
+| 4 | 10 | 5 | 9 | 11 | 72,92% | ≥40% |
+| 5 | 9 | 5 | 9 | 9 | 66,67% | ≥40% |
+| 6 | 8 | 4 | 9 | 9 | 62,50% | ≥40% |
+| 7 | 10 | 3 | 9 | 11 | 68,75% | ≥30% |
+| 8 | 6 | 2 | 5 | 9 | 45,83% | ≥30% |
+| 9 | 10 | 4 | 9 | 4 | 56,25% | ≥30% |
+| 10, giỏi | 7 | 4 | 7 | 7 | 52,08% | ≥10% |
+
+Săn trùm đo tỷ lệ chung bốn máy, người thường ở bậc 1–9 và giỏi ở bậc 10. Mẫu Máy tia yếu hơn, nhất là bậc 8. Máy lửa thiếu 4 cấp thắng 96,30% khi dùng hệ số 1,95 nên hạ còn 1,8. Riêng Tầng 1 giữ hệ số máu trùm 1 thay vì 1,2 vì có ván thắng mất 168,53 giây, vượt trần 165 giây của test cũ. Từ Tầng 2 dùng 1,2. Áp dụng đúng phiếu cho máu quái, chặng ×4, trùm tiến từ giây 48, đạn súng ×1,3 và tia ×1,12.
+
+Test cũ cập nhật danh sách tranh (phase12), lịch cổng (15), tách đá khỏi chiêu trùm (16), quái và luật theo cảnh (18), sát thương nền và đo cổng trước khi nhận đồ (19a), cuộn tới nút ghép và chạy tiếp (ui). Thêm test đường, trùm, né đòn, săn, bản lưu và ảnh hai kích thước.
+
+| Màn | 412 × 915 | 360 × 640, chữ ×1,3 |
+|---|---|---|
+| Hộp và cửa | [Ảnh](../../packages/z_def/test/goldens/linux/pilot_crate.png) | [Ảnh](../../packages/z_def/test/goldens/linux/pilot_crate_360.png) |
+| Thùng nổ | [Ảnh](../../packages/z_def/test/goldens/linux/pilot_drum.png) | [Ảnh](../../packages/z_def/test/goldens/linux/pilot_drum_360.png) |
+| Hẻm thép | [Ảnh](../../packages/z_def/test/goldens/linux/pilot_block.png) | [Ảnh](../../packages/z_def/test/goldens/linux/pilot_block_360.png) |
+| Trùm giận | [Ảnh](../../packages/z_def/test/goldens/linux/pilot_rage.png) | [Ảnh](../../packages/z_def/test/goldens/linux/pilot_rage_360.png) |
+| Gara Săn trùm | [Ảnh](../../packages/z_def/test/goldens/linux/pilot_hunt.png) | [Ảnh](../../packages/z_def/test/goldens/linux/pilot_hunt_360.png) |
+| Kết quả | [Ảnh](../../packages/z_def/test/goldens/linux/pilot_result.png) | [Ảnh](../../packages/z_def/test/goldens/linux/pilot_result_360.png) |
 
 ## Menu giữ Z
 

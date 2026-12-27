@@ -108,8 +108,9 @@ void main() {
             void forbid(double x, double reach) {
               final from = max(0, ((x - reach - .75) / .11).ceil()),
                   to = min(width - 1, ((x + reach - .75) / .11).floor());
-              if (from <= to)
+              if (from <= to) {
                 reachable &= ~(((1 << (to - from + 1)) - 1) << from);
+              }
             }
 
             for (final h in r.hazards) {
@@ -119,8 +120,9 @@ void main() {
               final dy = s.y - mechRow;
               if (dy * dy < .265) forbid(s.x, sqrt(.265 - dy * dy));
             }
-            if (reachable == 0)
+            if (reachable == 0) {
               fail('Tầng $floor · $ratio · hạt $seed · nhịp $i');
+            }
           }
         }
       }

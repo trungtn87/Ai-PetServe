@@ -353,7 +353,7 @@ enum Rig {
     'Máy lửa',
     'Lửa xòe rộng, gần thì đau hơn',
     core: BossKind.hound,
-    force: 1.95,
+    force: 1.8,
   );
 
   const Rig(this.label, this.tip, {this.core, required this.force});
@@ -403,6 +403,7 @@ class PilotRun {
     required int seed,
     this.rig = Rig.gun,
     this.leg = 0,
+    this.rank,
     FloorRule? rule,
   }) : rule = rule ?? FloorRule.of(floor),
        _rng = SeededRng(seed ^ (floor * 7919)),
@@ -413,7 +414,44 @@ class PilotRun {
   late final List<Scene> script;
   double _spot = pilotWidth / 2;
   int _since = 0, boxes = 0;
-  int get rewardKills => kills + 20 * boxes;
+  int get rewardKills => kills + (rank == null ? 20 : 10) * boxes;
+
+  factory PilotRun.hunt({
+    required int rank,
+    required int level,
+    required int seed,
+    Rig rig = Rig.gun,
+  }) {
+    RangeError.checkValueInInterval(rank, 1, 10, 'rank');
+    return PilotRun(
+      floor: rank * 4,
+      level: level,
+      seed: seed,
+      rig: rig,
+      rule: FloorRule.none,
+      rank: rank,
+    )..gifts.addAll([MechGift.power, MechGift.barrel, MechGift.rate]);
+  }
+  final int? rank;
+  int felled = 0, _passedTicks = 0, _intermission = 0;
+  int get arena => rank == null ? floor : math.min(4, felled + 1);
+  int get roadSeconds => rank == null ? bossSecond : 16;
+  double get totalSeconds => (_passedTicks + tick) / pilotHz;
+  bool get resting => _intermission > 0;
+  void _nextArena() {
+    _passedTicks += tick;
+    tick = _since = 0;
+    _spot = x;
+    bossAt = null;
+    armed = raging = false;
+    shield = 0;
+    armor = math.min(maxArmor, armor + maxArmor * (rank! >= 7 ? .15 : .3));
+    combo = 0;
+    comboAt = -1000;
+    hurtAt = firedAt = cannonAt = -100;
+    sparks.clear();
+    _load = 0;
+  }
 
   /// Chặng kế tiếp của một chuỗi: mang theo món và phần giáp còn lại.
   factory PilotRun.follow(
@@ -438,7 +476,7 @@ class PilotRun {
   final FloorRule rule;
 
   /// Trùm cuối ván, theo khu của tầng.
-  BossKind get bossKind => BossKind.at(floor - 1);
+  BossKind get bossKind => BossKind.at(arena - 1);
   final double maxArmor;
   final SeededRng _rng;
 
@@ -468,7 +506,11 @@ class PilotRun {
   int? bossAt;
   int _id = 0;
   bool armed = false, raging = false;
-  double get rageAt => .5;
+  double get rageAt => rank == 10
+      ? 1
+      : (rank ?? 0) >= 4
+      ? .75
+      : .5;
   bool podAlive(int side) =>
       prey.any((q) => q.kind == Prey.pod && q.lane == side && q.hp > 0);
 
@@ -524,6 +566,11 @@ class PilotRun {
 
   void step() {
     if (over) return;
+    if (resting) {
+      settle();
+      if (--_intermission == 0) _nextArena();
+      return;
+    }
     tick++;
     _drive();
     _arrive();
@@ -571,7 +618,7 @@ class PilotRun {
         FloorRule.swarm => 1.35,
         _ => 1,
       } *
-      (.68 * math.pow(1.7, seconds / sceneSeconds));
+      (.68 * math.pow(1.7, rank == null ? seconds / sceneSeconds : felled));
 
   double _column() => .8 + _rng.nextDouble() * 5.4;
 
@@ -584,7 +631,7 @@ class PilotRun {
       }
       return;
     }
-    if (tick >= bossSecond * pilotHz) {
+    if (tick >= roadSeconds * pilotHz) {
       bossAt = tick;
       prey.add(
         PreyUnit(
@@ -596,7 +643,9 @@ class PilotRun {
               floorHealth(floor) *
               comboHealth *
               legHealth(leg) *
-              1.2,
+              (rank == null
+                  ? (floor == 1 ? 1 : 1.2)
+                  : .8 * math.pow(1.5, felled)),
         ),
       );
       return;
@@ -1174,7 +1223,8 @@ class PilotRun {
           s.gone || s.y < -1 || s.y > 14 || s.x < -.6 || s.x > pilotWidth + .6,
     );
     if (prey.any((e) => e.boss && e.hp <= 0)) {
-      won = true;
+      felled++;
+      won = rank == null || felled == 4;
       for (final e in prey.where((e) => e.boss)) {
         for (var i = 0; i < 8; i++) {
           _spark(
@@ -1184,6 +1234,16 @@ class PilotRun {
             radius: 1.6,
           );
         }
+      }
+      if (!won) {
+        _intermission = sparkTicks;
+        prey.clear();
+        hazards.clear();
+        shots.clear();
+        bombs.clear();
+        spits.clear();
+        cells.clear();
+        gates.clear();
       }
     }
     prey.removeWhere((e) => e.hp <= 0);
@@ -1279,6 +1339,11 @@ class Hangar with DailyRuns {
   /// Chuỗi đang dở và số chặng thắng liền nhiều nhất.
   MechChain? chain;
   int streak = 0;
+  int hunt = 0, hunted = 0;
+  bool get canHunt => floor > 4;
+  int get nextHunt => math.min(10, hunt + 1);
+  static int recommended(int rank) => 1 + ((4 * rank - 1) * 1.7).round();
+  static BossKind huntCore(int rank) => BossKind.at((rank - 1) % 4);
 
   static int winBonus(int floor) => 40 + 2 * floor;
 
@@ -1293,13 +1358,21 @@ class Hangar with DailyRuns {
     return full ? base : base ~/ 3;
   }
 
-  bool get fresh => floor == 1 && level == 1 && runs == 0 && opened.isEmpty;
+  bool get fresh =>
+      hunt == 0 &&
+      hunted == 0 &&
+      floor == 1 &&
+      level == 1 &&
+      runs == 0 &&
+      opened.isEmpty;
   Map<String, dynamic> toJson() => {
     'floor': floor,
     'level': level,
     if (opened.isNotEmpty) 'rigs': [for (final r in opened) r.name],
     if (rig != Rig.gun) 'rig': rig.name,
     if (runs > 0) ...{'day': day, 'runs': runs},
+    if (hunt > 0) 'hunt': hunt,
+    if (hunted > 0) 'hunted': hunted,
     if (streak > 0) 'streak': streak,
     'chain': ?chain?.toJson(),
   };
@@ -1318,6 +1391,10 @@ class Hangar with DailyRuns {
     );
     rig = Rig.values.byName(data['rig'] as String? ?? Rig.gun.name);
     if (!owns(rig)) throw const FormatException('Chưa mở máy');
+    int number(String key, int max) =>
+        data[key] is int ? (data[key] as int).clamp(0, max) : 0;
+    hunt = number('hunt', 10);
+    hunted = hunt == 10 ? 0 : number('hunted', 3);
     streak = data['streak'] as int? ?? 0;
     if (streak < 0) throw const FormatException('Sai chuỗi tầng');
     final saved = MechChain.read(data['chain']);

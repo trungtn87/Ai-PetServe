@@ -146,6 +146,8 @@ void main() {
         var n = 0;
         for (var seed = 1; seed <= 200; seed++) {
           final run = PilotRun(floor: 1, level: 9, seed: seed)
+            // Đo riêng cổng đầu, trước khi hộp hay kẻ trộm tặng món khác.
+            ..tick = 6 * pilotHz - 1
             ..gifts.addAll(gifts);
           while (run.gates.isEmpty) {
             run.step();

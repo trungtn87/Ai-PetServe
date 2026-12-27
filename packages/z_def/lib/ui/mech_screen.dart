@@ -117,6 +117,8 @@ class MechScreenState extends State<MechScreen>
   late ThemeData _theme;
   MechLabels? _labels;
   _Stage _stage = _Stage.garage;
+  bool hunting = false, _loadedNext = false;
+  late int rank = hangar.nextHunt;
   late int floor = progress.hangar.floor;
 
   /// Máy đang xem ở gara, có thể chưa mở.
@@ -140,7 +142,23 @@ class MechScreenState extends State<MechScreen>
     _focus();
   }
 
-  void _focus() => ZArt.focus(this, mechSheets(floor));
+  void _focus() {
+    if (!hunting) {
+      ZArt.focus(this, mechSheets(floor));
+    } else if (_stage == _Stage.flying) {
+      final arena = run!.arena;
+      ZArt.focus(this, {
+        ...mechSheets(arena),
+        if (_loadedNext && arena < 4) ...mechSheets(arena + 1),
+      });
+    } else {
+      ZArt.focus(this, {
+        ...ModeDoor.mechSheets,
+        'hub_parts',
+        for (final k in BossKind.values) k.sheet,
+      });
+    }
+  }
 
   @override
   void dispose() {
@@ -193,7 +211,19 @@ class MechScreenState extends State<MechScreen>
   int get _seed => widget.seed ?? _now.microsecondsSinceEpoch & 0x7fffffff;
 
   void _start() => _launch(
-    PilotRun(floor: floor, level: hangar.level, seed: _seed, rig: hangar.rig),
+    hunting
+        ? PilotRun.hunt(
+            rank: rank,
+            level: hangar.level,
+            seed: _seed,
+            rig: hangar.rig,
+          )
+        : PilotRun(
+            floor: floor,
+            level: hangar.level,
+            seed: _seed,
+            rig: hangar.rig,
+          ),
   );
 
   /// Đi tiếp chuỗi đang dở với đồ đang mang.
@@ -202,7 +232,8 @@ class MechScreenState extends State<MechScreen>
 
   void _launch(PilotRun next) => setState(() {
     run = next;
-    floor = next.floor;
+    if (!hunting) floor = next.floor;
+    _loadedNext = false;
     _pay = null;
     _units = _ending = _intro = 0;
     _met = false;
@@ -225,7 +256,7 @@ class MechScreenState extends State<MechScreen>
       setState(() => _intro = math.max(0, _intro - micros));
       return;
     }
-    if (run.bossAt != null && !_met) {
+    if (run.bossAt != null && !_met && !run.resting && !run.over) {
       _met = true;
       progress.buzzHard();
       setState(() => _intro = BossIntro.length);
@@ -235,7 +266,18 @@ class MechScreenState extends State<MechScreen>
     while (_units >= 1000000) {
       _units -= 1000000;
       if (!run.over) {
+        final arena = run.arena;
         run.step();
+        if (hunting && run.arena != arena) {
+          _met = _loadedNext = false;
+          _focus();
+        } else if (hunting && !_loadedNext && run.arena < 4) {
+          final b = run.boss;
+          if (b != null && b.hp <= b.maxHp * .5) {
+            _loadedNext = true;
+            _focus();
+          }
+        }
         if (run.over) _settle();
       } else {
         run.settle();
@@ -248,15 +290,15 @@ class MechScreenState extends State<MechScreen>
     if (_ending > (progress.reduced ? 10 : 55)) {
       _ticker.stop();
       setState(() => _stage = _Stage.result);
+      _focus();
     }
   }
 
   /// Thưởng được chốt ngay khi ngã ngũ, thoát app lúc đó cũng không mất.
   void _settle() {
     if (run!.won) {
-      progress
-        ..felled(run!.bossKind)
-        ..buzzHard();
+      if (!hunting) progress.felled(run!.bossKind);
+      progress.buzzHard();
     }
     _pay = progress.settlePilot(run!, _now);
     progress.tally(_now, {
@@ -278,6 +320,7 @@ class MechScreenState extends State<MechScreen>
 
   /// Những thứ hiện trên thanh; chỉ vẽ lại thanh khi một thứ đổi.
   static String _state(PilotRun r) => [
+    r.arena,
     r.armor.ceil(),
     r.shield.ceil(),
     _earned(r),
@@ -339,21 +382,34 @@ class MechScreenState extends State<MechScreen>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if (hangar.chain case final chain?) ...[
-                  _chainPlate(chain, resume: true),
-                  const SizedBox(height: 10),
-                ],
-                _floorPicker(),
-                const SizedBox(height: 8),
-                Showcase(
-                  board: zoneOf(floor).board,
-                  frame: rig.frame(stage: hangar.floor > 1 ? 3 : 1),
-                  glow: rig.color.withValues(alpha: .6),
+                Row(
+                  children: [
+                    Expanded(child: _mode(false)),
+                    const SizedBox(width: 8),
+                    Expanded(child: _mode(true)),
+                  ],
                 ),
-                const SizedBox(height: 8),
-                if (rule != FloorRule.none) ...[
-                  _rulePlate(rule),
+                const SizedBox(height: 10),
+                if (hunting) ...[
+                  _huntPicker(),
+                  const SizedBox(height: 10),
+                ] else ...[
+                  if (hangar.chain case final chain?) ...[
+                    _chainPlate(chain, resume: true),
+                    const SizedBox(height: 10),
+                  ],
+                  _floorPicker(),
                   const SizedBox(height: 8),
+                  Showcase(
+                    board: zoneOf(floor).board,
+                    frame: rig.frame(stage: hangar.floor > 1 ? 3 : 1),
+                    glow: rig.color.withValues(alpha: .6),
+                  ),
+                  const SizedBox(height: 8),
+                  if (rule != FloorRule.none) ...[
+                    _rulePlate(rule),
+                    const SizedBox(height: 8),
+                  ],
                 ],
                 IntrinsicHeight(
                   child: Row(
@@ -420,7 +476,11 @@ class MechScreenState extends State<MechScreen>
                 ),
                 const SizedBox(height: 12),
                 Text(
-                  first
+                  hunting
+                      ? (rank <= hangar.hunt
+                            ? 'Chơi lại vẫn nhận linh kiện từ quái.'
+                            : 'Hạ đủ bốn trùm lần đầu ở bậc này để nhận thêm ${Hangar.winBonus(rank * 4) ~/ (left > 0 ? 1 : 3)} linh kiện và 1 lõi ${Hangar.huntCore(rank).label}.')
+                      : first
                       ? 'Thắng để mở Tầng ${floor + 1} và nhận thêm ${left > 0 ? Hangar.winBonus(floor) : Hangar.winBonus(floor) ~/ 3} linh kiện.'
                       : 'Tầng đã thắng, chơi lại vẫn nhận linh kiện từ quái.',
                   textAlign: TextAlign.center,
@@ -432,7 +492,7 @@ class MechScreenState extends State<MechScreen>
                   textAlign: TextAlign.center,
                   style: const TextStyle(color: GcColors.energy),
                 ),
-                if (hangar.streak > 1)
+                if (!hunting && hangar.streak > 1)
                   Text(
                     'Chuỗi dài nhất ${hangar.streak} tầng',
                     textAlign: TextAlign.center,
@@ -445,7 +505,7 @@ class MechScreenState extends State<MechScreen>
         Padding(
           padding: const EdgeInsets.fromLTRB(10, 6, 10, 12),
           child: MainButton(
-            'Vào trận',
+            hunting ? 'Săn bậc $rank' : 'Vào trận',
             icon: Icons.play_arrow_rounded,
             sub: owned ? null : 'Mở ${rig.label} trước',
             onTap: owned ? _start : null,
@@ -676,6 +736,126 @@ class MechScreenState extends State<MechScreen>
   static String _decimal(double v) =>
       v < 100 ? v.toStringAsFixed(1) : '${v.round()}';
 
+  Widget _mode(bool hunt) {
+    final active = hunting == hunt, locked = hunt && !hangar.canHunt;
+    return SteelTap(
+      selected: active,
+      colors: active
+          ? const [Color(0xff704510), Color(0xff382005)]
+          : GcColors.steel,
+      outline: active ? GcColors.energy : null,
+      onTap: locked
+          ? null
+          : () => setState(() {
+              hunting = hunt;
+              _focus();
+            }),
+      child: Column(
+        children: [
+          Text(
+            hunt ? 'Săn trùm' : 'Leo tầng',
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+          ),
+          if (locked) const FittedBox(child: Text('Qua Tầng 4 để mở')),
+        ],
+      ),
+    );
+  }
+
+  Widget _faces({int defeated = 4}) => Row(
+    children: [
+      for (final k in BossKind.values)
+        Expanded(
+          child: Opacity(
+            opacity: k.index >= defeated ? .32 : 1,
+            child: Column(
+              children: [
+                BossPortrait(k, size: 64),
+                FittedBox(
+                  child: Text(
+                    '${k.index + 1}. ${k.label}',
+                    style: const TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+    ],
+  );
+
+  Widget _huntPicker() => SteelPlate(
+    radius: 16,
+    padding: const EdgeInsets.all(12),
+    colors: const [Color(0xff472330), Color(0xff25131d)],
+    outline: const Color(0xfff67691),
+    child: Column(
+      children: [
+        Row(
+          children: [
+            SteelTap(
+              tooltip: 'Bậc trước',
+              padding: const EdgeInsets.all(8),
+              onTap: rank > 1 ? () => setState(() => rank--) : null,
+              child: const Icon(Icons.chevron_left_rounded),
+            ),
+            Expanded(
+              child: Column(
+                children: [
+                  FittedBox(
+                    child: Text(
+                      'Bậc nguy hiểm $rank / 10',
+                      style: const TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                  Text(
+                    rank == hangar.nextHunt && hangar.hunted > 0
+                        ? 'Kỷ lục ${hangar.hunted}/4 trùm'
+                        : 'Đã qua ${hangar.hunt} bậc',
+                    style: const TextStyle(color: GcColors.pulse),
+                  ),
+                ],
+              ),
+            ),
+            SteelTap(
+              tooltip: 'Bậc sau',
+              padding: const EdgeInsets.all(8),
+              onTap: rank < hangar.nextHunt
+                  ? () => setState(() => rank++)
+                  : null,
+              child: const Icon(Icons.chevron_right_rounded),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        _faces(),
+        const SizedBox(height: 12),
+        Text(
+          'Hạ liền bốn trùm. Mỗi chặng có hai cổng và một hộp đồ. Qua chặng được vá ${rank >= 7 ? 15 : 30}% giáp.',
+          textAlign: TextAlign.center,
+        ),
+        if (rank >= 4)
+          Text(
+            rank == 10
+                ? 'Trùm giận ngay khi ra.'
+                : 'Trùm giận khi còn 75% máu.',
+            style: const TextStyle(
+              color: GcColors.energy,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+        Text(
+          'Hợp với máy cấp ${Hangar.recommended(rank)} trở lên',
+          textAlign: TextAlign.center,
+          style: const TextStyle(color: GcColors.textMuted),
+        ),
+      ],
+    ),
+  );
+
   Widget _floorPicker() {
     void go(int to) => setState(() {
       floor = to;
@@ -827,6 +1007,7 @@ class MechScreenState extends State<MechScreen>
         onPressed: () => setState(() {
           paused = false;
           _stage = _Stage.garage;
+          _focus();
         }),
         child: Text(run!.leg > 0 ? 'Về gara, giữ chuỗi' : 'Bỏ ván'),
       ),
@@ -889,10 +1070,12 @@ class MechScreenState extends State<MechScreen>
                       ? boss.hp / boss.maxHp
                       : run.won
                       ? 0
-                      : run.seconds / bossSecond,
+                      : run.seconds / run.roadSeconds,
                   boss != null ? const Color(0xffe64ab0) : GcColors.amberTop,
                   boss != null ? 13 : 8,
-                  label: boss != null
+                  label: hunting
+                      ? '${run.arena}/4 · ${run.bossKind.label}'
+                      : boss != null
                       ? 'Máu ${run.bossKind.label}'
                       : 'Đường tới ${run.bossKind.label}',
                 ),
@@ -1035,7 +1218,7 @@ class MechScreenState extends State<MechScreen>
     final run = this.run!, pay = _pay!;
     final counts = {for (final g in run.gifts) g: run.count(g)};
     final combos = MechCombo.values.where(run.has);
-    final chain = run.won ? hangar.chain : null;
+    final chain = run.won && !hunting ? hangar.chain : null;
     return Column(
       children: [
         Expanded(
@@ -1047,7 +1230,9 @@ class MechScreenState extends State<MechScreen>
                 ResultHeader(
                   won: run.won,
                   still: progress.reduced,
-                  place: run.leg == 0
+                  place: hunting
+                      ? 'Hạ ${run.felled}/4 trùm · Bậc $rank'
+                      : run.leg == 0
                       ? 'Lái máy · Tầng ${run.floor}'
                       : 'Lái máy · Tầng ${run.floor} · chặng ${run.leg + 1}',
                   badge: Opacity(
@@ -1066,17 +1251,23 @@ class MechScreenState extends State<MechScreen>
                       color: GcColors.energy,
                       count: pay.parts,
                     ),
-                    if (pay.first) coreReward(run.bossKind),
                     if (pay.first)
+                      coreReward(
+                        hunting ? Hangar.huntCore(rank) : run.bossKind,
+                      ),
+                    if (pay.first && (!hunting || rank < 10))
                       (
                         icon: Icons.lock_open_rounded,
-                        text: 'Đã mở Tầng ${run.floor + 1}',
+                        text: hunting
+                            ? 'Đã mở Bậc ${rank + 1}'
+                            : 'Đã mở Tầng ${run.floor + 1}',
                         label: '',
                         color: GcColors.core,
                         count: null,
                       ),
                   ],
                 ),
+                if (hunting) _faces(defeated: run.felled),
                 const SizedBox(height: 12),
                 SteelPlate(
                   padding: const EdgeInsets.all(12),
@@ -1084,8 +1275,10 @@ class MechScreenState extends State<MechScreen>
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Hạ ${run.kills} quái trong ${_clock(run.seconds)} · Bùng sức ${run.surges} lần',
+                        'Hạ ${run.kills} quái trong ${_clock(run.totalSeconds)} · Bùng sức ${run.surges} lần',
                       ),
+                      if (hunting && !run.won && run.boss == null)
+                        Text('${run.bossKind.label} còn 100% máu'),
                       if (run.boss case final b?)
                         Text(
                           '${run.bossKind.label} còn ${(b.hp / b.maxHp * 100).ceil()}% máu',
@@ -1154,10 +1347,14 @@ class MechScreenState extends State<MechScreen>
                   'Gara',
                   colors: GcColors.steel,
                   onTap: () => setState(() {
-                    floor = math.min(
-                      hangar.floor,
-                      run.floor + (run.won ? 1 : 0),
-                    );
+                    if (hunting) {
+                      if (pay.first) rank = hangar.nextHunt;
+                    } else {
+                      floor = math.min(
+                        hangar.floor,
+                        run.floor + (run.won ? 1 : 0),
+                      );
+                    }
                     _stage = _Stage.garage;
                     _focus();
                   }),

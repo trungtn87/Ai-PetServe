@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:z_def/core/pilot.dart';
 import 'package:z_def/ui/mech_screen.dart';
+import 'package:z_def/ui/mech_painter.dart';
 
 import 'package:z_def/core/progress.dart';
 import 'package:z_def/core/storage.dart';
@@ -76,6 +77,7 @@ Future<MechScreenState> openGarage(
   phone(tester, small: small);
   final p = Progress()
     ..parts = 8200
+    ..hangar.hunt = 3
     ..hangar.floor = 17
     ..hangar.level = 29;
   p.hangar.opened.addAll([Rig.ray, Rig.mortar]);
@@ -105,8 +107,85 @@ void main() {
     await ZArt.open(bundle: _ArtFiles(), all: true);
   });
   tearDownAll(ZArt.close);
+  test('Lái máy · nhịp luật và khung đông nhất trong bốn trận', () {
+    final labels = MechLabels(null);
+    addTearDown(labels.dispose);
+    final timer = Stopwatch();
+    int samples = 0, commands = 0;
+    for (final rig in Rig.values) {
+      int peak = 0;
+      final r = PilotRun(floor: 7, level: 11, seed: 3, rig: rig);
+      final b = PilotBot(r, 1, 5);
+      while (!r.over) {
+        b.think();
+        timer.start();
+        r.step();
+        timer.stop();
+        samples++;
+        final n =
+            r.prey.length +
+            r.shots.length +
+            r.sparks.length +
+            r.spits.length +
+            r.bombs.length;
+        if (n <= peak) continue;
+        peak = n;
+        final canvas = TestRecordingCanvas();
+        MechPainter(
+          r,
+          labels,
+          still: false,
+        ).paint(canvas, const Size(412, 915));
+        if (canvas.invocations.length > commands) {
+          commands = canvas.invocations.length;
+        }
+      }
+    }
+    final us = timer.elapsedMicroseconds / samples;
+    // ignore: avoid_print
+    print(
+      'Lái máy · $samples nhịp · ${us.toStringAsFixed(2)} μs · $commands lệnh vẽ',
+    );
+    expect(commands, lessThan(900));
+    expect(us, lessThan(500));
+  });
   for (final small in [false, true]) {
     final suffix = small ? '_360' : '';
+    testWidgets('Săn trùm và kết quả$suffix', (tester) async {
+      final state = await openGarage(tester, small: small);
+      await tester.tap(find.text('Săn trùm'));
+      await tester.pumpAndSettle();
+      await shot('hunt$suffix');
+      await tester.tap(find.text('Săn bậc 4'));
+      await tester.pump();
+      final r = state.run!;
+      expect(r.rank, 4);
+      r
+        ..felled = 3
+        ..kills = 93
+        ..tick = 16 * pilotHz - 1;
+      state.advance(16667);
+      state.advance(16667);
+      state.advance(3000000);
+      r.boss!.hp *= .28;
+      r.armor = 0;
+      for (int i = 0; i < 90; i++) {
+        state.advance(16667);
+      }
+      await tester.pumpAndSettle();
+      expect(find.text('Hạ 3/4 trùm · Bậc 4'), findsOneWidget);
+      expect(state.hangar.hunted, 3);
+      await shot('result$suffix');
+      await tester.tap(find.text('Gara'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Săn bậc 4'));
+      await tester.pump();
+      await tester.tap(find.byTooltip('Tạm dừng'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Bỏ ván'));
+      await tester.pumpAndSettle();
+      expect(state.hangar.runs, 1);
+    });
     testWidgets('Trùm giận$suffix', (tester) async {
       final state = await openGarage(tester, small: small);
       await tester.tap(find.text('Vào trận'));

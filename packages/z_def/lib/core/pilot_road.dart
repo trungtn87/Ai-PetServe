@@ -36,7 +36,9 @@ enum Scene {
 }
 
 extension Road on PilotRun {
-  int get act => math.min(3, tick ~/ (sceneSeconds * pilotHz));
+  int get act => rank == null
+      ? math.min(3, tick ~/ (sceneSeconds * pilotHz))
+      : math.min(3, felled);
   Scene get scene => script[act];
 
   /// Nhịp thứ mấy trong cảnh, tính từ [from] giây rồi cứ [gap] giây một lần.
@@ -56,7 +58,13 @@ extension Road on PilotRun {
       prey.add(PreyUnit(_id++, Prey.block, x, _entry, 1, elite: true));
     }
     if (t >= _busy * pilotHz) return;
-    if (rule == FloorRule.gates ? _beat(6, 4) : _beat(9, 6)) _offer();
+    if (rank != null
+        ? _beat(6, 2) && t < 10 * pilotHz
+        : rule == FloorRule.gates
+        ? _beat(6, 4)
+        : _beat(9, 6)) {
+      _offer();
+    }
     if (_beat(100, 1)) _prop(Prey.crate, _column(), gift: _loot());
     if (_beat(8, 2)) _prop(Prey.drum, _column());
     if (rule == FloorRule.hail && scene != Scene.rocks && _beat(8, 5)) {

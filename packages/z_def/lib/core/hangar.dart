@@ -120,6 +120,9 @@ typedef PilotPay = ({int parts, bool first, bool full, int left});
 extension BossCores on Progress {
   int coresEarned(BossKind kind) {
     var n = bossStages(kind);
+    for (int rank = 1; rank <= hangar.hunt; rank++) {
+      if (Hangar.huntCore(rank) == kind) n++;
+    }
     for (var f = 1; f < hangar.floor; f++) {
       if (BossKind.at(f - 1) == kind) n++;
     }
@@ -170,6 +173,31 @@ extension SideModes on Progress {
   /// Chốt một ván. Bỏ ván giữa chừng thì không gọi, không mất lượt thưởng.
   /// Cả chuỗi chạy tiếp tính một lượt, chốt ở chặng đầu.
   PilotPay settlePilot(PilotRun run, DateTime now) {
+    if (run.rank case final rank?) {
+      if (!hangar.canHunt || rank > hangar.nextHunt || !run.over) {
+        throw ArgumentError('Ván săn chưa kết thúc hoặc bậc chưa mở');
+      }
+      final full = hangar.spend(now);
+      final first = run.won && rank > hangar.hunt;
+      if (first) {
+        hangar
+          ..hunt = rank
+          ..hunted = 0;
+      } else if (rank > hangar.hunt) {
+        hangar.hunted = max(hangar.hunted, run.felled);
+      }
+      for (int i = 0; i < run.felled; i++) {
+        felled(BossKind.at(i));
+      }
+      final reward = Hangar.reward(
+        floor: run.floor,
+        kills: run.rewardKills,
+        first: first,
+        full: full,
+      );
+      parts += reward;
+      return (parts: reward, first: first, full: full, left: hangar.left(now));
+    }
     final chain = run.leg > 0 ? hangar.chain : null;
     final pay = finishPilot(
       floor: run.floor,

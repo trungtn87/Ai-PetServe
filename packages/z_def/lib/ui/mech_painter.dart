@@ -250,7 +250,7 @@ class MechPainter extends CustomPainter {
   /// đúng theo ô gạch.
   void _floor(Canvas canvas, Size size, double cell) {
     const from = 103.6, tall = 545.6, wide = 412.0;
-    final image = _art?.picture(zoneOf(run.floor).board);
+    final image = _art?.picture(zoneOf(run.arena).board);
     final width = math.max(size.width, cell * pilotWidth);
     final left = (cell * pilotWidth - width) / 2;
     final top = cell * pilotHeight - size.height;

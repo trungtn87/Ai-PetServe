@@ -21,6 +21,7 @@ part 'overtime.dart';
 part 'core_battle.dart';
 part 'deputy.dart';
 part 'siege.dart';
+part 'area.dart';
 part 'specialists.dart';
 part 'tactics.dart';
 
@@ -672,6 +673,23 @@ class Game {
       };
     }
   }
+
+  // Chỉ nhận bản chép riêng của khu. Không mã hóa lại sau mỗi đợt máy thử.
+  Game._area(Area area, this.scenario, this.seed, this.effects)
+    : progress = area._progress,
+      loadout = area.loadout,
+      mutations = const [],
+      level = 60,
+      battleModules = true,
+      freeFusion = true,
+      synergies = true,
+      tacticSeed = null,
+      legacyRules = false,
+      _rng = SeededRng(seed);
+
+  bool get _unstoppable => false;
+  bool get _fusionPhase =>
+      chapterOf(level) >= 4 && (phase == Phase.rest || fighting);
 
   final int level;
   final bool legacyRules, battleModules, freeFusion;
@@ -1610,6 +1628,7 @@ class Game {
       if (--rest == 0) _begin();
       return;
     }
+    final rushing = _unstoppable;
     _factoryStep();
     _support();
     while (_next < _pending.length &&
@@ -1707,15 +1726,15 @@ class Game {
       }
       if (r.smokeTicks > 0) r.smokeTicks--;
       r.wet = false;
-      r.slowed = smoke > 0;
+      r.slowed = !rushing && smoke > 0;
       r.vulnerability = 0;
-      if (r.frozen > 0 || r.bound > 0) {
+      if (!rushing && (r.frozen > 0 || r.bound > 0)) {
         if (r.bound > 0) r.bound--;
         if (r.frozen > 0 || r.slowed) r.rolling = 0;
         if (r.frozen > 0) r.frozen--;
         continue;
       }
-      final chill = _chill(r);
+      final chill = rushing ? 0 : _chill(r);
       if (r.distance == end) {
         _touchWall(r);
         if (r.herd == Herd.bomb) continue;
@@ -1741,7 +1760,11 @@ class Game {
           (speed *
                   (scenario.herdShare > 0 ? _herdSpeed(r) : 1) *
                   5 *
-                  (r.slowed ? 200 - reduction : 200) *
+                  (rushing
+                      ? 400
+                      : r.slowed
+                      ? 200 - reduction
+                      : 200) *
                   scenario.speedTenths *
                   (moat ? (100 - layout.moatSlow) / 100 : 1))
               .round() +

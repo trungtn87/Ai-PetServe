@@ -7,6 +7,7 @@ import '../core/config.dart';
 import '../core/game.dart';
 import '../core/progress.dart';
 import '../core/storage.dart';
+import 'area_screen.dart';
 import 'art.dart';
 import 'board_painter.dart';
 import 'boss_look.dart';
@@ -188,6 +189,18 @@ class _SiegeScreenState extends State<SiegeScreen> {
           textAlign: TextAlign.center,
           style: TextStyle(color: GcColors.textMuted),
         ),
+      const SizedBox(height: 10),
+      MainButton(
+        'Đánh thử khu mới',
+        sub: 'Vùng 1 · Không lưu, không thưởng',
+        colors: const [GcColors.tealTop, GcColors.tealBottom],
+        onTap: () async {
+          await Navigator.of(context).push<void>(
+            MaterialPageRoute(builder: (_) => AreaScreen(progress: p)),
+          );
+          if (mounted) _focus();
+        },
+      ),
       const SizedBox(height: 10),
       if (run == null && SiegeRun.starts(book.best).length > 1) ...[
         _entry(),

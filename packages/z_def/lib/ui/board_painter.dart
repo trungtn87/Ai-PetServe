@@ -30,6 +30,7 @@ class BoardPainter extends CustomPainter {
     this.textStyle, {
     this.fusion,
     this.fx,
+    this.rangePreview,
     this.dragging,
     this.hover,
     this.finger,
@@ -40,7 +41,7 @@ class BoardPainter extends CustomPainter {
   final TowerType preview;
   final TextStyle textStyle;
   final BoardFx? fx;
-  final Tower? dragging, hover;
+  final Tower? dragging, hover, rangePreview;
   final Offset? finger;
   late double _width, _height;
 
@@ -71,12 +72,23 @@ class BoardPainter extends CustomPainter {
     Offset center(int c, int r) => Offset((c - .5) * w, (r - .5) * h);
     _floor(canvas, size, w, h);
     _map(canvas, w, h, cell);
+    if (game is AreaGame) {
+      canvas.drawLine(
+        Offset(0, 7 * h),
+        Offset(size.width, 7 * h),
+        Paint()
+          ..color = GcColors.energy
+          ..strokeWidth = 2,
+      );
+    }
     _splats(canvas, w, h, cell);
     _zones(canvas, w, h, cell);
     final slot = selected;
     if (slot != null) {
       final tower =
-          game.at(slot) ?? game.preview(slot, preview, fusion: fusion);
+          rangePreview ??
+          game.at(slot) ??
+          game.preview(slot, preview, fusion: fusion);
       _range(canvas, size, tower, w, h);
     }
     _fires(canvas, w, h, cell);
@@ -219,7 +231,7 @@ class BoardPainter extends CustomPainter {
     _skill(canvas, size, cell);
     _meteors(canvas, w, h, cell);
     _combo(canvas, size, cell);
-    if (chapterOf(game.level) >= 12) {
+    if (chapterOf(game.level) >= 12 && game is! AreaGame) {
       final weather = game.scenario.weather;
       _badge(canvas, size, weather.icon, weather.label, right: true);
     }
@@ -227,10 +239,12 @@ class BoardPainter extends CustomPainter {
       _badge(canvas, size, mapIcon(m), m.label);
     }
     if (dragging case final add?) {
-      canvas.drawRect(
-        Offset.zero & size,
-        Paint()..color = const Color(0x95041320),
-      );
+      if (game is! AreaGame) {
+        canvas.drawRect(
+          Offset.zero & size,
+          Paint()..color = const Color(0x95041320),
+        );
+      }
       for (final keep in game.towers) {
         if (!game.canFuse(keep, add)) continue;
         final p = center(keep.column, slotRow(keep.slot));
@@ -311,6 +325,15 @@ class BoardPainter extends CustomPainter {
 
   void _range(Canvas canvas, Size size, Tower tower, double w, double h) {
     final color = GcColors.tower(tower.type);
+    if (game case final AreaGame g) {
+      for (final c in g.coverage(tower)) {
+        final rect = Rect.fromLTWH((c.column - 1) * w, (c.row - 1) * h, w, h);
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(rect.deflate(1), const Radius.circular(4)),
+          Paint()..color = GcColors.core.withValues(alpha: .5),
+        );
+      }
+    }
     final area = Rect.fromLTRB(
       math.max(0, (tower.left - 1) * w),
       (tower.top - 1) * h,

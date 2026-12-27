@@ -298,30 +298,13 @@ class AreaBot {
   }
 }
 
-class AreaMarks {
-  const AreaMarks(
-    this.seed,
-    this.silver,
-    this.fill,
-    this.cleared,
-    this.attempts, {
-    this.region = 1,
-    this.boss = false,
-  });
-  final int seed, silver, fill, cleared, attempts, region;
-  final bool boss;
-  int get pass =>
-      (silver * (boss ? 55 : min(75, 65 + 3 * (region - 1))) / 100).round();
-  int get gold => (silver * 1.2).round();
-}
-
 AreaMarks rateArea(
   int seed,
   String snapshot, {
   int region = 1,
   bool boss = false,
 }) {
-  final p = Progress.decode(snapshot);
+  final p = Progress.decode(snapshot, battleCopy: true);
   final reroll = SeededRng(seed ^ 0x7aa1);
   AreaMarks? best;
   for (var i = 1; i <= 8; i++) {
@@ -369,7 +352,20 @@ Future<AreaMarks> rateInBackground(
   int region = 1,
   bool boss = false,
 }) {
-  final snapshot = progress.encode(includeLevels: false);
+  return rateSnapshot(
+    seed,
+    progress.encode(includeLevels: false),
+    region,
+    boss,
+  );
+}
+
+Future<AreaMarks> rateSnapshot(
+  int seed,
+  String snapshot,
+  int region,
+  bool boss,
+) {
   final task = _queue.then((_) => _isolate(seed, snapshot, region, boss));
   _queue = task.then<void>((_) {}, onError: (Object _) {});
   return task;

@@ -7,7 +7,7 @@ import '../core/config.dart';
 import '../core/game.dart';
 import '../core/progress.dart';
 import '../core/storage.dart';
-import 'area_screen.dart';
+import 'area_map.dart';
 import 'art.dart';
 import 'board_painter.dart';
 import 'boss_look.dart';
@@ -196,7 +196,7 @@ class _SiegeScreenState extends State<SiegeScreen> {
         colors: const [GcColors.tealTop, GcColors.tealBottom],
         onTap: () async {
           await Navigator.of(context).push<void>(
-            MaterialPageRoute(builder: (_) => AreaScreen(progress: p)),
+            MaterialPageRoute(builder: (_) => AreaMap(campaign: widget.campaign)),
           );
           if (mounted) _focus();
         },

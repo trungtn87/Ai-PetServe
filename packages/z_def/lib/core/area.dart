@@ -5,7 +5,7 @@ part of 'game.dart';
 class Area {
   factory Area(int seed, Progress progress) => Area.fromSnapshot(
     seed,
-    Progress.decode(progress.encode(includeLevels: false)),
+    Progress.decode(progress.encode(includeLevels: false), battleCopy: true),
   );
 
   Area.fromSnapshot(
@@ -15,6 +15,7 @@ class Area {
     this.boss = false,
     List<TowerType>? weapons,
     double? strength,
+    this.healthSeats,
   }) : _progress = snapshot,
        kinds = List.unmodifiable(
          weapons ?? _draw(seed, snapshot.opened.toList()),
@@ -40,6 +41,7 @@ class Area {
   late final double power;
   late final List<int> seats;
   late final loadout = Loadout(towers: kinds, skills: const []);
+  final int? healthSeats;
   final bool boss;
   int get initial => boss ? 6 : 4;
   bool bossAt(int wave) => boss && wave % 6 == 0;
@@ -77,7 +79,8 @@ class Area {
   late final lanes = boss
       ? null
       : LaneMap.draw(60 + SeededRng(seed ^ 0x11).nextInt(9973), gates: 4);
-  late final lead = const [
+  late final lead = leadFor(seed);
+  static RobotType leadFor(int seed) => const [
     RobotType.runner,
     RobotType.swarm,
     RobotType.flying,
@@ -255,7 +258,7 @@ class Area {
             power *
             (1 + .5 * n + .05 * n * n) *
             (boss ? 1 : 1.6) *
-            seats.length /
+            (healthSeats ?? seats.length) /
             6)
         .round();
   }
@@ -328,6 +331,115 @@ class AreaRun {
     board = AreaGame._(this, 1);
     _deal(area.initial);
   }
+  // Lưu số thực gốc và đơn vị máu nội bộ, chỉ làm tròn khi hiển thị.
+  Map<String, dynamic> checkpoint() {
+    List<Object?> gun(Tower t) => [
+      t.type.name,
+      t.battleLevel,
+      t.module?.name,
+      t.absorbed?.name,
+    ];
+    return {
+      'wave': wave,
+      'dealt': _dealt,
+      'chips': chips,
+      'ticks': ticks,
+      'count': arranging ? 0 : board.count,
+      'above': score.above,
+      'below': score.below,
+      'wall': score.wall,
+      'gates': [...board._gates],
+      'field': [
+        for (final t in board.towers) [t.slot, ...gun(t)],
+      ],
+      'tray': tray.map(gun).toList(),
+    };
+  }
+
+  factory AreaRun.restore(
+    AreaEntry entry,
+    Map<String, dynamic> data, {
+    bool effects = false,
+  }) {
+    void check(bool ok) {
+      if (!ok) throw const FormatException('Ván khu bị hỏng');
+    }
+
+    final p = areaSnapshot(data['team'] as String);
+    final a = entry.build(p);
+    final r = AreaRun(a, effects: effects);
+    r.wave = data['wave'] as int;
+    check(r.wave >= 1 && r.wave <= 100000);
+    r._dealt = data['dealt'] as int;
+    check(r._dealt == a.initial + r.wave - 1);
+    r.chips = data['chips'] as int;
+    check(r.chips >= 0 && r.chips <= r.wave - 1 + 2 * (r._dealt ~/ 2));
+    r.ticks = data['ticks'] as int;
+    check(r.ticks >= 0 && r.ticks <= (r.wave - 1) * 300 * hz);
+    final count = data['count'] as int;
+    check(count >= 0 && count <= a.maxCount(r.wave));
+    final g = r.board = AreaGame._(r, 1);
+    r.score
+      ..above = (data['above'] as num).toDouble()
+      ..below = (data['below'] as num).toDouble()
+      ..wall = data['wall'] as int;
+    final limit = 10000 * r.wave * (r.wave + 1);
+    for (final n in [r.score.above, r.score.below]) {
+      check(n >= 0 && n <= limit);
+    }
+    check(r.score.wall >= 0 && r.score.wall <= 45 * r.wave * (r.wave - 1) ~/ 2);
+    final points = data['score'] as int;
+    check(points >= r.score.total && points <= limit);
+    final gates = List<int>.from(data['gates'] as List);
+    check(gates.length == g.gateMax.length);
+    for (final (i, hp) in gates.indexed) {
+      check(hp > 0 && hp <= g.gateMax[i]);
+    }
+    g._gates.setAll(0, gates);
+    Tower gun(List spec, int slot) {
+      check(spec.length == 4);
+      final type = TowerType.values.byName(spec[0] as String);
+      final rank = spec[1] as int;
+      check(a.kinds.contains(type) && rank >= 1 && rank <= 3);
+      check(rank == 3 || spec[2] == null && spec[3] == null);
+      final module = spec[2] == null
+          ? null
+          : Module.values.byName(spec[2] as String);
+      check(
+        module == null ||
+            module.owner == type && (p.modules[module.name] ?? 0) > 0,
+      );
+      final t = g._place(slot, type, rank, module);
+      if (spec[3] != null) {
+        final add = TowerType.values.byName(spec[3] as String);
+        check(a.kinds.contains(add));
+        g._attach(t, g.preview(slot, add)..battleLevel = 3);
+      }
+      return t;
+    }
+
+    for (final raw in data['field'] as List) {
+      final spec = raw as List, slot = spec.first as int;
+      check(a.seats.contains(slot) && g.at(slot) == null);
+      gun(spec.sublist(1), slot);
+    }
+    r.tray.clear();
+    final tray = data['tray'] as List;
+    check(
+      tray.length <=
+          (count == 0 ? (r.wave == 1 ? a.initial : min(6, r.wave + 2)) : 3),
+    );
+    for (final spec in tray) {
+      final t = gun(spec as List, a.seats.first);
+      g.towers.remove(t);
+      r.tray.add(t);
+    }
+    final fused = [...g.towers, ...r.tray].where((t) => t.paired).length;
+    check(r.tray.length + g.towers.length + fused <= r._dealt);
+    if (count > 0) check(r.begin(count));
+    return r;
+  }
+
   final Area area;
   final bool effects;
   final score = AreaScore();

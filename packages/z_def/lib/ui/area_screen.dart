@@ -4,7 +4,8 @@ import 'dart:math';
 import 'package:flutter/scheduler.dart' show Ticker;
 import 'package:material_ui/material_ui.dart';
 
-import '../core/area_bot.dart';
+import 'area_session.dart';
+import 'area_rank.dart';
 import '../core/catalog.dart';
 import '../core/config.dart';
 import '../core/game.dart';
@@ -18,26 +19,43 @@ import 'pieces.dart';
 import 'steel.dart';
 import 'zones.dart';
 
-/// Chỉ giữ tốc độ trong phiên mở ứng dụng. Bản thử không ghi bản lưu.
-int _speed = 2;
-
 class AreaScreen extends StatefulWidget {
-  const AreaScreen({super.key, required this.progress, this.initial});
+  const AreaScreen({
+    super.key,
+    required this.progress,
+    required this.initial,
+    this.session,
+    this.id,
+  });
+  final AreaSession? session;
+  final int? id;
   final Progress progress;
-  final (AreaRun, AreaMarks)? initial;
+  final (AreaRun, AreaMarks) initial;
   @override
   State<AreaScreen> createState() => _AreaScreenState();
 }
 
 class _AreaScreenState extends State<AreaScreen>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
+  AreaSession? get session => widget.session;
+  AreaPay? pay;
+  late int _speed = widget.progress.areas.speed;
+  void _save() {
+    if (!run.done) session?.checkpoint(run);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed && run.arranging) _save();
+  }
+
   late final Ticker _ticker = createTicker(_frame);
   final _grid = GlobalKey();
   late AreaRun run;
   late AreaMarks marks;
   AreaGame get game => run.board;
   BoardFx fx = BoardFx();
-  bool loading = true, failed = false, swapping = false, upgrading = false;
+  bool swapping = false, upgrading = false;
   int _intro = 0;
   int count = 1, units = 0;
   Timer? _stopTimer;
@@ -53,43 +71,24 @@ class _AreaScreenState extends State<AreaScreen>
   @override
   void initState() {
     super.initState();
-    if (widget.initial case final pair?) {
-      _open(pair.$1, pair.$2);
-    } else {
-      _roll();
-    }
+    WidgetsBinding.instance.addObserver(this);
+    _open(widget.initial.$1, widget.initial.$2);
+    if (game.fighting) _play();
   }
 
   void _open(AreaRun next, AreaMarks goals) {
     run = next;
     marks = goals;
     count = 1;
-    loading = false;
+    pay = null;
     fx = BoardFx();
     _clear();
     ZArt.focus(this, sheetsFor(game));
   }
 
-  Future<void> _roll() async {
-    setState(() {
-      loading = true;
-      failed = false;
-    });
-    try {
-      final goals = await rateInBackground(
-        Random().nextInt(0x7fffffff),
-        widget.progress,
-      );
-      if (!mounted) return;
-      final area = Area(goals.seed, widget.progress);
-      setState(() => _open(AreaRun(area, effects: true), goals));
-    } catch (_) {
-      if (mounted) setState(() => failed = true);
-    }
-  }
-
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _stopTimer?.cancel();
     _ticker.dispose();
     ZArt.release(this);
@@ -104,6 +103,11 @@ class _AreaScreenState extends State<AreaScreen>
 
   void _begin() {
     if (!run.begin(count)) return;
+    _save();
+    _play();
+  }
+
+  void _play() {
     _clear();
     ZArt.focus(this, sheetsFor(game));
     if (game.mother != null) {
@@ -139,6 +143,8 @@ class _AreaScreenState extends State<AreaScreen>
     // Máy vừa hết chậm chỉ được bù tối đa một nhịp.
     units = min(units, 1000000);
     if (!before && passed) {
+      session?.checkPass(run);
+      if (!run.done && !run.arranging) _save();
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Đủ điểm qua khu!'),
@@ -149,7 +155,12 @@ class _AreaScreenState extends State<AreaScreen>
     if (run.done || run.arranging) {
       _ticker.stop();
       count = 1;
-      if (run.done) _cancelStop();
+      if (run.done) {
+        _cancelStop();
+        pay = session?.finish(run);
+      } else {
+        _save();
+      }
       fx = BoardFx();
       ZArt.focus(this, sheetsFor(game));
     } else if (!game.progress.reduced) {
@@ -184,6 +195,7 @@ class _AreaScreenState extends State<AreaScreen>
     setState(() {
       _clear();
       run.stop();
+      pay = session?.finish(run);
     });
   }
 
@@ -302,9 +314,7 @@ class _AreaScreenState extends State<AreaScreen>
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 520),
-            child: loading
-                ? _waiting()
-                : run.done
+            child: run.done
                 ? _result()
                 : Stack(
                     children: [
@@ -327,25 +337,10 @@ class _AreaScreenState extends State<AreaScreen>
     ),
   );
 
-  Future<void> _askLeave() async {
-    final leave = await showDialog<bool>(
-      context: context,
-      builder: (dialog) => AlertDialog(
-        backgroundColor: GcColors.panel,
-        title: const Text('Bỏ ván này?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialog, false),
-            child: const Text('Chơi tiếp'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(dialog, true),
-            child: const Text('Bỏ ván'),
-          ),
-        ],
-      ),
-    );
-    if (mounted && leave == true) Navigator.pop(context);
+  void _leave() {
+    _ticker.stop();
+    _save();
+    Navigator.pop(context);
   }
 
   Widget _playing() {
@@ -357,7 +352,7 @@ class _AreaScreenState extends State<AreaScreen>
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) _askLeave();
+        if (!didPop) _leave();
       },
       child: Column(
         children: [
@@ -379,20 +374,6 @@ class _AreaScreenState extends State<AreaScreen>
     );
   }
 
-  Widget _waiting() => Column(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      if (!failed) ...[
-        const CircularProgressIndicator(color: GcColors.core),
-        const SizedBox(height: 18),
-        const Text('Máy đang đánh thử'),
-      ] else ...[
-        const Text('Chưa tính được mốc'),
-        MainButton('Thử lại', onTap: _roll),
-      ],
-      _button('Về sảnh', () => Navigator.pop(context)),
-    ],
-  );
   Widget _line(String text, {double size = 14, Color color = GcColors.text}) =>
       FittedBox(
         fit: BoxFit.scaleDown,
@@ -506,7 +487,13 @@ class _AreaScreenState extends State<AreaScreen>
         Expanded(
           child: _button(
             '×$i',
-            () => setState(() => _speed = i),
+            () => setState(() {
+              _speed = i;
+              if (session != null) {
+                widget.progress.areas.speed = i;
+                _save();
+              }
+            }),
             on: _speed == i,
           ),
         ),
@@ -736,6 +723,17 @@ class _AreaScreenState extends State<AreaScreen>
     );
   }
 
+  Widget _opened(int id) {
+    final e = widget.progress.areas.entries[id]!;
+    if (e.pending != null) {
+      return _line(
+        'Khu $id · ${session!.failed.contains(id) ? "Chưa tính được mốc" : "Máy đang đánh thử"}',
+      );
+    }
+    final a = e.build(widget.progress);
+    return _line('Khu $id · ${a.map.label} · ${a.lead.label}');
+  }
+
   Widget _result() {
     final s = run.score;
     Widget row(String label, int score) => Padding(
@@ -749,11 +747,23 @@ class _AreaScreenState extends State<AreaScreen>
         ],
       ),
     );
+    final entry = widget.progress.areas.entries[widget.id];
     return SingleChildScrollView(
       padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (entry != null && entry.medal > 0)
+            AreaMedal(
+              s.total >= marks.gold
+                  ? 3
+                  : s.total >= marks.silver
+                  ? 2
+                  : passed
+                  ? 1
+                  : 0,
+              size: 48,
+            ),
           Center(
             child: _line(
               passed ? 'Đủ điểm qua khu!' : 'Đã qua ${run.wave - 1} đợt',
@@ -763,8 +773,21 @@ class _AreaScreenState extends State<AreaScreen>
           Center(
             child: _line('${s.total} điểm', size: 32, color: GcColors.energy),
           ),
-          const SizedBox(height: 14),
-          _milestones(),
+          if (entry != null) ...[
+            _line('Trụ ${run.wave - 1} đợt · +${pay?.parts ?? 0} linh kiện'),
+            if (pay?.record == true)
+              _line('Kỷ lục mới của khu ${entry.id}', color: GcColors.core),
+            if (pay?.first == true && entry.boss)
+              _line(
+                '+1 lõi ${BossKind.at(entry.region).label}',
+                color: GcColors.energy,
+              ),
+            const SizedBox(height: 12),
+            AreaRank(entry, latest: pay),
+          ] else ...[
+            const SizedBox(height: 14),
+            _milestones(),
+          ],
           const SizedBox(height: 20),
           SteelPlate(
             padding: const EdgeInsets.all(15),
@@ -777,18 +800,41 @@ class _AreaScreenState extends State<AreaScreen>
               ],
             ),
           ),
+          if (pay != null && pay!.opened.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            ListenableBuilder(
+              listenable: session!,
+              builder: (_, _) => SteelPlate(
+                outline: GcColors.core,
+                padding: const EdgeInsets.all(12),
+                child: Column(
+                  children: [
+                    _line(
+                      'Mở thêm ${pay!.opened.length} khu',
+                      size: 17,
+                      color: GcColors.core,
+                    ),
+                    for (final id in pay!.opened) _opened(id),
+                  ],
+                ),
+              ),
+            ),
+          ],
           const SizedBox(height: 18),
           MainButton(
             'Đánh lại cùng súng',
-            onTap: () =>
-                setState(() => _open(AreaRun(run.area, effects: true), marks)),
+            onTap: () => setState(
+              () => _open(
+                session?.start(widget.id!) ?? AreaRun(run.area, effects: true),
+                marks,
+              ),
+            ),
           ),
           MainButton(
-            'Khu khác',
+            'Về bản đồ',
             colors: const [GcColors.tealTop, GcColors.tealBottom],
-            onTap: _roll,
+            onTap: () => Navigator.pop(context),
           ),
-          _button('Về sảnh', () => Navigator.pop(context)),
         ],
       ),
     );

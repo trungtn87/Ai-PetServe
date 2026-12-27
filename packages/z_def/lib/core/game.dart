@@ -656,7 +656,10 @@ class Game {
        loadout = loadout ?? Loadout.trial,
        progress = progress == null
            ? Progress()
-           : Progress.decode(progress.encode(includeLevels: false)) {
+           : Progress.decode(
+               progress.encode(includeLevels: false),
+               battleCopy: true,
+             ) {
     if (this.loadout.fusion == null
         ? !(scenario.limit?.allows(this.loadout.towers) ?? true)
         : !this.loadout.legal(this.progress, scenario.limit)) {

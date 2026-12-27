@@ -70,7 +70,10 @@ extension BossCores on Progress {
     for (final m in Siege.milestones(siege.best)) {
       if (Siege.coreAt(m) == kind) n++;
     }
-    return n;
+    return n +
+        areas.entries.values
+            .where((e) => e.boss && e.passed && BossKind.at(e.region) == kind)
+            .length;
   }
 
   int cores(BossKind kind) =>

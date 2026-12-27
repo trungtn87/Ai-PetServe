@@ -24,6 +24,10 @@ import 'package:petserve/features/memory/memory_repository.dart';
 import 'package:petserve/features/memory/conversation_events.dart';
 import 'package:petserve/features/memory/models/chat_message.dart';
 import 'package:petserve/features/pet_overlay/widgets/mini_chat_panel.dart';
+import 'package:petserve/features/health/health_screen.dart';
+import 'package:z_def/core/progress.dart';
+import 'package:z_def/ui/play_screen.dart';
+import 'package:z_def/z_def.dart';
 import 'package:petserve/features/z_def/prefs_storage.dart';
 import 'package:petserve/main.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -381,6 +385,150 @@ void main() {
       412,
     );
     expect((await SharedPreferences.getInstance()).getString(oldKey), 'v0.1');
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  final homes = find.byType(ZDefHome, skipOffstage: false);
+  final healthScreens = find.byType(HealthScreen, skipOffstage: false);
+
+  Future<Future<void> Function(String)> pumpRoutes(
+    WidgetTester tester, {
+    String? initial,
+  }) async {
+    // Tránh dùng lại Future đọc màn chơi thuộc đồng hồ giả của test trước.
+    rootBundle.clear();
+    // Có bản lưu trên máy để game không tự tìm bản sao Drive khi vào lần đầu.
+    SharedPreferences.setMockInitialValues({
+      PrefsZDefStorage.key: Progress().encode(),
+    });
+    final messenger = tester.binding.defaultBinaryMessenger;
+    const alarm = MethodChannel('com.petserve/alarm');
+    String? pending = initial;
+    messenger.setMockMethodCallHandler(alarm, (call) async {
+      if (call.method != 'takeTasksRoute') return null;
+      final route = pending;
+      pending = null;
+      return route;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(alarm, null));
+    await _pumpApp(tester);
+    expect(pending, isNull);
+    return (String route) async {
+      pending = route;
+      await messenger.handlePlatformMessage(
+        'petserve/tasks-route',
+        const StandardMethodCodec().encodeMethodCall(const MethodCall('open')),
+        (_) {},
+      );
+      await tester.pump();
+      expect(homes.evaluate().length, lessThanOrEqualTo(1));
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pump();
+      expect(pending, isNull);
+    };
+  }
+
+  Future<PlayScreenState> startBattle(WidgetTester tester) async {
+    expect(homes, findsOneWidget);
+    expect(ModalRoute.of(tester.element(homes))!.settings.name, 'z_def');
+    for (final text in ['Chiến dịch', 'Trinh sát', 'Vào trận', 'Bắt đầu']) {
+      await tester.ensureVisible(find.text(text));
+      await tester.tap(find.text(text));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+    }
+    final play = tester.state<PlayScreenState>(find.byType(PlayScreen));
+    expect(play.game.fighting, isTrue);
+    return play;
+  }
+
+  testWidgets('mở lạnh Z def đúng một lần, Quay lại về Trang chủ', (
+    tester,
+  ) async {
+    final open = await pumpRoutes(tester, initial: 'z_def');
+    final home = tester.state(homes);
+    await open('z_def');
+    expect(tester.state(homes), same(home));
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(homes, findsNothing);
+    expect(find.byKey(const Key('feature-z_def')), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('mở lại khi đang Quay lại không tạo hai ZDefHome', (
+    tester,
+  ) async {
+    final open = await pumpRoutes(tester, initial: 'z_def');
+    final old = tester.state(homes);
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    expect(old.mounted, isTrue);
+    await open('z_def');
+    await tester.pumpAndSettle();
+    expect(old.mounted, isFalse);
+    expect(homes, findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  for (final fromHome in [true, false]) {
+    testWidgets('giữ nguyên trận khi gọi lại Z def (từ Trang chủ: $fromHome)', (
+      tester,
+    ) async {
+      final open = await pumpRoutes(tester);
+      if (fromHome) {
+        final tile = find.byKey(const Key('feature-z_def'));
+        await tester.ensureVisible(tile);
+        await tester.tap(tile);
+      } else {
+        await open('z_def');
+      }
+      await tester.pumpAndSettle();
+      final play = await startBattle(tester);
+      final game = play.game;
+      await open('z_def');
+      expect(homes, findsOneWidget);
+      expect(
+        tester.state<PlayScreenState>(find.byType(PlayScreen)).game,
+        same(game),
+      );
+      await open('notices');
+      expect(find.byType(PlayScreen), findsNothing);
+      await open('health');
+      expect(healthScreens, findsOneWidget);
+      await open('z_def');
+      expect(healthScreens, findsNothing);
+      expect(homes, findsOneWidget);
+      expect(
+        tester.state<PlayScreenState>(find.byType(PlayScreen)).game,
+        same(game),
+      );
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
+
+  testWidgets('Sức khỏe → Z def → Đạp xe chỉ có một Sức khỏe và giữ trận', (
+    tester,
+  ) async {
+    final open = await pumpRoutes(tester, initial: 'health');
+    expect(healthScreens, findsOneWidget);
+    await open('z_def');
+    await tester.pumpAndSettle();
+    final play = await startBattle(tester);
+    await open('health');
+    expect(healthScreens, findsOneWidget);
+    expect(find.byType(HealthScreen), findsOneWidget);
+    expect(homes, findsOneWidget);
+    expect(
+      tester.state(find.byType(PlayScreen, skipOffstage: false)),
+      same(play),
+    );
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump();
+    expect(healthScreens, findsNothing);
+    expect(tester.state(find.byType(PlayScreen)), same(play));
     await tester.pumpWidget(const SizedBox());
   });
 

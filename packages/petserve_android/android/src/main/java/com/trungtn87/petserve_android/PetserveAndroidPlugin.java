@@ -135,9 +135,11 @@ public final class PetserveAndroidPlugin implements FlutterPlugin {
                 }
                 return;
             }
-            if (call.method.equals("openHealth")) {
+            if (call.method.equals("openHealth") || call.method.equals("openZDef")) {
+                String action = call.method.equals("openZDef")
+                    ? "com.trungtn87.petserve.Z_DEF" : "com.trungtn87.petserve.HEALTH";
                 try {
-                    context.startActivity(new Intent("com.trungtn87.petserve.HEALTH")
+                    context.startActivity(new Intent(action)
                         .setClassName(context, MAIN_ACTIVITY).addFlags(
                             Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
                             | Intent.FLAG_ACTIVITY_SINGLE_TOP));

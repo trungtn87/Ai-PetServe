@@ -6,6 +6,15 @@
 
 Owner duyệt giai đoạn 11 lúc 00:01 ngày 24/12/2026 và giao Claude viết. Bản 4046 đã đo trên Linux, chờ thử máy. [Bảng theo bản đồ](#giai-đoạn-11--4046) · [Nghiệm thu và quay lại](#nghiệm-thu-4046) · [Bản 4043](https://github.com/trungtn87/ai-petserve/blob/1785bb5/docs/owner/Z-DEF.md)
 
+## Menu giữ Z
+
+**2.31.0+4072 · Chờ thử máy.** Khi dùng ứng dụng khác, giữ Z rồi chạm **Z def**. Nếu game đang mở, trở lại đúng màn đang chơi. Ô ở Trang chủ và menu dùng chung màn game, bản lưu máy và sao lưu Drive. Để về menu cũ, vào **Cài đặt → Z nổi → Menu giữ Z** rồi tắt **Z def**.
+
+- [x] [Menu](../../test/pet_quick_menu_test.dart) hiện hai hàng nút, thêm cuối cấu hình cũ, nhớ khi tắt và chỉ gọi mở game một lần. Kiểm tra sát đỉnh và sát đáy, có và không có nhạc.
+- [x] [Plugin Android](../../packages/petserve_android/android/src/test/java/com/trungtn87/petserve_android/PetserveAndroidPluginTest.java) mở đúng MainActivity với action riêng và cùng cờ như Đạp xe.
+- [x] [Điều hướng](../../test/widget_test.dart) mở lạnh rồi Quay lại về Trang chủ, giữ trận khi gọi lại game, mở thông báo hoặc chuyển qua Đạp xe.
+- [ ] Thử trên điện thoại từ ứng dụng khác, khi mở lạnh và khi đang ở bản đồ khu, trận Sinh tồn hoặc Lái máy. Thử lúc chuông đang reo và xác nhận báo thức vẫn ở trên cùng.
+
 ## Sinh tồn · Bản đồ khu
 
 **2.30.0+4071 · PR b, chờ thử máy và duyệt merge.** Từ **Z def → Sinh tồn** vào thẳng [bản đồ](../../packages/z_def/test/goldens/linux/area_360_start.png). Các phần bên dưới mục này ghi lại những bản trước.

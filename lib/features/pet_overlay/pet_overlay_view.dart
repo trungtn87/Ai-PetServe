@@ -514,22 +514,10 @@ class _PetOverlayViewState extends State<PetOverlayView> {
     }
   }
 
-  Future<void> _menuOpenApp() async {
+  Future<void> _menuOpen(Future<bool> Function() open) async {
     if (!_isMenuOpen) return;
     await _closeMenu();
-    await _openApp();
-  }
-
-  Future<void> _menuMoney() async {
-    if (!_isMenuOpen) return;
-    await _closeMenu();
-    await widget.moneyOpener().catchError((Object _) => false);
-  }
-
-  Future<void> _menuRide() async {
-    if (!_isMenuOpen) return;
-    await _closeMenu();
-    await widget.healthOpener().catchError((Object _) => false);
+    await open().catchError((Object _) => false);
   }
 
   /// Từ menu sang Mini Chat: giữ vị trí cũ của Z để đóng chat thì Z về chỗ cũ.
@@ -849,9 +837,10 @@ class _PetOverlayViewState extends State<PetOverlayView> {
                       onVoice: () => unawaited(_menuToChat(mic: true)),
                       onDesk: () => unawaited(_menuToChat(desk: true)),
                       onMusic: (action) => unawaited(_music(action)),
-                      onOpenApp: () => unawaited(_menuOpenApp()),
-                      onMoney: () => unawaited(_menuMoney()),
-                      onRide: () => unawaited(_menuRide()),
+                      onOpenApp: () => unawaited(_menuOpen(_openApp)),
+                      onMoney: () => unawaited(_menuOpen(widget.moneyOpener)),
+                      onRide: () => unawaited(_menuOpen(widget.healthOpener)),
+                      onZDef: () => unawaited(_menuOpen(openZDef)),
                       onClose: () => unawaited(_closeMenu()),
                     ),
                   ),

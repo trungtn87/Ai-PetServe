@@ -26,6 +26,7 @@ import 'package:petserve/features/pet_overlay/voice_input.dart';
 import 'package:petserve/features/pet_overlay/renderer/placeholder_pet_renderer.dart';
 import 'package:petserve/features/pet_overlay/widgets/mini_chat_panel.dart';
 
+import 'health_question_test.dart' show moneyExamples;
 import 'mini_chat_regressions_test.dart' show panel, host;
 
 const question = 'tuần này mình ngủ thế nào';
@@ -56,6 +57,19 @@ const claudeError = -7;
 const capReached = -8;
 const cooldown = -9;
 const claudeTool = -10;
+
+class _ChangingSession extends InMemoryChatRepository {
+  bool changeOnReply = false;
+
+  @override
+  Future<ConversationSnapshot> forReply() async {
+    if (changeOnReply) {
+      changeOnReply = false;
+      await clearHistory();
+    }
+    return super.forReply();
+  }
+}
 
 class Server {
   Server(this.status, {this.onGemini});
@@ -203,10 +217,7 @@ void main() {
   final reads = <String>[];
   setUp(() {
     reads.clear();
-    SharedPreferences.setMockInitialValues({
-      healthChatKey: true,
-      'claude_fallback_enabled': true,
-    });
+    SharedPreferences.setMockInitialValues({'claude_fallback_enabled': true});
     messenger.setMockMethodCallHandler(healthChannel, (call) async {
       reads.add(call.method);
       return call.method == 'sleep' ? sampleSleep() : {'state': 'denied'};
@@ -350,9 +361,7 @@ void main() {
     });
   }
 
-  testWidgets('Hộp cảnh báo, Để sau, Quay lại, chạm ngoài, bật và tắt', (
-    tester,
-  ) async {
+  testWidgets('Cuối màn Sức khỏe chỉ có dòng hướng dẫn Chat', (tester) async {
     await prepare(tester);
     SharedPreferences.setMockInitialValues({});
     messenger.setMockMethodCallHandler(
@@ -379,7 +388,9 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    final tile = find.byKey(const Key('health-chat'));
+    final tile = find.text(
+      'Hỏi Z về bước chân, giờ ngủ hay chuyến đạp ngay trong Chat. Z gửi số tổng cho Gemini, hoặc Claude khi Gemini lỗi, để viết câu trả lời.',
+    );
     await tester.scrollUntilVisible(
       tile,
       300,
@@ -387,106 +398,76 @@ void main() {
     );
     await tester.ensureVisible(tile);
     await tester.pumpAndSettle();
-    expect(await healthChatEnabled(), false);
-    await capture(tester, 'switch');
-    for (final how in ['Để sau', 'back', 'outside', 'Bật']) {
-      await tester.tap(tile);
-      await tester.pumpAndSettle();
-      expect(find.text('Gửi số sức khỏe cho Gemini?'), findsOneWidget);
-      expect(
-        find.text(
-          '''Khi bạn hỏi về sức khỏe trong Chat, Z gửi số tổng về bước chân, giờ ngủ hoặc chuyến đạp cho Gemini bản miễn phí.
-Google có thể cho người đọc nội dung này và dùng để cải thiện sản phẩm. Google khuyên không gửi thông tin cá nhân lên bản miễn phí. Số đã gửi không lấy lại được.
-Khi Gemini lỗi hoặc hết lượt, Z gửi các số đó cho Claude nếu bạn đang bật "Dùng Claude khi Gemini lỗi".
-Không gửi bản đồ hay vị trí. Đoạn chat sức khỏe chỉ lưu trên điện thoại này.''',
-        ),
-        findsOneWidget,
-      );
-      if (how == 'Để sau') await capture(tester, 'consent');
-      if (how == 'back') {
-        await tester.binding.handlePopRoute();
-      } else if (how == 'outside') {
-        await tester.tapAt(const Offset(2, 2));
-      } else {
-        await tester.tap(find.text(how).last);
-      }
-      await tester.pumpAndSettle();
-      expect(await healthChatEnabled(), how == 'Bật');
-    }
-    await tester.tap(tile);
-    await tester.pumpAndSettle();
-    expect(await healthChatEnabled(), false);
+    expect(tile, findsOneWidget);
+    expect(
+      find.ancestor(of: tile, matching: find.byType(SwitchListTile)),
+      findsNothing,
+    );
+    await capture(tester, 'health');
     await tester.pumpWidget(const SizedBox());
   });
 
   for (final overlay in [false, true]) {
-    testWidgets(
-      'Giọng nói, lỗi riêng và tắt ở engine khác · overlay=$overlay',
-      (tester) async {
-        final repo = InMemoryChatRepository();
-        final server = Server(403);
-        messenger.setMockMethodCallHandler(
-          VoiceInput.channel,
-          (call) async => call.method == 'listen'
-              ? 'phan tich chi tiet giac ngu tuan nay'
-              : null,
-        );
-        addTearDown(
-          () => messenger.setMockMethodCallHandler(VoiceInput.channel, null),
-        );
-        await tester.pumpWidget(
-          host(
-            SizedBox(
-              width: 332,
-              height: 430,
-              child: MiniChatPanel(
-                memoryRepository: repo,
-                aiBrain: server.brain,
-                showQuickChips: !overlay,
-                onOpenApp: overlay ? () async => true : null,
-                onClose: () {},
-                petRendererBuilder: (size) =>
-                    PlaceholderPetRenderer(size: size),
-              ),
+    testWidgets('Giọng nói, lỗi riêng và gợi ý · overlay=$overlay', (
+      tester,
+    ) async {
+      final repo = InMemoryChatRepository();
+      final server = Server(403);
+      messenger.setMockMethodCallHandler(
+        VoiceInput.channel,
+        (call) async => call.method == 'listen'
+            ? 'phan tich chi tiet giac ngu tuan nay'
+            : null,
+      );
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(VoiceInput.channel, null),
+      );
+      await tester.pumpWidget(
+        host(
+          SizedBox(
+            width: 332,
+            height: 430,
+            child: MiniChatPanel(
+              memoryRepository: repo,
+              aiBrain: server.brain,
+              showQuickChips: !overlay,
+              onOpenApp: overlay ? () async => true : null,
+              onClose: () {},
+              petRendererBuilder: (size) => PlaceholderPetRenderer(size: size),
             ),
           ),
-        );
-        await tester.pumpAndSettle();
-        expect(find.text(healthPrefix), findsOneWidget);
-        await tester.tap(find.byTooltip('Nói với Z'));
-        await tester.pumpAndSettle();
-        expect(reads, isEmpty);
-        await tester.tap(find.byIcon(Icons.arrow_upward_rounded));
-        await tester.pumpAndSettle();
-        expect(reads, ['sleep']);
-        final turns = await repo.getRecentMessages();
-        expect(turns, hasLength(2));
-        expect(turns.every((m) => m.private), isTrue);
-        expect(turns.last.sentNote, startsWith('Đã gửi Gemini'));
-        expect(server.claude, isEmpty);
-        await (await SharedPreferences.getInstance()).setBool(
-          healthChatKey,
-          false,
-        );
-        await send(tester, question);
-        expect(find.text(healthPrefix), findsNothing);
-        expect(reads, ['sleep']);
-        expect(server.gemini.last, isNot(contains('6 giờ 17 phút')));
-        expect(server.gemini.last, isNot(contains('phan tich')));
-        expect((await repo.getRecentMessages()).last.private, isFalse);
-        await tester.pumpWidget(const SizedBox());
-      },
-    );
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text(healthPrefix), overlay ? findsNothing : findsOneWidget);
+      if (overlay) expect(find.byType(ActionChip), findsNothing);
+      await tester.tap(find.byTooltip('Nói với Z'));
+      await tester.pumpAndSettle();
+      expect(reads, isEmpty);
+      await tester.tap(find.byIcon(Icons.arrow_upward_rounded));
+      await tester.pumpAndSettle();
+      expect(reads, ['sleep']);
+      final turns = await repo.getRecentMessages();
+      expect(turns, hasLength(2));
+      expect(turns.every((m) => m.private), isTrue);
+      expect(turns.last.sentNote, startsWith('Đã gửi Gemini'));
+      expect(server.claude, isEmpty);
+      await send(tester, 'mình đi ngủ đây');
+      expect(reads, ['sleep']);
+      expect(server.gemini.last, isNot(contains('6 giờ 17 phút')));
+      expect(server.gemini.last, isNot(contains('phan tich')));
+      expect((await repo.getRecentMessages()).last.private, isFalse);
+      await tester.pumpWidget(const SizedBox());
+    });
   }
 
-  test('Tắt khi lưu câu hỏi thì chưa đọc và chưa gửi số', () async {
+  test('Phiên đã đổi khi lưu câu hỏi thì chưa đọc và chưa gửi số', () async {
     final server = Server(200);
-    await (await SharedPreferences.getInstance()).setBool(healthChatKey, false);
     final result = await answerHealth(
       question: healthQuestion(question, [], DateTime.now())!,
       text: question,
       brain: server.brain,
-      current: () async => true,
+      current: () async => false,
     );
     expect(reads, isEmpty);
     expect(server.gemini, isEmpty);
@@ -494,26 +475,27 @@ Không gửi bản đồ hay vị trí. Đoạn chat sức khỏe chỉ lưu tr�
     expect(result.sentNote, isNull);
   });
 
-  for (final turnOff in [healthChatKey, 'claude_fallback_enabled']) {
-    test('Tắt $turnOff khi đang chờ Gemini', () async {
-      final server = Server(
-        429,
-        onGemini: () async {
-          await (await SharedPreferences.getInstance()).setBool(turnOff, false);
-        },
-      );
-      final result = await answerHealth(
-        question: healthQuestion(question, [], DateTime.now())!,
-        text: question,
-        brain: server.brain,
-        current: () async => true,
-      );
-      expect(server.gemini, hasLength(turnOff == healthChatKey ? 1 : 2));
-      expect(server.claude, isEmpty);
-      expect(await store.usedToday(), 0);
-      expect(result.sentNote, startsWith('Đã gửi Gemini:'));
-    });
-  }
+  test('Tắt Claude khi đang chờ Gemini', () async {
+    final server = Server(
+      429,
+      onGemini: () async {
+        await (await SharedPreferences.getInstance()).setBool(
+          'claude_fallback_enabled',
+          false,
+        );
+      },
+    );
+    final result = await answerHealth(
+      question: healthQuestion(question, [], DateTime.now())!,
+      text: question,
+      brain: server.brain,
+      current: () async => true,
+    );
+    expect(server.gemini, hasLength(2));
+    expect(server.claude, isEmpty);
+    expect(await store.usedToday(), 0);
+    expect(result.sentNote, startsWith('Đã gửi Gemini:'));
+  });
 
   test('Quá giờ cả hai Gemini khi Claude tắt', () async {
     await (await SharedPreferences.getInstance()).setBool(
@@ -578,6 +560,42 @@ Không gửi bản đồ hay vị trí. Đoạn chat sức khỏe chỉ lưu tr�
     await tester.pumpWidget(const SizedBox());
   });
 
+  for (final duringReply in [false, true]) {
+    testWidgets(
+      'Đổi phiên trước khi gửi hoặc lúc kiểm tra sức khỏe, vẫn giữ nháp · $duringReply',
+      (tester) async {
+        final repo = _ChangingSession();
+        final server = Server(200);
+        await repo.insertMessage(
+          ChatMessage.now(role: ChatRole.user, content: 'phiên cũ'),
+        );
+        await tester.pumpWidget(
+          host(panel(repo, brain: server.brain, open: () async => true)),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('phiên cũ'), findsOneWidget);
+        if (duringReply) {
+          repo.changeOnReply = true;
+        } else {
+          await repo.clearHistory();
+        }
+        await send(tester, question);
+        expect(find.text('phiên cũ'), findsNothing);
+        expect(
+          tester.widget<TextField>(find.byType(TextField)).controller!.text,
+          question,
+        );
+        expect(reads, isEmpty);
+        expect(server.gemini, isEmpty);
+        await tester.tap(find.byIcon(Icons.arrow_upward_rounded));
+        await tester.pumpAndSettle();
+        expect(server.gemini, hasLength(1));
+        expect(reads, ['sleep']);
+        await tester.pumpWidget(const SizedBox());
+      },
+    );
+  }
+
   testWidgets('Chuyển từ câu sức khỏe sang MoneyFlow', (tester) async {
     final repo = InMemoryChatRepository();
     final server = Server(200);
@@ -592,6 +610,7 @@ Không gửi bản đồ hay vị trí. Đoạn chat sức khỏe chỉ lưu tr�
     await tester.pumpAndSettle();
     await send(tester, question);
     const money = [
+      ...moneyExamples,
       'còn tháng này mình tiêu bao nhiêu',
       'chi 50k',
       'tháng này mình tiêu bao nhiêu',
@@ -740,7 +759,7 @@ Không gửi bản đồ hay vị trí. Đoạn chat sức khỏe chỉ lưu tr�
       await tester.pumpWidget(const SizedBox());
     });
   }
-  testWidgets('Tắt: không đọc, không thêm chip, đi qua chat như cũ', (
+  testWidgets('Câu thường có chữ ngủ giữ nguyên từng byte của Chat trên main', (
     tester,
   ) async {
     SharedPreferences.setMockInitialValues({'claude_fallback_enabled': true});
@@ -752,21 +771,28 @@ Không gửi bản đồ hay vị trí. Đoạn chat sức khỏe chỉ lưu tr�
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text(healthPrefix), findsNothing);
-    await send(tester, question);
+    expect(
+      tester.widget<ActionChip>(find.byType(ActionChip).first).label,
+      isA<Text>().having((t) => t.data, 'label', healthPrefix),
+    );
+    await send(tester, 'mình đi ngủ đây');
     expect(reads, isEmpty);
+    expect(await repo.countMessages(), 2);
+    for (final body in server.gemini) {
+      expect(body, isNot(contains('SỐ LIỆU')));
+    }
     // Exact request bytes verified with this fixture on main f0c2238.
     String digest(String body) => sha256.convert(utf8.encode(body)).toString();
     expect(
       server.gemini.map(digest),
       List.filled(
         2,
-        '969df5d9e755094358a5d53d08a842b32d1f75416f2387b4086c873e29e55990',
+        '98e0cc0a2d3c215add298889ecffab28f54fc0aa6a31b85eba23ba56e60d8751',
       ),
     );
     expect(
       digest(server.claude.single),
-      'e56dec5050817a1edff2f8b74acc6d673bb1148eff3fbe2cdf2d43acf5190634',
+      '504da58b04fb0e4995e4cf45b6958ad2ad6ab554e271ad0dbaa7f03fdf0b00fe',
     );
     expect((await repo.getRecentMessages()).every((m) => !m.private), true);
     await tester.pumpWidget(const SizedBox());

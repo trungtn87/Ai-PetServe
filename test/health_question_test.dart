@@ -1,8 +1,19 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:moneyflow/command.dart';
+import 'package:petserve/features/chat_log/vietnamese_fold.dart';
 import 'package:petserve/features/health/health_question.dart';
 import 'package:petserve/features/health/health_summary.dart';
 import 'package:petserve/features/health/sleep.dart';
 import 'package:petserve/features/memory/models/chat_message.dart';
+
+const moneyExamples = [
+  'chi 200k cho xe đạp hôm nay',
+  'hôm nay mua gối ngủ 300k',
+  'hôm nay chi 500k giày đi bộ',
+  'mình trả 150k gửi xe đạp tháng này',
+  'tháng này mình chi cho xe đạp bao nhiêu',
+  'hôm nay ăn trưa 60k rồi đi bộ về',
+];
 
 void main() {
   final now = DateTime(2026, 12, 26, 12);
@@ -202,6 +213,141 @@ void main() {
     expect(
       healthQuestion('hôm nay tôi đi bộ bao nhiêu', many, now)?.history,
       isEmpty,
+    );
+  });
+
+  const groupA = [
+    'mình đi ngủ đây',
+    'chúc mình ngủ ngon nhé',
+    'Z ơi mình đi ngủ đây, tối nay mệt quá',
+    'mình buồn ngủ quá',
+    'hôm nay mình không ngủ được, kể chuyện đi',
+    'kể chuyện cho mình trước khi ngủ',
+    'gợi ý phim cho mình xem trước khi ngủ',
+    'viết cho mình bài thơ về giấc ngủ',
+    'vợ mình ngủ ngáy thì làm sao',
+    'con mèo của mình ngủ nhiều quá có sao không',
+    'bạn mình đi bộ bao nhiêu bước một ngày',
+    'mua cho mình cái đồ ngủ',
+    'phòng ngủ của mình nên sơn màu gì',
+    'thiết kế phòng ngủ cho mình',
+    'thuốc ngủ mình uống được không',
+    'chỉ mình 5 bước cài app',
+    'mình cần mấy bước để làm bánh',
+    'có bao nhiêu bước trong quy trình này',
+    'so bước 1 và bước 2 giúp mình',
+    'đường nào đạp xe đẹp cho mình cuối tuần',
+    'xe đạp nào tốt cho mình',
+    'luật xe đạp điện hôm nay',
+    'gợi ý cung đường đi bộ cho mình ở Hà Nội',
+    'chỗ nào đi bộ đẹp hôm nay',
+    'tin tức sức khỏe hôm nay',
+    'sức khỏe của ông mình dạo này yếu',
+    'viết đơn xin nghỉ ốm vì sức khỏe của mình',
+    'chúc sếp mình nhiều sức khỏe',
+    'khám sức khỏe cho mình ở đâu',
+    'bảo hiểm sức khỏe của mình',
+    'cuộc vận động hôm nay',
+    'trung bình một người ngủ bao nhiêu tiếng',
+    'người Nhật đi bộ trung bình bao nhiêu bước',
+    'đạp xe đốt bao nhiêu calo',
+    'đi bộ từ Hồ Gươm đến Văn Miếu bao nhiêu km',
+    'đạp xe Hà Nội Ba Vì bao nhiêu km',
+    'xe đạp giá bao nhiêu',
+    'tháng này đạp xe tốn bao nhiêu',
+  ];
+  for (final input in groupA) {
+    test('A · $input', () {
+      expect(healthQuestion(input, [], now), isNull);
+      expect(healthQuestion(input, history, now), isNull);
+    });
+  }
+  for (final input in moneyExamples) {
+    test('B · $input', () {
+      expect(healthQuestion(input, [], now), isNull);
+      expect(healthQuestion(input, history, now), isNull);
+      expect(MoneyCommand.parse(input), isNotNull);
+    });
+  }
+  final groupC = {
+    'sức khỏe thế nào': HealthPart.values.toSet(),
+    'xem số liệu sức khỏe': HealthPart.values.toSet(),
+    'tình hình sức khỏe': HealthPart.values.toSet(),
+    'báo cáo sức khỏe tuần': HealthPart.values.toSet(),
+    'thống kê giấc ngủ': {sleep},
+    'phân tích bước chân': {steps},
+    'bữa nay đi được mấy bước rồi': {steps},
+    'tổng quãng đường đạp của mình': {rides},
+  };
+  for (final entry in groupC.entries) {
+    for (final input in [entry.key, foldVietnamese(entry.key)]) {
+      test('C · $input', () {
+        expect(mayAskHealth(input), isTrue);
+        expect(healthQuestion(input, [], now)?.parts, entry.value);
+      });
+    }
+  }
+  for (final input in [
+    'tuần trước thì sao',
+    'thế tuần trước thì sao',
+    'vậy có ổn không',
+    'như vậy có ít không',
+  ]) {
+    test('D · $input', () {
+      expect(mayAskHealth(input), isTrue);
+      final result = healthQuestion(input, history, now)!;
+      expect(result.parts, {sleep});
+      expect(result.history, history);
+      expect(healthQuestion(input, [], now), isNull);
+    });
+  }
+  for (final input in [
+    'vậy à',
+    'vậy nhé',
+    'còn con mình thì sao',
+    'con mình ngủ thế nào',
+  ]) {
+    test('D · $input', () {
+      expect(healthQuestion(input, history, now), isNull);
+    });
+  }
+  test('Chỉ nhận từ đúng dấu hoặc không dấu, đúng ý hỏi', () {
+    for (final text in [
+      'ảnh ngủ thế nào',
+      'mình đi bộ hôm nay',
+      'mình đi ngủ',
+      'đi ngủ hôm qua',
+      'hôm nay mình đạp xe',
+      'kể chuyện đạp xe cho mình',
+      'còn chuyện gì',
+      'hom nay mua goi ngu 300k',
+      'con minh ngu the nao',
+      'còn phim tối qua thì sao',
+      'vậy mình tiêu bao nhiêu',
+      'đêm qua mình ngủ không được',
+      'xe đạp của mình có tốt không',
+      'hôm nay mình đi ngủ chưa',
+      'mình đi bộ không',
+      'ảnh đi bộ hôm nay mấy bước',
+      'sao mình ngu quá',
+      'vậy còn con tôi thì sao',
+    ]) {
+      expect(healthQuestion(text, history, now), isNull, reason: text);
+    }
+    for (final text in [
+      'giấc ngủ đêm qua của mình',
+      'thời lượng ngủ tuần này',
+      'vậy còn tuần trước',
+    ]) {
+      expect(healthQuestion(text, history, now)?.parts, {sleep}, reason: text);
+    }
+    expect(
+      healthQuestion(
+        'Sức khỏe: hỏi theo cách riêng về giấc ngủ',
+        [],
+        now,
+      )?.parts,
+      {sleep},
     );
   });
 

@@ -401,7 +401,10 @@ class _HealthScreenState extends State<HealthScreen>
           const SizedBox(height: PetServeSpace.sm),
           ..._rideList(),
           const SizedBox(height: PetServeSpace.md),
-          const HealthChatSwitch(),
+          Text(
+            'Hỏi Z về bước chân, giờ ngủ hay chuyến đạp ngay trong Chat. Z gửi số tổng cho Gemini, hoặc Claude khi Gemini lỗi, để viết câu trả lời.',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
         ],
       ),
     ),

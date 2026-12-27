@@ -15,9 +15,7 @@ class HealthPrivacyActivity : Activity() {
             setPadding(pad, pad, pad, pad)
             textSize = 16f
             text = "PetServe Z đọc số bước chân theo ngày để hiện trong màn Sức khỏe.\n\n" +
-                "Số liệu nằm trên máy. Z không ghi vào Health Connect hay gửi lên Drive. " +
-                "Khi bạn bật “Hỏi về sức khỏe trong Chat” và hỏi trong Chat, Z chỉ gửi số tổng cho Gemini " +
-                "hoặc cho Claude nếu Gemini lỗi và bạn đã bật dự phòng Claude.\n\n" +
+                "Số liệu nằm trên máy. Khi bạn hỏi trong Chat, Z gửi số tổng cho Gemini, hoặc Claude khi Gemini lỗi.\n\n" +
                 "Bạn có thể tắt quyền bất cứ lúc nào trong Health Connect. Các phần khác của Z vẫn chạy bình thường."
         }
         setContentView(ScrollView(this).apply { fitsSystemWindows = true; addView(text) })

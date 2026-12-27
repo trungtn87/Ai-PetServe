@@ -345,8 +345,6 @@ void main() {
 
     testWidgets('Máy tính đang bật thì không kèm số sức khỏe', (tester) async {
       final (repo, brain, api) = await pump(tester);
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setBool(healthChatKey, true);
       final reads = <MethodCall>[];
       final messenger = tester.binding.defaultBinaryMessenger;
       messenger.setMockMethodCallHandler(healthChannel, (call) async {

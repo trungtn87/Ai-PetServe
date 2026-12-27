@@ -1,5 +1,4 @@
 import 'package:flutter/services.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import '../ai_brain/ai_brain_provider.dart';
 import '../ai_brain/gemini_ai_brain_provider.dart';
@@ -10,18 +9,7 @@ import 'health_summary.dart';
 import 'sleep.dart';
 import 'steps.dart';
 
-const healthChatKey = 'health_chat_enabled';
 const healthChannel = MethodChannel('petserve/health_chat');
-
-Future<bool> healthChatEnabled() async {
-  try {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.reload();
-    return prefs.getBool(healthChatKey) ?? false;
-  } on MissingPluginException {
-    return false;
-  }
-}
 
 Future<HealthData> readHealth(Set<HealthPart> parts) async {
   final states = <HealthPart, String>{};
@@ -78,9 +66,7 @@ Future<HealthReply> answerHealth({
   required AiBrainProvider brain,
   required Future<bool> Function() current,
 }) async {
-  // App và Z nổi có thể đổi phiên hoặc tắt chia sẻ trong khi lưu câu hỏi.
-  Future<bool> allowed() async => await current() && await healthChatEnabled();
-  if (!await allowed()) {
+  if (!await current()) {
     return (
       response: const AiResponse(
         text: 'Đã dừng hỏi sức khỏe. Chưa gửi số liệu.',
@@ -107,7 +93,7 @@ Future<HealthReply> answerHealth({
     reply = await brain.generateReply(
       prompt: text,
       health: prompt,
-      actions: ChatActionContext(current: allowed, confirm: (_) async => false),
+      actions: ChatActionContext(current: current, confirm: (_) async => false),
     );
   } catch (_) {
     reply = const AiResponse(

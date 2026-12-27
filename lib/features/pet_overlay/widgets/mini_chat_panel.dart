@@ -96,16 +96,6 @@ class _MiniChatPanelState extends State<MiniChatPanel>
   static const double _peekPetSize = 76;
   static const double _topOverflow = 28;
 
-  bool _healthEnabled = false;
-
-  Future<bool> _refreshHealth() async {
-    final enabled = await healthChatEnabled();
-    if (mounted && _healthEnabled != enabled) {
-      setState(() => _healthEnabled = enabled);
-    }
-    return enabled;
-  }
-
   List<String> get _effectiveQuickChips {
     final custom = widget.quickChips;
     if (custom != null && custom.isNotEmpty) {
@@ -425,7 +415,6 @@ class _MiniChatPanelState extends State<MiniChatPanel>
 
   void _watchHistory() {
     _historyPoll?.cancel();
-    unawaited(_refreshHealth().catchError((Object _) => false));
     _historyPoll = Timer.periodic(const Duration(seconds: 5), (_) async {
       try {
         await _syncPlan();
@@ -433,7 +422,6 @@ class _MiniChatPanelState extends State<MiniChatPanel>
         if (mounted && revision != (_session, _lastInsertedId)) {
           await _loadHistory();
         }
-        if (mounted) await _refreshHealth();
       } catch (_) {
         /* Read again on the next event or visibility change. */
       }
@@ -654,7 +642,9 @@ class _MiniChatPanelState extends State<MiniChatPanel>
         final snapshot = await widget.memoryRepository.readConversation(
           limit: 1,
         );
-        if (!mounted || revision != null && revision != snapshot.session) {
+        if (!mounted) return true;
+        if (revision != null && revision != snapshot.session) {
+          await _loadHistory();
           return true;
         }
         final plan = Planner.parse(
@@ -722,17 +712,17 @@ class _MiniChatPanelState extends State<MiniChatPanel>
     if (!_deskOn && !InterpreterMode.oneTurn(text) && mayAskHealth(text)) {
       setState(() => _working = true);
       try {
-        if (await _refreshHealth()) {
-          final snapshot = await repository.forReply();
-          if (!mounted || (_session != null && snapshot.session != _session)) {
-            return;
-          }
-          if (snapshot.interpreter == null &&
-              InterpreterMode.after(null, text) == null &&
-              !_deskOn) {
-            health = healthQuestion(text, snapshot.messages, DateTime.now());
-            checked = snapshot;
-          }
+        final snapshot = await repository.forReply();
+        if (!mounted) return;
+        if (_session != null && snapshot.session != _session) {
+          await _loadHistory();
+          return;
+        }
+        if (snapshot.interpreter == null &&
+            InterpreterMode.after(null, text) == null &&
+            !_deskOn) {
+          health = healthQuestion(text, snapshot.messages, DateTime.now());
+          checked = snapshot;
         }
       } catch (_) {
         if (mounted) {
@@ -1056,7 +1046,7 @@ class _MiniChatPanelState extends State<MiniChatPanel>
                           ],
                         ),
                 ),
-                if ((widget.showQuickChips || _healthEnabled) && !_deskOn && _plan == null)
+                if (widget.showQuickChips && !_deskOn && _plan == null)
                   AnimatedSize(
                     duration: reduceMotion
                         ? Duration.zero
@@ -1468,12 +1458,10 @@ class _MiniChatPanelState extends State<MiniChatPanel>
   }
 
   Widget _buildQuickChips(MiniChatPalette palette) {
-    // Z nổi ẩn hàng gợi ý thường. Chỉ thêm gợi ý đã được bật.
     final chips = [
-      if (_healthEnabled) healthPrefix,
-      if (widget.showQuickChips)
-        for (final chip in _effectiveQuickChips)
-          if (!_healthEnabled || chip.trim() != healthPrefix) chip,
+      healthPrefix,
+      for (final chip in _effectiveQuickChips)
+        if (chip.trim() != healthPrefix) chip,
     ];
     return SizedBox(
       height: 36,
@@ -1486,9 +1474,7 @@ class _MiniChatPanelState extends State<MiniChatPanel>
           final rawChip = chips[index];
           return ActionChip(
             label: Text(
-              rawChip == healthPrefix && _healthEnabled
-                  ? rawChip
-                  : _chipLabel(rawChip),
+              rawChip == healthPrefix ? rawChip : _chipLabel(rawChip),
               style: TextStyle(
                 color: palette.chipText,
                 fontSize: 12,

@@ -12,97 +12,117 @@ class HealthQuestion {
   final List<ChatMessage> history;
 }
 
-// Keep clearly different accented words distinct before folding dictation.
-String _words(String text) {
-  final tokens = text
-      .toLowerCase()
-      .replaceAll(RegExp(r'[^\p{L}\p{M}0-9]+', unicode: true), ' ')
-      .trim()
-      .split(' ');
-  return tokens
-      .map(
-        (token) => switch (token) {
-          'ngữ' ||
-          'ngư' ||
-          'ngụ' ||
-          'ngũ' ||
-          'đáp' ||
-          'đập' ||
-          'dập' ||
-          'buộc' => 'other',
-          _ => foldVietnamese(token),
-        },
-      )
-      .join(' ');
+// Validate the spelling before folding for matching. A word without accents
+// may be dictation, but a different accented word (e.g. ảnh) is not "anh".
+final _vocabulary =
+    '''
+mình tôi anh em z ơi ạ à ah nhé nha giúp xem cho của
+hôm nay này qua đêm sáng tối tuần tháng ngày trước rồi dạo gần đây bữa đó trong vừa mới
+ngủ giấc giờ đi bộ bước chân số đạp xe chuyến km cây tổng quãng đường sức khỏe khoẻ vận động mục tiêu đạt trung bình thời lượng liệu lần
+bao nhiêu lâu xa mấy thế nào như sao ra có không đủ chưa ít hơn kém tốt ổn ngon đều thay đổi với được
+nhận xét phân tích chi tiết đánh giá thống kê báo cáo tình hình kết quả kiểm tra sánh tóm tắt nhất
+và hay là thì lúc tiếng phút cũng nên thêm lười cần làm gì mỗi một kì kỳ luôn vẫn
+còn vậy vì tại lại tăng giảm cao thấp thiếu nhiều so khoảng quá nhỉ
+'''
+        .trim()
+        .split(RegExp(r'\s+'))
+        .toSet();
+final _plainVocabulary = _vocabulary.map(foldVietnamese).toSet();
+final _separator = RegExp(r'[^\p{L}\p{M}\p{N}]+', unicode: true);
+final _number = RegExp(r'^\d+$');
+final _prefix = RegExp(r'^(?:sức\s+kh(?:oẻ|ỏe)|suc\s+khoe)\s*:');
+
+String _words(String input) =>
+    input.toLowerCase().replaceAll(_separator, ' ').trim();
+
+bool _allowed(String original, String words) {
+  // Choose one spelling mode for the sentence. "con" must not mean
+  // "còn" inside a sentence with accents.
+  final plain = original == words;
+  final vocabulary = plain ? _plainVocabulary : _vocabulary;
+  final tokens = original.split(' ');
+  for (var i = 0; i < tokens.length; i++) {
+    final token = tokens[i];
+    if (_number.hasMatch(token)) {
+      if (i + 1 == tokens.length ||
+          !_units.contains(foldVietnamese(tokens[i + 1]))) {
+        return false;
+      }
+    } else if (!vocabulary.contains(token)) {
+      return false;
+    }
+  }
+  // Only allow ambiguous fragments in their metric phrases. In particular,
+  // chi and tiêu on their own belong to the ordinary MoneyFlow routing.
+  final rest = words
+      .replaceAll(RegExp(r'\b(chi tiet|muc tieu|gan day|thoi luong)\b'), '')
+      .replaceFirst(RegExp(r'^((?:the|vay) )?con '), '');
+  if (_contains(rest, 'chi|tiet|tieu|day|con|thoi|luong')) return false;
+  // With no accents, "con minh" could refer to someone else's data.
+  return !plain ||
+      !RegExp(r'^(?:(?:the|vay) )?con (minh|toi|anh|em) ').hasMatch(words);
 }
 
+const _units = {
+  'buoc',
+  'km',
+  'cay',
+  'chuyen',
+  'lan',
+  'gio',
+  'tieng',
+  'phut',
+  'ngay',
+  'dem',
+  'tuan',
+  'thang',
+};
 bool _contains(String words, String pattern) =>
     RegExp(' (?:$pattern) ').hasMatch(' $words ');
 
-Set<HealthPart> _topics(String input, String words, {required bool explicit}) {
-  final original = input
-      .toLowerCase()
-      .split(RegExp(r'[^\p{L}]+', unicode: true))
-      .toSet();
-  bool has(String pattern) => _contains(words, pattern);
+Set<HealthPart> _topics(String words, {required bool explicit}) {
   final parts = {
-    if (has(
-          'buoc chan|so buoc|dem buoc|di bo|bao nhieu buoc|may buoc|[0-9]+ buoc|'
-          'buoc di bo|muc tieu buoc|tong buoc|buoc hom nay|buoc tuan nay|'
-          'buoc trung binh|buoc thi sao',
-        ) ||
-        (explicit && has('buoc')) ||
-        (has('buoc') && has('di duoc|di bao xa|dat muc tieu|hom nay di')))
-      HealthPart.steps,
-    if (original.contains('ngủ') ||
-        has(
-          'giac ngu|gio ngu|di ngu|ngu dem|ngu trua|ngu du|ngu ngon|ngu kem|ngu it|'
-          'ngu nhieu|ngu qua it|ngu qua nhieu|ngu may tieng|ngu bao lau|ngu bao nhieu|ngu duoc|ngu the nao|'
-          'ngu ra sao|ngu muon|ngu som|ngu trung binh|ngu thi sao|giac dem|'
-          'thoi luong ngu|ngu on|ngu co du|ngu co ngon|ngu tot|ngu sao|ngu bao gio|'
-          'ngu co tot|ngu nhu the nao|ngu co it|ngu [0-9]+',
-        ) ||
-        has('ngu') &&
-            (explicit ||
-                has(
-                  'dem qua|[0-9]+ tieng|giac|ngu tuan nay|ngu thang nay|ngu hom nay',
-                )))
-      HealthPart.sleep,
-    if (original.contains('đạp') ||
-        has(
-          'dap xe|chuyen dap|xe dap|dap duoc|dap bao lau|dap bao nhieu|dap may chuyen|'
-          'dap may km|dap thi sao|dap [0-9]+|dap nhieu|dap it|dap xa|dap the nao|'
-          'dap ra sao|dap co nhieu|dap bao xa',
-        ) ||
-        has('dap') && (explicit || has('km|cay so|chuyen|may lan')))
-      HealthPart.rides,
+    if (_contains(words, 'buoc|di bo')) HealthPart.steps,
+    if (_contains(words, 'ngu|giac dem')) HealthPart.sleep,
+    if (_contains(words, 'dap')) HealthPart.rides,
   };
-  if (parts.isEmpty && (explicit || has('suc khoe|van dong'))) {
+  if (parts.isEmpty && (explicit || _contains(words, 'suc khoe|van dong'))) {
     return HealthPart.values.toSet();
   }
   return parts;
 }
 
-final _prefix = RegExp(r'^suc\s+khoe\s*:');
-bool _explicit(String input) => _prefix.hasMatch(foldVietnamese(input.trim()));
+const _period =
+    'hom nay|bua nay|hom qua|dem qua|toi qua|sang nay|dao nay|gan day|'
+    '(?:tuan|thang|ngay|dem) (?:nay|truoc|qua|vua roi|gan nhat)|'
+    '[0-9]+ (?:ngay|dem|tuan|thang) (?:qua|gan day|vua qua)';
+const _review =
+    'nhan xet|phan tich|thong ke|bao cao|tinh hinh|danh gia|'
+    'xem|kiem tra|trung binh|so sanh|tom tat';
+const _metric =
+    'buoc chan|so buoc(?: chan)?|muc tieu buoc(?: chan)?|'
+    'giac ngu|gio ngu|thoi luong ngu|chuyen dap(?: xe)?|'
+    'quang duong dap(?: xe)?|suc khoe|van dong';
+const _owner = '(?:cua )?(?:minh|toi|anh|em)';
+final _nominal = RegExp(
+  '^(?:z oi )?(?:(?:$_period) )?(?:$_metric)'
+  '(?:(?: $_owner)?(?: (?:$_period))?| (?:$_period) $_owner)\$',
+);
 
-bool _follow(String words) =>
-    RegExp(r'^(con|the con|vay|so voi|vi sao|tai sao)( |$)').hasMatch(words);
+bool _asks(String words) =>
+    _contains(
+      words,
+      'bao nhieu|bao lau|bao xa|may|the nao|nhu nao|ra sao|sao|du chua|'
+      'tong|so voi|nen lam gi|can lam gi|co (?:.+ )?khong|$_review',
+    ) ||
+    RegExp(
+      r' (?:du|dat|ngon|on|tot|kem|nhieu|it|hon(?: (?:tuan|thang|ngay|dem) truoc)?|buoc|km|tieng|gio|chuyen|muc tieu)'
+      r' (?:khong|chua)(?: (?:nhi|a|nhe|nha))?$',
+    ).hasMatch(words);
 
-// When no metric is named, only allow follow-ups about time, comparison
-// and interpretation. An unrelated subject must never inherit consent.
-final _followWords =
-    ('con the vay so voi vi sao tai tuan nay truoc hom qua thang nam ngay dem do sau gan day dao '
-            'thi nhu nao ra la ma lai it nhieu hon kem tot tang giam cao thap du chua co khong duoc '
-            'nen lam gi minh toi anh em z ban oi trung binh bao may tieng gio phut ly gian khac biet '
-            'bat thuong nhi a ha dung khuyen nghi thieu lieu sanh muc dat can cai thien de nhe '
-            'nho giup 7 30 dau nua duoi tren them giu nguyen phai')
-        .split(' ')
-        .toSet();
-
-// “Còn tháng này mình tiêu bao nhiêu” vẫn thuộc MoneyFlow.
-bool _continuation(String words) =>
-    words.replaceAll('muc tieu', 'muc').split(' ').every(_followWords.contains);
+bool _follow(String words) => RegExp(
+  '^(?:con|the con|vay|nhu vay|so voi|vi sao|tai sao|(?:the )?(?:$_period) (?:thi |nhu )?(?:sao|the nao))(?: |\$)',
+).hasMatch(words);
 
 bool _recent(ChatMessage message, DateTime now) {
   final elapsed = now.millisecondsSinceEpoch - message.createdAt;
@@ -110,7 +130,7 @@ bool _recent(ChatMessage message, DateTime now) {
 }
 
 bool mayAskHealth(String input) {
-  final words = _words(input);
+  final words = foldVietnamese(_words(input));
   return _follow(words) ||
       _contains(words, 'suc khoe|van dong|buoc|di bo|ngu|giac dem|dap');
 }
@@ -120,88 +140,58 @@ HealthQuestion? healthQuestion(
   List<ChatMessage> messages,
   DateTime now,
 ) {
-  final words = _words(input);
-  bool has(String pattern) => _contains(words, pattern);
-  final explicit = _explicit(input);
-  if (!explicit &&
-      (RegExp(
-            r'^(?:con|cháu|bé) (?:tôi|mình|anh|em) ',
-            caseSensitive: false,
-          ).hasMatch(input.trim()) ||
-          has(
-            'nhac|bai hat|bao thuc|dat lich|hen gio|dem nguoc|ghi nho|ghi lai|luu lai|'
-            'tao viec|them viec|tao lich|goi minh day|luu vao|'
-            'moneyflow|khoan vay|tra no|chi [0-9]+|phong ngu|giuong ngu|tui ngu|thuoc ngu|'
-            'dap may bay|dap chuyen bay|dap nuoc|bao hiem suc khoe|kham suc khoe|'
-            'cai dat|huong dan|quy trinh|cong thuc|lam banh|lam theo|buoc cua ke hoach|'
-            'ke chuyen|ru ngu|chuc ngu ngon|chuc minh ngu|chuc em ngu|chuc anh ngu|'
-            'phien dich|dich sang|giao viec|bao toi|ghi vao|nho giup|minh muon nho|'
-            'giup minh nho|ghi chu|them lich|'
-            'dap bong|dap cua|dap do|dap ga|dap chan|dap phai|tai chinh|kinh te|'
-            'san van dong|van dong vien|mua xe dap|ban xe dap|sua xe dap|ngan sach|'
-            'gia xe|ngu ngoc|nau pho|lam mon|con cua toi|con cua minh|me toi|ba toi|'
-            'me minh|ba minh|doanh nghiep|cong ty|pin|o cung|he thong|tai khoan|may tinh|'
-            'thi truong|du an|thoi tiet|gia vang|chung khoan|chi tieu|tien|cac buoc|'
-            'buoc tiep|buoc dau|buoc vao|buoc ra|buoc qua|giai dap|dap an|hoi dap|'
-            'dap lai|dap ung|dap phanh|ngon ngu|tu ngu|thanh ngu|ngoai ngu|ngu phap|'
-            'ngu nghia|nguoi lon|tre em|tre nho|la du|thi du',
-          ) ||
-          RegExp(r'^(?:z oi )?(?:dich|mo|bat|tat|phat|choi|hen|dat) ')
-              .hasMatch(words))) {
+  final original = _words(input);
+  final words = foldVietnamese(original);
+  final explicit = _prefix.hasMatch(input.trim().toLowerCase());
+  final topics = _topics(words, explicit: explicit);
+  if (explicit) return HealthQuestion(topics);
+  if (!_allowed(original, words)) return null;
+  // “Xe đạp” may denote the bike itself. Require evidence of a ride.
+  if (_contains(words, 'xe dap') &&
+      !_contains(words, 'di xe dap|chuyen|km|cay so|quang duong|bao xa')) {
     return null;
   }
 
-  if (!explicit &&
-      !input.toLowerCase().contains('ngủ') &&
-      has('ngu qua|ngu that|ngu vay|ngu the|ngu nhu|ngu tieng') &&
-      !has(
-        'ngu the nao|ngu nhu the nao|giac ngu|gio ngu|ngu qua it|ngu qua nhieu',
-      )) {
-    return null;
-  }
-  final topics = _topics(input, words, explicit: explicit);
   final follow =
-      !explicit &&
       _follow(words) &&
       messages.isNotEmpty &&
       messages.last.role == ChatRole.model &&
       _recent(messages.last, now);
-  final context = <ChatMessage>[];
-  if (follow && (topics.isNotEmpty || _continuation(words))) {
-    for (var i = messages.length - 1; i >= 1 && context.length < 6; i -= 2) {
+  final asks = _asks(words);
+  // "Còn tuần trước" and "còn đạp xe" are elliptical questions.
+  final contrast = RegExp(
+    '^(?:(?:the|vay) )?con (?:$_period|(?:$_metric|dap xe|di bo|ngu)(?: (?:$_period))?)\$',
+  ).hasMatch(words);
+  if (follow && (asks || contrast)) {
+    final context = <ChatMessage>[];
+    Set<HealthPart>? previous;
+    for (var i = messages.length - 1; i >= 1; i -= 2) {
       final question = messages[i - 1], reply = messages[i];
       if (question.role != ChatRole.user ||
           reply.role != ChatRole.model ||
-          !_recent(question, now) ||
-          !_recent(reply, now)) {
+          !question.private ||
+          !reply.private) {
         break;
       }
-      context.insertAll(0, [question, reply]);
-      if (!_follow(_words(question.content))) break;
-    }
-    if (topics.isEmpty) {
-      for (final message in messages.reversed) {
-        if (!message.private) break;
-        if (message.role == ChatRole.model) continue;
-        final previous = _topics(
-          message.content,
-          _words(message.content),
-          explicit: _explicit(message.content),
-        );
-        if (previous.isNotEmpty) return HealthQuestion(previous, context);
+      final prior = foldVietnamese(_words(question.content));
+      final prefixed = _prefix.hasMatch(question.content.trim().toLowerCase());
+      final named = _topics(prior, explicit: prefixed);
+      if (named.isNotEmpty) previous ??= named;
+      if (context.length < 6 && _recent(question, now) && _recent(reply, now)) {
+        context.insertAll(0, [question, reply]);
       }
-      return null;
+      if (prefixed || !_follow(prior)) break;
     }
-  }
-  if (topics.isEmpty) return null;
-  if (!explicit &&
-      !follow &&
-      !has(
-        'minh|toi|anh|em|hom nay|hom qua|dem qua|toi qua|sang nay|tuan nay|'
-        'tuan truoc|tuan qua|thang nay|thang truoc|thang qua|dao nay|gan day|'
-        'bao nhieu|so voi|trung binh|[0-9]+ ngay qua|[0-9]+ dem qua',
-      )) {
+    if (topics.isNotEmpty) return HealthQuestion(topics, context);
+    if (previous != null) return HealthQuestion(previous, context);
     return null;
   }
-  return HealthQuestion(topics, context);
+
+  if (topics.isEmpty) return null;
+  final personal =
+      _contains(words, 'minh|anh|em|$_period|$_review') ||
+      _contains(original, 'tôi|toi') ||
+      _contains(words, 'suc khoe (?:the nao|ra sao|sao)');
+  if (!personal || !(asks || _nominal.hasMatch(words))) return null;
+  return HealthQuestion(topics);
 }

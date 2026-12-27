@@ -1,6 +1,6 @@
 # PetServe Z · Lộ trình trợ lý cá nhân
 
-[Hỏi Z về sức khỏe trong Chat · 2.32.0+4073](owner/SUC-KHOE.md#hỏi-z-trong-chat) · Mặc định tắt. Khi bật và hỏi, điện thoại tính số tổng và trung bình cho Gemini miễn phí. Claude dự phòng theo C1. Tin riêng chỉ lưu trên máy. Chờ Owner thử trong app và Z nổi.
+[Hỏi Z về sức khỏe trong Chat · 2.32.0+4073](owner/SUC-KHOE.md#hỏi-z-trong-chat) · [PR #126](https://github.com/trungtn87/Ai-PetServe/pull/126). Hỏi trực tiếp bằng chữ hoặc giọng. Khi nhận câu rõ về số của mình, điện thoại tính số tổng và trung bình cho Gemini miễn phí. Claude dự phòng theo C1. Tin riêng chỉ lưu trên máy. Chờ Owner thử trong app và Z nổi.
 
 [Z def · Sinh tồn · Bản đồ khu · 2.30.0+4071](owner/Z-DEF.md#sinh-tồn--bản-đồ-khu) · PR a đã vào main qua #122. PR b thay sảnh thẻ bằng bản đồ, mở vùng mới qua khu trùm, xếp hạng, lưu ván và chốt ván cũ một lần. Đã đo 720 khu và so Máy đánh giúp trên 20 bài. Chờ chơi thử trên điện thoại và duyệt merge.
 

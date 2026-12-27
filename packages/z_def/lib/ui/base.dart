@@ -7,7 +7,7 @@ import '../core/backup.dart';
 import '../core/chapters.dart';
 import '../core/config.dart';
 import '../core/game.dart'
-    show Herd, scoutWaves, BattlePlan, Combo, Deputy, surgeCost;
+    show MachineKind, Herd, scoutWaves, BattlePlan, Combo, Deputy, surgeCost;
 import '../core/catalog.dart';
 import '../core/progress.dart';
 import '../core/storage.dart';
@@ -1281,6 +1281,11 @@ class _BaseState extends State<Base> {
                       fontSize: 16,
                     ),
                   ),
+                  if (chapterOf(n) >= 6)
+                    Text(
+                      MachineKind.at(n).guide,
+                      style: const TextStyle(color: GcColors.energy),
+                    ),
                   if (scenario.map != MapLayout.straight) ...[
                     _map(scenario.map),
                     Text(scenario.map.intro),

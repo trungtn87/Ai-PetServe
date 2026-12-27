@@ -64,6 +64,7 @@ Set<String> sheetsFor(Game game) {
   final loadout = game.loadout;
   return {
     Zone.forGame(game).board,
+    if (game.machine != null) 'zone_machines',
     if (game.scenario.herdShare > 0) ...{
       'mob_soldier',
       for (final h in Herd.zones[BossKind.zone(chapterOf(game.level))])
@@ -89,3 +90,14 @@ extension TowerSheet on TowerType {
 
 /// Hình của tháp đổi ở cấp 4, 7 và 10.
 int towerTier(int level) => ((level - 1) ~/ 3).clamp(0, 3);
+
+extension MachineArt on ZoneMachine {
+  Color get color => const [
+    Color(0xffffc21f),
+    Color(0xff7fe0ff),
+    Color(0xff9dff3c),
+    Color(0xffffa24a),
+    Color(0xffff8ae0),
+  ][kind.index];
+  String get frame => 'zm_${kind.name}_${active > 0 ? 1 : 0}';
+}

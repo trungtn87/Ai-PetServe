@@ -136,6 +136,7 @@ class PlayScreenState extends State<PlayScreen>
     progress: widget.campaign.progress,
     battleModules: true,
     freeFusion: true,
+    machines: true,
     loadout: Loadout(
       towers: widget.loadout.towers,
       skills: widget.loadout.skills,
@@ -1270,6 +1271,7 @@ class PlayScreenState extends State<PlayScreen>
                 Expanded(child: _fit(Text('Tường thép · ${game.maxWall} máu'))),
               if (game.fighting || game.over) ...[
                 for (final skill in game.loadout.skills) _skill(skill),
+                if (game.machine case final machine?) _machineButton(machine),
                 if (game.mech case final m?) _callButton(m),
               ] else
                 _button(prepare ? 'Bắt đầu' : 'Đợt tiếp', _start, fill: _teal),
@@ -1283,6 +1285,92 @@ class PlayScreenState extends State<PlayScreen>
   static const _amber = [GcColors.amberTop, GcColors.amberBottom];
   static const _teal = [GcColors.tealTop, GcColors.tealBottom];
   static const _blue = [Color(0xff4fb0f0), Color(0xff1f5fa8)];
+
+  Widget _machineButton(ZoneMachine m) {
+    final loaded = m.stored > 0;
+    final left = ZoneMachine.interval - m.charge;
+    final lit = loaded && m.strength > 0;
+    final number = loaded ? '${m.strength}%' : '${(left / hz).ceil()}s';
+    return Expanded(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 3),
+        child: Tooltip(
+          message: m.kind.guide,
+          child: DecoratedBox(
+            position: DecorationPosition.foreground,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(
+                color: lit ? m.color : GcColors.panelBorder,
+                width: lit ? 2 : 1,
+              ),
+            ),
+            child: SteelPlate(
+              radius: 20,
+              shade: loaded ? 0 : left / ZoneMachine.interval,
+              child: TextButton(
+                key: const Key('zone-machine'),
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  foregroundColor: Colors.white,
+                  disabledForegroundColor: Colors.white70,
+                ),
+                onPressed: m.ready && _mode == _Mode.select
+                    ? () => setState(() {
+                        if (game.issue(Order.machine) &&
+                            !game.progress.reduced) {
+                          game.progress.buzzSoft();
+                        }
+                      })
+                    : null,
+                child: _fit(
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      ArtIcon(m.frame, size: 36, zoom: 1.25, plain: m.color),
+                      Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            m.kind.label,
+                            style: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              for (int i = 0; i < 3; i++)
+                                Icon(
+                                  Icons.circle,
+                                  size: 10,
+                                  color: i < m.stored
+                                      ? m.color
+                                      : Colors.white24,
+                                ),
+                              Text(
+                                ' $number',
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  color: m.color,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 
   Widget _callButton(WallMech m) => _button(
     m.active
@@ -1969,6 +2057,15 @@ class PlayScreenState extends State<PlayScreen>
     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
     child: Column(
       children: [
+        if (game.machine case final m?)
+          ShareRow((
+            icon: ArtIcon(m.frame, size: 54, plain: m.color),
+            label: '${m.kind.label} · ${m.uses} lần',
+            value:
+                '${_number(m.damage / 1000)} sát thương${m.kind == MachineKind.vent ? " · ${_number(m.freezeTicks / hz)} s đóng băng" : ""}',
+            share: null,
+            color: m.color,
+          )),
         if (game.mech case final m? when m.calls > 0)
           ShareRow((
             icon: SizedBox.square(

@@ -19,6 +19,7 @@ import 'zones.dart';
 part 'board_effects.dart';
 part 'board_mech.dart';
 part 'board_core.dart';
+part 'board_machine.dart';
 
 /// Tất cả tọa độ chạm và vẽ dùng chung hình chữ nhật 7 × 14. Tranh sàn và
 /// quái được tràn ra ngoài hình này, nơi đặt bảng tự cắt mép.
@@ -83,6 +84,7 @@ class BoardPainter extends CustomPainter {
     }
     _splats(canvas, w, h, cell);
     _zones(canvas, w, h, cell);
+    if (game.machine case final m?) _machine(canvas, m, w, h, cell);
     final slot = selected;
     if (slot != null) {
       final tower =
@@ -111,6 +113,20 @@ class BoardPainter extends CustomPainter {
     final spots = {
       for (final r in robots) r.id: robotCenter(r, size, game.tick),
     };
+    if (game.machine case final m? when m.shifts.isNotEmpty) {
+      final t = ((m.duration - m.active) / (.3 * hz)).clamp(0.0, 1.0);
+      for (final r in robots) {
+        final shift = m.shifts[r];
+        if (shift != null) {
+          final (x, y) = shift;
+          spots[r.id] = Offset.lerp(
+            Offset((x - .5) * w, y * h),
+            spots[r.id],
+            Curves.easeOut.transform(t),
+          )!;
+        }
+      }
+    }
     _mechFire(canvas, w, h, cell);
     for (final r in robots) {
       if (r.prone) continue;

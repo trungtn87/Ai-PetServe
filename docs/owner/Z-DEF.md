@@ -1,10 +1,43 @@
-# Z def · Sinh tồn · Bản đồ khu · 2.30.0+4071
+# Z def · Máy của khu · 2.33.0+4074
 
 [Lộ trình](../ROADMAP.md) · [Quyết định](DECISIONS.md) · [Nghiệm thu](VALIDATION.md) · [Phiếu và số đo giai đoạn 1–7](https://github.com/trungtn87/Ai-PetServe/blob/1f39136df6ae326182b262dd9f7e98bf6013516e/docs/owner/Z-DEF.md)
 
 [Giai đoạn 8](https://github.com/trungtn87/ai-petserve/blob/c0b66f494d526415b9e5cefed03d4c31fba6428e/docs/owner/Z-DEF.md) · [Lắp lõi vào tháp](#lắp-lõi-vào-tháp) · [Đánh tiếp và gọi máy](#đánh-tiếp-và-gọi-máy) · [Bộ thẻ và ngã rẽ](#bộ-thẻ-và-ngã-rẽ) · [Món ghép và chạy tiếp](#món-ghép-và-chạy-tiếp) · [Ghép tháp bằng lõi](#ghép-tháp-bằng-lõi) · [Bốn máy, mỗi tầng một luật](#bốn-máy-mỗi-tầng-một-luật) · [Đợt cuối có chuyện](#đợt-cuối-có-chuyện) · [Trùm theo khu và ba tháp](#trùm-theo-khu-và-ba-tháp) · [Sửa lỗi 2.16.1](#sửa-lỗi-2161) · [Quà chờ](#quà-chờ) · [Ba trùm mới](#ba-trùm-mới) · [Sinh tồn](#sinh-tồn) · [Lái máy](#lái-máy) · [Căn cứ và các màn mới](#căn-cứ-và-các-màn-mới) · [Bản đồ nhiều đường](#bản-đồ-nhiều-đường) · [Hình ảnh 12B](#hình-ảnh-12b) · [Hình ảnh 12A](#hình-ảnh-12a) · [Bản đồ](#bản-đồ-theo-chương) · [Bảng bot](#bảng-bot) · [42 đặc tính](#42-đặc-tính)
 
 Owner duyệt giai đoạn 11 lúc 00:01 ngày 24/12/2026 và giao Claude viết. Bản 4046 đã đo trên Linux, chờ thử máy. [Bảng theo bản đồ](#giai-đoạn-11--4046) · [Nghiệm thu và quay lại](#nghiệm-thu-4046) · [Bản 4043](https://github.com/trungtn87/ai-petserve/blob/1785bb5/docs/owner/Z-DEF.md)
+
+## Máy của khu
+
+**2.33.0+4074 · PR nháp, chưa thử điện thoại.** Từ Chương 6, chạm nút dưới sân để chạy máy của khu. Giao chiến 20 giây có một lượt, giữ tối đa ba lượt sang đợt sau và Đánh tiếp.
+
+Giữ nút để xem luật. Thử chờ quái vào vùng nét đứt, bấm rồi xem sát thương riêng ở kết quả. Bật Giảm rung, kiểm tra vùng máy, chọn tháp khi máy đang chạy và thử bốn nút trên màn hẹp. Kiểm tra phát lại luật 14 và bản cũ dùng M đã ghi. Không thêm trường vào bản lưu v10. Chưa merge, có thể tiếp tục dùng main.
+
+### Đo trên Linux
+
+Ba hạt 1–3, mỗi hạt 245 bài gần và 300 bài xa. Đối chiếu bản 2.31 trong [phiếu](z-def-may-cua-khu/cau-lenh.md). Chạy lại bằng `flutter test test/machine_report.dart -r expanded` và `dart run test/zone_strength.dart` trong gói.
+
+| Phép đo | Kết quả | Mốc |
+|---|---:|---|
+| Thường thắng ngay 12–60 | 510/735 · 69,39% | 60–70%, lệch ≤3 điểm |
+| Bấm ngay / không bấm | 66,80% / 64,35% | Để dành hơn ≥1 điểm, không bấm ≥60% |
+| Cố định 3 sao ngay | 325/735 · 44,22% | ≤60% |
+| Giỏi 3 sao trong ba lượt | 690/735 · 93,88% | ≥90% |
+| Thường thắng ngay 61–120 | 513/900 · 57,00% | Lệch ≤3 điểm |
+| Đánh tiếp 12–60 | 1689/588 · 2,87 đợt | Lệch ≤0,5 |
+| Lần chạy mỗi trận thường / giỏi | 5,69 / 6,32 | Thường ×1 mất 317,3 giây |
+| Kẹt có máy / không bấm | 0 / 1 | Bài 65 hạt 2 khi không bấm |
+
+| Khu | Thường thắng ngay 12–60 | 61–120 | Mức máu | So với không máy |
+|---|---:|---:|---:|---:|
+| Nhà máy | 114/150 | 90/180 | 0,3443 | 1,210 |
+| Kho lạnh | 94/150 | 108/180 | 0,3653 | 1,284 |
+| Nhiễm độc | 107/150 | 92/180 | 0,3548 | 1,247 |
+| Lò luyện | 109/150 | 108/180 | 0,3032 | **1,066** |
+| Hang nữ chúa | 86/135 | 115/180 | 0,3082 | **1,083** |
+
+**Còn thiếu**. Phiếu không ghi đội hình đo sức. Dùng bốn Súng liên thanh, hai Đại bác, cùng lịch 60 bài 56–115 và cùng hệ số ba đợt cuối cho cả sáu lượt đo. Mốc không máy 0,2845 khác 0,378 trong phiếu. Máng gang và Kén nổ chưa đạt 1,15–1,35. Thử tăng sát thương lên 7,8% và 6,5% cho 1,097 và 1,100. Thử tiếp M 5 cho 1,095 và 1,097, M 7 cho 1,094 và 1,106. Không bộ nào đạt cả hai. Giữ thông số gốc của phiếu và M 2 / 6 / 3,4 trong PR. Chờ Owner trước khi chỉnh vượt biên.
+
+Máy đánh giúp thử thêm đội hai tháp để vượt lại bài 218, 220, 222 và 225. Giữ nguyên test cũ của Máy đánh giúp. Sửa M trong `fusion_waves_test`, thêm số đo vào `fusion_measure`, cập nhật ảnh Trinh sát và trận từ Chương 6. [Ảnh Máy ép](../../packages/z_def/test/goldens/linux/machine_press.png) · [Đánh tiếp](../../packages/z_def/test/goldens/linux/machine_extra.png).
 
 ## Menu giữ Z
 

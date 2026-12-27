@@ -124,6 +124,8 @@ List<Sample> measureFusion(
   finish(p, last);
   final reports = [Sample(), Sample(), Sample()];
   final skilled = strategy == Strategy.skilled;
+  final control = Platform.environment['CHEST_CONTROL'] == '1';
+  int earned = 0;
   baseline.player
     ..seed = seed
     ..freeFusion = mode != Pairing.old
@@ -151,7 +153,7 @@ List<Sample> measureFusion(
         }
       }
       final s = p.battle(n)!;
-      baseline.prepare(p, expanded: skilled);
+      baseline.prepare(p, expanded: skilled, reserveStarCores: control);
       final k = 1 + (attempt - 1) % 3;
       final bot = Decisions(mode, skilled, SeededRng(n * 101 + seed));
       baseline.player.onDecision = bot.think;
@@ -161,8 +163,10 @@ List<Sample> measureFusion(
           ? expert(p, s, n, k)
           : baseline.run(p, s, n, k);
       p.lastModules.addAll(g.equipped);
+      final before = p.parts;
       finish(p, g);
       if (count) {
+        earned += p.parts - before;
         if (attempt == 1) {
           if (g.stars > 0) report.wins++;
           if (g.stars == 3) report.triples++;
@@ -196,6 +200,18 @@ List<Sample> measureFusion(
         '${strategy.name} ${mode.name} $seed $n ${far ? "far" : "near"}',
       );
     }
+  }
+  // Không mở rương khi đánh. Tính giá trị nếu nhận hết sau Chương 60.
+  if (!far && mode == Pairing.damage && seed == 1) {
+    final ready = p.readyChapters.toList();
+    final perfect = ready.where((c) => p.chestTier(c) == 2).length;
+    final bonus = ready.fold<int>(0, (sum, c) => sum + p.chestParts(c));
+    final games = reports[0].games + reports[1].games;
+    print(
+      'Rương ${strategy.name} · giữ lõi=$control · $games trận · ${ready.length}/57 · $perfect/57 · $bonus/$earned',
+    );
+    expect(bonus, greaterThan(0));
+    expect(bonus * 10, lessThanOrEqualTo(earned));
   }
   return reports;
 }

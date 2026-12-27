@@ -30,13 +30,16 @@ class AreaMedal extends StatelessWidget {
 }
 
 class AreaRank extends StatelessWidget {
-  const AreaRank(this.entry, {super.key, this.latest});
+  const AreaRank(this.entry, {super.key, this.latest, this.playing});
   final AreaEntry entry;
   final AreaPay? latest;
+  final int? playing;
   @override
   Widget build(BuildContext context) {
     final marks = entry.marks!;
     final rows = <(String, int, int, bool)>[
+      if (playing case final score?)
+        ('Đang chơi', score, entry.medalFor(score), true),
       ('Mốc Vàng', marks.gold, 3, false),
       ('Máy tính kỹ · Bạc', marks.silver, 2, false),
       ('Mốc qua khu', marks.pass, 1, false),

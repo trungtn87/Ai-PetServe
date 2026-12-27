@@ -72,11 +72,12 @@ class AreaEntry {
   AreaMarks? marks;
   final top = <AreaResult>[];
   int get best => top.firstOrNull?.score ?? 0;
-  int get medal => !passed
+  int get medal => medalFor(best);
+  int medalFor(int score) => !passed
       ? 0
-      : best >= marks!.gold
+      : score >= marks!.gold
       ? 3
-      : best >= marks!.silver
+      : score >= marks!.silver
       ? 2
       : 1;
 

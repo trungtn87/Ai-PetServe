@@ -1,12 +1,13 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:z_def/core/backup.dart';
 import 'package:z_def/core/config.dart';
 import 'package:z_def/core/progress.dart';
 import 'package:z_def/core/storage.dart';
 
 import 'helpers.dart';
-import 'ui_test.dart' show MemorySave;
+import 'ui_test.dart' show FakeBackup, MemorySave;
 
 Progress _won(int chapters) {
   final p = Progress(),
@@ -51,6 +52,12 @@ void main() {
     await campaign.reset();
     expect(campaign.progress.chests, isEmpty);
     expect(campaign.progress.parts, 0);
+    campaign.backup = FakeBackup();
+    await campaign.restore(DriveCopy(q.encode(), DateTime(2026, 12, 27)));
+    final restored = (await Campaign.open(storage)).progress;
+    expect(restored.parts, q.parts);
+    expect(restored.chests, {4: 2});
+    expect(restored.openChests(), 0);
   });
 
   test('Sao cũ đủ hai phần, mở tất cả và không phát lại', () {

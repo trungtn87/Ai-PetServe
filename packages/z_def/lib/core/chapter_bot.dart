@@ -32,6 +32,8 @@ class ChapterBot {
   final List<Upgrade> items;
   int seed;
   bool freeFusion = false;
+  bool zoneMachines = false;
+  bool immediateMachine = false;
   bool battleModules = false;
   void Function(Game)? onDecision;
 
@@ -70,6 +72,7 @@ class ChapterBot {
       legacyRules: legacyRules,
       battleModules: battleModules,
       freeFusion: freeFusion,
+      zoneMachines: zoneMachines,
       tacticSeed: tacticSeed,
       progress: progress,
       loadout: kit,
@@ -175,6 +178,7 @@ class ChapterBot {
             }
           }
         }
+        if (!immediateMachine) game.useMachine();
         onDecision?.call(game);
         if (!novice && game.tick > level.waves.length * hz * 150) _cover(game);
         final saving = upgrades && game.surgeOpen && game.surgePick != null;
@@ -193,6 +197,10 @@ class ChapterBot {
             }
           }
         }
+      }
+      // Đối chứng bấm ngay khi nút sáng, kể cả giữa hai lần bot nghĩ.
+      if (immediateMachine && game.machine?.ready == true) {
+        game.activateMachine();
       }
       if (game.fighting) {
         game.step();

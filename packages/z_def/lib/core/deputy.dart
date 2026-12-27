@@ -54,6 +54,26 @@ class Deputy {
         );
       }
     }
+    // Đội gọn lặp lại tháp chủ lực ở nhiều ô. Giữ cả phương án
+    // chống bay và làm chậm khi ba đợt cuối có nhiều máu.
+    if (ZoneMachine.at(chapterOf(level)) != null) {
+      for (final towers in [
+        {TowerType.gun, TowerType.cannon, TowerType.antiAir},
+        if (scenario.boss) {TowerType.gun, TowerType.ice},
+        {TowerType.gun, TowerType.antiAir, TowerType.seer},
+        {TowerType.gun, TowerType.ice, TowerType.seer},
+      ]) {
+        if (!progress.opened.containsAll(towers)) continue;
+        add(
+          Loadout(
+            towers: towers,
+            skills: team().skills,
+            modules: progress.defaultsFor(towers),
+          ),
+          0,
+        );
+      }
+    }
     for (final lead in [1, 0, 2]) {
       for (final star in <TowerType?>[null, ...progress.opened]) {
         add(team(star: star, coverAir: air), lead);
@@ -67,6 +87,7 @@ class Deputy {
     seed: 1,
     battleModules: true,
     freeFusion: true,
+    zoneMachines: true,
     level: level,
     effects: effects,
     progress: progress,

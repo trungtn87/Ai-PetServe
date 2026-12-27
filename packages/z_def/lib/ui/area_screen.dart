@@ -9,6 +9,9 @@ import '../core/catalog.dart';
 import '../core/config.dart';
 import '../core/game.dart';
 import '../core/progress.dart';
+import '../core/storage.dart';
+import 'area_ranking.dart';
+import 'boss_intro.dart';
 import 'art.dart';
 import 'board_fx.dart';
 import 'board_painter.dart';
@@ -17,13 +20,23 @@ import 'pieces.dart';
 import 'steel.dart';
 import 'zones.dart';
 
-/// Chỉ giữ tốc độ trong phiên mở ứng dụng. Bản thử không ghi bản lưu.
+/// Chỉ giữ tốc độ trong phiên mở ứng dụng.
 int _speed = 2;
 
 class AreaScreen extends StatefulWidget {
-  const AreaScreen({super.key, required this.progress, this.initial});
+  const AreaScreen({
+    super.key,
+    required this.progress,
+    required this.initial,
+    this.campaign,
+    this.id,
+    this.clock,
+  });
   final Progress progress;
-  final (AreaRun, AreaMarks)? initial;
+  final (AreaRun, AreaMarks) initial;
+  final Campaign? campaign;
+  final int? id;
+  final DateTime Function()? clock;
   @override
   State<AreaScreen> createState() => _AreaScreenState();
 }
@@ -36,7 +49,7 @@ class _AreaScreenState extends State<AreaScreen>
   late AreaMarks marks;
   AreaGame get game => run.board;
   BoardFx fx = BoardFx();
-  bool loading = true, failed = false, swapping = false, upgrading = false;
+  bool swapping = false, upgrading = false;
   int count = 1, units = 0;
   Timer? _stopTimer;
   Duration last = Duration.zero;
@@ -51,10 +64,73 @@ class _AreaScreenState extends State<AreaScreen>
   @override
   void initState() {
     super.initState();
-    if (widget.initial case final pair?) {
-      _open(pair.$1, pair.$2);
-    } else {
-      _roll();
+    _open(widget.initial.$1, widget.initial.$2);
+    if (game.fighting) _startClock();
+  }
+
+  int _intro = 0;
+  AreaPay? pay;
+  DateTime get _now => (widget.clock ?? DateTime.now)();
+
+  Future<bool> _save() async {
+    if (widget.campaign == null) return true;
+    try {
+      await widget.campaign!.save();
+      return true;
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: const Text('Chưa lưu được ván'),
+            action: SnackBarAction(
+              label: 'Thử lại',
+              onPressed: () => _persist(),
+            ),
+          ),
+        );
+      }
+      return false;
+    }
+  }
+
+  Future<void> _persist() async {
+    if (widget.id != null && !run.done) {
+      widget.progress.areas.save(widget.id!, run);
+    }
+    final pending = game;
+    final start = pending.fighting && !run.done;
+    if (await _save() &&
+        mounted &&
+        start &&
+        pending == game &&
+        game.fighting &&
+        !run.done &&
+        !_ticker.isActive) {
+      _startClock();
+    }
+  }
+
+  void _finish() {
+    _cancelStop();
+    if (widget.id != null) {
+      pay = widget.progress.finishArea(widget.id!, run, _now);
+    }
+    unawaited(_save());
+  }
+
+  void _account(AreaGame battle) {
+    if (widget.campaign == null) return;
+    final won = battle.phase == Phase.won;
+    widget.progress.tally(_now, {
+      Quest.purge: battle.killed,
+      if (won) Quest.hold: battle.count,
+    });
+    if (battle.mother?.core.hp == 0) {
+      widget.progress.felled(battle.bossKind);
+      widget.progress.buzzHard();
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Đã hạ ${battle.bossKind.label}')));
     }
   }
 
@@ -62,28 +138,10 @@ class _AreaScreenState extends State<AreaScreen>
     run = next;
     marks = goals;
     count = 1;
-    loading = false;
+    pay = null;
     fx = BoardFx();
     _clear();
     ZArt.focus(this, sheetsFor(game));
-  }
-
-  Future<void> _roll() async {
-    setState(() {
-      loading = true;
-      failed = false;
-    });
-    try {
-      final goals = await rateInBackground(
-        Random().nextInt(0x7fffffff),
-        widget.progress,
-      );
-      if (!mounted) return;
-      final area = Area(goals.seed, widget.progress);
-      setState(() => _open(AreaRun(area, effects: true), goals));
-    } catch (_) {
-      if (mounted) setState(() => failed = true);
-    }
   }
 
   @override
@@ -104,13 +162,30 @@ class _AreaScreenState extends State<AreaScreen>
     if (!run.begin(count)) return;
     _clear();
     ZArt.focus(this, sheetsFor(game));
+    setState(() {});
+    if (widget.campaign == null) {
+      _startClock();
+    } else {
+      unawaited(_persist());
+    }
+  }
+
+  void _startClock() {
     units = 0;
     last = Duration.zero;
+    _intro = game.mother == null ? 0 : BossIntro.length;
+    if (_intro > 0) widget.progress.buzzHard();
     _ticker.start();
     setState(() {});
   }
 
   void _frame(Duration elapsed) {
+    if (_intro > 0) {
+      setState(() => _intro = max(0, _intro - (elapsed - last).inMicroseconds));
+      last = elapsed;
+      return;
+    }
+    final battle = game;
     // Khi máy chậm chỉ chạy tối đa 6 nhịp liên tục. Mọi nhịp luật
     // vẫn đi qua step, không nhảy tick theo đồng hồ.
     units += min(100000, (elapsed - last).inMicroseconds) * hz * _speed;
@@ -138,7 +213,12 @@ class _AreaScreenState extends State<AreaScreen>
     if (run.done || run.arranging) {
       _ticker.stop();
       count = 1;
-      if (run.done) _cancelStop();
+      _account(battle);
+      if (run.done) {
+        _finish();
+      } else {
+        unawaited(_persist());
+      }
       fx = BoardFx();
       ZArt.focus(this, sheetsFor(game));
     } else if (!game.progress.reduced) {
@@ -172,7 +252,9 @@ class _AreaScreenState extends State<AreaScreen>
     _ticker.stop();
     setState(() {
       _clear();
+      if (game.fighting) _account(game);
       run.stop();
+      _finish();
     });
   }
 
@@ -291,11 +373,7 @@ class _AreaScreenState extends State<AreaScreen>
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 520),
-            child: loading
-                ? _waiting()
-                : run.done
-                ? _result()
-                : _playing(),
+            child: run.done ? _result() : _playing(),
           ),
         ),
       ),
@@ -307,7 +385,14 @@ class _AreaScreenState extends State<AreaScreen>
       context: context,
       builder: (dialog) => AlertDialog(
         backgroundColor: GcColors.panel,
-        title: const Text('Bỏ ván này?'),
+        title: Text(widget.id == null ? 'Bỏ ván này?' : 'Về bản đồ?'),
+        content: widget.id == null
+            ? null
+            : Text(
+                game.fighting
+                    ? 'Lần sau sẽ đánh lại lượt này với đúng cách xếp đã chọn.'
+                    : 'Ván đang dở sẽ được giữ lại.',
+              ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialog, false),
@@ -315,12 +400,17 @@ class _AreaScreenState extends State<AreaScreen>
           ),
           TextButton(
             onPressed: () => Navigator.pop(dialog, true),
-            child: const Text('Bỏ ván'),
+            child: Text(widget.id == null ? 'Bỏ ván' : 'Về bản đồ'),
           ),
         ],
       ),
     );
-    if (mounted && leave == true) Navigator.pop(context);
+    if (!mounted || leave != true) return;
+    if (widget.id != null && run.arranging) {
+      widget.progress.areas.save(widget.id!, run);
+      if (!await _save() || !mounted) return;
+    }
+    if (mounted) Navigator.pop(context);
   }
 
   Widget _playing() {
@@ -329,45 +419,48 @@ class _AreaScreenState extends State<AreaScreen>
         ? null
         : run.planDrop(add, game.at(to), swap: swapping);
     final range = drop == null ? null : game.previewDrop(drop, to!);
+    final intro = _intro > 0
+        ? Stack(
+            fit: StackFit.expand,
+            children: [
+              _board(null),
+              BossIntro(
+                game.bossKind,
+                tip: game.bossKind.tip,
+                time: 1 - _intro / BossIntro.length,
+                still: game.progress.reduced,
+                onSkip: () => setState(() => _intro = 0),
+              ),
+            ],
+          )
+        : null;
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _askLeave();
       },
-      child: Column(
-        children: [
-          _status(),
-          Expanded(
-            child: ClipRect(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(12, 18, 12, 2),
-                child: _board(range),
+      child:
+          intro ??
+          Column(
+            children: [
+              _status(),
+              Expanded(
+                child: ClipRect(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 18, 12, 2),
+                    child: _board(range),
+                  ),
+                ),
               ),
-            ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(7, 2, 7, 5),
+                child: game.fighting ? _battle() : _setup(drop?.action, range),
+              ),
+            ],
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(7, 2, 7, 5),
-            child: game.fighting ? _battle() : _setup(drop?.action, range),
-          ),
-        ],
-      ),
     );
   }
 
-  Widget _waiting() => Column(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      if (!failed) ...[
-        const CircularProgressIndicator(color: GcColors.core),
-        const SizedBox(height: 18),
-        const Text('Máy đang đánh thử'),
-      ] else ...[
-        const Text('Chưa tính được mốc'),
-        MainButton('Thử lại', onTap: _roll),
-      ],
-      _button('Về sảnh', () => Navigator.pop(context)),
-    ],
-  );
   Widget _line(String text, {double size = 14, Color color = GcColors.text}) =>
       FittedBox(
         fit: BoxFit.scaleDown,
@@ -571,7 +664,11 @@ class _AreaScreenState extends State<AreaScreen>
             Expanded(
               child: _button(
                 'Gộp $count',
-                () => setState(() => count = count % 3 + 1),
+                !run.canGroup(2)
+                    ? null
+                    : () => setState(
+                        () => count = run.canGroup(count + 1) ? count + 1 : 1,
+                      ),
                 on: count > 1,
               ),
             ),
@@ -681,6 +778,12 @@ class _AreaScreenState extends State<AreaScreen>
         ],
       );
     }
+    if (run.area.bossAt(run.wave)) {
+      return _line(
+        'Trùm · ${run.area.bossKind.label} · Không gộp đợt',
+        color: GcColors.energy,
+      );
+    }
     return Column(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
@@ -749,17 +852,26 @@ class _AreaScreenState extends State<AreaScreen>
             ),
           ),
           const SizedBox(height: 18),
+          if (pay case final award?) ...[
+            _line(
+              'Mở thêm ${award.opened} khu · +${award.parts} linh kiện',
+              color: GcColors.energy,
+            ),
+            if (award.first && run.area.boss)
+              _line('+1 lõi ${run.area.bossKind.label}'),
+            AreaRanking(
+              widget.progress.areas.entries[widget.id]!,
+              latest: award.result,
+            ),
+          ],
           MainButton(
             'Đánh lại cùng súng',
-            onTap: () =>
-                setState(() => _open(AreaRun(run.area, effects: true), marks)),
+            onTap: () {
+              setState(() => _open(AreaRun(run.area, effects: true), marks));
+              unawaited(_persist());
+            },
           ),
-          MainButton(
-            'Khu khác',
-            colors: const [GcColors.tealTop, GcColors.tealBottom],
-            onTap: _roll,
-          ),
-          _button('Về sảnh', () => Navigator.pop(context)),
+          _button('Về bản đồ', () => Navigator.pop(context)),
         ],
       ),
     );

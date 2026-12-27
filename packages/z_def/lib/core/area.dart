@@ -5,44 +5,79 @@ part of 'game.dart';
 class Area {
   factory Area(int seed, Progress progress) => Area.fromSnapshot(
     seed,
-    Progress.decode(progress.encode(includeLevels: false)),
+    Progress.decode(progress.encode(includeLevels: false), battleCopy: true),
   );
 
   Area.fromSnapshot(
     this.seed,
     Progress snapshot, {
     this.region = 1,
+    this.boss = false,
     List<TowerType>? weapons,
     double? strength,
   }) : _progress = snapshot,
        kinds = List.unmodifiable(
          weapons ?? _draw(seed, snapshot.opened.toList()),
        ) {
-    final probe = Game._area(
-      this,
-      Scenario(const [], 0, const {}, lanes: map),
-      seed,
-      false,
-    );
-    seats = probe.positions;
-    power =
-        strength ??
-        kinds
-                .map((t) => probe.preview(seats.first, t).factor)
-                .reduce((a, b) => a + b) /
-            kinds.length;
+    if (strength != null) {
+      power = strength;
+    } else {
+      final probe = _probe();
+      _positions = probe.positions;
+      power =
+          kinds
+              .map((t) => probe.preview(seats.first, t).factor)
+              .reduce((a, b) => a + b) /
+          kinds.length;
+    }
   }
+
+  // Xem hình thu nhỏ trên bản đồ không cần dựng trận để tìm ô đặt tháp.
+  Game _probe() => Game._area(
+    this,
+    Scenario(const [], 0, const {}, lanes: lanes, layout: layout),
+    seed,
+    false,
+  );
 
   final int seed, region;
   final Progress _progress;
   final List<TowerType> kinds;
   late final double power;
-  late final List<int> seats;
+  List<int>? _positions;
+  List<int> get seats => _positions ??= _probe().positions;
   late final loadout = Loadout(towers: kinds, skills: const []);
-  late final map = LaneMap.draw(
-    60 + SeededRng(seed ^ 0x11).nextInt(9973),
-    gates: 4,
-  );
+  final bool boss;
+  bool bossAt(int wave) => boss && wave % 6 == 0;
+  BossKind get bossKind => BossKind.at(region);
+  late final weather = region == 1
+      ? Weather.clear
+      : Weather.values[max(0, SeededRng(seed ^ 0x44).nextInt(8) - 3)];
+  late final mutations = region < 3
+      ? const <Mutation>[]
+      : (() {
+          final pool = [...Mutation.values];
+          SeededRng(seed ^ 0x66).shuffle(pool);
+          return pool.take(region < 6 ? 1 : 2).toList();
+        })();
+  late final layout = boss
+      ? MapLayout.values[SeededRng(seed ^ 0x11)
+            .nextInt(MapLayout.values.length)]
+      : MapLayout.straight;
+  BattleMap get map => lanes ?? layout;
+  late final paths =
+      lanes?.lanes ??
+      [
+        for (var c = 1; c <= columns; c++)
+          [
+            for (var r = 1; r < wallRow; r++)
+              if (!layout.rock(c, r)) (column: c, row: r),
+          ],
+      ];
+  late final roadCells = lanes?.cells ?? paths.expand((l) => l).toSet();
+  late final lanes = boss
+      ? null
+      : LaneMap.draw(60 + SeededRng(seed ^ 0x11).nextInt(9973), gates: 4);
   late final lead = const [
     RobotType.runner,
     RobotType.swarm,
@@ -158,6 +193,17 @@ class Area {
     return _deck[index];
   }
 
+  static int _cost(RobotType t) => switch (t) {
+    RobotType.swarm => 150,
+    RobotType.heavy => 480,
+    RobotType.nest => 320,
+    RobotType.worm => 520,
+    RobotType.larva => 90,
+    RobotType.runner => 50,
+    RobotType.flying || RobotType.moth => 75,
+    _ => t.hp,
+  };
+
   static const _first = {
     RobotType.soldier: 1,
     RobotType.runner: 1,
@@ -181,17 +227,19 @@ class Area {
     final rng = SeededRng(seed ^ (wave * 7919) ^ 0x5e1);
     final age = wave + (region >= 5 ? 2 : 0);
     final cast = _first.keys.where((t) => _first[t]! <= age).toList();
+    if (mutations.contains(Mutation.shield)) cast.remove(RobotType.shielder);
     rng.shuffle(cast);
     if (wave.isOdd && age >= (lead == RobotType.heavy ? 3 : _first[lead]!)) {
       cast.remove(lead);
       cast.insert(0, lead);
     }
     final size = min(3, wave + 1);
-    final budget = 1500 + 200 * wave - (wave <= 2 ? 150 : 0);
+    final budget =
+        (1500 + 200 * wave - (wave <= 2 ? 150 : 0)) ~/ (bossAt(wave) ? 2 : 1);
     const span = 16 * hz;
     for (final (i, type) in cast.take(size).indexed) {
       final share = budget ~/ (i == 0 ? 2 : 2 * (size - 1));
-      var count = max(1, share ~/ SiegeRun._cost(type));
+      var count = max(1, share ~/ Area._cost(type));
       if (type.flies && wave < 9) count = max(2, count * (wave + 1) ~/ 10);
       if (type == RobotType.nest) count = 1;
       if (type == RobotType.worm) count = min(count, 2);
@@ -210,7 +258,12 @@ class Area {
 
   int health(int wave) {
     final n = wave - 1;
-    return (65 * power * (1 + .5 * n + .05 * n * n) * 1.6 * seats.length / 6)
+    return ((boss ? 59 : 65) *
+            power *
+            (1 + .5 * n + .05 * n * n) *
+            (boss ? 1 : 1.6) *
+            seats.length /
+            6)
         .round();
   }
 
@@ -225,7 +278,12 @@ class Area {
     0,
     const {},
     name: 'Khu',
-    lanes: map,
+    lanes: lanes,
+    layout: layout,
+    weather: weather,
+    boss: bossAt(wave),
+    bossKind: bossKind,
+    bossHp: 50,
     hpPercent: health(wave),
   );
 }
@@ -244,7 +302,7 @@ class AreaScore {
       return;
     }
     final points =
-        SiegeRun._cost(r.type) *
+        Area._cost(r.type) *
         multiplier /
         switch (r.type) {
           RobotType.swarm => 60,
@@ -275,7 +333,7 @@ typedef AreaDrop = ({AreaAction action, Tower tower, int level});
 class AreaRun {
   AreaRun(this.area, {this.effects = false}) {
     board = AreaGame._(this, 1);
-    _deal(4);
+    _deal(area.boss ? 6 : 4);
   }
   final Area area;
   final bool effects;
@@ -394,8 +452,13 @@ class AreaRun {
   bool equip(int slot, Module module) =>
       arranging && board.switchModule(slot, module);
 
+  bool canGroup(int count) =>
+      count >= 1 &&
+      count <= 3 &&
+      (count == 1 || !List.generate(count, (i) => wave + i).any(area.bossAt));
+
   bool begin([int count = 1]) {
-    if (!ready || count < 1 || count > 3) return false;
+    if (!ready || !canGroup(count)) return false;
     board = AreaGame._(this, count, board);
     return board.start();
   }
@@ -459,7 +522,7 @@ class AreaGame extends Game {
       ..rank = progress.modules[module?.name] ?? 0;
   }
 
-  Iterable<Cell> coverage(Tower tower) => run.area.map.cells.where(
+  Iterable<Cell> coverage(Tower tower) => run.area.roadCells.where(
     (c) =>
         c.column >= tower.left &&
         c.column <= tower.right &&
@@ -471,6 +534,8 @@ class AreaGame extends Game {
   final int count;
   @override
   double get income => 0;
+  @override
+  bool get surgeOpen => false;
   @override
   bool get _fusionPhase => run.arranging;
   @override
@@ -545,5 +610,112 @@ class AreaGame extends Game {
       _gates[0] = 0;
       phase = Phase.lost;
     }
+  }
+}
+
+/// Điểm chụp trước lượt. Lưu đơn vị máu nội bộ, không làm tròn theo thanh tường.
+extension AreaCheckpoint on AreaRun {
+  Map<String, dynamic> checkpoint() {
+    if (done || board.fighting && board.tick != 0) {
+      throw StateError('Chỉ lưu đầu lượt');
+    }
+    List<int> gun(Tower t) => [
+      t.type.index,
+      t.battleLevel,
+      t.module?.index ?? -1,
+      t.absorbed?.index ?? -1,
+    ];
+    // Súng vừa phát chưa xếp nằm ngoài ba chỗ dành lại của khay.
+    final extra = max(0, tray.length - 3);
+    if (extra > 3 || board.fighting && extra > 0) {
+      throw StateError('Khay quá đầy');
+    }
+    return {
+      'wave': wave,
+      'chips': chips,
+      'ticks': ticks,
+      'score': [score.above, score.below, score.wall],
+      'gates': [...board._gates],
+      'field': [
+        for (final t in board.towers) [t.slot, ...gun(t)],
+      ],
+      'tray': tray.take(3).map(gun).toList(),
+      if (extra > 0) 'deal': tray.skip(3).map(gun).toList(),
+      if (board.fighting) 'fight': board.count,
+    };
+  }
+
+  static AreaRun restore(
+    Area area,
+    Map<String, dynamic> state, {
+    bool effects = false,
+  }) {
+    void check(bool valid) {
+      if (!valid) throw const FormatException('Ván khu không hợp lệ');
+    }
+
+    final r = AreaRun(area, effects: effects);
+    final g = r.board;
+    r.wave = state['wave'] as int;
+    r.chips = state['chips'] as int;
+    r.ticks = state['ticks'] as int;
+    check(r.wave >= 1 && r.wave <= 100000 && r.chips >= 0 && r.ticks >= 0);
+    r._dealt = (area.boss ? 6 : 4) + r.wave - 1;
+    final raw = state['score'] as List;
+    check(
+      raw.length == 3 && raw.every((x) => x is num && x.isFinite && x >= 0),
+    );
+    r.score
+      ..above = (raw[0] as num).toDouble()
+      ..below = (raw[1] as num).toDouble()
+      ..wall = raw[2] as int;
+    final gates = (state['gates'] as List).cast<int>();
+    check(gates.length == g.gateMax.length);
+    for (final (i, hp) in gates.indexed) {
+      check(hp > 0 && hp <= g.gateMax[i]);
+      g._gates[i] = hp;
+    }
+    Tower read(List row, int slot) {
+      check(row.length == 4);
+      final type = TowerType.values[row[0] as int], level = row[1] as int;
+      check(area.kinds.contains(type) && level >= 1 && level <= 3);
+      final m = row[2] == -1 ? null : Module.values[row[2] as int];
+      check(
+        m == null ||
+            level == 3 &&
+                m.owner == type &&
+                (g.progress.modules[m.name] ?? 0) > 0,
+      );
+      final t = g.preview(slot, type)..battleLevel = level;
+      if (type == TowerType.gun) t.priority = Priority.danger;
+      if (level == 3) g._autoEquip(t, m);
+      if (row[3] != -1) {
+        final gift = TowerType.values[row[3] as int];
+        check(level == 3 && area.kinds.contains(gift));
+        g._attach(t, g.preview(slot, gift)..battleLevel = 3);
+      }
+      return t;
+    }
+
+    for (final row in (state['field'] as List).cast<List>()) {
+      final slot = row.first as int;
+      check(g.positions.contains(slot) && g.at(slot) == null);
+      final t = read(row.sublist(1), slot);
+      g.towers.add(t);
+      g.history.add(t);
+    }
+    final held = state['tray'] as List,
+        deal = state['deal'] as List? ?? const [];
+    check(
+      held.length <= 3 &&
+          deal.length <= 3 &&
+          (deal.isEmpty || held.length == 3 && !state.containsKey('fight')),
+    );
+    r.tray.clear();
+    for (final row in [...held, ...deal]) {
+      r.tray.add(read(row as List, area.seats.first));
+    }
+    if (state.containsKey('fight')) check(r.begin(state['fight'] as int));
+    return r;
   }
 }

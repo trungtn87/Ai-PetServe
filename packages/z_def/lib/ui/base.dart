@@ -18,7 +18,7 @@ import 'campaign_view.dart';
 import 'gifts_view.dart';
 import 'hub.dart';
 import 'mech_screen.dart';
-import 'siege_screen.dart';
+import 'area_map.dart';
 import 'pieces.dart';
 import 'squad.dart';
 import 'steel.dart';
@@ -403,7 +403,7 @@ class _BaseState extends State<Base> {
   Future<void> fly() =>
       _visit(MechScreen(campaign: widget.campaign, clock: widget.clock));
   Future<void> hold() =>
-      _visit(SiegeScreen(campaign: widget.campaign, clock: widget.clock));
+      _visit(AreaMapScreen(campaign: widget.campaign, clock: widget.clock));
 
   /// Máy chỉ huy đánh lại bài [n] đã thắng.
   Future<void> assist(int n) async {
@@ -664,7 +664,7 @@ class _BaseState extends State<Base> {
               children: [
                 Expanded(child: ModeDoor.mech(p.hangar, onTap: fly)),
                 const SizedBox(width: 8),
-                Expanded(child: ModeDoor.siege(p.siege, onTap: hold)),
+                Expanded(child: ModeDoor.siege(p.areas, onTap: hold)),
               ],
             ),
           ),

@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:math';
 
+import 'area_book.dart';
+export 'area_book.dart';
 import 'catalog.dart' show Module;
 import 'config.dart';
 import 'chapters.dart';
@@ -121,6 +123,7 @@ class Progress {
 
   /// Chế độ Sinh tồn, cũng chỉ góp linh kiện cho chiến dịch.
   final siege = Siege();
+  final areas = AreaBook();
 
   /// Lõi trùm đang lắp ở từng tháp.
   final fitted = <TowerType, TowerCore>{};
@@ -360,6 +363,7 @@ class Progress {
             for (final e in relief.entries) e.key.toString(): e.value.toJson(),
           },
         if (!hangar.fresh) 'mech': hangar.toJson(),
+        if (includeLevels && areas.entries.isNotEmpty) 'areas': areas.encode(),
         if (!siege.fresh) 'siege': siege.toJson(playing: includeLevels),
         if (!gifts.fresh) 'gifts': gifts.toJson(),
         if (fitted.isNotEmpty)
@@ -391,7 +395,7 @@ class Progress {
         'won': stars.keys.toList(),
       });
 
-  factory Progress.decode(String? raw) {
+  factory Progress.decode(String? raw, {bool battleCopy = false}) {
     if (raw == null) return Progress();
     final data = jsonDecode(raw) as Map<String, dynamic>;
     if (data.containsKey('schema') &&
@@ -525,7 +529,8 @@ class Progress {
     }
     p.readExtras(data['extras']);
     p.readAdvanced(data);
-    p.readFitted(data['fitted']);
+    p.areas.read(data['areas'], p);
+    p.readFitted(data['fitted'], battleCopy: battleCopy);
     if (data.containsKey("evolution")) {
       p.evolution.restore(data["evolution"] as Map<String, dynamic>, p);
     }

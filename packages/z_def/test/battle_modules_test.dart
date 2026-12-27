@@ -99,12 +99,19 @@ void main() {
     }
   });
 
-  test('Sinh tồn gắn từ lúc xây và giữ hệ số cũ', () {
+  test('Sinh tồn có hệ số module từ lúc đặt, tự gắn ở cấp 3', () {
     final p = Progress()..modules['chain'] = 2;
-    final g = SiegeRun.fresh(p, 1).open(p);
-    final t = g.preview(2, gun);
+    final r = AreaRun(Area(1, p))..chips = 2;
+    final slot = r.area.seats.first;
+    r.tray[0] = r.board.preview(slot, gun);
+    r.put(0, slot);
+    final t = r.board.at(slot)!;
+    expect(t.module, isNull);
+    expect(t.modulePower, 1.6);
+    r.upgrade(slot);
+    r.upgrade(slot);
     expect(t.module, Module.chain);
-    expect(t.modulePower, 1.0);
+    expect(t.modulePower, 1.6);
   });
 
   test('Chỉ nhắc xuyên giáp khi vừa mang súng vừa nghiên cứu', () {

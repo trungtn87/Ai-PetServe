@@ -5,10 +5,7 @@ class Siege with DailyRuns {
   /// Số đợt đã qua nhiều nhất trong một ván.
   int best = 0;
 
-  /// Máy chỉ huy tự xây và tự đánh. Tắt thì tự tay xếp như trận thường.
-  bool auto = true;
-
-  /// Ván đang dở, lưu ở đầu đợt. Nội dung do SiegeRun đọc và ghi.
+  /// Chỉ đọc đủ để chốt ván từ bản cũ khi vào bản đồ lần đầu.
   Map<String, dynamic>? run;
 
   static int reward(int cleared, {required bool full, int extra = 0}) {
@@ -26,16 +23,14 @@ class Siege with DailyRuns {
   /// Lõi của trùm ở mốc đó khi đi đường quen.
   static BossKind coreAt(int wave) => BossKind.at((wave - 1) ~/ 5);
 
-  bool get fresh => best == 0 && runs == 0 && auto && run == null;
+  bool get fresh => best == 0 && runs == 0 && run == null;
   Map<String, dynamic> toJson({bool playing = true}) => {
     'best': best,
-    if (!auto) 'auto': false,
     if (runs > 0) ...{'day': day, 'runs': runs},
     if (playing && run != null) 'run': run,
   };
   void read(Map<String, dynamic> data) {
     best = data['best'] as int;
-    auto = data['auto'] != false;
     day = data['day'] as String? ?? '';
     runs = data['runs'] as int? ?? 0;
     if (data['run'] case final Map<String, dynamic> saved) run = saved;
@@ -69,6 +64,13 @@ extension BossCores on Progress {
     n += deep.where((c) => bossOf(c * 5) == kind).length;
     for (final m in Siege.milestones(siege.best)) {
       if (Siege.coreAt(m) == kind) n++;
+    }
+    for (final e in areas.entries.values) {
+      if (e.passed &&
+          District.boss(e.id) &&
+          BossKind.at(District.region(e.id)) == kind) {
+        n++;
+      }
     }
     return n;
   }
@@ -147,17 +149,45 @@ extension SideModes on Progress {
     return (parts: reward, first: first, full: full, left: hangar.left(now));
   }
 
-  /// Chốt một ván Sinh tồn sau [cleared] đợt. Chưa qua đợt nào thì không có
-  /// thưởng và không mất lượt.
-  /// [start] là đợt vào ván: vào thẳng mà chưa qua đợt nào cũng tính như vậy.
-  SiegePay finishSiege({
+  /// Chốt ván cũ đúng một lần. Chưa qua đợt nào kể từ lúc vào thẳng
+  /// thì không nhận thưởng và không mất lượt.
+  SiegePay? settleLegacy(DateTime now) {
+    final saved = siege.run;
+    if (saved == null) return null;
+    siege.run = null;
+    final wave = saved['wave'],
+        start = saved['start'] ?? 1,
+        extra = saved['extra'] ?? 0,
+        wall = saved['wall'];
+    if (wave is! int ||
+        start is! int ||
+        extra is! int ||
+        wall is! int ||
+        start < 1 ||
+        start > wave ||
+        wave > 100000 ||
+        extra < 0 ||
+        wall < 1 ||
+        wall > 1000 ||
+        saved['seed'] is! int ||
+        saved['loadout'] is! Map ||
+        saved['towers'] is! List) {
+      return null;
+    }
+    return _finishLegacy(
+      cleared: wave - 1,
+      now: now,
+      start: start,
+      extra: extra,
+    );
+  }
+
+  SiegePay _finishLegacy({
     required int cleared,
     required DateTime now,
-    int start = 1,
-    int extra = 0,
+    required int start,
+    required int extra,
   }) {
-    if (cleared < 0 || extra < 0) throw ArgumentError('Kết quả không hợp lệ');
-    siege.run = null;
     if (cleared < start) {
       final left = siege.left(now);
       return (

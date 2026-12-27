@@ -6,7 +6,7 @@ import 'package:z_def/core/game.dart';
 import 'package:z_def/core/progress.dart';
 import 'package:z_def/core/rng.dart';
 
-Progress _at(int stage) {
+Progress sampleTeam(int stage) {
   final p = Progress();
   final chapters = const [0, 3, 10, 45][stage];
   for (var i = 1; i <= chapters * 5; i++) {
@@ -105,7 +105,11 @@ void main(List<String> args) {
   final n = int.parse(args[1]);
   if (args.first == 'starters') return starters(n);
   final stage = int.parse(args.first);
-  final p = _at(stage);
+  final region = args.length > 2 ? int.parse(args[2]) : 1;
+  final boss = args.contains('boss');
+  int ticks = 0, parts = 0, bonus = 0;
+
+  final p = sampleTeam(stage);
   final snapshot = p.encode(includeLevels: false);
   int random = 0,
       careful = 0,
@@ -119,10 +123,12 @@ void main(List<String> args) {
   final times = <int>[];
   final clock = Stopwatch()..start();
   for (var i = 0; i < n; i++) {
-    final marks = rateArea(10000 + i, snapshot);
+    final marks = rateArea(10000 + i, snapshot, region: region, boss: boss);
     if (marks.attempts > 1) rerolls++;
     if (marks.cleared < 8) short++;
-    final bot = AreaBot(Area(marks.seed, p));
+    final bot = AreaBot(
+      Area.fromSnapshot(marks.seed, p, region: region, boss: boss),
+    );
     bool pass(AreaRun r) => r.score.total >= marks.pass;
     final good = bot.play(AreaStyle.careful, 1);
     if (pass(good)) careful++;
@@ -133,13 +139,16 @@ void main(List<String> args) {
     if (pass(attempts.first)) slip++;
     if (attempts.any(pass)) three++;
     score += good.score.total;
+    ticks += good.ticks;
+    parts += 15 * (good.wave - 1);
+    if (pass(good) && good.wave > 1) bonus += 60;
     noFusion += bot.play(AreaStyle.careful, 1, fusion: false).score.total;
     scattered += scatteredScore(bot, 7000 + i);
     times.add(good.ticks);
     if ((i + 1) % 10 == 0 || i + 1 == n) {
       times.sort();
       print(
-        'stage=$stage n=${i + 1} random=$random careful=$careful slip=$slip three=$three reroll=$rerolls short=$short score=$score noFusion=${noFusion / score} scattered=${scattered / score} median=${(times[i ~/ 2] + times[(i + 1) ~/ 2]) / hz / 240} seconds=${clock.elapsed.inSeconds}',
+        'region=$region boss=$boss income=${parts * hz * 120 / ticks} first=${(parts + bonus) * hz * 120 / ticks} stage=$stage n=${i + 1} random=$random careful=$careful slip=$slip three=$three reroll=$rerolls short=$short score=$score noFusion=${noFusion / score} scattered=${scattered / score} median=${(times[i ~/ 2] + times[(i + 1) ~/ 2]) / hz / 240} seconds=${clock.elapsed.inSeconds}',
       );
     }
   }

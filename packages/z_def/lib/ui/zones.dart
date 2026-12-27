@@ -34,6 +34,10 @@ enum Zone {
   static Zone of(int chapter) => values[BossKind.zone(chapter)];
 }
 
+Zone battleZone(Game game) => game is AreaGame
+    ? Zone.values[(game.run.area.region - 1) % Zone.values.length]
+    : Zone.of(chapterOf(game.level));
+
 /// Tấm tranh một trận cần: sàn của khu, quái có thể ra và tháp mang theo.
 Set<String> sheetsFor(Game game) {
   final mobs = {
@@ -59,7 +63,7 @@ Set<String> sheetsFor(Game game) {
   }
   final loadout = game.loadout;
   return {
-    Zone.of(chapterOf(game.level)).board,
+    battleZone(game).board,
     if (game.scenario.herdShare > 0) ...{
       'mob_soldier',
       for (final h in Herd.zones[BossKind.zone(chapterOf(game.level))])

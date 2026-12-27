@@ -1,4 +1,4 @@
-# Z def · Sinh tồn · Đánh một khu · 2.29.0+4070
+# Z def · Sinh tồn · Đi mở từng khu · 2.30.0+4071
 
 [Lộ trình](../ROADMAP.md) · [Quyết định](DECISIONS.md) · [Nghiệm thu](VALIDATION.md) · [Phiếu và số đo giai đoạn 1–7](https://github.com/trungtn87/Ai-PetServe/blob/1f39136df6ae326182b262dd9f7e98bf6013516e/docs/owner/Z-DEF.md)
 
@@ -6,9 +6,65 @@
 
 Owner duyệt giai đoạn 11 lúc 00:01 ngày 24/12/2026 và giao Claude viết. Bản 4046 đã đo trên Linux, chờ thử máy. [Bảng theo bản đồ](#giai-đoạn-11--4046) · [Nghiệm thu và quay lại](#nghiệm-thu-4046) · [Bản 4043](https://github.com/trungtn87/ai-petserve/blob/1785bb5/docs/owner/Z-DEF.md)
 
+## Sinh tồn · Đi mở từng khu
+
+**2.30.0+4071 · PR b nháp, chờ thử điện thoại.** [PR a #122](https://github.com/trungtn87/Ai-PetServe/pull/122) đã vào main bằng squash ở `050309f`. Bản b thay hẳn Sinh tồn cũ, gỡ nút thử, thẻ, bộ thẻ, đường rẽ, vào thẳng đợt và nút máy chỉ huy. “Đi mở từng khu” thay “Nuôi tháp tới khi tiến hóa” trong lộ trình. Máy đánh giúp của chiến dịch giữ bộ chọn đội và chỉ huy cũ.
+
+### Thử trên điện thoại
+
+1. Tạo bản sao trước khi thử. Mở **Z def → Sinh tồn**. Nếu còn ván cũ, kiểm tra một dòng chốt ván, linh kiện, lượt trong ngày, huy hiệu và lõi. Thoát rồi mở lại để kiểm tra chỉ trả một lần. Kỷ lục cũ giữ nguyên sau khi chốt.
+2. Từ [hai khu đầu](../../packages/z_def/test/goldens/linux/district_360_start.png), chạm ô để xem đường, quái, năm loại súng, thời tiết và mốc. Thử đổi miễn phí rồi vào khu. Qua khu sẽ mở [các ô chung cạnh](../../packages/z_def/test/goldens/linux/district_360_middle.png). Khu đã qua vẫn chơi được và khóa đổi. Máy tính trước các khu giáp bên, mỗi lần một khu.
+3. Khi xếp, đổi chỗ để đưa súng cấp 3 có module và quà ghép vào khay. Đánh lượt gộp, về bản đồ rồi mở lại [ván dở](../../packages/z_def/test/goldens/linux/district_390_resume.png). Lượt đã bấm Đánh bắt đầu lại với cách xếp và máu từng cổng lúc bấm. Thử vào khu khác, chọn Hủy rồi thử chốt.
+4. Xem [xếp hạng](../../packages/z_def/test/goldens/linux/district_390_ranking.png) và ván vừa đánh. Mỗi khu giữ năm điểm cao nhất kèm ngày. Qua hàng bốn để mở [khu trùm](../../packages/z_def/test/goldens/linux/district_360_boss.png), nhận sáu súng. Kiểm tra không gộp ngang đợt 6, 12, 18. Qua khu trùm lần đầu được một lõi và mở vùng kế. Vuốt về vùng cũ để chơi tiếp. Từ vùng 2 có thời tiết, vùng 3–5 có một đột biến, từ vùng 6 có hai.
+5. Kiểm tra 15 linh kiện mỗi đợt, thêm 60 lần đầu qua khu. Ba lượt đủ mỗi ngày, sau đó còn một phần ba. Chưa qua đợt nào thì không thưởng, không trừ lượt. Trụ vững tính 5, 20, 50 khu và giữ bậc cũ. Việc hôm nay gồm qua 10 đợt, hạ 400 quái và phá kỷ lục khu (tính cả ván đầu).
+
+### Lưu và quay lại
+
+Giữ khóa và schema 10. Ngăn `areas` tùy chọn, luật 1, đi cùng bản sao Drive. Bản chép cho trận bỏ ngăn này. Mỗi cổng có lượng máu riêng. Súng trên sân và trong khay đều lưu loại, cấp, module và tháp đã hấp thụ. Bản thử 100 khu đủ năm ván tăng 18.312 byte. Bản 2.26.0+4067 giả lập chốt thêm 95 linh kiện, còn một lượt, giữ lõi đã lắp, lõi đã tiêu và bậc Trụ vững. Hỏng một khu hoặc một ván thì bỏ riêng phần hỏng.
+
+Trước khi merge, có thể quay lại nhánh main tại `050309f` và dùng bản sao trước khi thử. Bản cũ không hiểu ngăn khu và có thể làm mất tiến trình khu nếu ghi lại. Chưa thử máy thật, khôi phục Drive thật hoặc đo thời gian chờ trên điện thoại.
+
+### Đo 720 khu
+
+Mỗi dòng gồm 60 khu, hạt 10000–10059. Bốn cột đầu sau tên đội là số khu qua trên 60. Ba lần là kết quả tốt nhất trong ba ván hay sai. Thời gian là trung vị ở ×2, chưa tính xếp. Hai cột mất điểm so tổng điểm với cùng đội tính kỹ. Cột cuối đếm khu phải bốc lại ít nhất một lần.
+
+| Vùng | Chương | Bừa | Kỹ | Hay sai | Ba lần | Phút | Mất khi bỏ ghép | Mất khi sai ô | Bốc lại |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 3 | 10 | 51 | 36 | 50 | 3,95 | 35,0% | 49,8% | 3 |
+| 1 | 10 | 16 | 45 | 32 | 51 | 3,26 | 26,6% | 40,4% | 10 |
+| 1 | 45 | 17 | 50 | 33 | 50 | 4,10 | 14,0% | 40,0% | 3 |
+| 3 | 3 | 7 | 48 | 29 | 46 | 3,93 | 34,1% | 45,3% | 4 |
+| 3 | 10 | 18 | 42 | 28 | 44 | 3,28 | 27,5% | 45,0% | 7 |
+| 3 | 45 | 12 | 47 | 30 | 46 | 4,48 | 12,2% | 40,7% | 4 |
+| 6 | 3 | 9 | 43 | 24 | 42 | 3,93 | 34,2% | 56,2% | 2 |
+| 6 | 10 | 12 | 45 | 23 | 42 | 3,41 | 31,4% | 50,7% | 6 |
+| 6 | 45 | 13 | 48 | 33 | 46 | 4,36 | 11,0% | 53,5% | 4 |
+| Trùm 1 | 3 | 10 | 55 | 33 | 56 | 3,58 | 50,9% | 52,0% | 2 |
+| Trùm 1 | 10 | 12 | 51 | 34 | 46 | 3,05 | 48,2% | 40,0% | 10 |
+| Trùm 1 | 45 | 22 | 51 | 47 | 52 | 4,24 | 24,3% | 21,8% | 0 |
+
+Không khu nào trong 720 khu vẫn dưới 8 đợt sau tối đa 8 lần bốc. Vùng 1 đặt bừa qua 43/180 (23,9%). Ba lần ở vùng 3 đạt 73,3–76,7%, vùng 6 đạt 70–76,7%. Hai đội đầu của vùng 6 vừa sát ngưỡng 70%.
+
+Hai số được chỉnh trong biên cho phép
+
+- Trần qua khu thường từ 75% xuống 72% Bạc (giảm 4%). Trước chỉnh, đội Chương 3 và 10 ở vùng 6 đều chỉ đạt 41/60 sau ba lần. Vùng 1–3 vẫn lần lượt là 65%, 68%, 71%.
+- Hệ số đầu công thức máu trong khu trùm từ 65 xuống 59 (giảm 9,23%). Trung vị Chương 10 từ 2,88 lên 3,05 phút. Giữ hệ số khu thường 65, máu trùm 50%, mốc qua khu trùm 55% và Vàng 120%. Luật ghép và chỉ số gốc giữ nguyên.
+
+### Linh kiện mỗi phút
+
+Tổng linh kiện chia tổng thời gian đánh ở ×2, đủ lượt thưởng. Mỗi ô khu ghi mức đánh lại và mức chơi khu mới (cộng 60 nếu qua). Mốc cũ đo trên 050309f với máy chỉ huy chọn thẻ gợi ý, đi đường quen, 60 hạt như trên. Chiến dịch đánh lại bài 11 bằng Máy đánh giúp, không thêm sao. Đội Chương 3 thua bài này.
+
+| Chương | Sinh tồn cũ | Bài 11 | Vùng 1 | Vùng 3 | Vùng 6 | Trùm 1 |
+|---|---:|---:|---:|---:|---:|---:|
+| 3 | 59,76 | 84,08 | 46,70 / 59,80 | 46,02 / 58,26 | 45,43 / 56,64 | 52,58 / 68,33 |
+| 10 | 60,78 | 208,66 | 52,34 / 64,92 | 52,10 / 64,19 | 51,98 / 65,01 | 58,67 / 74,87 |
+| 45 | 66,74 | 229,83 | 49,15 / 60,07 | 47,49 / 57,44 | 47,69 / 58,21 | 50,77 / 62,69 |
+
+Chênh nhiều nhất so với Sinh tồn cũ là −28,84% khi đánh lại vùng 3 bằng đội Chương 45. Giữ nguyên thưởng. Trong `packages/z_def`, chạy `dart tool/area_balance.dart 1 60 1`, thay số đầu bằng 2 hoặc 3 để đổi đội và số cuối bằng 3 hoặc 6 để đổi vùng. Thêm `boss` cuối lệnh cho trùm vùng 1. Dùng `dart tool/area_income.dart` cho bài 11.
+
 ## Sinh tồn · Đánh một khu
 
-**2.29.0+4070 · PR a, chờ thử điện thoại.** “Đi mở từng khu” thay “Nuôi tháp tới khi tiến hóa” trong lộ trình. Từ **Z def → Sinh tồn → Đánh thử khu mới**, máy chọn khu thường vùng 1. Bản thử không ghi ván, trả thưởng hay dùng lượt trong ngày. Có thể về sảnh để chơi tiếp ván cũ.
+**2.29.0+4070 · PR a đã merge, ghi chú dưới đây dành cho bản thử cũ.** “Đi mở từng khu” thay “Nuôi tháp tới khi tiến hóa” trong lộ trình. Từ **Z def → Sinh tồn → Đánh thử khu mới**, máy chọn khu thường vùng 1. Bản thử không ghi ván, trả thưởng hay dùng lượt trong ngày. Có thể về sảnh để chơi tiếp ván cũ.
 
 ### Thử một tay
 

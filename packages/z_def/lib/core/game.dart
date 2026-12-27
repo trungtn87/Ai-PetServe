@@ -20,7 +20,7 @@ part 'mother.dart';
 part 'overtime.dart';
 part 'core_battle.dart';
 part 'deputy.dart';
-part 'siege.dart';
+part 'commander.dart';
 part 'area.dart';
 part 'specialists.dart';
 part 'tactics.dart';
@@ -656,7 +656,10 @@ class Game {
        loadout = loadout ?? Loadout.trial,
        progress = progress == null
            ? Progress()
-           : Progress.decode(progress.encode(includeLevels: false)) {
+           : Progress.decode(
+               progress.encode(includeLevels: false),
+               battleCopy: true,
+             ) {
     if (this.loadout.fusion == null
         ? !(scenario.limit?.allows(this.loadout.towers) ?? true)
         : !this.loadout.legal(this.progress, scenario.limit)) {
@@ -678,7 +681,7 @@ class Game {
   Game._area(Area area, this.scenario, this.seed, this.effects)
     : progress = area._progress,
       loadout = area.loadout,
-      mutations = const [],
+      mutations = area.mutations,
       level = 60,
       battleModules = true,
       freeFusion = true,

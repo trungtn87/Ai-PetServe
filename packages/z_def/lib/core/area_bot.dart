@@ -37,34 +37,33 @@ class AreaBot {
     TowerType.ice: 30,
   };
 
-  List<double> _range(int slot, TowerType type) => _ranges.putIfAbsent(
-    (slot, type),
-    () {
-      final t = _probe.preview(slot, type);
-      bool hit(Cell c) =>
-          c.column >= t.left &&
-          c.column <= t.right &&
-          c.row >= t.top &&
-          c.row <= t.bottom;
-      final map = area.map;
-      var flight = 0.0;
-      if (type.hitsAir) {
-        for (var c = max(1, t.left); c <= min(columns, t.right); c++) {
-          if (map.gates.any((g) => (g.left - c).abs() <= 1)) {
-            flight +=
-                max(0, min(13, t.bottom) - t.top + 1) / (3 * map.gates.length);
+  List<double> _range(int slot, TowerType type) =>
+      _ranges.putIfAbsent((slot, type), () {
+        final t = _probe.preview(slot, type);
+        bool hit(Cell c) =>
+            c.column >= t.left &&
+            c.column <= t.right &&
+            c.row >= t.top &&
+            c.row <= t.bottom;
+        final map = area.map;
+        var flight = 0.0;
+        if (type.hitsAir) {
+          for (var c = max(1, t.left); c <= min(columns, t.right); c++) {
+            if (area.boss || map.gates.any((g) => (g.left - c).abs() <= 1)) {
+              flight +=
+                  max(0, min(13, t.bottom) - t.top + 1) /
+                  (area.boss ? columns : 3 * map.gates.length);
+            }
           }
         }
-      }
-      return [
-        for (final lane in map.lanes) lane.where(hit).length.toDouble(),
-        flight * (type == TowerType.antiAir ? 3 : 1),
-      ];
-    },
-  );
+        return [
+          for (final lane in area.paths) lane.where(hit).length.toDouble(),
+          flight * (type == TowerType.antiAir ? 3 : 1),
+        ];
+      });
 
   double _value(_Field field) {
-    final n = area.map.lanes.length;
+    final n = area.paths.length;
     final lanes = List.filled(n + 1, 0.0);
     final support = <TowerType>{};
     for (final e in field.entries) {
@@ -258,18 +257,26 @@ class AreaMarks {
     this.cleared,
     this.attempts, {
     this.region = 1,
+    this.boss = false,
   });
   final int seed, silver, fill, cleared, attempts, region;
-  int get pass => (silver * min(75, 65 + 3 * (region - 1)) / 100).round();
+  final bool boss;
+  int get pass =>
+      (silver * (boss ? 55 : min(72, 65 + 3 * (region - 1))) / 100).round();
   int get gold => (silver * 1.2).round();
 }
 
-AreaMarks rateArea(int seed, String snapshot) {
-  final p = Progress.decode(snapshot);
+AreaMarks rateArea(
+  int seed,
+  String snapshot, {
+  int region = 1,
+  bool boss = false,
+}) {
+  final p = Progress.decode(snapshot, battleCopy: true);
   final reroll = SeededRng(seed ^ 0x7aa1);
   AreaMarks? best;
   for (var i = 1; i <= 8; i++) {
-    final bot = AreaBot(Area.fromSnapshot(seed, p));
+    final bot = AreaBot(Area.fromSnapshot(seed, p, region: region, boss: boss));
     var winner = bot.play(AreaStyle.careful, 1);
     for (var j = 0; j < 5; j++) {
       final trial = bot.play(AreaStyle.slip, 900 + j);
@@ -281,22 +288,43 @@ AreaMarks rateArea(int seed, String snapshot) {
         for (var k = 0; k < 3; k++)
           bot.play(AreaStyle.fill, 100 + k).score.total,
       ]..sort();
-      best = AreaMarks(seed, winner.score.total, fill[1], cleared, i);
+      best = AreaMarks(
+        seed,
+        winner.score.total,
+        fill[1],
+        cleared,
+        i,
+        region: region,
+        boss: boss,
+      );
     }
     if (cleared >= 8) return best;
     seed = reroll.nextInt(0x7fffffff);
   }
-  return AreaMarks(best!.seed, best.silver, best.fill, best.cleared, 8);
+  return AreaMarks(
+    best!.seed,
+    best.silver,
+    best.fill,
+    best.cleared,
+    8,
+    region: region,
+    boss: boss,
+  );
 }
 
 // Xếp hàng cả khi thoát rồi vào lại lúc isolate trước chưa xong.
 Future<void> _queue = Future.value();
-Future<AreaMarks> rateInBackground(int seed, Progress progress) {
+Future<AreaMarks> rateInBackground(
+  int seed,
+  Progress progress, {
+  int region = 1,
+  bool boss = false,
+}) {
   final snapshot = progress.encode(includeLevels: false);
-  final task = _queue.then((_) => _isolate(seed, snapshot));
+  final task = _queue.then((_) => _isolate(seed, snapshot, region, boss));
   _queue = task.then<void>((_) {}, onError: (Object _) {});
   return task;
 }
 
-Future<AreaMarks> _isolate(int seed, String snapshot) =>
-    Isolate.run(() => rateArea(seed, snapshot));
+Future<AreaMarks> _isolate(int seed, String snapshot, int region, bool boss) =>
+    Isolate.run(() => rateArea(seed, snapshot, region: region, boss: boss));

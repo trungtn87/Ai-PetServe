@@ -14,7 +14,7 @@ import 'package:z_def/core/game.dart';
 import 'package:z_def/core/evolution.dart';
 import 'package:z_def/core/pilot.dart';
 import 'package:z_def/ui/mech_screen.dart';
-import 'package:z_def/ui/siege_screen.dart';
+import 'package:z_def/ui/area_map.dart';
 import 'package:z_def/ui/play_screen.dart';
 import 'package:z_def/ui/squad.dart';
 import 'package:z_def/ui/tree.dart';
@@ -2102,6 +2102,11 @@ void main() {
       }
       final area = Area(17, p);
       final run = AreaRun(area, effects: true);
+      const marks = AreaMarks(17, 11200, 4100, 11, 1);
+      p.areas
+        ..replace(AreaEntry.measured(1, marks, p))
+        ..save(1, run);
+      final campaign = Campaign(MemorySave(), p);
       await tester.pumpWidget(
         _app(
           Builder(
@@ -2110,7 +2115,10 @@ void main() {
                   .copyWith(textScaler: const TextScaler.linear(1.3)),
               child: AreaScreen(
                 progress: p,
-                initial: (run, const AreaMarks(17, 11200, 4100, 11, 1)),
+                initial: (run, marks),
+                campaign: campaign,
+                id: 1,
+                clock: () => DateTime(2026, 12, 27),
               ),
             ),
           ),
@@ -2174,77 +2182,195 @@ void main() {
       await tester.pump();
       await tester.tap(find.text('Chốt ván?'));
       await tester.pump();
+      expect(p.areas.active, isNull);
+      expect(find.textContaining('★ Bạn'), findsOneWidget);
       await shot('result');
+      await tester.ensureVisible(find.text('Đánh lại cùng súng'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Đánh lại cùng súng'));
       await tester.pump();
       expect(find.text('Đánh đợt 1'), findsOneWidget);
     }, skip: !Platform.isLinux);
   }
-  testWidgets('Ảnh chuẩn: sảnh, chọn thẻ và kết quả Sinh tồn', (tester) async {
-    tester.view.physicalSize = const Size(412, 915);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    final p = Progress()
-      ..parts = 1240
-      ..siege.best = 23;
-    for (var i = 1; i <= 15; i++) {
-      p.stars[i] = 2;
-    }
-    for (final t in p.opened) {
-      p.towers[t] = 7;
-    }
-    final campaign = Campaign(MemorySave(), p);
-    DateTime clock() => DateTime(2026, 12, 25, 9);
-    await tester.pumpWidget(
-      _app(SiegeScreen(campaign: campaign, seed: 1, clock: clock)),
+  testWidgets('Về bản đồ giữa lượt, mở lại và chốt đúng một lần khi đổi khu', (
+    tester,
+  ) async {
+    final day = DateTime(2026, 12, 27);
+    final p = Progress.decode(
+      File('${packageRoot()}/test/fixtures/save_4067.json').readAsStringSync(),
     );
-    await tester.pumpAndSettle();
-    await expectLater(
-      find.byType(SiegeScreen),
-      matchesGoldenFile(_golden('siege_lobby')),
-    );
-    await tester.pumpWidget(
-      _app(
-        SiegePlay(
-          campaign: campaign,
-          run: SiegeRun.fresh(p, 101),
-          clock: clock,
+    final before = p.parts;
+    for (var id = 1; id <= 5; id++) {
+      p.areas.entries[id] = AreaEntry.measured(
+        id,
+        AreaMarks(170 + id, 11000, 5700, 11, 1),
+        p,
+      );
+    }
+    final save = MemorySave()..value = p.encode();
+    Future<void> open() async {
+      final c = await Campaign.open(save);
+      await tester.pumpWidget(
+        MaterialApp(
+          key: UniqueKey(),
+          home: AreaMapScreen(campaign: c, clock: () => day),
         ),
-      ),
-    );
-    await tester.pump();
-    final s = tester.state<SiegePlayState>(find.byType(SiegePlay));
-    Future<void> shot(String name) =>
-        expectLater(find.byType(SiegePlay), matchesGoldenFile(_golden(name)));
-    while (s.pay == null) {
-      s.advance(33334);
-      if (s.run.wave == 9 && s.game.waveTick == 8 * hz) {
-        await tester.pump();
-        await shot('siege_battle');
-      }
-      if (s.run.choosing) {
-        if (s.run.cleared == 10) {
-          // Chờ nổ xong thì thẻ mới hiện.
-          for (var i = 0; i < 120; i++) {
-            s.advance(16667);
-          }
-          await tester.pump();
-          await shot('siege_cards');
-        }
-        s.choose(s.run.suggested);
-      }
-      if (s.run.forking) {
-        if (s.run.cleared == 10) {
-          await tester.pump();
-          await tester.pump(const Duration(seconds: 1));
-          await shot('siege_fork');
-        }
-        s.fork(risk: s.run.cleared == 10);
-      }
+      );
+      await tester.pumpAndSettle();
+      expect(Progress.decode(save.value).parts, before + 95);
     }
+
+    Future<void> enter(int id) async {
+      await tester.tap(find.byKey(Key('area-$id')));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Vào khu'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Vào khu'));
+      await tester.pumpAndSettle();
+    }
+
+    await open();
+    expect(find.textContaining('Đã chốt ván cũ'), findsOneWidget);
+    await enter(1);
+    expect(Progress.decode(save.value).areas.active, 1);
+    await tester.tap(find.byKey(const Key('area-card-0')));
+    await tester.pump();
+    await tester.tap(find.text('Bỏ súng'));
+    await tester.pump();
+    await tester.tap(find.text('Gộp 1'));
+    await tester.pump();
+    await tester.tap(find.text('Đánh đợt 1 và 2, điểm ×1,5'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 130));
+    final back = Progress.decode(save.value);
+    final r = back.areas.resume(back);
+    expect(r.board.fighting, isTrue);
+    expect((r.board.tick, r.board.count, r.tray.length), (0, 2, 3));
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.text('Về bản đồ'));
     await tester.pumpAndSettle();
-    await shot('siege_result');
+    await open();
+    expect(find.textContaining('Đã chốt ván cũ'), findsNothing);
+    expect(find.text('Đánh tiếp khu 1'), findsOneWidget);
+    await enter(2);
+    expect(find.text('Chốt ván ở khu 1 với 0 điểm?'), findsOneWidget);
+    await tester.tap(find.text('Hủy'));
+    await tester.pumpAndSettle();
+    expect(Progress.decode(save.value).areas.active, 1);
+    await enter(2);
+    await tester.tap(find.text('Chốt ván'));
+    await tester.pumpAndSettle();
+    final next = Progress.decode(save.value);
+    expect(next.areas.active, 2);
+    expect(next.areas.entries[1]!.best.single.score, 0);
+    expect(next.siege.left(day), 1);
+    expect(next.parts, before + 95);
   });
+
+  for (final size in const [Size(360, 640), Size(390, 844)]) {
+    testWidgets('Ảnh bản đồ Sinh tồn ${size.width}', (tester) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final day = DateTime(2026, 12, 27);
+      final p = Progress()..siege.best = 23;
+      for (var i = 1; i <= 45; i++) {
+        p.stars[i] = 2;
+      }
+      final book = p.areas;
+      void prepare() {
+        for (final id in book.open) {
+          book.entries.putIfAbsent(
+            id,
+            () => AreaEntry.measured(
+              id,
+              AreaMarks(
+                170 + id,
+                11000 + 100 * id,
+                5700,
+                11,
+                1,
+                boss: District.boss(id),
+              ),
+              p,
+            ),
+          );
+        }
+      }
+
+      final campaign = Campaign(MemorySave(), p);
+      Future<void> showMap() async {
+        prepare();
+        await tester.pumpWidget(
+          MaterialApp(
+            key: UniqueKey(),
+            debugShowCheckedModeBanner: false,
+            theme: ThemeData(
+              fontFamily: 'BeVietnamPro',
+              brightness: Brightness.dark,
+            ),
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: const TextScaler.linear(1.3)),
+              child: child!,
+            ),
+            home: AreaMapScreen(campaign: campaign, clock: () => day),
+          ),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      Future<void> shot(String name) => expectLater(
+        find.byType(MaterialApp),
+        matchesGoldenFile(_golden('district_${size.width.toInt()}_$name')),
+      );
+      void pass(int id) {
+        book.entries[id]!.passed = true;
+        book.entries[id]!.best.add((
+          score: 12500,
+          date: day.millisecondsSinceEpoch,
+        ));
+        prepare();
+      }
+
+      await showMap();
+      await shot('start');
+      for (final id in [1, 3, 6]) {
+        pass(id);
+      }
+      await showMap();
+      await shot('middle');
+      pass(8);
+      await showMap();
+      await tester.ensureVisible(find.byKey(const Key('area-11')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('area-11')));
+      await tester.pumpAndSettle();
+      expect(find.text('Mắt chúa · Mỗi 6 đợt'), findsOneWidget);
+      await shot('boss');
+      await tester.tap(find.byTooltip('Đóng'));
+      await tester.pumpAndSettle();
+      book.entries[6]!.best.addAll([
+        for (var i = 1; i < 5; i++)
+          (
+            score: 12500 - i * 1800,
+            date: day.subtract(Duration(days: i)).millisecondsSinceEpoch,
+          ),
+      ]);
+      await tester.tap(find.byKey(const Key('area-6')));
+      await tester.pumpAndSettle();
+      expect(find.text('Đổi khu'), findsNothing);
+      await shot('ranking');
+      await tester.tap(find.byTooltip('Đóng'));
+      await tester.pumpAndSettle();
+      final r = AreaRun(book.entries[4]!.build(p));
+      book.save(4, r);
+      await showMap();
+      await shot('resume');
+    }, skip: !Platform.isLinux);
+  }
 
   testWidgets('Ảnh chuẩn: gara, trận và kết quả Lái máy', (tester) async {
     tester.view.physicalSize = const Size(412, 915);

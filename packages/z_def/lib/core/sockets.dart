@@ -106,7 +106,7 @@ extension CoreSlots on Progress {
   }
 
   /// Mục hỏng hoặc quá số lõi đang có thì bỏ riêng mục đó.
-  void readFitted(Object? data) {
+  void readFitted(Object? data, {bool battleCopy = false}) {
     if (data is! Map<String, dynamic>) return;
     for (final e in data.entries) {
       final type = TowerType.values.asNameMap()[e.key];
@@ -114,7 +114,10 @@ extension CoreSlots on Progress {
       if (e.value case [final String name, final int level]
           when level >= 1 && level <= CoreSlot.most) {
         final kind = BossKind.values.asNameMap()[name];
-        if (kind == null || cores(kind) < CoreSlot.held(level)) continue;
+        // Bản chép nội bộ đã kiểm lõi khi mở bản lưu, không mang bản đồ khu.
+        if (kind == null || !battleCopy && cores(kind) < CoreSlot.held(level)) {
+          continue;
+        }
         fitted[type] = (kind: kind, level: level);
       }
     }

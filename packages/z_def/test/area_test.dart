@@ -125,7 +125,7 @@ void main() {
     final p = _team();
     for (var seed = 0; seed < 500; seed++) {
       final a = Area.fromSnapshot(seed, p), b = Area.fromSnapshot(seed, p);
-      expect(a.map.lanes, b.map.lanes);
+      expect(a.paths, b.paths);
       expect(a.seats, b.seats);
       expect(a.lead, b.lead);
       expect(a.kinds, b.kinds);
@@ -216,7 +216,7 @@ void main() {
     expect(a.cleared >= 8 || a.attempts == 8, isTrue);
     expect(a.pass, (a.silver * .65).round());
     expect(a.gold, (a.silver * 1.2).round());
-    expect(const AreaMarks(0, 100, 0, 9, 1, region: 9).pass, 75);
+    expect(const AreaMarks(0, 100, 0, 9, 1, region: 9).pass, 72);
     expect(p.encode(), original);
   }, timeout: const Timeout(Duration(minutes: 3)));
 

@@ -609,7 +609,7 @@ class _TreeState extends State<EvolutionTree>
 
   Widget coreShelf(Color accent) => panel(accent, [
     title('Lõi trùm', accent),
-    const Text('Nhận từ bài trùm, đợt thêm 3, tầng Lái máy, mốc Sinh tồn.'),
+    const Text('Nhận từ bài trùm, đợt thêm 3, tầng Lái máy, khu trùm Sinh tồn.'),
     const SizedBox(height: 8),
     Row(
       crossAxisAlignment: CrossAxisAlignment.start,

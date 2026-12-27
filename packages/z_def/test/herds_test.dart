@@ -265,7 +265,7 @@ void main() {
     final g = field();
     final old = jsonDecode(record(g)) as Map..remove('herdShare');
     expect(replay(g.scenario, jsonEncode(old)).scenario.herdShare, 0);
-    final siege = SiegeRun(seed: 1, loadout: Loadout.trial, wave: 60);
+    final siege = AreaRun(Area.fromSnapshot(1, Progress(), region: 60)).board;
     expect(siege.scenario.herdShare, 0);
     final pilot = PilotRun(floor: 60, level: 10, seed: 1);
     for (int i = 0; i < 3 * hz; i++) {

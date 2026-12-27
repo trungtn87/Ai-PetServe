@@ -7,10 +7,13 @@ import 'package:material_ui/material_ui.dart';
 import 'package:z_def/core/catalog.dart';
 import 'package:z_def/core/config.dart';
 import 'package:z_def/core/game.dart';
+import 'package:z_def/core/area_bot.dart';
+import 'package:z_def/core/rng.dart';
 import 'package:z_def/core/pilot.dart';
 import 'package:z_def/core/progress.dart';
 import 'package:z_def/core/storage.dart';
 import 'package:z_def/ui/art.dart';
+import 'package:z_def/ui/area_screen.dart';
 import 'package:z_def/ui/base.dart';
 import 'package:z_def/ui/board_fx.dart';
 import 'package:z_def/ui/mech_screen.dart';
@@ -70,18 +73,28 @@ Progress _at(int stage) {
   return p;
 }
 
-/// Mở thẳng đợt trùm [wave] của một ván mới.
-SiegeRun _run(Progress p, int wave, {int seed = 77, double energy = 600}) =>
-    SiegeRun.read({
-      ...SiegeRun.fresh(p, seed).toJson(),
-      'wave': wave,
-      'energy': energy,
-    })!;
+// Cùng thứ tự trùm từng dùng trong các ca kiểm tra cơ chế cũ.
+AreaRun _run(Progress p, int wave) {
+  final region = wave == 5 ? 5 : wave ~/ 5 - 1;
+  final r = AreaRun(Area.fromSnapshot(77, p, region: region, boss: true))
+    ..wave = 6;
+  r.tray.clear();
+  return r;
+}
 
-/// Trận trùm đã vào, chưa có tháp nào.
-SiegeGame _boss(int wave) => _run(_at(2), wave).open(_at(2))..start();
+AreaGame _boss(int wave) => (_run(_at(2), wave)..begin()).board;
+Widget _intro(Progress p, int wave, {Key? key, AreaRun? initial}) {
+  final run = initial ?? _run(p, wave);
+  run.begin();
+  return AreaScreen(
+    key: key,
+    progress: p,
+    campaign: Campaign(_Save(), p),
+    initial: (run, const AreaMarks(77, 100000, 100, 8, 1)),
+  );
+}
 
-void _hit(SiegeGame g, BossPart part, int amount) {
+void _hit(AreaGame g, BossPart part, int amount) {
   g.hurt(part, amount);
 }
 
@@ -185,10 +198,13 @@ void main() {
     });
 
     test('Vũng độc khóa tháp gần nhất đúng 4 giây', () {
-      final p = _at(2), g = _run(p, 15).open(p);
-      expect(g.build(3, TowerType.gun), isTrue);
-      expect(g.build(7, TowerType.gun), isTrue);
-      g.start();
+      final run = _run(_at(2), 15);
+      for (final slot in [3, 7]) {
+        run.tray.add(run.board.preview(slot, TowerType.gun));
+        expect(run.put(0, slot), isTrue);
+      }
+      run.begin();
+      final g = run.board;
       final m = g.mother!;
       while (m.clock < BossBattle.castEvery) {
         g.step();
@@ -233,21 +249,22 @@ void main() {
       }
     });
 
-    test('Máy chỉ huy chơi từ đầu thì hạ được cả ba trùm mới', () {
+    test('Máy xếp từ đầu hạ được cả ba trùm mới', () {
       final p = _at(2);
-      for (var seed = 1; seed <= 10; seed++) {
-        final run = SiegeRun.fresh(p, seed * 101);
-        while (run.wave <= 20) {
-          final g = run.open(p), c = SiegeCommander(g)..think();
-          g.start();
+      for (final region in [1, 2, 3]) {
+        final run = AreaRun(
+          Area.fromSnapshot(101, p, region: region, boss: true, strength: .1),
+        );
+        final bot = AreaBot(run.area);
+        for (int i = 1; i <= 6; i++) {
+          bot.plan(run, AreaStyle.careful, SeededRng(1));
+          expect(run.begin(), isTrue);
+          final g = run.board;
           while (!g.over) {
-            c.think();
-            g.step();
+            run.step();
           }
-          expect(g.phase, Phase.won, reason: 'seed $seed, đợt ${run.wave}');
-          run
-            ..close(g)
-            ..pick(run.suggested);
+          expect(g.phase, Phase.won);
+          if (i == 6) expect(g.mother!.core.hp, 0);
         }
       }
     });
@@ -392,28 +409,28 @@ void main() {
       await view(tester, const Size(412, 915), 1);
       final campaign = Campaign(_Save(), _at(3));
       final run = _run(campaign.progress, 10);
-      await tester.pumpWidget(_app(SiegePlay(campaign: campaign, run: run)));
+      await tester.pumpWidget(
+        _app(_intro(campaign.progress, 10, initial: run)),
+      );
       await tester.pump();
-      final play = tester.state<SiegePlayState>(find.byType(SiegePlay));
-      play
-        ..advance(33333)
-        ..advance(33333);
-      await tester.pump();
+      final battle = run.board;
       expect(find.text('MẮT CHÚA'), findsOneWidget);
       expect(taps, ['HapticFeedbackType.heavyImpact']);
-      expect(play.game.tick, 0);
+      expect(battle.tick, 0);
       await tester.tap(find.byKey(const Key('boss-intro')));
       await tester.pump();
       expect(find.text('MẮT CHÚA'), findsNothing);
-      while (play.game.fighting) {
-        play.advance(33333);
+      battle.hurt(battle.mother!.core, battle.mother!.core.maxHp * 4);
+      for (var i = 0; i < 200 && battle.fighting; i++) {
+        battle.robots
+            .where((r) => r is! BossPart)
+            .toList()
+            .forEach((r) => battle.hurt(r, r.maxHp * 10));
+        await tester.pump(const Duration(milliseconds: 100));
       }
-      expect(play.game.phase, Phase.won);
+      expect(battle.phase, Phase.won);
       expect(campaign.progress.beaten(BossKind.eye), 1);
-      await tester.pump();
-      expect(find.text('Chọn một thẻ'), findsNothing, reason: 'nổ nốt đã');
-      play.advance(900000);
-      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
       expect(find.text('Đã hạ Mắt chúa'), findsOneWidget);
       expect(taps, hasLength(2));
       await tester.pumpWidget(const SizedBox());
@@ -482,17 +499,8 @@ void main() {
         final p = _at(2)
           ..buzz = !quiet
           ..reduced = !quiet;
-        await tester.pumpWidget(
-          _app(
-            SiegePlay(
-              key: UniqueKey(),
-              campaign: Campaign(_Save(), p),
-              run: _run(p, 15),
-            ),
-          ),
-        );
-        await tester.pump();
-        tester.state<SiegePlayState>(find.byType(SiegePlay)).advance(33333);
+        await tester.pumpWidget(_app(_intro(p, 15, key: UniqueKey())));
+        await tester.pump(const Duration(milliseconds: 35));
       }
       await tester.pumpWidget(const SizedBox());
       expect(taps, isEmpty);
@@ -553,27 +561,12 @@ void main() {
         await view(tester, size, scale);
         for (final wave in [10, 15, 20]) {
           final p = _at(2);
-          await tester.pumpWidget(
-            _app(
-              SiegePlay(
-                key: UniqueKey(),
-                campaign: Campaign(_Save(), p),
-                run: _run(p, wave),
-              ),
-            ),
-          );
+          await tester.pumpWidget(_app(_intro(p, wave, key: UniqueKey())));
           await tester.pump();
-          final play = tester.state<SiegePlayState>(find.byType(SiegePlay));
-          play
-            ..advance(33333)
-            ..advance(750000);
-          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 750));
           expect(find.byKey(const Key('boss-intro')), findsOneWidget);
-          play.advance(1500000);
-          for (var i = 0; i < 400; i++) {
-            play.advance(33333);
-          }
-          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 1500));
+          await tester.pump(const Duration(milliseconds: 100));
         }
         final p = _at(2)..felled(BossKind.hound);
         await tester.pumpWidget(

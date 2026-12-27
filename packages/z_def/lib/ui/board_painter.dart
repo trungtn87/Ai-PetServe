@@ -120,6 +120,9 @@ class BoardPainter extends CustomPainter {
     for (final r in robots) {
       _robot(canvas, cell, spots[r.id]!, r);
     }
+    if (game.machine case final m? when m.kind == ZoneMachine.press) {
+      _pressPlate(canvas, m, w, h);
+    }
     _dogs(canvas, w, h, cell);
     final crowd = game.machine != null && robots.length >= 80
         ? _CrowdEffects()

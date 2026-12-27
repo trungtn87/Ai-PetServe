@@ -19,6 +19,29 @@ extension _MachineBoard on BoardPainter {
     return Offset.lerp(start, target, Curves.easeOut.transform(m.elapsed / 9))!;
   }
 
+  void _pressPlate(Canvas canvas, MachineState m, double w, double h) {
+    final age = m.elapsed + (fx?.after ?? 0);
+    if (!m.running || age >= m.duration) return;
+    final still = game.progress.reduced;
+    final lift = still
+        ? 0.0
+        : age < 6
+        ? 1 - age / 6
+        : ((age - 15) / 6).clamp(0.0, 1.0);
+    _art?.draw(
+      canvas,
+      'zm_plate',
+      Offset(
+        columns * w / 2,
+        (m.kind.top - 1 + m.kind.bottom) * h / 2 - 3 * h * lift,
+      ),
+      7.3 * w,
+      paint: Paint()
+        ..filterQuality = FilterQuality.medium
+        ..color = Colors.white.withValues(alpha: 1 - lift),
+    );
+  }
+
   void _machine(Canvas canvas, MachineState m, double w, double h) {
     final kind = m.kind, color = kind.color;
     final top = (kind.top - 1) * h, bottom = kind.bottom * h;
@@ -46,20 +69,7 @@ extension _MachineBoard on BoardPainter {
       final t = age / m.duration;
       switch (kind) {
         case ZoneMachine.press:
-          final lift = still
-              ? 0.0
-              : age < 6
-              ? 1 - age / 6
-              : ((age - 15) / 6).clamp(0.0, 1.0);
-          _art?.draw(
-            canvas,
-            'zm_plate',
-            area.center - Offset(0, 3 * h * lift),
-            7.3 * w,
-            paint: Paint()
-              ..filterQuality = FilterQuality.medium
-              ..color = Colors.white.withValues(alpha: 1 - lift),
-          );
+          break; // Tấm ép vẽ trên thân quái.
         case ZoneMachine.vent:
           final fog = Paint();
           final progress = still ? 1.0 : math.min(1.0, age / 12);

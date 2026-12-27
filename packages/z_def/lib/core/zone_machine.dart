@@ -154,6 +154,8 @@ class MachineState {
   }
 
   void _step() {
+    // Quái có thể vừa vào sân hoặc mọc lại sau khi màn hình đọc sức.
+    _tick = -1;
     if (charges < 3 && ++chargeTicks == recharge) {
       chargeTicks = 0;
       charges++;

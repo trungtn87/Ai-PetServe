@@ -394,6 +394,50 @@ void main() {
       [Phase.won, 1, energy + 5, 1, 2],
     );
   });
+  test('Đọc sức trước mỗi nhịp không làm lệch Nấm xác mọc trong axit', () {
+    const s = Scenario(
+      [
+        [
+          (tick: 20 * hz, column: 2, type: RobotType.soldier),
+          (tick: 22 * hz, column: 3, type: RobotType.soldier),
+        ],
+      ],
+      10,
+      {},
+      herdShare: 100,
+    );
+    final g = Game(s, seed: 1, level: 66, zoneMachines: true)..start();
+    final m = g.machine!;
+    Robot? fallen;
+    var roseInAcid = false;
+    while (!g.over && g.tick < 150 * hz) {
+      if (fallen == null && g.robots.isNotEmpty && g.robots.first.row == 8) {
+        fallen = g.robots.first;
+        expect(g.strike(8), isTrue);
+        expect(fallen.prone, isTrue);
+      }
+      if (fallen != null && m.runs == 0 && m.ready) {
+        expect(g.activateMachine(), isTrue);
+      }
+      // Màn trận đọc sức và cột trước bước luật, bản phát lại thì không.
+      m.power;
+      m.column;
+      g.step();
+      if (!roseInAcid && fallen != null && fallen.revived) {
+        expect(m.running, isTrue);
+        expect(fallen.row, inInclusiveRange(8, 10));
+        roseInAcid = true;
+        expect(g.build(2, TowerType.gun), isTrue);
+      }
+    }
+    expect(roseInAcid && g.over, isTrue);
+    expect(g.towers.single.damage, greaterThan(0));
+    expect(m.dealt, greaterThan(0));
+    final copy = replay(s, record(g));
+    expect(copy.wall, g.wall);
+    expect(copy.towers.single.damage, g.towers.single.damage);
+    expect(copy.machine!.dealt, m.dealt);
+  });
   for (int rules = 9; rules <= 13; rules++) {
     test('Luật $rules · giữ lịch, M và không có máy', () {
       final s = singleSoldierWaves();

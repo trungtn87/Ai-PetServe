@@ -16,6 +16,7 @@ typedef _Choice = (TowerType, int);
 class AreaBot {
   AreaBot(this.area);
   final Area area;
+  int bossTurns = 0, slow = 0, expired = 0;
   final _ranges = <(int, TowerType), List<double>>{};
   late final _probe = AreaRun(area).board;
   late final _power = {
@@ -46,6 +47,17 @@ class AreaBot {
           c.column <= t.right &&
           c.row >= t.top &&
           c.row <= t.bottom;
+      if (area.boss) {
+        return [
+          for (final lane in area.paths) lane.where(hit).length.toDouble(),
+          for (int c = 1; c <= columns; c++)
+            if (type.hitsAir && c >= t.left && c <= t.right)
+              (min(13, t.bottom) - t.top + 1) *
+                  (type == TowerType.antiAir ? 3.0 : 1.0)
+            else
+              0.0,
+        ];
+      }
       final map = area.map;
       var flight = 0.0;
       if (type.hitsAir) {
@@ -57,15 +69,36 @@ class AreaBot {
         }
       }
       return [
-        for (final lane in map.lanes) lane.where(hit).length.toDouble(),
+        for (final lane in area.paths) lane.where(hit).length.toDouble(),
         flight * (type == TowerType.antiAir ? 3 : 1),
       ];
     },
   );
 
+  // Trên bàn rộng, quái bay đi thẳng ở mọi cột. Tính riêng hỏa lực
+  // phòng không theo cột thay vì giả định quái bay về đầu trái của cổng.
+  final _ground = List.filled(columns, 0.0), _air = List.filled(columns, 0.0);
+  void _forecast(int wave) {
+    _ground.fillRange(0, columns, 1);
+    _air.fillRange(0, columns, .12);
+    for (final s in area.spawns(wave)) {
+      final i = s.column - 1;
+      if (s.type.flies) {
+        _air[i] += 2;
+      } else {
+        _ground[i] += s.type == RobotType.swarm ? .06 : .6;
+      }
+    }
+    if (area.bossAt(wave)) {
+      _ground[3] += 12;
+      _ground[2] += 4;
+      _ground[4] += 4;
+    }
+  }
+
   double _value(_Field field) {
-    final n = area.map.lanes.length;
-    final lanes = List.filled(n + 1, 0.0);
+    final n = area.paths.length;
+    final lanes = List.filled(area.boss ? n * 2 : n + 1, 0.0);
     final support = <TowerType>{};
     for (final e in field.entries) {
       final g = e.value, t = g.type;
@@ -77,9 +110,17 @@ class AreaBot {
       }
       if (Area.support.contains(t) && !support.add(t)) damage *= .35;
       final reach = _range(e.key, t);
-      for (var i = 0; i <= n; i++) {
+      for (var i = 0; i < lanes.length; i++) {
         lanes[i] += reach[i] * damage;
       }
+    }
+    if (area.boss) {
+      double result = 0;
+      for (int i = 0; i < n; i++) {
+        result +=
+            _ground[i] * log(1 + lanes[i]) + _air[i] * log(1 + lanes[n + i]);
+      }
+      return result / n;
     }
     var total = .22 * log(1 + lanes.last);
     for (var i = 0; i < n; i++) {
@@ -192,6 +233,7 @@ class AreaBot {
   }
 
   void plan(AreaRun run, AreaStyle style, SeededRng rng, {bool fusion = true}) {
+    if (area.boss) _forecast(run.wave);
     bool mistake() =>
         style == AreaStyle.random ||
         style == AreaStyle.slip && rng.nextInt(3) == 0;
@@ -242,8 +284,14 @@ class AreaBot {
     while (!run.done) {
       plan(run, style, rng, fusion: fusion);
       if (!run.begin()) throw StateError('Chưa xếp xong');
+      final turn = run.board;
       while (!run.done && !run.arranging) {
         run.step();
+      }
+      if (turn.scenario.boss) {
+        bossTurns++;
+        if (turn.tick >= 180 * hz) slow++;
+        if (turn.tick >= 300 * hz) expired++;
       }
     }
     return run;
@@ -258,18 +306,26 @@ class AreaMarks {
     this.cleared,
     this.attempts, {
     this.region = 1,
+    this.boss = false,
   });
   final int seed, silver, fill, cleared, attempts, region;
-  int get pass => (silver * min(75, 65 + 3 * (region - 1)) / 100).round();
+  final bool boss;
+  int get pass =>
+      (silver * (boss ? 55 : min(75, 65 + 3 * (region - 1))) / 100).round();
   int get gold => (silver * 1.2).round();
 }
 
-AreaMarks rateArea(int seed, String snapshot) {
+AreaMarks rateArea(
+  int seed,
+  String snapshot, {
+  int region = 1,
+  bool boss = false,
+}) {
   final p = Progress.decode(snapshot);
   final reroll = SeededRng(seed ^ 0x7aa1);
   AreaMarks? best;
   for (var i = 1; i <= 8; i++) {
-    final bot = AreaBot(Area.fromSnapshot(seed, p));
+    final bot = AreaBot(Area.fromSnapshot(seed, p, region: region, boss: boss));
     var winner = bot.play(AreaStyle.careful, 1);
     for (var j = 0; j < 5; j++) {
       final trial = bot.play(AreaStyle.slip, 900 + j);
@@ -281,22 +337,43 @@ AreaMarks rateArea(int seed, String snapshot) {
         for (var k = 0; k < 3; k++)
           bot.play(AreaStyle.fill, 100 + k).score.total,
       ]..sort();
-      best = AreaMarks(seed, winner.score.total, fill[1], cleared, i);
+      best = AreaMarks(
+        seed,
+        winner.score.total,
+        fill[1],
+        cleared,
+        i,
+        region: region,
+        boss: boss,
+      );
     }
     if (cleared >= 8) return best;
     seed = reroll.nextInt(0x7fffffff);
   }
-  return AreaMarks(best!.seed, best.silver, best.fill, best.cleared, 8);
+  return AreaMarks(
+    best!.seed,
+    best.silver,
+    best.fill,
+    best.cleared,
+    8,
+    region: region,
+    boss: boss,
+  );
 }
 
 // Xếp hàng cả khi thoát rồi vào lại lúc isolate trước chưa xong.
 Future<void> _queue = Future.value();
-Future<AreaMarks> rateInBackground(int seed, Progress progress) {
+Future<AreaMarks> rateInBackground(
+  int seed,
+  Progress progress, {
+  int region = 1,
+  bool boss = false,
+}) {
   final snapshot = progress.encode(includeLevels: false);
-  final task = _queue.then((_) => _isolate(seed, snapshot));
+  final task = _queue.then((_) => _isolate(seed, snapshot, region, boss));
   _queue = task.then<void>((_) {}, onError: (Object _) {});
   return task;
 }
 
-Future<AreaMarks> _isolate(int seed, String snapshot) =>
-    Isolate.run(() => rateArea(seed, snapshot));
+Future<AreaMarks> _isolate(int seed, String snapshot, int region, bool boss) =>
+    Isolate.run(() => rateArea(seed, snapshot, region: region, boss: boss));

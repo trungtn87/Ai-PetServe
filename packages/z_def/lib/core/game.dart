@@ -678,7 +678,7 @@ class Game {
   Game._area(Area area, this.scenario, this.seed, this.effects)
     : progress = area._progress,
       loadout = area.loadout,
-      mutations = const [],
+      mutations = area.mutations,
       level = 60,
       battleModules = true,
       freeFusion = true,

@@ -10,6 +10,7 @@ import '../core/config.dart';
 import '../core/game.dart';
 import '../core/progress.dart';
 import 'art.dart';
+import 'boss_intro.dart';
 import 'board_fx.dart';
 import 'board_painter.dart';
 import 'palette.dart';
@@ -37,6 +38,7 @@ class _AreaScreenState extends State<AreaScreen>
   AreaGame get game => run.board;
   BoardFx fx = BoardFx();
   bool loading = true, failed = false, swapping = false, upgrading = false;
+  int _intro = 0;
   int count = 1, units = 0;
   Timer? _stopTimer;
   Duration last = Duration.zero;
@@ -104,6 +106,10 @@ class _AreaScreenState extends State<AreaScreen>
     if (!run.begin(count)) return;
     _clear();
     ZArt.focus(this, sheetsFor(game));
+    if (game.mother != null) {
+      _intro = BossIntro.length;
+      game.progress.buzzHard();
+    }
     units = 0;
     last = Duration.zero;
     _ticker.start();
@@ -113,8 +119,13 @@ class _AreaScreenState extends State<AreaScreen>
   void _frame(Duration elapsed) {
     // Khi máy chậm chỉ chạy tối đa 6 nhịp liên tục. Mọi nhịp luật
     // vẫn đi qua step, không nhảy tick theo đồng hồ.
-    units += min(100000, (elapsed - last).inMicroseconds) * hz * _speed;
+    final delta = min(100000, (elapsed - last).inMicroseconds);
     last = elapsed;
+    if (_intro > 0) {
+      setState(() => _intro = max(0, _intro - delta));
+      return;
+    }
+    units += delta * hz * _speed;
     if (units < 1000000) return;
     final before = passed;
     for (
@@ -295,7 +306,21 @@ class _AreaScreenState extends State<AreaScreen>
                 ? _waiting()
                 : run.done
                 ? _result()
-                : _playing(),
+                : Stack(
+                    children: [
+                      _playing(),
+                      if (_intro > 0)
+                        Positioned.fill(
+                          child: BossIntro(
+                            game.bossKind,
+                            tip: game.bossKind.tip,
+                            time: 1 - _intro / BossIntro.length,
+                            still: game.progress.reduced,
+                            onSkip: () => setState(() => _intro = 0),
+                          ),
+                        ),
+                    ],
+                  ),
           ),
         ),
       ),
@@ -571,7 +596,11 @@ class _AreaScreenState extends State<AreaScreen>
             Expanded(
               child: _button(
                 'Gộp $count',
-                () => setState(() => count = count % 3 + 1),
+                run.area.maxCount(w) == 1
+                    ? null
+                    : () => setState(
+                        () => count = count % run.area.maxCount(w) + 1,
+                      ),
                 on: count > 1,
               ),
             ),

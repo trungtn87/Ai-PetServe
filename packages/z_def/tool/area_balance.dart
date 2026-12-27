@@ -105,6 +105,9 @@ void main(List<String> args) {
   final n = int.parse(args[1]);
   if (args.first == 'starters') return starters(n);
   final stage = int.parse(args.first);
+  final region = args.length > 2 ? int.parse(args[2]) : 1;
+  final boss = args.contains('boss');
+  int bosses = 0, slow = 0, expired = 0, waves = 0, ticks = 0;
   final p = _at(stage);
   final snapshot = p.encode(includeLevels: false);
   int random = 0,
@@ -119,14 +122,25 @@ void main(List<String> args) {
   final times = <int>[];
   final clock = Stopwatch()..start();
   for (var i = 0; i < n; i++) {
-    final marks = rateArea(10000 + i, snapshot);
+    final marks = rateArea(10000 + i, snapshot, region: region, boss: boss);
     if (marks.attempts > 1) rerolls++;
-    if (marks.cleared < 8) short++;
-    final bot = AreaBot(Area(marks.seed, p));
+    if (marks.cleared < 8) {
+      if (marks.attempts != 8) throw StateError("Thiếu lượt");
+      short++;
+    }
+    final bot = AreaBot(
+      Area.fromSnapshot(
+        marks.seed,
+        Progress.decode(snapshot),
+        region: region,
+        boss: boss,
+      ),
+    );
     bool pass(AreaRun r) => r.score.total >= marks.pass;
     final good = bot.play(AreaStyle.careful, 1);
     if (pass(good)) careful++;
-    if (pass(bot.play(AreaStyle.random, 3000 + i))) random++;
+    final randomRun = bot.play(AreaStyle.random, 3000 + i);
+    if (pass(randomRun)) random++;
     final attempts = [
       for (var j = 0; j < 3; j++) bot.play(AreaStyle.slip, 5000 + i * 3 + j),
     ];
@@ -136,6 +150,16 @@ void main(List<String> args) {
     noFusion += bot.play(AreaStyle.careful, 1, fusion: false).score.total;
     scattered += scatteredScore(bot, 7000 + i);
     times.add(good.ticks);
+    bosses += bot.bossTurns;
+    slow += bot.slow;
+    expired += bot.expired;
+    waves += good.wave - 1;
+    ticks += good.ticks;
+    if (region != 1 || boss || args.contains("details")) {
+      print(
+        'v=$region boss=$boss turns=$bosses slow=$slow expired=$expired waves=$waves ticks=$ticks pass=${marks.pass} silver=${marks.silver} random=${randomRun.score.total} careful=${good.score.total} three=${attempts.map((r) => r.score.total).reduce((a, b) => a > b ? a : b)}',
+      );
+    }
     if ((i + 1) % 10 == 0 || i + 1 == n) {
       times.sort();
       print(

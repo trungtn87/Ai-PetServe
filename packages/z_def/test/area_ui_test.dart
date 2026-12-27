@@ -48,6 +48,30 @@ Future<void> _press(WidgetTester tester, String text) async {
 }
 
 void main() {
+  testWidgets('Trùm ra mắt dừng nhịp trận, bỏ qua để đánh tiếp', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final p = Progress();
+    final run = AreaRun(Area.fromSnapshot(17, p, boss: true))..wave = 6;
+    await tester.pumpWidget(MaterialApp(home: _screen(run)));
+    expect(find.byKey(const Key('area-card-5')), findsOneWidget);
+    for (int i = 0; i < 3; i++) {
+      await tester.tap(find.byKey(const Key('area-card-0')));
+      await tester.pump();
+      await _press(tester, 'Bỏ súng');
+    }
+    await _press(tester, 'Gộp 1');
+    await _press(tester, 'Đánh đợt 6');
+    await tester.pump(const Duration(milliseconds: 80));
+    expect(run.ticks, 0);
+    await tester.tap(find.byKey(const Key('boss-intro')));
+    await tester.pump(const Duration(milliseconds: 80));
+    expect(run.ticks, greaterThan(0));
+  });
+
   testWidgets('Đổi hai súng cấp 3, kéo quá nhanh phải xác nhận, nhớ ×3', (
     tester,
   ) async {

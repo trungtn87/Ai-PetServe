@@ -50,7 +50,7 @@ class BoardPainter extends CustomPainter {
   static const grid = Rect.fromLTWH(24, 54, 52.0 * columns, 49.6 * wallRow);
 
   ZArt? get _art => ZArt.current.value;
-  late final zone = Zone.of(chapterOf(game.level));
+  late final zone = Zone.forGame(game);
   late final _tinted = Paint()
     ..filterQuality = FilterQuality.medium
     ..colorFilter = zone.tint.a == 0
@@ -231,7 +231,8 @@ class BoardPainter extends CustomPainter {
     _skill(canvas, size, cell);
     _meteors(canvas, w, h, cell);
     _combo(canvas, size, cell);
-    if (chapterOf(game.level) >= 12 && game is! AreaGame) {
+    if (chapterOf(game.level) >= 12 &&
+        !(game is AreaGame && (game as AreaGame).run.area.region == 1)) {
       final weather = game.scenario.weather;
       _badge(canvas, size, weather.icon, weather.label, right: true);
     }

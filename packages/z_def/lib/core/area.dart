@@ -12,6 +12,7 @@ class Area {
     this.seed,
     Progress snapshot, {
     this.region = 1,
+    this.boss = false,
     List<TowerType>? weapons,
     double? strength,
   }) : _progress = snapshot,
@@ -20,7 +21,7 @@ class Area {
        ) {
     final probe = Game._area(
       this,
-      Scenario(const [], 0, const {}, lanes: map),
+      Scenario(const [], 0, const {}, lanes: lanes, layout: layout),
       seed,
       false,
     );
@@ -39,10 +40,43 @@ class Area {
   late final double power;
   late final List<int> seats;
   late final loadout = Loadout(towers: kinds, skills: const []);
-  late final map = LaneMap.draw(
-    60 + SeededRng(seed ^ 0x11).nextInt(9973),
-    gates: 4,
-  );
+  final bool boss;
+  int get initial => boss ? 6 : 4;
+  bool bossAt(int wave) => boss && wave % 6 == 0;
+  int maxCount(int wave) => !boss
+      ? 3
+      : bossAt(wave)
+      ? 1
+      : min(3, 6 - wave % 6);
+  late final weather = region == 1
+      ? Weather.clear
+      : Weather.values[max(0, SeededRng(seed ^ 0x5745).nextInt(8) - 3)];
+  late final mutations = _mutations();
+  List<Mutation> _mutations() {
+    if (region < 3) return const [];
+    final pool = [...Mutation.values];
+    SeededRng(seed ^ 0x4d55).shuffle(pool);
+    return List.unmodifiable(pool.take(region < 6 ? 1 : 2));
+  }
+
+  late final layout = boss
+      ? MapLayout.values[SeededRng(seed ^ 0x11)
+            .nextInt(MapLayout.values.length)]
+      : MapLayout.straight;
+  BattleMap get map => lanes ?? layout;
+  late final paths =
+      lanes?.lanes ??
+      [
+        for (int c = 1; c <= columns; c++)
+          [
+            for (int r = 1; r < wallRow; r++)
+              if (!layout.rock(c, r)) (column: c, row: r),
+          ],
+      ];
+  late final cells = lanes?.cells ?? paths.expand((p) => p).toSet();
+  late final lanes = boss
+      ? null
+      : LaneMap.draw(60 + SeededRng(seed ^ 0x11).nextInt(9973), gates: 4);
   late final lead = const [
     RobotType.runner,
     RobotType.swarm,
@@ -180,14 +214,21 @@ class Area {
   Iterable<Spawn> _spawn(int wave) sync* {
     final rng = SeededRng(seed ^ (wave * 7919) ^ 0x5e1);
     final age = wave + (region >= 5 ? 2 : 0);
-    final cast = _first.keys.where((t) => _first[t]! <= age).toList();
+    final cast = _first.keys
+        .where(
+          (t) =>
+              _first[t]! <= age &&
+              !(t == RobotType.shielder && mutations.contains(Mutation.shield)),
+        )
+        .toList();
     rng.shuffle(cast);
     if (wave.isOdd && age >= (lead == RobotType.heavy ? 3 : _first[lead]!)) {
       cast.remove(lead);
       cast.insert(0, lead);
     }
     final size = min(3, wave + 1);
-    final budget = 1500 + 200 * wave - (wave <= 2 ? 150 : 0);
+    final budget =
+        (1500 + 200 * wave - (wave <= 2 ? 150 : 0)) ~/ (bossAt(wave) ? 2 : 1);
     const span = 16 * hz;
     for (final (i, type) in cast.take(size).indexed) {
       final share = budget ~/ (i == 0 ? 2 : 2 * (size - 1));
@@ -210,7 +251,12 @@ class Area {
 
   int health(int wave) {
     final n = wave - 1;
-    return (65 * power * (1 + .5 * n + .05 * n * n) * 1.6 * seats.length / 6)
+    return (65 *
+            power *
+            (1 + .5 * n + .05 * n * n) *
+            (boss ? 1 : 1.6) *
+            seats.length /
+            6)
         .round();
   }
 
@@ -225,7 +271,12 @@ class Area {
     0,
     const {},
     name: 'Khu',
-    lanes: map,
+    weather: weather,
+    boss: bossAt(wave),
+    bossKind: BossKind.at(region),
+    bossHp: 50,
+    lanes: lanes,
+    layout: layout,
     hpPercent: health(wave),
   );
 }
@@ -275,7 +326,7 @@ typedef AreaDrop = ({AreaAction action, Tower tower, int level});
 class AreaRun {
   AreaRun(this.area, {this.effects = false}) {
     board = AreaGame._(this, 1);
-    _deal(4);
+    _deal(area.initial);
   }
   final Area area;
   final bool effects;
@@ -395,7 +446,7 @@ class AreaRun {
       arranging && board.switchModule(slot, module);
 
   bool begin([int count = 1]) {
-    if (!ready || count < 1 || count > 3) return false;
+    if (!ready || count < 1 || count > area.maxCount(wave)) return false;
     board = AreaGame._(this, count, board);
     return board.start();
   }
@@ -459,7 +510,7 @@ class AreaGame extends Game {
       ..rank = progress.modules[module?.name] ?? 0;
   }
 
-  Iterable<Cell> coverage(Tower tower) => run.area.map.cells.where(
+  Iterable<Cell> coverage(Tower tower) => run.area.cells.where(
     (c) =>
         c.column >= tower.left &&
         c.column <= tower.right &&

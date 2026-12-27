@@ -14,7 +14,6 @@ import 'art.dart';
 import 'board_fx.dart';
 import 'board_painter.dart';
 import 'boss_intro.dart';
-import 'boss_look.dart';
 import 'palette.dart';
 import 'pieces.dart';
 import 'result.dart';
@@ -27,7 +26,6 @@ import '../core/evolution.dart';
 
 part 'deputy_play.dart';
 part 'fusion_drag.dart';
-part 'siege_play.dart';
 
 enum _Mode { select, move, strike, focus }
 

@@ -6,6 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:z_def/core/chapters.dart';
 import 'package:z_def/core/config.dart' hide Element;
+import 'package:z_def/core/area_bot.dart';
+import 'package:z_def/core/rng.dart';
 import 'package:z_def/core/game.dart';
 import 'package:z_def/core/progress.dart';
 import 'package:z_def/core/replay.dart';
@@ -211,18 +213,17 @@ void main() {
       }
       expect(g.phase, Phase.won);
       final p = _won(60);
-      final run = SiegeRun(seed: 5, loadout: SiegeRun.team(p));
+      final run = AreaRun(Area.fromSnapshot(5, p, boss: true));
+      final bot = AreaBot(run.area);
       for (var i = 0; i < 6; i++) {
-        final s = run.open(p), c = SiegeCommander(s)..think();
-        s.start();
+        bot.plan(run, AreaStyle.careful, SeededRng(1));
+        expect(run.begin(), isTrue);
+        final s = run.board;
         while (!s.over) {
-          c.think();
-          s.step();
+          run.step();
           expect(s.surgeOpen, isFalse);
         }
         expect([s.leader, s.champion], [null, null]);
-        run.close(s);
-        run.pick(run.suggested);
       }
     });
   });

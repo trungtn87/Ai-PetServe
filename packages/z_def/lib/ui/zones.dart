@@ -31,6 +31,10 @@ enum Zone {
     hive => const Color(0xff946b99),
   };
 
+  static Zone forGame(Game game) => game is AreaGame
+      ? values[(game.run.area.region - 1) % values.length]
+      : of(chapterOf(game.level));
+
   static Zone of(int chapter) => values[BossKind.zone(chapter)];
 }
 
@@ -59,7 +63,7 @@ Set<String> sheetsFor(Game game) {
   }
   final loadout = game.loadout;
   return {
-    Zone.of(chapterOf(game.level)).board,
+    Zone.forGame(game).board,
     if (game.scenario.herdShare > 0) ...{
       'mob_soldier',
       for (final h in Herd.zones[BossKind.zone(chapterOf(game.level))])

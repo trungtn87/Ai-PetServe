@@ -44,8 +44,8 @@ enum Quest {
   hunt(GameMode.mech, 'Hạ 400 quái', 400),
   ace(GameMode.mech, 'Hạ 1 trùm', 1),
   hold(GameMode.siege, 'Qua 10 đợt', 10),
-  purge(GameMode.siege, 'Hạ 120 quái', 120),
-  slay(GameMode.siege, 'Hạ 1 trùm', 1);
+  purge(GameMode.siege, 'Hạ 400 quái', 400),
+  slay(GameMode.siege, 'Phá kỷ lục một khu', 1);
 
   const Quest(this.mode, this.label, this.goal);
   final GameMode mode;
@@ -88,7 +88,7 @@ enum Medal {
   stars('Gom sao', 'sao chiến dịch', [40, 150, 400]),
   hunter('Săn trùm', 'lần hạ trùm', [5, 30, 100]),
   faces('Đủ mặt trùm', 'loại trùm đã hạ', [2, 3, 4]),
-  holdout('Trụ vững', 'đợt Sinh tồn trong một ván', [10, 20, 30]),
+  holdout('Trụ vững', 'khu Sinh tồn đã qua', [5, 20, 50]),
   pilot('Phi công', 'tầng Lái máy đã thắng', [5, 15, 40]),
   smith('Thợ máy', 'tháp lên cấp 10', [1, 5, 10]),
   regular('Đều tay', 'hộp quà đã mở', [3, 15, 50]);
@@ -102,14 +102,20 @@ enum Medal {
     stars => p.stars.values.fold(0, (a, b) => a + b),
     hunter => BossKind.values.fold(0, (n, k) => n + p.beaten(k)),
     faces => BossKind.values.where((k) => p.beaten(k) > 0).length,
-    holdout => p.siege.best,
+    holdout => p.areas.cleared,
     pilot => p.hangar.floor - 1,
     smith => p.towers.values.where((n) => n >= 10).length,
     regular => p.gifts.daily.boxes,
   };
 
   /// Số bậc đã đạt, từ 0 tới 3.
-  int tier(Progress p) => goals.where((g) => value(p) >= g).length;
+  int tier(Progress p) {
+    final score = value(p);
+    final current = goals.where((g) => score >= g).length;
+    return this == holdout
+        ? max(current, (p.siege.best ~/ 10).clamp(0, 3))
+        : current;
+  }
 }
 
 class Gifts {

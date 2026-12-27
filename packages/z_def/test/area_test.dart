@@ -125,7 +125,7 @@ void main() {
     final p = _team();
     for (var seed = 0; seed < 500; seed++) {
       final a = Area.fromSnapshot(seed, p), b = Area.fromSnapshot(seed, p);
-      expect(a.map.lanes, b.map.lanes);
+      expect(a.paths, b.paths);
       expect(a.seats, b.seats);
       expect(a.lead, b.lead);
       expect(a.kinds, b.kinds);

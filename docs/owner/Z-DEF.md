@@ -1,10 +1,108 @@
-# Z def · Sinh tồn · Đánh một khu · 2.29.0+4070
+# Z def · Sinh tồn · Bản đồ khu · 2.30.0+4071
 
 [Lộ trình](../ROADMAP.md) · [Quyết định](DECISIONS.md) · [Nghiệm thu](VALIDATION.md) · [Phiếu và số đo giai đoạn 1–7](https://github.com/trungtn87/Ai-PetServe/blob/1f39136df6ae326182b262dd9f7e98bf6013516e/docs/owner/Z-DEF.md)
 
 [Giai đoạn 8](https://github.com/trungtn87/ai-petserve/blob/c0b66f494d526415b9e5cefed03d4c31fba6428e/docs/owner/Z-DEF.md) · [Lắp lõi vào tháp](#lắp-lõi-vào-tháp) · [Đánh tiếp và gọi máy](#đánh-tiếp-và-gọi-máy) · [Bộ thẻ và ngã rẽ](#bộ-thẻ-và-ngã-rẽ) · [Món ghép và chạy tiếp](#món-ghép-và-chạy-tiếp) · [Ghép tháp bằng lõi](#ghép-tháp-bằng-lõi) · [Bốn máy, mỗi tầng một luật](#bốn-máy-mỗi-tầng-một-luật) · [Đợt cuối có chuyện](#đợt-cuối-có-chuyện) · [Trùm theo khu và ba tháp](#trùm-theo-khu-và-ba-tháp) · [Sửa lỗi 2.16.1](#sửa-lỗi-2161) · [Quà chờ](#quà-chờ) · [Ba trùm mới](#ba-trùm-mới) · [Sinh tồn](#sinh-tồn) · [Lái máy](#lái-máy) · [Căn cứ và các màn mới](#căn-cứ-và-các-màn-mới) · [Bản đồ nhiều đường](#bản-đồ-nhiều-đường) · [Hình ảnh 12B](#hình-ảnh-12b) · [Hình ảnh 12A](#hình-ảnh-12a) · [Bản đồ](#bản-đồ-theo-chương) · [Bảng bot](#bảng-bot) · [42 đặc tính](#42-đặc-tính)
 
 Owner duyệt giai đoạn 11 lúc 00:01 ngày 24/12/2026 và giao Claude viết. Bản 4046 đã đo trên Linux, chờ thử máy. [Bảng theo bản đồ](#giai-đoạn-11--4046) · [Nghiệm thu và quay lại](#nghiệm-thu-4046) · [Bản 4043](https://github.com/trungtn87/ai-petserve/blob/1785bb5/docs/owner/Z-DEF.md)
+
+## Sinh tồn · Bản đồ khu
+
+**2.30.0+4071 · PR b, chờ thử máy và duyệt merge.** Từ **Z def → Sinh tồn** vào thẳng [bản đồ](../../packages/z_def/test/goldens/linux/area_360_start.png). Các phần bên dưới mục này ghi lại những bản trước.
+
+### Thử trên điện thoại
+
+1. Dùng bản thử từ nhánh PR trên máy thử. Sao lưu trước khi nâng cấp. Nếu có ván cũ, ghi nhớ lượt và số linh kiện. Vào Sinh tồn, xem dòng chốt ván, ra vào lại và đối chiếu. Kỷ lục cũ giữ nguyên sau lần chuyển này.
+2. Chạm một trong hai khu đầu để xem [đường, quái, súng và mốc](../../packages/z_def/test/goldens/linux/area_390_preview.png). Đổi khu miễn phí trước khi qua và khi không có ván dở ở đó. Máy đánh thử lần lượt, ưu tiên ô đang chờ. Khi lỗi, chạm **Thử lại**.
+3. Đặt súng, ghép và đổi module. Chuyển nền lúc xếp rồi quay lại. Thử ×3, gộp, thoát hẳn lúc đang đánh. **Chơi tiếp** phải đánh lại từ đầu lượt với đúng cách xếp, số đợt và máu từng cổng. Vào khu khác phải hỏi chốt một lần.
+4. Đủ điểm thì mở khu giáp ngay. Thử đường 1 → 3 → 6 → 8 → 11. [Khu trùm](../../packages/z_def/test/goldens/linux/area_390_boss.png) phát 6 súng trên bàn rộng. Không gộp qua đợt 6, 12, 18… Chạm bỏ qua màn ra mắt. Qua lần đầu nhận lõi và mở 12, 13. Vùng 2 có thời tiết, vùng 3–5 có một đột biến, từ vùng 6 có hai. Vuốt xuống vùng cũ để đánh lại.
+5. Chốt ván, kiểm tra [khu mới mở và điểm thành phần](../../packages/z_def/test/goldens/linux/area_360_opened.png). Đánh lại cùng súng, xem [xếp hạng](../../packages/z_def/test/goldens/linux/area_390_ranks.png). Mỗi khu giữ 5 ván, bằng điểm ưu tiên ván trước. Ba lượt đầu ngày nhận 15 linh kiện mỗi đợt, sau đó 5. Qua lần đầu thêm 60 kể cả khi hết lượt. Chưa qua đợt nào thì không thưởng và không mất lượt.
+6. Kiểm tra cửa căn cứ, việc qua 10 đợt, hạ 400 quái, phá kỷ lục khu và huy hiệu Trụ vững (5/20/50 khu, giữ bậc cũ). Chưa kiểm trên điện thoại thật, gồm tốc độ tính mốc, cuộn và chơi ×3.
+
+### Dữ liệu và quay lại
+
+Giữ `z_def.save.v10`, schema 10. Ngăn tùy chọn `areas` ghi luật 1, hạt, túi súng, sức quái, số ô khi tính máu, mốc, trạng thái qua khu, điểm và ngày. Ván dở giữ bản chép đội lúc vào khu để học công thức sau đó không đổi tháp đã ghép. Không chép `areas` vào đội đánh thử. Tắt ứng dụng lúc chốt chỉ có hai trạng thái lưu hợp lệ, trước chốt hoặc đã cộng thưởng và xóa ván. Bản sao Drive dùng chung bộ đọc. Mẫu 100 khu đã tính mốc, đủ 500 điểm kèm ngày, chưa có ván dở, tăng **20.385 byte**. Đội chờ tính mốc và ván dở tốn thêm chỗ tạm thời.
+
+Kiểm tra bằng dữ liệu giả xuất từ mã 2.29.0 ở `050309f`. Đang ở đợt 5, kỷ lục 20 và đã dùng một lượt. Lần đầu vào bản đồ nhận 40 linh kiện, từ 300 lên 340 và còn một lượt. Thử đọc lại, kiểm tra lõi đang lắp, đã tiêu, tổng lõi và bậc Bạc. So 20 bài Máy đánh giúp (31–50, đội Chương 10, kế hoạch thắng đầu tiên nếu có) trước và sau tách mã, khớp cả đội, hướng xây, kết quả, máu tường, số nhịp và tiền hạ quái.
+
+Muốn quay lại trước merge, dùng mã `050309f` trên nhánh riêng. Sau merge có thể hoàn tác PR và đóng bản mới cùng chữ ký với mã phiên bản cao hơn. Giữ riêng bản sao trước khi thử. 2.29.0 bỏ ngăn `areas` khi ghi lại, mất khu đã mở, điểm, mốc, ván dở, tốc độ và nguồn lõi từ khu trùm. Lõi lắp có thể bị tháo nếu không còn đủ nguồn. Ván kiểu cũ đã chốt không tự trở lại. Khôi phục bản sao trước nâng cấp sẽ mất cả tiến trình chơi sau thời điểm sao lưu. Không gỡ ứng dụng để hạ phiên bản.
+
+
+### Đo 720 khu
+
+Mỗi hàng 60 khu từ hạt 10000–10059. Bừa, Kỹ, Sai 1 và Sai 3 là **số khu qua trên 60** khi đặt bừa, tính kỹ, hay sai lần đầu và hay sai trong ba lần. Phút là trung vị ván tính kỹ, bỏ thời gian xếp. Hai cột mất điểm so tổng với ván tính kỹ. Bốc lại đếm số khu cần đổi ít nhất một lần, cột dưới 8 đếm khu vẫn thiếu sau tám lần.
+
+| Khu | Chương | Bừa | Kỹ | Sai 1 | Sai 3 | Mất khi bỏ ghép | Mất khi đảo ô | Phút ×2 | Bốc lại | <8 | ≥180s / lượt trùm | ≥300s |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Vùng 1 | 3 | 10 | 51 | 36 | 50 | 35.0% | 49.8% | 3.95 | 3 | 0 | – | – |
+| Vùng 1 | 10 | 16 | 45 | 32 | 51 | 26.6% | 40.4% | 3.26 | 10 | 0 | – | – |
+| Vùng 1 | 45 | 17 | 50 | 33 | 50 | 14.0% | 40.0% | 4.10 | 3 | 0 | – | – |
+| Vùng 3 | 3 | 8 | 50 | 32 | 46 | 30.7% | 47.9% | 3.80 | 4 | 0 | – | – |
+| Vùng 3 | 10 | 11 | 47 | 26 | 50 | 27.5% | 44.9% | 3.36 | 9 | 0 | – | – |
+| Vùng 3 | 45 | 15 | 48 | 29 | 44 | 10.2% | 39.0% | 4.01 | 5 | 0 | – | – |
+| Vùng 6 | 3 | 10 | 51 | 27 | 43 | 35.3% | 58.3% | 3.88 | 2 | 0 | – | – |
+| Vùng 6 | 10 | 15 | 48 | 25 | 45 | 29.1% | 48.7% | 3.32 | 8 | 0 | – | – |
+| Vùng 6 | 45 | 12 | 43 | 27 | 44 | 11.9% | 50.8% | 4.36 | 6 | 0 | – | – |
+| Trùm 1 | 3 | 7 | 54 | 37 | 54 | 44.3% | 57.9% | 3.53 | 1 | 0 | 0/479 | 0 |
+| Trùm 1 | 10 | 11 | 47 | 30 | 49 | 31.9% | 39.9% | 3.11 | 10 | 0 | 2/469 | 0 |
+| Trùm 1 | 45 | 17 | 48 | 42 | 52 | 21.8% | 29.8% | 4.23 | 1 | 0 | 6/672 | 0 |
+
+Chạy trong `packages/z_def` với `dart tool/area_balance.dart 1 60`, thay 1 bằng 2 và 3 cho hai đội sau. Nối lần lượt `3`, `6` hoặc `1 boss` để đo hai vùng và khu trùm. Vùng 1 khớp từng ô PR a. Khu trùm có 8/1.620 lượt chạm 180 giây (0,49%), không lượt nào chạm 300 giây. Đếm các lượt tính kỹ, đặt bừa, ba lần hay sai và bỏ ghép. Test giữ trùm sống qua hai mốc cũng kiểm tra hết khống chế, tăng tốc và vỡ tường.
+
+**Không chỉnh số cân bằng.** Qua khu bằng 65% Bạc rồi cộng 3 điểm phần trăm mỗi vùng, tối đa 75%. Trùm 55%, Vàng 120%. Trùm có `bossHp: 50`, nửa ngân sách, không nhân 1,6. Đội chỉ mở 3 hoặc 4 tháp dùng đủ các loại đã có.
+
+### Linh kiện mỗi phút
+
+Đội Chương 10, tốc độ ×2, lượt đủ thưởng, bỏ thời gian xếp. Hai kiểu Sinh tồn dùng 10 hạt 10000–10009. Bản cũ máy chỉ huy đi đường quen, bản mới tính kỹ vùng 1 qua 8/10 khu. Chiến dịch đánh lại bài 42 bằng Máy đánh giúp. Phút thực ở ×2 tính bằng số nhịp chia 3.600.
+
+| Mẫu | Linh kiện | Nhịp | Linh kiện/phút | So với cũ |
+|---|---:|---:|---:|---:|
+| Sinh tồn 2.29.0 | 3.580 | 205.831 | 62,61 | – |
+| Khu thường, đánh lại | 2.010 | 145.658 | 49,68 | −20,66% |
+| Khu thường, tính cả lần đầu | 2.490 | 145.658 | 61,54 | −1,71% |
+| Chiến dịch bài 42 | 398 | 12.918 | 110,92 | +77,14% |
+
+### Test cũ đã gỡ hoặc thay
+
+Giữ kiểm tra thưởng, đội, mốc lõi và dữ liệu hỏng ở phase15b/19b. Chuyển các ca trùm, rung, đầu đàn, tháp mới, module, lõi và bầy quái sang trận khu hoặc Game thường. Ca đọc ván 2.16.0 ở phase17 nay kiểm tra chốt ván. Ca vỡ tường kiểm tra một lần ghi ở area_book_test. Các ca sau phụ thuộc chế độ đã bỏ.
+
+| Tệp test | Ca cũ | Lý do |
+|---|---|---|
+| phase15b | Máy chỉ huy chơi trọn ván · mới chơi | Bỏ máy chỉ huy và cách đo thời lượng ván cũ |
+| phase15b | Máy chỉ huy chơi trọn ván · Chương 3 | Bỏ máy chỉ huy và cách đo thời lượng ván cũ |
+| phase15b | Máy chỉ huy chơi trọn ván · Chương 10 | Bỏ máy chỉ huy và cách đo thời lượng ván cũ |
+| phase15b | Máy chỉ huy chơi trọn ván · Chương 45 | Bỏ máy chỉ huy và cách đo thời lượng ván cũ |
+| phase15b | Lưu ở đầu đợt rồi mở lại đánh ra đúng kết quả cũ | Ván cũ chỉ chốt, kiểm tra phát lại ở area_book_test |
+| phase15b | Có 22 thẻ, ba độ hiếm, mỗi lượt ba thẻ khác nhau | Gỡ thẻ |
+| phase15b | Thẻ hết lượt thì không ra nữa, thẻ lạ thì từ chối | Gỡ thẻ |
+| phase15b | Từng thẻ đổi đúng chỉ số của ván | Gỡ thẻ |
+| phase15b | Vá tường, pin và nâng cấp có tác dụng ngay | Gỡ thẻ |
+| phase15b | Lõi dự phòng dựng lại tường đúng một lần | Gỡ thẻ |
+| phase15b | Mưa sao băng, Tường gai và Súng liên thanh gây thêm sát thương | Gỡ thẻ |
+| phase15b | Đổi khu mỗi 5 đợt, trùm ở đợt cuối, tháp giữ nguyên thứ tự ghế | Đổi sang trùm mỗi 6 đợt, kiểm tra ở area_regions_test |
+| phase15b | Từ căn cứ vào sảnh, vào trận, máy tự xây và tự chọn thẻ | Bỏ sảnh, máy chỉ huy và chọn thẻ |
+| phase15b | Tắt máy chỉ huy thì tự tay xếp như trận thường | Bỏ sảnh, máy chỉ huy và chọn thẻ |
+| phase15b | Vỡ tường thì tổng kết, lưu kỷ lục và mở ván mới được | Chuyển sang kết quả, lưu và chơi lại theo khu |
+| phase15b | Vừa màn 320×568, chữ ×1 | Bỏ sảnh và thẻ, kiểm tra màn mới ở phase16 và ui |
+| phase15b | Vừa màn 360×640, chữ ×1.3 | Bỏ sảnh và thẻ, kiểm tra màn mới ở phase16 và ui |
+| phase15b | Vừa màn 412×915, chữ ×2 | Bỏ sảnh và thẻ, kiểm tra màn mới ở phase16 và ui |
+| phase15b | Vừa màn 800×1280, chữ ×1 | Bỏ sảnh và thẻ, kiểm tra màn mới ở phase16 và ui |
+| phase19b | 22 thẻ chia bốn bộ, bộ nào cũng gom được 6 thẻ | Gỡ bộ thẻ và hiệu ứng |
+| phase19b | Mốc 3 và 6 của từng bộ đổi đúng thứ nó nói | Gỡ bộ thẻ và hiệu ứng |
+| phase19b | Thành trì tự hồi tường và đẩy lùi cả bầy đúng một lần | Gỡ bộ thẻ và hiệu ứng |
+| phase19b | Ba thẻ mới gây tác dụng thật | Gỡ bộ thẻ và hiệu ứng |
+| phase19b | Máy chọn giúp thích thẻ làm đủ mốc | Gỡ bộ thẻ và hiệu ứng |
+| phase19b | Các đợt được vào là đầu khu, tới ba phần tư kỷ lục | Gỡ vào thẳng đợt |
+| phase19b | Có đủ thẻ của các đợt bỏ qua, nghiêng về bộ đã chọn | Gỡ vào thẳng đợt |
+| phase19b | Vào từ đợt 16 thì ván gọn và vẫn có hồi kết | Gỡ vào thẳng đợt |
+| phase19b | Hạ trùm xong mới có ngã rẽ, chọn thẻ rồi mới chọn đường | Gỡ ngã rẽ và đường hiểm |
+| phase19b | Đường hiểm trâu hơn 25%, đổi trùm, linh kiện gấp rưỡi | Gỡ ngã rẽ và đường hiểm |
+| phase19b | Sảnh, chọn thẻ và ngã rẽ vừa màn 320 · chữ ×1 | Gỡ ngã rẽ và đường hiểm |
+| phase19b | Sảnh, chọn thẻ và ngã rẽ vừa màn 360 · chữ ×1.3 | Gỡ ngã rẽ và đường hiểm |
+| phase19b | Sảnh, chọn thẻ và ngã rẽ vừa màn 412 · chữ ×2 | Gỡ ngã rẽ và đường hiểm |
+| phase19b | Sảnh, chọn thẻ và ngã rẽ vừa màn 800 · chữ ×1 | Gỡ ngã rẽ và đường hiểm |
+| phase19b | Không chọn đường thì sau 8 giây đi đường quen | Gỡ ngã rẽ và đường hiểm |
+| ui | Ảnh chuẩn: sảnh, chọn thẻ và kết quả Sinh tồn | Thay 5 ảnh chế độ cũ bằng ảnh bản đồ, ván khu và kết quả |
 
 ## Sinh tồn · Đánh một khu
 

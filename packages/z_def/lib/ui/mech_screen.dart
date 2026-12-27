@@ -35,13 +35,13 @@ class ModeDoor extends StatelessWidget {
       colors = const [Color(0xff7a4a12), Color(0xff3a2208)],
       outline = GcColors.amberTop,
       super(key: const Key('mech-door'));
-  ModeDoor.siege(Siege siege, {required this.onTap})
+  ModeDoor.siege(Progress p, {required this.onTap})
     : title = 'Sinh tồn',
-      sub = siege.run != null
+      sub = p.areas.current != null || p.siege.run != null
           ? 'Đang chơi dở'
-          : siege.best > 0
-          ? 'Kỷ lục ${siege.best} đợt'
-          : 'Chọn thẻ',
+          : p.areas.entries.isEmpty
+          ? 'Đi mở từng khu'
+          : 'Vùng ${p.areas.region} · Đã qua ${p.areas.cleared} khu',
       frame = 'queen_face',
       colors = const [Color(0xff54307a), Color(0xff26123f)],
       outline = const Color(0xffb48cff),

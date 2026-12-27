@@ -6,15 +6,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:z_def/core/catalog.dart';
-import 'package:z_def/core/area_bot.dart';
 import 'package:z_def/ui/area_screen.dart';
+import 'package:z_def/ui/area_map.dart';
 import 'package:z_def/core/config.dart' hide Element;
 import 'package:z_def/core/backup.dart';
 import 'package:z_def/core/game.dart';
 import 'package:z_def/core/evolution.dart';
 import 'package:z_def/core/pilot.dart';
 import 'package:z_def/ui/mech_screen.dart';
-import 'package:z_def/ui/siege_screen.dart';
 import 'package:z_def/ui/play_screen.dart';
 import 'package:z_def/ui/squad.dart';
 import 'package:z_def/ui/tree.dart';
@@ -2174,78 +2173,143 @@ void main() {
       await tester.pump();
       await tester.tap(find.text('Chốt ván?'));
       await tester.pump();
-      await shot('result');
+      expect(find.text('Điểm từ đâu'),findsOneWidget);
       await tester.tap(find.text('Đánh lại cùng súng'));
       await tester.pump();
       expect(find.text('Đánh đợt 1'), findsOneWidget);
     }, skip: !Platform.isLinux);
   }
-  testWidgets('Ảnh chuẩn: sảnh, chọn thẻ và kết quả Sinh tồn', (tester) async {
-    tester.view.physicalSize = const Size(412, 915);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    final p = Progress()
-      ..parts = 1240
-      ..siege.best = 23;
-    for (var i = 1; i <= 15; i++) {
-      p.stars[i] = 2;
-    }
-    for (final t in p.opened) {
-      p.towers[t] = 7;
-    }
-    final campaign = Campaign(MemorySave(), p);
-    DateTime clock() => DateTime(2026, 12, 25, 9);
-    await tester.pumpWidget(
-      _app(SiegeScreen(campaign: campaign, seed: 1, clock: clock)),
-    );
-    await tester.pumpAndSettle();
-    await expectLater(
-      find.byType(SiegeScreen),
-      matchesGoldenFile(_golden('siege_lobby')),
-    );
-    await tester.pumpWidget(
-      _app(
-        SiegePlay(
-          campaign: campaign,
-          run: SiegeRun.fresh(p, 101),
-          clock: clock,
-        ),
-      ),
-    );
-    await tester.pump();
-    final s = tester.state<SiegePlayState>(find.byType(SiegePlay));
-    Future<void> shot(String name) =>
-        expectLater(find.byType(SiegePlay), matchesGoldenFile(_golden(name)));
-    while (s.pay == null) {
-      s.advance(33334);
-      if (s.run.wave == 9 && s.game.waveTick == 8 * hz) {
-        await tester.pump();
-        await shot('siege_battle');
+  for (final size in const [Size(360, 640), Size(390, 844)]) {
+    testWidgets('Bản đồ Sinh tồn và xếp hạng ${size.width}', (tester) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final p = Progress();
+      for (int i = 1; i <= 15; i++) {
+        p.stars[i] = 2;
       }
-      if (s.run.choosing) {
-        if (s.run.cleared == 10) {
-          // Chờ nổ xong thì thẻ mới hiện.
-          for (var i = 0; i < 120; i++) {
-            s.advance(16667);
-          }
-          await tester.pump();
-          await shot('siege_cards');
-        }
-        s.choose(s.run.suggested);
+      for (final t in TowerType.values) {
+        p.towers[t] = 7;
       }
-      if (s.run.forking) {
-        if (s.run.cleared == 10) {
-          await tester.pump();
-          await tester.pump(const Duration(seconds: 1));
-          await shot('siege_fork');
-        }
-        s.fork(risk: s.run.cleared == 10);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final memory = MemorySave(), campaign = Campaign(memory, p);
+      DateTime now() => DateTime(2026, 12, 27);
+      final book = p.areas;
+      Future<void> open() async {
+        tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+        await tester.pumpWidget(
+          _app(
+            AreaMap(
+              key: UniqueKey(),
+              campaign: campaign,
+              clock: now,
+              seed: 71,
+              rater: (seed, snapshot, region, boss) async => AreaMarks(
+                seed,
+                14841,
+                4823,
+                13,
+                1,
+                region: region,
+                boss: boss,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
       }
-    }
-    await tester.pumpAndSettle();
-    await shot('siege_result');
-  });
 
+      Future<void> shot(String name) async {
+        await tester.pumpAndSettle();
+        await expectLater(
+          find.byType(MaterialApp),
+          matchesGoldenFile(_golden('area_${size.width.toInt()}_$name')),
+        );
+      }
+
+      await open();
+      await shot('start');
+      await tester.tap(find.byKey(const ValueKey('area-1')));
+      await shot('preview');
+      await tester.tap(find.text('Vào khu'));
+      await tester.pumpAndSettle();
+      final r = tester.widget<AreaScreen>(find.byType(AreaScreen)).initial.$1;
+      r.put(0, r.area.seats.first);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pump();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump();
+      expect(Progress.decode(memory.value).areas.current, 1);
+      await tester.binding.handlePopRoute();
+      await shot('resume');
+      await tester.tap(find.text('Vào khu'));
+      await tester.pumpAndSettle();
+      expect(find.text('Chốt ván ở khu 1 với 0 điểm?'), findsOneWidget);
+      await tester.tap(find.text('Quay lại'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Chơi tiếp · Khu 1'));
+      await tester.pumpAndSettle();
+      final run = tester.widget<AreaScreen>(find.byType(AreaScreen)).initial.$1;
+      expect(run.board.towers, hasLength(1));
+      run.score
+        ..above = 7358.1
+        ..below = 5362.7
+        ..wall = 2936;
+      run.wave = 16;
+      final session = tester
+          .widget<AreaScreen>(find.byType(AreaScreen))
+          .session!;
+      session.checkPass(run);
+      await tester.tap(find.text('Dừng'));
+      await tester.pump();
+      await tester.tap(find.text('Chốt ván?'));
+      await shot('result');
+      await tester.drag(find.text('Điểm từ đâu'), const Offset(0, -430));
+      await shot('opened');
+      expect(find.text('Mở thêm 2 khu'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      book.entries[1]!.top.addAll([
+        for (final n in [14653, 13258, 9650, 9132])
+          (score: n, day: DateTime(2026, 12, 24).millisecondsSinceEpoch),
+      ]);
+      await tester.tap(find.byKey(const ValueKey('area-1')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Xếp hạng'));
+      await shot('ranks');
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      book.entries[4]!.passed = true;
+      await open();
+      await shot('middle');
+      book.entries[6]!.passed = true;
+      await open();
+      book.entries[8]!.passed = true;
+      await open();
+      await shot('boss');
+      expect(find.textContaining('Mắt chúa'), findsWidgets);
+      await tester.tap(find.text('Vào khu'));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<AreaScreen>(find.byType(AreaScreen)).initial.$1.tray,
+        hasLength(6),
+      );
+      await shot('boss_setup');
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      book.unlock(List.generate(55, (i) => i + 1), p, (i) => 10000 + i);
+      await open();
+      final rows = find.byWidgetPredicate(
+        (w) => w is Row && w.key.toString().contains('area-row-'),
+      );
+      expect(rows.evaluate().length, lessThan(8));
+      expect(find.byKey(const ValueKey('area-row-24')), findsOneWidget);
+      await tester.drag(find.byType(ListView), const Offset(0, -850));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('area-row-24')), findsNothing);
+      expect(rows.evaluate().length, lessThan(8));
+    }, skip: !Platform.isLinux);
+  }
   testWidgets('Ảnh chuẩn: gara, trận và kết quả Lái máy', (tester) async {
     tester.view.physicalSize = const Size(412, 915);
     tester.view.devicePixelRatio = 1;

@@ -1,7 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'package:z_def/core/area_bot.dart';
 import 'package:z_def/core/catalog.dart';
 import 'package:z_def/core/config.dart';
 import 'package:z_def/core/game.dart';
@@ -48,6 +47,30 @@ Future<void> _press(WidgetTester tester, String text) async {
 }
 
 void main() {
+  testWidgets('Trùm ra mắt dừng nhịp trận, bỏ qua để đánh tiếp', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final p = Progress();
+    final run = AreaRun(Area.fromSnapshot(17, p, boss: true))..wave = 6;
+    await tester.pumpWidget(MaterialApp(home: _screen(run)));
+    expect(find.byKey(const Key('area-card-5')), findsOneWidget);
+    for (int i = 0; i < 3; i++) {
+      await tester.tap(find.byKey(const Key('area-card-0')));
+      await tester.pump();
+      await _press(tester, 'Bỏ súng');
+    }
+    await _press(tester, 'Gộp 1');
+    await _press(tester, 'Đánh đợt 6');
+    await tester.pump(const Duration(milliseconds: 80));
+    expect(run.ticks, 0);
+    await tester.tap(find.byKey(const Key('boss-intro')));
+    await tester.pump(const Duration(milliseconds: 80));
+    expect(run.ticks, greaterThan(0));
+  });
+
   testWidgets('Đổi hai súng cấp 3, kéo quá nhanh phải xác nhận, nhớ ×3', (
     tester,
   ) async {
@@ -201,39 +224,32 @@ void main() {
     }
   });
 
-  testWidgets('Quay lại phải hỏi trước khi bỏ ván đang xếp hoặc đang đánh', (
-    tester,
-  ) async {
-    final run = _run(Progress())..discard(0);
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Builder(
-          builder: (context) => TextButton(
-            onPressed: () => Navigator.push(
-              context,
-              MaterialPageRoute<void>(builder: (_) => _screen(run)),
+  testWidgets('Quay lại về thẳng bản đồ khi xếp và đang đánh', (tester) async {
+    for (final play in [false, true]) {
+      final run = _run(Progress())..discard(0);
+      await tester.pumpWidget(
+        MaterialApp(
+          key: UniqueKey(),
+          home: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute<void>(builder: (_) => _screen(run)),
+              ),
+              child: const Text('Vào khu'),
             ),
-            child: const Text('Vào khu'),
           ),
         ),
-      ),
-    );
-    await _press(tester, 'Vào khu');
-    await tester.pumpAndSettle();
-    await tester.binding.handlePopRoute();
-    await tester.pumpAndSettle();
-    expect(find.text('Bỏ ván này?'), findsOneWidget);
-    await _press(tester, 'Chơi tiếp');
-    await tester.pumpAndSettle();
-    await _press(tester, 'Đánh đợt 1');
-    await tester.binding.handlePopRoute();
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
-    expect(find.text('Bỏ ván này?'), findsOneWidget);
-    await _press(tester, 'Bỏ ván');
-    await tester.pumpAndSettle();
-    expect(find.text('Vào khu'), findsOneWidget);
-    expect(find.byType(AreaScreen), findsNothing);
+      );
+      await _press(tester, 'Vào khu');
+      await tester.pumpAndSettle();
+      if (play) await _press(tester, 'Đánh đợt 1');
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Bỏ ván này?'), findsNothing);
+      expect(find.byType(AreaScreen), findsNothing);
+      expect(run.done, isFalse);
+    }
   });
 
   testWidgets('Khung chậm 500 ms chỉ bù một nhịp, hết lượt trả Gộp về 1', (

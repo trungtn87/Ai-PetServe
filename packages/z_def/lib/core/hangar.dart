@@ -173,7 +173,7 @@ extension SideModes on Progress {
     final chain = run.leg > 0 ? hangar.chain : null;
     final pay = finishPilot(
       floor: run.floor,
-      kills: run.kills,
+      kills: run.rewardKills,
       won: run.won,
       now: now,
       full: chain?.full,

@@ -288,8 +288,12 @@ class MechScreenState extends State<MechScreen>
     r.over,
   ].join('/');
 
-  static int _earned(PilotRun r) =>
-      Hangar.reward(floor: r.floor, kills: r.kills, first: false, full: true);
+  static int _earned(PilotRun r) => Hangar.reward(
+    floor: r.floor,
+    kills: r.rewardKills,
+    first: false,
+    full: true,
+  );
 
   @override
   Widget build(BuildContext context) => PopScope(

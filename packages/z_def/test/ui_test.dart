@@ -221,11 +221,13 @@ Future<void> boardShot(
   }
 }
 
+Future<void> loadUiAssets() async {
+  await _loadFonts();
+  await ZArt.open(bundle: _ArtFiles(), all: true);
+}
+
 void main() {
-  setUpAll(() async {
-    await _loadFonts();
-    await ZArt.open(bundle: _ArtFiles(), all: true);
-  });
+  setUpAll(loadUiAssets);
   testWidgets('Giảm rung tắt lớp thời tiết, giữ luật', (tester) async {
     // Dùng bàn trống không nhãn chương để chỉ so lớp thời tiết.
     Game reduced(Weather w) => Game(

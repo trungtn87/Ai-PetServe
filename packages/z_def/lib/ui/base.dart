@@ -14,7 +14,9 @@ import '../core/storage.dart';
 import 'palette.dart';
 import 'art.dart';
 import 'boss_look.dart';
+import 'boss_intro.dart';
 import 'campaign_view.dart';
+import 'chests_view.dart';
 import 'gifts_view.dart';
 import 'hub.dart';
 import 'mech_screen.dart';
@@ -284,6 +286,46 @@ class _BaseState extends State<Base> {
   void notice(String message) =>
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(message)));
+
+  void _collectChests([int? chapter]) {
+    final amount = p.openChests(chapter);
+    if (amount == 0) return;
+    p.buzzSoft();
+    setState(() {});
+    unawaited(save());
+    notice('Đã nhận $amount linh kiện');
+  }
+
+  Future<void> _index() async {
+    // Một số bản lưu cũ có sao nhưng thiếu bài đã tạo. Dùng cùng
+    // mẫu và đội với prepare, không đổi chương người chơi đang xem.
+    for (final c in p.readyChapters) {
+      final n = c * 5;
+      p.generated.putIfAbsent(
+        n,
+        () => widget.chapters[(c - 2) % widget.chapters.length].generate(
+          n,
+          widget.levels.last,
+          opened: p.opened,
+          mainTower: p.mainTower,
+          recipes: p.recipes,
+        ),
+      );
+    }
+    final choice = await showModalBottomSheet<ChapterChoice>(
+      context: context,
+      backgroundColor: GcColors.background,
+      isScrollControlled: true,
+      constraints: const BoxConstraints(maxWidth: 520),
+      builder: (_) => ChapterIndex(p, collect: _collectChests),
+    );
+    if (!mounted || choice == null) return;
+    if (choice.level case final n?) {
+      advance(n);
+    } else {
+      changeChapter(choice.chapter);
+    }
+  }
 
   void changeChapter(int chapter) {
     setState(() {
@@ -560,19 +602,25 @@ class _BaseState extends State<Base> {
                 constraints: const BoxConstraints(maxWidth: 520),
                 child: Column(
                   children: [
-                    TopBar(
-                      title: title,
-                      parts: p.parts,
-                      onBack: back,
-                      actions: [
-                        if (atBase)
-                          SteelTap(
-                            tooltip: 'Hiệu ứng trận đấu',
-                            onTap: settings,
-                            padding: const EdgeInsets.all(8),
-                            child: const Icon(Icons.settings, size: 22),
-                          ),
-                      ],
+                    TweenAnimationBuilder<int>(
+                      tween: IntTween(end: p.parts),
+                      duration: selecting && level == null && !p.reduced
+                          ? const Duration(milliseconds: 650)
+                          : Duration.zero,
+                      builder: (_, parts, _) => TopBar(
+                        title: title,
+                        parts: parts,
+                        onBack: back,
+                        actions: [
+                          if (atBase)
+                            SteelTap(
+                              tooltip: 'Hiệu ứng trận đấu',
+                              onTap: settings,
+                              padding: const EdgeInsets.all(8),
+                              child: const Icon(Icons.settings, size: 22),
+                            ),
+                        ],
+                      ),
                     ),
                     if (saveError)
                       TextButton(
@@ -630,9 +678,7 @@ class _BaseState extends State<Base> {
     );
   }
 
-  int get _chapterStars =>
-      [for (var i = 0; i < 5; i++) p.stars[p.first + i] ?? 0]
-          .fold(0, (a, b) => a + b);
+  int get _chapterStars => p.chapterStars(p.chapter);
 
   /// Nút chính luôn nằm cuối màn, không trôi theo nội dung.
   List<Widget> _bottom() {
@@ -779,6 +825,8 @@ class _BaseState extends State<Base> {
         ..._towerSheets,
       } else if (selecting) ...{
         Zone.of(p.chapter).board,
+        GiftBar.sheet,
+        for (final k in BossKind.values) k.sheet,
         HubView.parts,
         for (final r in _enemies(picked ?? upcoming)) 'mob_${r.name}',
       } else if (facility == Facility.data) ...{
@@ -1108,34 +1156,45 @@ class _BaseState extends State<Base> {
                 child: const Icon(Icons.chevron_left),
               ),
             Expanded(
-              child: Column(
-                children: [
-                  Text(
-                    p.unlockedChapter > 1
-                        ? 'Chương ${p.chapter} / ${p.unlockedChapter}'
-                        : 'Chương 1',
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w800,
-                      fontSize: 17,
+              child: InkWell(
+                key: const Key('chapter-index'),
+                borderRadius: BorderRadius.circular(15),
+                onTap: _index,
+                child: Column(
+                  children: [
+                    Text(
+                      p.unlockedChapter > 1
+                          ? 'Chương ${p.chapter} / ${p.unlockedChapter}'
+                          : 'Chương 1',
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 17,
+                      ),
                     ),
-                  ),
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(
-                        Icons.star_rounded,
-                        color: GcColors.energy,
-                        size: 17,
-                      ),
-                      Flexible(
-                        child: Text(
-                          ' $_chapterStars / 15 · ${Zone.of(p.chapter).label}',
-                          style: const TextStyle(color: GcColors.textMuted),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(
+                          Icons.star_rounded,
+                          color: GcColors.energy,
+                          size: 17,
                         ),
-                      ),
-                    ],
-                  ),
-                ],
+                        Flexible(
+                          child: Text(
+                            ' $_chapterStars / 15 · ${Zone.of(p.chapter).label}',
+                            style: const TextStyle(color: GcColors.textMuted),
+                          ),
+                        ),
+                        const Icon(
+                          Icons.apps_rounded,
+                          size: 18,
+                          color: GcColors.core,
+                          semanticLabel: 'Mục lục chương',
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
             ),
             if (p.unlockedChapter > 1)
@@ -1173,12 +1232,17 @@ class _BaseState extends State<Base> {
           ),
         ),
         const SizedBox(height: 10),
+        if (p.chapter >= 4) ...[
+          ChapterChest(p, collect: () => _collectChests(p.chapter)),
+          const SizedBox(height: 10),
+        ],
         _stageCard(n),
         if (p.chapter > 1) _card(_brief(scenario(p.first), chapter: true)),
         const Text(
           'Cách lấy sao\nThắng được 1 sao. Chương 1–3 cần giữ 50% máu tường để đạt 2 sao, 90% để đạt 3 sao. '
           'Từ Chương 4, giữ ít nhất 60% để đạt 2 sao và hoàn thành thử thách để đạt 3 sao. '
-          'Chơi lại vẫn giữ kỷ lục và nhận thêm 30 linh kiện mỗi sao mới.',
+          'Chơi lại vẫn giữ kỷ lục và nhận thêm 30 linh kiện mỗi sao mới. '
+          'Từ Chương 4, đủ 10 và 15 sao trong chương để mở hai phần rương.',
           style: TextStyle(color: GcColors.textMuted),
         ),
       ],

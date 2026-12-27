@@ -250,24 +250,54 @@ void main() {
     });
 
     test('Máy xếp từ đầu hạ được cả ba trùm mới', () {
-      final p = _at(2);
-      for (final region in [1, 2, 3]) {
-        final run = AreaRun(
-          Area.fromSnapshot(101, p, region: region, boss: true, strength: .1),
-        );
-        final bot = AreaBot(run.area);
-        for (int i = 1; i <= 6; i++) {
-          bot.plan(run, AreaStyle.careful, SeededRng(1));
+      final p = _at(2), snapshot = p.encode(includeLevels: false);
+      // Dùng đúng sáu cách xếp được phép khi tính Bạc. Không phải lúc nào
+      // ván tính kỹ cũng là ván cao điểm nhất của một khu.
+      bool defeat(AreaBot bot, AreaStyle style, int seed) {
+        final run = AreaRun(bot.area), rng = SeededRng(seed);
+        for (var wave = 1; wave <= 6; wave++) {
+          bot.plan(run, style, rng);
           expect(run.begin(), isTrue);
           final g = run.board;
           while (!g.over) {
             run.step();
           }
-          expect(g.phase, Phase.won);
-          if (i == 6) expect(g.mother!.core.hp, 0);
+          if (g.phase != Phase.won) return false;
+          if (wave == 6) {
+            expect(g.mother!.kind, BossKind.at(bot.area.region));
+            expect(g.mother!.core.hp, 0);
+          }
+        }
+        return true;
+      }
+
+      for (final region in [1, 2, 3]) {
+        for (var seed = 1; seed <= 10; seed++) {
+          final marks = rateArea(
+            seed * 101,
+            snapshot,
+            region: region,
+            boss: true,
+          );
+          final bot = AreaBot(
+            Area.fromSnapshot(marks.seed, p, region: region, boss: true),
+          );
+          expect(marks.cleared, greaterThanOrEqualTo(8));
+          expect(
+            defeat(bot, AreaStyle.careful, 1) ||
+                [
+                  900,
+                  901,
+                  902,
+                  903,
+                  904,
+                ].any((s) => defeat(bot, AreaStyle.slip, s)),
+            isTrue,
+            reason: 'Vùng $region, hạt ${seed * 101}',
+          );
         }
       }
-    });
+    }, timeout: const Timeout(Duration(minutes: 3)));
   });
 
   group('Lái máy', () {

@@ -213,7 +213,7 @@ void main() {
       }
       expect(g.phase, Phase.won);
       final p = _won(60);
-      final run = AreaRun(Area.fromSnapshot(5, p, strength: .05));
+      final run = AreaRun(Area.fromSnapshot(5, p));
       final bot = AreaBot(run.area);
       for (var i = 0; i < 6; i++) {
         bot.plan(run, AreaStyle.careful, SeededRng(1));

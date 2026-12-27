@@ -635,9 +635,7 @@ void main() {
     expect(used, containsAll([seer, jar, kennel]));
     final team = SiegeRun.team(p);
     expect(team.towers.intersection({seer, jar, kennel}), isNotEmpty);
-    final run = AreaRun(
-      Area.fromSnapshot(3, p, weapons: team.towers.toList(), strength: .1),
-    );
+    final run = AreaRun(Area.fromSnapshot(3, p, weapons: team.towers.toList()));
     for (final (i, t) in team.towers.indexed) {
       run.tray.add(run.board.preview(run.area.seats[i], t));
       run.put(run.tray.length - 1, run.area.seats[i]);

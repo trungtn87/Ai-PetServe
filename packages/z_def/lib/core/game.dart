@@ -24,6 +24,7 @@ part 'commander.dart';
 part 'area.dart';
 part 'specialists.dart';
 part 'tactics.dart';
+part 'zone_machine.dart';
 
 enum Phase { prepare, battle, choice, rest, won, lost }
 
@@ -45,6 +46,7 @@ enum Order {
   steer,
   switchModule,
   fuse,
+  machine,
 }
 
 typedef Command = ({
@@ -641,6 +643,7 @@ class Game {
     this.effects = false,
     this.legacyRules = false,
     this.freeFusion = false,
+    this.zoneMachines = false,
     this.battleModules = false,
     this.synergies = true,
     this.tacticSeed,
@@ -685,6 +688,7 @@ class Game {
       level = 60,
       battleModules = true,
       freeFusion = true,
+      zoneMachines = false,
       synergies = true,
       tacticSeed = null,
       legacyRules = false,
@@ -695,7 +699,10 @@ class Game {
       chapterOf(level) >= 4 && (phase == Phase.rest || fighting);
 
   final int level;
-  final bool legacyRules, battleModules, freeFusion;
+  final bool legacyRules, battleModules, freeFusion, zoneMachines;
+  late final MachineState? machine = zoneMachines && chapterOf(level) >= 6
+      ? MachineState(this, ZoneMachine.at(chapterOf(level))!)
+      : null;
   final _giftFires = <(int, int), ({Tower source, int until, double rate})>{};
   bool get gardenRules => !legacyRules && scenario.gardenRules;
   late final _gardenRng = SeededRng(seed ^ (level * 8191) ^ 0xd01);
@@ -1191,6 +1198,14 @@ class Game {
     }
     final tower = at(column);
     switch (order) {
+      case Order.machine:
+        if (column != 0 ||
+            argument != 0 ||
+            target != null ||
+            !(machine?._activate() ?? false)) {
+          return false;
+        }
+        _resolveDefeats();
       case Order.tactic:
         if (argument < 0 ||
             argument >= Tactic.values.length ||
@@ -1679,6 +1694,7 @@ class Game {
         }
       }
     }
+    machine?._step();
     if (freeFusion) _chargeGifts();
     if (_fires.isNotEmpty) _burnCells();
     if (clouds.isNotEmpty) _drift();
@@ -2174,6 +2190,7 @@ class Game {
     int amount,
     Tower? t, {
     bool transferred = false,
+    MachineState? machineSource,
     bool poison = false,
     int armorCost = 0,
     int armorFloor = 0,
@@ -2209,7 +2226,7 @@ class Game {
     final original = amount;
     amount = amount * (100 + r.vulnerability) ~/ 100;
     if (scenario.herdShare > 0) {
-      amount = _herdDamage(r, amount, t);
+      amount = _herdDamage(r, amount, t, machineSource);
       if (armorCost > 0) {
         amount = max(min(amount, armorFloor), amount - armorCost);
       }
@@ -2236,6 +2253,7 @@ class Game {
       amount -= (absorbed + multiplier - 1) ~/ multiplier;
     }
     final dealt = min(r.hp * 1000 - r.fraction, amount);
+    if (machineSource != null) machineSource.dealt += dealt;
     if (t == null && !transferred) _skillDamage += dealt;
     if (effects && !progress.reduced && dealt > 0) {
       if (tick >= r.flashUntil + 2) r.flashUntil = tick + 3;
@@ -2280,11 +2298,14 @@ class Game {
       _updateMother(r, dealt);
       return;
     }
-    if (r.hp == 0) _defeated(r, t);
+    if (r.hp == 0) {
+      _defeated(r, t, acid: machineSource?.kind == ZoneMachine.acid);
+    }
   }
 
-  void _defeated(Robot r, Tower? t, {bool blast = false}) {
-    if (r.herd == Herd.shroom &&
+  void _defeated(Robot r, Tower? t, {bool blast = false, bool acid = false}) {
+    if (!acid &&
+        r.herd == Herd.shroom &&
         !r.revived &&
         t?.type != TowerType.spore &&
         t?.type != TowerType.mortar &&
@@ -2346,6 +2367,7 @@ class Game {
   }
 
   void _resolveDefeats() {
+    machine?._tick = -1;
     for (final r in robots) {
       if (scenario.herdShare > 0 && r.hp <= 0 && !r.prone && !r.deathSeen) {
         _onFallen(r);

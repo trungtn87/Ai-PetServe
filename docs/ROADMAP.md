@@ -1,5 +1,7 @@
 # PetServe Z · Lộ trình trợ lý cá nhân
 
+[Z def · Máy của khu · 2.34.0+4075](owner/Z-DEF.md#máy-của-khu) · Từ Chương 6, chờ quái vào vùng rồi chạm nút máy dưới sân. Trữ ba lượt qua các đợt và Đánh tiếp. Giữ bản lưu v10, Sinh tồn và Lái máy. Chờ thử điện thoại và duyệt merge.
+
 [Z def · Menu giữ Z · 2.31.0+4072](owner/Z-DEF.md#menu-giữ-z) · Từ ứng dụng khác, giữ Z rồi chạm **Z def** để vào game hoặc trở lại đúng trận. Bật sẵn, có thể tắt trong Cài đặt. Chờ thử điện thoại và duyệt merge.
 
 [Z def · Sinh tồn · Bản đồ khu · 2.30.0+4071](owner/Z-DEF.md#sinh-tồn--bản-đồ-khu) · PR a đã vào main qua #122. PR b thay sảnh thẻ bằng bản đồ, mở vùng mới qua khu trùm, xếp hạng, lưu ván và chốt ván cũ một lần. Đã đo 720 khu và so Máy đánh giúp trên 20 bài. Chờ chơi thử trên điện thoại và duyệt merge.

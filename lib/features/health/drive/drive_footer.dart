@@ -38,7 +38,13 @@ class DriveFooter extends StatelessWidget {
               Text('${dates.length} ngày · ${plan.rides.length} chuyến'),
               Text('${plan.routes} đường đi'),
             ],
-            Text('Bỏ qua ${plan.skipped} dòng hỏng'),
+            if (plan.firstProblem case final problem?) ...[
+              Text(
+                '${plan.skipped} dòng có dữ liệu hỏng. Z vẫn chép phần đọc được.',
+              ),
+              Text(problem),
+            ] else
+              const Text('Bỏ qua 0 dòng hỏng'),
             const SizedBox(height: 12),
             const Text('Z giữ số trên máy, chỉ chép phần còn thiếu.'),
           ],

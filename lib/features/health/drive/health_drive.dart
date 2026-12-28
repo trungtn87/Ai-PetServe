@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -37,6 +38,7 @@ class HealthDrive extends ChangeNotifier {
   final http.Client Function() httpClient;
   final DateTime Function() clock;
   bool signedIn = false, foreground = true, suggest = false, busy = false;
+  bool _retryOnResume = false;
   String status = 'Chưa lưu', lastError = '';
   String? sheet;
   final _editing = _Queue(), _network = _Queue();
@@ -48,7 +50,10 @@ class HealthDrive extends ChangeNotifier {
     bool create = true,
   }) {
     return _network.run<T?>(() async {
-      if (!foreground) return null;
+      if (!foreground) {
+        if (create) _retryOnResume = true;
+        return null;
+      }
       Archive? drive;
       try {
         final account = await storage.read();
@@ -60,10 +65,11 @@ class HealthDrive extends ChangeNotifier {
           return null;
         }
         final prefs = await SharedPreferences.getInstance();
-        if (!validId(account.folderId)) throw changed;
+        if (!validId(account.folderId)) throw missingRoot;
         await pin(prefs, ownerKey, owner(account));
         final last = prefs.getInt(_last);
         if (!force &&
+            !_retryOnResume &&
             lastError.isEmpty &&
             last != null &&
             commands(prefs).isEmpty &&
@@ -88,14 +94,27 @@ class HealthDrive extends ChangeNotifier {
           httpClient(),
         );
         await drive.open(create: create);
+        if (!foreground) throw const HealthPaused();
         sheet = drive.sheet;
-        return await action(drive);
+        final result = await action(drive);
+        if (create) _retryOnResume = false;
+        return result;
       } catch (e) {
+        if (e is HealthPaused || !foreground) {
+          _retryOnResume = true;
+          lastError = '';
+          final prefs = await SharedPreferences.getInstance();
+          final last = prefs.getInt(_last);
+          status = last == null ? 'Chưa lưu' : savedAt(last);
+          sheet = prefs.getString('health.drive.sheet');
+          return null;
+        }
         status = lastError = switch (e) {
           HealthProblem p => p.message,
           DriveApiException(statusCode: 401 || 403) ||
           GoogleAuthRequired() => 'Cần đăng nhập lại Google.',
-          DriveApiException(statusCode: 404) => changed.message,
+          DriveApiException(statusCode: 404) =>
+            'Bảng PetServe Z sức khỏe không còn trên Drive.',
           FormatException() => invalid.message,
           _ => 'Chưa lưu được. Kiểm tra mạng và thử lại.',
         };
@@ -126,6 +145,8 @@ class HealthDrive extends ChangeNotifier {
     await run((drive) async {
       final prefs = drive.prefs;
       await _editing.idle;
+      final epoch = _sleepEpoch;
+      bool current() => epoch == _sleepEpoch;
       final pending = commands(prefs);
       final done = await rides.list();
       final data = HealthSnapshot(
@@ -133,8 +154,9 @@ class HealthDrive extends ChangeNotifier {
         (await sleep.read()).sleeps,
         done,
       );
-      final backup = Backup(drive, data, pending, rides);
+      final backup = Backup(drive, data, pending, rides, current);
       await backup.save();
+      if (!current()) return;
       final now = clock().millisecondsSinceEpoch;
       suggest = backup.suggest;
       await prefs.setBool('health.drive.suggest', suggest);
@@ -151,7 +173,7 @@ class HealthDrive extends ChangeNotifier {
 
   Future<RestorePlan?> preview() => run((a) async {
     final plan = await RestorePlan.inspect(a);
-    status = _previous(a);
+    status = plan.firstProblem ?? _previous(a);
     return plan;
   }, create: false);
 
@@ -222,12 +244,28 @@ class HealthDrive extends ChangeNotifier {
     unawaited(sync());
   }
 
-  Future<void> clearLocal(Future<void> Function() local) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool('health.localClear', true);
-    await local();
-    unawaited(sync());
-  }
+  int _sleepEpoch = 0;
+
+  Future<void> clearLocal(Future<void> Function() local) =>
+      _editing.run(() async {
+        final prefs = await SharedPreferences.getInstance();
+        _sleepEpoch++;
+        final saved = marks(prefs)
+          ..removeWhere((key, _) => key.startsWith('n'));
+        if (!await prefs.setBool('health.localClear', true) ||
+            !await prefs.setString(markKey, jsonEncode(saved))) {
+          throw changed;
+        }
+        // Discard stale offline edits that would give a new nap permission to
+        // replace a protected night. Explicit deletion requests remain queued.
+        for (final key in commands(
+          prefs,
+        ).keys.where((k) => k.startsWith('edit'))) {
+          await prefs.remove('$pendingPrefix$key');
+        }
+        await local();
+        unawaited(sync());
+      });
 }
 
 /// Các thay đổi trên máy không phải chờ mạng. Lượt sau vẫn chạy nếu lượt trước lỗi.

@@ -11,14 +11,25 @@ import '../rides.dart';
 import 'grid.dart';
 import 'rows.dart';
 
+// Sheets returns whole numbers without a fractional part, including nested rows.
+Object? _canonical(Object? value) {
+  if (value is List) return value.map(_canonical).toList();
+  if (value is double && value.isFinite && value == value.toInt()) {
+    return value.toInt();
+  }
+  return value;
+}
+
 String digest(Object value) =>
-    sha256.convert(utf8.encode(jsonEncode(value))).toString();
+    sha256.convert(utf8.encode(jsonEncode(_canonical(value)))).toString();
 String owner(GoogleDriveAccount a) => digest([a.email, a.folderId]);
 
 const ownerKey = 'health.drive.owner';
 Future<void> pin(SharedPreferences prefs, String key, String value) async {
   final previous = prefs.getString(key);
-  if (previous != null && previous != value) throw changed;
+  if (previous != null && previous != value) {
+    throw key == ownerKey ? differentAccount : changed;
+  }
   if (previous == null && !await prefs.setString(key, value)) throw changed;
 }
 
@@ -42,7 +53,7 @@ class SessionClient extends http.BaseClient {
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
     await check();
     final auth = request.headers['Authorization'];
-    if (auth == null) throw changed;
+    if (auth == null) throw GoogleAuthRequired();
     if (auth != _verified) {
       final response = await inner.get(
         Uri.https('www.googleapis.com', '/drive/v3/about', {
@@ -53,10 +64,12 @@ class SessionClient extends http.BaseClient {
       if (response.statusCode == 401) {
         return http.StreamedResponse(const Stream.empty(), 401);
       }
-      if (response.statusCode != 200 ||
-          jsonDecode(utf8.decode(response.bodyBytes))['user']['emailAddress'] !=
-              account.email) {
-        throw changed;
+      if (response.statusCode != 200) {
+        throw DriveApiException(response.statusCode, '');
+      }
+      if (jsonDecode(utf8.decode(response.bodyBytes))['user']['emailAddress'] !=
+          account.email) {
+        throw differentAccount;
       }
       _verified = auth;
       await check();
@@ -109,10 +122,11 @@ class Archive {
   static const folder = DriveApiClient.folderMime;
 
   Future<void> check() async {
-    if (!foreground() ||
-        owner(await storage.read()) != owner(account) ||
+    final current = await storage.read();
+    if (!foreground()) throw const HealthPaused();
+    if (owner(current) != owner(account) ||
         prefs.getString(ownerKey) != owner(account)) {
-      throw changed;
+      throw differentAccount;
     }
   }
 
@@ -127,6 +141,26 @@ class Archive {
     await api.sendJson('PATCH', files(id), json: {'appProperties': props});
   }
 
+  Future<Json> _item(String id, String label, String name) async {
+    final Json data;
+    try {
+      data = await metadata(id);
+    } on DriveApiException catch (e) {
+      if (e.statusCode == 404) {
+        throw HealthProblem('$label không còn trên Drive.');
+      }
+      rethrow;
+    }
+    if (data['trashed'] == true) {
+      throw HealthProblem('$label đang trong thùng rác.');
+    }
+    if (data['name'] != name) throw HealthProblem('$label đã bị đổi tên.');
+    if (data['trashed'] != false) {
+      throw HealthProblem('Không kiểm tra được $label.');
+    }
+    return data;
+  }
+
   Future<Json> find(
     String parent,
     String name,
@@ -135,27 +169,34 @@ class Archive {
     String? bound, {
     required bool create,
   }) async {
+    final label = mime == folder ? 'Thư mục $name' : 'Bảng $name';
     final matches = await api.list(
       "'$parent' in parents and (name = '$name' or appProperties has { key='$tag' and value='$role' })",
     );
     final key = 'health.drive.$role';
     final saved = prefs.getString(key);
-    if (matches.length > 1 ||
-        (matches.isEmpty && (!create || saved != null || bound != null))) {
-      throw changed;
+    final pinned = saved ?? bound;
+    if (matches.length > 1) throw HealthProblem('$label bị trùng tên.');
+    final Json result;
+    if (matches.isEmpty && pinned == null && create) {
+      result = await api.sendJson(
+        'POST',
+        files(),
+        json: {
+          'name': name,
+          'parents': [parent],
+          'mimeType': mime,
+          'appProperties': {tag: role, 'stage': 'new'},
+        },
+      );
+    } else {
+      final id = pinned ?? matches.firstOrNull?.id;
+      if (id == null) throw HealthProblem('$label không còn trên Drive.');
+      result = await _item(id, label, name);
+      if (matches.firstOrNull?.id != id) {
+        throw HealthProblem('$label không còn ở vị trí cũ.');
+      }
     }
-    final result = matches.isNotEmpty
-        ? await metadata(matches.single.id)
-        : await api.sendJson(
-            'POST',
-            files(),
-            json: {
-              'name': name,
-              'parents': [parent],
-              'mimeType': mime,
-              'appProperties': {tag: role, 'stage': 'new'},
-            },
-          );
     final id = result['id'];
     if (!validId(id) ||
         (bound != null && id != bound) ||
@@ -164,7 +205,7 @@ class Archive {
         result['mimeType'] != mime ||
         result['appProperties']?[tag] != role ||
         !(result['parents'] as List).contains(parent)) {
-      throw changed;
+      throw HealthProblem('$label không khớp với mục Z đã lưu.');
     }
     await pin(prefs, key, id as String);
     return result;
@@ -172,18 +213,16 @@ class Archive {
 
   Future<void> open({bool create = true}) async {
     final parent = account.folderId;
-    if (parent == null || !validId(parent)) throw changed;
+    if (parent == null || !validId(parent)) throw missingRoot;
     await pin(prefs, ownerKey, owner(account));
-    final root = await metadata(parent);
-    if (root['trashed'] != false ||
-        root['name'] != 'PetServe Z' ||
-        root['mimeType'] != folder) {
-      throw changed;
-    }
+    const label = 'Thư mục PetServe Z';
+    final root = await _item(parent, label, 'PetServe Z');
+    if (root['mimeType'] != folder) throw missingRoot;
     final roots = await api.list(
       "name = 'PetServe Z' and 'root' in parents and trashed = false",
     );
-    if (roots.length != 1 || roots.single.id != parent) throw changed;
+    if (roots.length > 1) throw const HealthProblem('$label bị trùng tên.');
+    if (roots.firstOrNull?.id != parent) throw missingRoot;
     final bound = root['appProperties']?['healthFolder'] as String?;
     final health = await find(
       parent,
@@ -228,20 +267,28 @@ class Archive {
 
   Future<String> upload(Ride ride, List<RidePoint> points) async {
     final key = tripKey(ride.startMs);
-    final name = routeName(ride.start);
-    // Tìm theo đúng mã chuyến khi mất phản hồi, kể cả sau tệp thứ 1.000.
+    final scope = "'$routes' in parents and trashed = false";
     final matches = await api.list(
-      "'$routes' in parents and trashed = false and (name = '$name' or appProperties has { key='$tag' and value='$key' })",
+      "$scope and appProperties has { key='$tag' and value='$key' }",
     );
-    if (matches.length > 1) throw changed;
+    if (matches.length > 1) {
+      throw const HealthProblem(
+        'Thư mục Đường đi có nhiều tệp cùng mã chuyến.',
+      );
+    }
     if (matches.isNotEmpty) {
       final existing = matches.single;
-      if (existing.name != name ||
-          existing.appProperties[tag] != key ||
-          !validId(existing.id)) {
-        throw changed;
+      if (existing.appProperties[tag] != key || !validId(existing.id)) {
+        throw const HealthProblem(
+          'Không xác nhận được tệp trong thư mục Đường đi.',
+        );
       }
       return existing.id;
+    }
+    // A display name only decides how to label a new file, never its identity.
+    var name = routeName(ride.start);
+    if ((await api.list("$scope and name = '$name'")).isNotEmpty) {
+      name = routeName(ride.start, seconds: true);
     }
     final f = await api.createText(
       name,

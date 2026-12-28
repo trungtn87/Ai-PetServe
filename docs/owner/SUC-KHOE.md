@@ -62,9 +62,9 @@ Từ 2.42.0+4084, đăng nhập Google trong Z là tự lưu. Chưa đăng nhậ
 
 ### Xóa và lấy lại
 
-Xóa chuyến sẽ bỏ dòng chuyến, tính lại tổng ngày và đưa đúng tệp GPX của Z vào thùng rác. Xóa giờ ngủ sẽ cập nhật các giấc còn lại hoặc xóa phần ngủ trong ngày. **Xóa hết giờ ngủ** khi đã đăng nhập cho chọn **Chỉ trên máy** hoặc **Xóa cả hai**. Bản chỉ giữ trên Drive không tự hiện lại. Khi mất mạng hoặc đăng xuất, Z giữ lệnh xóa trên máy để làm nốt khi kết nối đúng tài khoản cũ. Không gỡ app khi còn lệnh chưa gửi.
+Xóa chuyến sẽ bỏ dòng chuyến, tính lại tổng ngày và đưa đúng tệp GPX của Z vào thùng rác. Xóa giờ ngủ sẽ cập nhật các giấc còn lại hoặc xóa phần ngủ trong ngày. **Xóa hết giờ ngủ** khi đã đăng nhập cho chọn **Chỉ trên máy** hoặc **Xóa cả hai**. Bản chỉ giữ trên Drive không tự hiện lại. Giấc mới do máy đoán hoặc gửi lại không thay đêm đã giữ trên Drive. Bạn vẫn có thể sửa hay xóa đêm đó trong Z. Khi mất mạng hoặc đăng xuất, Z giữ lệnh xóa trên máy để làm nốt khi kết nối đúng tài khoản cũ. Không gỡ app khi còn lệnh chưa gửi.
 
-Trên máy mới, đăng nhập cùng tài khoản rồi chọn **Lấy lại từ Drive**. Có thể bỏ qua gợi ý. Xem khoảng ngày, số ngày, chuyến, đường đi và dòng hỏng trước khi bấm **Chép về**. Z giữ bước đã có, bỏ qua giấc chồng giờ và chuyến trùng giờ bắt đầu. Đường đi hỏng hoặc mất vẫn giữ được chuyến. Nếu gián đoạn, chạy lại để chép phần thiếu.
+Trên máy mới, đăng nhập cùng tài khoản rồi chọn **Lấy lại từ Drive**. Có thể bỏ qua gợi ý. Xem khoảng ngày, số ngày, chuyến, đường đi và dòng hỏng trước khi bấm **Chép về**. Z giữ bước đã có, bỏ qua giấc chồng giờ và chuyến trùng giờ bắt đầu. Đường đi hỏng hoặc mất vẫn giữ được chuyến. Dòng có lỗi hiện tên trang và số dòng. Nếu chỉ hỏng phần ngủ, Z vẫn lấy bước chân và ngược lại. Khi nhiều giấc trên Drive chồng giờ, Z chép giấc bạn đã sửa trước rồi ưu tiên giấc dài hơn. Nếu gián đoạn, chạy lại để chép phần thiếu.
 
 Để quay lại, hoàn nguyên PR rồi dựng bản có số cao hơn. Bản cũ bỏ qua dữ liệu trên Drive và `health_days.db`, cả hai vẫn còn.
 

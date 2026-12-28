@@ -8,12 +8,19 @@ class HealthProblem implements Exception {
   final String message;
 }
 
-const changed = HealthProblem(
-  'Kiểm tra lại tài khoản, tên và thùng rác trên Drive.',
+class HealthPaused implements Exception {
+  const HealthPaused();
+}
+
+const differentAccount = HealthProblem(
+  'Bạn đang dùng tài khoản Google khác tài khoản đã lưu trước đây.',
 );
-const invalid = HealthProblem(
-  'Bảng có dòng hỏng hoặc trùng. Hãy kiểm tra lại bảng.',
-);
+const missingRoot = HealthProblem('Thư mục PetServe Z không còn ở vị trí cũ.');
+const changed = HealthProblem('Không xác nhận được liên kết với Drive.');
+const invalid = HealthProblem('Không đọc được bảng PetServe Z sức khỏe.');
+HealthProblem rowProblem(String tab, int index) =>
+    HealthProblem('Dòng ${index + 1} ở trang $tab không đọc được.');
+
 const titles = [dayTitle, tripTitle];
 
 Json dimension(int id, String axis, int from, int to) => {
@@ -142,8 +149,15 @@ class Grid {
     }
     if (fresh || length > capacity) {
       for (final (i, name) in headers.indexed) {
-        if (!['Ngày', 'Đi ngủ', 'Thức dậy', 'Bắt đầu'].contains(name)) continue;
-        final date = i == 0;
+        final format = switch (name) {
+          'Ngày' => ('DATE', 'dd/mm/yyyy'),
+          'Đi ngủ' || 'Thức dậy' || 'Bắt đầu' => ('DATE_TIME', 'hh:mm'),
+          'Km' || 'Km đạp' => ('NUMBER', '0.00'),
+          'Ngủ (phút)' || 'Phút đạp' || 'Phút' => ('NUMBER', '0'),
+          'Bước' => ('NUMBER', '#,##0'),
+          _ => null,
+        };
+        if (format == null) continue;
         yield {
           'repeatCell': {
             'range': {
@@ -154,10 +168,7 @@ class Grid {
             },
             'cell': {
               'userEnteredFormat': {
-                'numberFormat': {
-                  'type': date ? 'DATE' : 'DATE_TIME',
-                  'pattern': date ? 'dd/mm/yyyy' : 'hh:mm',
-                },
+                'numberFormat': {'type': format.$1, 'pattern': format.$2},
               },
             },
             'fields': 'userEnteredFormat.numberFormat',
@@ -198,7 +209,11 @@ Future<(Grid, Grid)> readGrid(
     );
     info = await tabs();
   }
-  if (!titles.every((t) => info.any((s) => s['title'] == t))) throw changed;
+  for (final title in titles) {
+    if (!info.any((s) => s['title'] == title)) {
+      throw HealthProblem('Bảng PetServe Z sức khỏe thiếu trang $title.');
+    }
+  }
   final values = await api.getValues(sheet, [for (final t in titles) "'$t'"]);
   Grid tab(int i, List<String> headers) {
     final props = info.singleWhere((s) => s['title'] == titles[i]);

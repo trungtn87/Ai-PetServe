@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:petserve/core/theme/app_theme.dart';
+import 'package:petserve/features/health/drive/backup.dart';
 import 'package:petserve/features/health/drive/rows.dart';
 import 'package:petserve/features/health/health_screen.dart';
 import 'package:petserve/features/health/rides.dart';
@@ -107,6 +108,11 @@ void main() {
       await f.drive.sync();
       expect(f.drive.lastError, isEmpty);
       expect(f.writes, count);
+      expect(f.drive.suggest, isFalse);
+      expect(
+        marks(await SharedPreferences.getInstance()),
+        contains('n${serial(day)}'),
+      );
     },
   );
 
@@ -150,6 +156,46 @@ void main() {
       expect(f.sleep.data.length, 2);
     },
   );
+
+  for (final broken in [1, 6, 7]) {
+    test('khôi phục từng phần của dòng ngày hỏng cột $broken', () async {
+      await f.drive.sync();
+      f.days[1][broken] = 'bad';
+      f.sleep.data.clear();
+      f.steps.days.clear();
+      final plan = (await f.drive.preview())!;
+      expect(plan.skipped, 1);
+      expect(await f.drive.restore(plan), isTrue);
+      expect(f.steps.days.containsKey(day), broken != 1);
+      expect(f.sleep.data.length, broken == 6 ? 0 : 2);
+    });
+  }
+
+  for (final manual in [true, false]) {
+    test('giấc chồng giờ ưu tiên tự sửa rồi độ dài · $manual', () async {
+      f.sleep.data.removeLast();
+      await f.drive.sync();
+      final early = Sleep(
+        id: 3,
+        start: night.start,
+        end: night.start.add(const Duration(hours: 1)),
+        offset: night.offset,
+        manual: manual,
+        partial: false,
+      );
+      final fields = sleepCells(Night(early, []));
+      final row = List<Object?>.filled(dayHeaders.length, null);
+      row[0] = serial(early.day);
+      for (final (i, col) in sleepFields.indexed) {
+        row[col] = fields[i];
+      }
+      f.days.insert(manual ? 2 : 1, row);
+      f.sleep.data.clear();
+      final plan = (await f.drive.preview())!;
+      expect(await f.drive.restore(plan), isTrue);
+      expect(f.sleep.data.single.end, manual ? early.end : night.end);
+    });
+  }
 
   for (final dark in [false, true]) {
     testWidgets('375 × 667, 12 tháng và xem trước · tối chữ lớn $dark', (
@@ -221,6 +267,18 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Chép về'), findsOneWidget);
       await capture(tester, dark ? 'restore-dark' : 'restore');
+      await tester.tap(find.text('Để sau'));
+      await tester.pumpAndSettle();
+      expect(writes, 0);
+      f.days.add(['private']);
+      final line = f.days.length;
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Dòng $line ở trang Theo ngày không đọc được.'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('private'), findsNothing);
       await tester.tap(find.text('Để sau'));
       await tester.pumpAndSettle();
       expect(writes, 0);

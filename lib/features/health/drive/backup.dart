@@ -16,11 +16,13 @@ class HealthSnapshot {
     Map<DateTime, int> history,
     List<Sleep> sleeps,
     List<Ride> done,
-  ) : steps = {for (final e in history.entries) serial(e.key): e.value},
+  ) : sleeps = sleeps,
+      steps = {for (final e in history.entries) serial(e.key): e.value},
       nights = {
         for (final e in groupNights(sleeps).entries) serial(e.key): e.value,
       },
       rides = {for (final r in done) tripKey(r.startMs): r};
+  final List<Sleep> sleeps;
   final Map<int, int> steps;
   final Map<int, Night> nights;
   final Map<String, Ride> rides;
@@ -37,7 +39,8 @@ Map<String, String> commands(SharedPreferences prefs) => {
 };
 
 class Backup {
-  Backup(this.drive, this.local, this.pending, this.store);
+  Backup(this.drive, this.local, this.pending, this.store, this.stillCurrent);
+  final bool Function() stillCurrent;
   final Archive drive;
   final HealthSnapshot local;
   final Map<String, String> pending;
@@ -52,14 +55,23 @@ class Backup {
 
   void _index() {
     for (final entry in drive.days.rows.entries) {
-      final day = dayKey(entry.value.first);
-      if (dayLines.containsKey(day)) throw invalid;
-      dayLines[day] = entry.key;
+      try {
+        final day = dayKey(entry.value.first);
+        if (dayLines.containsKey(day)) throw const FormatException();
+        dayLines[day] = entry.key;
+      } on FormatException {
+        throw rowProblem(dayTitle, entry.key);
+      }
     }
     for (final entry in drive.trips.rows.entries) {
-      final trip = parseTrip(entry.value);
+      final Ride trip;
+      try {
+        trip = parseTrip(entry.value);
+      } on FormatException {
+        throw rowProblem(tripTitle, entry.key);
+      }
       final key = tripKey(trip.startMs);
-      if (remote.containsKey(key)) throw invalid;
+      if (remote.containsKey(key)) throw rowProblem(tripTitle, entry.key);
       tripLines[key] = entry.key;
       remote[key] = trip;
     }
@@ -107,6 +119,16 @@ class Backup {
     }
   }
 
+  bool _overlapsLocal(Sleep old) {
+    final start = old.start.subtract(old.offset);
+    final end = old.end.subtract(old.offset);
+    return local.sleeps.any(
+      (s) =>
+          s.start.subtract(s.offset).isBefore(end) &&
+          s.end.subtract(s.offset).isAfter(start),
+    );
+  }
+
   void _days() {
     final first = totals.keys.isEmpty ? null : totals.keys.reduce(min);
     final clear = pending.containsKey('all');
@@ -123,12 +145,12 @@ class Backup {
       final old = drive.days.rows[index];
       final changes = <int, Object?>{};
       final steps = local.steps[d];
-      final before = old?[1];
+      final parts = old == null ? null : DayParts(d, old);
+      if (parts?.invalidNumbers == true) throw rowProblem(dayTitle, index!);
+      final before = parts?.steps;
       final stepMark = 's$d', nightMark = 'n$d';
       if (steps != null && saved[stepMark] != digest(steps)) {
-        if (before == null ||
-            saved.containsKey(stepMark) ||
-            steps >= integer(before, 0, 1000000)) {
+        if (before == null || saved.containsKey(stepMark) || steps >= before) {
           changes[1] = steps;
           saved[stepMark] = digest(steps);
         } else {
@@ -138,33 +160,48 @@ class Backup {
         suggest = true;
       }
       final night = local.nights[d];
-      final erase = clear || pending.containsKey('delete$d');
       final edited = pending.containsKey('edit$d');
+      final owned = saved.containsKey(nightMark);
+      final merged =
+          night == null &&
+          owned &&
+          (parts?.sleeps.any(_overlapsLocal) ?? false);
+      final erase = clear || pending.containsKey('delete$d') || merged;
       final hasSleep = sleepFields.any((i) => old?[i] != null);
-      if (erase) {
-        for (final i in sleepFields) {
-          changes[i] = null;
-        }
-        saved.remove(nightMark);
+      final localOnly = drive.prefs.containsKey('health.localClear') && !owned;
+      final mayWrite = erase || edited || !hasSleep || owned;
+      if (parts?.invalidSleep == true &&
+          !erase &&
+          !(night != null && mayWrite)) {
+        throw rowProblem(dayTitle, index!);
       }
       if (night != null) {
         final values = sleepCells(night);
         final stamp = digest(values);
-        if (erase || edited || saved[nightMark] != stamp) {
-          if (erase || edited || !hasSleep || saved.containsKey(nightMark)) {
+        if (mayWrite) {
+          if (erase ||
+              edited ||
+              saved[nightMark] != stamp ||
+              parts?.invalidSleep == true) {
+            // A night is atomic. A missing nap is an empty cell, not a missing night.
             for (final (i, col) in sleepFields.indexed) {
-              if (values[i] != null) changes[col] = values[i];
+              changes[col] = values[i];
             }
             saved[nightMark] = stamp;
-          } else if (digest([for (final i in sleepFields) old?[i]]) != stamp) {
+          }
+        } else if (!localOnly) {
+          if (digest([for (final i in sleepFields) old?[i]]) != stamp) {
             suggest = true;
           } else {
             saved[nightMark] = stamp;
           }
         }
-      } else if (hasSleep &&
-          !erase &&
-          !drive.prefs.containsKey('health.localClear')) {
+      } else if (erase) {
+        for (final col in sleepFields) {
+          changes[col] = null;
+        }
+        saved.remove(nightMark);
+      } else if (hasSleep && !drive.prefs.containsKey('health.localClear')) {
         suggest = true;
       }
       final rides = totals[d] ?? [];
@@ -211,7 +248,12 @@ class Backup {
     _days();
     // Ghi các dòng và xóa chuyến cùng một batch nguyên tử, sau khi đã có mã GPX.
     final requests = [...drive.days.requests(), ...drive.trips.requests()];
+    if (!stillCurrent()) return;
+    if (!drive.foreground()) throw const HealthPaused();
     await drive.api.sheetsBatchUpdate(drive.sheet, requests);
+    // A local clear can finish while the server is acknowledging this batch.
+    if (!stillCurrent()) return;
+    if (!drive.foreground()) throw const HealthPaused();
     final prefs = drive.prefs;
     if (!await prefs.setString(markKey, jsonEncode(saved))) throw changed;
     for (final e in pending.entries) {

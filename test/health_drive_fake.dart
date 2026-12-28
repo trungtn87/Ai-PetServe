@@ -18,10 +18,10 @@ const account = GoogleDriveAccount(
   folderId: 'parent',
 );
 final day = DateTime(2026, 2, 28);
-Ride trip(int minute) => Ride(
+Ride trip(int minute, {int second = 0}) => Ride(
   id: minute,
-  start: DateTime.utc(2026, 2, 28, 23, minute),
-  end: DateTime.utc(2026, 2, 28, 23, minute + 50),
+  start: DateTime.utc(2026, 2, 28, 23, minute, second),
+  end: DateTime.utc(2026, 2, 28, 23, minute + 50, second),
   offset: const Duration(hours: 7),
   duration: const Duration(minutes: 45),
   meters: 4200,
@@ -101,7 +101,11 @@ class FakeDrive implements GoogleTokenSource {
   List<Cells> get trips => tables.last;
   int calls = 0, writes = 0, lose = -1, fail = -1;
   String email = account.email!;
-  bool offline = false;
+  bool offline = false, loseUpload = false;
+  Future<void> Function()? beforeBatch;
+  void Function()? afterRead;
+  final formats = <(int, int, int), String>{};
+  final queries = <String>[];
   @override
   Future<String> token({String? email, bool interactive = false}) async =>
       'fake';
@@ -131,9 +135,22 @@ class FakeDrive implements GoogleTokenSource {
     if (r.url.host == 'sheets.googleapis.com') {
       if (path.endsWith('values:batchGet')) {
         expect(q['valueRenderOption'], 'UNFORMATTED_VALUE');
+        afterRead?.call();
         return result({
           'valueRanges': [
-            for (final t in tables) {'values': t},
+            for (final t in tables)
+              {
+                'values': [
+                  for (final row in t)
+                    [
+                      for (final v in row)
+                        if (v is double && v == v.truncateToDouble())
+                          v.toInt()
+                        else
+                          v,
+                    ],
+                ],
+              },
           ],
         });
       }
@@ -151,6 +168,7 @@ class FakeDrive implements GoogleTokenSource {
           ],
         });
       }
+      await beforeBatch?.call();
       for (final item
           in jsonDecode(utf8.decode(r.bodyBytes))['requests'] as List) {
         final req = (item as Map).values.single;
@@ -186,6 +204,16 @@ class FakeDrive implements GoogleTokenSource {
             writes++;
           case 'repeatCell':
             expect(req['fields'], 'userEnteredFormat.numberFormat');
+            final range = req['range'];
+            final format = req['cell']['userEnteredFormat']['numberFormat'];
+            if (format['type'] == 'NUMBER') {
+              formats[(
+                    range['sheetId'] as int,
+                    range['startColumnIndex'] as int,
+                    range['startRowIndex'] as int,
+                  )] =
+                  format['pattern'] as String;
+            }
           case 'updateDimensionProperties':
             expect(req['properties']['hiddenByUser'], true);
           default:
@@ -198,6 +226,7 @@ class FakeDrive implements GoogleTokenSource {
     if (q['alt'] == 'media') return http.Response(media[id]!, 200);
     if (r.method == 'GET' && id == 'files') {
       final query = q['q']!;
+      queries.add(query);
       return result({
         'files': [
           for (final f in files.values)
@@ -237,6 +266,10 @@ class FakeDrive implements GoogleTokenSource {
       'trashed': false,
       if (upload) 'size': media[key]!.length.toString(),
     };
+    if (upload && loseUpload) {
+      loseUpload = false;
+      throw Exception('response lost');
+    }
     return result(files[key]!);
   }
 }

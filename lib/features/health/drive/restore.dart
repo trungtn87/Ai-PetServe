@@ -69,71 +69,6 @@ List<RidePoint> parseRoute(String xml, int count) {
   return points;
 }
 
-List<Sleep> readNight(int day, Cells row) {
-  if (!sleepFields.any((i) => row[i] != null)) return [];
-  Sleep span(
-    DateTime start,
-    DateTime end,
-    Object? offset,
-    Object? manual,
-    Object? partial,
-  ) {
-    _require(
-      manual is bool &&
-          partial is bool &&
-          end.isAfter(start) &&
-          end.difference(start).inMilliseconds <= dayMs &&
-          serial(end) == day,
-    );
-    return Sleep(
-      id: 0,
-      start: start,
-      end: end,
-      offset: Duration(milliseconds: zone(offset)),
-      manual: manual as bool,
-      partial: partial as bool,
-    );
-  }
-
-  final main = span(
-    fromSerial(amount(row[3], 73051)),
-    fromSerial(amount(row[4], 73051)),
-    row[10],
-    switch (row[5]) {
-      'máy đoán' => false,
-      'bạn đã sửa' => true,
-      _ => null,
-    },
-    row[11],
-  );
-  _require(
-    (amount(row[2], 1440) * minuteMs).round() == main.duration.inMilliseconds,
-  );
-  final result = [main];
-  if (row[6] != null) {
-    final raw = row[6] as String;
-    _require(raw.length <= 16000);
-    final items = jsonDecode(raw) as List;
-    _require(items.length <= 100);
-    DateTime time(Object? v) => DateTime.fromMillisecondsSinceEpoch(
-      integer(v, 946598400000, 4102531200000),
-      isUtc: true,
-    );
-    for (final item in items) {
-      _require(item is List && item.length == 5);
-      final nap = span(time(item[0]), time(item[1]), item[2], item[3], item[4]);
-      _require(
-        nap.duration <= main.duration &&
-            !result.any(
-              (s) => s.start.isBefore(nap.end) && s.end.isAfter(nap.start),
-            ),
-      );
-      result.add(nap);
-    }
-  }
-  return result;
-}
-
 Future<List<RidePoint>> _download(Archive a, String file, Ride ride) async {
   try {
     final meta = await a.route(file, tripKey(ride.startMs));
@@ -173,39 +108,54 @@ class RestorePlan {
   final paths = <int, List<RidePoint>>{};
   final deferred = <int, (String, String)>{};
   int skipped = 0;
+  String? firstProblem;
+
+  void _skip(String tab, int line) {
+    skipped++;
+    firstProblem ??= rowProblem(tab, line).message;
+  }
+
   int get routes => paths.length + deferred.length;
 
   static Future<RestorePlan> inspect(Archive a) async {
     final plan = RestorePlan(a.sheet, _revision(a));
     final seen = <int>{};
     final pending = commands(a.prefs);
-    for (final row in a.days.rows.values) {
+    for (final entry in a.days.rows.entries) {
+      final row = entry.value;
+      final int day;
       try {
-        final day = dayKey(row.first);
-        _require(!seen.contains(day));
-        final steps = row[1] == null ? null : integer(row[1], 0, 1000000);
-        if (row[7] != null) amount(row[7], 10000);
-        if (row[8] != null) integer(row[8], 0, 10000);
-        if (row[9] != null) amount(row[9], 10080);
-        final sleeps = readNight(day, row);
-        seen.add(day);
-        if (steps != null) plan.steps[day] = steps;
-        if (!pending.containsKey('all') && !pending.containsKey('delete$day')) {
-          plan.sleeps.addAll(sleeps);
-        }
-        plan.dates.add(day);
-      } catch (_) {
-        plan.skipped++;
+        day = dayKey(row.first);
+        _require(seen.add(day));
+      } on FormatException {
+        plan._skip(dayTitle, entry.key);
+        continue;
       }
+      final parts = DayParts(day, row);
+      if (parts.invalidNumbers || parts.invalidSleep) {
+        plan._skip(dayTitle, entry.key);
+        if (parts.steps == null && parts.sleeps.isEmpty) continue;
+      }
+      if (parts.steps != null) plan.steps[day] = parts.steps!;
+      if (!pending.containsKey('all') && !pending.containsKey('delete$day')) {
+        plan.sleeps.addAll(parts.sleeps);
+      }
+      plan.dates.add(day);
     }
+    // Android refuses overlapping inserts. Offer edited and longer sleeps first.
+    plan.sleeps.sort((a, b) {
+      if (a.manual != b.manual) return a.manual ? -1 : 1;
+      return b.duration.compareTo(a.duration);
+    });
     var buffered = 0;
-    for (final row in a.trips.rows.values) {
+    for (final entry in a.trips.rows.entries) {
+      final row = entry.value;
       final Ride ride;
       try {
         ride = parseTrip(row);
         _require(!plan.rides.containsKey(ride.startMs));
       } catch (_) {
-        plan.skipped++;
+        plan._skip(tripTitle, entry.key);
         continue;
       }
       if (pending.containsKey(tripKey(ride.startMs))) continue;
@@ -244,7 +194,7 @@ class RestorePlan {
     });
     final pending = commands(a.prefs);
     for (final s in sleeps) {
-      if (!a.foreground()) throw changed;
+      if (!a.foreground()) throw const HealthPaused();
       if (pending.containsKey('all') ||
           pending.containsKey('delete${serial(s.day)}')) {
         continue;
@@ -258,7 +208,7 @@ class RestorePlan {
       });
     }
     for (final r in rides.values) {
-      if (!a.foreground()) throw changed;
+      if (!a.foreground()) throw const HealthPaused();
       if (pending.containsKey(tripKey(r.startMs))) continue;
       var points = paths[r.startMs] ?? const <RidePoint>[];
       final later = deferred[r.startMs];

@@ -1,8 +1,11 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:petserve/core/storage/google_drive_storage.dart';
+import 'package:petserve/features/health/drive/backup.dart';
 import 'package:petserve/features/health/drive/rows.dart';
+import 'package:petserve/features/health/sleep.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'health_drive_fake.dart';
@@ -230,5 +233,200 @@ void main() {
     f.drive.foreground = false;
     await f.drive.sync();
     expect(f.calls, 0);
+  });
+
+  Sleep span(int from, int to) => Sleep(
+    id: from,
+    start: night.start.add(Duration(minutes: from)),
+    end: night.start.add(Duration(minutes: to)),
+    offset: night.offset,
+    manual: false,
+    partial: false,
+  );
+
+  test('gộp giấc làm trống Giấc phụ cũ', () async {
+    f.sleep.data
+      ..clear()
+      ..addAll([span(60, 300), span(330, 540)]);
+    await f.drive.sync();
+    expect(f.days[1][6], isNotNull);
+    f.sleep.data
+      ..clear()
+      ..add(span(60, 540));
+    await f.drive.sync();
+    expect(f.days[1][6], isNull);
+    final plan = (await f.drive.preview())!;
+    expect(plan.skipped, 0);
+    expect(plan.sleeps, hasLength(1));
+    expect(plan.steps, contains(serial(day)));
+  });
+
+  for (final owned in [true, false]) {
+    test('gộp qua nửa đêm chỉ bỏ giấc máy này đã ghi · $owned', () async {
+      f.sleep.data
+        ..clear()
+        ..add(span(0, 110));
+      final previous = day.subtract(const Duration(days: 1));
+      f.steps.days[previous] = 200;
+      await f.drive.sync();
+      if (!owned) SharedPreferences.setMockInitialValues({});
+      f.sleep.data.clear();
+      await f.drive.sync();
+      expect(f.days[1][2], isNotNull);
+      f.sleep.data.add(night);
+      await f.drive.sync();
+      expect(f.days[1][1], 200);
+      expect(sleepFields.every((i) => f.days[1][i] == null), owned);
+      expect(f.days[2][2], isNotNull);
+    });
+  }
+
+  for (final mode in ['mất mạng', 'đang lưu', 'gửi lại']) {
+    test('Chỉ trên máy giữ đêm trên Drive · $mode', () async {
+      f.sleep.data.removeLast();
+      await f.drive.sync();
+      final saved = [for (final i in sleepFields) f.days[1][i]];
+      final waiting = Completer<void>(), release = Completer<void>();
+      Future<void>? inFlight;
+      if (mode == 'đang lưu') {
+        f.steps.days[day] = 42;
+        f.beforeBatch = () async {
+          f.beforeBatch = null;
+          waiting.complete();
+          await release.future;
+        };
+        inFlight = f.drive.sync();
+        await waiting.future;
+      }
+      f.offline = mode == 'mất mạng';
+      await f.drive.clearLocal(() async => f.sleep.data.clear());
+      release.complete();
+      await inFlight;
+      await f.drive.sync();
+      f.offline = false;
+      if (mode == 'gửi lại') {
+        f.sleep.data.add(night);
+        await f.drive.sync();
+      }
+      f.sleep.data.add(span(840, 900));
+      await f.drive.sync();
+      expect(f.drive.lastError, isEmpty);
+      expect([for (final i in sleepFields) f.days[1][i]], saved);
+      expect(
+        marks(await SharedPreferences.getInstance()),
+        isNot(contains('n${serial(day)}')),
+      );
+      await f.drive.change('edit${serial(day)}', () async {
+        f.sleep.data
+          ..clear()
+          ..add(nap);
+      });
+      await f.drive.sync();
+      expect(f.days[1][5], 'bạn đã sửa');
+    });
+  }
+
+  test('hai chuyến cùng phút, mất phản hồi GPX', () async {
+    await f.drive.sync();
+    f.rides.data.add(trip(40, second: 21));
+    f.steps.days[day] = 42;
+    f.loseUpload = true;
+    await f.drive.sync();
+    expect(f.drive.lastError, isNotEmpty);
+    await f.drive.sync();
+    expect(f.drive.lastError, isEmpty);
+    expect(f.media, hasLength(2));
+    expect(f.trips, hasLength(3));
+    expect(f.days[1][1], 42);
+    expect(f.files[f.media.keys.last]!['name'], endsWith('234021.gpx'));
+    expect(
+      f.queries
+          .where((q) => q.contains("value='z-"))
+          .every((q) => !q.contains('name =')),
+      isTrue,
+    );
+  });
+
+  test('báo đúng tài khoản và mục Drive bị thay đổi', () async {
+    await f.drive.sync();
+    final writes = f.writes;
+    f.email = 'different@example.invalid';
+    await f.drive.sync();
+    expect(f.drive.status, contains('khác tài khoản'));
+    f.email = account.email!;
+    for (final id in ['parent', 'f1', 'f2', 'f3']) {
+      final file = f.files[id]!, name = file['name'] as String;
+      Future<void> check(String why) async {
+        await f.drive.sync();
+        expect(f.drive.status, contains(name));
+        expect(f.drive.status, contains(why));
+        expect(f.writes, writes);
+      }
+
+      file['trashed'] = true;
+      await check('thùng rác');
+      file['trashed'] = false;
+      file['name'] = 'changed';
+      await check('đổi tên');
+      file['name'] = name;
+      f.files['other'] = {...file, 'id': 'other'};
+      await check('trùng tên');
+      f.files.remove('other');
+      f.files.remove(id);
+      await check('không còn');
+      f.files[id] = file;
+    }
+  });
+
+  test('xuống nền giữ lần lưu cũ và tiếp tục khi quay lại', () async {
+    await f.drive.sync();
+    final saved = f.drive.status;
+    f.steps.days[day] = 42;
+    f.afterRead = () => f.drive.foreground = false;
+    await f.drive.sync();
+    expect(f.drive.status, saved);
+    expect(f.drive.lastError, isEmpty);
+    expect(f.days[1][1], isNot(42));
+    f.afterRead = null;
+    await f.drive.resume();
+    expect(f.days[1][1], 42);
+  });
+
+  for (final tab in [dayTitle, tripTitle]) {
+    test('dòng hỏng báo vị trí không lộ ô · $tab', () async {
+      await f.drive.sync();
+      final rows = tab == dayTitle ? f.days : f.trips;
+      rows.addAll([for (var i = 0; i < 9; i++) []]);
+      rows.add(['private']);
+      await f.drive.sync();
+      expect(f.drive.status, 'Dòng 12 ở trang $tab không đọc được.');
+      expect((await f.drive.preview())!.skipped, 1);
+      expect(f.drive.status, 'Dòng 12 ở trang $tab không đọc được.');
+    });
+  }
+
+  test('định dạng số khi tạo và thêm dòng theo tiêu đề', () async {
+    await f.drive.sync();
+    for (final (tab, col, pattern) in [
+      (0, 1, '#,##0'),
+      (0, 2, '0'),
+      (0, 7, '0.00'),
+      (0, 9, '0'),
+      (1, 2, '0.00'),
+      (1, 3, '0'),
+    ]) {
+      expect(f.formats[(tab, col, 1)], pattern);
+    }
+    f.capacity.fillRange(0, 2, 2);
+    for (final row in f.days) {
+      row.insert(0, 'owner');
+    }
+    f.rides.data.add(trip(49));
+    f.steps.days[day.add(const Duration(days: 1))] = 14;
+    await f.drive.sync();
+    expect(f.formats[(0, 2, 2)], '#,##0');
+    expect(f.formats[(0, 8, 2)], '0.00');
+    expect(f.formats[(1, 3, 2)], '0');
+    expect(f.days[1].first, 'owner');
   });
 }

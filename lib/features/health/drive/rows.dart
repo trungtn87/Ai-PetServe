@@ -47,8 +47,11 @@ DateTime fromSerial(num v) => DateTime.fromMillisecondsSinceEpoch(
 );
 
 String tripKey(int ms) => 'z-$ms';
-String routeName(DateTime start) =>
-    "${start.toIso8601String().substring(0, 10)} ${formatTime(start).replaceAll(':', '')}.gpx";
+String routeName(DateTime start, {bool seconds = false}) {
+  final time = formatTime(start).replaceAll(':', '');
+  final suffix = seconds ? start.second.toString().padLeft(2, '0') : '';
+  return '${start.toIso8601String().substring(0, 10)} $time$suffix.gpx';
+}
 
 Cells tripCells(Ride r, String? file) => [
   serial(r.start),
@@ -102,6 +105,100 @@ double amount(Object? v, double max) {
     throw const FormatException();
   }
   return v.toDouble();
+}
+
+List<Sleep> readNight(int day, Cells row) {
+  void require(bool valid) {
+    if (!valid) throw const FormatException();
+  }
+
+  if (!sleepFields.any((i) => row[i] != null)) return [];
+  Sleep span(
+    DateTime start,
+    DateTime end,
+    Object? offset,
+    Object? manual,
+    Object? partial,
+  ) {
+    require(
+      manual is bool &&
+          partial is bool &&
+          end.isAfter(start) &&
+          end.difference(start).inMilliseconds <= dayMs &&
+          serial(end) == day,
+    );
+    return Sleep(
+      id: 0,
+      start: start,
+      end: end,
+      offset: Duration(milliseconds: zone(offset)),
+      manual: manual as bool,
+      partial: partial as bool,
+    );
+  }
+
+  final main = span(
+    fromSerial(amount(row[3], 73051)),
+    fromSerial(amount(row[4], 73051)),
+    row[10],
+    switch (row[5]) {
+      'máy đoán' => false,
+      'bạn đã sửa' => true,
+      _ => null,
+    },
+    row[11],
+  );
+  require(
+    (amount(row[2], 1440) * minuteMs).round() == main.duration.inMilliseconds,
+  );
+  final result = [main];
+  if (row[6] != null) {
+    final raw = row[6];
+    if (raw is! String) throw const FormatException();
+    require(raw.length <= 16000);
+    final items = jsonDecode(raw);
+    if (items is! List) throw const FormatException();
+    require(items.length <= 100);
+    DateTime time(Object? v) => DateTime.fromMillisecondsSinceEpoch(
+      integer(v, 946598400000, 4102531200000),
+      isUtc: true,
+    );
+    for (final item in items) {
+      require(item is List && item.length == 5);
+      final nap = span(time(item[0]), time(item[1]), item[2], item[3], item[4]);
+      require(
+        nap.duration <= main.duration &&
+            !result.any(
+              (s) => s.start.isBefore(nap.end) && s.end.isAfter(nap.start),
+            ),
+      );
+      result.add(nap);
+    }
+  }
+  return result;
+}
+
+/// Each part can be recovered independently from an otherwise damaged day.
+class DayParts {
+  DayParts(int day, Cells row) {
+    try {
+      if (row[1] != null) steps = integer(row[1], 0, 1000000);
+      if (row[7] != null) amount(row[7], 10000);
+      if (row[8] != null) integer(row[8], 0, 10000);
+      if (row[9] != null) amount(row[9], 10080);
+    } on FormatException {
+      invalidNumbers = true;
+    }
+    try {
+      sleeps = readNight(day, row);
+    } on FormatException {
+      invalidSleep = true;
+    }
+  }
+
+  int? steps;
+  List<Sleep> sleeps = const [];
+  bool invalidNumbers = false, invalidSleep = false;
 }
 
 Ride parseTrip(Cells row) {

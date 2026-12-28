@@ -113,6 +113,7 @@ extension _FusionControls on PlayScreenState {
             children: [
               TowerIcon(
                 keep?.type ?? add.type,
+                coating: game.progress.command.paint(keep?.type ?? add.type),
                 size: 60,
                 fusion: known ? f : null,
                 tier: keep?.appearance ?? add.appearance,

@@ -74,6 +74,18 @@ class ZArt {
     _current.value?._keep(sheets);
   }
 
+  // Mượn thêm tranh khi mở Chỉ huy trên màn hiện tại.
+  static void Function() supplement(Set<String> extra) {
+    final owner = _owner, previous = _focus;
+    _focus = {...previous, ...extra};
+    _current.value?._keep(_focus);
+    return () {
+      if (_owner != owner) return;
+      _focus = previous;
+      _current.value?._keep(previous);
+    };
+  }
+
   /// Màn trận đóng lại. Trận mới đã nhận chỗ thì giữ nguyên tấm của trận mới.
   static void release(Object owner) {
     if (_owner != owner) return;

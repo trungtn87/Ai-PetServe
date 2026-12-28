@@ -8,6 +8,8 @@ import 'palette.dart';
 
 extension BossLook on BossKind {
   String get sheet => 'mob_$name';
+  Color tone(bool mad) => mad ? const Color(0xffffb02e) : color;
+  String atlas(bool mad) => mad ? 'mob_mad' : sheet;
   Color get color => switch (this) {
     BossKind.queen => GcColors.mutation,
     BossKind.eye => const Color(0xff7fd4ff),
@@ -25,6 +27,8 @@ extension BossLook on BossKind {
     double width, {
     required int beat,
     Paint? paint,
+    bool mad = false,
+    bool exposed = false,
     bool shut = false,
     bool split = false,
     bool left = true,
@@ -36,6 +40,11 @@ extension BossLook on BossKind {
     // Lúc ra chiêu thì phình lên một nhịp.
     final k = 1 + .07 * math.sin(roar * math.pi);
     switch (this) {
+      case BossKind.queen when mad:
+        if (!art.ready('mad_0')) return false;
+        put(left ? 'engl' : 'engl_x');
+        put(right ? 'engr' : 'engr_x');
+        put('${exposed ? "madx" : "mad"}_${beat % 8}');
       case BossKind.queen:
         return art.draw(
           canvas,
@@ -77,13 +86,14 @@ class BossPortrait extends StatelessWidget {
     this.kind, {
     super.key,
     required this.size,
+    this.mad = false,
     this.hidden = false,
   });
   final BossKind kind;
   final double size;
 
   /// Chưa gặp thì chỉ thấy bóng.
-  final bool hidden;
+  final bool hidden, mad;
 
   @override
   Widget build(BuildContext context) => ExcludeSemantics(
@@ -91,18 +101,18 @@ class BossPortrait extends StatelessWidget {
       valueListenable: ZArt.current,
       builder: (_, art, _) => CustomPaint(
         size: Size.square(size),
-        painter: _PortraitPainter(kind, art, hidden),
+        painter: _PortraitPainter(kind, art, hidden, mad),
       ),
     ),
   );
 }
 
 class _PortraitPainter extends CustomPainter {
-  _PortraitPainter(this.kind, this.art, this.hidden)
-    : ready = art?.loaded(kind.sheet) ?? false;
+  _PortraitPainter(this.kind, this.art, this.hidden, this.mad)
+    : ready = art?.loaded(kind.atlas(mad)) ?? false;
   final BossKind kind;
   final ZArt? art;
-  final bool hidden, ready;
+  final bool hidden, ready, mad;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -117,6 +127,7 @@ class _PortraitPainter extends CustomPainter {
       art,
       c,
       size.width * 1.2,
+      mad: mad,
       beat: 0,
       paint: hidden
           ? (Paint()
@@ -133,6 +144,7 @@ class _PortraitPainter extends CustomPainter {
   bool shouldRepaint(_PortraitPainter old) =>
       old.art != art ||
       old.ready != ready ||
+      old.mad != mad ||
       old.kind != kind ||
       old.hidden != hidden;
 }

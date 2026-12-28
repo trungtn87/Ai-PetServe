@@ -141,6 +141,9 @@ class DeputyPlayState extends PlayScreenState {
                     ),
                   ],
                 ),
+                CommandResult(widget.campaign.progress, _xpBefore, _save),
+                if (game.bossActs)
+                  Text('Chặn được ${game.mother?.blocked ?? 0}/2 đòn lớn'),
                 const SizedBox(height: 14),
                 const Text(
                   'Trận đánh giúp không tính sao.',

@@ -22,6 +22,13 @@ class Mother {
   Mother(this.core, this.pods, [this.kind = BossKind.queen]);
   final BossKind kind;
   final BossPart core;
+  bool mad = false;
+  int act = 1, castLeft = 0, castGoal = 0, stagger = 0, blocked = 0;
+  int attackAt = -1000, blockAt = -1000;
+  final locked = <int>[];
+  bool get casting => castLeft > 0;
+  bool get stopped => casting || stagger > 0;
+  String get move => kind.attack(mad);
 
   /// Bộ phận hai bên: túi trứng, bình độc hoặc đầu bên. Mắt chúa không có.
   final List<BossPart> pods;
@@ -45,12 +52,12 @@ extension FactoryBattle on Game {
       _deployBoss(bossKind);
       return;
     }
-    final (:body, :side) = BossKind.queen.parts(scenario.bossHealth);
+    final (:body, :side) = BossKind.queen.parts(_bossHealth);
     final core = BossPart(_robotId++, 4, body, tick);
     final pods = [
       for (final c in [3, 5]) BossPart(_robotId++, c, side, tick),
     ];
-    mother = Mother(core, pods);
+    mother = Mother(core, pods)..mad = mad;
     robots.addAll([core, ...pods]);
   }
 
@@ -63,27 +70,49 @@ extension FactoryBattle on Game {
     final core = m.core;
     // Xưởng là một phần thân máy. Phá xưởng cũng làm hỏng thân.
     if (!part.core) {
-      _apply(core, dealt, null, transferred: true);
+      if (m.mad) {
+        if (part.hp == 0 && core.hp > 0) {
+          core.hp = max(1, core.hp - core.maxHp * 6 ~/ 100);
+          _updateMother(core, 0);
+          m.stagger = max(m.stagger, 2 * hz);
+        }
+      } else {
+        _apply(core, dealt, null, transferred: true);
+      }
       return;
     }
     if (core.hp <= 0) {
       _fell(m);
-    } else if (m.phase == BossPhase.factory &&
-        core.hp * 100 <= core.maxHp * 70) {
+      return;
+    }
+    _checkAct(m);
+    if (m.mad) {
+      if (core.hp * 100 <= core.maxHp * 35) m.phase = BossPhase.exposed;
+      return;
+    }
+    if (m.phase == BossPhase.factory && core.hp * 100 <= core.maxHp * 70) {
       m.phase = BossPhase.shield;
       core.shield = core.maxHp * 50;
       m.pause = 6 * hz;
       m.productionTick = 0;
-      _launch(m);
-    } else if (m.phase == BossPhase.shield && core.hp * 100 < core.maxHp * 35) {
+      if (!bossActs) {
+        _launch(m);
+        return;
+      }
+    }
+    if (m.phase == BossPhase.shield &&
+        (core.hp * 100 < core.maxHp * 35 ||
+            bossActs && core.hp * 100 == core.maxHp * 35)) {
       m.phase = BossPhase.exposed;
       m.pause = 0;
       m.productionTick = 0;
-      _launch(m);
+      if (!bossActs) _launch(m);
     }
   }
 
   void _fell(Mother m) {
+    m.castLeft = 0;
+    m.stagger = 0;
     _queenKilled = tick;
     for (final pod in m.pods) {
       pod.hp = 0;
@@ -102,7 +131,7 @@ extension FactoryBattle on Game {
         };
     for (final pod in m.pods) {
       final wings = m.phase == BossPhase.shield;
-      if (!wings && pod.hp == 0) continue;
+      if (!m.mad && !wings && pod.hp == 0) continue;
       final col = wings ? (pod.column < 4 ? 1 : 7) : pod.column;
       final count = type == RobotType.swarm ? 10 : 1;
       for (var i = 0; i < count; i++) {
@@ -127,6 +156,7 @@ extension FactoryBattle on Game {
   void _factoryStep() {
     final m = mother;
     if (m == null || m.core.hp == 0) return;
+    if (bossActs && _actStep(m)) return;
     if (m.kind != BossKind.queen) {
       _bossStep(m);
       return;
@@ -134,7 +164,7 @@ extension FactoryBattle on Game {
     for (final part in [m.core, ...m.pods]) {
       if (part.hidden > 0) part.hidden--;
     }
-    if (queenMoves.isNotEmpty && m.abilityClock++ % (5 * hz) == 0) {
+    if (!m.mad && queenMoves.isNotEmpty && m.abilityClock++ % (5 * hz) == 0) {
       final move = queenMoves[m.abilityIndex++ % queenMoves.length];
       switch (move) {
         case QueenMove.eggs:

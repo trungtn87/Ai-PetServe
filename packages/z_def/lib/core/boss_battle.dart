@@ -10,7 +10,7 @@ extension BossBattle on Game {
   static const castEvery = 6 * hz;
 
   void _deployBoss(BossKind kind) {
-    final (:body, :side) = kind.parts(scenario.bossHealth);
+    final (:body, :side) = kind.parts(_bossHealth);
     final core = BossPart(_robotId++, 4, body, tick, kind);
     final pods = [
       if (side > 0)
@@ -23,6 +23,7 @@ extension BossBattle on Game {
   /// Sát thương trùm nhận sau điểm yếu.
   int _bossTaken(BossPart r, int amount) {
     final m = mother!;
+    if (m.stagger > 0) amount = amount * 3 ~/ 2;
     final raging = m.phase == BossPhase.exposed;
     return switch (m.kind) {
       BossKind.eye => m.shut ? amount ~/ 4 : amount * 3 ~/ 2,
@@ -46,14 +47,20 @@ extension BossBattle on Game {
       _fell(m);
       return;
     }
-    if (m.kind == BossKind.eye && !m.split && core.hp * 2 <= core.maxHp) {
+    _checkAct(m);
+    if (m.kind == BossKind.eye &&
+        !m.split &&
+        core.hp * 100 <= core.maxHp * (bossActs ? 70 : 50)) {
       m.split = true;
       m.burstAt = tick;
       for (var i = 0; i < 6; i++) {
         _call(m, RobotType.flying, const [1, 2, 3, 5, 6, 7][i]);
       }
     }
-    if (core.hp * 100 < core.maxHp * 35) m.phase = BossPhase.exposed;
+    if (core.hp * 100 < core.maxHp * 35 ||
+        bossActs && core.hp * 100 == core.maxHp * 35) {
+      m.phase = BossPhase.exposed;
+    }
   }
 
   /// Bình độc vỡ: quái đứng gần mất ba phần năm máu.
@@ -90,7 +97,7 @@ extension BossBattle on Game {
       case BossKind.giant:
         if (m.clock % castEvery == 0) _toss(m);
       case BossKind.hound:
-        if (m.clock % castEvery == 0) _breathe(m);
+        if (m.clock % (m.act >= 2 ? 5 * hz : castEvery) == 0) _breathe(m);
       case BossKind.queen:
         break;
     }
@@ -111,13 +118,15 @@ extension BossBattle on Game {
     if (open.isEmpty) return;
     double distance(Tower t) =>
         pow(t.column - 4, 2).toDouble() + pow(slotRow(t.slot) - m.core.y, 2);
-    final t = open.reduce((a, b) => distance(a) <= distance(b) ? a : b);
-    t.offline = 4 * hz;
-    t.venom = 4 * hz;
-    m.castAt = tick;
-    m.targets
-      ..clear()
-      ..add(t.slot);
+    m.targets.clear();
+    for (var i = 0; i < (m.act >= 2 ? 2 : 1) && open.isNotEmpty; i++) {
+      final t = open.reduce((a, b) => distance(a) <= distance(b) ? a : b);
+      t.offline = 4 * hz;
+      t.venom = 4 * hz;
+      m.castAt = tick;
+      m.targets.add(t.slot);
+      open.remove(t);
+    }
   }
 
   /// Mỗi đầu còn sống phun một luồng lửa xuống tường.

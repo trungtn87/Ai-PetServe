@@ -32,7 +32,8 @@ class Challenge {
   static const target = 30;
   static const seconds = 60;
 
-  String get label => switch (id) {
+  String get label => describe(false);
+  String describe(bool mad) => switch (id) {
     ChallengeId.threeTowers => 'Chỉ mang 3 tháp',
     ChallengeId.noMain => 'Không mang ${towerLabel(main!)}',
     ChallengeId.noRoots => 'Không dùng Vá tường',
@@ -41,7 +42,7 @@ class Challenge {
     ChallengeId.noBurst => 'Không dùng Bùng sức',
     ChallengeId.steady => 'Không bán hay dời tháp',
     ChallengeId.feared => 'Đánh vào điểm yếu · ${element!.label} ≥ $target%',
-    ChallengeId.queen60 => 'Hạ ${boss.label} trong $seconds giây',
+    ChallengeId.queen60 => 'Hạ ${boss.title(mad)} trong $seconds giây',
   };
 
   static String towerLabel(String name) =>

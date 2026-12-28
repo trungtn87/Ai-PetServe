@@ -83,6 +83,7 @@ class AreaSession extends ChangeNotifier {
     if (a == null || b == null) return false;
     String team(String raw) => jsonEncode(
       (jsonDecode(raw) as Map)
+        ..remove('command')
         ..remove('gifts')
         ..remove('bosses'),
     );

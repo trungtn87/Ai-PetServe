@@ -146,6 +146,8 @@ void main() {
         var n = 0;
         for (var seed = 1; seed <= 200; seed++) {
           final run = PilotRun(floor: 1, level: 9, seed: seed)
+            // Đo riêng cổng đầu, trước khi hộp hay kẻ trộm tặng món khác.
+            ..tick = 6 * pilotHz - 1
             ..gifts.addAll(gifts);
           while (run.gates.isEmpty) {
             run.step();
@@ -161,6 +163,12 @@ void main() {
     });
 
     test('Từng món ghép làm đúng việc của nó', () {
+      // Đạn chính đã tăng 30%, kiểm tra riêng để tách khỏi sát thương ghép.
+      final base = PilotRun(floor: 1, level: 1, seed: 1);
+      while (base.shots.isEmpty) {
+        base.step();
+      }
+      expect(base.shots.first.damage, closeTo(base.damage * 1.3, .001));
       double hurt(MechCombo combo, bool half, double x, double y) {
         final run = _field(combo, half: half);
         final e = _put(run, Prey.heavy, x, y);

@@ -198,6 +198,12 @@ class _AreaMapState extends State<AreaMap> {
     _jump();
   }
 
+  // Qua mốc đã mở ô kế tiếp nhưng điểm chỉ vào bảng khi chốt ván.
+  int? _liveScore(AreaEntry? e) =>
+      e != null && e.passed && e.top.isEmpty && book.current == e.id
+      ? book.score
+      : null;
+
   void _ranking(AreaEntry e) => showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
@@ -211,7 +217,7 @@ class _AreaMapState extends State<AreaMap> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              AreaRank(e),
+              AreaRank(e, playing: _liveScore(e)),
               const SizedBox(height: 8),
               MainButton('Về bản đồ', onTap: () => Navigator.pop(context)),
             ],
@@ -331,6 +337,14 @@ class _AreaMapState extends State<AreaMap> {
 
   Widget _tile(int id, double width) {
     final e = book.entries[id], boss = isBossArea(id), picked = id == selected;
+    final live = _liveScore(e);
+    final score = live ?? e?.best ?? 0;
+    final medal = e?.medalFor(score) ?? 0;
+    final label = live != null
+        ? 'Đang chơi'
+        : e?.passed == true
+        ? 'Kỷ lục'
+        : 'Qua khu';
     final border = picked
         ? GcColors.energy
         : e == null
@@ -338,7 +352,7 @@ class _AreaMapState extends State<AreaMap> {
         : boss
         ? GcColors.enemy
         : e.passed
-        ? medalColors[e.medal]
+        ? medalColors[medal]
         : GcColors.textMuted;
     final color = e == null
         ? const Color(0xe9161e2a)
@@ -357,7 +371,7 @@ class _AreaMapState extends State<AreaMap> {
         ? session.failed.contains(id)
               ? 'Thử lại'
               : 'Máy đang đánh thử'
-        : points(e.passed ? e.best : e.marks!.pass);
+        : points(e.passed ? score : e.marks!.pass);
     final kind = BossKind.at(regionOf(id));
     final child = boss
         ? Row(
@@ -370,16 +384,14 @@ class _AreaMapState extends State<AreaMap> {
                   children: [
                     _fit('Khu $id · ${ready ? kind.label : "Khu trùm"}', 16),
                     _fit(
-                      ready
-                          ? '${e!.passed ? "Kỷ lục" : "Qua khu"} · $title'
-                          : title,
+                      ready ? '$label · $title' : title,
                       15,
                       GcColors.energy,
                     ),
                   ],
                 ),
               ),
-              if (e?.passed == true) AreaMedal(e!.medal, size: 28),
+              if (e?.passed == true) AreaMedal(medal, size: 28),
               if (ready)
                 SizedBox(
                   width: width * .38,
@@ -414,7 +426,7 @@ class _AreaMapState extends State<AreaMap> {
                 Positioned(
                   top: width * .25,
                   left: width * .08,
-                  child: AreaMedal(e!.medal, size: width * .23),
+                  child: AreaMedal(medal, size: width * .23),
                 ),
               if (!ready)
                 Padding(
@@ -433,8 +445,8 @@ class _AreaMapState extends State<AreaMap> {
                       padding: const EdgeInsets.symmetric(horizontal: 5),
                       child: Column(
                         children: [
-                          if (!e!.passed)
-                            _fit('Qua khu', 10, GcColors.textMuted),
+                          if (!e!.passed || live != null)
+                            _fit(label, 10, GcColors.textMuted),
                           _fit(
                             title,
                             14,
@@ -482,6 +494,7 @@ class _AreaMapState extends State<AreaMap> {
   Widget _preview(AreaEntry e) {
     final a = e.pending == null ? _area(e) : null, m = e.marks;
     final resume = book.current == selected;
+    final live = _liveScore(e);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -506,6 +519,12 @@ class _AreaMapState extends State<AreaMap> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           _fit('Khu $selected · ${a.map.label}', 17),
+                          if (live != null || e.top.isNotEmpty)
+                            _fit(
+                              '${live == null ? "Kỷ lục" : "Đang chơi"} · ${points(live ?? e.best)}',
+                              13,
+                              GcColors.energy,
+                            ),
                           _fit(
                             'Quái chính · ${a.lead.label} · ${a.weather.label}',
                             13,
@@ -529,6 +548,7 @@ class _AreaMapState extends State<AreaMap> {
                                 Flexible(
                                   child: TowerIcon(
                                     t,
+                                    coating: p.command.paint(t),
                                     size: 43,
                                     tier: towerTier(p.level(t)),
                                   ),

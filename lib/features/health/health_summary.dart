@@ -44,11 +44,11 @@ String _unavailable(HealthPart part, String state) {
   };
   return switch (state) {
     'foreground' => 'Mở app Z rồi hỏi lại để mình đọc bước chân',
-    'off' => 'Bạn chưa bật ghi giờ ngủ.',
+    'off' => 'Bạn chưa bật ghi giờ ngủ. Mở Sức khỏe → Giờ ngủ để bật.',
     'denied' =>
       part == HealthPart.steps
-          ? 'Z thiếu quyền đọc bước chân trong Health Connect.'
-          : 'Z thiếu quyền Hoạt động thể chất để ghi giờ ngủ.',
+          ? 'Z thiếu quyền đọc bước chân trong Health Connect. Mở Health Connect → Quyền ứng dụng → Z → Bước chân.'
+          : 'Z thiếu quyền Hoạt động thể chất để ghi giờ ngủ. Mở Cài đặt → Ứng dụng → Z → Quyền.',
     'unsupported' => '$name chưa được hỗ trợ trên máy này.',
     'install' => 'Cần cài hoặc cập nhật Health Connect để đọc bước chân.',
     'ok' || 'on' => '$name chưa có số liệu.',
@@ -114,7 +114,7 @@ HealthSummary summarizeHealth(HealthData data, DateTime now) {
         final total = values.fold(Duration.zero, (a, b) => a + b.duration);
         final average = values.isEmpty
             ? ''
-            : 'trung bình ${_duration(total ~/ values.length)}, ';
+            : '${_duration(total)} tổng cộng, trung bình ${_duration(total ~/ values.length)}, ';
         reports.add(
           '- $period: $average${_coverage(values.length, n, 'đêm')}, thiếu ${n - values.length} đêm, '
           '${values.where((v) => v.manual).length} đêm tự sửa, ${values.where((v) => v.partial).length} đêm máy thiếu đoạn',
@@ -146,7 +146,7 @@ HealthSummary summarizeHealth(HealthData data, DateTime now) {
             ? '7 ngày qua'
             : '30 ngày';
         reports.add(
-          '- $period: ${values.isEmpty ? 'không ghi chuyến nào' : '${values.length} chuyến, ${km.toStringAsFixed(2)} km, ${_duration(duration)}'}',
+          '- $period: ${values.isEmpty ? 'không ghi chuyến nào' : '${values.length} chuyến, ${km.toStringAsFixed(2)} km, ${_duration(duration)}, trung bình ${(km / values.length).toStringAsFixed(2)} km/chuyến'}',
         );
         if (n == 30 && values.isNotEmpty) {
           labels.add('chuyến đạp');

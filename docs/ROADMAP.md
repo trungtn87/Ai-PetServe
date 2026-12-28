@@ -4,13 +4,16 @@
 
 [V3 “Z ơi”](owner/VOICE-WAKE.md) · Đã ghép vào main trên 2.42.0+4084. Mặc định tắt. Mở Cài đặt → Z nổi → Gọi “Z ơi” để học ba mẫu và bật một phiên cả khi dùng app khác. Chờ thử nhận giọng, độ trễ và pin trên điện thoại thật.
 
-[Ổn định dữ liệu · Đợt 01, kế hoạch 1.2](owner/ON-DINH-DU-LIEU-01.md) · T1–T3 trên nền 2.42.0+4084. Bảo toàn tệp chat và hàng chờ, giữ nháp đến khi lưu, hẹn lại MoneyFlow khi Drive trả 429. Đã viết và kiểm tra bằng dữ liệu giả. Chờ kiểm tra APK, thử điện thoại và Owner nghiệm thu. Chưa chuyển Đợt 02.
+[Xử lý trên máy · Đợt 02, kế hoạch 1.2](owner/XU-LY-TAI-MAY-02.md) · Z nhận lệnh tại máy trong app và Z nổi. Tạm tắt gọi AI trong chat, sức khỏe, MoneyFlow, báo thức, cấu hình và Z Desk. Giữ khóa, lịch sử và các thao tác trực tiếp. Đã viết trên nền Đợt 01 và thử bằng dữ liệu giả. Chờ thử Android, Windows và Owner nghiệm thu. Đợt 03 hoãn, chưa bắt đầu Đợt 04.
+
+[Ổn định dữ liệu · Đợt 01, kế hoạch 1.2](owner/ON-DINH-DU-LIEU-01.md) · T1–T3 trên nền 2.42.0+4084. Bảo toàn tệp chat và hàng chờ, giữ nháp đến khi lưu, hẹn lại MoneyFlow khi Drive trả 429. Đã viết và kiểm tra bằng dữ liệu giả. Chờ kiểm tra APK, thử điện thoại và Owner nghiệm thu.
+
 
 [Sức khỏe trên Drive · 2.42.0+4084](owner/SUC-KHOE.md#trên-drive) · Xem 12 tháng trên máy, tự lưu số và đường đi khi đăng nhập Google, chép lại phần thiếu khi đổi máy. Đã viết, chờ Owner thử máy.
 
 [Z def · Làm mới giao diện · 2.41.0+4082](owner/Z-DEF.md#làm-mới-giao-diện) · Căn cứ gọn trên máy nhỏ, tranh quái và tháp mới, bộ lọc nâng cấp, cảnh báo trùm, so sánh bản lưu. Giữ nguyên luật chơi và bản lưu v10. Chờ thử điện thoại và Owner duyệt.
 
-[Hỏi Z về sức khỏe trong Chat · 2.40.0+4081](owner/SUC-KHOE.md#hỏi-z-trong-chat) · [PR #126](https://github.com/trungtn87/Ai-PetServe/pull/126). Hỏi trực tiếp bằng chữ hoặc giọng. Khi nhận câu rõ về số của mình, điện thoại tính số tổng và trung bình cho Gemini miễn phí. Claude dự phòng theo C1. Tin riêng chỉ lưu trên máy. Chờ Owner thử trong app và Z nổi.
+[Hỏi Z về sức khỏe trong Chat · 2.40.0+4081](owner/SUC-KHOE.md#hỏi-z-trong-chat) · [PR #126](https://github.com/trungtn87/Ai-PetServe/pull/126). Hỏi trực tiếp bằng chữ hoặc giọng. Ở bản 2.40, điện thoại tính số tổng và trung bình cho Gemini, Claude dự phòng theo C1. Từ Đợt 02, Z hiển thị số tại máy và dừng cả hai đường gọi. Tin riêng chỉ lưu trên máy. Chờ Owner thử trong app và Z nổi.
 
 [Đếm ngược và chuông nhắc việc · 2.39.0+4080](z_alarm.md#đếm-ngược) · Đặt một hoặc nhiều lượt, nghỉ giữa lượt, bật chuông riêng từng việc. Chờ thử máy.
 

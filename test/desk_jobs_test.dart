@@ -102,6 +102,7 @@ class _FakeDesk {
       });
 
   void waitFor(String jobId, String title) {
+    jobs[jobId] ??= {'id': jobId, 'text': title, 'updatedAt': 1, 'steps': []};
     jobs[jobId]!
       ..['state'] = 'waiting'
       ..['approval'] = <String, Object?>{'id': 'ap_1', 'title': title, 'detail': 'Máy sẽ chờ một phút', 'kind': 'power', 'expiresAt': 9};
@@ -195,7 +196,7 @@ class _Brain implements AiBrainProvider {
 
 void main() {
   group('Lệnh việc có chữ ký', () {
-    test('giao việc, xem việc mới nhất khi mở lại, duyệt bước tắt máy', () async {
+    test('chỉ xem việc chờ khi mở lại, chặn gửi và duyệt', () async {
       final (controller, fake) = await _rig();
       await controller.attach();
       expect(controller.available, isTrue);
@@ -205,23 +206,17 @@ void main() {
       expect(fake.commands.single['action'], 'job.status');
       expect(controller.job, isNull);
 
-      expect(await controller.submit('  Tắt máy giúp mình  '), isTrue);
-      final submit = fake.commands.last;
-      expect(submit['action'], 'job.submit');
-      expect(submit['params'], <String, Object?>{'text': 'Tắt máy giúp mình', 'requestId': 'req-test-1'});
-      expect(controller.job!.state, 'running');
-
+      expect(await controller.submit('  Tắt máy giúp mình  '), isFalse);
+      expect(fake.commands.single['action'], 'job.status');
       fake.waitFor('job_1', 'Tắt máy');
       await controller.refresh();
       expect(controller.job!.isWaiting, isTrue);
       expect(controller.job!.approval!.title, 'Tắt máy');
 
       await controller.decide(approve: true);
-      final decide = fake.commands.last;
-      expect(decide['action'], 'job.decide');
-      expect(decide['params'], <String, Object?>{'jobId': 'job_1', 'approvalId': 'ap_1', 'approve': true});
-      expect(controller.job!.state, 'done');
-      expect(controller.job!.result, 'Đã hẹn tắt máy sau 60 giây.');
+      expect(fake.commands.every((e) => e['action'] == 'job.status'), isTrue);
+      expect(controller.job!.state, 'waiting');
+      expect(controller.notice, contains('tạm tắt'));
       controller.dispose();
 
       // Mở lại khung chat: hỏi việc mới nhất, không cần nhớ mã việc.
@@ -236,28 +231,30 @@ void main() {
       again.dispose();
     });
 
-    test('mất mạng khi giao việc thì gửi lại cùng mã yêu cầu, máy không tạo việc thứ hai', () async {
+    test('không thử gửi hay gửi lại việc AI khi mất mạng', () async {
       final (controller, fake) = await _rig();
       await controller.attach();
       await controller.setEnabled(true);
       fake.dropNextReply = true;
-      expect(await controller.submit('Xem ghi chú'), isTrue);
-      final submits = fake.commands.where((c) => c['action'] == 'job.submit').toList();
-      expect(submits, hasLength(2));
-      expect(submits.map((c) => (c['params']! as Map)['requestId']).toSet(), <Object?>{'req-test-1'});
-      expect(submits[0]['id'], isNot(submits[1]['id']), reason: 'mỗi lần gửi là một lệnh mới, chống gửi lại vẫn đúng');
-      expect(fake.jobs, hasLength(1));
+      expect(await controller.submit('Xem ghi chú'), isFalse);
+      expect(fake.commands.single['action'], 'job.status');
+      expect(fake.jobs, isEmpty);
       controller.dispose();
     });
 
-    test('dừng việc, và hỏi máy 2 giây một lần chỉ khi khung chat mở', () async {
-      final (controller, fake) = await _rig();
-      await controller.attach();
-      await controller.setEnabled(true);
-      await controller.submit('Cho máy ngủ');
-      await Future<void>.delayed(const Duration(milliseconds: 70));
-      final polled = fake.commands.where((c) => c['action'] == 'job.status').length;
-      expect(polled, greaterThan(1));
+    test(
+      'dừng việc, và hỏi máy 2 giây một lần chỉ khi khung chat mở',
+      () async {
+        final (controller, fake) = await _rig();
+        await controller.attach();
+        await controller.setEnabled(true);
+        fake.waitFor('job_1', 'Cho máy ngủ');
+        await controller.refresh();
+        await Future<void>.delayed(const Duration(milliseconds: 70));
+        final polled = fake.commands
+            .where((c) => c['action'] == 'job.status')
+            .length;
+        expect(polled, greaterThan(1));
 
       controller.detach();
       final before = fake.commands.length;
@@ -358,37 +355,44 @@ void main() {
       await tester.enterText(find.byType(TextField), text);
       await tester.testTextInput.receiveAction(TextInputAction.send);
       await tester.pump();
-      expect(api.calls.last, 'submit:$text');
+      expect(api.calls, ['status:-']);
+      expect(find.text(text), findsOneWidget);
       expect(reads, isEmpty);
       expect(brain.prompts, isEmpty);
       expect(await repo.countMessages(), 0);
       await tester.pumpWidget(const SizedBox());
     });
 
-    testWidgets('bật Máy tính, giao việc, bấm Cho chạy; tin nhắn không sang AI điện thoại', (tester) async {
+    testWidgets('bật Máy tính chỉ xem việc cũ, không gửi hoặc duyệt', (
+      tester,
+    ) async {
       final (repo, brain, api) = await pump(tester);
+      api.current = api._job(
+        'waiting',
+        approval: const DeskJobApproval(
+          id: 'old',
+          title: 'Tắt máy',
+          detail: 'Đợi',
+          kind: 'power',
+          expiresAt: 9,
+        ),
+      );
       expect(find.byKey(const Key('mini_chat_desk_toggle')), findsOneWidget);
 
       await tester.tap(find.byKey(const Key('mini_chat_desk_toggle')));
       await tester.pump();
-      expect(find.text('Giao việc cho May-thu'), findsOneWidget);
+      expect(find.text('Lịch sử Z Desk'), findsOneWidget);
       expect(api.calls, <String>['status:-']);
 
       await tester.enterText(find.byType(TextField), 'Tắt máy giúp mình');
       await tester.testTextInput.receiveAction(TextInputAction.send);
       await tester.pump();
-      expect(api.calls.last, 'submit:Tắt máy giúp mình');
+      expect(api.calls, ['status:-']);
       expect(brain.prompts, isEmpty);
       expect(find.text('Máy muốn: Tắt máy'), findsOneWidget);
-      expect(find.text('Chờ bạn duyệt · gemini-3.6-flash'), findsOneWidget);
-
-      await tester.tap(find.byKey(const Key('desk_job_approve')));
-      await tester.pump();
-      expect(api.calls.last, 'decide:true');
-      expect(find.text('Đã hẹn tắt máy sau 60 giây.'), findsOneWidget);
-      expect(find.byKey(const Key('desk_job_approval')), findsNothing);
-      expect(find.byKey(const Key('desk_job_cancel')), findsNothing);
-
+      expect(find.byKey(const Key('desk_job_approval')), findsOneWidget);
+      expect(find.byKey(const Key('desk_job_approve')), findsNothing);
+      expect(find.byKey(const Key('desk_job_deny')), findsNothing);
       final history = await tester.runAsync(() => repo.readConversation());
       expect(history!.messages, isEmpty, reason: 'việc cho máy tính không vào bộ nhớ chat');
 
@@ -398,21 +402,15 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
 
-    testWidgets('Từ chối và Dừng việc', (tester) async {
+    testWidgets('Dừng việc cũ vẫn dùng được', (tester) async {
       final (_, _, api) = await pump(tester);
+      api.current = api._job('running');
       await tester.tap(find.byKey(const Key('mini_chat_desk_toggle')));
       await tester.pump();
       await tester.enterText(find.byType(TextField), 'Khởi động lại máy');
       await tester.testTextInput.receiveAction(TextInputAction.send);
       await tester.pump();
-      await tester.tap(find.byKey(const Key('desk_job_deny')));
-      await tester.pump();
-      expect(api.calls.last, 'decide:false');
-      expect(find.text('Không làm được · gemini-3.6-flash'), findsOneWidget);
-
-      await tester.enterText(find.byType(TextField), 'Cho máy ngủ');
-      await tester.testTextInput.receiveAction(TextInputAction.send);
-      await tester.pump();
+      expect(api.calls, ['status:-']);
       await tester.tap(find.byKey(const Key('desk_job_cancel')));
       await tester.pump();
       expect(api.calls.last, 'cancel');

@@ -197,19 +197,16 @@ void main() {
       );
     },
   );
-  test(
-    'only explicit PC request and approval can reach the paired desk',
-    () async {
-      expect(
-        (await voice.hear('Máy tính mở thư mục mẫu')).text,
-        contains('Máy mẫu'),
-      );
-      expect(desk.sent, isEmpty);
-      await voice.hear('Đồng ý');
-      await voice.hear('Đồng ý');
-      expect(desk.sent, ['mở thư mục mẫu']);
-    },
-  );
+  test('02D explicit voice requests also stay local', () async {
+    expect(
+      (await voice.hear('Máy tính mở thư mục mẫu')).draft,
+      contains('mở thư mục mẫu'),
+    );
+    expect(desk.sent, isEmpty);
+    await voice.hear('Đồng ý');
+    await voice.hear('Đồng ý');
+    expect(desk.sent, isEmpty);
+  });
   test(
     'ambiguous task names stay manual and cannot be voice-approved',
     () async {
@@ -236,17 +233,14 @@ void main() {
       'minutes': 20,
     });
   });
-  test(
-    'lost response from PC never leaves an active or repeatable job',
-    () async {
-      desk.loseReply = true;
-      await voice.hear('Máy tính mở thư mục mẫu');
-      await voice.hear('Đồng ý');
-      await voice.hear('Đồng ý');
-      expect(desk.sent, hasLength(1));
-      expect((await slot.read()).$2!.steps.single.stage, Stage.uncertain);
-    },
-  );
+  test('unavailable PC never gets a pending job to retry', () async {
+    desk.loseReply = true;
+    await voice.hear('Máy tính mở thư mục mẫu');
+    await voice.hear('Đồng ý');
+    await voice.hear('Đồng ý');
+    expect(desk.sent, isEmpty);
+    expect((await slot.read()).$2, isNull);
+  });
   test('PC disabled after asking, and private text stays local', () async {
     expect((await voice.hear('Ghi chú riêng Vé xe')).note, isNotNull);
     expect((await voice.hear('Máy tính ghi chú riêng vé xe')).draft, isNotNull);

@@ -11,6 +11,7 @@ import { openToolBox, type AgentTool, type Opener, type ToolBox } from './tools.
 import type { FetchLike, ModelClient, Vendor } from './types.js';
 
 export const MAX_JOB_TEXT = 2000;
+export const PAUSED = 'AI trên Z Desk đang tạm tắt. Các việc cũ được giữ lại.';
 
 export interface AgentSetup {
   agent: AgentConfig;
@@ -78,7 +79,7 @@ function defaultClient(fetchFn?: FetchLike) {
  * Hàng việc của Z Desk: nhận việc từ điện thoại hoặc cửa sổ, chạy lần lượt từng việc,
  * giữ thẻ duyệt cho bước ghi và lệnh nguồn, cho dừng việc bất kỳ lúc nào.
  */
-export class AgentService {
+export class AgentQueue {
   private readonly now: () => number;
   private readonly queue: string[] = [];
   private readonly listeners = new Set<Listener>();
@@ -94,7 +95,7 @@ export class AgentService {
     return this.secrets;
   }
 
-  constructor(private readonly options: AgentServiceOptions) {
+  constructor(protected readonly options: AgentServiceOptions) {
     this.now = options.now ?? Date.now;
     this.deskLog = options.deskLog ?? new DeskLog();
   }
@@ -470,4 +471,30 @@ export function viewJob(job: Job, stepLimit = 30): JobView {
     model: job.models[job.models.length - 1] ?? null,
     private: job.private,
   };
+}
+
+// Both signed phone commands and the local control server use history mode.
+// No stored key, model selection or MCP configuration enables execution.
+export class AgentService extends AgentQueue {
+  override async start(): Promise<void> {
+    await this.options.store.load('preserve');
+  }
+
+  override async submit(_input: SubmitInput): Promise<Job> {
+    throw new RemoteError('JOBS_OFF', PAUSED, 503);
+  }
+
+  override async decide(_jobId: string, _approvalId: string, _approve: boolean, _deviceId?: string): Promise<Job> {
+    throw new RemoteError('JOBS_OFF', PAUSED, 503);
+  }
+
+  override async cancel(jobId: string, deviceId?: string): Promise<Job> {
+    const job = await this.get(jobId, deviceId);
+    if (FINISHED.includes(job.state)) throw new RemoteError('JOB_STATE', 'Việc này đã kết thúc.', 409);
+    await this.options.store.update(job.id, current => {
+      current.state = 'cancelled';
+      delete current.approval;
+    });
+    return this.get(job.id, deviceId);
+  }
 }

@@ -5,6 +5,8 @@ import 'dart:ui' show IsolateNameServer;
 import 'package:material_ui/material_ui.dart';
 
 import '../daily_dashboard/daily_data.dart';
+import '../alarm/data/alarm_platform.dart';
+import '../alarm/presentation/alarm_list_screen.dart';
 import 'personal_memory_screen.dart';
 
 /// Chỉ engine chính nhận bản nháp. Intent mở app không mang nội dung.
@@ -19,7 +21,7 @@ class PrivateNoteHost {
     IsolateNameServer.removePortNameMapping(_name);
     IsolateNameServer.registerPortWithName(_inbox.sendPort, _name);
     _inbox.listen((message) async {
-      if (message case (String text, SendPort reply, int deadline)) {
+      if (message case (String? text, SendPort reply, int deadline)) {
         bool valid() =>
             !_disposed && DateTime.now().millisecondsSinceEpoch < deadline;
         while (valid() &&
@@ -29,7 +31,13 @@ class PrivateNoteHost {
           await Future<void>.delayed(const Duration(milliseconds: 50));
         }
         final nav = key.currentState;
-        reply.send(valid() && nav != null && await open(nav, text, valid));
+        reply.send(
+          valid() &&
+              nav != null &&
+              (text == null
+                  ? await openAlarm(nav, valid)
+                  : await open(nav, text, valid)),
+        );
       }
     });
   }
@@ -66,8 +74,37 @@ class PrivateNoteHost {
     return true;
   }
 
-  static Future<bool> handoff(
-    String text,
+  // Share the existing foreground/unlock guard. An alarm request carries
+  // no chat text across engines and can only open the manual editor.
+  static Future<bool> openAlarm(
+    NavigatorState nav,
+    bool Function() valid,
+  ) async {
+    if (!await DailySource().available() ||
+        !valid() ||
+        !nav.mounted ||
+        WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+      return false;
+    }
+    unawaited(
+      nav.push<void>(
+        MaterialPageRoute(
+          builder: (_) =>
+              AlarmListScreen(platform: AlarmPlatform.instance, create: true),
+        ),
+      ),
+    );
+    return true;
+  }
+
+  static Future<bool> handoff(String text, Future<bool> Function() openApp) =>
+      _handoff(text, openApp);
+
+  static Future<bool> handoffAlarm(Future<bool> Function() openApp) =>
+      _handoff(null, openApp);
+
+  static Future<bool> _handoff(
+    String? text,
     Future<bool> Function() openApp,
   ) async {
     if (!await DailySource().available() || !await openApp()) return false;

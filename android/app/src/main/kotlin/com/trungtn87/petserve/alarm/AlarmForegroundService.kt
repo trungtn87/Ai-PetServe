@@ -190,7 +190,8 @@ class AlarmForegroundService : Service() {
             maintainWakeLock(now)
             val stage = scheduler.prefs.getString("stage", "RINGING")
             if (!activityVisible && answerRemaining != null) setAnswerPaused(false)
-            if (stage == "EVALUATING" && now >= scheduler.prefs.getLong("deadline", 0)) {
+            // Only an old process can leave a pending online evaluation.
+            if (stage == "EVALUATING") {
                 finishEvaluation(false, true)
             } else if ((stage == "GRACE_MUTE" || stage == "OFFLINE_FALLBACK") && answerRemaining == null && now >= scheduler.prefs.getLong("deadline", 0)) {
                 resumeRingtone()
@@ -217,8 +218,7 @@ class AlarmForegroundService : Service() {
     fun pause(seconds: Int) {
         check(active?.getBoolean("englishMission") == true)
         check(scheduler.prefs.getString("stage", "RINGING") == "RINGING")
-        val stage = if (scheduler.prefs.getBoolean("fallback", false)) "OFFLINE_FALLBACK" else "GRACE_MUTE"
-        scheduler.prefs.edit().putString("stage", stage)
+        scheduler.prefs.edit().putString("stage", "OFFLINE_FALLBACK").putBoolean("fallback", true)
             .putLong("wallDeadline", System.currentTimeMillis() + seconds.coerceIn(1, 60) * 1000L).putLong("deadline", SystemClock.elapsedRealtime() + seconds.coerceIn(1, 60) * 1000L).commit()
         silence()
     }
@@ -306,7 +306,8 @@ class AlarmForegroundService : Service() {
     private fun silence() { player?.release(); player = null; vibrator?.cancel(); vibrator = null }
 
     fun acceptsOfflineAnswer(): Boolean =
-        scheduler.prefs.getString("stage", "") == "OFFLINE_FALLBACK" &&
+        active?.getBoolean("englishMission") == true &&
+            scheduler.prefs.getString("stage", "") in listOf("GRACE_MUTE", "OFFLINE_FALLBACK") &&
             (answerRemaining != null || SystemClock.elapsedRealtime() < scheduler.prefs.getLong("deadline", 0))
 
     fun isSession(id: String) = active?.optString("sessionId") == id

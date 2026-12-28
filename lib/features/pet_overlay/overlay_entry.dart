@@ -8,11 +8,9 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/bridge/overlay_bridge.dart';
 import '../../core/bridge/overlay_message.dart';
 import '../../core/storage/connection_storage.dart';
-import '../../core/storage/secure_key_storage.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/theme_mode_store.dart';
-import '../ai_brain/ai_config.dart';
-import '../ai_brain/gemini_ai_brain_provider.dart';
+import '../ai_brain/ai_brain_provider.dart';
 import '../drive_hub/drive_hub_service.dart';
 import '../google_drive/google_drive_backend.dart';
 import '../memory/sqlite_memory_repository.dart';
@@ -101,14 +99,6 @@ class _PetOverlayAppState extends State<_PetOverlayApp> {
     onTaskAdded: (title, ai, id, scope) =>
         _briefing.rememberTask(title, ai, id: id, scope: scope),
   );
-  late final GeminiAiBrainProvider _aiBrain = GeminiAiBrainProvider.withStores(
-    keyStorage: const FlutterSecureKeyStorage(),
-    configStore: const AiConfigStore(connection: PetServeConnectionStorage()),
-    driveHubService: _driveHubService,
-    reloadConfig: true,
-    onErrorLog: _sendAiErrorLog,
-  );
-
   late final ChatLogSync _chatLogSync = ChatLogSync(
     store: _memoryRepository,
     hub: _driveHubService,
@@ -144,28 +134,10 @@ class _PetOverlayAppState extends State<_PetOverlayApp> {
     }
   }
 
-  void _sendAiErrorLog(String code, String detail) {
-    unawaited(
-      widget.bridge
-          .send(
-            OverlayMessage.now(
-              type: OverlayMessageType.custom,
-              payload: <String, dynamic>{
-                'event': 'aiError',
-                'code': code,
-                'detail': detail,
-              },
-            ),
-          )
-          .catchError((Object _) {}),
-    );
-  }
-
   @override
   void dispose() {
     unawaited(_subscription?.cancel());
     _chatLogSync.dispose();
-    _aiBrain.dispose();
     _driveHubService.dispose();
     unawaited(_alarmStorage.close());
     unawaited(_memoryRepository.close());
@@ -184,7 +156,7 @@ class _PetOverlayAppState extends State<_PetOverlayApp> {
         type: MaterialType.transparency,
         child: PetOverlayView(
           bridge: widget.bridge,
-          aiBrain: _aiBrain,
+          aiBrain: const DisabledAiBrain(),
           memoryRepository: _memoryRepository,
         ),
       ),

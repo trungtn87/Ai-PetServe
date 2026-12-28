@@ -388,7 +388,6 @@ class ActionRunner {
       Future<bool> current() async {
         final state = await slot.repo.readConversation(limit: 0);
         if (state.session != plan.session ||
-            state.interpreter != null ||
             state.lastInsertedId != lastMessageId) {
           return false;
         }

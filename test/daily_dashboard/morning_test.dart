@@ -5,13 +5,11 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:petserve/core/storage/drive_hub_storage.dart';
-import 'package:petserve/core/storage/secure_key_storage.dart';
 import 'package:petserve/features/alarm/data/alarm_platform.dart';
 import 'package:petserve/features/alarm/data/alarm_storage.dart';
 import 'package:petserve/features/alarm/data/briefing_repository.dart';
 import 'package:petserve/features/alarm/data/vocab_repository.dart';
 import 'package:petserve/features/alarm/domain/alarm_state.dart';
-import 'package:petserve/features/alarm/domain/z_vocab_grader.dart';
 import 'package:petserve/features/alarm/presentation/alarm_host.dart';
 import 'package:petserve/features/alarm/presentation/alarm_ringing_screen.dart';
 import 'package:petserve/features/alarm/presentation/alarm_theme.dart';
@@ -34,11 +32,6 @@ class _Drive extends DriveHubService {
     calls++;
     return result.future;
   }
-}
-
-class _NoKeys implements SecureKeyStorage {
-  @override
-  dynamic noSuchMethod(Invocation invocation) => fail('Unexpected key access');
 }
 
 const _word = Vocab(
@@ -128,11 +121,7 @@ void main() {
     await db.close();
   });
   AlarmSessionController controller(AlarmPlatform platform) =>
-      AlarmSessionController(
-        platform: platform,
-        vocabulary: _Vocabulary(db),
-        grader: ZVocabGrader(keyStorage: _NoKeys()),
-      );
+      AlarmSessionController(platform: platform, vocabulary: _Vocabulary(db));
 
   testWidgets(
     'learning and local three before Drive, offline stale cache with time',

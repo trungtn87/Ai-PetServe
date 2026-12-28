@@ -17,11 +17,15 @@ import 'package:petserve/features/chat_log/secret_redactor.dart';
 import 'package:petserve/features/chat_log/vietnamese_fold.dart';
 import 'package:petserve/features/drive_hub/drive_hub_service.dart';
 import 'package:petserve/features/memory/models/chat_message.dart';
+import 'package:petserve/features/health/health_chat.dart';
+
 import 'package:petserve/features/memory/sqlite_memory_repository.dart';
 import 'package:petserve/features/rules/drive_config_sync.dart';
 import 'package:petserve/features/rules/owner_rules.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+import 'mini_chat_regressions_test.dart' show host, panel;
 
 const _hub = DriveHubConfig(
   webhookUrl: 'https://script.google.com/macros/s/fake/exec',
@@ -569,6 +573,72 @@ void main() {
       expect((await upgraded.sessions()).first.count, 2);
       await upgraded.close();
     });
+
+    testWidgets(
+      '02.6 · Drive nhận tin công khai, không nhận sức khỏe, yêu cầu ngoài phạm vi hay nháp',
+      (tester) async {
+        SharedPreferences.setMockInitialValues({});
+        final script = _FakeScript();
+        final bodies = <String>[];
+        final sync = ChatLogSync(
+          store: repo,
+          hub: DriveHubService(
+            configLoader: () async => _hub,
+            httpClient: MockClient((request) async {
+              bodies.add(utf8.decode(request.bodyBytes));
+              return script.handle(request);
+            }),
+          ),
+        );
+        addTearDown(sync.dispose);
+        final messenger = tester.binding.defaultBinaryMessenger;
+        messenger.setMockMethodCallHandler(healthChannel, (call) async => {
+          'state': 'ok',
+          'days': [
+            {'day': DateTime.now().toIso8601String().split('T').first, 'steps': 76543},
+          ],
+        });
+        addTearDown(() => messenger.setMockMethodCallHandler(healthChannel, null));
+        await tester.runAsync(() => repo.insertMessage(msg('Công khai mẫu', DateTime.now())));
+        await tester.pumpWidget(host(SizedBox(width: 360, height: 430, child: panel(repo))));
+        Future<void> settle() async {
+          for (var i = 0; i < 6; i++) {
+            await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+            await tester.pump(const Duration(milliseconds: 300));
+          }
+        }
+
+        await settle();
+        const health = 'Hôm nay mình đi được bao nhiêu bước';
+        const deep = 'Phân tích chuyên sâu mẫu 123';
+        const draft = 'Nội dung nháp 456';
+        for (final text in [health, deep]) {
+          await tester.enterText(find.byType(TextField), text);
+          await tester.testTextInput.receiveAction(TextInputAction.send);
+          await settle();
+        }
+        expect(
+          tester.widget<TextField>(find.byType(TextField)).controller!.text,
+          deep,
+        );
+        await tester.enterText(find.byType(TextField), draft);
+        await tester.runAsync(() async {
+          final messages = await repo.getAllMessages();
+          expect(messages, hasLength(3));
+          expect(messages.last.content, contains('76543'));
+          expect(messages.where((m) => m.private), hasLength(2));
+          expect(messages.last.sentNote, isNull);
+          await sync.syncNow();
+          expect((await repo.counts()).pending, 0);
+        });
+        expect(script.lines, 1);
+        expect(bodies.join(), contains('Công khai mẫu'));
+        for (final excluded in [health, '76543', deep, draft, 'SỐ LIỆU']) {
+          expect(bodies.join(), isNot(contains(excluded)));
+        }
+        await tester.pumpWidget(const SizedBox());
+      },
+    );
 
     testWidgets('trang Lịch sử chat: tìm, mở phiên, xóa', (tester) async {
       final script = _FakeScript();

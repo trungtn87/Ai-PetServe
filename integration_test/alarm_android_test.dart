@@ -7,7 +7,6 @@ import 'package:petserve/core/bridge/overlay_bridge.dart';
 import 'package:petserve/core/bridge/overlay_message.dart';
 import 'package:petserve/core/permissions/overlay_permission_service.dart';
 import 'package:petserve/core/storage/secure_key_storage.dart';
-import 'package:petserve/features/ai_brain/mock_ai_brain_provider.dart';
 import 'package:petserve/features/alarm/presentation/alarm_mission_screen.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:petserve/features/alarm/data/alarm_platform.dart';
@@ -168,7 +167,6 @@ void main() {
           bridge: _NoOverlay(),
           permissionService: _NoOverlayPermission(),
           keyStorage: _NoKey(),
-          aiBrain: MockAiBrainProvider(),
         ),
       );
       await tester.pumpAndSettle();
@@ -211,23 +209,17 @@ void main() {
         });
         await waitForText('LÀM NHIỆM VỤ VỚI Z');
         await tester.tap(find.text('LÀM NHIỆM VỤ VỚI Z'));
-        await waitForText('Đánh thức cùng Z');
-        var controller = tester
+        await waitForText('Nhiệm vụ ngoại tuyến');
+        expect((await native.active())!['stage'], 'OFFLINE_FALLBACK');
+        final controller = tester
             .widget<AlarmMissionScreen>(find.byType(AlarmMissionScreen))
             .controller;
         for (var i = 0; controller.word == null && i < 40; i++) {
           await tester.pump(const Duration(milliseconds: 200));
         }
         expect(controller.word, isNotNull);
-        await tester.enterText(
-          find.byType(TextField).first,
-          'Today I use ${controller.word!.word} in my own sentence.',
-        );
-        await tapSubmit();
-        await waitForText('Nhiệm vụ ngoại tuyến');
-        controller = tester
-            .widget<AlarmMissionScreen>(find.byType(AlarmMissionScreen))
-            .controller;
+        expect(find.byType(TextField), findsNWidgets(3));
+        expect(controller.math, hasLength(2));
         await tester.enterText(
           find.byType(TextField).at(0),
           controller.word!.word,
@@ -337,7 +329,7 @@ void main() {
           false,
         );
         await native.invoke<Map>('pauseRingtoneForMission', {'durationSec': 1});
-        expect((await native.active())!['stage'], 'GRACE_MUTE');
+        expect((await native.active())!['stage'], 'OFFLINE_FALLBACK');
         await native.invoke<void>('setAnswerPaused', {
           'sessionId': session,
           'paused': true,
@@ -345,7 +337,7 @@ void main() {
         final frozen = (await native.active())!['remainingMillis'];
         await Future<void>.delayed(const Duration(milliseconds: 1300));
         final writing = (await native.active())!;
-        expect(writing['stage'], 'GRACE_MUTE');
+        expect(writing['stage'], 'OFFLINE_FALLBACK');
         expect(writing['remainingMillis'], frozen);
         await native.invoke<void>('setAnswerPaused', {
           'sessionId': session,
@@ -356,7 +348,10 @@ void main() {
         await native.invoke<Map>('pauseRingtoneForMission', {
           'durationSec': 60,
         });
-        await native.invoke<Map>('beginEvaluation');
+        await expectLater(
+          native.invoke<Map>('beginEvaluation', {'sessionId': session}),
+          throwsA(isA<Exception>()),
+        );
         await waitFor((s) => s['stage'] == 'OFFLINE_FALLBACK');
         expect(
           await native.invoke<bool>('finishEvaluation', {'passed': true}),

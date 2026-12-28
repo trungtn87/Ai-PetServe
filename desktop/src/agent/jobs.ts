@@ -85,7 +85,7 @@ export class JobStore {
    * Đọc sổ. Việc còn dở từ lần chạy trước (máy khởi động lại, Z Desk bị tắt) được đánh dấu dừng;
    * bước ghi đang chờ duyệt không bao giờ được chạy lại.
    */
-  async load(): Promise<JobsFile> {
+  async load(recovery: 'interrupt' | 'preserve' = 'interrupt'): Promise<JobsFile> {
     if (this.data) return this.data;
     let data: JobsFile;
     try {
@@ -98,6 +98,11 @@ export class JobStore {
         await rename(this.file, `${this.file}.broken`).catch(() => undefined);
       }
       data = { v: 1, jobs: [], usage: { day: localDay(this.now()), claude: 0 } };
+    }
+    // History mode must not rewrite a pending job or drop its approval.
+    if (recovery === 'preserve') {
+      this.data = data;
+      return data;
     }
     let changed = false;
     for (const job of data.jobs) {

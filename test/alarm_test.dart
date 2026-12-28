@@ -102,7 +102,7 @@ class FakeNative extends AlarmPlatform {
       case 'dismissAlarmPermanently':
         result = queued;
       case 'pauseRingtoneForMission':
-        snapshot['stage'] = 'GRACE_MUTE';
+        snapshot['stage'] = 'OFFLINE_FALLBACK';
         result = snapshot;
       case 'setAnswerPaused':
         snapshot['answerPaused'] = args!['paused'];
@@ -123,7 +123,7 @@ class FakeNative extends AlarmPlatform {
         snapshot['stage'] = 'RINGING';
       case 'acceptOfflineAnswer':
         result =
-            snapshot['stage'] == 'OFFLINE_FALLBACK' &&
+            ['GRACE_MUTE', 'OFFLINE_FALLBACK'].contains(snapshot['stage']) &&
             (snapshot['remainingMillis'] as int) > 0;
       case 'beginEmergencyEscape':
         snapshot['stage'] = 'EMERGENCY_ESCAPE';
@@ -333,7 +333,6 @@ void main() {
           return [sample];
         },
       ),
-      grader: ZVocabGrader(keyStorage: Keys()),
     );
     addTearDown(c.dispose);
     await c.sync({...native.snapshot, 'englishMission': false});
@@ -374,7 +373,6 @@ void main() {
     final c = AlarmSessionController(
       platform: native,
       vocabulary: VocabRepository(storage, loader: () async => [sample]),
-      grader: ZVocabGrader(keyStorage: Keys()),
     );
     addTearDown(c.dispose);
     await c.sync({...native.snapshot, 'englishMission': false});
@@ -553,96 +551,96 @@ void main() {
     http.Response('{}', 503),
     gradeResponse(passed: true, reason: 'WRONG_MEANING'),
   ]) {
-    test('invalid grading response triggers offline mission', () async {
+    test('malformed grading response still fails closed', () async {
+      final grader = ZVocabGrader(
+        keyStorage: Keys(),
+        client: MockClient((_) async => response),
+      );
+      await expectLater(
+        grader.grade(sample, 'We prepare fresh meals for our guests.'),
+        throwsA(anything),
+      );
+    });
+  }
+  test('legacy grading and grace snapshots cannot dismiss an alarm', () async {
+    final native = FakeNative();
+    final controller = AlarmSessionController(
+      platform: native,
+      vocabulary: VocabRepository(storage, loader: () async => [sample]),
+    );
+    addTearDown(controller.dispose);
+    native.snapshot['stage'] = 'EVALUATING';
+    await controller.refresh();
+    controller.word = await controller.vocabulary.pickDailyVocab('s1');
+    await controller.submitOffline('prepare', '0', '0');
+    expect(native.calls, isEmpty);
+    native.snapshot['stage'] = 'GRACE_MUTE';
+    native.snapshot['remainingMillis'] = 0;
+    await controller.refresh();
+    expect(controller.stage, AlarmStage.offlineFallback);
+    await controller.submitOffline(
+      'prepare',
+      controller.math[0].$2.toString(),
+      controller.math[1].$2.toString(),
+    );
+    expect(native.calls, contains('acceptOfflineAnswer'));
+    expect(native.calls, isNot(contains('dismissAlarmPermanently')));
+    expect(controller.feedback, isEmpty);
+  });
+
+  test(
+    'mission starts offline without a key and requires both arithmetic answers',
+    () async {
       final native = FakeNative();
       final controller = AlarmSessionController(
         platform: native,
         vocabulary: VocabRepository(storage, loader: () async => [sample]),
-        grader: ZVocabGrader(
-          keyStorage: Keys(),
-          client: MockClient((_) async => response),
-        ),
       );
       await controller.sync(native.snapshot);
-      await Future<void>.delayed(Duration.zero);
       await controller.mission();
-      await controller.submit('We prepare fresh meals for our guests.');
       expect(controller.stage, AlarmStage.offlineFallback);
+      expect(native.calls, ['pauseRingtoneForMission']);
+      expect(native.arguments['pauseRingtoneForMission']?['durationSec'], 60);
+      await controller.submitOffline(
+        'other',
+        controller.math[0].$2.toString(),
+        controller.math[1].$2.toString(),
+      );
+      await controller.submitOffline(
+        'prepare',
+        controller.math[0].$2.toString(),
+        '0',
+      );
+      await controller.submitOffline(
+        'prepare',
+        '0',
+        controller.math[1].$2.toString(),
+      );
+      await controller.submitOffline('prepare', '0', '0');
       expect(native.calls, isNot(contains('dismissAlarmPermanently')));
+      await controller.submitOffline(
+        'PREPARE',
+        '${controller.math[0].$2}',
+        '${controller.math[1].$2}',
+      );
+      expect(controller.stage, AlarmStage.dismissedBriefing);
+      await controller.submitOffline(
+        'prepare',
+        controller.math[0].$2.toString(),
+        controller.math[1].$2.toString(),
+      );
+      expect(
+        native.calls.where((v) => v == 'dismissAlarmPermanently'),
+        hasLength(1),
+      );
+      expect(
+        (await (await storage.database).query('vocab_progress'))
+            .single['used_count'],
+        1,
+      );
       controller.dispose();
-    });
-  }
-  testWidgets('AI success after the native five seconds shows no praise', (
-    tester,
-  ) async {
-    // Android starts its deadline before Flutter receives beginEvaluation.
-    final native = FakeNative()
-      ..evaluationStartDelay = const Duration(milliseconds: 100);
-    final controller =
-        AlarmSessionController(
-            platform: native,
-            vocabulary: VocabRepository(storage),
-            grader: ZVocabGrader(
-              keyStorage: Keys(),
-              client: MockClient((_) async {
-                await Future<void>.delayed(const Duration(milliseconds: 4901));
-                return gradeResponse();
-              }),
-            ),
-          )
-          ..sessionId = 's1'
-          ..alarmId = 'test'
-          ..word = sample
-          ..stage = AlarmStage.graceMute;
-    addTearDown(controller.dispose);
-    final submission = controller.submit('We prepare fresh meals for guests.');
-    await tester.pump(const Duration(milliseconds: 100));
-    expect(controller.stage, AlarmStage.evaluating);
-    await tester.pump(const Duration(milliseconds: 4900));
-    expect(native.calls, isNot(contains('finishEvaluation')));
-    native.acceptGrade = false;
-    native.snapshot['stage'] = 'OFFLINE_FALLBACK';
-    await tester.pump(const Duration(milliseconds: 1));
-    await submission;
-    expect(native.arguments['finishEvaluation']?['passed'], true);
-    expect(controller.stage, AlarmStage.offlineFallback);
-    expect(controller.feedback, isEmpty);
-    expect(controller.corrected, isEmpty);
-    expect(native.calls, isNot(contains('dismissAlarmPermanently')));
-  });
-
-  test('late AI success cannot dismiss and offline requires both arithmetic answers', () async {
-    final native = FakeNative()..acceptGrade = false;
-    final controller = AlarmSessionController(
-      platform: native,
-      vocabulary: VocabRepository(storage, loader: () async => [sample]),
-      grader: ZVocabGrader(
-        keyStorage: Keys(),
-        client: MockClient((_) async => gradeResponse()),
-      ),
-    );
-    await controller.sync(native.snapshot);
-    await Future<void>.delayed(Duration.zero);
-    await controller.mission();
-    await controller.submit('We prepare fresh meals for our guests.');
-    expect(native.calls, isNot(contains('dismissAlarmPermanently')));
-    native.snapshot['stage'] = 'OFFLINE_FALLBACK';
-    await controller.refresh();
-    await controller.submitOffline('prepare', '0', '0');
-    expect(native.calls, isNot(contains('dismissAlarmPermanently')));
-    await controller.submitOffline(
-      'PREPARE',
-      '${controller.math[0].$2}',
-      '${controller.math[1].$2}',
-    );
-    expect(controller.stage, AlarmStage.dismissedBriefing);
-    expect(
-      (await (await storage.database).query('vocab_progress'))
-          .single['used_count'],
-      1,
-    );
-    controller.dispose();
-  });
+    },
+  );
   test('emergency phrase is 45–50 chars and skips learning progress', () async {
     expect(
       AlarmSessionController.emergencyPhrase.length,
@@ -652,7 +650,6 @@ void main() {
     final c = AlarmSessionController(
       platform: native,
       vocabulary: VocabRepository(storage, loader: () async => [sample]),
-      grader: ZVocabGrader(keyStorage: Keys()),
     );
     await c.sync(native.snapshot);
     await Future<void>.delayed(Duration.zero);
@@ -871,7 +868,6 @@ void main() {
         AlarmSessionController(
             platform: native,
             vocabulary: VocabRepository(storage),
-            grader: ZVocabGrader(keyStorage: Keys()),
           )
           ..stage = AlarmStage.dismissedBriefing
           ..word = sample
@@ -920,22 +916,25 @@ void main() {
         AlarmSessionController(
             platform: native,
             vocabulary: VocabRepository(storage, loader: () async => [sample]),
-            grader: ZVocabGrader(keyStorage: Keys()),
           )
           ..word = sample
           ..sessionId = 's1'
-          ..stage = AlarmStage.graceMute;
+          ..stage = AlarmStage.offlineFallback;
+    c.math.addAll([('1 + 1', 2), ('2 + 1', 3)]);
     final screen = MaterialApp(home: AlarmMissionScreen(controller: c));
     await tester.pumpWidget(screen);
     expect(native.calls, isNot(contains('setAnswerPaused')));
-    await tester.enterText(find.byType(TextField), 'I prepare my');
+    await tester.enterText(find.byType(TextField).first, 'prep');
     await tester.pump();
-    expect(find.text('Câu mẫu: ${sample.example}'), findsOneWidget);
+    expect(
+      find.text('Câu mẫu: I ____ my lunch before leaving for work.'),
+      findsOneWidget,
+    );
     expect(native.snapshot['answerPaused'], true);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpWidget(screen);
-    expect(find.text('I prepare my'), findsOneWidget);
-    await tester.enterText(find.byType(TextField), '');
+    expect(find.text('prep'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).first, '');
     expect(native.snapshot['answerPaused'], false);
     await tester.pumpWidget(const SizedBox.shrink());
     c.dispose();
@@ -952,7 +951,6 @@ void main() {
       final c = AlarmSessionController(
         platform: native,
         vocabulary: VocabRepository(storage, loader: () async => [sample]),
-        grader: ZVocabGrader(keyStorage: Keys()),
       );
       await tester.runAsync(() async {
         await c.vocabulary.pickDailyVocab('s1');
@@ -962,11 +960,17 @@ void main() {
       });
       for (final stage in [
         AlarmStage.ringing,
-        AlarmStage.graceMute,
+        AlarmStage.evaluating,
         AlarmStage.offlineFallback,
         AlarmStage.emergencyEscape,
       ]) {
         c.stage = stage;
+        if (stage == AlarmStage.evaluating) {
+          // Android immediately recovers legacy evaluations to offline.
+          native.snapshot['stage'] = 'OFFLINE_FALLBACK';
+          await c.refresh();
+          expect(c.stage, AlarmStage.offlineFallback);
+        }
         await tester.pumpWidget(
           MaterialApp(
             debugShowCheckedModeBanner: false,
@@ -989,7 +993,7 @@ void main() {
         expect(tester.takeException(), isNull);
         await expectLater(
           find.byType(MaterialApp),
-          matchesGoldenFile(_alarmGolden(stage.name)),
+          matchesGoldenFile(_alarmGolden(c.stage.name)),
         );
       }
       await tester.pumpWidget(const SizedBox.shrink());

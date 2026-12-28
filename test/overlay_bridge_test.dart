@@ -159,7 +159,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.byType(ActionChip), findsNothing);
         expect(find.text('PetServe • Z'), findsOneWidget);
-        expect(find.text('Flash AI'), findsOneWidget);
+        expect(find.text('Xử lý trên máy'), findsOneWidget);
         expect(find.byKey(const Key('mini_chat_menu')), findsOneWidget);
         expect(find.byIcon(Icons.close_rounded), findsOneWidget);
         expect(find.byIcon(Icons.arrow_upward_rounded), findsOneWidget);

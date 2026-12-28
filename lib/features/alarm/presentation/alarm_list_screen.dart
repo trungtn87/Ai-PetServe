@@ -8,7 +8,12 @@ import 'alarm_theme.dart';
 import 'countdown_screen.dart';
 
 class AlarmListScreen extends StatefulWidget {
-  const AlarmListScreen({super.key, required this.platform});
+  const AlarmListScreen({
+    super.key,
+    required this.platform,
+    this.create = false,
+  });
+  final bool create;
   final AlarmPlatform platform;
   @override
   State<AlarmListScreen> createState() => _AlarmListScreenState();
@@ -24,7 +29,21 @@ class _AlarmListScreenState extends State<AlarmListScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    unawaited(_load());
+    unawaited(
+      _load().then((_) {
+        if (!mounted ||
+            !widget.create ||
+            !widget.platform.supported ||
+            _error != null) {
+          return;
+        }
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && !_busy && ModalRoute.of(context)?.isCurrent == true) {
+            unawaited(_edit());
+          }
+        });
+      }),
+    );
   }
 
   @override

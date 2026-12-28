@@ -33,12 +33,8 @@ import 'features/alarm/data/alarm_storage.dart';
 import 'features/alarm/data/briefing_repository.dart';
 import 'features/alarm/data/vocab_repository.dart';
 import 'features/alarm/domain/alarm_state.dart';
-import 'features/alarm/domain/z_vocab_grader.dart';
 import 'features/alarm/presentation/alarm_host.dart';
 import 'features/ai_brain/ai_config.dart';
-import 'features/ai_brain/claude_fallback_store.dart';
-import 'features/ai_brain/gemini_ai_brain_provider.dart';
-import 'features/ai_brain/model_catalog.dart';
 import 'features/control_panel/control_panel_screen.dart';
 import 'features/drive_hub/drive_hub_service.dart';
 import 'features/app_routes.dart';
@@ -79,31 +75,8 @@ Future<void> moneyReminderMain({MoneyStore? ledger, DateTime? instant}) async {
 Future<void> moneyBackupMain() => runBackupJob();
 
 @pragma('vm:entry-point')
-Future<void> moneyMain() => money.launch(zBuilder: (command, store) => ZBackupView(command, store), advice: (trend) async {
-  final provider = GeminiAiBrainProvider(
-    apiKeyLoader: const FlutterSecureKeyStorage().readApiKey,
-    claudeKeyLoader: const FlutterClaudeKeyStorage().readClaudeKey,
-    claudeStore: const ClaudeFallbackStore(),
-    modelNameCheck: ModelCatalog.accepts,
-    configLoader: () async {
-      final models = await const AiConfigStore(
-        connection: PetServeConnectionStorage(),
-      ).load(reload: true);
-      return AiConfig(
-        primaryModel: models.primaryModel,
-        fallbackModel: models.fallbackModel,
-        systemPrompt: 'Trả lời bằng tiếng Việt với hai gợi ý tiết kiệm ngắn. Không yêu cầu dữ liệu cá nhân.',
-      );
-    },
-  );
-  try {
-    final reply = await provider.generateReply(prompt: '${trend.label}. Gợi ý tiết kiệm.');
-    if (reply.isError) throw StateError('Gemini');
-    return reply.text;
-  } finally {
-    provider.dispose();
-  }
-});
+Future<void> moneyMain() =>
+    money.launch(zBuilder: (command, store) => ZBackupView(command, store));
 
 @pragma('vm:entry-point')
 void overlayMain() {
@@ -187,7 +160,6 @@ class _PetserveAppState extends State<PetserveApp> {
   late final DriveHubService _driveHubService;
   late final AiBrainProvider _aiBrain;
   late final bool _ownsDriveHubService;
-  late final bool _ownsAiBrain;
   late final bool _ownsMemoryRepo;
   ChatLogSync? _chatLogSync;
 
@@ -236,7 +208,6 @@ class _PetserveAppState extends State<PetserveApp> {
     _privateShares.attach();
     _privateNotes.attach();
     _ownsDriveHubService = widget.driveHubService == null;
-    _ownsAiBrain = widget.aiBrain == null;
     _ownsMemoryRepo = widget.memoryRepository == null;
     _driveHubService =
         widget.driveHubService ??
@@ -249,20 +220,9 @@ class _PetserveAppState extends State<PetserveApp> {
     _alarmController = AlarmSessionController(
       platform: AlarmPlatform.instance,
       vocabulary: VocabRepository(_alarmStorage),
-      grader: ZVocabGrader(keyStorage: _keyStorage),
     );
     _briefing = BriefingRepository(_alarmStorage, _driveHubService);
-    _aiBrain =
-        widget.aiBrain ??
-        GeminiAiBrainProvider.withStores(
-          keyStorage: _keyStorage,
-          configStore: _configStore,
-          reloadConfig: true,
-          driveHubService: _driveHubService,
-          onErrorLog: (code, detail) {
-            _panelKey.currentState?.appendExternalLog('AI [$code]: $detail');
-          },
-        );
+    _aiBrain = widget.aiBrain ?? const DisabledAiBrain();
     final repo = _memoryRepository;
     if (repo is ChatLogStore && widget.driveHubService == null) {
       _chatLogSync = ChatLogSync(
@@ -315,9 +275,6 @@ class _PetserveAppState extends State<PetserveApp> {
     _alarmController.dispose();
     _chatLogSync?.dispose();
     unawaited(_alarmStorage.close());
-    if (_ownsAiBrain && _aiBrain is GeminiAiBrainProvider) {
-      _aiBrain.dispose();
-    }
     if (_ownsDriveHubService) {
       _driveHubService.dispose();
     }

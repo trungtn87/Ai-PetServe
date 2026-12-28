@@ -6,7 +6,7 @@ import { EXIT_FAILED, EXIT_OK, expectArgs, UsageError, type Feature } from './ty
 /** Chức năng D2: giao việc cho AI chạy trên máy tính, có duyệt bước ghi và lệnh nguồn. */
 export const agentFeature: Feature = {
   id: 'agent',
-  title: 'Giao việc cho AI (chạy cùng phần nhận lệnh)',
+  title: 'Lịch sử việc AI (đang tạm tắt)',
   ui: agentUi,
   commands: [
     {

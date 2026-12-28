@@ -4,7 +4,7 @@ import path from 'node:path';
 import { DEFAULT_AGENT, type AgentConfig, type MemoryConfig, type ServerConfig } from '../src/config.js';
 import { JobStore, type Job } from '../src/agent/jobs.js';
 import { plainProtector, SecretStore, type Protector } from '../src/agent/secrets.js';
-import { AgentService } from '../src/agent/service.js';
+import { AgentQueue, type AgentService } from '../src/agent/service.js';
 import { builtinTools } from '../src/agent/tools.js';
 import { ModelError, type ModelClient, type ModelReply, type ModelRequest, type Vendor } from '../src/agent/types.js';
 import { PowerController } from '../src/remote/power.js';
@@ -90,7 +90,8 @@ export async function agentRig(options: {
   const power = new PowerController({ runner, platform: 'win32', delaySeconds: 60, setTimer: () => ({}), clearTimer: () => {} });
   const logs: string[] = [];
   const store = new JobStore(agent.jobsFile);
-  const service = new AgentService({
+  // Only exercise the dormant queue with scripted clients.
+  const service = new AgentQueue({
     load: async () => ({ agent, servers: options.servers ?? [], ...(options.memory ? { memory: options.memory } : {}) }),
     ...(options.knownSecrets ? { knownSecrets: async () => options.knownSecrets! } : {}),
     store,

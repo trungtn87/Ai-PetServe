@@ -201,7 +201,6 @@ class ActionCard extends StatelessWidget {
     required this.onEdit,
     required this.onRun,
     required this.onClose,
-    required this.onDesk,
     required this.onMemory,
     required this.locked,
   });
@@ -209,7 +208,7 @@ class ActionCard extends StatelessWidget {
   final ActionRunner runner;
   final ValueChanged<Plan> onEdit;
   final VoidCallback onRun, onClose;
-  final ValueChanged<StepDraft> onDesk, onMemory;
+  final ValueChanged<StepDraft> onMemory;
   final bool locked;
 
   Future<void> _sources(BuildContext context, int i) async {
@@ -519,10 +518,7 @@ class ActionCard extends StatelessWidget {
                 child: Text(openLabel),
               ),
             if (s.kind == Kind.desk && s.editable)
-              TextButton(
-                onPressed: locked ? null : () => onDesk(s),
-                child: const Text('Gửi riêng mục này tới Z Desk'),
-              ),
+              const Text('Giao việc AI cho Z Desk đang tạm tắt.'),
             if (s.kind == Kind.memory)
               TextButton(
                 onPressed: locked || plan.chosen.isNotEmpty

@@ -2,12 +2,32 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:moneyflow/device.dart';
+import 'package:moneyflow/assistant.dart';
 import 'package:moneyflow/finance.dart';
 import 'package:moneyflow/main.dart';
 import 'package:moneyflow/planning.dart';
 import 'package:moneyflow/store.dart';
 
 void main() {
+  testWidgets('02B · local advice and reports without a model button', (
+    tester,
+  ) async {
+    final store = MoneyStore.memory();
+    addTearDown(store.close);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [storeProvider.overrideWithValue(store)],
+        child: const MaterialApp(home: MoneySummary()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Xem báo cáo'), findsOneWidget);
+    expect(find.text('Thu và chi đang cân bằng.'), findsOneWidget);
+    expect(find.byType(AdviceButton), findsNothing);
+    expect(find.textContaining('Gemini'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   for (final operation in [Operation.adjustment, Operation.revalue]) {
     testWidgets(
       'editing only the note preserves a negative ${operation.name}',

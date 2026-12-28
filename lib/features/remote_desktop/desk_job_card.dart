@@ -5,7 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/theme/app_theme.dart';
 import 'desk_jobs.dart';
 
-/// Phần "Máy tính" trong Mini Chat: việc gần nhất, bước đang chờ duyệt, kết quả và nút dừng.
+/// Xem việc cũ trên máy tính và dừng việc đang chờ. Không gửi lệnh duyệt.
 class DeskJobPane extends StatelessWidget {
   const DeskJobPane({super.key, required this.controller});
 
@@ -24,15 +24,20 @@ class DeskJobPane extends StatelessWidget {
     }
 
     if (job == null) {
-      children.add(Padding(
-        padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 12),
-        child: Text(
-          'Nhắn việc cho ${controller.deskName ?? 'máy tính'}, ví dụ "xem ghi chú tuần này rồi cho máy ngủ".\n'
-          'Bước ghi hay tắt máy sẽ chờ bạn bấm Cho chạy.',
-          textAlign: TextAlign.center,
-          style: TextStyle(color: palette.textSecondary, fontSize: 13, height: 1.45),
+      children.add(
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 12),
+          child: Text(
+            'Giao việc AI đang tạm tắt. Bạn vẫn có thể xem việc cũ và dùng điều khiển trực tiếp.',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: palette.textSecondary,
+              fontSize: 13,
+              height: 1.45,
+            ),
+          ),
         ),
-      ));
+      );
       return ListView(padding: const EdgeInsets.all(12), children: children);
     }
 
@@ -44,36 +49,38 @@ class DeskJobPane extends StatelessWidget {
       style: TextStyle(color: palette.textPrimary, fontSize: 13.5, fontWeight: FontWeight.w600),
     ));
     children.add(const SizedBox(height: 6));
-    children.add(Row(
-      children: <Widget>[
-        if (!job.isFinished)
-          const Padding(
-            padding: EdgeInsets.only(right: 6),
-            child: SizedBox(width: 12, height: 12, child: CircularProgressIndicator(strokeWidth: 1.8)),
+    children.add(
+      Row(
+        children: <Widget>[
+          Expanded(
+            child: Text(
+              [
+                if (!job.isFinished) 'AI tạm tắt',
+                job.stateLabel,
+                if (job.model != null) job.model!,
+                if (job.isPrivate) 'riêng tư',
+              ].join(' · '),
+              key: const Key('desk_job_state'),
+              style: TextStyle(
+                color: palette.textSecondary,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
           ),
-        Expanded(
-          child: Text(
-            [job.stateLabel, if (job.model != null) job.model!, if (job.isPrivate) 'riêng tư'].join(' · '),
-            key: const Key('desk_job_state'),
-            style: TextStyle(color: palette.textSecondary, fontSize: 12, fontWeight: FontWeight.w600),
-          ),
-        ),
-        if (!job.isFinished)
-          TextButton(
-            key: const Key('desk_job_cancel'),
-            onPressed: controller.busy ? null : () => unawaited(controller.cancel()),
-            child: const Text('Dừng việc'),
-          ),
-      ],
-    ));
+          if (!job.isFinished)
+            TextButton(
+              key: const Key('desk_job_cancel'),
+              onPressed: controller.busy ? null : () => unawaited(controller.cancel()),
+              child: const Text('Dừng việc'),
+            ),
+        ],
+      ),
+    );
 
     final approval = job.approval;
     if (job.isWaiting && approval != null) {
-      children.add(_ApprovalCard(
-        approval: approval,
-        busy: controller.busy,
-        onDecide: (approve) => unawaited(controller.decide(approve: approve)),
-      ));
+      children.add(_ApprovalCard(approval: approval));
     }
 
     for (final note in job.ownerNotes) {
@@ -124,12 +131,9 @@ class DeskJobPane extends StatelessWidget {
 }
 
 class _ApprovalCard extends StatelessWidget {
-  const _ApprovalCard({required this.approval, required this.busy, required this.onDecide});
+  const _ApprovalCard({required this.approval});
 
   final DeskJobApproval approval;
-  final bool busy;
-  final void Function(bool approve) onDecide;
-
   @override
   Widget build(BuildContext context) {
     final palette = MiniChatPalette.of(context);
@@ -161,21 +165,7 @@ class _ApprovalCard extends StatelessWidget {
               ),
             ),
           const SizedBox(height: 6),
-          Wrap(
-            spacing: 8,
-            children: <Widget>[
-              OutlinedButton(
-                key: const Key('desk_job_deny'),
-                onPressed: busy ? null : () => onDecide(false),
-                child: const Text('Từ chối'),
-              ),
-              FilledButton(
-                key: const Key('desk_job_approve'),
-                onPressed: busy ? null : () => onDecide(true),
-                child: const Text('Cho chạy'),
-              ),
-            ],
-          ),
+          const Text('Việc đang chờ. Z không gửi quyết định khi AI tạm tắt.'),
         ],
       ),
     );

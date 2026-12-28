@@ -46,8 +46,20 @@ extension _BossDisplay on BoardPainter {
           ..strokeWidth = 2,
       );
     }
-    final above = m.core.row >= 9;
-    final caption = p + Offset(0, (above ? -2.5 : 2.05) * cell);
+    final caption = bar + Offset(0, cell * .52);
+    if (m.casting || m.stagger > 0) {
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromCenter(
+            center: caption,
+            width: size.width * .97,
+            height: cell * .57,
+          ),
+          Radius.circular(cell * .14),
+        ),
+        Paint()..color = const Color(0xe6071321),
+      );
+    }
     if (m.casting) {
       final bounds = Rect.fromCircle(center: p, radius: cell * 1.82);
       final pen = Paint()
@@ -62,12 +74,11 @@ extension _BossDisplay on BoardPainter {
         false,
         pen..color = gold,
       );
-      label('${m.move} · ${(m.castLeft / hz).ceil()}s', caption, .45, gold);
       label(
-        'Bắn thêm ${m.core.hp - m.castGoal} để chặn',
-        caption + Offset(0, cell * .48),
-        .34,
-        Colors.white,
+        '${m.move} · ${(m.castLeft / hz).ceil()}s  ·  Bắn thêm ${m.core.hp - m.castGoal} để chặn',
+        caption,
+        .30,
+        gold,
       );
     } else if (m.stagger > 0) {
       label(

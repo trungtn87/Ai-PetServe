@@ -134,6 +134,15 @@ extension _FusionControls on PlayScreenState {
             ],
           ),
           if (keep != null) ...[
+            _fit(
+              Text(
+                'Tiêu hao ${add.type.label}   →   Giữ ${keep.type.label}',
+                style: const TextStyle(
+                  color: GcColors.core,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
             _fit(Text(add.type.effectOn(keep.type))),
             if (known) _fit(Text(f!.effect)),
             if (f != null && !known)

@@ -1,5 +1,7 @@
 # PetServe Z · Lộ trình trợ lý cá nhân
 
+[Z def · Làm mới giao diện · 2.41.0+4082](owner/Z-DEF.md#làm-mới-giao-diện) · Căn cứ gọn trên máy nhỏ, tranh quái và tháp mới, bộ lọc nâng cấp, cảnh báo trùm, so sánh bản lưu. Giữ nguyên luật chơi và bản lưu v10. Chờ thử điện thoại và Owner duyệt.
+
 [Hỏi Z về sức khỏe trong Chat · 2.40.0+4081](owner/SUC-KHOE.md#hỏi-z-trong-chat) · [PR #126](https://github.com/trungtn87/Ai-PetServe/pull/126). Hỏi trực tiếp bằng chữ hoặc giọng. Khi nhận câu rõ về số của mình, điện thoại tính số tổng và trung bình cho Gemini miễn phí. Claude dự phòng theo C1. Tin riêng chỉ lưu trên máy. Chờ Owner thử trong app và Z nổi.
 
 [Đếm ngược và chuông nhắc việc · 2.39.0+4080](z_alarm.md#đếm-ngược) · Đặt một hoặc nhiều lượt, nghỉ giữa lượt, bật chuông riêng từng việc. Chờ thử máy.

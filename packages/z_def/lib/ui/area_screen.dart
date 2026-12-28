@@ -404,6 +404,7 @@ class _AreaScreenState extends State<AreaScreen>
         padding: const EdgeInsets.symmetric(horizontal: 7),
         onTap: tap,
         outline: on ? GcColors.core : null,
+        colors: on ? GcColors.selected : GcColors.steel,
         child: Center(
           heightFactor: 1,
           child: _line(title, color: on ? GcColors.core : GcColors.text),
@@ -412,6 +413,7 @@ class _AreaScreenState extends State<AreaScreen>
 
   Widget _status() => SteelPlate(
     radius: 12,
+    colors: const [GcColors.panel, GcColors.ink],
     padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
     child: Column(
       children: [
@@ -456,6 +458,7 @@ class _AreaScreenState extends State<AreaScreen>
                                 max(1, goal - (i == 0 ? 0 : goals[i - 1])))
                             .clamp(0.0, 1.0),
                     minHeight: 5,
+                    borderRadius: BorderRadius.circular(3),
                     color: [GcColors.core, GcColors.text, GcColors.energy][i],
                     backgroundColor: GcColors.edge,
                   ),
@@ -463,8 +466,8 @@ class _AreaScreenState extends State<AreaScreen>
                     '${const ["Qua", "Bạc", "Vàng"][i]} $goal',
                     size: 12,
                     color: run.score.total >= goal
-                        ? GcColors.pulse
-                        : GcColors.text,
+                        ? GcColors.core
+                        : GcColors.textMuted,
                   ),
                 ],
               ),

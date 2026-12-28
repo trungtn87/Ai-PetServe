@@ -9,7 +9,6 @@ import '../core/progress.dart';
 import 'art.dart';
 import 'palette.dart';
 import 'pieces.dart';
-import 'steel.dart';
 
 /// Năm công trình của căn cứ. [spot] là tâm bệ trên tranh nền, tính theo phần
 /// của bề rộng và chiều cao tranh.
@@ -19,35 +18,35 @@ enum Facility {
     'Tháp và module',
     Icons.account_tree_outlined,
     GcColors.pulse,
-    Offset(.5, .246),
+    Offset(.5, .221),
   ),
   command(
     'Đài chỉ huy',
     'Kỹ năng',
     Icons.cell_tower,
     GcColors.cannon,
-    Offset(.21, .413),
+    Offset(.20, .395),
   ),
   power(
     'Trạm năng lượng',
     'Hồi chiêu',
     Icons.bolt,
     GcColors.energy,
-    Offset(.79, .413),
+    Offset(.80, .395),
   ),
   mechanics(
     'Xưởng máy',
     'Tường và bệ tháp',
     Icons.factory_outlined,
     GcColors.core,
-    Offset(.21, .703),
+    Offset(.20, .727),
   ),
   data(
     'Sổ quan sát',
     'Nghiên cứu quái',
     Icons.menu_book_outlined,
     GcColors.mutation,
-    Offset(.79, .703),
+    Offset(.80, .727),
   );
 
   const Facility(this.label, this.subtitle, this.icon, this.color, this.spot);
@@ -83,7 +82,7 @@ enum Facility {
     return cap == 0 ? 0 : rank / cap;
   }
 
-  /// Công trình có ba hình, to dần theo phần đã nâng. Chỉ là cảnh.
+  /// Ba bậc công trình, biểu diễn bằng vạch màu trên bệ.
   int tier(Progress p, Iterable<Upgrade> items) => switch (done(p, items)) {
     < .25 => 1,
     < .7 => 2,
@@ -117,7 +116,7 @@ int extras(Progress p, TowerType t) =>
     (refinable(p, t) ? 1 : 0) +
     (p.owns(t) ? p.mastery[t]?.pending ?? 0 : 0);
 
-/// Căn cứ dựng 3D. Chạm công trình hoặc tên của nó để vào.
+/// Căn cứ dùng tranh nền hoặc lưới gọn. Chạm công trình hoặc tên để vào.
 class HubView extends StatelessWidget {
   const HubView({
     super.key,
@@ -126,40 +125,83 @@ class HubView extends StatelessWidget {
     required this.onOpen,
     required this.stars,
     this.footer,
+    this.command,
   });
   final Progress progress;
   final List<Upgrade> items;
   final ValueChanged<Facility> onOpen;
   final int stars;
-  final Widget? footer;
+  final Widget? footer, command;
 
-  static const sheet = 'hub', parts = 'hub_parts', aspect = 1030 / 1514;
+  static const sheet = 'hub', parts = 'hub_parts', aspect = 2 / 3;
   static const sheets = {sheet, parts};
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
-      final room = box.maxHeight - (footer == null ? 0 : 92);
-      final width = math.min(
-        box.maxWidth,
-        math.max(room, math.min(480, box.maxWidth / aspect)) * aspect,
-      );
+      final scaled = MediaQuery.textScalerOf(context).scale(14) > 16;
+      final available = box.maxHeight - (footer == null ? 0 : 92) - 47;
+      final compact = available < box.maxWidth * (scaled ? 1.34 : 1.17);
+      final width = math.min(box.maxWidth, math.max(0.0, available) * aspect);
       return SingleChildScrollView(
         child: ConstrainedBox(
           constraints: BoxConstraints(minHeight: box.maxHeight),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Center(
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
                 child: SizedBox(
-                  width: width,
-                  height: width / aspect,
-                  child: MediaQuery.withClampedTextScaling(
-                    maxScaleFactor: 1.2,
-                    child: _scene(width),
+                  height: 47,
+                  child: Row(
+                    children: [
+                      if (command != null) Flexible(child: command!),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerRight,
+                          child: Row(
+                            children: [
+                              Text(
+                                'Chương ${progress.chapter}',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              const SizedBox(width: 16),
+                              const Icon(
+                                Icons.star_rounded,
+                                size: 18,
+                                color: GcColors.energy,
+                              ),
+                              Text(
+                                ' $stars / 15',
+                                style: gcNumbers.copyWith(
+                                  color: GcColors.energy,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
+              if (compact)
+                _compact(available)
+              else
+                Center(
+                  child: SizedBox(
+                    width: width,
+                    height: width / aspect,
+                    child: MediaQuery.withClampedTextScaling(
+                      maxScaleFactor: 1.2,
+                      child: _scene(width),
+                    ),
+                  ),
+                ),
               ?footer,
             ],
           ),
@@ -167,6 +209,105 @@ class HubView extends StatelessWidget {
       );
     },
   );
+
+  Widget _compact(double available) {
+    final height = ((available - 26) / 3).clamp(64.0, 104.0);
+    Widget facility(Facility f) {
+      final count = f.ready(progress, items);
+      final main = f == Facility.tree;
+      return SizedBox(
+        height: height,
+        child: Stack(
+          fit: StackFit.expand,
+          clipBehavior: Clip.none,
+          children: [
+            SteelTap(
+              onTap: () => onOpen(f),
+              colors: main ? GcColors.selected : GcColors.steel,
+              outline: main ? GcColors.core : null,
+              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+              child: Row(
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(10),
+                    child: ArtIcon(
+                      'hub_${f.name}3',
+                      size: main ? 54 : 36,
+                      zoom: 1.04,
+                      plain: f.color,
+                    ),
+                  ),
+                  const SizedBox(width: 7),
+                  Expanded(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Flexible(
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              f.label,
+                              style: TextStyle(
+                                fontWeight: FontWeight.w800,
+                                fontSize: main ? 17 : 14,
+                                color: main ? GcColors.core : GcColors.text,
+                              ),
+                            ),
+                          ),
+                        ),
+                        Flexible(
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              f.subtitle,
+                              style: const TextStyle(
+                                fontSize: 12,
+                                color: GcColors.textMuted,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (count > 0)
+              Positioned(
+                right: -3,
+                top: -6,
+                child: IgnorePointer(child: CountBadge(count)),
+              ),
+          ],
+        ),
+      );
+    }
+
+    return Padding(
+      key: const Key('compact-hub'),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+      child: Column(
+        children: [
+          facility(Facility.tree),
+          for (final (left, right) in const [
+            (Facility.command, Facility.power),
+            (Facility.mechanics, Facility.data),
+          ]) ...[
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(child: facility(left)),
+                const SizedBox(width: 8),
+                Expanded(child: facility(right)),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
 
   Widget _scene(double width) {
     final height = width / aspect;
@@ -194,42 +335,12 @@ class HubView extends StatelessWidget {
             ),
           ),
           Positioned(
-            left: f.spot.dx * width - width * .24,
-            top: f.spot.dy * height + width * .095,
-            width: width * .48,
+            left: f.spot.dx * width - width * .2,
+            top: f.spot.dy * height + width * .06,
+            width: width * .4,
             child: Center(child: _plate(f)),
           ),
         ],
-        Positioned(
-          top: height * .015,
-          left: 0,
-          right: 0,
-          child: Center(
-            child: SteelPlate(
-              radius: 12,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      'Chương ${progress.chapter}',
-                      style: const TextStyle(fontWeight: FontWeight.w800),
-                    ),
-                    const SizedBox(width: 10),
-                    const Icon(
-                      Icons.star_rounded,
-                      color: GcColors.energy,
-                      size: 18,
-                    ),
-                    Text(' $stars / 15', style: gcNumbers),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
       ],
     );
   }
@@ -241,7 +352,9 @@ class HubView extends StatelessWidget {
       children: [
         SteelTap(
           onTap: () => onOpen(f),
-          radius: 12,
+          radius: 11,
+          colors: const [Color(0xf5102439), Color(0xf5071424)],
+          outline: f == Facility.tree ? GcColors.core : const Color(0xff607d98),
           padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -253,7 +366,7 @@ class HubView extends StatelessWidget {
                   f.label,
                   maxLines: 1,
                   style: const TextStyle(
-                    fontSize: 13.5,
+                    fontSize: 14,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
@@ -273,7 +386,11 @@ class HubView extends StatelessWidget {
           ),
         ),
         if (ready > 0)
-          Positioned(right: -5, top: -11, child: CountBadge(ready)),
+          Positioned(
+            right: -5,
+            top: -11,
+            child: IgnorePointer(child: CountBadge(ready)),
+          ),
       ],
     );
   }
@@ -297,14 +414,27 @@ class _ScenePainter extends CustomPainter {
       Offset.zero & size,
       Paint()..filterQuality = FilterQuality.medium,
     );
-    for (final e in tiers.entries) {
-      // Khung của mỗi hình phủ cả tranh nền nên vẽ cùng tâm là khớp.
-      if (e.value > 1) {
-        art!.draw(
-          canvas,
-          'hub_${e.key.name}${e.value}',
-          size.center(Offset.zero),
-          size.width,
+    // Phù hiệu ngay trên bệ, không che công trình hay đổi vị trí chạm.
+    for (final MapEntry(key: f, value: tier) in tiers.entries) {
+      final cx = size.width * f.spot.dx;
+      final y = size.height * f.spot.dy + size.width * .035;
+      final pen = Paint()..strokeCap = StrokeCap.round;
+      for (var i = 0; i < tier; i++) {
+        final x = cx + (i - (tier - 1) / 2) * 9;
+        final a = Offset(x - 2, y + 2), b = Offset(x + 2, y - 2);
+        canvas.drawLine(
+          a,
+          b,
+          pen
+            ..color = GcColors.edge
+            ..strokeWidth = 6,
+        );
+        canvas.drawLine(
+          a,
+          b,
+          pen
+            ..color = f.color
+            ..strokeWidth = 3,
         );
       }
     }

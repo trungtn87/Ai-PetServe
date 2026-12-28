@@ -1501,7 +1501,12 @@ class PlayScreenState extends State<PlayScreen>
         game.mech != null &&
         fill != null &&
         sub == null;
-    final color = fill != null ? Colors.white : accent ?? GcColors.text;
+    final amber = fill == _amber && shade == 0;
+    final color = amber
+        ? GcColors.ink
+        : fill != null
+        ? Colors.white
+        : accent ?? GcColors.text;
     return Expanded(
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 3),
@@ -1542,7 +1547,11 @@ class PlayScreenState extends State<PlayScreen>
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               if (icon != null && !compactSkill) ...[
-                                Icon(icon, size: 20, shadows: _lift),
+                                Icon(
+                                  icon,
+                                  size: 20,
+                                  shadows: amber ? null : _lift,
+                                ),
                                 const SizedBox(width: 6),
                               ],
                               Text(
@@ -1551,7 +1560,7 @@ class PlayScreenState extends State<PlayScreen>
                                 style: TextStyle(
                                   fontSize: fill == null ? null : 16,
                                   fontWeight: FontWeight.w700,
-                                  shadows: fill == null ? null : _lift,
+                                  shadows: fill == null || amber ? null : _lift,
                                 ),
                               ),
                             ],
@@ -1619,15 +1628,15 @@ class PlayScreenState extends State<PlayScreen>
         child: Opacity(
           opacity: locked || game.energy < cost ? .55 : 1,
           child: SteelPlate(
-            colors: const [GcColors.cardTop, GcColors.cardBottom],
+            colors: active ? GcColors.selected : GcColors.steel,
             radius: 10,
-            outline: active ? GcColors.energy : null,
+            outline: active ? GcColors.core : null,
             child: SizedBox.expand(
               child: TextButton(
                 key: Key('card-${fused?.name ?? type.name}'),
                 style: TextButton.styleFrom(
-                  foregroundColor: GcColors.ink,
-                  disabledForegroundColor: GcColors.ink,
+                  foregroundColor: GcColors.text,
+                  disabledForegroundColor: GcColors.text,
                   padding: const EdgeInsets.fromLTRB(3, 2, 3, 3),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(10),
@@ -1683,6 +1692,7 @@ class PlayScreenState extends State<PlayScreen>
                               Text(
                                 '$cost',
                                 style: gcNumbers.copyWith(
+                                  color: GcColors.energy,
                                   fontSize: 16,
                                   height: 1.1,
                                   fontWeight: FontWeight.w800,
@@ -1892,6 +1902,7 @@ class PlayScreenState extends State<PlayScreen>
           )
         else
           _button('Dời / đổi', canMove ? () => _mode = _Mode.move : null),
+        const SizedBox(width: 6),
         _button(
           'Bán',
           () {

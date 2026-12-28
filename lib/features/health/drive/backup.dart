@@ -110,6 +110,7 @@ class Backup {
   void _days() {
     final first = totals.keys.isEmpty ? null : totals.keys.reduce(min);
     final clear = pending.containsKey('all');
+    final deletedTrip = pending.keys.any((k) => k.startsWith('z-'));
     final days = {
       ...local.steps.keys,
       ...local.nights.keys,
@@ -168,7 +169,12 @@ class Backup {
       }
       final rides = totals[d] ?? [];
       final active = steps != null || night != null;
-      final recalc = recalculate.contains(d);
+      final recalc =
+          recalculate.contains(d) ||
+          (deletedTrip &&
+              (first == null || d < first) &&
+              old?[7] == 0 &&
+              old?[8] == 0);
       if (recalc ||
           (active &&
               index == null &&

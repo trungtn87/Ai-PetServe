@@ -44,14 +44,42 @@ Mở từ ô **Sức khỏe** ở Trang chủ, hoặc bật mục **Đạp xe** 
 
 | Dữ liệu | Ở đâu |
 |---|---|
-| Chuyến đạp và đường đi | `rides.db` trên máy. Xóa chuyến là xóa luôn đường đi |
-| Bước chân | Android giữ kết quả đọc từ Health Connect trong `health_days.db` |
+| Chuyến đạp và đường đi | `rides.db` trên máy. Drive giữ thông số chuyến trong bảng và đường đi trong tệp GPX riêng |
+| Bước chân | Android giữ kết quả đọc từ Health Connect trong `health_days.db`, app lưu số theo ngày trên Drive |
 | Mục tiêu bước | Cài đặt của app trên máy |
-| Giờ ngủ | `sleep.db` trên máy. Đêm đã xóa được giữ ẩn 7 ngày để máy không ghi lại, rồi bỏ hẳn |
-
-Dữ liệu sức khỏe không lên Drive hay nhật ký lỗi. Chỉ chia sẻ số tổng và trung bình khi hỏi trong Chat như dưới đây. Gỡ Z hoặc đổi máy là mất lịch sử đạp và giờ ngủ.
+| Giờ ngủ | `sleep.db` trên máy. Drive giữ cả giấc phụ, nguồn và dấu thiếu đoạn. Đêm đã xóa được giữ ẩn 7 ngày để máy không ghi lại, rồi bỏ hẳn |
 
 Quyền: `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`, `FOREGROUND_SERVICE_LOCATION`, `health.READ_STEPS`, `ACTIVITY_RECOGNITION`. Thư viện: `flutter_map`, `latlong2`, `connect-client`, `play-services-location`. Android tối thiểu tăng từ 7 lên 8.
+
+## Trên Drive
+
+Từ 2.42.0+4083, đăng nhập Google trong Z là tự lưu. Chưa đăng nhập thì chạm **Trên Drive** cuối màn để tới phần đăng nhập. Không có yêu cầu về sức khỏe tới Drive khi đăng xuất. Tin Chat sức khỏe vẫn chỉ ở máy. Z không ghi số hay tọa độ vào nhật ký lỗi.
+
+- App chính lưu khi mở hoặc trở lại sau 3 giờ, sau khi sửa, xóa hoặc kết thúc chuyến. Nếu kết thúc bằng thông báo lúc app đóng, mở lại để lưu. Z nổi có thể bổ sung lịch sử bước trên máy. Không đồng bộ nền. Kiểm tra dòng **Đã lưu lúc** trước khi đổi máy.
+- **Mở bảng** hoặc vào **PetServe Z → Sức khỏe → PetServe Z sức khỏe** trên máy tính. Hai trang **Theo ngày** và **Chuyến đạp** dùng ngày và giờ địa phương lúc thức dậy hoặc bắt đầu chuyến. Có thể thêm cột, đổi thứ tự và vẽ biểu đồ. Giữ nguyên tên các cột Z, cả cột ẩn. Ô trống là chưa có số. Từ chuyến đầu tiên, ngày có hoạt động nhưng không ghi chuyến có 0 km và 0 chuyến.
+- Thư mục **Đường đi** giữ GPX 1.1 theo giờ bắt đầu. Mỗi đoạn có tín hiệu là một đoạn riêng, không thêm giờ từng điểm. Chuyến đang ghi hoặc đang chờ chọn lưu chưa lên Drive.
+- Máy thiếu số không làm mất bản trên Drive. Trước lần ghi đầu của máy này, Z lấy số bước lớn hơn và giữ giờ ngủ, chuyến đạp đã có trên Drive. Nếu đổi tài khoản, trùng tên, đổi tên, thiếu cột hay mất bảng hoặc thư mục, khôi phục đúng mục, tên và tài khoản rồi **Thử lại**.
+
+### Xóa và lấy lại
+
+Xóa chuyến sẽ bỏ dòng chuyến, tính lại tổng ngày và đưa đúng tệp GPX của Z vào thùng rác. Xóa giờ ngủ sẽ cập nhật các giấc còn lại hoặc xóa phần ngủ trong ngày. **Xóa hết giờ ngủ** khi đã đăng nhập cho chọn **Chỉ trên máy** hoặc **Xóa cả hai**. Bản chỉ giữ trên Drive không tự hiện lại. Khi mất mạng hoặc đăng xuất, Z giữ lệnh xóa trên máy để làm nốt khi kết nối đúng tài khoản cũ. Không gỡ app khi còn lệnh chưa gửi.
+
+Trên máy mới, đăng nhập cùng tài khoản rồi chọn **Lấy lại từ Drive**. Có thể bỏ qua gợi ý. Xem khoảng ngày, số ngày, chuyến, đường đi và dòng hỏng trước khi bấm **Chép về**. Z giữ bước đã có, bỏ qua giấc chồng giờ và chuyến trùng giờ bắt đầu. Đường đi hỏng hoặc mất vẫn giữ được chuyến. Nếu gián đoạn, chạy lại để chép phần thiếu.
+
+Để quay lại, hoàn nguyên PR rồi dựng bản có số cao hơn. Bản cũ bỏ qua dữ liệu trên Drive và `health_days.db`, cả hai vẫn còn.
+
+### Kiểm tra với dữ liệu giả
+
+- `health_drive_test.dart` dùng HTTP giả cho Drive và Sheets, thử cả khi mất từng phản hồi. `health_restore_test.dart` kiểm tra chép lại, giữ số trên máy, GPX hỏng và xem trước. Đặt `HEALTH_PREVIEW` trỏ tới thư mục trống có sẵn rồi chạy `flutter test test/health_restore_test.dart` để xuất ảnh, dữ liệu hai trang và GPX giả.
+- `HealthDaysTest` thử mở lại kho ngày. `HealthRestoreTest` thử giấc chồng giờ, máy đoán lại và lỗi giữa lúc ghi điểm. Các test Android dùng Robolectric.
+
+### Thử Drive trên điện thoại
+
+- [ ] Cài đè, mở Z khi chưa đăng nhập rồi đăng nhập, kiểm tra đúng bảng riêng và đường đi. Đối chiếu Chat trong app và Z nổi.
+- [ ] Thử 12 tháng khi mất mạng, thu quyền Health Connect, chữ lớn và nền tối. Chạm tháng có số và tháng trống.
+- [ ] Kết thúc từ thông báo khi app đóng, mở lại, đối chiếu giờ bắt đầu và các đoạn trên bản đồ.
+- [ ] Xóa khi mất mạng, đăng xuất rồi đăng nhập lại. Thử cả hai lựa chọn xóa hết giờ ngủ với số giả.
+- [ ] Dùng máy thử trống, kiểm tra trước và sau Chép về hai lần, mất mạng giữa lượt, tệp GPX hỏng, bảng chuyển vào thùng rác và đổi tài khoản.
 
 ## Hỏi Z trong Chat
 
@@ -87,7 +115,7 @@ Trên máy dựng với Flutter 3.50.1 và JDK 21, `flutter analyze` không báo
 
 ## Để sau
 
-Cân nặng, giấc ngủ từ Health Connect, nhịp tim, huyết áp, calo, nhắc vận động, tự nhận ra chuyến đạp, sao lưu Drive.
+Cân nặng, giấc ngủ từ Health Connect, nhịp tim, huyết áp, calo, nhắc vận động, tự nhận ra chuyến đạp.
 
 ## Thử trên điện thoại
 

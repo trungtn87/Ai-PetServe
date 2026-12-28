@@ -7,6 +7,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 
 @RunWith(RobolectricTestRunner::class)
+@org.robolectric.annotation.Config(sdk = [34], application = android.app.Application::class)
 class HealthDaysTest {
     @Test fun missingDaysSurviveAndRestoreOnlyFillsGaps() {
         val context = RuntimeEnvironment.getApplication()

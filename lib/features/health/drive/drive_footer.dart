@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'health_drive.dart';
+import 'rows.dart';
 
 class DriveFooter extends StatelessWidget {
   const DriveFooter({
@@ -11,6 +12,65 @@ class DriveFooter extends StatelessWidget {
   });
   final HealthDrive drive;
   final VoidCallback signIn, onRefresh;
+  Future<void> _restore(BuildContext context) async {
+    final plan = await drive.preview();
+    if (!context.mounted || plan == null) return;
+    final dates = plan.dates.toList()..sort();
+    String date(int serial) {
+      final d = fromSerial(serial);
+      return '${d.day}/${d.month}/${d.year}';
+    }
+
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        scrollable: true,
+        title: const Text('Lấy lại từ Drive'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (dates.isEmpty)
+              const Text('Chưa có dữ liệu để chép.')
+            else ...[
+              Text('Từ ${date(dates.first)} đến ${date(dates.last)}'),
+              const SizedBox(height: 12),
+              Text('${dates.length} ngày · ${plan.rides.length} chuyến'),
+              Text('${plan.routes} đường đi'),
+            ],
+            Text('Bỏ qua ${plan.skipped} dòng hỏng'),
+            const SizedBox(height: 12),
+            const Text('Z giữ số trên máy, chỉ chép phần còn thiếu.'),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Để sau'),
+          ),
+          if (dates.isNotEmpty)
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Chép về'),
+            ),
+        ],
+      ),
+    );
+    if (yes != true || !context.mounted) return;
+    final success = await drive.restore(plan);
+    if (!context.mounted) return;
+    onRefresh();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          success
+              ? 'Đã chép phần còn thiếu về máy.'
+              : 'Chép chưa xong. Bạn có thể thử lại.',
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: drive,
@@ -43,6 +103,15 @@ class DriveFooter extends StatelessWidget {
                   child: const Text('Thử lại'),
                 ),
             ],
+          ),
+          if (drive.suggest)
+            const Text(
+              'Drive có lịch sử cũ. Bạn có thể lấy lại trước để xem đủ hơn.',
+            ),
+          TextButton.icon(
+            onPressed: drive.busy ? null : () => _restore(context),
+            icon: const Icon(Icons.cloud_download_outlined),
+            label: const Text('Lấy lại từ Drive'),
           ),
         ],
       );

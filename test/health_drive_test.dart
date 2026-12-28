@@ -190,4 +190,45 @@ void main() {
     expect(f.drive.lastError, isEmpty);
     expect(f.trips.length, 1003);
   });
+
+  test('mất phản hồi khi đưa GPX vào thùng rác hoặc khi bỏ dòng', () async {
+    for (final after in [1, 2]) {
+      SharedPreferences.setMockInitialValues({});
+      final server = FakeDrive();
+      await server.drive.sync();
+      final start = server.calls;
+      await server.drive.sync();
+      final readCount = server.calls - start;
+      server.lose = server.calls + readCount + 1 + after;
+      final ride = server.rides.data.single;
+      await server.drive.change(
+        tripKey(ride.startMs),
+        () async => server.rides.data.clear(),
+        day: serial(day),
+      );
+      await server.drive.sync();
+      expect(server.files[server.media.keys.single]!['trashed'], true);
+      expect(server.trips.length, 1);
+      expect(server.days[1][8], isNull);
+    }
+  });
+
+  test('mất liên kết hay đổi tài khoản không khởi tạo lại', () async {
+    await f.drive.sync();
+    final before = f.writes;
+    f.files.remove('f3');
+    await f.drive.sync();
+    expect(f.files.length, 4);
+    expect(f.drive.lastError, isNotEmpty);
+    f.email = 'other@example.invalid';
+    await f.drive.sync();
+    expect(f.drive.lastError, isNotEmpty);
+    expect(f.writes, before);
+  });
+
+  test('không chạy lượt mới khi app đã xuống nền', () async {
+    f.drive.foreground = false;
+    await f.drive.sync();
+    expect(f.calls, 0);
+  });
 }

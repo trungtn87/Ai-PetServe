@@ -9,6 +9,10 @@ import 'drive/rows.dart';
 import 'sleep.dart';
 import 'steps.dart';
 
+class _Overlap implements Exception {
+  const _Overlap();
+}
+
 String sleepNote(Sleep sleep) => [
   '${formatTime(sleep.start)} đến ${formatTime(sleep.end)}',
   if (sleep.manual) 'bạn đã sửa' else 'ước đoán',
@@ -81,16 +85,20 @@ class _SleepScreenState extends State<SleepScreen> {
           'delete${serial(day)}',
           () => widget.store.delete(sleep!.id),
         );
-      } else if (!await widget.store.save(
-        span.start,
-        span.end,
-        result.offset,
-        id: sleep?.id,
-      )) {
-        _say('Trùng giờ với một giấc khác, chưa lưu.');
       } else {
-        await drive.change('edit${serial(day)}', () async {});
+        await drive.change('edit${serial(day)}', () async {
+          if (!await widget.store.save(
+            span.start,
+            span.end,
+            result.offset,
+            id: sleep?.id,
+          )) {
+            throw const _Overlap();
+          }
+        });
       }
+    } on _Overlap {
+      _say('Trùng giờ với một giấc khác, chưa lưu.');
     } catch (_) {
       _say('Chưa lưu được, bạn thử lại nhé.');
     } finally {

@@ -96,6 +96,19 @@ internal class SleepDatabase private constructor(context: Context) : SQLiteOpenH
         else db.update("sleeps", values, "id = ? AND deleted = 0", arrayOf("$id")) == 1
     }
 
+    /** Chỉ điền khoảng trống. Giữ nguồn để máy vẫn có thể gộp một giấc ước đoán. */
+    fun restore(start: Long, end: Long, offset: Int, manual: Boolean, partial: Boolean) = change { db ->
+        val overlaps = db.rawQuery("SELECT 1 FROM sleeps WHERE deleted = 0 AND start_at < ? AND end_at > ? LIMIT 1",
+            arrayOf("$end", "$start")).use { it.moveToFirst() }
+        if (overlaps) return@change false
+        db.insertOrThrow("sleeps", null, ContentValues().apply {
+            put("start_at", start); put("end_at", end); put("zone_offset", offset)
+            put("manual", manual); put("partial", partial)
+            if (!manual) { put("guess_start", start); put("guess_end", end) }
+        })
+        true
+    }
+
     fun delete(id: Long) = change<Unit> { db ->
         val row = arrayOf("$id")
         // Giấc Owner tự thêm thì máy không gửi lại, bỏ hẳn được ngay.

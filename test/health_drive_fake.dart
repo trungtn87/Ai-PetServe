@@ -59,6 +59,8 @@ class FakeSleep extends SleepStore {
 }
 
 class FakeRides extends RideStore {
+  @override
+  Future<RideStatus> status() async => const RideStatus();
   final data = [trip(40)];
   @override
   Future<List<Ride>> list() async => data;
@@ -118,12 +120,14 @@ class FakeDrive implements GoogleTokenSource {
       return http.Response.bytes(utf8.encode(jsonEncode(json)), 200);
     }
 
-    if (fail == calls)
+    if (fail == calls) {
       return http.Response('{"error":{"message":"1234 0.123"}}', 403);
-    if (id == 'about')
+    }
+    if (id == 'about') {
       return result({
         'user': {'emailAddress': email},
       });
+    }
     if (r.url.host == 'sheets.googleapis.com') {
       if (path.endsWith('values:batchGet')) {
         expect(q['valueRenderOption'], 'UNFORMATTED_VALUE');
@@ -133,7 +137,7 @@ class FakeDrive implements GoogleTokenSource {
           ],
         });
       }
-      if (r.method == 'GET')
+      if (r.method == 'GET') {
         return result({
           'sheets': [
             for (final (i, name) in names.indexed)
@@ -146,6 +150,7 @@ class FakeDrive implements GoogleTokenSource {
               },
           ],
         });
+      }
       for (final item
           in jsonDecode(utf8.decode(r.bodyBytes))['requests'] as List) {
         final req = (item as Map).values.single;
@@ -206,16 +211,18 @@ class FakeDrive implements GoogleTokenSource {
         ],
       });
     }
-    if (r.method == 'GET')
+    if (r.method == 'GET') {
       return files[id] == null ? http.Response('', 404) : result(files[id]!);
+    }
     final text = utf8.decode(r.bodyBytes);
     if (r.method == 'PATCH') {
       final patch = jsonDecode(text);
       if (patch['trashed'] == true) files[id]!['trashed'] = true;
-      if (patch['appProperties'] != null)
+      if (patch['appProperties'] != null) {
         (files[id]!['appProperties'] ??= <String, dynamic>{}).addAll(
           patch['appProperties'],
         );
+      }
       return result(files[id]!);
     }
     final key = 'f${files.length}';

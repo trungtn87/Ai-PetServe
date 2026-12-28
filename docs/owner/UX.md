@@ -30,6 +30,7 @@ Mỗi thay đổi bắt đầu từ một việc Owner thường làm. Xem Owner
 | Việc | Phương án ít thay đổi nhất | Phương án thử khi được duyệt |
 |---|---|---|
 | Nói với Z | Nút mic trong chat | Giữ pet để nói, nhả để xem bản chép. Chạm đúp vẫn mở chat. |
+| Sức khỏe | Nút **12 tháng** ở đầu màn, dòng **Trên Drive** cuối màn. | Chạm cột để xem số ngày. Chạm dòng đăng nhập hoặc **Mở bảng**. **Lấy lại từ Drive** cho xem trước rồi mới **Chép về**. Khi xóa hết giờ ngủ, chọn **Chỉ trên máy** hoặc **Xóa cả hai** nếu đã đăng nhập. |
 | Hỏi sức khỏe | Cuối màn Sức khỏe có dòng hướng dẫn. Gợi ý “Sức khỏe:” đứng đầu Chat trong app. Z nổi không hiện hàng gợi ý. | Gõ hoặc nói câu hỏi rõ về số của mình. Nếu phiên đã đổi, Z tải lại lịch sử và giữ bản nháp để gửi lại. Chạm “Đã gửi” dưới câu trả lời để xem số và nơi nhận. Khóa “Chỉ trên máy” trong lịch sử đánh dấu tin riêng. |
 | Xem nhanh công việc | Chạm “Hôm nay” trong chat | Vuốt lên nếu không gây nhầm với kéo pet. |
 | Bớt che màn hình | Tự nép cạnh sau 5 giây, kéo sát mép để nép ngay. | Chạm để hiện, chạm đúp mở chat, kéo ra để di chuyển. |

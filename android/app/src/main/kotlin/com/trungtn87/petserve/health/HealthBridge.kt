@@ -23,6 +23,8 @@ class HealthBridge(private val activity: Activity) {
     private var starting: MethodChannel.Result? = null
 
     fun register(messenger: BinaryMessenger) {
+        MethodChannel(messenger, "petserve/health_restore", io.flutter.plugin.common.StandardMethodCodec.INSTANCE,
+            messenger.makeBackgroundTaskQueue()).setMethodCallHandler(HealthRestore(activity.applicationContext))
         MethodChannel(messenger, "petserve/rides").setMethodCallHandler(::rides)
         MethodChannel(messenger, "petserve/steps").setMethodCallHandler(steps::method)
         MethodChannel(messenger, "petserve/sleep").setMethodCallHandler(sleep::method)

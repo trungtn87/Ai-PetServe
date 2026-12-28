@@ -15,6 +15,7 @@ import 'archive.dart';
 import 'backup.dart';
 import 'grid.dart';
 import 'rows.dart';
+import 'restore.dart';
 
 /// Chỉ ControlPanel của app chính kích hoạt. Không đăng ký trong engine Z nổi.
 class HealthDrive extends ChangeNotifier {
@@ -38,8 +39,7 @@ class HealthDrive extends ChangeNotifier {
   bool signedIn = false, foreground = true, suggest = false, busy = false;
   String status = 'Chưa lưu', lastError = '';
   String? sheet;
-  Future<void> _editing = Future.value();
-  Future<void> _tail = Future.value();
+  final _editing = _Queue(), _network = _Queue();
   static const _last = 'health.drive.last', _latestRide = 'health.drive.latest';
 
   Future<T?> run<T>(
@@ -47,7 +47,7 @@ class HealthDrive extends ChangeNotifier {
     bool force = true,
     bool create = true,
   }) {
-    final next = _tail.then((_) async {
+    return _network.run<T?>(() async {
       if (!foreground) return null;
       Archive? drive;
       try {
@@ -106,8 +106,6 @@ class HealthDrive extends ChangeNotifier {
         notifyListeners();
       }
     });
-    _tail = next.then<void>((_) {});
-    return next;
   }
 
   String savedAt(int ms) =>
@@ -127,7 +125,7 @@ class HealthDrive extends ChangeNotifier {
   Future<void> sync({bool force = true}) async {
     await run((drive) async {
       final prefs = drive.prefs;
-      await _editing;
+      await _editing.idle;
       final pending = commands(prefs);
       final done = await rides.list();
       final data = HealthSnapshot(
@@ -145,6 +143,26 @@ class HealthDrive extends ChangeNotifier {
       status = savedAt(now);
     }, force: force);
   }
+
+  String _previous(Archive a) {
+    final last = a.prefs.getInt(_last);
+    return last == null ? 'Chưa lưu' : savedAt(last);
+  }
+
+  Future<RestorePlan?> preview() => run((a) async {
+    final plan = await RestorePlan.inspect(a);
+    status = _previous(a);
+    return plan;
+  }, create: false);
+
+  Future<bool> restore(RestorePlan plan) async =>
+      await run((a) async {
+        await plan.copy(a);
+        suggest = false;
+        status = _previous(a);
+        return true;
+      }, create: false) ??
+      false;
 
   Future<void> openSheet() async {
     final id = sheet;
@@ -169,9 +187,7 @@ class HealthDrive extends ChangeNotifier {
     Future<void> Function() local, {
     int day = 0,
   }) {
-    final task = _editing.then((_) => _recordChange(command, local, day: day));
-    _editing = task.catchError((Object _) {});
-    return task;
+    return _editing.run(() => _recordChange(command, local, day: day));
   }
 
   Future<void> _recordChange(
@@ -183,13 +199,10 @@ class HealthDrive extends ChangeNotifier {
     final key = '$pendingPrefix$command';
     final value = '$day:${DateTime.now().microsecondsSinceEpoch}';
     final old = prefs.getString(key);
-    if (!prefs.containsKey(ownerKey)) {
-      try {
-        final account = await storage.read();
-        if (account.signedIn && validId(account.folderId))
-          await pin(prefs, ownerKey, owner(account));
-      } on MissingPluginException {
-        // Nền tảng không có kho tài khoản vẫn dùng được dữ liệu trên máy.
+    if (signedIn && !prefs.containsKey(ownerKey)) {
+      final account = await storage.read();
+      if (account.signedIn && validId(account.folderId)) {
+        await pin(prefs, ownerKey, owner(account));
       }
     }
     final linked = prefs.containsKey(ownerKey);
@@ -214,5 +227,22 @@ class HealthDrive extends ChangeNotifier {
     await prefs.setBool('health.localClear', true);
     await local();
     unawaited(sync());
+  }
+}
+
+/// Các thay đổi trên máy không phải chờ mạng. Lượt sau vẫn chạy nếu lượt trước lỗi.
+class _Queue {
+  Future<void>? idle;
+  Future<T> run<T>(Future<T> Function() action) async {
+    final previous = idle;
+    final done = Completer<void>();
+    idle = done.future;
+    try {
+      if (previous != null) await previous;
+      return await action();
+    } finally {
+      if (idle == done.future) idle = null;
+      done.complete();
+    }
   }
 }

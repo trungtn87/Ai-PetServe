@@ -207,7 +207,7 @@ void main() {
     expect(hit(_game({Doctrine.elite}, count: 5)), 940);
     final focus = _game({Doctrine.focus});
     expect(hit(focus), 940);
-    expect(hit(focus, surged: true), 1500);
+    expect(hit(focus, surged: true), 1550);
   });
   test('Phản công, đúng 90% và 60% không đổi', () {
     final g = _game({Doctrine.counter});
@@ -236,13 +236,13 @@ void main() {
     expect(g.overload(2), true);
     expect(g.at(2)!.cooldown, 13 * hz);
     final rich = _game({Doctrine.capital, Doctrine.range});
-    expect(rich.energy, old.energy + 75);
+    expect(rich.energy, old.energy + 70);
     final r = Robot(10, RobotType.soldier, 1, health: 10000);
     rich.robots.add(r);
     rich.strike(1);
     expect(r.maxHp - r.hp, rich.stats(Skill.strike).power);
     rich.hurt(r, 10000);
-    expect(rich.energy, old.energy + 75 + 9);
+    expect(rich.energy, old.energy + 70 + 9);
   });
   for (final d in Doctrine.values) {
     test('Luật 16 · ${d.label}', () {

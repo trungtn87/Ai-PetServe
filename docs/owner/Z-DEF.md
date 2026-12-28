@@ -20,6 +20,8 @@ Owner duyệt giai đoạn 11 lúc 00:01 ngày 24/12/2026 và giao Claude viết
 
 Chạm số cấp cạnh huy hiệu ở Căn cứ. Cấp 2 mở học thuyết đầu, cấp 12 mở ô thứ hai. Chọn lại miễn phí ở Chuẩn bị, có tác dụng từ Chương 6, cả Máy đánh giúp và Đánh tiếp. Sơn riêng từng loại tháp, giữ màu của tháp gốc khi ghép. Sau cấp 24 mỗi 1.740 kinh nghiệm lên thêm một cấp, hết quà.
 
+**Cân học thuyết.** Hạt 1–3, bot thường từ Chương 6. Vốn sớm và Ít mà tinh thắng 65,33% ở Chương 61–120, cao hơn không mang 8,22 điểm. Giảm năng lượng Vốn sớm từ 75 xuống 70, còn 64,00% (+6,89 điểm). Diệt trùm và Dồn hỏa lực kẹt bài 469 ở hạt 1 sau 40 lần. Tăng phần được của Dồn hỏa lực từ 50% lên 55%, bot qua ở lần 38. Giữ nguyên phần mất của cả hai.
+
 Thử bản lưu cũ có bài thắng, tầng máy và khu đã qua. Mỗi mục được 100 kinh nghiệm đúng một lần. Sau khi mở Chỉ huy, đóng và vào lại để kiểm tra dòng tính bù và chấm đỏ đã tắt. Thử thua, Đánh tiếp, chốt khu và mở lại kết quả. Kiểm tra dải cấp khi bật Giảm hiệu ứng. Bản ghi 16 lưu học thuyết đã chốt. Bản lưu v10 có thêm `command`, quà tính từ cấp. Sao lưu trước khi quay về bản cũ vì bản cũ ghi lại sẽ bỏ tiến trình Chỉ huy.
 
 ## Trùm ba hồi

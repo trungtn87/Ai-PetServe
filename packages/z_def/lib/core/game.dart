@@ -1126,7 +1126,7 @@ class Game {
   late double energy =
       (scenario.rules.contains(Rule.lowStart) ? 100.0 : 150.0) +
       25 * progress.passive(Passive.battery) +
-      (doctrines.contains(Doctrine.capital) ? 75 : 0);
+      (doctrines.contains(Doctrine.capital) ? 70 : 0);
   int movesLeft = 0;
   bool get freeMove => movesLeft > 0;
   Phase phase = Phase.prepare;
@@ -2216,7 +2216,7 @@ class Game {
         Doctrine.slayer => r.leader || r is BossPart ? 1.30 : .95,
         Doctrine.range => r.row <= 7 ? 1.14 : .91,
         Doctrine.elite => loadout.size <= 4 ? 1.11 : .94,
-        Doctrine.focus => t.surged ? 1.50 : .94,
+        Doctrine.focus => t.surged ? 1.55 : .94,
         Doctrine.counter =>
           wall * 10 < maxWall * 6
               ? 1.35

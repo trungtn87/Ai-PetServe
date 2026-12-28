@@ -23,13 +23,13 @@ enum Doctrine {
   focus(
     10,
     'Dồn hỏa lực',
-    'Siêu tháp gây thêm 50% sát thương',
+    'Siêu tháp gây thêm 55% sát thương',
     'Tháp khác giảm 6%',
   ),
   capital(
     14,
     'Vốn sớm',
-    'Thêm 75 năng lượng đầu trận',
+    'Thêm 70 năng lượng đầu trận',
     'Hạ quái nhận ít hơn 15% năng lượng',
   ),
   burst(

@@ -2,16 +2,26 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class StepsResult {
-  const StepsResult(this.state, [this.days = const {}]);
+  const StepsResult(
+    this.state, [
+    this.days = const {},
+    this.local = false,
+    this.firstDay = false,
+    this.action,
+  ]);
 
-  /// ok, denied, install, unsupported hoặc error.
   final String state;
+  final bool local;
+  final bool firstDay;
+
+  /// Vẫn có thể cần xin quyền lại dù kho còn số của các ngày trước.
+  final String? action;
 
   /// Số bước theo ngày. Ngày không có số liệu thì không có trong này.
   final Map<DateTime, int> days;
 }
 
-/// Đọc bước chân từ Health Connect. Lịch sử theo ngày do Android giữ.
+/// Đọc bước chân theo phiên bản Android. Lịch sử theo ngày do Android giữ.
 class StepsStore {
   const StepsStore();
   static const _channel = MethodChannel('petserve/steps');
@@ -25,7 +35,13 @@ class StepsStore {
       final item = row! as Map<Object?, Object?>;
       days[DateTime.parse(item['day']! as String)] = item['steps']! as int;
     }
-    return StepsResult(map['state']! as String, days);
+    return StepsResult(
+      map['state']! as String,
+      days,
+      map['local'] == true,
+      map['firstDay'] == true,
+      map['action'] as String?,
+    );
   }
 
   Future<Map<DateTime, int>> history() async {

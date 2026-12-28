@@ -1,5 +1,7 @@
 # PetServe Z · Lộ trình trợ lý cá nhân
 
+[Z đếm bước trên Android 13 trở xuống · 2.43.0+4085](owner/SUC-KHOE.md#bước-chân) · Mở Z ít nhất mỗi 10 ngày để giữ số. Khi lên Android 14, Z dùng Health Connect và giữ lịch sử. Đã kiểm tra tự động, chờ Owner thử máy.
+
 [Sức khỏe trên Drive · 2.42.0+4084](owner/SUC-KHOE.md#trên-drive) · Xem 12 tháng trên máy, tự lưu số và đường đi khi đăng nhập Google, chép lại phần thiếu khi đổi máy. Đã viết, chờ Owner thử máy.
 
 [Z def · Làm mới giao diện · 2.41.0+4082](owner/Z-DEF.md#làm-mới-giao-diện) · Căn cứ gọn trên máy nhỏ, tranh quái và tháp mới, bộ lọc nâng cấp, cảnh báo trùm, so sánh bản lưu. Giữ nguyên luật chơi và bản lưu v10. Chờ thử điện thoại và Owner duyệt.

@@ -10,6 +10,7 @@ import com.trungtn87.petserve.alarm.Countdown
 import com.trungtn87.petserve.alarm.AlarmMethodHandler
 import com.trungtn87.petserve.alarm.PersonalReminderReceiver
 import com.trungtn87.petserve.health.HealthBridge
+import com.trungtn87.petserve.health.Recording
 import com.trungtn87.petserve.health.RideService
 import com.trungtn87.petserve.tasks.TaskReminders
 import android.view.KeyEvent
@@ -93,6 +94,7 @@ class MainActivity : AudioServiceActivity() {
 
     override fun onResume() {
         super.onResume()
+        Recording.refresh(applicationContext)
         // Khi được đưa lên trên MoneyFlow, Trang chủ cũng cần nhận cử chỉ Quay lại.
         setFrameworkHandlesBack(flutterHandlesBack)
         PetserveAndroidPlugin.setAppResumed(true)

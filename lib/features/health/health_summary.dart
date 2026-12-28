@@ -43,6 +43,10 @@ String _unavailable(HealthPart part, String state) {
     HealthPart.rides => 'Đạp xe',
   };
   return switch (state) {
+    'activity' => 'Mở Sức khỏe và chọn Bật đếm bước.',
+    'blocked' => 'Z chưa có quyền Hoạt động thể chất nên chưa đếm được.',
+    'playServices' => 'Cần cập nhật Google Play services để đếm bước.',
+    'counting' => 'Đang đếm. Đi vài bước rồi mở lại.',
     'foreground' => 'Mở app Z rồi hỏi lại để mình đọc bước chân',
     'off' => 'Bạn chưa bật ghi giờ ngủ.',
     'denied' =>

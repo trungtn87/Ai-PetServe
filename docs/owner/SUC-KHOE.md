@@ -23,12 +23,42 @@ Mở từ ô **Sức khỏe** ở Trang chủ, hoặc bật mục **Đạp xe** 
 
 ## Bước chân
 
-- Đọc từ Health Connect mỗi lần mở màn: hôm nay, 7 ngày, 30 ngày. Nhiều app cùng đếm thì Health Connect tự gộp.
-- Android 13 trở xuống cần cài app Health Connect. Từ Android 14 có sẵn trong máy.
-- Chưa có số liệu thì ghi rõ, không hiện số 0.
-- Mở Z ít nhất một lần mỗi 30 ngày để đọc và giữ số bước. Không xin quyền đọc nền.
+- **Android 13 trở xuống** · Chạm **Bật đếm bước** và cho quyền **Hoạt động thể chất**. Đã có quyền thì Z tự đăng ký khi mở app. Android 8 và 9 không hỏi quyền này. Giờ ngủ vẫn có công tắc riêng.
+- Google Play services đếm trên máy từ lúc bật, không cần tài khoản Google hay dịch vụ chạy nền của Z. Ngày đầu có thể thiếu. Google chỉ giữ tối đa 10 ngày khi còn đăng ký. **Mở Z ít nhất một lần mỗi 10 ngày** để Z lưu số. Ngày bỏ lỡ có thể không lấy lại được.
+- **Từ Android 14** · Cho Z đọc bước trong Health Connect. Mở Z ít nhất mỗi 30 ngày. Khi lên đời máy, Z tự chuyển nguồn. Ngày trống lấy từ kho, kể cả số đã chép về từ Drive. Chưa cho quyền vẫn xem được lịch sử trong **12 tháng**.
+- Máy có cả hai nguồn thì Z giữ số lớn hơn của từng ngày, không cộng. Ngày chưa có số liệu để trống. Màn Sức khỏe, Chat, Z nổi, Phân tích và Drive dùng chung số theo ngày.
 - Chọn **12 tháng** để xem cả ba biểu đồ trên máy, kể cả khi mất mạng. Chạm một cột để xem giá trị và số ngày có dữ liệu. Bước và giấc đêm tính trung bình, đạp xe cộng quãng đường theo ngày bắt đầu.
 - Mục tiêu bước đặt trong menu ba chấm, để trống là không dùng.
+
+### Khi đăng ký lại
+
+Z đọc từ nửa đêm 9 ngày trước, lưu từng giờ rồi mới đăng ký lại khi khởi động máy, cập nhật app, được cấp lại quyền, mất đăng ký hoặc 24 giờ không có số mới. Google có thể chỉ trả số từ lần đăng ký gần nhất. Hai phần khác giờ vẫn cộng đủ. Trong cùng một giờ, Z lấy số cao hơn nên có thể thiếu một phần giờ đó. Nếu không đọc được trước lúc đăng ký lại, phần chưa lưu có thể mất. Z không hủy đăng ký.
+
+### Kiểm tra bằng số giả
+
+`RecordingTest` dùng nguồn giả để thử đăng ký, chuyển ngày và múi giờ, giới hạn 10 ngày, nâng kho, hai engine và chuyển sang Android 14. Để chụp lại thẻ ở 375 × 667, đặt `HEALTH_PREVIEW` trỏ tới thư mục trống có sẵn rồi chạy `flutter test test/health_test.dart`.
+
+| Thẻ Bước chân | Sáng | Tối, chữ 160% |
+|---|---|---|
+| Trước thay đổi · a3c16bd | [Sáng](tu-dem-buoc/steps-denied.png) | [Tối](tu-dem-buoc/steps-denied-dark.png) |
+| Chưa cấp quyền | [Sáng](tu-dem-buoc/steps-activity.png) | [Tối](tu-dem-buoc/steps-activity-dark.png) |
+| Android không hỏi nữa | [Sáng](tu-dem-buoc/steps-blocked.png) | [Tối](tu-dem-buoc/steps-blocked-dark.png) |
+| Cần cập nhật | [Sáng](tu-dem-buoc/steps-playServices.png) | [Tối](tu-dem-buoc/steps-playServices-dark.png) |
+| Vừa bật | [Sáng](tu-dem-buoc/steps-counting.png) | [Tối](tu-dem-buoc/steps-counting-dark.png) |
+| Ngày đầu có số | [Sáng](tu-dem-buoc/steps-ok.png) | [Tối](tu-dem-buoc/steps-ok-dark.png) |
+
+Trên bản 2.43.0+4085, Flutter 3.50.1 phân tích không báo lỗi, 922 test Flutter và 2 test Apps Script đều đạt. Ba bộ test Android đạt 184 ca app (gồm 11 ca `RecordingTest`), 17 ca overlay và 20 ca petserve_android. Đã dựng APK debug. So với `a3c16bd`, manifest debug đã gộp giữ nguyên 22 khai báo quyền và danh sách dịch vụ. Receiver mới chỉ nhận các sự kiện khởi động và cập nhật như Giờ ngủ, không xuất ra ngoài.
+
+Thư viện 21.2.0 có đúng tên lớp và hằng đã chọn, nhưng không công bố mã lỗi riêng cho mất đăng ký. Z nhận biết thông báo chưa đăng ký trong lỗi của Google và có thêm mốc 24 giờ không có số mới. Cần thử trên điện thoại để biết hành vi thực của Google Play services sau khi khởi động lại.
+
+### Thử đếm bước trên điện thoại
+
+- [ ] Cài đè, bấm **Bật đếm bước** nếu chưa có quyền, đi 100 bước, mở lại và so số.
+- [ ] Khóa máy, bỏ túi, đi 10 phút rồi xem.
+- [ ] Khởi động lại máy, đi thêm, xem số có tiếp tục tăng không.
+- [ ] Hỏi “hôm nay mình đi bao nhiêu bước” trong Chat và Z nổi.
+
+**Quay lại** · Hoàn nguyên PR rồi dựng bản có số phiên bản và số build cao hơn. Bản 2.42.0 mở kho v2 sẽ báo lỗi. Bản quay lại phải kèm `onDowngrade` cho v2 về v1, giữ nguyên bảng `days` và dữ liệu. Không xóa kho. Có thể giữ bảng `hours` để nâng lại.
 
 ## Giờ ngủ (2.14.0)
 
@@ -45,11 +75,11 @@ Mở từ ô **Sức khỏe** ở Trang chủ, hoặc bật mục **Đạp xe** 
 | Dữ liệu | Ở đâu |
 |---|---|
 | Chuyến đạp và đường đi | `rides.db` trên máy. Drive giữ thông số chuyến trong bảng và đường đi trong tệp GPX riêng |
-| Bước chân | Android giữ kết quả đọc từ Health Connect trong `health_days.db`, app lưu số theo ngày trên Drive |
+| Bước chân | `health_days.db` v2 giữ số theo giờ 15 ngày và theo ngày lâu dài. Drive chỉ lưu số theo ngày |
 | Mục tiêu bước | Cài đặt của app trên máy |
 | Giờ ngủ | `sleep.db` trên máy. Drive giữ cả giấc phụ, nguồn và dấu thiếu đoạn. Đêm đã xóa được giữ ẩn 7 ngày để máy không ghi lại, rồi bỏ hẳn |
 
-Quyền: `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`, `FOREGROUND_SERVICE_LOCATION`, `health.READ_STEPS`, `ACTIVITY_RECOGNITION`. Thư viện: `flutter_map`, `latlong2`, `connect-client`, `play-services-location`. Android tối thiểu tăng từ 7 lên 8.
+Quyền: `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`, `FOREGROUND_SERVICE_LOCATION`, `health.READ_STEPS`, `ACTIVITY_RECOGNITION`. Thư viện: `flutter_map`, `latlong2`, `connect-client`, `play-services-location`, `play-services-fitness:21.2.0` (Recording API trên máy). Android tối thiểu tăng từ 7 lên 8.
 
 ## Trên Drive
 
@@ -120,7 +150,7 @@ Cân nặng, giấc ngủ từ Health Connect, nhịp tim, huyết áp, calo, nh
 ## Thử trên điện thoại
 
 - [ ] Cài đè, mở Trang chủ và ô Sức khỏe.
-- [ ] Cho quyền bước chân, so số hôm nay với Health Connect.
+- [ ] Từ Android 14, cho quyền bước chân, so số hôm nay với Health Connect.
 - [ ] Bắt đầu chuyến, cho quyền vị trí, chờ thông báo hiện km.
 - [ ] Đạp một đoạn đã biết độ dài, khóa màn hình giữa chừng, mở app khác vài phút. So km và đường vẽ trên bản đồ.
 - [ ] Bật chế độ máy bay, mở lại chuyến: vẫn thấy đường đi, km và thời gian.

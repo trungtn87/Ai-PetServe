@@ -7,11 +7,17 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:petserve/core/theme/app_theme.dart';
+import 'package:petserve/features/health/health_question.dart';
 import 'package:petserve/features/health/health_screen.dart';
+import 'package:petserve/features/health/health_summary.dart';
 import 'package:petserve/features/health/ride_map.dart';
 import 'package:petserve/features/health/rides.dart';
 import 'package:petserve/features/health/steps.dart';
+import 'package:petserve/features/personal_insights/activity.dart';
+import 'package:petserve/features/personal_insights/insight.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'health_chat_test.dart' show prepare, capture;
 
 /// Ảnh 1x1 giả. Test không gọi máy chủ bản đồ thật.
 class _FakeTiles extends TileProvider {
@@ -35,6 +41,7 @@ class _Phone {
   Map<String, Object>? short;
   String startAnswer = 'recording';
   List<Map<String, Object>> rides = [];
+  bool local = false;
   String steps = 'ok';
   String stepsAfterRequest = 'ok';
   Map<String, int> days = {};
@@ -86,6 +93,8 @@ class _Phone {
     if (call.method != 'read') return true;
     return {
       'state': steps,
+      if (local) 'local': true,
+      if (local && steps == 'ok') 'firstDay': true,
       if (steps == 'ok')
         'days': [
           for (final e in days.entries) {'day': e.key, 'steps': e.value},
@@ -161,6 +170,85 @@ void main() {
 
   Future<void> close(WidgetTester tester) =>
       tester.pumpWidget(const SizedBox());
+
+  for (final (state, note, label, command) in [
+    (
+      'activity',
+      'Cho Z đếm bước chân trên máy này.',
+      'Bật đếm bước',
+      'request',
+    ),
+    (
+      'blocked',
+      'Z chưa có quyền Hoạt động thể chất nên chưa đếm được.',
+      'Mở cài đặt',
+      'settings',
+    ),
+    (
+      'playServices',
+      'Cần cập nhật Google Play services để đếm bước.',
+      'Cập nhật',
+      'install',
+    ),
+    ('counting', 'Đang đếm. Đi vài bước rồi mở lại.', null, null),
+    ('ok', 'Z đếm từ hôm nay nên số có thể thiếu.', null, null),
+  ]) {
+    test('Chat và Phân tích dùng lời cho máy tự đếm · $state', () {
+      final now = DateTime(2026, 12, 23);
+      final summary = summarizeHealth(
+        HealthData(states: {HealthPart.steps: state}),
+        now,
+      );
+      expect(summary.notice, isNot(contains('Health Connect')));
+      expect(summary.text, isEmpty);
+      final insight = stepInsight(
+        Period.weekEnding(now),
+        StepsResult(state, const {}, true),
+        null,
+      );
+      expect(
+        [insight.summary, insight.value, insight.explanation].join(),
+        isNot(contains('Health Connect')),
+      );
+    });
+
+    for (final dark in [false, true]) {
+      testWidgets('đếm trên máy $state, tối $dark', (tester) async {
+        phone
+          ..local = true
+          ..steps = state
+          ..days = {'2026-12-23': 4210};
+        final scale = dark ? 1.6 : 1.0;
+        await prepare(tester, scale: scale);
+        await open(
+          tester,
+          size: const Size(375, 667),
+          scale: scale,
+          theme: dark ? AppTheme.dark() : AppTheme.light(),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text(note), findsOneWidget);
+        expect(find.textContaining('Health Connect'), findsNothing);
+        if (state == 'ok') expect(find.text('4.210'), findsOneWidget);
+        await capture(tester, 'steps-$state${dark ? '-dark' : ''}');
+        final action = find.byKey(const Key('steps-action'));
+        if (label == null) {
+          expect(action, findsNothing);
+        } else {
+          expect(
+            find.descendant(of: action, matching: find.text(label)),
+            findsOneWidget,
+          );
+          await tester.tap(action);
+          await tester.pumpAndSettle();
+          expect(phone.calls, ['steps $command']);
+          if (state == 'activity') expect(find.text('4.210'), findsOneWidget);
+        }
+        expect(tester.takeException(), isNull);
+        await close(tester);
+      });
+    }
+  }
 
   test('định dạng số kiểu Việt Nam', () {
     expect(formatDistance(850), '850 m');

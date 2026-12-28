@@ -1,8 +1,18 @@
-# Câu lệnh cho Codex · Đếm ngược có màn hình và chuông
+# Câu lệnh cho Codex · Chuông và màn hình cho đếm ngược, nhiều lượt, nhắc việc
 
-Repo `trungtn87/ai-petserve`. Viết trên main mới nhất (lúc soạn là `55b4e71`, 2.38.0+4079). Đọc `AGENTS.md`, `docs/z_alarm.md`, `docs/owner/VALIDATION.md` trước. Hình mẫu: `mau-dem-nguoc.png` cùng thư mục.
+Repo `trungtn87/ai-petserve`. Viết trên main mới nhất (lúc soạn là `55b4e71`, 2.38.0+4079). Đọc `AGENTS.md`, `docs/z_alarm.md`, `docs/owner/VALIDATION.md` trước.
 
-**Owner báo (28/12):** "Đếm ngược của z ko có giao diện, hết thời gian chỉ có thông báo mà ko có chuông".
+Có ba phần, làm theo thứ tự, chung một PR nháp:
+
+| Phần | Tệp | Hình mẫu |
+|---|---|---|
+| 1. Đếm ngược có màn hình và chuông | tệp này | `mau-dem-nguoc.png` |
+| 2. Đếm ngược nhiều lượt, có quãng nghỉ | `lap-lai.md` | `mau-lap-lai.png` |
+| 3. Nhắc việc reo chuông, bật riêng từng việc | `nhac-viec.md` | `mau-nhac-viec.png` |
+
+Đọc hết cả ba tệp rồi mới viết, vì phần 2 và 3 dùng chung bộ đếm, dịch vụ reo và màn reo của phần 1. Phần 2 và 3 nói khác tệp này thì theo phần 2 và 3.
+
+**Owner báo (28/12):** "Đếm ngược của z ko có giao diện, hết thời gian chỉ có thông báo mà ko có chuông". Sau đó hỏi thêm về chuông cho nhắc việc, chọn "Bật riêng từng việc", và nêu hai ví dụ: "hẹn 20p lặp lại 6 lần liên tục", "đếm ngược 5p nghỉ 30s rồi lại đếm ngược 5p. Làm 3 lượt".
 
 **Vì sao:** `Countdown.finish()` chỉ đăng một thông báo với âm thông báo mặc định, phát nhiều nhất một lần rồi thôi. Không có dịch vụ reo, không có thông báo lúc đang đếm, không có màn hình. Đặt, hỏi và hủy chỉ có trong chat.
 
@@ -10,9 +20,9 @@ Repo `trungtn87/ai-petserve`. Viết trên main mới nhất (lúc soạn là `5
 
 **Giữ nguyên:** báo thức thật và nhiệm vụ của nó, mỗi lần một bộ đếm, câu lệnh chat đang có, `applicationId`, chữ ký, cơ chế hẹn `setExactAndAllowWhileIdle` + `ELAPSED_REALTIME_WAKEUP`.
 
-**Không làm:** nhiều bộ đếm, đặt tên bộ đếm, chọn nhạc chuông, ô mới ở Trang chủ, nút mới trong menu giữ Z, lệnh chat để tạm dừng hay thêm phút, quyền Android mới, thư viện mới.
+**Không làm:** nhiều bộ đếm chạy song song, đặt tên bộ đếm, chọn nhạc chuông, ô mới ở Trang chủ, nút mới trong menu giữ Z, lệnh chat để tạm dừng hay thêm phút, quyền Android mới, thư viện mới.
 
-Làm trong một PR nháp, hai commit: (A) Android, chuông và test JVM; (B) màn Flutter, thẻ chat và test Flutter. Phiên bản: tăng minor và lấy số kế tiếp còn trống sau khi xem main và các PR đang mở. Không tự merge.
+Mỗi phần hai commit: Android kèm test JVM, rồi Flutter kèm test Flutter. Phiên bản: tăng minor và lấy số kế tiếp còn trống sau khi xem main và các PR đang mở. Không tự merge.
 
 ## 1. Trạng thái bộ đếm
 
@@ -39,7 +49,7 @@ Dùng tiếp `Countdown.kt` và kho `countdown` trong vùng device-protected. C�
 
 ## 3. Chuông khi hết giờ
 
-Tệp mới `CountdownRingService.kt`, dịch vụ nổi trước kiểu `mediaPlayback`, `directBootAware`, `stopWithTask="false"`. Tách khỏi `AlarmForegroundService`, không gộp và không tái cấu trúc dịch vụ báo thức.
+Tệp mới `RingService.kt`, dịch vụ nổi trước kiểu `mediaPlayback`, `directBootAware`, `stopWithTask="false"`. Dùng chung cho đếm ngược và nhắc việc, mỗi thứ đang reo là một mục trong danh sách (xem `nhac-viec.md`). Tách khỏi `AlarmForegroundService`, không gộp và không tái cấu trúc dịch vụ báo thức.
 
 - `CountdownReceiver` giữ wake lock chuyển tiếp 10 giây như `AlarmReceiver`, ghi trạng thái `ringing` trước, rồi mới gọi `startForegroundService`.
 - Phát lặp bằng `MediaPlayer`, `USAGE_ALARM`. Thử lần lượt: chuông báo thức mặc định của máy, rồi `raw/z_alarm`. Máy chưa mở khóa lần đầu sau khởi động thì dùng thẳng `raw/z_alarm`. Âm nào lỗi thì chuyển sang âm sau, kể cả lỗi giữa chừng.
@@ -67,7 +77,7 @@ Tệp mới `CountdownRingService.kt`, dịch vụ nổi trước kiểu `mediaP
 
 ## 4. Màn hết giờ khi khóa máy
 
-`CountdownRingActivity`, giao diện Android thuần như `LockedAlarmActivity` để hiện được khi máy khóa và khi Flutter chưa chạy. Theo hình 4.
+`RingActivity`, giao diện Android thuần như `LockedAlarmActivity` để hiện được khi máy khóa và khi Flutter chưa chạy. Theo hình 4.
 
 - `showWhenLocked`, `turnScreenOn`, `directBootAware`, không vào danh sách gần đây, `taskAffinity` riêng, một bản duy nhất, sáng màn khi đang reo.
 - Nền `#111315`, nhấn `#E6B800`. Phông BeVietnamPro nạp từ `flutter_assets/assets/fonts/`, lỗi thì dùng phông máy.

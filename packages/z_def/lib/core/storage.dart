@@ -29,7 +29,9 @@ class Campaign {
       return Campaign(storage, Progress(), corrupt: true);
     }
     final campaign = Campaign(storage, progress)..empty = raw == null;
-    if (raw != null && (jsonDecode(raw) as Map)['schema'] != Progress.schema) {
+    final data = raw == null ? null : jsonDecode(raw) as Map;
+    if (data != null &&
+        (data['schema'] != Progress.schema || data['command'] == null)) {
       // Chỉ ghi sau khi kiểm tra đủ tiến trình cũ. Lỗi ghi cho phép mở lại.
       await campaign.save();
     }

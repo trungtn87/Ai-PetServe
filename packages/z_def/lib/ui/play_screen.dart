@@ -15,6 +15,7 @@ import 'board_fx.dart';
 import 'board_painter.dart';
 import 'boss_intro.dart';
 import 'palette.dart';
+import 'command_view.dart';
 import 'pieces.dart';
 import 'result.dart';
 import 'steel.dart';
@@ -82,6 +83,7 @@ class PlayScreenState extends State<PlayScreen>
   int _intro = 0, _ending = 0;
   bool _met = false;
   static const _finale = 900000;
+  int _xpBefore = 0, _paidThrough = -1;
   Payout? payout;
   Discovery? discovery;
   String? _notice;
@@ -136,6 +138,7 @@ class PlayScreenState extends State<PlayScreen>
     progress: widget.campaign.progress,
     battleModules: true,
     freeFusion: true,
+    doctrines: widget.campaign.progress.command.doctrines,
     zoneMachines: true,
     bossActs: widget.scenario.boss,
     loadout: Loadout(
@@ -164,6 +167,8 @@ class PlayScreenState extends State<PlayScreen>
     _lastBlock = _lastAttack = -1;
     _cards.clear();
     _cardTimer?.cancel();
+    _paidThrough = -1;
+    _xpBefore = widget.campaign.progress.command.xp;
     payout = null;
     discovery = null;
     _offering = _left = false;
@@ -342,6 +347,8 @@ class PlayScreenState extends State<PlayScreen>
       _units = 0;
     }
     if (game.over) {
+      if (_paidThrough >= game.extra) return;
+      _paidThrough = game.extra;
       if (game.phase == Phase.won) {
         if (game.mother != null) {
           widget.campaign.progress.felled(game.bossKind);
@@ -670,6 +677,11 @@ class PlayScreenState extends State<PlayScreen>
         'Đang tạm dừng',
         style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
       ),
+      if (game.doctrines.isNotEmpty)
+        Text(
+          'Học thuyết · ${game.doctrines.map((d) => d.label).join(" · ")}',
+          textAlign: TextAlign.center,
+        ),
       const SizedBox(height: 16),
       FilledButton(
         onPressed: () => setState(_run),
@@ -1311,7 +1323,7 @@ class PlayScreenState extends State<PlayScreen>
     final charged = m.charges > 0;
     final number = charged
         ? '${m.power}%'
-        : '${((MachineState.recharge - m.chargeTicks) / hz).ceil()}s';
+        : '${((m.rechargeTicks - m.chargeTicks) / hz).ceil()}s';
     return Expanded(
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 2),
@@ -1336,7 +1348,7 @@ class PlayScreenState extends State<PlayScreen>
               child: SteelPlate(
                 radius: 20,
                 outline: charged && m.power > 0 ? color : null,
-                shade: charged ? 0 : 1 - m.chargeTicks / MachineState.recharge,
+                shade: charged ? 0 : 1 - m.chargeTicks / m.rechargeTicks,
                 padding: const EdgeInsets.symmetric(horizontal: 5),
                 child: LayoutBuilder(
                   builder: (_, bounds) {
@@ -1636,6 +1648,7 @@ class PlayScreenState extends State<PlayScreen>
                         child: _fit(
                           TowerIcon(
                             type,
+                            coating: game.progress.command.paint(type),
                             size: 56,
                             fusion: fused,
                             tier: towerTier(game.progress.level(type)),
@@ -1957,6 +1970,7 @@ class PlayScreenState extends State<PlayScreen>
                       : 'Chương ${chapterOf(widget.level)} · Bài ${stageOf(widget.level)}',
                   rewards: _rewards(),
                 ),
+                CommandResult(campaign, _xpBefore, _save),
                 const SizedBox(height: 12),
                 if (game.extra > 0) ...[
                   ExtraSummary(
@@ -2131,6 +2145,7 @@ class PlayScreenState extends State<PlayScreen>
           ShareRow((
             icon: TowerIcon(
               t.type,
+              coating: game.progress.command.paint(t.type),
               size: 54,
               tier: t.appearance,
               fusion: t.fusion,

@@ -1,10 +1,18 @@
-# Z def · Trùm ba hồi · 2.37.0+4078
+# Z def · Cấp chỉ huy · 2.38.0+4079
 
 [Lộ trình](../ROADMAP.md) · [Quyết định](DECISIONS.md) · [Nghiệm thu](VALIDATION.md) · [Phiếu và số đo giai đoạn 1–7](https://github.com/trungtn87/Ai-PetServe/blob/1f39136df6ae326182b262dd9f7e98bf6013516e/docs/owner/Z-DEF.md)
 
 [Giai đoạn 8](https://github.com/trungtn87/ai-petserve/blob/c0b66f494d526415b9e5cefed03d4c31fba6428e/docs/owner/Z-DEF.md) · [Lắp lõi vào tháp](#lắp-lõi-vào-tháp) · [Đánh tiếp và gọi máy](#đánh-tiếp-và-gọi-máy) · [Bộ thẻ và ngã rẽ](#bộ-thẻ-và-ngã-rẽ) · [Món ghép và chạy tiếp](#món-ghép-và-chạy-tiếp) · [Ghép tháp bằng lõi](#ghép-tháp-bằng-lõi) · [Bốn máy, mỗi tầng một luật](#bốn-máy-mỗi-tầng-một-luật) · [Đợt cuối có chuyện](#đợt-cuối-có-chuyện) · [Trùm theo khu và ba tháp](#trùm-theo-khu-và-ba-tháp) · [Sửa lỗi 2.16.1](#sửa-lỗi-2161) · [Quà chờ](#quà-chờ) · [Ba trùm mới](#ba-trùm-mới) · [Sinh tồn](#sinh-tồn) · [Lái máy](#lái-máy) · [Căn cứ và các màn mới](#căn-cứ-và-các-màn-mới) · [Bản đồ nhiều đường](#bản-đồ-nhiều-đường) · [Hình ảnh 12B](#hình-ảnh-12b) · [Hình ảnh 12A](#hình-ảnh-12a) · [Bản đồ](#bản-đồ-theo-chương) · [Bảng bot](#bảng-bot) · [42 đặc tính](#42-đặc-tính)
 
 Owner duyệt giai đoạn 11 lúc 00:01 ngày 24/12/2026 và giao Claude viết. Bản 4046 đã đo trên Linux, chờ thử máy. [Bảng theo bản đồ](#giai-đoạn-11--4046) · [Nghiệm thu và quay lại](#nghiệm-thu-4046) · [Bản 4043](https://github.com/trungtn87/ai-petserve/blob/1785bb5/docs/owner/Z-DEF.md)
+
+## Cấp chỉ huy
+
+**2.38.0+4079 · Chờ thử điện thoại và duyệt.** [Phiếu](z-def-them-viec/cap-chi-huy/cau-lenh.md) · [Học thuyết](../../packages/z_def/test/goldens/linux/command_doctrines.png) · [Sơn tháp](../../packages/z_def/test/goldens/linux/command_paints.png) · [Lên cấp](../../packages/z_def/test/goldens/linux/command_result.png)
+
+Chạm số cấp cạnh huy hiệu ở Căn cứ. Cấp 2 mở học thuyết đầu, cấp 12 mở ô thứ hai. Chọn lại miễn phí ở Chuẩn bị, có tác dụng từ Chương 6, cả Máy đánh giúp và Đánh tiếp. Sơn riêng từng loại tháp, giữ màu của tháp gốc khi ghép. Sau cấp 24 mỗi 1.740 kinh nghiệm lên thêm một cấp, hết quà.
+
+Thử bản lưu cũ có bài thắng, tầng máy và khu đã qua. Mỗi mục được 100 kinh nghiệm đúng một lần. Sau khi mở Chỉ huy, đóng và vào lại để kiểm tra dòng tính bù và chấm đỏ đã tắt. Thử thua, Đánh tiếp, chốt khu và mở lại kết quả. Kiểm tra dải cấp khi bật Giảm hiệu ứng. Bản ghi 16 lưu học thuyết đã chốt. Bản lưu v10 có thêm `command`, quà tính từ cấp. Sao lưu trước khi quay về bản cũ vì bản cũ ghi lại sẽ bỏ tiến trình Chỉ huy.
 
 ## Trùm ba hồi
 

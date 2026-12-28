@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:material_ui/material_ui.dart';
 
 import '../core/config.dart';
+import '../core/command.dart';
 import '../core/evolution.dart';
 import '../core/game.dart';
 import '../core/pilot.dart' show Rig;
@@ -1216,6 +1217,7 @@ class BoardPainter extends CustomPainter {
     c,
     cell,
     tower.type,
+    coating: game.progress.command.paint(tower.type),
     tier: tower.appearance,
     fusion: tower.fusion,
     apex: tower.apex,
@@ -1339,12 +1341,17 @@ class BoardPainter extends CustomPainter {
   bool shouldRepaint(BoardPainter oldDelegate) => true;
 }
 
+final _filters = {
+  for (final p in TowerPaint.values) p: ColorFilter.matrix(p.matrix),
+};
+
 /// Một tháp ở tâm ô [c]. Dùng chung cho bàn chơi, thẻ và cây tiến hóa.
 void drawTower(
   Canvas canvas,
   Offset c,
   double cell,
   TowerType type, {
+  TowerPaint? coating,
   int tier = 0,
   Fusion? fusion,
   Apex? apex,
@@ -1388,6 +1395,7 @@ void drawTower(
   final paint = Paint()
     ..filterQuality = FilterQuality.medium
     ..color = Color.fromRGBO(0, 0, 0, alpha);
+  if (coating != null) paint.colorFilter = _filters[coating];
   final name =
       '${drawn ? own : type.name}_${empty
           ? 'e0'
@@ -1450,6 +1458,7 @@ class TowerIcon extends StatelessWidget {
     this.type, {
     super.key,
     this.size = 42,
+    this.coating,
     this.tier = 0,
     this.fusion,
     this.apex,
@@ -1457,20 +1466,22 @@ class TowerIcon extends StatelessWidget {
   final Fusion? fusion;
   final Apex? apex;
   final TowerType type;
+  final TowerPaint? coating;
   final int tier;
   final double size;
   @override
   Widget build(BuildContext context) => CustomPaint(
     size: Size.square(size),
-    painter: _TowerPainter(type, tier, fusion, apex),
+    painter: _TowerPainter(type, tier, fusion, apex, coating),
   );
 }
 
 class _TowerPainter extends CustomPainter {
-  _TowerPainter(this.type, this.tier, this.fusion, this.apex)
+  _TowerPainter(this.type, this.tier, this.fusion, this.apex, this.coating)
     : super(repaint: ZArt.current);
   final Apex? apex;
   final Fusion? fusion;
+  final TowerPaint? coating;
   final int tier;
   final TowerType type;
 
@@ -1481,6 +1492,7 @@ class _TowerPainter extends CustomPainter {
     size.center(Offset(0, size.height * .16)),
     size.shortestSide * .74,
     type,
+    coating: coating,
     tier: tier,
     fusion: fusion,
     apex: apex,
@@ -1488,6 +1500,7 @@ class _TowerPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_TowerPainter oldDelegate) =>
+      oldDelegate.coating != coating ||
       oldDelegate.fusion != fusion ||
       oldDelegate.apex != apex ||
       oldDelegate.type != type ||

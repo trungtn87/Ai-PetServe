@@ -1,5 +1,7 @@
 # PetServe Z · Lộ trình trợ lý cá nhân
 
+[Z def · Cấp chỉ huy · 2.38.0+4079](owner/Z-DEF.md#cấp-chỉ-huy) · Nhận kinh nghiệm khi chốt ván, chọn học thuyết và sơn tháp. PR nháp trên Trùm ba hồi, chờ thử máy và duyệt.
+
 [Z def · Trùm ba hồi · 2.37.0+4078](owner/Z-DEF.md#trùm-ba-hồi) · Chặn đòn trong 7 giây, gặp Cỗ máy điên ở Nhà máy từ Chương 12. PR nháp chờ thử máy và duyệt.
 
 [Z def · Máy của khu · 2.34.0+4075](owner/Z-DEF.md#máy-của-khu) · Từ Chương 6, chờ quái vào vùng rồi chạm nút máy dưới sân. Trữ ba lượt qua các đợt và Đánh tiếp. Giữ bản lưu v10, Sinh tồn và Lái máy. Chờ thử điện thoại và duyệt merge.

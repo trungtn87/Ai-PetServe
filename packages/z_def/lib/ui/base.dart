@@ -12,6 +12,7 @@ import '../core/catalog.dart';
 import '../core/progress.dart';
 import '../core/storage.dart';
 import 'palette.dart';
+import 'command_view.dart';
 import 'art.dart';
 import 'boss_look.dart';
 import 'campaign_view.dart';
@@ -478,7 +479,7 @@ class _BaseState extends State<Base> {
         title: const Text('Chơi lại Chương 1?'),
         content: Text(
           'Z def sẽ xóa toàn bộ linh kiện, cấp tháp và đòn chính, module, kỹ năng, '
-          'nâng cấp bị động, ngọc, thông thạo, công thức ghép, sao, các bài đã thắng, tầng và cấp máy chiến đấu, kỷ lục Sinh tồn, quà, huy hiệu, thống kê, kháng tháp và nhật ký tiến hóa của quái.\n\n'
+          'nâng cấp bị động, ngọc, thông thạo, công thức ghép, sao, các bài đã thắng, tầng và cấp máy chiến đấu, cấp chỉ huy và sơn tháp, kỷ lục Sinh tồn, quà, huy hiệu, thống kê, kháng tháp và nhật ký tiến hóa của quái.\n\n'
           "$resetNote Dữ liệu khác của PetServe Z vẫn được giữ nguyên.",
         ),
         actions: [
@@ -1318,6 +1319,13 @@ class _BaseState extends State<Base> {
           ],
         ),
         const SizedBox(height: 10),
+        if (chapterOf(n) >= 6) ...[
+          DoctrineRow(p.command, towers.length, () {
+            setState(() {});
+            unawaited(save());
+          }),
+          const SizedBox(height: 10),
+        ],
         if (scenario.boss) _boss(n, scenario),
         if (scenario.leader > 0) _leader(n, scenario),
         TileGrid(

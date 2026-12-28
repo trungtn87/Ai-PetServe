@@ -290,6 +290,7 @@ extension GiftRules on Progress {
     if (!stars.containsKey(level)) {
       throw ArgumentError('Chỉ đánh giúp bài đã thắng');
     }
+    if (won) command.earn(30);
     final full = gifts.deputy.spend(now);
     final played = battle(level);
     final whole = payFor(

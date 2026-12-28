@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'config.dart';
+import 'command.dart';
 import 'game.dart';
 import 'evolution.dart';
 import 'progress.dart';
@@ -8,7 +9,9 @@ import 'progress.dart';
 /// Bản ghi nằm trong bộ nhớ, gồm cả lúc bỏ qua nghỉ và lệnh giữa hai nhịp.
 String record(Game game) => jsonEncode({
   if (!game.legacyRules)
-    'rules': game.bossActs
+    'rules': game.doctrines.isNotEmpty
+        ? 16
+        : game.bossActs
         ? 15
         : game.zoneMachines
         ? 14
@@ -18,7 +21,9 @@ String record(Game game) => jsonEncode({
         ? 12
         : 11,
   if (game.bossActs) 'bossActs': true,
-  if (game.zoneMachines || game.bossActs) ...{
+  if (game.doctrines.isNotEmpty)
+    'doctrines': [for (final d in game.doctrines) d.name],
+  if (game.zoneMachines || game.bossActs || game.doctrines.isNotEmpty) ...{
     'zoneMachines': game.zoneMachines,
     'freeFusion': game.freeFusion,
     'battleModules': game.battleModules,
@@ -73,6 +78,11 @@ Game replay(Scenario scenario, String source) {
               : Challenge.read(data['challenge'] as Map<String, dynamic>),
         )
         .ease(((data['eased'] as List?) ?? const []).cast<String>()),
+    doctrines: {
+      if ((data['rules'] as int? ?? 0) >= 16 && data['doctrines'] is List)
+        for (final d in Doctrine.values)
+          if ((data['doctrines'] as List).contains(d.name)) d,
+    },
     bossActs: (data['rules'] as int? ?? 0) >= 15 && data['bossActs'] == true,
     zoneMachines:
         (data['rules'] as int? ?? 0) >= 14 && data['zoneMachines'] == true,

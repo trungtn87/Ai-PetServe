@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'config.dart';
+import 'command.dart';
 import 'herds.dart';
 export 'herds.dart';
 import 'evolution.dart';
@@ -646,6 +647,7 @@ class Game {
     this.freeFusion = false,
     this.zoneMachines = false,
     this.bossActs = false,
+    Set<Doctrine> doctrines = const {},
     this.battleModules = false,
     this.synergies = true,
     this.tacticSeed,
@@ -653,7 +655,10 @@ class Game {
     List<Mutation>? mutations,
     Loadout? loadout,
     Progress? progress,
-  }) : scenario = freeFusion ? scenario : scenario.original,
+  }) : doctrines = chapterOf(level) >= 6
+           ? Set.unmodifiable(doctrines.take(2))
+           : const {},
+       scenario = freeFusion ? scenario : scenario.original,
        mutations = List.unmodifiable(
          mutations ?? progress?.evolution.at(level) ?? const <Mutation>[],
        ),
@@ -692,6 +697,7 @@ class Game {
       freeFusion = true,
       zoneMachines = false,
       bossActs = false,
+      doctrines = const {},
       synergies = true,
       tacticSeed = null,
       legacyRules = false,
@@ -702,6 +708,7 @@ class Game {
       chapterOf(level) >= 4 && (phase == Phase.rest || fighting);
 
   final int level;
+  final Set<Doctrine> doctrines;
   final bool legacyRules, battleModules, freeFusion, zoneMachines, bossActs;
   late final MachineState? machine = zoneMachines && chapterOf(level) >= 6
       ? MachineState(this, ZoneMachine.at(chapterOf(level))!)
@@ -735,7 +742,11 @@ class Game {
   int _barrier = 0, _powerSeconds = 0;
   int get barrier => (_barrier + hz - 1) ~/ hz;
   bool _freeOverload = false;
-  int get overloadPrice => _freeOverload ? 0 : overloadCost;
+  int get overloadPrice => _freeOverload
+      ? 0
+      : doctrines.contains(Doctrine.burst)
+      ? (overloadCost * 1.1).round()
+      : overloadCost;
   double get splashRadius =>
       splash * (1 + .1 * progress.rank(Mutation.scatter));
   int get movePrice => progress.rank(Mutation.flank) == 3 ? 10 : moveCost;
@@ -880,7 +891,15 @@ class Game {
   final cooldowns = <Skill, int>{};
   int cooldown(Skill skill) => cooldowns[skill] ?? 0;
   int get airCooldown => cooldown(Skill.strike);
-  ActiveStats stats(Skill skill) => progress.stats(skill);
+  ActiveStats stats(Skill skill) {
+    final base = progress.stats(skill);
+    if (!doctrines.contains(Doctrine.mechanic)) return base;
+    return (
+      power: base.power,
+      cooldownTicks: (base.cooldownTicks * 1.3).round(),
+    );
+  }
+
   int? get secondRow => strikeRow == null || progress.skills[Skill.strike] != 5
       ? null
       : strikeRow == 13
@@ -1106,7 +1125,8 @@ class Game {
   int? strikeRow;
   late double energy =
       (scenario.rules.contains(Rule.lowStart) ? 100.0 : 150.0) +
-      25 * progress.passive(Passive.battery);
+      25 * progress.passive(Passive.battery) +
+      (doctrines.contains(Doctrine.capital) ? 75 : 0);
   int movesLeft = 0;
   bool get freeMove => movesLeft > 0;
   Phase phase = Phase.prepare;
@@ -1334,7 +1354,7 @@ class Game {
         _spend(overloadPrice);
         _freeOverload = false;
         overloads++;
-        tower.cooldown = 20 * hz;
+        tower.cooldown = (doctrines.contains(Doctrine.burst) ? 13 : 20) * hz;
         switch (tower.type) {
           case TowerType.antiAir:
             for (final r
@@ -2189,6 +2209,26 @@ class Game {
     if (t?.core != null) _coreHit(r, damage, t!);
   }
 
+  double _doctrineFactor(Robot r, Tower t) {
+    var factor = 1.0;
+    for (final d in doctrines) {
+      factor *= switch (d) {
+        Doctrine.slayer => r.leader || r is BossPart ? 1.30 : .95,
+        Doctrine.range => r.row <= 7 ? 1.14 : .91,
+        Doctrine.elite => loadout.size <= 4 ? 1.11 : .94,
+        Doctrine.focus => t.surged ? 1.50 : .94,
+        Doctrine.counter =>
+          wall * 10 < maxWall * 6
+              ? 1.35
+              : wall * 10 > maxWall * 9
+              ? .95
+              : 1.0,
+        _ => 1.0,
+      };
+    }
+    return factor;
+  }
+
   void _apply(
     Robot r,
     int amount,
@@ -2204,6 +2244,9 @@ class Game {
   }) {
     if (r.hp <= 0) return;
     if (r is BossPart && r.submerged) return;
+    if (t != null && doctrines.isNotEmpty) {
+      amount = (amount * _doctrineFactor(r, t)).round();
+    }
     final modifier = elements && t != null ? t.affinity(r) : 0;
     if (t != null && elements) {
       final buffs = t.enhancements;
@@ -2354,7 +2397,12 @@ class Game {
       samples.update(r.mutation!, (n) => n + 1, ifAbsent: () => 1);
     }
     _killTicks[r.type] = (_killTicks[r.type] ?? 0) + tick - r.born;
-    if (!r.child) energy += scenario.rewards[r.type] ?? 0;
+    if (!r.child) {
+      final bounty = scenario.rewards[r.type] ?? 0;
+      energy += doctrines.contains(Doctrine.capital)
+          ? (bounty * .85).round()
+          : bounty;
+    }
     kills.update(r.type, (n) => n + 1, ifAbsent: () => 1);
     if (r.child) return;
     if (r.type == RobotType.swarm &&

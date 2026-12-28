@@ -143,6 +143,7 @@ class TowerTile extends StatelessWidget {
             children: [
               TowerIcon(
                 type,
+                coating: p.command.paint(type),
                 size: 74,
                 tier: fusion == null ? towerTier(p.level(type)) : 0,
                 fusion: fusion,

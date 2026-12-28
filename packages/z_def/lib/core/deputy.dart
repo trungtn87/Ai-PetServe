@@ -87,6 +87,7 @@ class Deputy {
     seed: 1,
     battleModules: true,
     freeFusion: true,
+    doctrines: progress.command.doctrines,
     zoneMachines: true,
     bossActs: scenario.boss,
     level: level,

@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'config.dart';
+import 'command.dart';
 import 'evolution.dart';
 import 'catalog.dart';
 import 'game.dart';
@@ -33,6 +34,7 @@ class ChapterBot {
   int seed;
   bool freeFusion = false;
   bool zoneMachines = false;
+  Set<Doctrine>? doctrines;
   bool bossActs = true, focusBoss = true;
   bool immediateMachine = false;
   bool battleModules = false;
@@ -74,6 +76,7 @@ class ChapterBot {
       battleModules: battleModules,
       freeFusion: freeFusion,
       zoneMachines: zoneMachines,
+      doctrines: doctrines ?? progress.command.doctrines,
       bossActs: zoneMachines && bossActs && level.boss,
       tacticSeed: tacticSeed,
       progress: progress,

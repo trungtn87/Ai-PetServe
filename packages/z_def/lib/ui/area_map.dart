@@ -529,6 +529,7 @@ class _AreaMapState extends State<AreaMap> {
                                 Flexible(
                                   child: TowerIcon(
                                     t,
+                                    coating: p.command.paint(t),
                                     size: 43,
                                     tier: towerTier(p.level(t)),
                                   ),

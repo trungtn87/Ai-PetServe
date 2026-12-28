@@ -3,6 +3,7 @@ import 'dart:math';
 
 import 'catalog.dart' show Module;
 import 'config.dart';
+import 'command.dart';
 import 'game.dart' show Area, AreaRun;
 import 'chapters.dart';
 import 'evolution.dart';
@@ -118,10 +119,13 @@ class Progress {
   /// Lượt thua của bài đang kẹt, theo số bài.
   final relief = <int, Relief>{};
 
-  /// Chế độ Lái máy, không ảnh hưởng gì tới chiến dịch ngoài linh kiện.
+  final command = CommandProgress();
+
+  /// Chế độ Lái máy.
+  final _pilotPayouts = Expando<PilotPay>();
   final hangar = Hangar();
 
-  /// Chế độ Sinh tồn, cũng chỉ góp linh kiện cho chiến dịch.
+  /// Chế độ Sinh tồn.
   final siege = Siege();
   final areas = AreaBook();
 
@@ -327,6 +331,7 @@ class Progress {
       }
       if (stats != null) wonBattle(stats, earn: lateGame);
     }
+    command.battle(earnedStars > 0);
     return Payout(
       reward,
       earnedStars,
@@ -339,6 +344,7 @@ class Progress {
   String encode({bool includeLevels = true, bool legacyReplay = false}) =>
       jsonEncode({
         if (!legacyReplay) 'schema': schema,
+        if (!legacyReplay) 'command': command.toJson(),
         ...advancedSave,
         if (chapter != 1 || unlockedChapter > 1) 'chapter': chapter,
         if (includeLevels && generated.isNotEmpty)
@@ -530,6 +536,10 @@ class Progress {
     p.readExtras(data['extras']);
     p.readAdvanced(data);
     if (!battleCopy) p.areas.read(data['areas']);
+    p.command.read(
+      data['command'],
+      p.stars.length + p.hangar.floor - 1 + p.areas.cleared,
+    );
     p.readFitted(data['fitted'], battleCopy: battleCopy);
     if (data.containsKey("evolution")) {
       p.evolution.restore(data["evolution"] as Map<String, dynamic>, p);

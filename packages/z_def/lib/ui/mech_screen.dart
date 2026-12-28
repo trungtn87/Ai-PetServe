@@ -13,6 +13,7 @@ import 'boss_intro.dart';
 import 'boss_look.dart';
 import 'mech_painter.dart';
 import 'palette.dart';
+import 'command_view.dart';
 import 'pieces.dart';
 import 'result.dart';
 import 'steel.dart';
@@ -123,6 +124,7 @@ class MechScreenState extends State<MechScreen>
   late Rig rig = progress.hangar.rig;
   PilotRun? run;
   PilotPay? _pay;
+  int _xpBefore = 0;
   bool paused = false, _storageError = false;
   Duration _last = Duration.zero;
   int _units = 0, _ending = 0, _intro = 0;
@@ -258,6 +260,7 @@ class MechScreenState extends State<MechScreen>
         ..felled(run!.bossKind)
         ..buzzHard();
     }
+    _xpBefore = progress.command.xp;
     _pay = progress.settlePilot(run!, _now);
     progress.tally(_now, {
       Quest.fly: 1,
@@ -1072,6 +1075,7 @@ class MechScreenState extends State<MechScreen>
                       ),
                   ],
                 ),
+                CommandResult(progress, _xpBefore, _save),
                 const SizedBox(height: 12),
                 SteelPlate(
                   padding: const EdgeInsets.all(12),

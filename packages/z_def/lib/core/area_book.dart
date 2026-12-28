@@ -308,6 +308,7 @@ class AreaBook {
     final reward = waves == 0
         ? 0
         : waves * (p.siege.spend(now) ? 15 : 5) + (first ? 60 : 0);
+    p.command.battle(points >= e.marks!.pass);
     p.parts += reward;
     active = null;
     return (

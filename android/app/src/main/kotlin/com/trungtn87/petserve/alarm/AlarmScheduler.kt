@@ -76,8 +76,8 @@ class AlarmScheduler(private val context: Context) {
     fun hydrate(record: JSONObject, privateRows: JSONObject? = if (unlocked) details() else null): JSONObject {
         val result = privateRows?.optJSONObject(record.getString("id")) ?: JSONObject()
         for (key in record.keys()) result.put(key, record.get(key))
-        // The queued occurrence wins over later edits, including pre-upgrade sessions.
-        result.put("englishMission", record.optBoolean("englishMission", true))
+        // Only active sessions need a default here. Leave legacy schedule rows intact.
+        if (record.has("sessionId") && !record.has("englishMission")) result.put("englishMission", true)
         return result
     }
     fun alarms(): List<JSONObject> = records().let { root ->

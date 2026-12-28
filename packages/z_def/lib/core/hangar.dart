@@ -119,7 +119,7 @@ typedef PilotPay = ({int parts, bool first, bool full, int left});
 /// tiêu và số đang lắp trong tháp.
 extension BossCores on Progress {
   int coresEarned(BossKind kind) {
-    var n = bossStages(kind);
+    var n = bossStages(kind) + starCores(kind);
     for (int rank = 1; rank <= hangar.hunt; rank++) {
       if (Hangar.huntCore(rank) == kind) n++;
     }

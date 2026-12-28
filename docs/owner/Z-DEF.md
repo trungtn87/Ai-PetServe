@@ -79,6 +79,42 @@ Test cũ cập nhật danh sách tranh (phase12), lịch cổng (15), tách đá
 | Gara Săn trùm | [Ảnh](../../packages/z_def/test/goldens/linux/pilot_hunt.png) | [Ảnh](../../packages/z_def/test/goldens/linux/pilot_hunt_360.png) |
 | Kết quả | [Ảnh](../../packages/z_def/test/goldens/linux/pilot_result.png) | [Ảnh](../../packages/z_def/test/goldens/linux/pilot_result_360.png) |
 
+## Rương sao và điểm khu đang chơi
+
+**2.36.0+4077** · [Phiếu](z-def-mot-luot/ruong-sao/cau-lenh.md) · Chờ Owner duyệt, chưa thử điện thoại.
+
+- Từ Chương 4, đạt 10 và 15 sao để nhận lần lượt 30% và 25% linh kiện của một lần thắng lại bài 5. Từng phần làm tròn xuống tại lúc mở. Có thể nhận hai phần trong một lần. Thiếu sao thì nút mờ, đã nhận đủ thì ẩn nút.
+- Chạm tên chương để mở mục lục. Chọn bài gần mốc tiếp theo hoặc nhận tất cả rương sẵn sàng. Khi các chương bằng nhau, ưu tiên chương cao hơn, rồi bài thiếu ít sao hơn, rồi số bài nhỏ hơn. Nút mũi tên xuống đưa tới đầu chiến dịch. Từ Chương 60 về Chương 5 mất ba chạm. Lưới chỉ dựng ô quanh vùng nhìn, đã thử với 200 chương.
+- Mỗi khu có 1 rồi 3 chương đạt 15 sao được thêm một lõi mỗi mốc, tối đa 10 lõi. Nhà máy và Hang nữ chúa đếm riêng. Tính từ sao cũ, không phụ thuộc mở rương.
+- Vẫn dùng `z_def.save.v10`, schema 10. Trường `chests` tùy chọn lưu số phần đã mở theo chương. Bỏ từng mục hỏng. Nhận một hoặc nhiều rương đều cộng linh kiện cùng lần ghi. Khôi phục Drive đọc cả hai, chơi lại từ đầu xóa cả hai.
+- Sinh tồn hiện **Đang chơi** cùng điểm và huy chương tạm nếu đã qua khu mà chưa có điểm chốt. Bản đồ, thông tin khu và xếp hạng dùng chung điều kiện. Khi có kỷ lục thì ưu tiên kỷ lục, kể cả khi ván dở có điểm cao hơn. Không đổi chấm điểm, chốt ván hoặc dữ liệu khu.
+
+### Đo thưởng rương
+
+Dùng nhóm test `fusion_*near_test.dart`, ghép theo sát thương, seed 1, Chương 4–60, không mở rương trong trận đo. Linh kiện trận là tổng tăng qua các lần chốt, kể cả đánh lại. Linh kiện rương là giá trị nếu nhận hết sau Chương 60. Số trận theo bộ đo hiện tại khác ví dụ trong phiếu. Tỷ lệ dưới trần 10% ở cả ba cách chơi.
+
+| Người máy | Trận | ≥10 sao /57 | 15 sao /57 | Trận, linh kiện | Rương, linh kiện | Tăng |
+|---|---:|---:|---:|---:|---:|---:|
+| Thường | 404 | 55 | 2 | 331.771 | 18.580 | 5,60% |
+| Đội cố định | 467 | 53 | 2 | 382.577 | 18.002 | 4,71% |
+| Giỏi | 526 | 57 | 36 | 402.051 | 28.017 | 6,97% |
+| Giỏi, giữ riêng lõi sao | 489 | 57 | 36 | 389.971 | 28.422 | 7,29% |
+
+**Giới hạn khi so với main.** Dù không mở rương, người máy giỏi vẫn tự dùng lõi khu để học công thức. Trong ván đo, máy học `grove` sau bài 80, trước đây là sau bài 107. Vì thế số liệu mặc định của người máy giỏi khác main. Riêng Chương 12–60, thắng lần đầu 214 → 213 trên 245 bài, ba sao lần đầu 190 → 192 và ba sao trong ba lượt vẫn là 223. Giữ nguyên cách mua trong phép đo mặc định và luật nhận lõi tự động cho người chơi.
+
+Chạy đối chứng trong `packages/z_def` bằng `CHEST_CONTROL=1 flutter test -r expanded test/fusion_*near_test.dart test/fusion_*far_test.dart`. Chỉ người máy đối chứng để dành số lõi mới, cùng ngân sách mua công thức như main `ef6c4a6`. Bỏ biến này để đo cả ảnh hưởng của lõi mới. Test kiểm tra tỷ lệ thưởng ở cả hai cách đo.
+
+### Thử và quay lại
+
+- Mở lại bản có 10 sao, bấm nhận hai lần, thử lại sau khi khôi phục bản sao. Kiếm đủ 15 sao và nhận phần còn lại. Bật Giảm rung để kiểm tra số đổi ngay.
+- Qua khu Sinh tồn lần đầu rồi về bản đồ trước khi chốt. Test dùng 1.105 điểm, được Bạc. Chốt ván, quay lại khu và để dở ở 2.222 điểm, vẫn hiện kỷ lục 1.105.
+- Giữ bản sao trước thử. Trước khi gộp có thể về main trước PR. Bản cũ không giữ trường mới khi ghi lại và không tính lõi sao. Khôi phục bản sao trước thử sẽ mất tiến trình phát sinh sau thời điểm sao lưu.
+
+| Màn | 412 × 915 | 360 × 640, chữ ×1,3 | 320 × 568 |
+|---|---|---|---|
+| Chương | [Ảnh](../../packages/z_def/test/goldens/linux/chests_412_chapter.png) | [Ảnh](../../packages/z_def/test/goldens/linux/chests_360_chapter.png) | [Ảnh](../../packages/z_def/test/goldens/linux/chests_320_chapter.png) |
+| Mục lục | [Ảnh](../../packages/z_def/test/goldens/linux/chests_412_index.png) | [Ảnh](../../packages/z_def/test/goldens/linux/chests_360_index.png) | [Ảnh](../../packages/z_def/test/goldens/linux/chests_320_index.png) |
+
 ## Máy của khu
 
 **1B · 2.34.0+4075 · Chờ thử điện thoại và duyệt merge.** [Yêu cầu](z-def-may-cua-khu/cau-lenh.md) · [Hình mẫu](z-def-may-cua-khu/mau-may-cua-khu.png) · [Tranh trong game](../../packages/z_def/assets/art/zone_machines.webp)

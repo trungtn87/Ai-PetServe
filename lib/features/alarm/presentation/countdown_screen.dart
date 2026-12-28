@@ -615,6 +615,10 @@ class _PickerState extends State<_Picker> {
       onLongPressEnd: (_) => repeat?.cancel(),
       onLongPressCancel: () => repeat?.cancel(),
       child: IconButton.filledTonal(
+        style: IconButton.styleFrom(
+          backgroundColor: const Color(0xff34373d),
+          foregroundColor: Colors.white,
+        ),
         tooltip: delta > 0 ? 'Tăng' : 'Giảm',
         onPressed: () => change(delta),
         icon: Icon(delta > 0 ? Icons.add : Icons.remove),

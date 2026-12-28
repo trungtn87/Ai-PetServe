@@ -109,6 +109,8 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
     }
   }
 
+  bool _rings(Json row) => row['ring'] == true || row['ring'] == 1;
+
   Future<void> _change(Json row, String action, {DateTime? date}) async {
     if (_changing) return;
     setState(() => _changing = true);
@@ -118,7 +120,16 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
         'version': row['version'],
       };
       Object? result;
-      if (action == 'edit' || date != null) {
+      if (action == 'ring') {
+        result = await _platform.invoke<Object>('putReminder', {
+          ...args,
+          'at': row['next_at'] ?? row['due_at'],
+          'title': row['title'],
+          'note': row['note'] ?? '',
+          'keepSchedule': true,
+          'ring': !_rings(row),
+        });
+      } else if (action == 'edit' || date != null) {
         final draft = date != null
             ? (StepDraft(
                 Kind.remind,
@@ -145,6 +156,7 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
           'at': data['at'],
           'title': data['newTitle'] ?? draft.label,
           'note': data['note'],
+          'ring': data['ring'],
           if (data['zoneId'] != null) 'zone': data['zoneId'],
           'calendar': data['calendar'],
           'advanceDays': advanceDays(data),
@@ -246,7 +258,17 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
           ),
         for (final row in rows)
           ListTile(
-            title: Text(row['title'] as String),
+            title: Row(
+              children: [
+                Expanded(child: Text(row['title'] as String)),
+                if (_rings(row))
+                  const Icon(
+                    Icons.notifications_rounded,
+                    semanticLabel: 'Có chuông',
+                    color: Color(0xffe6b800),
+                  ),
+              ],
+            ),
             subtitle: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -288,6 +310,12 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
                       const PopupMenuItem(
                         value: 'snooze',
                         child: Text('Hoãn 15 phút'),
+                      ),
+                      PopupMenuItem(
+                        value: 'ring',
+                        child: Text(
+                          _rings(row) ? 'Tắt chuông việc này' : 'Bật chuông',
+                        ),
                       ),
                       const PopupMenuItem(value: 'edit', child: Text('Sửa')),
                       PopupMenuItem(

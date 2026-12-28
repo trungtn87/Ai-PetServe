@@ -333,6 +333,7 @@ class ActionCard extends StatelessWidget {
               : [
                   if (d['newTitle'] != null) d['newTitle'] as String,
                   stamp(s.at!),
+                  if (d['ring'] == true) 'Có chuông',
                   if (s.repeating) repeatLabel(d),
                   if (advanceLabel(
                         s.at!,
@@ -486,7 +487,9 @@ class ActionCard extends StatelessWidget {
                 'Sửa hoặc hủy trong màn Việc',
                 style: TextStyle(fontSize: 11),
               ),
-            if (s.kind == Kind.countdown && s.stage == Stage.done && d['countdownId'] is String)
+            if (s.kind == Kind.countdown &&
+                s.stage == Stage.done &&
+                d['countdownId'] is String)
               CountdownCard(platform: runner.platform, id: d['countdownId']),
             if (s.result.isNotEmpty)
               Text(

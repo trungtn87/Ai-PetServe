@@ -139,6 +139,21 @@ void main() {
   });
 
   test(
+    'moving a task to tomorrow leaves the existing ring choice intact',
+    () async {
+      phone.active.first['ring'] = 1;
+      final task = (await source.tasks()).today.firstWhere(
+        (t) => t.key.$1 == '4',
+      );
+      expect(
+        await source.change(task, DailyAction.tomorrow, current: () => true),
+        DailyResult.saved,
+      );
+      expect(phone.lastWrite, isNot(contains('ring')));
+      expect(phone.active.first['ring'], 1);
+    },
+  );
+  test(
     'no reschedule of a series or stale one-shot across day change',
     () async {
       final items = await source.tasks();

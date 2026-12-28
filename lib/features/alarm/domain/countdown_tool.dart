@@ -64,13 +64,15 @@ class CountdownTool {
         }
         final rounds = args['rounds'] ?? 1;
         final rest = rounds == 1 ? 0 : args['rest_seconds'] ?? 0;
-        if (rounds is! int || rounds < 1 || rounds > 99)
+        if (rounds is! int || rounds < 1 || rounds > 99) {
           return 'Bạn muốn đếm mấy lượt? Chọn từ 1 đến 99.';
+        }
         if (rest is! int ||
             (rest != 0 && (rest < 5 || rest > 3600)) ||
             (rounds > 1 && seconds < 10) ||
-            seconds * rounds + rest * (rounds - 1) > 0x7fffffff)
+            seconds * rounds + rest * (rounds - 1) > 0x7fffffff) {
           return 'Hãy kiểm tra thời lượng mỗi lượt và quãng nghỉ.';
+        }
         final duration = durationText(seconds);
         final summary = rounds == 1
             ? duration
@@ -114,8 +116,9 @@ class CountdownTool {
         if (args['action'] == 'status') {
           if (count > 1) {
             final paused = timer['state'] == 'paused';
-            if (timer['phase'] == 'rest')
+            if (timer['phase'] == 'rest') {
               return 'Đang nghỉ, còn $remaining là vào lượt ${round + 1}/$count${paused ? ", đang tạm dừng" : ""}.';
+            }
             return 'Lượt $round/$count còn $remaining${paused ? ", đang tạm dừng." : ". Xong hết lúc ${finishTime(timer['allEndsAt'])}."}';
           }
           return timer['state'] == 'paused'

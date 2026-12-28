@@ -297,6 +297,7 @@ class ActionRunner {
       'id': target?['id'] ?? step.id,
       'at': at.millisecondsSinceEpoch,
       'title': title,
+      if (data.containsKey('ring')) 'ring': data['ring'],
       if (target != null) 'version': target['version'],
       if (data['note'] != null) 'note': data['note'],
       if (data['wallDate'] != null) 'wallDate': data['wallDate'],
@@ -462,7 +463,9 @@ class ActionRunner {
       case Kind.countdown:
       case Kind.remaining:
       case Kind.cancelCountdown:
-        final timer = s.kind == Kind.countdown ? await platform.invoke<Map>('getCountdown') : null;
+        final timer = s.kind == Kind.countdown
+            ? await platform.invoke<Map>('getCountdown')
+            : null;
         if (timer != null && timer['state'] != 'ringing') {
           s.stage = Stage.retry;
           s.result = 'Đang có bộ đếm. Hãy kiểm tra trước khi thay.';

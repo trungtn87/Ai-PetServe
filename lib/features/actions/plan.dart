@@ -763,10 +763,15 @@ class Planner {
           steps.add(StepDraft(Kind.money, s)..checked = false);
           continue;
         }
-        if (_lunarIntent(s)) {
-          steps.addAll(_lunarReminders(s, input, now));
-        } else {
-          steps.add(_remind(s, input, now));
+        final suffix = RegExp(r'(?:,\s*|\s+)(?:có|kèm|reo|đổ) chuông$');
+        final ring = index == segments.length - 1 && suffix.hasMatch(s);
+        final text = ring ? s.replaceFirst(suffix, '').trim() : s;
+        final drafts = _lunarIntent(text)
+            ? _lunarReminders(text, input, now)
+            : [_remind(text, input, now)];
+        for (final draft in drafts) {
+          if (ring && draft.kind == Kind.remind) draft.data['ring'] = true;
+          steps.add(draft);
         }
         continue;
       }

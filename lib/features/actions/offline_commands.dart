@@ -137,10 +137,12 @@ abstract final class OfflineCommands {
     }
     if (rounds == null || rounds < 1 || rounds > 99) return ask(countIssue);
     if (rounds > 1 && work < 10) return ask('Mỗi lượt cần ít nhất 10 giây.');
-    if (rounds > 1 && rest != 0 && (rest < 5 || rest > 3600))
+    if (rounds > 1 && rest != 0 && (rest < 5 || rest > 3600)) {
       return ask('Chọn nghỉ từ 5 giây đến 1 giờ hoặc không nghỉ.');
-    if (work * rounds + rest * (rounds - 1) > 0x7fffffff)
+    }
+    if (work * rounds + rest * (rounds - 1) > 0x7fffffff) {
       return ask('Tổng thời gian quá dài. Bạn muốn đếm bao lâu?');
+    }
     return StepDraft(
       Kind.countdown,
       raw,

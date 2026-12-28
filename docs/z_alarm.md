@@ -2,6 +2,18 @@
 
 Mở biểu tượng báo thức trên thanh trên cùng của PetServe. Tạo/sửa giờ, nhãn và ngày lặp; bật/tắt hoặc xóa lịch tại đây. Có thể nhắn Z: “Đặt báo thức 7 giờ sáng các ngày trong tuần”, “Liệt kê báo thức”, rồi yêu cầu bật/tắt hoặc xóa theo mã. Chat trong app và chat overlay cùng dùng bridge Android.
 
+## Đếm ngược
+
+Mở **Báo thức → Đếm ngược**. Cuộn ba cột hoặc chạm một số phút, chọn **Số lượt**, rồi bấm **Bắt đầu**. Chạm vào thời gian nghỉ để nhập số giây khác. Có thể tạm dừng, chạy tiếp, cộng một phút và hủy từ thông báo. Chat trong app và chat nổi điều khiển cùng một bộ đếm trên máy.
+
+- “Hẹn 20p lặp lại 6 lần liên tục” chạy tổng cộng 2 giờ. “Đếm ngược 5p nghỉ 30s làm 3 lượt” chạy 16 phút. Không có nghỉ sau lượt cuối.
+- Đến mốc giữa, **Dừng chuông** chỉ tắt tiếng. Đoạn mới vẫn chạy. **Hủy hết** bỏ cả chuỗi. Sau lượt cuối, **Thêm 1 phút** đặt một bộ đếm một lượt.
+- Chuông cuối tự tắt sau 5 phút. Báo thức luôn được ưu tiên. Khi đang gọi điện, máy chỉ rung và hiện thông báo. Sau khởi động lại, bộ đếm đã kết thúc lúc tắt máy chỉ hiện thông báo.
+- Trong **Việc**, bật **Reo chuông** khi thêm hoặc sửa, hay chọn **Bật chuông** trong menu của việc. Trong chat, thêm “có chuông” vào cuối câu nhắc. Bấm **Xong**, **Hoãn 15 phút** hoặc **Chỉ tắt chuông**. Nếu chỉ tắt tiếng hoặc hết 5 phút, việc vẫn chưa xong và còn thông báo thường. Tên và ghi chú hiện trên màn reo kể cả khi khóa máy.
+- Muốn quay lại cách nhắc cũ, chọn **Tắt chuông việc này**. Không hạ phiên bản hay xóa dữ liệu sau khi nâng cơ sở dữ liệu việc lên v4. Các nhắc trước ngày, nhắc đã lỡ và MoneyFlow giữ cách báo cũ.
+
+**Chờ thử máy** · [Đếm ngược khi khóa máy, im lặng, phát nhạc và vuốt tắt app](owner/dem-nguoc/cau-lenh.md#8-tài-liệu-và-bàn-giao) · [Chuyển lượt](owner/dem-nguoc/lap-lai.md) · [Hoãn và nhắc lại](owner/dem-nguoc/nhac-viec.md#5-bài-thử-trên-điện-thoại).
+
 ## Chọn nhiệm vụ cho từng lịch
 
 Sau khi chọn giờ, bật hoặc tắt **Nhiệm vụ tiếng Anh** rồi bấm **Lưu báo thức**. Để đổi lựa chọn, chạm vào giờ của lịch đã có. Công tắc ở danh sách chính vẫn dùng để bật hoặc tắt cả lịch.

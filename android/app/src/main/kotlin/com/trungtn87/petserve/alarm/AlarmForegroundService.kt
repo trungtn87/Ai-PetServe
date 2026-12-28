@@ -1,6 +1,7 @@
 package com.trungtn87.petserve.alarm
 
 import android.app.*
+import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.media.AudioAttributes
@@ -63,7 +64,7 @@ class AlarmForegroundService : Service() {
 
         private fun fullScreen(context: Context, builder: Notification.Builder): Notification {
             val screen = screenIntent(context)
-            return builder.setContentText("Làm nhiệm vụ để bắt đầu ngày mới")
+            return builder.setContentText("Chạm để mở báo thức")
                 .setContentIntent(screen).setFullScreenIntent(screen, true).build()
         }
 
@@ -85,6 +86,7 @@ class AlarmForegroundService : Service() {
             val alarm = scheduler.hydrate(JSONObject(raw))
             return mapOf("alarmId" to alarm.getString("id"), "label" to alarm.optString("label"),
                 "sessionId" to alarm.getString("sessionId"), "stage" to prefs.getString("stage", "RINGING"),
+                "englishMission" to alarm.getBoolean("englishMission"),
                 "fallback" to prefs.getBoolean("fallback", false),
                 "answerPaused" to (instance?.answerRemaining != null),
                 "remainingMillis" to (instance?.answerRemaining ?: (prefs.getLong("deadline", 0) - SystemClock.elapsedRealtime()).coerceAtLeast(0)))
@@ -212,6 +214,7 @@ class AlarmForegroundService : Service() {
     }
 
     fun pause(seconds: Int) {
+        check(active?.getBoolean("englishMission") == true)
         check(scheduler.prefs.getString("stage", "RINGING") == "RINGING")
         val stage = if (scheduler.prefs.getBoolean("fallback", false)) "OFFLINE_FALLBACK" else "GRACE_MUTE"
         scheduler.prefs.edit().putString("stage", stage)
@@ -307,7 +310,8 @@ class AlarmForegroundService : Service() {
 
     fun isSession(id: String) = active?.optString("sessionId") == id
 
-    fun dismiss(id: String) {
+    fun dismiss(id: String, direct: Boolean = false) {
+        if (direct) check(active?.getBoolean("englishMission") == false)
         check(active?.getString("id") == id) { "Phiên báo thức đã thay đổi." }
         silence()
         priorVolume?.let { try { audio.setStreamVolume(AudioManager.STREAM_ALARM, it, 0) } catch (_: SecurityException) {} }

@@ -1,5 +1,7 @@
 # PetServe Z · Lộ trình trợ lý cá nhân
 
+[Báo thức · Nhiệm vụ tiếng Anh theo lịch](z_alarm.md#chọn-nhiệm-vụ-cho-từng-lịch) · Đã thêm công tắc và 1.000 từ mới. Đã kiểm thử Flutter với lịch cũ, tắt một chạm và chuyển phiên. Chờ thử trên điện thoại.
+
 [Z def · Cấp chỉ huy · 2.38.0+4079](owner/Z-DEF.md#cấp-chỉ-huy) · Nhận kinh nghiệm khi chốt ván, chọn học thuyết và sơn tháp. Gộp cả bốn phần trong PR nháp #132, chờ thử máy và duyệt.
 
 [Z def · Trùm ba hồi · 2.37.0+4078](owner/Z-DEF.md#trùm-ba-hồi) · Chặn đòn trong 7 giây, gặp Cỗ máy điên ở Nhà máy từ Chương 12. Trong PR nháp #132, chờ thử máy và duyệt.

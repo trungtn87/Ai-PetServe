@@ -21,7 +21,7 @@ Mỗi thay đổi bắt đầu từ một việc Owner thường làm. Xem Owner
 | Hôm nay | Việc quá hạn → tiếp theo → còn lại → xong, mặc định thu gọn | Xong, hoãn hoặc sửa ngay trên dòng. Xem nguồn và thời điểm đồng bộ. |
 | Cài đặt | Tác vụ thường dùng → quyền tại thời điểm cần → dữ liệu, kết nối → nâng cao | Một công tắc tắt từng khả năng. Nêu rõ dữ liệu còn lại sau khi tắt. |
 | Nhật ký | Thời điểm, loại tác vụ, kết quả, hành động khắc phục | Xem lý do Z làm hoặc không làm việc gì. Không hiện câu riêng, khóa hoặc ảnh. |
-| Đang báo thức | Chuông → nhiệm vụ → kết quả → bản tin ngắn | Báo thức ưu tiên cao nhất. Dừng đọc thành tiếng, đóng mic, hoãn gợi ý. Giữ lối thoát khẩn cấp. |
+| Đang báo thức | Bật nhiệm vụ thì làm bài rồi xem bản tin. Với lịch chỉ đổ chuông, chạm Tắt báo thức. | Báo thức ưu tiên cao nhất. Dừng đọc thành tiếng, đóng mic, hoãn gợi ý. Giữ lối thoát khẩn cấp. |
 
 Đề xuất thêm màn hình qua nút hoặc thẻ có sẵn trước khi mở tab mới. Trên overlay chỉ giữ một hành động chính ở mỗi bước. Danh sách dài, sửa dữ liệu và xin quyền phức tạp mở trong app. Nếu mở thất bại, giữ nguyên nội dung ở overlay.
 

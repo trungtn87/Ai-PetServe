@@ -22,7 +22,7 @@ AI tham gia dự án cần đọc [AGENTS.md](AGENTS.md) và [phiếu chốt](do
 - “Nghe tiếng Anh” đổi ngôn ngữ mic. “Đọc lại”, “đọc lại bằng tiếng Anh”, “đọc chậm hơn” và “dừng đọc” điều khiển giọng đọc ngoại tuyến. Trong phiên dịch, thêm “Z,” trước lệnh điều khiển mic hoặc đọc. “Bật giữ pet để nói” cho phép giữ rồi nhả pet để mở mic. “Tắt giữ pet để nói” khôi phục nhấn giữ mở chat.
 - Đếm ngược trong chat chính hoặc chat nổi trên Android. Gõ “Z, đếm ngược 15 phút”, “Còn bao lâu?” hoặc “Hủy bộ đếm”. Z giữ một bộ đếm tại một thời điểm và báo hết giờ bằng thông báo Android dù đã đóng chat.
 - Báo thức Android Native: lịch chính xác, thông báo toàn màn hình, chuông và rung.
-- Nhiệm vụ tiếng Anh với 60 từ đóng gói, chấm Gemini và phương án ngoại tuyến.
+- Nhiệm vụ tiếng Anh bật hoặc tắt riêng từng lịch, với 1.060 từ đóng gói, chấm Gemini và phương án ngoại tuyến.
 - Tóm tắt đầu ngày với tiến độ học và task ưu tiên từ cache/Drive Hub.
 
 ## Chạy dự án

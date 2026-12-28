@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'pet_menu_items.dart';
+import 'voice_mode.dart';
 
 /// Cài đặt > Menu giữ Z: bật hoặc tắt từng mục và kéo để đổi thứ tự.
 class PetMenuSettings extends StatefulWidget {
@@ -16,6 +17,23 @@ class _PetMenuSettingsState extends State<PetMenuSettings> {
   PetMenuSetup? setup;
   DailyPreferences daily = const DailyPreferences();
   bool savingDaily = false;
+  bool conversation = false, savingVoice = false;
+
+  Future<void> _saveVoice(bool enabled) async {
+    setState(() => savingVoice = true);
+    try {
+      await VoiceSettings.setMenuConversation(enabled);
+      if (mounted) setState(() => conversation = enabled);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Chưa lưu được chế độ ra lệnh.')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => savingVoice = false);
+    }
+  }
 
   Future<void> _saveDaily({bool? show, bool? count, bool? evening}) async {
     setState(() => savingDaily = true);
@@ -52,6 +70,9 @@ class _PetMenuSettingsState extends State<PetMenuSettings> {
     }
     try {
       daily = await DailyPreferences.load();
+    } catch (_) {}
+    try {
+      conversation = await VoiceSettings.menuConversation();
     } catch (_) {}
     if (mounted) setState(() => setup = loaded);
   }
@@ -119,6 +140,13 @@ class _PetMenuSettingsState extends State<PetMenuSettings> {
                     onChanged: (on) => _toggle(item, on ?? false),
                   ),
                   title: Text(item.settingsLabel),
+                  subtitle: switch (item) {
+                    PetMenuItem.voice => const Text('Nhập chữ vào Chat'),
+                    PetMenuItem.command => const Text(
+                      'Nghe và trả lời ngay trên Z nổi',
+                    ),
+                    _ => null,
+                  },
                   onTap: () => _toggle(item, !current.shown.contains(item)),
                   trailing: ReorderableDragStartListener(
                     index: index,
@@ -131,6 +159,16 @@ class _PetMenuSettingsState extends State<PetMenuSettings> {
             ],
           ),
           const Divider(),
+          if (current.shown.contains(PetMenuItem.command))
+            SwitchListTile(
+              key: const Key('pet-menu-follow-up'),
+              title: const Text('Hội thoại khi ra lệnh'),
+              subtitle: const Text(
+                'Bật để Z nghe tiếp 8 giây sau khi trả lời. Tắt để nói một lệnh mỗi lần. Z đọc thành tiếng. Google nhận giọng có thể dùng mạng.',
+              ),
+              value: conversation,
+              onChanged: savingVoice ? null : _saveVoice,
+            ),
           SwitchListTile(
             title: const Text('Hôm nay'),
             subtitle: const Text('Thêm lối tắt ở cuối menu giữ Z.'),
@@ -157,14 +195,17 @@ class _PetMenuSettingsState extends State<PetMenuSettings> {
               child: TextButton.icon(
                 key: const Key('pet-menu-reset'),
                 onPressed:
-                    savingDaily ||
+                    savingVoice ||
+                        savingDaily ||
                         (current.isStandard &&
+                            !conversation &&
                             !daily.show &&
                             !daily.count &&
                             daily.evening)
                     ? null
                     : () {
                         _apply(PetMenuSetup.standard);
+                        _saveVoice(false);
                         _saveDaily(show: false, count: false, evening: true);
                       },
                 icon: const Icon(Icons.restart_alt),

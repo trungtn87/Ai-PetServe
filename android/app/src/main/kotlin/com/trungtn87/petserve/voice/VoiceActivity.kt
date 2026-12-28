@@ -15,14 +15,28 @@ import java.util.Locale
 class VoiceActivity : Activity(), RecognitionListener {
     private val id get() = intent.getStringExtra("id").orEmpty()
     private val main = Handler(Looper.getMainLooper())
+    private val commandMode get() = intent.getBooleanExtra("commandMode", false)
+    private val followUp get() = intent.getBooleanExtra("followUp", false)
+    // Separate from the engine timeout so retries cannot reset the silence limit.
+    private val silence = Runnable { end() }
+    private var armed = false
+    private var began = false
     private val timeout = Runnable {
         when {
             awaitingGrant -> end(error = "Chưa có quyền mic. Bạn vẫn có thể gõ trong chat.")
             awaitingUi -> end(error = failMessage("Google hết thời gian nghe."))
+            followUp -> end()
             else -> retry("hết thời gian nghe")
         }
     }
     private var speech: SpeechRecognizer? = null
+    private var hasFocus = false
+    private val focus = AudioManager.OnAudioFocusChangeListener { if (it < 0 && !closing) end() }
+    @Suppress("DEPRECATION")
+    private fun releaseFocus() {
+        if (hasFocus) getSystemService(AudioManager::class.java).abandonAudioFocus(focus)
+        hasFocus = false
+    }
     private var awaitingGrant = false
     private var closing = false
     private var asked = false
@@ -48,7 +62,11 @@ class VoiceActivity : Activity(), RecognitionListener {
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         if (!VoiceBridge.attach(id, this)) { end(); return }
-        title = "Nói với Z"
+        title = when {
+            followUp -> "Z đang nghe tiếp · 8 giây"
+            commandMode -> "Ra lệnh cho Z"
+            else -> "Nói với Z"
+        }
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             val pad = (16 * resources.displayMetrics.density).toInt()
@@ -60,7 +78,7 @@ class VoiceActivity : Activity(), RecognitionListener {
             maxLines = 5
         }
         done = Button(this).apply {
-            text = "Dừng để xem lại"
+            text = if (commandMode) "Nói xong" else "Dừng để xem lại"
             isEnabled = false
             setOnClickListener {
                 stopped = true
@@ -68,7 +86,7 @@ class VoiceActivity : Activity(), RecognitionListener {
                 speech?.stopListening()
                 main.removeCallbacks(timeout)
                 main.postDelayed({
-                    if (!closing) lastPartial.ifBlank { null }?.let { accept(it) } ?: end()
+                    if (!closing) { if (commandMode || lastPartial.isBlank()) end() else accept(lastPartial) }
                 }, 2500)
             }
         }
@@ -82,6 +100,7 @@ class VoiceActivity : Activity(), RecognitionListener {
         super.onResume()
         if (closing || speech != null || awaitingGrant || awaitingUi) return
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            if (followUp) { end(); return }
             if (!asked) {
                 asked = true; awaitingGrant = true
                 main.postDelayed(timeout, 90000)
@@ -124,7 +143,8 @@ class VoiceActivity : Activity(), RecognitionListener {
                 packageManager.queryIntentActivities(recognizeIntent().setPackage(pkg), 0)
                     .any { it.activityInfo?.packageName == pkg }
             } catch (e: Exception) { false }
-            if (available) engines.addLast(Engine.GoogleUi(pkg))
+            // A second full-screen Google activity has no silence callbacks.
+            if (available && !followUp) engines.addLast(Engine.GoogleUi(pkg))
         }
         if (!nextEngine()) end(error = failMessage("Thiếu bộ nhận giọng Google."))
     }
@@ -157,6 +177,7 @@ class VoiceActivity : Activity(), RecognitionListener {
 
     /** Mở màn nghe của chính app Google; dùng khi dịch vụ nền của Google không chạy. */
     private fun launchGoogleUi(pkg: String) {
+        releaseFocus()
         current = "${googleName(pkg)} (màn nghe)"
         status.text = "Đang mở Google để nghe · $languageName"
         done.isEnabled = false
@@ -218,9 +239,25 @@ class VoiceActivity : Activity(), RecognitionListener {
                 main.post(checkMode)
                 removeCallListener = { main.removeCallbacks(checkMode) }
             }
+            if (commandMode && !hasFocus) {
+                @Suppress("DEPRECATION")
+                val granted = audio.requestAudioFocus(focus, AudioManager.STREAM_MUSIC,
+                    AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+                if (granted != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
+                    end(error = "Chưa thể dùng mic lúc này.")
+                    return
+                }
+                hasFocus = true
+            }
             val engine = SpeechRecognizer.createSpeechRecognizer(this, component)
             speech = engine
             engine.setRecognitionListener(object : RecognitionListener by this@VoiceActivity {
+                override fun onBeginningOfSpeech() {
+                    if (speech === engine && !closing) {
+                        began = true
+                        main.removeCallbacks(silence)
+                    }
+                }
                 override fun onError(error: Int) {
                     if (speech === engine && !closing) this@VoiceActivity.onError(error)
                 }
@@ -231,6 +268,10 @@ class VoiceActivity : Activity(), RecognitionListener {
                     if (speech === engine && !closing) this@VoiceActivity.onPartialResults(partialResults)
                 }
             })
+            if (followUp && !armed) {
+                armed = true
+                main.postDelayed(silence, 8000)
+            }
             engine.startListening(recognizeIntent().apply {
                 putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
             })
@@ -276,7 +317,19 @@ class VoiceActivity : Activity(), RecognitionListener {
         return if (trail.isEmpty()) help else "$help Đã thử: ${trail.joinToString("; ")}."
     }
     override fun onError(code: Int) {
-        if (stopped && lastPartial.isNotBlank()) { accept(lastPartial); return }
+        if (stopped && !commandMode && lastPartial.isNotBlank()) { accept(lastPartial); return }
+        if (followUp && !stopped && !began && lastPartial.isBlank() &&
+            (code == SpeechRecognizer.ERROR_SPEECH_TIMEOUT || code == SpeechRecognizer.ERROR_NO_MATCH)) {
+            // Some services return early on silence. Stay inside the original
+            // eight-second window and never reopen after user cancellation.
+            val old = speech
+            speech = null
+            old?.destroy()
+            main.removeCallbacks(timeout)
+            main.postDelayed({ if (!closing && !stopped) listen() }, 350)
+            return
+        }
+        if (followUp || commandMode && stopped) { end(); return }
         when {
             code == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS ->
                 end(error = "Quyền mic đã tắt. Bạn vẫn có thể gõ.")
@@ -294,6 +347,7 @@ class VoiceActivity : Activity(), RecognitionListener {
         if (closing) return
         closing = true
         main.removeCallbacksAndMessages(null)
+        releaseFocus()
         if (awaitingUi) {
             awaitingUi = false
             finishActivity(GOOGLE_UI)
@@ -303,7 +357,7 @@ class VoiceActivity : Activity(), RecognitionListener {
         finishAndRemoveTask()
     }
     override fun onPause() {
-        if (!awaitingGrant && speech != null) end()
+        if (!awaitingGrant && !awaitingUi && (speech != null || commandMode)) end()
         super.onPause()
     }
     override fun onDestroy() { end(); super.onDestroy() }

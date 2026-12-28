@@ -127,6 +127,14 @@ Owner giao ghép bốn nhóm cục bộ trên mốc 2.31.0+4072. Giữ lưới T
 
 Owner đã duyệt gộp cả bốn nhóm vào main. Giữ phiên bản hiện có 2.38.0+4079, bao gồm Z def và tùy chọn nhiệm vụ tiếng Anh theo từng lịch báo thức. Dùng quy trình kiểm tra và tạo APK sẵn có của kho. Chưa cài thiết bị hoặc công bố bản phát hành.
 
+### 28/12/2026 · [Lệnh thoại V1 và V2](VOICE-COMMANDS.md)
+
+Owner giao triển khai V1, V2 và chỉ nghiên cứu [V3 “Z ơi”](VOICE-WAKE.md). Giữ Soạn tin làm mặc định. Khi chọn Một lệnh hoặc Hội thoại, mic có thể thực hiện lệnh đơn giản trực tiếp. Hội thoại nghe tiếp trong tám giây sau khi trả lời và cho xác nhận từng yêu cầu đủ dữ liệu. Tùy chọn chạm Z một lần, giữ nguyên chạm đúp và menu giữ Z. Tái sử dụng quyền mic, dịch vụ giọng nói, thẻ hành động và nơi lưu sẵn có. Câu chưa rõ giữ ở bản nháp. Giữ phiên bản 2.42.0+4084, thử cục bộ với dữ liệu giả. Chưa triển khai mic nền, cài máy, phát hành hoặc ghép main cho thay đổi này.
+
+### 28/12/2026 · [Tách Ra lệnh và Nói trên menu giữ Z](VOICE-COMMANDS.md)
+
+Theo yêu cầu mới, thay tùy chọn mở mic bằng một chạm ở bản thử V1 và V2. Chạm một lần giữ hành vi gốc. Giữ Z mở menu, Nói nhập chữ vào Chat, Ra lệnh mở màn nghe trực tiếp và trả lời cạnh Z. Chỉ mở thẻ trong Chat nếu người dùng bấm xem. Giữ chạm đúp, nháp và cách sắp xếp các mục có sẵn. Cài đặt menu cho phép ẩn và sắp xếp Ra lệnh, bật hoặc tắt Hội thoại. Kiểm tra bằng dữ liệu giả, không đổi phiên bản, thêm quyền hay mở mic nền. Chưa cài máy hoặc ghép main.
+
 ## Trước khi bắt đầu một giai đoạn
 
 - [ ] Đọc yêu cầu mới nhất, xem mục đã chốt và mã nguồn thật.

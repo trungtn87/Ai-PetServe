@@ -1,5 +1,7 @@
 # PetServe Z · Lộ trình trợ lý cá nhân
 
+[Ra lệnh bằng giọng nói · V1 và V2](owner/VOICE-COMMANDS.md) · Giữ Z → Ra lệnh để nói trực tiếp. Giữ Z → Nói để soạn tin. Bật Hội thoại trong Cài đặt → Menu giữ Z. Bản thử trên 2.42.0+4084, chờ thử máy. [V3 “Z ơi”](owner/VOICE-WAKE.md) đang nghiên cứu, chưa bật mic nền.
+
 [Sức khỏe trên Drive · 2.42.0+4084](owner/SUC-KHOE.md#trên-drive) · Xem 12 tháng trên máy, tự lưu số và đường đi khi đăng nhập Google, chép lại phần thiếu khi đổi máy. Đã viết, chờ Owner thử máy.
 
 [Z def · Làm mới giao diện · 2.41.0+4082](owner/Z-DEF.md#làm-mới-giao-diện) · Căn cứ gọn trên máy nhỏ, tranh quái và tháp mới, bộ lọc nâng cấp, cảnh báo trùm, so sánh bản lưu. Giữ nguyên luật chơi và bản lưu v10. Chờ thử điện thoại và Owner duyệt.

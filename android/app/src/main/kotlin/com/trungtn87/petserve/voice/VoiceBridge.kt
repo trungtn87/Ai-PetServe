@@ -30,6 +30,26 @@ object VoiceBridge {
         }
     }
     private var session: Session? = null
+
+    // One command conversation across both Flutter engines. A late callback
+    // from a cancelled turn cannot reopen the mic or approve a different card.
+    private var commands: Session? = null
+    private var commandRead = false
+    private fun valid(context: Context, channel: MethodChannel, token: String?): Boolean {
+        val owner = commands ?: return false
+        return owner.channel === channel && owner.id == token &&
+            context.getSystemService(PowerManager::class.java).isInteractive && available(context)
+    }
+
+    private fun releaseCommands() {
+        commands?.cancelTimeout()
+        commands = null
+    }
+
+    private fun renew(owner: Session) {
+        owner.cancelTimeout()
+        owner.scheduleTimeout(150000) { if (owner === commands) interrupt() }
+    }
     var recorder: VoiceActivity? = null
         private set
     private var reader: TextToSpeech? = null
@@ -47,15 +67,41 @@ object VoiceBridge {
         val channel = MethodChannel(messenger, "petserve/voice")
         channel.setMethodCallHandler { call, result ->
             try {
+                val token = call.argument<String>("command")
+                if (token != null && (call.method == "listen" || call.method == "speak") &&
+                    !valid(context, channel, token)) {
+                    result.error("STALE", "Phiên nói đã kết thúc.", null)
+                    return@setMethodCallHandler
+                }
                 when (call.method) {
+                    "beginCommands" -> {
+                        if (session != null || commands != null || !available(context) ||
+                            !context.getSystemService(PowerManager::class.java).isInteractive) {
+                            result.error("BUSY", "Hãy mở khóa và kết thúc cuộc gọi hoặc báo thức.", null)
+                        } else {
+                            stopReading()
+                            val owner = Session(channel, result, UUID.randomUUID().toString())
+                            commands = owner
+                            renew(owner)
+                            result.success(owner.id)
+                        }
+                    }
+                    "commandReady" -> result.success(valid(context, channel, token))
+                    "endCommands" -> {
+                        if (commands?.channel === channel && commands?.id == token) interrupt()
+                        result.success(null)
+                    }
                     "listen" -> {
                         if (!available(context) || session != null) {
                             result.error("BUSY", "Mic chưa sẵn sàng. Bạn vẫn có thể gõ.", null)
                         } else {
+                            if (token == null) releaseCommands() else commands?.let(::renew)
                             stopReading()
                             val request = Session(channel, result, UUID.randomUUID().toString())
                             session = request
                             val intent = Intent(context, VoiceActivity::class.java)
+                                .putExtra("commandMode", token != null)
+                                .putExtra("followUp", token != null && call.argument<Boolean>("followUp") == true)
                                 .putExtra("id", request.id).putExtra("language", call.argument<String>("language") ?: "vi-VN")
                                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
                             request.scheduleTimeout(4500) {
@@ -71,8 +117,13 @@ object VoiceBridge {
                         if (session?.channel === channel) interruptRecording()
                         result.success(null)
                     }
-                    "speak" -> speak(context, channel, result, call.argument<String>("text").orEmpty(),
-                        call.argument<String>("language") ?: "vi-VN", call.argument<Number>("rate")?.toFloat() ?: 1f)
+                    "speak" -> {
+                        if (token == null && session == null) releaseCommands()
+                        if (token != null) commands?.let(::renew)
+                        speak(context, channel, result, call.argument<String>("text").orEmpty(),
+                            call.argument<String>("language") ?: "vi-VN",
+                            call.argument<Number>("rate")?.toFloat() ?: 1f, token != null)
+                    }
                     "stopSpeaking" -> { stopReading(); result.success(null) }
                     "stopReading" -> { if (reading?.channel === channel) stopReading(); result.success(null) }
                     else -> result.notImplemented()
@@ -111,15 +162,16 @@ object VoiceBridge {
     }
 
     private fun interruptRecording() { session?.let { finish(it.id, null) } }
-    fun interrupt() { interruptRecording(); stopReading() }
+    fun interrupt() { releaseCommands(); interruptRecording(); stopReading() }
 
-    private fun speak(context: Context, channel: MethodChannel, result: MethodChannel.Result, text: String, language: String, rate: Float) {
+    private fun speak(context: Context, channel: MethodChannel, result: MethodChannel.Result, text: String, language: String, rate: Float, command: Boolean) {
         if (text.isBlank() || session != null || !available(context)) {
             result.error("BUSY", "Chưa thể đọc thành tiếng lúc này.", null); return
         }
         stopReading()
         val active = Session(channel, result, UUID.randomUUID().toString())
         reading = active
+        commandRead = command
         try {
             val application = context.applicationContext
             val filter = IntentFilter(Intent.ACTION_SCREEN_OFF)
@@ -176,7 +228,7 @@ object VoiceBridge {
         engine.setSpeechRate(rate.coerceIn(0.6f, 1.5f))
         engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(id: String) {}
-            override fun onDone(id: String) { main.post { if (reading === active) stopReading() } }
+            override fun onDone(id: String) { main.post { if (reading === active) stopReading(completed = true) } }
             @Deprecated("Android callback") override fun onError(id: String) {
                 main.post { if (reading === active) stopReading("Chưa đọc được câu trả lời.") }
             }
@@ -186,7 +238,7 @@ object VoiceBridge {
             stopReading("Không đọc được đoạn này. Hãy yêu cầu Z rút ngắn câu trả lời.")
     }
 
-    private fun stopReading(error: String? = null) {
+    private fun stopReading(error: String? = null, completed: Boolean = false) {
         val active = reading ?: return
         reading = null
         active.cancelTimeout()
@@ -198,10 +250,13 @@ object VoiceBridge {
         @Suppress("DEPRECATION")
         runCatching { audio?.abandonAudioFocus(focusListener) }
         audio = null
-        if (error == null) active.result.success(null) else active.result.error("VOICE", error, null)
+        val answer = if (commandRead) completed else null
+        commandRead = false
+        if (error == null) active.result.success(answer) else active.result.error("VOICE", error, null)
     }
 
     @JvmStatic fun unregister(channel: MethodChannel) {
+        if (commands?.channel === channel) releaseCommands()
         if (session?.channel === channel) interruptRecording()
         if (reading?.channel === channel) stopReading()
         channel.setMethodCallHandler(null)

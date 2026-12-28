@@ -115,7 +115,11 @@ class ActionRunner {
     }),
   );
 
-  Future<void> _write(StepDraft s, Plan p) async {
+  Future<void> _write(
+    StepDraft s,
+    Plan p,
+    Future<bool> Function()? allowed,
+  ) async {
     final d = s.data;
     await _money((db) async {
       if (!await slot.current(p)) throw StateError('session');
@@ -135,6 +139,7 @@ class ActionRunner {
         if ((await db.rows('SELECT id FROM transactions WHERE id=?', [
           s.id,
         ])).isEmpty) {
+          if (allowed != null && !await allowed()) throw StateError('voice');
           await db.record(
             s.kind == Kind.income ? Operation.income : Operation.expense,
             d['amount'],
@@ -267,7 +272,10 @@ class ActionRunner {
     step.result = 'Đã lưu việc, nhưng thông báo đang tắt.';
   }
 
-  Future<void> _saveTask(StepDraft step) async {
+  Future<void> _saveTask(
+    StepDraft step,
+    Future<bool> Function()? allowed,
+  ) async {
     final data = step.data;
     final target = data['target'] as Map?;
     final now = DateTime.now();
@@ -293,6 +301,11 @@ class ActionRunner {
       return;
     }
     final title = data['newTitle'] ?? step.label;
+    if (allowed != null && !await allowed()) {
+      step.stage = Stage.skipped;
+      step.result = 'Phiên nói đã dừng. Chưa lưu việc.';
+      return;
+    }
     final mode = await platform.invoke<String>('putReminder', {
       'id': target?['id'] ?? step.id,
       'at': at.millisecondsSinceEpoch,
@@ -358,6 +371,7 @@ class ActionRunner {
     Plan? previous, {
     required bool enabled,
     required int lastMessageId,
+    Future<bool> Function()? allowed,
   }) async {
     if (!plan.immediate || plan.steps.length != 1 || previous?.busy == true) {
       return null;
@@ -378,6 +392,7 @@ class ActionRunner {
             state.lastInsertedId != lastMessageId) {
           return false;
         }
+        if (allowed != null && !await allowed()) return false;
         return enabled ? slot.current(plan) : !(await slot.read()).$1;
       }
 
@@ -516,17 +531,26 @@ class ActionRunner {
     s.stage = Stage.done;
   }
 
-  Future<void> _execute(StepDraft s, Plan p) async {
+  Future<void> _execute(
+    StepDraft s,
+    Plan p,
+    Future<bool> Function()? allowed,
+  ) async {
     final d = s.data;
     if (!await slot.current(p)) return;
+    if (allowed != null && !await allowed()) {
+      s.stage = Stage.skipped;
+      s.result = 'Phiên nói đã dừng. Chưa thực hiện.';
+      return;
+    }
     switch (s.kind) {
       case Kind.expense:
       case Kind.income:
-        await _write(s, p);
+        await _write(s, p, allowed);
         return;
       case Kind.remind:
       case Kind.taskEdit:
-        await _saveTask(s);
+        await _saveTask(s, allowed);
         if (s.stage != Stage.running) return;
       case Kind.lunarAnswer:
         s.result = d['answer'] as String;
@@ -593,7 +617,11 @@ class ActionRunner {
     s.stage = Stage.done;
   }
 
-  Future<void> run(Plan plan, void Function(Plan) onChange) async {
+  Future<void> run(
+    Plan plan,
+    void Function(Plan) onChange, {
+    Future<bool> Function()? allowed,
+  }) async {
     if (plan.busy || plan.chosen.isEmpty || plan.chosen.any((s) => !s.ready)) {
       return;
     }
@@ -616,7 +644,7 @@ class ActionRunner {
       final next = claim.copy();
       final output = next.steps.singleWhere((s) => s.id == id);
       try {
-        await _execute(output, claim);
+        await _execute(output, claim, allowed);
       } catch (_) {
         output.stage = Stage.uncertain;
         output.result = 'Cần kiểm tra. Z sẽ không tự chạy lại.';

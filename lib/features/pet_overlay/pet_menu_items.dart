@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 enum PetMenuItem {
   chat('chat', 'Chat', Icons.chat_bubble_outline),
   voice('voice', 'Nói', Icons.mic_none),
+  command('command', 'Ra lệnh', Icons.graphic_eq),
   desk('desk', 'Máy tính', Icons.computer),
   money('money', 'MoneyFlow', Icons.account_balance_wallet_outlined),
 
@@ -60,6 +61,7 @@ class PetMenuSetup {
   static const List<PetMenuItem> defaultShown = [
     PetMenuItem.chat,
     PetMenuItem.voice,
+    PetMenuItem.command,
     PetMenuItem.desk,
     PetMenuItem.money,
     PetMenuItem.zDef,
@@ -119,7 +121,14 @@ class PetMenuSetup {
       // Mục Nhạc bật khi bản cũ bật ít nhất một nút nhạc.
       if (!off) shown.add(item);
     }
-    // Chỉ bật sẵn MoneyFlow và Z def khi cấu hình cũ chưa có mục đó.
+    // Insert the new shortcut without changing the order or visibility of
+    // existing choices. An explicitly hidden shortcut stays hidden.
+    if (!order.contains(PetMenuItem.command)) {
+      if (shown.isEmpty) return standard;
+      final voice = order.indexOf(PetMenuItem.voice);
+      order.insert(voice < 0 ? order.length : voice + 1, PetMenuItem.command);
+      shown.add(PetMenuItem.command);
+    }
     for (final item in PetMenuItem.values) {
       if (order.contains(item)) continue;
       order.add(item);
@@ -187,7 +196,7 @@ class PetMenuStore {
   }
 }
 
-/// Independent shortcuts do not migrate or rewrite the eight ordered items.
+/// Independent shortcuts do not migrate or rewrite the ordered items.
 class DailyPreferences {
   const DailyPreferences({
     this.show = false,

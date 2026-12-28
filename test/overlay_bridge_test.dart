@@ -1,5 +1,9 @@
 import 'dart:async';
 
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:petserve/features/pet_overlay/voice_mode.dart';
+import 'package:petserve/features/pet_overlay/voice_input.dart';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_overlay_window/flutter_overlay_window.dart';
@@ -221,6 +225,41 @@ void main() {
     expect(pong.payload['pongAt'], isNotNull);
     await tester.pumpWidget(const SizedBox());
   });
+
+  for (final mode in [VoiceMode.once, VoiceMode.conversation]) {
+    testWidgets('old $mode.tap never opens a mic on tap or double tap', (
+      tester,
+    ) async {
+      SharedPreferences.setMockInitialValues({
+        VoiceSettings.key: '${mode.name}.tap',
+      });
+      final bridge = await pumpOverlay(tester, <List<Object>>[]);
+      final messenger = tester.binding.defaultBinaryMessenger;
+      final calls = <String>[];
+      messenger.setMockMethodCallHandler(VoiceInput.channel, (call) async {
+        calls.add(call.method);
+        return null;
+      });
+      addTearDown(() {
+        messenger.setMockMethodCallHandler(VoiceInput.channel, null);
+        SharedPreferences.setMockInitialValues({});
+      });
+      expect((await VoiceSettings.load()).mode, mode);
+      await tester.tap(find.byType(GestureDetector).first);
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pumpAndSettle();
+      expect(
+        bridge.sent.map((m) => m.type),
+        contains(OverlayMessageType.petTapped),
+      );
+      expect(find.byType(TextField), findsNothing);
+      await openChat(tester);
+      await tester.pumpAndSettle();
+      expect(find.byType(TextField), findsOneWidget);
+      expect(calls, isEmpty);
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
 
   testWidgets('tap sends petTapped, shows bubble and resizes window', (
     tester,

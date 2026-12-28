@@ -66,7 +66,7 @@ Một xác nhận chỉ có hiệu lực cho đúng hành động, đối tượ
 | Dữ liệu | Nguồn quyết định | Nguyên tắc |
 |---|---|---|
 | Lịch báo thức, phiên đang reo | Android, `z_alarm` và AlarmManager | Đối chiếu lịch đã lưu với lần hẹn hệ thống. Flutter hiển thị bản chụp trạng thái. Không có bản sao lịch có quyền ghi độc lập trong SQLite. |
-| Sức khỏe | SQLite trên Android, bảng và GPX riêng trong PetServe Z/Sức khỏe | App chính dùng DriveApiClient với drive.file, ghim tài khoản và mã thư mục, bảng. Nhận ngày theo ngày lịch và chuyến theo mili giây bắt đầu. Chỉ xác nhận dấu sau ghi thành công. Giữ lệnh xóa khi mất mạng. Chép về sau xác nhận, ưu tiên máy. |
+| Sức khỏe | SQLite trên Android, bảng và GPX riêng trong PetServe Z/Sức khỏe | App chính dùng DriveApiClient với drive.file, ghim tài khoản và mã thư mục, bảng. Nhận ngày theo ngày lịch và chuyến theo mili giây bắt đầu. Chỉ xác nhận dấu sau ghi thành công. Giữ lệnh xóa khi mất mạng. Chép về sau xác nhận. Bước chân giữ số cao hơn theo ngày. Giấc ngủ và chuyến đạp ưu tiên máy. |
 | Phiên chat, tin nhắn | `petserve.db` | Xóa chat tăng phiên trong transaction. Không tự xóa điều Owner lưu riêng hoặc lịch. Giải thích ranh giới trước khi xóa. |
 | Tiến độ học | `z_alarm.db` | Tính một lần theo UUID phiên. Tắt khẩn cấp không cộng điểm. |
 | Cấu hình, khóa | Tùy chọn cục bộ và kho khóa bảo mật hiện có | Tách giá trị do Owner nhập với giá trị đồng bộ. Thay Hub tăng phiên bản, vô hiệu hóa dữ liệu cũ ở cả hai engine. |

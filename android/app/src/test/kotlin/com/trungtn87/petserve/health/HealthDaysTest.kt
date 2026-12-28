@@ -9,7 +9,7 @@ import org.robolectric.RuntimeEnvironment
 @RunWith(RobolectricTestRunner::class)
 @org.robolectric.annotation.Config(sdk = [34], application = android.app.Application::class)
 class HealthDaysTest {
-    @Test fun missingDaysSurviveAndRestoreOnlyFillsGaps() {
+    @Test fun missingDaysSurviveAndEverySourceKeepsTheLargerDay() {
         val context = RuntimeEnvironment.getApplication()
         fun row(day: String, count: Long) = mapOf("day" to day, "steps" to count)
         HealthDays(context).use {
@@ -18,8 +18,8 @@ class HealthDaysTest {
             it.record(listOf(row("2024-03-01", 3)))
         }
         HealthDays(context).use {
-            it.record(listOf(row("2024-03-01", 4), row("2024-03-02", 5)), restore = true)
-            assertEquals(mapOf("2024-02-29" to 1L, "2024-03-01" to 3L, "2024-03-02" to 5L), it.history())
+            it.record(listOf(row("2024-02-29", 0), row("2024-03-01", 4), row("2024-03-02", 5)))
+            assertEquals(mapOf("2024-02-29" to 1L, "2024-03-01" to 4L, "2024-03-02" to 5L), it.history())
         }
     }
 }

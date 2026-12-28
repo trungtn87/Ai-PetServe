@@ -11,6 +11,7 @@ import java.util.concurrent.TimeUnit
 /** Chung cho app và Z nổi. Mỗi lần đọc chỉ bổ sung hoặc tăng số đã biết. */
 internal class HealthDays(context: Context) : SQLiteOpenHelper(context.applicationContext, "health_days.db", null, 2) {
     companion object {
+        private const val HOUR_MS = 3_600_000L
         @Volatile private var instance: HealthDays? = null
         fun get(context: Context): HealthDays = instance ?: synchronized(this) {
             instance ?: HealthDays(context).also { instance = it }
@@ -56,7 +57,7 @@ internal class HealthDays(context: Context) : SQLiteOpenHelper(context.applicati
         }
     }
 
-    fun record(rows: List<Map<String, Any>>, restore: Boolean = false) {
+    fun record(rows: List<Map<String, Any>>) {
         if (rows.isEmpty()) return
         val now = System.currentTimeMillis()
         write { db ->
@@ -64,11 +65,21 @@ internal class HealthDays(context: Context) : SQLiteOpenHelper(context.applicati
                 val day = row["day"] as String
                 val steps = (row["steps"] as Number).toLong()
                 db.execSQL("INSERT OR IGNORE INTO days VALUES (?,?,?)", arrayOf<Any>(day, steps, now))
-                // Chép về vẫn chỉ điền ngày trống như trước.
-                if (!restore) db.execSQL("UPDATE days SET steps=?, read_at=? WHERE day=? AND steps<?",
+                // Health Connect và Drive có thể về theo bất kỳ thứ tự nào.
+                db.execSQL("UPDATE days SET steps=?, read_at=? WHERE day=? AND steps<?",
                     arrayOf<Any>(steps, now, day, steps))
             }
         }
+    }
+
+    /** Khi đổi múi giờ lệch 15/30/45 phút, đọc trọn giờ cũ chứa nửa đêm.
+     * Lấy mốc từ kho để cả khi khởi động lại vẫn chia đúng các khoảng đã lưu. */
+    fun recordingStart(midnight: Long, now: Long): Long = readableDatabase.rawQuery(
+        "SELECT start_ms FROM hours WHERE start_ms > ? AND start_ms < ? ORDER BY start_ms DESC LIMIT 1",
+        arrayOf((midnight - HOUR_MS).toString(), now.toString()),
+    ).use { cursor ->
+        if (cursor.moveToFirst()) midnight - Math.floorMod(midnight - cursor.getLong(0), HOUR_MS)
+        else midnight
     }
 
     /** Mốc tuyệt đối phân biệt hai giờ trùng tên. Không đổi ngày của giờ cũ khi đổi múi giờ. */
@@ -79,7 +90,11 @@ internal class HealthDays(context: Context) : SQLiteOpenHelper(context.applicati
         db.compileStatement("""
             INSERT OR REPLACE INTO hours (start_ms, day, steps)
             SELECT ?1, COALESCE((SELECT day FROM hours WHERE start_ms=?1), ?2), ?3
-            WHERE NOT EXISTS (SELECT 1 FROM hours WHERE start_ms=?1 AND steps>=?3)
+            WHERE NOT EXISTS (
+                SELECT 1 FROM hours
+                WHERE start_ms > ?1 - $HOUR_MS AND start_ms < ?1 + $HOUR_MS
+                    AND (start_ms <> ?1 OR steps >= ?3)
+            )
         """.trimIndent()).use { insert ->
             for ((start, steps) in rows) {
                 if (start !in cutoff until now || steps !in 1L..30000L) continue

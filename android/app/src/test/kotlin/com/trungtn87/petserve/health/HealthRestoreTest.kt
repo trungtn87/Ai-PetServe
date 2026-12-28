@@ -1,6 +1,8 @@
 package com.trungtn87.petserve.health
 
 import android.app.Application
+import io.flutter.plugin.common.MethodCall
+import io.flutter.plugin.common.MethodChannel
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Test
@@ -15,8 +17,29 @@ class HealthRestoreTest {
     private val app get() = RuntimeEnvironment.getApplication()
 
     @After fun clean() {
+        HealthDays.resetForTests()
         SleepDatabase.resetForTests()
         RideDatabase.resetForTests()
+    }
+
+    @Test fun restoreAndHealthConnectKeepTheLargerDayInEitherOrder() {
+        val db = HealthDays.get(app)
+        val restore = HealthRestore(app)
+        fun row(day: String, steps: Long) = mapOf("day" to day, "steps" to steps)
+        val rows = listOf(row("2026-12-27", 8000), row("2026-12-28", 8000), row("2026-12-29", 1200))
+        val call = MethodCall("steps", mapOf("days" to rows))
+        var replies = 0
+        val reply = object : MethodChannel.Result {
+            override fun success(result: Any?) { replies++ }
+            override fun error(code: String, message: String?, details: Any?) = fail(message)
+            override fun notImplemented() = fail()
+        }
+        db.record(listOf(row("2026-12-27", 1200), row("2026-12-29", 9000)))
+        repeat(2) { restore.onMethodCall(call, reply) }
+        db.record(listOf(row("2026-12-28", 1200)))
+        assertEquals(2, replies)
+        assertEquals(mapOf("2026-12-27" to 8000L, "2026-12-28" to 8000L, "2026-12-29" to 9000L),
+            db.history())
     }
 
     @Test fun overlapAndGuessedSource() {

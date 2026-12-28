@@ -126,22 +126,35 @@ internal object Recording {
         if (!source.available(app)) return RecordingState("playServices")
         if (!allowed) return RecordingState(if (prefs.getBoolean("blocked", false)) "blocked" else "activity")
         val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
-        val from = today.minusDays(9).atStartOfDay(zone).toInstant().toEpochMilli()
+        val midnight = today.minusDays(9).atStartOfDay(zone).toInstant().toEpochMilli()
         val registered = prefs.getLong("registered", 0)
         var latest = prefs.getLong("latest", 0)
         var missing = false
-        var failed = false
-        try {
-            val rows = source.read(app, from, now)
-            val changed = HealthDays.get(app).recordHours(rows, now, zone)
+        val db = HealthDays.get(app)
+        val from = try {
+            db.recordingStart(midnight, now)
+        } catch (_: Exception) {
+            return RecordingState("error")
+        }
+        val rows = try {
+            source.read(app, from, now)
+        } catch (_: NoStepSubscription) {
+            missing = true
+            null
+        } catch (_: Exception) {
+            null
+        }
+        if (rows != null) {
+            val changed = try {
+                db.recordHours(rows, now, zone)
+            } catch (_: Exception) {
+                // Đã đọc được nhưng chưa lưu xong. Giữ lượt đăng ký cũ để đọc lại.
+                return RecordingState("error")
+            }
             if (changed != null) {
                 latest = maxOf(latest, minOf(now, changed + TimeUnit.HOURS.toMillis(1)))
                 prefs.edit().putLong("latest", latest).apply()
             }
-        } catch (_: NoStepSubscription) {
-            missing = true
-        } catch (_: Exception) {
-            failed = true
         }
         if (registered == 0L || missing || now - maxOf(latest, registered) >= TimeUnit.DAYS.toMillis(1)) {
             prefs.edit().remove("registered").apply()
@@ -152,7 +165,7 @@ internal object Recording {
             }
             prefs.edit().putLong("registered", now)
                 .putString("first", prefs.getString("first", today.toString())).apply()
-        } else if (failed) return RecordingState("error")
+        } else if (rows == null) return RecordingState("error")
         return RecordingState("counting", prefs.getString("first", null) == today.toString())
     }
 }

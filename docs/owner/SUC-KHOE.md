@@ -32,11 +32,13 @@ Mở từ ô **Sức khỏe** ở Trang chủ, hoặc bật mục **Đạp xe** 
 
 ### Khi đăng ký lại
 
-Z đọc từ nửa đêm 9 ngày trước, lưu từng giờ rồi mới đăng ký lại khi khởi động máy, cập nhật app, được cấp lại quyền, mất đăng ký hoặc 24 giờ không có số mới. Google có thể chỉ trả số từ lần đăng ký gần nhất. Hai phần khác giờ vẫn cộng đủ. Trong cùng một giờ, Z lấy số cao hơn nên có thể thiếu một phần giờ đó. Nếu không đọc được trước lúc đăng ký lại, phần chưa lưu có thể mất. Z không hủy đăng ký.
+Z đọc từ nửa đêm 9 ngày trước, lưu từng giờ rồi mới đăng ký lại khi khởi động máy, cập nhật app, được cấp lại quyền, mất đăng ký hoặc 24 giờ không có số mới. Google có thể chỉ trả số từ lần đăng ký gần nhất. Hai phần khác giờ vẫn cộng đủ. Trong cùng một giờ, Z lấy số cao hơn nên có thể thiếu một phần giờ đó. Nếu không đọc được trước lúc đăng ký lại, phần chưa lưu có thể mất. Nếu Google trả số nhưng kho trên máy ghi lỗi, Z hoãn đăng ký lại để thử đọc và lưu ở lượt sau. Z không hủy đăng ký.
+
+Khi đổi sang múi giờ lệch thêm 15, 30 hoặc 45 phút, Z đọc từ đầu khoảng một giờ chứa mốc nửa đêm đó để các giờ vẫn khớp với kho. Một khoảng vắt qua nửa đêm được tính vào ngày bắt đầu khoảng đó. Giờ đã lưu giữ nguyên ngày, kể cả khi đọc lại từ múi giờ khác.
 
 ### Kiểm tra bằng số giả
 
-`RecordingTest` dùng nguồn giả để thử đăng ký, chuyển ngày và múi giờ, giới hạn 10 ngày, nâng kho, hai engine và chuyển sang Android 14. Để chụp lại thẻ ở 375 × 667, đặt `HEALTH_PREVIEW` trỏ tới thư mục trống có sẵn rồi chạy `flutter test test/health_test.dart`.
+`RecordingTest` dùng nguồn giả để thử đăng ký, lỗi ghi giữa giao dịch, chuyển ngày, cùng một lượt đi ở Việt Nam, Ấn Độ và Nepal, giới hạn 10 ngày, nâng kho, hai engine và chuyển sang Android 14. Để chụp lại thẻ ở 375 × 667, đặt `HEALTH_PREVIEW` trỏ tới thư mục trống có sẵn rồi chạy `flutter test test/health_test.dart`.
 
 | Thẻ Bước chân | Sáng | Tối, chữ 160% |
 |---|---|---|
@@ -47,7 +49,7 @@ Z đọc từ nửa đêm 9 ngày trước, lưu từng giờ rồi mới đăng
 | Vừa bật | [Sáng](tu-dem-buoc/steps-counting.png) | [Tối](tu-dem-buoc/steps-counting-dark.png) |
 | Ngày đầu có số | [Sáng](tu-dem-buoc/steps-ok.png) | [Tối](tu-dem-buoc/steps-ok-dark.png) |
 
-Trên bản 2.43.0+4085, Flutter 3.50.1 phân tích không báo lỗi, 922 test Flutter và 2 test Apps Script đều đạt. Ba bộ test Android đạt 184 ca app (gồm 11 ca `RecordingTest`), 17 ca overlay và 20 ca petserve_android. Đã dựng APK debug. So với `a3c16bd`, manifest debug đã gộp giữ nguyên 22 khai báo quyền và danh sách dịch vụ. Receiver mới chỉ nhận các sự kiện khởi động và cập nhật như Giờ ngủ, không xuất ra ngoài.
+Trên bản 2.43.0+4085, Flutter 3.50.1 phân tích không báo lỗi, 922 test Flutter và 2 test Apps Script đều đạt. Ba bộ test Android đạt 188 ca app (gồm 14 ca `RecordingTest`), 17 ca overlay và 20 ca petserve_android. Đã dựng APK debug. So với `a3c16bd`, manifest debug đã gộp giữ nguyên 22 khai báo quyền và danh sách dịch vụ. Receiver mới chỉ nhận các sự kiện khởi động và cập nhật như Giờ ngủ, không xuất ra ngoài.
 
 Thư viện 21.2.0 có đúng tên lớp và hằng đã chọn, nhưng không công bố mã lỗi riêng cho mất đăng ký. Z nhận biết thông báo chưa đăng ký trong lỗi của Google và có thêm mốc 24 giờ không có số mới. Cần thử trên điện thoại để biết hành vi thực của Google Play services sau khi khởi động lại.
 
@@ -94,14 +96,19 @@ Từ 2.42.0+4084, đăng nhập Google trong Z là tự lưu. Chưa đăng nhậ
 
 Xóa chuyến sẽ bỏ dòng chuyến, tính lại tổng ngày và đưa đúng tệp GPX của Z vào thùng rác. Xóa giờ ngủ sẽ cập nhật các giấc còn lại hoặc xóa phần ngủ trong ngày. **Xóa hết giờ ngủ** khi đã đăng nhập cho chọn **Chỉ trên máy** hoặc **Xóa cả hai**. Bản chỉ giữ trên Drive không tự hiện lại. Giấc mới do máy đoán hoặc gửi lại không thay đêm đã giữ trên Drive. Bạn vẫn có thể sửa hay xóa đêm đó trong Z. Khi mất mạng hoặc đăng xuất, Z giữ lệnh xóa trên máy để làm nốt khi kết nối đúng tài khoản cũ. Không gỡ app khi còn lệnh chưa gửi.
 
-Trên máy mới, đăng nhập cùng tài khoản rồi chọn **Lấy lại từ Drive**. Có thể bỏ qua gợi ý. Xem khoảng ngày, số ngày, chuyến, đường đi và dòng hỏng trước khi bấm **Chép về**. Z giữ bước đã có, bỏ qua giấc chồng giờ và chuyến trùng giờ bắt đầu. Đường đi hỏng hoặc mất vẫn giữ được chuyến. Dòng có lỗi hiện tên trang và số dòng. Nếu chỉ hỏng phần ngủ, Z vẫn lấy bước chân và ngược lại. Khi nhiều giấc trên Drive chồng giờ, Z chép giấc bạn đã sửa trước rồi ưu tiên giấc dài hơn. Nếu gián đoạn, chạy lại để chép phần thiếu.
+Trên máy mới, đăng nhập cùng tài khoản rồi chọn **Lấy lại từ Drive**. Có thể bỏ qua gợi ý. Xem khoảng ngày, số ngày, chuyến, đường đi và dòng hỏng trước khi bấm **Chép về**. Z giữ số bước cao hơn của từng ngày giữa máy và Drive, kể cả khi Health Connect đã có số trước. Z bỏ qua giấc chồng giờ và chuyến trùng giờ bắt đầu. Đường đi hỏng hoặc mất vẫn giữ được chuyến. Dòng có lỗi hiện tên trang và số dòng. Nếu chỉ hỏng phần ngủ, Z vẫn lấy bước chân và ngược lại. Khi nhiều giấc trên Drive chồng giờ, Z chép giấc bạn đã sửa trước rồi ưu tiên giấc dài hơn. Nếu gián đoạn, chạy lại để chép phần thiếu.
 
 Để quay lại, hoàn nguyên PR rồi dựng bản có số cao hơn. Bản cũ bỏ qua dữ liệu trên Drive và `health_days.db`, cả hai vẫn còn.
 
 ### Kiểm tra với dữ liệu giả
 
-- `health_drive_test.dart` dùng HTTP giả cho Drive và Sheets, thử cả khi mất từng phản hồi. `health_restore_test.dart` kiểm tra chép lại, giữ số trên máy, GPX hỏng và xem trước. Đặt `HEALTH_PREVIEW` trỏ tới thư mục trống có sẵn rồi chạy `flutter test test/health_restore_test.dart` để xuất ảnh, dữ liệu hai trang và GPX giả.
-- `HealthDaysTest` thử mở lại kho ngày. `HealthRestoreTest` thử giấc chồng giờ, máy đoán lại và lỗi giữa lúc ghi điểm. Các test Android dùng Robolectric.
+- `health_drive_test.dart` dùng HTTP giả cho Drive và Sheets, thử cả khi mất từng phản hồi. `health_restore_test.dart` kiểm tra chép lại, giữ số bước cao hơn, GPX hỏng và xem trước. Đặt `HEALTH_PREVIEW` trỏ tới thư mục trống có sẵn rồi chạy `flutter test test/health_restore_test.dart` để xuất ảnh, dữ liệu hai trang và GPX giả.
+- `HealthDaysTest` thử mở lại kho ngày. `HealthRestoreTest` thử chép bước trước và sau khi đọc Health Connect trên Android 14, giấc chồng giờ, máy đoán lại và lỗi giữa lúc ghi điểm. Các test Android dùng Robolectric.
+
+| Hộp thoại Chép về | Sáng | Tối, chữ 140% |
+|---|---|---|
+| Trước khi sửa | [Sáng](tu-dem-buoc/restore-before.png) | [Tối](tu-dem-buoc/restore-before-dark.png) |
+| Sau khi sửa | [Sáng](tu-dem-buoc/restore.png) | [Tối](tu-dem-buoc/restore-dark.png) |
 
 ### Thử Drive trên điện thoại
 

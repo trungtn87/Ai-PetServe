@@ -34,10 +34,9 @@ void main() {
       switch (call.method) {
         case 'steps':
           for (final d in a['days']) {
-            f.steps.days.putIfAbsent(
-              DateTime.parse(d['day']),
-              () => d['steps'],
-            );
+            final date = DateTime.parse(d['day']);
+            final steps = d['steps'] as int;
+            if (steps > (f.steps.days[date] ?? -1)) f.steps.days[date] = steps;
           }
         case 'sleep':
           final s = Sleep.fromMap({
@@ -140,22 +139,22 @@ void main() {
     f.files.remove(file);
     expect((await f.drive.preview())!.rides.length, 1);
   });
-  test(
-    'đứt mạng trước khi xem, không ghi. Giữ bước và giấc chồng giờ trên máy',
-    () async {
-      await f.drive.sync();
-      f.lose = f.calls + 4;
-      expect(await f.drive.preview(), isNull);
-      expect(writes, 0);
-      f.steps.days[day] = 13;
-      f.sleep.data.removeLast();
-      final preview = (await f.drive.preview())!;
-      expect(await f.drive.restore(preview), true);
-      expect(f.steps.days[day], 13);
-      expect(f.sleep.data.first, night);
-      expect(f.sleep.data.length, 2);
-    },
-  );
+  test('đứt mạng trước khi xem, không ghi. Giữ số bước cao hơn và giấc chồng giờ trên máy', () async {
+    await f.drive.sync();
+    f.lose = f.calls + 4;
+    expect(await f.drive.preview(), isNull);
+    expect(writes, 0);
+    f.steps.days[day] = 13;
+    f.sleep.data.removeLast();
+    final preview = (await f.drive.preview())!;
+    expect(await f.drive.restore(preview), true);
+    expect(f.steps.days[day], 1234);
+    f.steps.days[day] = 2345;
+    expect(await f.drive.restore(preview), true);
+    expect(f.steps.days[day], 2345);
+    expect(f.sleep.data.first, night);
+    expect(f.sleep.data.length, 2);
+  });
 
   for (final broken in [1, 6, 7]) {
     test('khôi phục từng phần của dòng ngày hỏng cột $broken', () async {
@@ -266,6 +265,7 @@ void main() {
       await tester.tap(button);
       await tester.pumpAndSettle();
       expect(find.text('Chép về'), findsOneWidget);
+      expect(find.textContaining('số bước cao hơn'), findsOneWidget);
       await capture(tester, dark ? 'restore-dark' : 'restore');
       await tester.tap(find.text('Để sau'));
       await tester.pumpAndSettle();

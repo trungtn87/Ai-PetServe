@@ -59,11 +59,19 @@ void main() {
         await platform.invoke<void>('cancelCountdown', {'id': first['id']});
         expect(await status(), isNull);
         await platform.invoke<void>('startCountdown', {'seconds': 3});
-        await expectLater(
-          platform.invoke<void>('cancelCountdown', {'id': first['id']}),
-          throwsA(isA<Exception>()),
-        );
+        final second = (await status())!;
+        expect(second['id'], isNot(first['id']));
+        await platform.invoke<void>('cancelCountdown', {'id': first['id']});
+        final running = (await status())!;
+        expect(running['id'], second['id']);
+        expect(running['state'], 'running');
         await Future<void>.delayed(const Duration(seconds: 8));
+        final ringing = (await status())!;
+        expect(ringing['id'], second['id']);
+        expect(ringing['state'], 'ringing');
+        expect(ringing['seconds'], 0);
+        expect(await platform.active(), isNull);
+        await platform.invoke<void>('silenceCountdown', {'id': second['id']});
         expect(await status(), isNull);
         expect(await platform.active(), isNull);
       } finally {

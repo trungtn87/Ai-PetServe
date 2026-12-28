@@ -102,9 +102,11 @@ class AlarmMethodHandler {
                         "dismissAlarmPermanently" -> {
                             val confirmation = call.argument<String>("emergencyConfirmation")
                             if (confirmation != null) check(confirmation == AlarmForegroundService.ESCAPE)
-                            service().dismiss(call.argument<String>("id")!!)
+                            val direct = call.argument<Boolean>("direct") == true
+                            if (direct) requireNotNull(call.argument<String>("sessionId"))
+                            service().dismiss(call.argument<String>("id")!!, direct)
                             (activity?.get() as? com.trungtn87.petserve.MainActivity)?.updateAlarmWindow()
-                            result.success(null)
+                            result.success(if (direct) AlarmForegroundService.snapshot(context) else null)
                         }
                         "checkRequiredPermissions" -> result.success(permissions(context))
                         "openBatteryAndAutostartSettings" -> { openSettings(context, "batteryOptimization"); result.success(null) }

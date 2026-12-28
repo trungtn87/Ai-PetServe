@@ -7,7 +7,7 @@ class ManageAlarmTool {
   final DateTime Function() now;
   static const declaration = <String, dynamic>{
     'name': 'manage_alarm',
-    'description': 'Tạo, liệt kê, bật/tắt hoặc xóa báo thức nhiệm vụ trên điện thoại. Không dùng để tắt phiên đang đổ chuông.',
+    'description': 'Tạo, liệt kê, bật/tắt hoặc xóa báo thức trên điện thoại. Không dùng để tắt phiên đang đổ chuông.',
     'parameters': {
       'type': 'OBJECT',
       'properties': {
@@ -27,6 +27,10 @@ class ManageAlarmTool {
         'label': {'type': 'STRING'},
         'alarm_id': {'type': 'STRING'},
         'enabled': {'type': 'BOOLEAN'},
+        'englishMission': {
+          'type': 'BOOLEAN',
+          'description': 'Chỉ dùng khi tạo. Mặc định bật. Đặt false nếu người dùng yêu cầu chỉ đổ chuông hoặc không làm nhiệm vụ tiếng Anh.',
+        },
       },
       'required': ['action'],
     },
@@ -68,7 +72,7 @@ class ManageAlarmTool {
             : alarms
                   .map(
                     (a) =>
-                        '${a['id']}: ${a['time_hhmm']} • ${a['label']} • ${a['enabled'] == true ? "bật" : "tắt"} • ngày lặp ${a['repeat_days'] ?? []}',
+                        '${a['id']}: ${a['time_hhmm']} • ${a['label']} • ${a['enabled'] == true ? "bật" : "tắt"} • ${a['englishMission'] == false ? "chỉ đổ chuông" : "có nhiệm vụ tiếng Anh"} • ngày lặp ${a['repeat_days'] ?? []}',
                   )
                   .join('\n');
       case 'create':
@@ -77,6 +81,7 @@ class ManageAlarmTool {
             (args['repeat_days'] as List? ?? []).cast<int>().toSet().toList()
               ..sort();
         final date = nextTrigger(time, days, now());
+        final englishMission = args['englishMission'] != false;
         final id = 'z_${now().microsecondsSinceEpoch}';
         await platform.invoke<void>('scheduleAlarm', {
           'id': id,
@@ -84,9 +89,10 @@ class ManageAlarmTool {
           'time_hhmm': time,
           'repeat_days': days,
           'label': (args['label'] as String? ?? 'Bắt đầu ngày mới').trim(),
+          'englishMission': englishMission,
           'volumePercent': 80,
         });
-        return 'Đã đặt báo thức $time ${date.day}/${date.month}, ${days.isEmpty ? "một lần" : "lặp ngày ${days.join(", ")}"}. Mã: $id.';
+        return 'Đã đặt báo thức $time ${date.day}/${date.month}, ${days.isEmpty ? "một lần" : "lặp ngày ${days.join(", ")}"}, ${englishMission ? "có nhiệm vụ tiếng Anh" : "chỉ đổ chuông"}. Mã: $id.';
       case 'toggle':
       case 'delete':
         final id = args['alarm_id'] as String?;

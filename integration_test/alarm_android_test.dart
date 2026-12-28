@@ -79,7 +79,7 @@ void main() {
     (tester) async {
       final platform = AlarmPlatform.instance;
       for (final enabled in [true, false]) {
-        for (final field in ['label', 'time', 'days']) {
+        for (final field in ['label', 'time', 'days', 'mission']) {
           final id = 'v11_matrix_${enabled}_$field';
           final when = DateTime.now()
               .add(const Duration(hours: 2))
@@ -103,6 +103,7 @@ void main() {
             final edit = {
               'id': id,
               'expectedRevision': old['revision'],
+              if (field == 'mission') 'englishMission': false,
               'label': field == 'label' ? 'second' : 'first',
               'time_hhmm': field == 'time' ? '07:00' : '06:00',
               'repeat_days': field == 'days' ? [2] : [1],
@@ -113,6 +114,7 @@ void main() {
               (a) => a['id'] == id,
             );
             expect(updated['enabled'], enabled);
+            expect(updated['englishMission'], field != 'mission');
             expect(updated['ringtoneUri'], 'sample-tone');
             expect(updated['volumePercent'], 46);
             expect(updated['label'], edit['label']);
@@ -130,6 +132,7 @@ void main() {
                 (a) => a['id'] == id,
               );
               expect(reenabled['enabled'], true);
+              expect(reenabled['englishMission'], field != 'mission');
               expect(
                 reenabled['triggerAtMillis'] as int,
                 greaterThan(DateTime.now().millisecondsSinceEpoch),
@@ -289,6 +292,15 @@ void main() {
           (s) => s['alarmId'] == id && s['stage'] == 'RINGING',
         );
         final session = first['sessionId'];
+        expect(first['englishMission'], true);
+        await expectLater(
+          native.invoke<Map>('dismissAlarmPermanently', {
+            'id': id,
+            'sessionId': session,
+            'direct': true,
+          }),
+          throwsA(isA<PlatformException>()),
+        );
         final busy = throwsA(
           isA<PlatformException>().having((e) => e.code, 'code', 'BUSY'),
         );
@@ -347,6 +359,7 @@ void main() {
           'id': nextId,
           'triggerAtMillis': DateTime.now().millisecondsSinceEpoch + 2000,
           'label': 'Queued alarm',
+          'englishMission': false,
           'volumePercent': 80,
         });
         await Future<void>.delayed(const Duration(seconds: 3));
@@ -366,7 +379,15 @@ void main() {
         });
         final queued = await waitFor((s) => s['alarmId'] == nextId);
         expect(queued['sessionId'], isNot(session));
-        await native.invoke<void>('dismissAlarmPermanently', {'id': nextId});
+        expect(queued['englishMission'], false);
+        expect(
+          await native.invoke<Map>('dismissAlarmPermanently', {
+            'id': nextId,
+            'sessionId': queued['sessionId'],
+            'direct': true,
+          }),
+          isNull,
+        );
         expect(await native.active(), isNull);
       } finally {
         final active = await native.active();

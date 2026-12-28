@@ -33,6 +33,7 @@ class AlarmScheduler(private val context: Context) {
 
     private fun minimal(alarm: JSONObject): JSONObject = JSONObject().apply {
         for (key in scheduleFields) if (alarm.has(key)) put(key, alarm.get(key))
+        put("englishMission", alarm.optBoolean("englishMission", true))
         if (alarm.has("sessionId")) put("sessionId", alarm.getString("sessionId"))
     }
 
@@ -75,6 +76,8 @@ class AlarmScheduler(private val context: Context) {
     fun hydrate(record: JSONObject, privateRows: JSONObject? = if (unlocked) details() else null): JSONObject {
         val result = privateRows?.optJSONObject(record.getString("id")) ?: JSONObject()
         for (key in record.keys()) result.put(key, record.get(key))
+        // The queued occurrence wins over later edits, including pre-upgrade sessions.
+        result.put("englishMission", record.optBoolean("englishMission", true))
         return result
     }
     fun alarms(): List<JSONObject> = records().let { root ->
@@ -116,6 +119,7 @@ class AlarmScheduler(private val context: Context) {
         checkRevision(id, changes.getLong("expectedRevision"))
         val old = hydrate(records().getJSONObject(id))
         for (key in listOf("label", "repeat_days", "time_hhmm")) old.put(key, changes.get(key))
+        if (changes.has("englishMission")) old.put("englishMission", changes.getBoolean("englishMission"))
         val next = changes.getLong("triggerAtMillis")
         // A label-only edit must not move the date of a one-shot alarm.
         val previous = records().getJSONObject(id)

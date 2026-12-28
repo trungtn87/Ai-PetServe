@@ -36,7 +36,7 @@ class LockedAlarmActivity : Activity() {
             gravity = Gravity.CENTER
             addView(TextView(context).apply { text = "Báo thức với Z" })
             addView(Button(context).apply {
-                text = "Mở khóa để làm nhiệm vụ"
+                text = "Mở khóa để mở báo thức"
                 setOnClickListener {
                     if (Build.VERSION.SDK_INT >= 26) {
                         getSystemService(KeyguardManager::class.java).requestDismissKeyguard(
@@ -46,7 +46,7 @@ class LockedAlarmActivity : Activity() {
                     } else {
                         @Suppress("DEPRECATION")
                         val unlock = getSystemService(KeyguardManager::class.java)
-                            .createConfirmDeviceCredentialIntent("Báo thức với Z", "Mở khóa để làm nhiệm vụ")
+                            .createConfirmDeviceCredentialIntent("Báo thức với Z", "Mở khóa để mở báo thức")
                         if (unlock != null) startActivity(unlock) else openMission()
                     }
                 }

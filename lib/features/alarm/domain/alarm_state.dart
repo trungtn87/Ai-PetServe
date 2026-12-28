@@ -29,6 +29,7 @@ class AlarmSessionController extends ChangeNotifier {
       'TOI XAC NHAN TAT BAO THUC VA TU CHIU TRACH NHIEM';
   String? sessionId, alarmId;
   String label = '', feedback = '', sentence = '', corrected = '';
+  bool englishMission = true;
   Vocab? word;
   AlarmStage stage = AlarmStage.ringing;
   bool answerPaused = false;
@@ -67,24 +68,27 @@ class AlarmSessionController extends ChangeNotifier {
       alarmId = snapshot['alarmId'] as String;
       label = snapshot['label'] as String? ?? '';
       sentenceDraft = spellingDraft = firstDraft = secondDraft = '';
+      englishMission = snapshot['englishMission'] != false;
       word = null;
       feedback = '';
       sentence = '';
       corrected = '';
       // Stable across process death; never change the challenge on retry.
-      final seed = next.codeUnits.fold<int>(
-        0,
-        (a, b) => ((a * 31) + b) & 0x7fffffff,
-      );
-      final random = Random(seed);
       math.clear();
-      for (var i = 0; i < 2; i++) {
-        final a = 11 + random.nextInt(19),
-            b = 2 + random.nextInt(7),
-            c = 1 + random.nextInt(10);
-        math.add(('$a × $b − $c', a * b - c));
+      if (englishMission) {
+        final seed = next.codeUnits.fold<int>(
+          0,
+          (a, b) => ((a * 31) + b) & 0x7fffffff,
+        );
+        final random = Random(seed);
+        for (var i = 0; i < 2; i++) {
+          final a = 11 + random.nextInt(19),
+              b = 2 + random.nextInt(7),
+              c = 1 + random.nextInt(10);
+          math.add(('$a × $b − $c', a * b - c));
+        }
+        unawaited(_loadWord(next));
       }
-      unawaited(_loadWord(next));
     }
     stage = switch (snapshot['stage']) {
       'GRACE_MUTE' => AlarmStage.graceMute,
@@ -103,6 +107,7 @@ class AlarmSessionController extends ChangeNotifier {
       final selected = await vocabulary.pickDailyVocab(session);
       if (session == sessionId) word = selected;
     } catch (_) {
+      if (session != sessionId) return;
       feedback =
           'Không đọc được kho từ. Thử tải lại hoặc dùng cửa thoát khẩn cấp.';
     }
@@ -114,7 +119,31 @@ class AlarmSessionController extends ChangeNotifier {
     if (snapshot != null) await sync(snapshot);
   }
 
+  /// Close the ringing screen only after Android confirms the queue is empty.
+  Future<bool> dismissDirectly() async {
+    final session = sessionId;
+    var close = false;
+    await _guard(() async {
+      if (session == null || englishMission || stage != AlarmStage.ringing) {
+        return;
+      }
+      final next = await platform.invoke<Map>('dismissAlarmPermanently', {
+        'id': alarmId,
+        'sessionId': session,
+        'direct': true,
+      });
+      if (sessionId != session || _disposed) return;
+      if (next == null) {
+        close = true;
+      } else {
+        await sync(Map<String, dynamic>.from(next));
+      }
+    });
+    return close && sessionId == session;
+  }
+
   Future<void> mission() => _guard(() async {
+    if (!englishMission) return;
     await platform.invoke<Map>('pauseRingtoneForMission', {
       'durationSec': 60,
       'sessionId': sessionId,
@@ -123,6 +152,7 @@ class AlarmSessionController extends ChangeNotifier {
     if (word == null) await _loadWord(sessionId!);
   });
   Future<void> emergency() => _guard(() async {
+    if (!englishMission) return;
     await platform.invoke<void>('beginEmergencyEscape');
     await refresh();
   });

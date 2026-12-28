@@ -101,11 +101,13 @@ class _AlarmListScreenState extends State<AlarmListScreen>
       ),
     );
     if (time == null || !mounted) return;
+    var englishMission = existing?['englishMission'] != false;
     var label = existing?['label'] as String? ?? 'Bắt đầu ngày mới';
     final days = (existing?['repeat_days'] as List? ?? []).cast<int>().toSet();
     final config = await showModalBottomSheet<Map<String, dynamic>>(
       context: context,
       isScrollControlled: true,
+      backgroundColor: alarmBackground,
       builder: (context) => Theme(
         data: alarmTheme(),
         child: StatefulBuilder(
@@ -125,6 +127,8 @@ class _AlarmListScreenState extends State<AlarmListScreen>
                     Text(
                       '${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}',
                       style: const TextStyle(
+                        color: Color(0xFFF3F4F6),
+                        fontFamily: 'BeVietnamPro',
                         fontSize: 40,
                         fontWeight: FontWeight.bold,
                       ),
@@ -139,7 +143,10 @@ class _AlarmListScreenState extends State<AlarmListScreen>
                       ),
                     ),
                     const SizedBox(height: 16),
-                    const Text('Lặp lại · bỏ trống để báo một lần'),
+                    Text(
+                      'Lặp lại · bỏ trống để báo một lần',
+                      style: Theme.of(context).textTheme.bodyMedium,
+                    ),
                     const SizedBox(height: 8),
                     Wrap(
                       spacing: 6,
@@ -154,10 +161,24 @@ class _AlarmListScreenState extends State<AlarmListScreen>
                           ),
                       ],
                     ),
-                    const SizedBox(height: 24),
+                    const SizedBox(height: 12),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Nhiệm vụ tiếng Anh'),
+                      subtitle: Text(
+                        englishMission
+                            ? 'Làm bài để tắt chuông'
+                            : 'Chạm một lần để tắt chuông',
+                      ),
+                      value: englishMission,
+                      onChanged: (value) =>
+                          update(() => englishMission = value),
+                    ),
+                    const SizedBox(height: 16),
                     FilledButton(
                       onPressed: () => Navigator.pop(context, {
                         'label': label.trim(),
+                        'englishMission': englishMission,
                         'repeat_days': days.toList()..sort(),
                       }),
                       child: const Text('Lưu báo thức'),
@@ -323,6 +344,13 @@ class _AlarmListScreenState extends State<AlarmListScreen>
                                             ),
                                           ),
                                           Text(alarm['label'] as String? ?? ''),
+                                          if (alarm['englishMission'] == false)
+                                            const Text(
+                                              'Chỉ đổ chuông',
+                                              style: TextStyle(
+                                                color: alarmAccent,
+                                              ),
+                                            ),
                                           if (alarm['missed'] == true)
                                             const Text('Đã lỡ'),
                                           const SizedBox(height: 6),

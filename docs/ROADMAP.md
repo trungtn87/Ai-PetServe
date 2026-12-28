@@ -1,5 +1,7 @@
 # PetServe Z · Lộ trình trợ lý cá nhân
 
+[Z def · Trùm ba hồi · 2.37.0+4078](owner/Z-DEF.md#trùm-ba-hồi) · Chặn đòn trong 7 giây, gặp Cỗ máy điên ở Nhà máy từ Chương 12. PR nháp chờ thử máy và duyệt.
+
 [Z def · Máy của khu · 2.34.0+4075](owner/Z-DEF.md#máy-của-khu) · Từ Chương 6, chờ quái vào vùng rồi chạm nút máy dưới sân. Trữ ba lượt qua các đợt và Đánh tiếp. Giữ bản lưu v10, Sinh tồn và Lái máy. Chờ thử điện thoại và duyệt merge.
 
 [Z def · Menu giữ Z · 2.31.0+4072](owner/Z-DEF.md#menu-giữ-z) · Từ ứng dụng khác, giữ Z rồi chạm **Z def** để vào game hoặc trở lại đúng trận. Bật sẵn, có thể tắt trong Cài đặt. Chờ thử điện thoại và duyệt merge.

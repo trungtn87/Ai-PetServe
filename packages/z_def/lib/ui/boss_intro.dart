@@ -28,6 +28,7 @@ class BossIntro extends StatelessWidget {
     required this.time,
     required this.still,
     required this.onSkip,
+    this.mad = false,
     required this.tip,
   });
   final String tip;
@@ -38,7 +39,7 @@ class BossIntro extends StatelessWidget {
 
   /// Phần đã chạy, từ 0 tới 1.
   final double time;
-  final bool still;
+  final bool still, mad;
   final VoidCallback onSkip;
 
   @override
@@ -50,7 +51,7 @@ class BossIntro extends StatelessWidget {
     return Semantics(
       liveRegion: true,
       button: true,
-      label: 'Trùm ${kind.label}. $tip. Chạm để đánh ngay',
+      label: 'Trùm ${kind.title(mad)}. $tip. Chạm để đánh ngay',
       excludeSemantics: true,
       child: GestureDetector(
         key: const Key('boss-intro'),
@@ -59,7 +60,7 @@ class BossIntro extends StatelessWidget {
         child: Opacity(
           opacity: leave,
           child: CustomPaint(
-            painter: _Rays(kind.color, still ? 0 : time),
+            painter: _Rays(kind.tone(mad), still ? 0 : time),
             child: LayoutBuilder(
               builder: (context, box) {
                 final side = math.min(box.maxWidth * .86, box.maxHeight * .46);
@@ -68,7 +69,7 @@ class BossIntro extends StatelessWidget {
                   children: [
                     Transform.scale(
                       scale: .5 + .5 * enter,
-                      child: BossPortrait(kind, size: side),
+                      child: BossPortrait(kind, mad: mad, size: side),
                     ),
                     Transform.translate(
                       offset: Offset((1 - enter) * box.maxWidth, 0),
@@ -81,14 +82,17 @@ class BossIntro extends StatelessWidget {
                         decoration: BoxDecoration(
                           color: const Color(0xe60a1018),
                           border: Border.symmetric(
-                            horizontal: BorderSide(color: kind.color, width: 3),
+                            horizontal: BorderSide(
+                              color: kind.tone(mad),
+                              width: 3,
+                            ),
                           ),
                         ),
                         child: Column(
                           children: [
                             FittedBox(
                               child: Text(
-                                kind.label.toUpperCase(),
+                                kind.title(mad).toUpperCase(),
                                 maxLines: 1,
                                 style: TextStyle(
                                   fontSize: 40,
@@ -96,7 +100,10 @@ class BossIntro extends StatelessWidget {
                                   fontWeight: FontWeight.w800,
                                   color: Colors.white,
                                   shadows: [
-                                    Shadow(color: kind.color, blurRadius: 14),
+                                    Shadow(
+                                      color: kind.tone(mad),
+                                      blurRadius: 14,
+                                    ),
                                   ],
                                 ),
                               ),
@@ -108,7 +115,7 @@ class BossIntro extends StatelessWidget {
                                 fontSize: 15,
                                 fontWeight: FontWeight.w700,
                                 color: Color.lerp(
-                                  kind.color,
+                                  kind.tone(mad),
                                   Colors.white,
                                   .45,
                                 ),

@@ -88,6 +88,7 @@ class Deputy {
     battleModules: true,
     freeFusion: true,
     zoneMachines: true,
+    bossActs: scenario.boss,
     level: level,
     effects: effects,
     progress: progress,

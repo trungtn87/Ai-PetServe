@@ -1,10 +1,18 @@
-# Z def · Máy của khu · 2.34.0+4075
+# Z def · Trùm ba hồi · 2.37.0+4078
 
 [Lộ trình](../ROADMAP.md) · [Quyết định](DECISIONS.md) · [Nghiệm thu](VALIDATION.md) · [Phiếu và số đo giai đoạn 1–7](https://github.com/trungtn87/Ai-PetServe/blob/1f39136df6ae326182b262dd9f7e98bf6013516e/docs/owner/Z-DEF.md)
 
 [Giai đoạn 8](https://github.com/trungtn87/ai-petserve/blob/c0b66f494d526415b9e5cefed03d4c31fba6428e/docs/owner/Z-DEF.md) · [Lắp lõi vào tháp](#lắp-lõi-vào-tháp) · [Đánh tiếp và gọi máy](#đánh-tiếp-và-gọi-máy) · [Bộ thẻ và ngã rẽ](#bộ-thẻ-và-ngã-rẽ) · [Món ghép và chạy tiếp](#món-ghép-và-chạy-tiếp) · [Ghép tháp bằng lõi](#ghép-tháp-bằng-lõi) · [Bốn máy, mỗi tầng một luật](#bốn-máy-mỗi-tầng-một-luật) · [Đợt cuối có chuyện](#đợt-cuối-có-chuyện) · [Trùm theo khu và ba tháp](#trùm-theo-khu-và-ba-tháp) · [Sửa lỗi 2.16.1](#sửa-lỗi-2161) · [Quà chờ](#quà-chờ) · [Ba trùm mới](#ba-trùm-mới) · [Sinh tồn](#sinh-tồn) · [Lái máy](#lái-máy) · [Căn cứ và các màn mới](#căn-cứ-và-các-màn-mới) · [Bản đồ nhiều đường](#bản-đồ-nhiều-đường) · [Hình ảnh 12B](#hình-ảnh-12b) · [Hình ảnh 12A](#hình-ảnh-12a) · [Bản đồ](#bản-đồ-theo-chương) · [Bảng bot](#bảng-bot) · [42 đặc tính](#42-đặc-tính)
 
 Owner duyệt giai đoạn 11 lúc 00:01 ngày 24/12/2026 và giao Claude viết. Bản 4046 đã đo trên Linux, chờ thử máy. [Bảng theo bản đồ](#giai-đoạn-11--4046) · [Nghiệm thu và quay lại](#nghiệm-thu-4046) · [Bản 4043](https://github.com/trungtn87/ai-petserve/blob/1785bb5/docs/owner/Z-DEF.md)
+
+## Trùm ba hồi
+
+**2.37.0+4078 · Chờ thử điện thoại và duyệt.** [Phiếu](z-def-them-viec/trum-ba-hoi/cau-lenh.md) · [Đang nạp](../../packages/z_def/test/goldens/linux/boss_cast_0.png) · [Chặn được](../../packages/z_def/test/goldens/linux/boss_blocked.png)
+
+Trong bài trùm chiến dịch, nhìn hai vạch 70% và 35%. Mỗi lần sang hồi, dồn Không kích, máy của khu và Bùng sức để bắn hết đoạn vàng trong 7 giây. Chặn được thì trùm đứng yên 3 giây và nhận thêm 50% sát thương. Trùm có máu ×1,6 trước khi chia bộ phận. Lần đo đầu ở mức chặn 24% cho bot thường thắng ngay 98/147 bài trùm Chương 12–60, thấp hơn 103/147 của #128. Hạ ngưỡng xuống 22%, giữ Nữ chúa 20%. Bảng theo từng trùm, hạt và nhóm bot ở PR.
+
+Ở Nhà máy từ Chương 12, phá từng cụm máy để trừ 6% máu thân và gây choáng. Để thử nhánh thất bại, đợi Húc tường đánh ra. Bật Giảm hiệu ứng để kiểm tra vòng và chữ còn rõ, máy không rung. Hạ Cỗ máy điên vẫn nhận lõi Nữ chúa theo luật cũ. Thử lại với Máy đánh giúp và phát lại. Bản ghi 15 thêm cờ ba hồi. Bản ghi cũ, Sinh tồn và Lái máy giữ luật cũ. Có thể trở về bản #128 với cùng bản lưu v10.
 
 ## Máy của khu
 

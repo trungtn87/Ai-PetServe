@@ -137,6 +137,7 @@ class PlayScreenState extends State<PlayScreen>
     battleModules: true,
     freeFusion: true,
     zoneMachines: true,
+    bossActs: widget.scenario.boss,
     loadout: Loadout(
       towers: widget.loadout.towers,
       skills: widget.loadout.skills,
@@ -160,6 +161,7 @@ class PlayScreenState extends State<PlayScreen>
   }
 
   void _reset() {
+    _lastBlock = _lastAttack = -1;
     _cards.clear();
     _cardTimer?.cancel();
     payout = null;
@@ -282,8 +284,19 @@ class PlayScreenState extends State<PlayScreen>
     _ticker.start();
   }
 
+  int _lastBlock = -1, _lastAttack = -1;
   void _step() {
     game.step();
+    if (game.mother case final m?) {
+      if (m.blockAt > _lastBlock) {
+        _lastBlock = m.blockAt;
+        game.progress.buzzSoft();
+      }
+      if (m.attackAt > _lastAttack) {
+        _lastAttack = m.attackAt;
+        game.progress.buzzHard();
+      }
+    }
     final before = _cards.length;
     for (final h in game.encountered) {
       if (!widget.campaign.progress.herds.add(h.name)) continue;
@@ -530,7 +543,13 @@ class PlayScreenState extends State<PlayScreen>
           return 'Chạm tháp để dời hoặc đổi chỗ miễn phí ${game.movesLeft} lần';
         }
         if (game.mother case final m? when m.core.hp > 0) {
+          if (m.casting) {
+            return 'Chặn đòn lớn! Dồn Không kích, máy và Bùng sức vào trùm';
+          }
+          if (m.stagger > 0) return 'Trùm đang choáng · Đánh mạnh ngay';
           final stage = switch (m.phase) {
+            _ when m.mad =>
+              m.sides > 0 ? m.kind.advice(true) : 'Tập trung vào cột 4',
             _ when m.kind != BossKind.queen => _weakness(m),
             BossPhase.factory => 'Phá túi trứng ở cột 3 và 5',
             BossPhase.shield =>
@@ -902,7 +921,8 @@ class PlayScreenState extends State<PlayScreen>
               Positioned.fill(
                 child: BossIntro(
                   game.bossKind,
-                  tip: game.bossKind.tip,
+                  mad: game.mad,
+                  tip: game.bossKind.advice(game.mad),
                   time: 1 - _intro / BossIntro.length,
                   still: game.progress.reduced,
                   onSkip: () => setState(() => _intro = 0),
@@ -995,7 +1015,7 @@ class PlayScreenState extends State<PlayScreen>
         ? (
             'Đợt ${game.wave}/${game.scenario.waves.length}',
             '${game.mother != null
-                ? game.bossKind.label
+                ? game.bossKind.title(game.mad)
                 : (game.leader?.hp ?? 0) > 0
                 ? _chief
                 : game.wave == game.scenario.waves.length
@@ -2156,6 +2176,8 @@ class PlayScreenState extends State<PlayScreen>
           'Năng lượng đã dùng ${_number(game.spent)}  ·  Dư ${_number(game.energy)}',
         ),
         Text('Bùng sức ${game.overloads} lần'),
+        if (game.bossActs)
+          Text('Chặn được ${game.mother?.blocked ?? 0}/2 đòn lớn'),
         for (final pair in game.combos)
           if (!game.battleModules ||
               pair != Combo.burn && pair != Combo.ion ||

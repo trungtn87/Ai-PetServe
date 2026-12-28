@@ -12,6 +12,20 @@ enum BossKind {
   const BossKind(this.label, this.tip);
   final String label, tip;
 
+  bool isMad(int chapter) =>
+      this == queen && chapter >= 12 && zone(chapter) == 0;
+  String title(bool mad) => mad ? 'Cỗ máy điên' : label;
+  String advice(bool mad) => mad ? 'Phá hai cụm máy ở hai bên trước' : tip;
+  int blockPercent(bool mad) => this == queen && !mad ? 20 : 22;
+  String attack(bool mad) => mad
+      ? 'Húc tường'
+      : switch (this) {
+          queen => 'Đẻ rộ',
+          eye => 'Tia khóa tháp',
+          giant => 'Mưa độc',
+          hound => 'Biển lửa',
+        };
+
   /// Luật của trùm, viết đủ trong phần đọc kỹ ở màn trinh sát.
   String get guide => switch (this) {
     queen => 'Dùng Tập trung phá hai túi trứng. Nữ chúa có màng nhầy khi còn 70% máu và lộ bụng dưới 35%.',

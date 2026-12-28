@@ -20,6 +20,7 @@ part 'board_effects.dart';
 part 'board_mech.dart';
 part 'board_core.dart';
 part 'board_machine.dart';
+part 'board_acts.dart';
 
 /// Tất cả tọa độ chạm và vẽ dùng chung hình chữ nhật 7 × 14. Tranh sàn và
 /// quái được tràn ra ngoài hình này, nơi đặt bảng tự cắt mép.
@@ -110,6 +111,8 @@ class BoardPainter extends CustomPainter {
     }
 
     final robots = [...game.robots]..sort((a, b) => a.y.compareTo(b.y));
+    final boss = game.bossActs ? game.mother : null;
+    if (boss != null && robots.remove(boss.core)) robots.add(boss.core);
     final spots = {for (final r in robots) r.id: _movingCenter(r, size)};
     _mechFire(canvas, w, h, cell);
     for (final r in robots) {
@@ -152,7 +155,16 @@ class BoardPainter extends CustomPainter {
     _strike(canvas, size, w, h, cell);
     _weather(canvas, size, cell);
 
-    _gates(canvas, size, w, h);
+    if (boss != null &&
+        !game.progress.reduced &&
+        game.tick - boss.attackAt < 15) {
+      canvas.save();
+      canvas.translate(3 * math.sin(game.tick * 2), 0);
+      _gates(canvas, size, w, h);
+      canvas.restore();
+    } else {
+      _gates(canvas, size, w, h);
+    }
     final core = center(4, wallRow);
     if (_art?.draw(
           canvas,
@@ -244,6 +256,9 @@ class BoardPainter extends CustomPainter {
     }
     if (game.layout case final m when m != MapLayout.straight) {
       _badge(canvas, size, mapIcon(m), m.label);
+    }
+    if (boss != null) {
+      _acts(canvas, size, boss, _movingCenter(boss.core, size), cell);
     }
     if (dragging case final add?) {
       if (game is! AreaGame) {
@@ -604,7 +619,7 @@ class BoardPainter extends CustomPainter {
     final acted =
         action != null &&
         art?.draw(canvas, action, p, width, paint: paint) == true;
-    if (r is BossPart && r.kind != BossKind.queen) {
+    if (r is BossPart && (r.kind != BossKind.queen || game.mad)) {
       if (r.core) _boss(canvas, p, cell, r, paint, tint);
       return;
     }
@@ -656,6 +671,13 @@ class BoardPainter extends CustomPainter {
     final m = game.mother!;
     bool alive(int column) =>
         m.pods.any((pod) => pod.column == column && pod.hp > 0);
+    if (m.mad && !game.progress.reduced) {
+      if (m.casting) p += Offset(cell * .04 * math.sin(game.tick), 0);
+      final age = game.tick - m.attackAt;
+      if (age >= 0 && age < 21) {
+        p += Offset(0, (_height * 13 - p.dy) * math.sin(math.pi * age / 21));
+      }
+    }
     final age = game.tick - m.castAt;
     final art = _art;
     final drawn =
@@ -664,7 +686,9 @@ class BoardPainter extends CustomPainter {
           canvas,
           art,
           p,
-          cell * _span(r),
+          cell * (m.mad ? 3.7 : _span(r)),
+          mad: m.mad,
+          exposed: m.act == 3,
           beat: _calm ~/ 4,
           paint: paint,
           shut: m.shut,
@@ -845,6 +869,7 @@ class BoardPainter extends CustomPainter {
       );
       return;
     }
+    if (boss && r.core && game.bossActs) return;
     if (boss || r.hp < r.maxHp) {
       final width = cell * (boss ? (r.core ? 1.7 : .8) : .5 + .16 * k);
       final top = p.dy - cell * (boss && r.core ? .95 : .62 * k + .04);

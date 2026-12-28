@@ -17,6 +17,7 @@ part 'gadgets.dart';
 part 'challenge_result.dart';
 part 'boss_battle.dart';
 part 'mother.dart';
+part 'boss_acts.dart';
 part 'overtime.dart';
 part 'core_battle.dart';
 part 'deputy.dart';
@@ -644,6 +645,7 @@ class Game {
     this.legacyRules = false,
     this.freeFusion = false,
     this.zoneMachines = false,
+    this.bossActs = false,
     this.battleModules = false,
     this.synergies = true,
     this.tacticSeed,
@@ -689,6 +691,7 @@ class Game {
       battleModules = true,
       freeFusion = true,
       zoneMachines = false,
+      bossActs = false,
       synergies = true,
       tacticSeed = null,
       legacyRules = false,
@@ -699,7 +702,7 @@ class Game {
       chapterOf(level) >= 4 && (phase == Phase.rest || fighting);
 
   final int level;
-  final bool legacyRules, battleModules, freeFusion, zoneMachines;
+  final bool legacyRules, battleModules, freeFusion, zoneMachines, bossActs;
   late final MachineState? machine = zoneMachines && chapterOf(level) >= 6
       ? MachineState(this, ZoneMachine.at(chapterOf(level))!)
       : null;
@@ -1732,6 +1735,7 @@ class Game {
           r.distance = mother!.core.distance;
           continue;
         }
+        if (mother!.stopped) continue;
         if (mother!.pause > 0) {
           mother!.pause--;
           continue;

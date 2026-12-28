@@ -775,10 +775,14 @@ class _BaseState extends State<Base> {
         if (scenario(n).herdShare > 0)
           for (final h in _herds(n)) 'herd_${h.name}',
         for (final r in _enemies(n)) 'mob_${r.name}',
-        if (scenario(n).boss) HubView.parts,
+        if (scenario(n).boss) ...[
+          HubView.parts,
+          scenario(n).bossKind.atlas(scenario(n).bossKind.isMad(chapterOf(n))),
+        ],
         ..._towerSheets,
       } else if (selecting) ...{
         Zone.of(p.chapter).board,
+        if (BossKind.queen.isMad(p.chapter)) "mob_mad",
         HubView.parts,
         for (final r in _enemies(picked ?? upcoming)) 'mob_${r.name}',
       } else if (facility == Facility.data) ...{
@@ -1086,8 +1090,8 @@ class _BaseState extends State<Base> {
     ],
   );
 
-  Widget _challenge(Challenge c) => Text(
-    'Thử thách · ${c.label}',
+  Widget _challenge(Challenge c, int n) => Text(
+    'Thử thách · ${c.describe(c.boss.isMad(chapterOf(n)))}',
     style: const TextStyle(color: GcColors.energy, fontWeight: FontWeight.w600),
   );
 
@@ -1208,7 +1212,7 @@ class _BaseState extends State<Base> {
           ),
           Text(
             p.available(n)
-                ? '${s.waves.length} đợt${s.boss ? " · ${s.bossKind.label}" : ""}${changes.isEmpty ? "" : " · ${changes.map((m) => m.label).join(" · ")}"}'
+                ? '${s.waves.length} đợt${s.boss ? " · ${s.bossKind.title(s.bossKind.isMad(chapterOf(n)))}" : ""}${changes.isEmpty ? "" : " · ${changes.map((m) => m.label).join(" · ")}"}'
                 : 'Thắng bài ${stageOf(n) - 1} để mở',
             style: const TextStyle(color: GcColors.textMuted),
           ),
@@ -1228,7 +1232,7 @@ class _BaseState extends State<Base> {
           ),
           if (chapterOf(n) >= 12) _weather(s.weather),
           if (s.map != MapLayout.straight) _map(s.map),
-          if (s.challenge case final c?) _challenge(c),
+          if (s.challenge case final c?) _challenge(c, n),
           if (s.limit case final rule?)
             if (!s.has(Variant.ban))
               Text(rule.label, style: const TextStyle(color: GcColors.energy)),
@@ -1289,7 +1293,7 @@ class _BaseState extends State<Base> {
                     _weather(scenario.weather),
                     Text(scenario.weather.effect),
                   ],
-                  if (scenario.challenge case final c?) _challenge(c),
+                  if (scenario.challenge case final c?) _challenge(c, n),
                   if (rule != null)
                     Text(
                       'Giới hạn · ${rule.label}',
@@ -1392,46 +1396,52 @@ class _BaseState extends State<Base> {
       ? s.production?.label ?? 'Chó đột biến, Mắt bay rồi Kẻ chạy điên'
       : s.bossKind.brood(air: towers.contains(TowerType.antiAir)).label;
 
-  Widget _boss(int n, Scenario s) => _card(
-    Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (s.bossKind == BossKind.queen)
-          const ArtIcon('queen_face', size: 84)
-        else
-          BossPortrait(s.bossKind, size: 84),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Đợt cuối · ${s.bossKind == BossKind.queen ? "Nữ chúa đột biến" : s.bossKind.label}',
-                style: const TextStyle(
-                  color: GcColors.enemy,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              Text(
-                'Cột 4 · ${s.bossKind.parts(s.bossHealth).body} máu · Gọi ${_brood(s)}.',
-              ),
-              if (s.bossKind != BossKind.queen)
+  Widget _boss(int n, Scenario s) {
+    final mad = s.bossKind.isMad(chapterOf(n));
+    return _card(
+      Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (!mad && s.bossKind == BossKind.queen)
+            const ArtIcon('queen_face', size: 84)
+          else
+            BossPortrait(s.bossKind, mad: mad, size: 84),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
                 Text(
-                  s.bossKind.tip,
-                  style: const TextStyle(color: GcColors.energy),
-                )
-              else
-                for (final move in QueenMove.at(n))
-                  Text(
-                    move.label,
-                    style: const TextStyle(color: GcColors.energy),
+                  'Đợt cuối · ${!mad && s.bossKind == BossKind.queen ? "Nữ chúa đột biến" : s.bossKind.title(mad)}',
+                  style: TextStyle(
+                    color: mad ? s.bossKind.tone(true) : GcColors.enemy,
+                    fontWeight: FontWeight.bold,
                   ),
-            ],
+                ),
+                Text(
+                  'Cột 4 · ${s.bossKind.parts(s.actHealth).body} máu · Gọi ${_brood(s)}.',
+                ),
+                Text(
+                  'Ba hồi · Đầu hồi 2 và 3 trùm nạp đòn lớn 7 giây, bắn mất ${s.bossKind.blockPercent(mad)}% máu là chặn được',
+                ),
+                if (mad || s.bossKind != BossKind.queen)
+                  Text(
+                    s.bossKind.advice(mad),
+                    style: const TextStyle(color: GcColors.energy),
+                  )
+                else
+                  for (final move in QueenMove.at(n))
+                    Text(
+                      move.label,
+                      style: const TextStyle(color: GcColors.energy),
+                    ),
+              ],
+            ),
           ),
-        ),
-      ],
-    ),
-  );
+        ],
+      ),
+    );
+  }
 
   /// Quái đầu đàn giữa đợt cuối.
   Widget _leader(int n, Scenario s) => _card(
@@ -1488,8 +1498,17 @@ class _BaseState extends State<Base> {
       children: [
         if (n > 5) ...[_brief(s), const Divider(height: 24)],
         if (s.boss) ...[
-          Text(s.bossKind.guide),
-          Text('${s.bossKind.label} · Không sợ hoặc chịu nguyên tố'),
+          Text(
+            s.bossKind.isMad(chapterOf(n))
+                ? 'Phá hai cụm máy ở hai bên trước. Mỗi cụm vỡ làm trùm choáng và mất 6% máu.'
+                : s.bossKind.guide.replaceFirst('Còn nửa máu', 'Còn 70% máu'),
+          ),
+          Text(
+            'Đòn lớn · ${s.bossKind.attack(s.bossKind.isMad(chapterOf(n)))}',
+          ),
+          Text(
+            '${s.bossKind.title(s.bossKind.isMad(chapterOf(n)))} · Không sợ hoặc chịu nguyên tố',
+          ),
           const SizedBox(height: 8),
         ],
         for (final r in enemies) Text('${r.label} · ${r.counter}'),

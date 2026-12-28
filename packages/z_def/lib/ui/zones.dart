@@ -54,6 +54,8 @@ Set<String> sheetsFor(Game game) {
       RobotType.runner,
       RobotType.swarm,
       RobotType.digger,
+      if (game.bossActs && !game.mad && game.bossKind == BossKind.queen)
+        RobotType.larva,
     ]);
     if (chapterOf(game.level) >= 14) mobs.add(RobotType.nest);
   }
@@ -71,7 +73,7 @@ Set<String> sheetsFor(Game game) {
         'herd_${h.name}',
     },
     for (final m in mobs) 'mob_${m.name}',
-    if (boss) game.bossKind.sheet,
+    if (boss) game.bossKind.atlas(game.mad),
     for (final t in loadout.towers)
       if (towerTier(game.progress.level(t)) > 0 || t.ownSheet)
         'tower_${t.name}',

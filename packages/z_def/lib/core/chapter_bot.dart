@@ -33,6 +33,7 @@ class ChapterBot {
   int seed;
   bool freeFusion = false;
   bool zoneMachines = false;
+  bool bossActs = true, focusBoss = true;
   bool immediateMachine = false;
   bool battleModules = false;
   void Function(Game)? onDecision;
@@ -73,12 +74,14 @@ class ChapterBot {
       battleModules: battleModules,
       freeFusion: freeFusion,
       zoneMachines: zoneMachines,
+      bossActs: zoneMachines && bossActs && level.boss,
       tacticSeed: tacticSeed,
       progress: progress,
       loadout: kit,
       level: number,
       mutations: mutations,
     );
+    final orders = game.bossActs && focusBoss ? BossOrders() : null;
     level = game.scenario;
     final buildOrder = level.lanes != null
         ? [...game.positions]
@@ -153,6 +156,7 @@ class ChapterBot {
             }
           }
         }
+        orders?.think(game);
         if (kit.skills.contains(Skill.repair) && game.wall < game.maxWall) {
           game.cast(Skill.repair);
         }

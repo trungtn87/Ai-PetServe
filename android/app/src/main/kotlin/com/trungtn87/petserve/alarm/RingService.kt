@@ -9,9 +9,10 @@ import com.trungtn87.petserve.R
 import com.trungtn87.petserve.voice.VoiceBridge
 
 internal data class RingItem(
-    val id: String, val until: Long, val title: String, val detail: String, val at: Long
+    val id: String, val until: Long, val title: String, val detail: String, val at: Long, val timer: TimerState
 ) {
-    fun buttons() = listOf("Dừng chuông" to "silence", "Thêm 1 phút" to "extend")
+    fun buttons() = if (timer.chiming) listOf("Dừng chuông" to "silence", "Hủy hết" to "cancel")
+        else listOf("Dừng chuông" to "silence", "Thêm 1 phút" to "extend")
     fun action(c: Context, op: String) = Countdown.action(c, id, op)
     fun handle(c: Context, op: String) = Countdown(c).control(id, op)
 }
@@ -39,7 +40,8 @@ class RingService : Service() {
         }
 
         internal fun items(c: Context): List<RingItem> = listOfNotNull(Countdown(c).active()?.let {
-            RingItem(it.id, it.until, "Hết giờ", it.title, it.wall)
+            RingItem(it.id, it.until, it.heading, it.title,
+                if (it.chiming) it.wall - it.total * 1000 else it.wall, it)
         })
 
         private fun notification(c: Context, list: List<RingItem>, fallback: Boolean): Notification {
@@ -158,7 +160,11 @@ class RingService : Service() {
             shown = list
             manager(this).notify(NOTICE, notification(this, list, false))
             lock.acquire((list.maxOf { it.until } - SystemClock.elapsedRealtime()).coerceAtLeast(1) + 1000)
-            runCatching { vibrator.vibrate(VibrationEffect.createWaveform(pattern, 0), attributes) }
+            val timer = list.first().timer
+            val short = timer.chiming && !timer.resting && timer.rest > 0
+            val effect = if (short) VibrationEffect.createWaveform(longArrayOf(0, 200, 150, 200), -1)
+                else VibrationEffect.createWaveform(pattern, 0)
+            runCatching { vibrator.vibrate(effect, attributes) }
             RingActivity.refresh()
         }
         if (audio.mode != AudioManager.MODE_NORMAL) {

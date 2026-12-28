@@ -202,4 +202,77 @@ class CountdownTest {
         assertNull(timer.status())
         controller.destroy()
     }
+
+    @Test fun sixRoundsDoNotDrift() {
+        val start = SystemClock.elapsedRealtime()
+        val id = timer.start(1200, 6)["id"] as String
+        for (round in 1..6) {
+            assertEquals(start + round * 1_200_000L, scheduled.triggerAtMs)
+            ShadowSystemClock.advanceBy(Duration.ofMillis(scheduled.triggerAtMs - SystemClock.elapsedRealtime() + 3000))
+            timer.finish(id)
+            if (round < 6) {
+                assertEquals(round + 1, timer.status()!!["round"])
+                assertEquals(1197L, timer.status()!!["seconds"])
+                assertEquals(60_000L, timer.active()!!.until - SystemClock.elapsedRealtime())
+                timer.control(id, "silence")
+                assertEquals(false, timer.status()!!["chiming"])
+            }
+        }
+        assertEquals("ringing", timer.status()!!["state"])
+        assertTrue(shadowOf(manager).scheduledAlarms.isEmpty())
+        timer.control(id, "extend")
+        assertEquals(1, timer.status()!!["rounds"])
+    }
+
+    @Test fun restsClockAndFinalBoundary() {
+        val start = System.currentTimeMillis()
+        val id = timer.start(300, 3, 30)["id"] as String
+        for ((i, seconds) in listOf(300,330,630,660,960).withIndex()) {
+            assertEquals(start + seconds * 1000L, scheduled.triggerAtMs)
+            ShadowSystemClock.advanceBy(Duration.ofMillis(scheduled.triggerAtMs - System.currentTimeMillis() + 3000))
+            timer.finish(id)
+            assertEquals(start + 960_000, timer.status()!!["allEndsAt"])
+            val t = timer.active()!!
+            assertEquals(when(i) { 4 -> 300_000L; 1,3 -> 3000L; else -> 15000L }, t.until - SystemClock.elapsedRealtime())
+        }
+        assertEquals("Xong cả 3 lượt", timer.active()!!.heading)
+    }
+
+    @Test fun pauseExtendAndPreemptDuringRest() {
+        val id = timer.start(20, 4, 5)["id"] as String
+        val end = timer.status()!!["allEndsAt"] as Long
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(20))
+        timer.finish(id)
+        assertEquals(2500L, timer.active()!!.until - SystemClock.elapsedRealtime())
+        RingService.yieldToAlarm(app)
+        assertEquals("rest", timer.status()!!["phase"])
+        timer.control(id, "pause")
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(14))
+        timer.control(id, "extend")
+        timer.control(id, "resume")
+        assertEquals(65L, timer.status()!!["seconds"])
+        assertEquals(end + 74000, timer.status()!!["allEndsAt"])
+        timer.cancel(id)
+        assertNull(timer.status())
+    }
+
+    @Test fun skipThreeBoundariesAndKeepOnlyOneAlarm() {
+        val id = timer.start(30, 4, 10)["id"] as String
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(72))
+        timer.finish(id)
+        assertEquals(2, timer.status()!!["round"])
+        assertEquals("rest", timer.status()!!["phase"])
+        assertEquals(8L, timer.status()!!["seconds"])
+        assertNotNull(shadowOf(app).nextStartedService)
+        assertNull(shadowOf(app).nextStartedService)
+        Settings.Global.putInt(app.contentResolver, "boot_count", 2)
+        timer.restore()
+        assertEquals(false, timer.status()!!["chiming"])
+        assertEquals(System.currentTimeMillis() + 8000, scheduled.triggerAtMs)
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(9))
+        timer.finish(id)
+        timer.control(id, "pause")
+        assertNull(timer.active())
+        assertEquals(29L, timer.status()!!["seconds"])
+    }
 }

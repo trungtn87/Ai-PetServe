@@ -264,6 +264,35 @@ class CountdownTest {
         assertNull(timer.status())
     }
 
+    @Test fun clockChangeReschedulesShortRoundsFromElapsedTimeThenRebootUsesUpdatedWallTime() {
+        val id = timer.start(30, 3, 10)["id"] as String
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(8))
+        // Simulate a stale RTC alarm after a wall-clock change. Elapsed time is unaffected.
+        val expected = scheduled.triggerAtMs
+        val stale = expected + 3_600_000
+        val prefs = app.createDeviceProtectedStorageContext().getSharedPreferences("countdown", 0)
+        prefs.edit().putLong("wall", stale).commit()
+        manager.setAlarmClock(AlarmManager.AlarmClockInfo(stale, null), Countdown.action(app, id, "tick"))
+        assertEquals(stale, manager.nextAlarmClock.triggerTime)
+        timer.restore()
+        assertEquals(expected, manager.nextAlarmClock.triggerTime)
+        assertEquals(expected, scheduled.triggerAtMs)
+        assertEquals(expected, prefs.getLong("wall", 0))
+
+        Settings.Global.putInt(app.contentResolver, "boot_count", 2)
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(5))
+        timer.restore()
+        assertEquals(17L, timer.status()!!["seconds"])
+        assertEquals(expected, scheduled.triggerAtMs)
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(17))
+        timer.finish(id)
+        assertEquals(true, timer.status()!!["chiming"])
+        timer.cancel(id)
+        assertNull(timer.status())
+        assertTrue(shadowOf(manager).scheduledAlarms.isEmpty())
+        assertTrue(RingService.items(app).isEmpty())
+    }
+
     @Test fun skipThreeBoundariesAndKeepOnlyOneAlarm() {
         val id = timer.start(30, 4, 10)["id"] as String
         ShadowSystemClock.advanceBy(Duration.ofSeconds(72))

@@ -738,6 +738,21 @@ class TaskRemindersTest {
         assertTrue(context.getDatabasePath("z_tasks.db").exists())
     }
 
+    @Test fun advanceStaysSilentEvenWhenTheDueTimeWillRing() {
+        val due = millis("2027-04-16T01:00:00Z")
+        now = due - 8 * 86_400_000L
+        tasks.put(schedule("sample", due, "yearly").put("ring", true))
+        now = due - 7 * 86_400_000L
+        tick()
+        assertEquals("z_tasks_advance", notifications.activeNotifications.single().notification.channelId)
+        assertTrue(RingService.items(context).isEmpty())
+        assertNull(shadowOf(context).nextStartedService)
+        now = due
+        tick()
+        assertEquals("sample", RingService.items(context).single().id)
+        assertEquals(RingService::class.java.name, shadowOf(context).nextStartedService.component!!.className)
+    }
+
     @Test fun advanceNoticesSurviveRebootAndZoneChangeWithoutOccurrencesOrDuplicates() {
         val original = TimeZone.getDefault()
         val alarms = shadowOf(context.getSystemService(android.app.AlarmManager::class.java))

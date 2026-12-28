@@ -90,6 +90,7 @@ class Deputy {
     freeFusion: true,
     doctrines: progress.command.doctrines,
     zoneMachines: true,
+    missions: scenario.missionFor(level) != null,
     bossActs: scenario.boss,
     level: level,
     effects: effects,

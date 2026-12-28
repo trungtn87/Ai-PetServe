@@ -120,6 +120,7 @@ List<Sample> measureFusion(
   MachinePolicy policy = MachinePolicy.save,
   bool allChapters = false,
   bool byZone = false,
+  void Function(Game game, int attempt, int parts)? onBattle,
 }) {
   final chapters = Chapter.parse(
     File('${packageRoot()}/assets/chapters.json').readAsStringSync(),
@@ -188,6 +189,7 @@ List<Sample> measureFusion(
       finish(p, g);
       if (count) {
         earned += p.parts - before;
+        onBattle?.call(g, attempt, p.parts - before);
         if (attempt == 1) {
           if (g.stars > 0) report.wins++;
           if (g.stars == 3) report.triples++;

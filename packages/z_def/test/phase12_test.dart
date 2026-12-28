@@ -81,6 +81,13 @@ void main() {
       expect(File('${art.path}/${z.board}.webp').existsSync(), isTrue);
     }
     expect(frames, {
+      for (final s in ['truck', 'truckl', 'truckr'])
+        for (var i = 0; i < 2; i++) '${s}_$i',
+      for (final s in ['driller', 'hive'])
+        for (var i = 0; i < 4; i++) '${s}_$i',
+      for (final s in ['thief', 'thiefc'])
+        for (var i = 0; i < 8; i++) '${s}_$i',
+      'truck_x', 'driller_x', 'hive_x',
       // Căn cứ: hình công trình cỡ hai, cỡ ba và chân dung Nữ chúa.
       'queen_face',
       'engl', 'engr', 'engl_x', 'engr_x',
@@ -172,7 +179,9 @@ void main() {
     expect(machines, lessThanOrEqualTo(68108));
     final mad = File('${art.path}/mob_mad.webp').lengthSync();
     expect(mad, lessThanOrEqualTo(180000));
-    expect(bytes - machines - mad, lessThan(5 * 1024 * 1024));
+    final missions = File('${art.path}/missions.webp').lengthSync();
+    expect(missions, lessThanOrEqualTo(130000));
+    expect(bytes - machines - mad - missions, lessThan(5 * 1024 * 1024));
   });
 
   testWidgets('Tranh hỏng thì vẽ hình thay thế, trận không dừng', (

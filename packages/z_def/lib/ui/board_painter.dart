@@ -22,6 +22,7 @@ part 'board_mech.dart';
 part 'board_core.dart';
 part 'board_machine.dart';
 part 'board_acts.dart';
+part 'board_missions.dart';
 
 /// Tất cả tọa độ chạm và vẽ dùng chung hình chữ nhật 7 × 14. Tranh sàn và
 /// quái được tràn ra ngoài hình này, nơi đặt bảng tự cắt mép.
@@ -122,7 +123,7 @@ class BoardPainter extends CustomPainter {
       if (!r.airborne) _shadow(canvas, spots[r.id]!, r, cell);
     }
     for (final r in robots) {
-      _robot(canvas, cell, spots[r.id]!, r);
+      if (r.role == null) _robot(canvas, cell, spots[r.id]!, r);
     }
     if (game.machine case final m? when m.kind == ZoneMachine.press) {
       _pressPlate(canvas, m, w, h);
@@ -132,7 +133,7 @@ class BoardPainter extends CustomPainter {
         ? _CrowdEffects()
         : null;
     for (final r in robots) {
-      _status(canvas, cell, spots[r.id]!, r, crowd);
+      if (r.role == null) _status(canvas, cell, spots[r.id]!, r, crowd);
     }
     crowd?.paint(canvas, cell);
     if (slot != null) {
@@ -250,6 +251,7 @@ class BoardPainter extends CustomPainter {
     _numbers(canvas, size, cell);
     _skill(canvas, size, cell);
     _combo(canvas, size, cell);
+    if (game.mission case final m?) _missionArt(canvas, m, size, cell);
     if (chapterOf(game.level) >= 12 &&
         !(game is AreaGame && (game as AreaGame).run.area.region == 1)) {
       final weather = game.scenario.weather;
@@ -261,6 +263,7 @@ class BoardPainter extends CustomPainter {
     if (boss != null) {
       _acts(canvas, size, boss, _movingCenter(boss.core, size), cell);
     }
+    if (game.mission case final m?) _missionBar(canvas, m, size);
     if (dragging case final add?) {
       if (game is! AreaGame) {
         canvas.drawRect(

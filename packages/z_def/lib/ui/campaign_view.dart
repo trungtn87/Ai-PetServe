@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../core/game.dart' show MissionKind;
 import '../core/config.dart' show chapterOf;
 import '../core/bosses.dart';
 import '../core/progress.dart';
@@ -19,12 +20,14 @@ class CampaignMap extends StatelessWidget {
     super.key,
     required this.zone,
     required this.stages,
+    this.missions = const {},
     required this.current,
     required this.picked,
     required this.onPick,
   });
   final Zone zone;
   final List<Stage> stages;
+  final Map<int, MissionKind> missions;
   final int? current;
   final int picked;
   final ValueChanged<int> onPick;
@@ -170,10 +173,54 @@ class CampaignMap extends StatelessWidget {
                 child: StarRow(s.stars, size: 16),
               ),
             ),
+          if (missions[s.level] case final kind?)
+            SteelPlate(
+              radius: 8,
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+              child: MissionLabel(kind, compact: true),
+            ),
         ],
       ),
     );
   }
+}
+
+class MissionLabel extends StatelessWidget {
+  const MissionLabel(this.kind, {super.key, this.compact = false});
+  final MissionKind kind;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) => Align(
+    alignment: compact ? Alignment.center : Alignment.centerLeft,
+    child: FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            switch (kind) {
+              MissionKind.truck => Icons.local_shipping_rounded,
+              MissionKind.drill => Icons.precision_manufacturing_rounded,
+              MissionKind.hive => Icons.hive_rounded,
+              MissionKind.thief => Icons.shield_rounded,
+            },
+            size: compact ? 14 : 18,
+            color: GcColors.energy,
+          ),
+          const SizedBox(width: 4),
+          Text(
+            kind.label,
+            style: TextStyle(
+              color: GcColors.energy,
+              fontSize: compact ? 12 : 15,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
 /// Huy hiệu đợt thêm ở góc nút bài, vàng khi đã qua đủ năm.

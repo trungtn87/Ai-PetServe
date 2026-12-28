@@ -466,7 +466,9 @@ class Scenario {
 
   /// Bài sau khi bỏ các luật trong [codes]. Bài đã bỏ luật tối đa 2 sao.
   Scenario ease(Iterable<String> codes) {
-    final gone = codes.where(hardships.containsKey).toSet();
+    final gone = codes
+        .where((c) => c == 'mission' || hardships.containsKey(c))
+        .toSet();
     if (gone.isEmpty) return this;
     final ban = gone.contains('variant.${Variant.ban.name}');
     return _copy(

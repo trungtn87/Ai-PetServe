@@ -81,15 +81,23 @@ extension ChallengeResult on Game {
             : 'Hạ ${bossKind.title(mad)} sau ${(queenTicks / hz).ceil()} giây, tối đa ${Challenge.seconds} giây',
       _ => _failure ?? c!.label,
     };
+    if (mission case final m? when m.failed) {
+      return [
+        m.failure,
+        'Cần thắng trận để tính máu tường',
+        'Cần đạt 2 sao trước',
+      ];
+    }
+    final outcome = phase == Phase.won ? 'Thắng trận' : 'Tường thép đã vỡ';
     if (scenario.eased.isNotEmpty) {
       return [
-        phase == Phase.won ? 'Thắng trận' : 'Tường thép đã vỡ',
+        outcome,
         health(c == null ? 50 : 60),
         'Bài đã bỏ luật khó, chơi lại đủ luật để lấy sao này',
       ];
     }
     return [
-      phase == Phase.won ? 'Thắng trận' : 'Tường thép đã vỡ',
+      outcome,
       health(c == null ? 50 : 60),
       c != null && stars < 2 ? 'Chưa đạt 2 sao · $reason' : reason,
     ];

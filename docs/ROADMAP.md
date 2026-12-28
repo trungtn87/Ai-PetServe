@@ -1,5 +1,7 @@
 # PetServe Z · Lộ trình trợ lý cá nhân
 
+[Z def · Bài có việc khác · 2.39.0+4080](owner/Z-DEF.md#bài-có-việc-khác) · Bài 2 và 4 từ Chương 6 có hộ tống xe, giữ máy khoan, phá ổ hoặc chặn kẻ trộm. Thua năm lượt có thể về giữ tường. Chờ thử điện thoại và duyệt PR nháp.
+
 [Trợ lý ngoại tuyến · Ghép bốn nhóm](owner/parallel/integration.md) · Đã ghép trên nền 2.38.0+4079. Chat nhận lệnh trên máy, Hôm nay mở từ Tổng quan và Việc, Trí nhớ đọc chữ từ ảnh, Phân tích chỉ đọc dữ liệu khi yêu cầu. Chờ thử trên điện thoại.
 
 [Báo thức · Nhiệm vụ tiếng Anh theo lịch](z_alarm.md#chọn-nhiệm-vụ-cho-từng-lịch) · Đã thêm công tắc và 1.000 từ mới. Đã kiểm thử Flutter với lịch cũ, tắt một chạm và chuyển phiên. Chờ thử trên điện thoại.

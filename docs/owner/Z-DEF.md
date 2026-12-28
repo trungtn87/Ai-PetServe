@@ -1,10 +1,32 @@
-# Z def · Lái máy, Rương sao, Trùm ba hồi và Cấp chỉ huy · 2.38.0+4079
+# Z def · Bài có việc khác · 2.39.0+4080
 
 [Lộ trình](../ROADMAP.md) · [Quyết định](DECISIONS.md) · [Nghiệm thu](VALIDATION.md) · [Phiếu và số đo giai đoạn 1–7](https://github.com/trungtn87/Ai-PetServe/blob/1f39136df6ae326182b262dd9f7e98bf6013516e/docs/owner/Z-DEF.md)
 
 [Giai đoạn 8](https://github.com/trungtn87/ai-petserve/blob/c0b66f494d526415b9e5cefed03d4c31fba6428e/docs/owner/Z-DEF.md) · [Lắp lõi vào tháp](#lắp-lõi-vào-tháp) · [Đánh tiếp và gọi máy](#đánh-tiếp-và-gọi-máy) · [Bộ thẻ và ngã rẽ](#bộ-thẻ-và-ngã-rẽ) · [Món ghép và chạy tiếp](#món-ghép-và-chạy-tiếp) · [Ghép tháp bằng lõi](#ghép-tháp-bằng-lõi) · [Bốn máy, mỗi tầng một luật](#bốn-máy-mỗi-tầng-một-luật) · [Đợt cuối có chuyện](#đợt-cuối-có-chuyện) · [Trùm theo khu và ba tháp](#trùm-theo-khu-và-ba-tháp) · [Sửa lỗi 2.16.1](#sửa-lỗi-2161) · [Quà chờ](#quà-chờ) · [Ba trùm mới](#ba-trùm-mới) · [Sinh tồn](#sinh-tồn) · [Lái máy](#lái-máy) · [Căn cứ và các màn mới](#căn-cứ-và-các-màn-mới) · [Bản đồ nhiều đường](#bản-đồ-nhiều-đường) · [Hình ảnh 12B](#hình-ảnh-12b) · [Hình ảnh 12A](#hình-ảnh-12a) · [Bản đồ](#bản-đồ-theo-chương) · [Bảng bot](#bảng-bot) · [42 đặc tính](#42-đặc-tính)
 
 Owner duyệt giai đoạn 11 lúc 00:01 ngày 24/12/2026 và giao Claude viết. Bản 4046 đã đo trên Linux, chờ thử máy. [Bảng theo bản đồ](#giai-đoạn-11--4046) · [Nghiệm thu và quay lại](#nghiệm-thu-4046) · [Bản 4043](https://github.com/trungtn87/ai-petserve/blob/1785bb5/docs/owner/Z-DEF.md)
+
+## Bài có việc khác
+
+**2.39.0+4080 · Chờ thử điện thoại và duyệt.** [Phiếu](z-def-viec-khac/cau-lenh.md) · [Mẫu](z-def-viec-khac/mau-viec-khac.jpg) · [Bản đồ](../../packages/z_def/test/goldens/linux/mission_map.png)
+
+Từ Chương 6, mở bài 2 hoặc 4 có đường đi để xem việc ở Trinh sát. Chạm vào bài đã thắng vẫn thấy việc và giữ kỷ lục sao. Vẫn đặt, nâng, ghép tháp và dùng máy của khu như cũ. Quái thường còn 90% máu. Đầu đàn giữ máu cũ. Đánh tiếp chỉ giữ tường.
+
+| Thử ở chiến dịch | Cách qua | Điều kiện thêm 20% linh kiện | Ảnh 412 × 915 |
+|---|---|---|---|
+| 6 · 2 · Phá ổ | Phá trước 40 giây hoặc hạ Gã khổng lồ sau khi nở. Chỉ thua khi vỡ tường. | Phá cả ba ổ | [Trinh sát](../../packages/z_def/test/goldens/linux/mission_hive_scout.png) · [Trận](../../packages/z_def/test/goldens/linux/mission_hive.png) · [Thua](../../packages/z_def/test/goldens/linux/mission_hive_lost.png) |
+| 6 · 4 · Hộ tống xe | Che đường xe tự chạy từ đợt 2. Xe tới cổng thì an toàn. | Xe còn ít nhất nửa máu | [Trinh sát](../../packages/z_def/test/goldens/linux/mission_truck_scout.png) · [Trận](../../packages/z_def/test/goldens/linux/mission_truck.png) · [Thua](../../packages/z_def/test/goldens/linux/mission_truck_lost.png) |
+| 7 · 2 · Chặn kẻ trộm | Hạ kẻ đang ôm lõi trước khi nó chạy khỏi sân. Mất ba lõi thì thua. | Không mất lõi | [Trinh sát](../../packages/z_def/test/goldens/linux/mission_thief_scout.png) · [Trận](../../packages/z_def/test/goldens/linux/mission_thief.png) · [Thua](../../packages/z_def/test/goldens/linux/mission_thief_lost.png) |
+| 7 · 4 · Giữ máy khoan | Đặt tháp che vị trí được đánh dấu ở hàng 8. Máy hỏng thì thua. | Máy còn ít nhất nửa máu | [Trinh sát](../../packages/z_def/test/goldens/linux/mission_drill_scout.png) · [Trận](../../packages/z_def/test/goldens/linux/mission_drill.png) · [Thua](../../packages/z_def/test/goldens/linux/mission_drill_lost.png) |
+
+- Thưởng một lần mỗi bài khi thắng đủ điều kiện, kể cả bài đã thắng trước cập nhật. Tự đánh và Máy đánh giúp dùng chung danh sách. Chơi lại, đóng rồi mở game để kiểm tra.
+- Thua năm lượt thì vào Trinh sát, chọn **Về bài giữ tường**. Không tốn lượt đổi bản đồ hay bỏ luật. Bài trở về máu thường, tối đa hai sao trong lần chơi này. Thắng xong mở lại để lấy đủ ba sao.
+- Bật Giảm hiệu ứng rồi thử khi xe gần hỏng hoặc mất lõi. Chữ, vạch và vòng đếm vẫn hiện. Trong Sinh tồn, chốt trước khi qua đợt đầu tiên được 0 kinh nghiệm chỉ huy.
+- Giữ khóa lưu và schema 10. Hai mục tùy chọn là danh sách `missionRewards` và mã `mission` trong `eased`. Bản ghi có việc dùng luật 17, luật 9–16 giữ cách đánh cũ. Sao lưu trước khi quay lại bản 4079 vì bản cũ có thể bỏ danh sách thưởng, không đọc bản ghi mới hoặc bỏ trợ giúp đang dùng. Khôi phục bản sao sẽ mất phần tiến trình sau lúc sao lưu.
+
+### Đo chiến dịch có việc
+
+Từ `packages/z_def`, chạy `MISSION=on,normal,1 flutter test --no-pub -r expanded test/mission_measure.dart`. Thay `on` bằng `off` để đối chứng, `nofocus` để tắt ưu tiên ngắm. Dùng `normal`, `skilled`, `fixed` với từng hạt 1–3. Chạy xuyên tới bài 600 theo `fusion_measure.dart`, ghép theo sát thương, không mở rương, không Đánh tiếp. So số thắng ngay lượt đầu trên cùng bộ bài. Cộng linh kiện thực nhận qua mọi lần chốt, kể cả đánh lại và thưởng làm tốt. Kẹt nghĩa là chưa thắng lần nào sau 40 lượt.
 
 ## Bản chung 4079
 

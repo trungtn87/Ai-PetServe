@@ -9,7 +9,9 @@ import 'progress.dart';
 /// Bản ghi nằm trong bộ nhớ, gồm cả lúc bỏ qua nghỉ và lệnh giữa hai nhịp.
 String record(Game game) => jsonEncode({
   if (!game.legacyRules)
-    'rules': game.doctrines.isNotEmpty
+    'rules': game.missions
+        ? 17
+        : game.doctrines.isNotEmpty
         ? 16
         : game.bossActs
         ? 15
@@ -20,10 +22,14 @@ String record(Game game) => jsonEncode({
         : game.battleModules
         ? 12
         : 11,
+  if (game.missions) 'missions': true,
   if (game.bossActs) 'bossActs': true,
   if (game.doctrines.isNotEmpty)
     'doctrines': [for (final d in game.doctrines) d.name],
-  if (game.zoneMachines || game.bossActs || game.doctrines.isNotEmpty) ...{
+  if (game.missions ||
+      game.zoneMachines ||
+      game.bossActs ||
+      game.doctrines.isNotEmpty) ...{
     'zoneMachines': game.zoneMachines,
     'freeFusion': game.freeFusion,
     'battleModules': game.battleModules,
@@ -83,6 +89,7 @@ Game replay(Scenario scenario, String source) {
         for (final d in Doctrine.values)
           if ((data['doctrines'] as List).contains(d.name)) d,
     },
+    missions: (data['rules'] as int? ?? 0) >= 17 && data['missions'] == true,
     bossActs: (data['rules'] as int? ?? 0) >= 15 && data['bossActs'] == true,
     zoneMachines:
         (data['rules'] as int? ?? 0) >= 14 && data['zoneMachines'] == true,

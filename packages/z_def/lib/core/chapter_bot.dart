@@ -33,6 +33,7 @@ class ChapterBot {
   final List<Upgrade> items;
   int seed;
   bool freeFusion = false;
+  bool missions = true, focusMission = true;
   bool zoneMachines = false;
   Set<Doctrine>? doctrines;
   bool bossActs = true, focusBoss = true;
@@ -75,6 +76,8 @@ class ChapterBot {
       legacyRules: legacyRules,
       battleModules: battleModules,
       freeFusion: freeFusion,
+      // Các bảng cũ trước ghép tự do không có hai đợt thêm.
+      missions: missions && freeFusion,
       zoneMachines: zoneMachines,
       doctrines: doctrines ?? progress.command.doctrines,
       bossActs: zoneMachines && bossActs && level.boss,
@@ -84,6 +87,9 @@ class ChapterBot {
       level: number,
       mutations: mutations,
     );
+    final missionOrders = focusMission && game.mission != null
+        ? MissionOrders()
+        : null;
     final orders = game.bossActs && focusBoss ? BossOrders() : null;
     level = game.scenario;
     final buildOrder = level.lanes != null
@@ -160,6 +166,7 @@ class ChapterBot {
           }
         }
         orders?.think(game);
+        missionOrders?.think(game);
         if (kit.skills.contains(Skill.repair) && game.wall < game.maxWall) {
           game.cast(Skill.repair);
         }
@@ -301,6 +308,7 @@ class ChapterBot {
     final games = [for (final kit in kits) play(level, p, kit)];
     if (games.length < 2) throw ArgumentError('Cần ít nhất hai cách mang theo');
     games.sort((a, b) {
+      if (a.phase != b.phase) return a.phase == Phase.won ? -1 : 1;
       final byWall = b.wall.compareTo(a.wall);
       return byWall == 0 ? a.tick.compareTo(b.tick) : byWall;
     });

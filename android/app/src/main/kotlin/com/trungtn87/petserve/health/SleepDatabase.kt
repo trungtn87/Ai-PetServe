@@ -9,7 +9,7 @@ import android.database.sqlite.SQLiteOpenHelper
 internal data class SleepGuess(val start: Long, val end: Long, val partial: Boolean = false)
 
 /**
- * Giờ ngủ, chỉ nằm trên máy. Không đồng bộ, không ghi vào nhật ký.
+ * Giờ ngủ trên máy. App chính sao lưu lên Drive khi đăng nhập Google. Không ghi nhật ký.
  *
  * guess_start và guess_end giữ khoảng máy đã đoán, để giấc Owner đã sửa hoặc xóa không bị ghi lại
  * khi Google gửi lần nữa. Giấc đã xóa chỉ giữ [KEEP_DELETED] rồi bỏ hẳn.

@@ -9,6 +9,7 @@ class Ride {
     required this.duration,
     required this.meters,
     required this.segments,
+    this.offset = Duration.zero,
   });
 
   factory Ride.fromMap(Map<Object?, Object?> map) {
@@ -24,6 +25,7 @@ class Ride {
       duration: Duration(milliseconds: map['duration']! as int),
       meters: (map['distance']! as num).toDouble(),
       segments: map['segments']! as int,
+      offset: Duration(milliseconds: offset),
     );
   }
 
@@ -33,6 +35,9 @@ class Ride {
   final Duration duration;
   final double meters;
   final int segments;
+  final Duration offset;
+  int get startMs => start.millisecondsSinceEpoch - offset.inMilliseconds;
+  int get endMs => end.millisecondsSinceEpoch - offset.inMilliseconds;
 
   /// Mất GPS hoặc bị ngắt giữa chừng, km chưa tính đoạn đó.
   bool get hasGap => segments > 1;
@@ -74,7 +79,7 @@ class RidePoint {
   final int segment;
 }
 
-/// Nguồn chuyến đạp. Việc ghi GPS và lưu nằm ở Android, chỉ trên máy.
+/// Nguồn chuyến đạp. Việc ghi GPS và lưu nằm ở Android.
 class RideStore {
   const RideStore();
   static const _channel = MethodChannel('petserve/rides');

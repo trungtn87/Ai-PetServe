@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 const healthPrivacy =
-    'Số liệu nằm trên máy. Khi bạn hỏi trong Chat, Z gửi số tổng cho Gemini, hoặc Claude khi Gemini lỗi.';
+    'Z lưu số liệu trên máy và tự lưu cả số liệu và đường đi lên Drive khi bạn đăng nhập Google trong Z. Khi bạn hỏi trong Chat, Z gửi số tổng cho Gemini, hoặc Claude khi Gemini lỗi.';
 
 class SentNote extends StatelessWidget {
   const SentNote(this.note, {super.key});

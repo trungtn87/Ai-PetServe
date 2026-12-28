@@ -6,7 +6,7 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 
 /**
- * Chuyến đạp và đường đi, chỉ nằm trên máy. Không đồng bộ, không ghi vào nhật ký.
+ * Chuyến đạp và đường đi trên máy. App chính sao lưu lên Drive khi đăng nhập Google. Không ghi nhật ký.
  *
  * state: active đang ghi (hoặc bị ngắt), short quá ngắn chờ Owner quyết định, done đã lưu.
  */

@@ -113,6 +113,8 @@ class AppRoutes extends NavigatorObserver {
     }
   }
 
+  VoidCallback? healthSignIn;
+
   void openHealth() {
     final nav = navigator!;
     final health = _index(HealthScreen.routeName);
@@ -129,6 +131,6 @@ class AppRoutes extends NavigatorObserver {
         nav.removeRoute(route);
       }
     }
-    unawaited(nav.push<void>(HealthScreen.route()));
+    unawaited(nav.push<void>(HealthScreen.route(healthSignIn)));
   }
 }

@@ -74,8 +74,9 @@ class MonthsScreen extends StatelessWidget {
             FutureBuilder(
               future: data,
               builder: (context, snapshot) {
-                if (snapshot.hasError)
+                if (snapshot.hasError) {
                   return const Text('Chưa đọc được lịch sử.');
+                }
                 if (!snapshot.hasData) return const LinearProgressIndicator();
                 return _Bars(months(now, snapshot.data!, total: total), format);
               },

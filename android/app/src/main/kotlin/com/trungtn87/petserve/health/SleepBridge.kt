@@ -6,7 +6,7 @@ import android.content.Context
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 
-/** Thẻ Giờ ngủ gọi vào đây. Giờ ngủ chỉ đi từ máy lên màn hình. */
+/** Thẻ Giờ ngủ gọi vào đây. */
 internal class SleepBridge(private val activity: Activity) {
     companion object {
         const val REQUEST = 40333

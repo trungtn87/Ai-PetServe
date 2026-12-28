@@ -4,6 +4,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_theme.dart';
 import 'rides.dart';
+import 'drive/health_drive.dart';
+import 'drive/rows.dart';
 import 'sleep.dart';
 import 'steps.dart';
 
@@ -17,12 +19,15 @@ String sleepNote(Sleep sleep) => [
 class SleepScreen extends StatefulWidget {
   const SleepScreen({
     super.key,
+    this.drive,
     this.store = const SleepStore(),
     this.now = DateTime.now,
   });
 
   final SleepStore store;
   final DateTime Function() now;
+
+  final HealthDrive? drive;
 
   @override
   State<SleepScreen> createState() => _SleepScreenState();
@@ -70,8 +75,12 @@ class _SleepScreenState extends State<SleepScreen> {
       );
       if (result == null) return;
       final span = result.span;
+      final drive = widget.drive ?? HealthDrive.shared;
       if (span == null) {
-        await widget.store.delete(sleep!.id);
+        await drive.change(
+          'delete${serial(day)}',
+          () => widget.store.delete(sleep!.id),
+        );
       } else if (!await widget.store.save(
         span.start,
         span.end,
@@ -79,6 +88,8 @@ class _SleepScreenState extends State<SleepScreen> {
         id: sleep?.id,
       )) {
         _say('Trùng giờ với một giấc khác, chưa lưu.');
+      } else {
+        await drive.change('edit${serial(day)}', () async {});
       }
     } catch (_) {
       _say('Chưa lưu được, bạn thử lại nhé.');

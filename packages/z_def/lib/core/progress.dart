@@ -341,10 +341,14 @@ class Progress {
     );
   }
 
+  int get _cleared => stars.length + hangar.floor - 1 + areas.cleared;
+
   String encode({bool includeLevels = true, bool legacyReplay = false}) =>
       jsonEncode({
         if (!legacyReplay) 'schema': schema,
-        if (!legacyReplay) 'command': command.toJson(),
+        if (!legacyReplay &&
+            (!command.implicit || command.xp != 100 * _cleared))
+          'command': command.toJson(),
         ...advancedSave,
         if (chapter != 1 || unlockedChapter > 1) 'chapter': chapter,
         if (includeLevels && generated.isNotEmpty)
@@ -536,10 +540,7 @@ class Progress {
     p.readExtras(data['extras']);
     p.readAdvanced(data);
     if (!battleCopy) p.areas.read(data['areas']);
-    p.command.read(
-      data['command'],
-      p.stars.length + p.hangar.floor - 1 + p.areas.cleared,
-    );
+    p.command.read(data['command'], p._cleared);
     p.readFitted(data['fitted'], battleCopy: battleCopy);
     if (data.containsKey("evolution")) {
       p.evolution.restore(data["evolution"] as Map<String, dynamic>, p);

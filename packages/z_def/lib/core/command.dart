@@ -252,6 +252,12 @@ class CommandProgress {
   int get level => commandLevel(xp).level;
   int get slots => level >= 12 ? 2 : 1;
   bool backfilled = false, unseen = false;
+  // Khi chỉ đổi schema, giữ nguyên các khóa của bản cũ nếu toàn bộ
+  // trạng thái Chỉ huy vẫn suy ra được từ tiến trình.
+  bool _inferred = false;
+  bool get implicit =>
+      _inferred && backfilled && _doctrines.isEmpty && _paints.isEmpty;
+  void persist() => _inferred = false;
   final _doctrines = <Doctrine>{};
   final _paints = <TowerType, TowerPaint>{};
   Set<Doctrine> get doctrines => Set.unmodifiable(_doctrines);
@@ -259,6 +265,7 @@ class CommandProgress {
 
   void earn(int amount) {
     if (amount <= 0) return;
+    persist();
     final old = level;
     _xp += amount;
     if (old < 24 && old < level) unseen = true;
@@ -295,6 +302,7 @@ class CommandProgress {
     if (raw is! Map || raw['xp'] is! int || (raw['xp'] as int) < 0) {
       backfilled = cleared > 0;
       earn(cleared * 100);
+      _inferred = raw == null;
       return;
     }
     _xp = raw['xp'] as int;

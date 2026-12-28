@@ -8,11 +8,18 @@ import 'progress.dart';
 /// Bản ghi nằm trong bộ nhớ, gồm cả lúc bỏ qua nghỉ và lệnh giữa hai nhịp.
 String record(Game game) => jsonEncode({
   if (!game.legacyRules)
-    'rules': game.freeFusion
+    'rules': game.zoneMachines
+        ? 14
+        : game.freeFusion
         ? 13
         : game.battleModules
         ? 12
         : 11,
+  if (game.zoneMachines) ...{
+    'zoneMachines': true,
+    'freeFusion': game.freeFusion,
+    'battleModules': game.battleModules,
+  },
   if (game.freeFusion) ...{
     'addedWaves': game.scenario.addedWaves,
     'M': game.scenario.finalPower,
@@ -63,9 +70,13 @@ Game replay(Scenario scenario, String source) {
               : Challenge.read(data['challenge'] as Map<String, dynamic>),
         )
         .ease(((data['eased'] as List?) ?? const []).cast<String>()),
-    freeFusion: (data['rules'] as int? ?? 0) >= 13,
+    zoneMachines:
+        (data['rules'] as int? ?? 0) >= 14 && data['zoneMachines'] == true,
+    freeFusion:
+        (data['rules'] as int? ?? 0) >= 13 && data['freeFusion'] != false,
     legacyRules: data['rules'] == null,
-    battleModules: (data['rules'] as int? ?? 0) >= 12,
+    battleModules:
+        (data['rules'] as int? ?? 0) >= 12 && data['battleModules'] != false,
     synergies: data['synergies'] != false,
     tacticSeed: data['tacticSeed'] as int?,
     seed: data['seed'] as int,

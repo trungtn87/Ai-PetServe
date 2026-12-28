@@ -32,7 +32,11 @@ void main() {
         expect(s, same(original));
         continue;
       }
-      final m = n >= 56 && n <= 300 ? 4.3 : 2;
+      final m = n < 56
+          ? 2
+          : n <= 300
+          ? 6
+          : 3.4;
       expect(s.waves.length, 6);
       expect(s.original.waves, original.waves);
       expect(s.campaign(n), same(s));

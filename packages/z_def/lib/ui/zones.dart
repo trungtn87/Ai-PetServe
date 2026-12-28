@@ -64,6 +64,7 @@ Set<String> sheetsFor(Game game) {
   final loadout = game.loadout;
   return {
     Zone.forGame(game).board,
+    if (game.machine != null) 'zone_machines',
     if (game.scenario.herdShare > 0) ...{
       'mob_soldier',
       for (final h in Herd.zones[BossKind.zone(chapterOf(game.level))])
@@ -80,6 +81,17 @@ Set<String> sheetsFor(Game game) {
           'fusion_${f.name}',
     if (loadout.fusion case final f?) 'fusion_${f.name}',
   };
+}
+
+extension MachineArt on ZoneMachine {
+  Color get color => const [
+    Color(0xffffc21f),
+    Color(0xff7fe0ff),
+    Color(0xff9dff3c),
+    Color(0xffffa24a),
+    Color(0xffff8ae0),
+  ][index];
+  String frame(bool running) => 'zm_${name}_${running ? 1 : 0}';
 }
 
 extension TowerSheet on TowerType {

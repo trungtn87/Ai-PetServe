@@ -93,9 +93,7 @@ class CampaignMap extends StatelessWidget {
                     ),
                     border: Border.all(
                       width: s.level == picked ? 4 : 3,
-                      color: s.level == picked
-                          ? GcColors.energy
-                          : GcColors.edge,
+                      color: s.level == picked ? GcColors.core : GcColors.edge,
                     ),
                     boxShadow: [
                       const BoxShadow(
@@ -135,10 +133,22 @@ class CampaignMap extends StatelessWidget {
                         ExcludeSemantics(
                           child: Text(
                             '${i + 1}',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 25,
                               fontWeight: FontWeight.w800,
-                              color: Colors.white,
+                              color: now ? GcColors.ink : GcColors.text,
+                              shadows: now ? null : lifted,
+                            ),
+                          ),
+                        ),
+                      if (s.level == picked)
+                        const Positioned(
+                          top: -24,
+                          child: IgnorePointer(
+                            child: Icon(
+                              Icons.arrow_drop_down_rounded,
+                              size: 32,
+                              color: GcColors.core,
                               shadows: lifted,
                             ),
                           ),

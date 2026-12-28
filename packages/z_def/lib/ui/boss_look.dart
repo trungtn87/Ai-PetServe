@@ -17,9 +17,7 @@ extension BossLook on BossKind {
     BossKind.hound => const Color(0xffff9a3a),
   };
 
-  /// Vẽ trùm vào ô vuông rộng [width] có tâm [c]. Các bộ phận là tranh rời
-  /// nên hỏng bộ phận nào thì chỉ đổi tranh bộ phận đó. Trả về false khi
-  /// chưa có tranh.
+  /// Vẽ thân trùm một lần. Trạng thái hai bên lấy từ các mục tiêu trong trận.
   bool paint(
     Canvas canvas,
     ZArt art,
@@ -35,46 +33,40 @@ extension BossLook on BossKind {
     bool right = true,
     double roar = 0,
   }) {
-    void put(String name, [double k = 1]) =>
-        art.draw(canvas, name, c, width * k, paint: paint);
-    // Lúc ra chiêu thì phình lên một nhịp.
     final k = 1 + .07 * math.sin(roar * math.pi);
-    switch (this) {
-      case BossKind.queen when mad:
-        if (!art.ready('mad_0')) return false;
-        put(left ? 'engl' : 'engl_x');
-        put(right ? 'engr' : 'engr_x');
-        put('${exposed ? "madx" : "mad"}_${beat % 8}');
-      case BossKind.queen:
-        return art.draw(
-          canvas,
-          roar > 0
-              ? 'queen_c${(roar * 4).floor().clamp(0, 3)}'
-              : 'queen_${beat % 8}',
-          c,
-          width,
-          paint: paint,
-        );
-      case BossKind.eye:
-        if (!art.ready('eye_0')) return false;
-        if (!split) put('eyestalk_${beat ~/ 2 % 4}', k);
-        put(shut ? 'eyeshut_${beat ~/ 3 % 3}' : 'eye_${beat % 8}', k);
-      case BossKind.giant:
-        if (!art.ready('giant_0')) return false;
-        put(left ? 'tankl' : 'tankl_x', k);
-        put(right ? 'tankr' : 'tankr_x', k);
-        put('giant_${beat % 8}', k);
-      case BossKind.hound:
-        if (!art.ready('hound_0')) return false;
-        String head(String side, bool alive) => !alive
-            ? 'hound${side}_x'
-            : roar > 0
-            ? 'hound${side}_f'
-            : 'hound${side}_${(beat + side.codeUnitAt(0)) ~/ 2 % 4}';
-        put('hound_${beat % 8}');
-        put(head('l', left));
-        put(head('r', right));
-        put(head('m', true));
+    final bare = !left && !right;
+    final frame = switch (this) {
+      BossKind.queen when mad => '${exposed ? "madx" : "mad"}_${beat % 8}',
+      BossKind.queen when roar > 0 =>
+        'queen_c${(roar * 4).floor().clamp(0, 3)}',
+      BossKind.queen => '${exposed ? "queenx" : "queen"}_${beat % 8}',
+      BossKind.eye when shut => 'eyeshut_${beat ~/ 3 % 3}',
+      BossKind.eye when split => 'eye_${beat % 8}',
+      BossKind.eye => 'eyestalk_${beat ~/ 2 % 4}',
+      BossKind.giant => bare ? 'tankl_x' : 'giant_${beat % 8}',
+      BossKind.hound => bare ? 'houndl_x' : 'hound_${beat % 8}',
+    };
+    if (!art.draw(canvas, frame, c, width * k, paint: paint)) return false;
+    // Một bên hỏng trước. Đánh dấu trực tiếp trên bình, đầu hoặc động cơ
+    // tương ứng, không ghép hai nửa tranh có kích thước khác nhau.
+    if ((mad || this == BossKind.giant || this == BossKind.hound) &&
+        (left != right || (mad && bare && !exposed))) {
+      for (final side in [-1, 1]) {
+        if (side == -1 ? left : right) continue;
+        final at =
+            c +
+            Offset(side * .25, this == BossKind.hound ? -.04 : -.21) * width;
+        final r = width * .081;
+        canvas.drawCircle(at, r, Paint()..color = GcColors.edge);
+        final stroke = Paint()
+          ..color = GcColors.enemy
+          ..strokeWidth = r * .32
+          ..strokeCap = StrokeCap.round;
+        for (final sign in [-1, 1]) {
+          final delta = Offset(sign * .45, .45) * r;
+          canvas.drawLine(at - delta, at + delta, stroke);
+        }
+      }
     }
     return true;
   }

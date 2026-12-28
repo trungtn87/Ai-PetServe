@@ -135,12 +135,17 @@ void main() {
       for (final side in [0, 1]) {
         final run = PilotRun(floor: 1, level: 30, seed: 4);
         run.target = side == 0 ? 1.5 : 5.5;
-        while (run.gifts.isEmpty) {
+        while (run.gates.isEmpty && !run.over) {
           run.step();
         }
         final gate = run.gates.first;
+        while (gate.taken == null && !run.over) {
+          run.step();
+        }
         expect(gate.taken, side);
-        expect(run.gifts.single, side == 0 ? gate.left : gate.right);
+        expect(run.gifts.last, side == 0 ? gate.left : gate.right);
+        expect(gate.full(side), isTrue);
+        expect(run.gifts.reversed.take(2), List.filled(2, run.gifts.last));
       }
       final run = PilotRun(floor: 1, level: 1, seed: 1);
       final base = run.damage;

@@ -30,8 +30,10 @@ class BossIntro extends StatelessWidget {
     required this.onSkip,
     this.mad = false,
     required this.tip,
+    this.extra,
   });
   final String tip;
+  final String? extra;
 
   /// Tổng thời gian, tính bằng phần triệu giây.
   static const length = 1500000;
@@ -51,7 +53,7 @@ class BossIntro extends StatelessWidget {
     return Semantics(
       liveRegion: true,
       button: true,
-      label: 'Trùm ${kind.title(mad)}. $tip. Chạm để đánh ngay',
+      label: 'Trùm ${kind.title(mad)}. $tip. ${extra ?? ""} Chạm để đánh ngay',
       excludeSemantics: true,
       child: GestureDetector(
         key: const Key('boss-intro'),
@@ -121,6 +123,16 @@ class BossIntro extends StatelessWidget {
                                 ),
                               ),
                             ),
+                            if (extra case final text?)
+                              Text(
+                                text,
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.bold,
+                                  color: Colors.white,
+                                ),
+                              ),
                           ],
                         ),
                       ),

@@ -137,6 +137,9 @@ void main() {
       for (final rig in ['ray', 'mortar', 'fire'])
         for (var i = 0; i < 8; i++) 'rig_${rig}_$i',
       'rock',
+      'road_crate', 'road_block', 'road_anvil', 'road_pod',
+      for (int i = 0; i < 2; i++) 'road_drum_$i',
+      for (int i = 0; i < 4; i++) 'road_thief_$i',
       'zm_plate',
       for (final machine in ['press', 'vent', 'acid', 'chute', 'cocoon'])
         for (final i in [0, 1]) 'zm_${machine}_$i',

@@ -155,6 +155,13 @@
                 <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
             </intent-filter>
         </receiver>
+        <service android:name=".alarm.RingService" android:directBootAware="true"
+            android:exported="false" android:stopWithTask="false" android:foregroundServiceType="mediaPlayback" />
+        <activity android:name=".alarm.RingActivity" android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar"
+            android:taskAffinity="com.trungtn87.petserve.ring" android:launchMode="singleTask"
+            android:directBootAware="true" android:excludeFromRecents="true"
+            android:showWhenLocked="true" android:turnScreenOn="true" />
         <receiver android:name=".alarm.CountdownReceiver" android:directBootAware="true" android:exported="false" />
         <receiver android:name=".alarm.BootReceiver" android:directBootAware="true" android:exported="false">
             <intent-filter>

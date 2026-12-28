@@ -40,6 +40,7 @@ class MainActivity : AudioServiceActivity() {
     private fun receiveTasksRoute(intent: android.content.Intent?) {
         if (intent?.action == TransferService.OPEN) { tasksRoute = "transfers"; return }
         if (intent?.action == "com.trungtn87.petserve.Z_DEF") { tasksRoute = "z_def"; return }
+        if (intent?.action == Countdown.OPEN) { tasksRoute = "countdown"; return }
         if (intent?.action == RideService.OPEN) { tasksRoute = "health"; return }
         if (intent?.action == DeskNotices.OPEN) { tasksRoute = "notices"; return }
         if (intent?.action != TaskReminders.OPEN_TASKS) return
@@ -66,7 +67,7 @@ class MainActivity : AudioServiceActivity() {
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
         super.onCreate(savedInstanceState)
         MoneyReminderJob.schedule(this)
-        Countdown(this).restore()
+        Countdown(this).status()
         if (savedInstanceState == null) receiveTasksRoute(intent)
         if (savedInstanceState == null) privateShares.receive(intent)
     }

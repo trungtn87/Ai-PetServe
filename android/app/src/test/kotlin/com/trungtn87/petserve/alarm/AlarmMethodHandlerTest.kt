@@ -48,13 +48,30 @@ class AlarmMethodHandlerTest {
         AlarmForegroundService.activityVisible = false
     }
 
-    private fun call(method: String): Map<*, *> {
+    private fun call(method: String): Map<*, *> = invoke(method) as Map<*, *>
+
+    private fun invoke(method: String, args: Any? = null): Any? {
         val codec = StandardMethodCodec.INSTANCE
-        val message = codec.encodeMethodCall(MethodCall(method, null))
+        val message = codec.encodeMethodCall(MethodCall(method, args))
         var reply: ByteBuffer? = null
         message.flip()
         messenger.handler.onMessage(message) { reply = it }
-        return codec.decodeEnvelope(requireNotNull(reply).apply { flip() }) as Map<*, *>
+        return codec.decodeEnvelope(requireNotNull(reply).apply { flip() })
+    }
+
+    @Test fun countdownChannelValidatesIdAndStopsARingingTimer() {
+        org.robolectric.shadows.ShadowAlarmManager.setCanScheduleExactAlarms(true)
+        val id = (invoke("startCountdown", mapOf("seconds" to 60)) as Map<*, *>)["id"]
+        val args = mapOf("id" to id)
+        invoke("pauseCountdown", args)
+        assertEquals("paused", call("getCountdown")["state"])
+        invoke("resumeCountdown", args)
+        org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMinutes(1))
+        assertEquals("ringing", call("getCountdown")["state"])
+        invoke("cancelCountdown", mapOf("id" to "old"))
+        assertEquals("ringing", call("getCountdown")["state"])
+        invoke("cancelCountdown", args)
+        assertNull(invoke("getCountdown"))
     }
 
     @Test fun pausedActivityDoesNotRestartServiceAndBlockedResumeStillReturnsSnapshot() {

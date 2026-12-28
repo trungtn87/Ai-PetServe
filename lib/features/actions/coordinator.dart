@@ -297,6 +297,7 @@ class ActionRunner {
       'id': target?['id'] ?? step.id,
       'at': at.millisecondsSinceEpoch,
       'title': title,
+      if (data.containsKey('ring')) 'ring': data['ring'],
       if (target != null) 'version': target['version'],
       if (data['note'] != null) 'note': data['note'],
       if (data['wallDate'] != null) 'wallDate': data['wallDate'],
@@ -462,8 +463,10 @@ class ActionRunner {
       case Kind.countdown:
       case Kind.remaining:
       case Kind.cancelCountdown:
-        if (s.kind == Kind.countdown &&
-            await platform.invoke<Map>('getCountdown') != null) {
+        final timer = s.kind == Kind.countdown
+            ? await platform.invoke<Map>('getCountdown')
+            : null;
+        if (timer != null && timer['state'] != 'ringing') {
           s.stage = Stage.retry;
           s.result = 'Đang có bộ đếm. Hãy kiểm tra trước khi thay.';
           return;
@@ -478,11 +481,15 @@ class ActionRunner {
                   _ => 'status',
                 },
                 'seconds': d['seconds'],
+                'rounds': d['rounds'],
+                'rest_seconds': d['restSeconds'],
+                'silence': d['silence'],
               },
               current: current,
               confirm: (_) async => false,
               directStart: true,
               directCancel: true,
+              onStarted: (id) => d['countdownId'] = id,
             ) ??
             'Phiên đã đổi. Z chưa thực hiện lệnh.';
         if (s.result == CountdownTool.inactive && d['followUp'] == true) {

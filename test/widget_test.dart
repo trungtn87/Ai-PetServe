@@ -25,6 +25,7 @@ import 'package:petserve/features/memory/conversation_events.dart';
 import 'package:petserve/features/memory/models/chat_message.dart';
 import 'package:petserve/features/pet_overlay/widgets/mini_chat_panel.dart';
 import 'package:petserve/features/health/health_screen.dart';
+import 'package:petserve/features/alarm/presentation/countdown_screen.dart';
 import 'package:petserve/features/daily_dashboard/daily_data.dart';
 import 'package:petserve/features/daily_dashboard/daily_dashboard_screen.dart';
 import 'package:petserve/features/personal_memory/personal_memory_screen.dart';
@@ -503,6 +504,20 @@ void main() {
     expect(play.game.fighting, isTrue);
     return play;
   }
+
+  testWidgets('mở lạnh Đếm ngược, chạm lại thông báo không mở chồng', (tester) async {
+    final open = await pumpRoutes(tester, initial: 'countdown');
+    final screens = find.byType(CountdownScreen, skipOffstage: false);
+    expect(screens, findsOneWidget);
+    final route = ModalRoute.of(tester.element(screens));
+    expect(route!.settings.name, 'countdown');
+    await open('countdown');
+    expect(screens, findsOneWidget);
+    expect(ModalRoute.of(tester.element(screens)), same(route));
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(screens, findsNothing);
+  });
 
   testWidgets('mở lạnh Z def đúng một lần, Quay lại về Trang chủ', (
     tester,

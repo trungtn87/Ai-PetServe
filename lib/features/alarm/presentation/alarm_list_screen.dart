@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../data/alarm_platform.dart';
 import '../domain/manage_alarm_tool.dart';
 import 'alarm_theme.dart';
+import 'countdown_screen.dart';
 
 class AlarmListScreen extends StatefulWidget {
   const AlarmListScreen({super.key, required this.platform});
@@ -273,6 +274,8 @@ class _AlarmListScreenState extends State<AlarmListScreen>
               : ListView(
                   padding: const EdgeInsets.fromLTRB(20, 16, 20, 100),
                   children: [
+                    CountdownTile(platform: widget.platform),
+                    const SizedBox(height: 16),
                     const Text(
                       'Sẵn sàng đánh thức bạn',
                       style: TextStyle(

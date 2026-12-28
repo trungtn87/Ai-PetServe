@@ -70,12 +70,19 @@ class AlarmMethodHandler {
                             com.trungtn87.petserve.MoneyBackupJob.schedule(context, true)
                             result.success(null)
                         }
-                        "startCountdown" -> {
-                            Countdown(context).start(call.argument<Number>("seconds")!!.toLong())
+                        "startCountdown" -> result.success(Countdown(context).start(
+                            call.argument<Number>("seconds")!!.toLong(),
+                            call.argument<Number>("rounds")?.toInt() ?: 1,
+                            call.argument<Number>("restSeconds")?.toLong() ?: 0))
+                        "getCountdown" -> result.success(Countdown(context).status())
+                        "openCountdown" -> {
+                            if (!AlarmForegroundService.hasAlarm(scheduler)) context.startActivity(Countdown.open(context))
                             result.success(null)
                         }
-                        "getCountdown" -> result.success(Countdown(context).status())
-                        "cancelCountdown" -> { Countdown(context).cancel(call.argument<String>("id")!!); result.success(null) }
+                        "silenceCountdown", "pauseCountdown", "resumeCountdown", "extendCountdown", "cancelCountdown" -> {
+                            Countdown(context).control(call.argument<String>("id")!!, call.method.removeSuffix("Countdown"))
+                            result.success(null)
+                        }
                         "editAlarm" -> { scheduler.edit(args()); result.success(null) }
                         "scheduleAlarm" -> { scheduler.schedule(args()); result.success(null) }
                         "cancelAlarm" -> {

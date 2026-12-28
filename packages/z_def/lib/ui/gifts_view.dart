@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../core/progress.dart';
 import 'boss_intro.dart';
 import 'palette.dart';
+import 'command_view.dart';
 import 'pieces.dart';
 import 'steel.dart';
 
@@ -171,7 +172,7 @@ class _GiftBarState extends State<GiftBar> with SingleTickerProviderStateMixin {
           ),
           const SizedBox(width: 8),
           SizedBox(
-            width: 56,
+            width: 50,
             child: Stack(
               clipBehavior: Clip.none,
               fit: StackFit.passthrough,
@@ -216,6 +217,11 @@ class _GiftBarState extends State<GiftBar> with SingleTickerProviderStateMixin {
                   ),
               ],
             ),
+          ),
+          const SizedBox(width: 6),
+          CommandBadge(
+            p.command,
+            onTap: () => showCommand(context, p, widget.onChanged),
           ),
         ],
       ),

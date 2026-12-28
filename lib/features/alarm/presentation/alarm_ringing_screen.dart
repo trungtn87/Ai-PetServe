@@ -59,50 +59,65 @@ class _AlarmRingingScreenState extends State<AlarmRingingScreen> {
                     style: const TextStyle(fontSize: 22),
                   ),
                   const SizedBox(height: 12),
-                  const Text(
-                    'Một câu tiếng Anh để đánh thức tâm trí.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(color: Color(0xFF9CA3AF)),
-                  ),
+                  if (c.englishMission)
+                    const Text(
+                      'Một câu tiếng Anh để đánh thức tâm trí.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: Color(0xFF9CA3AF)),
+                    ),
                   const Spacer(),
                   AlarmFeedback(c.feedback),
-                  FilledButton(
-                    onPressed: c.busy ? null : c.mission,
-                    child: const Text('LÀM NHIỆM VỤ VỚI Z'),
-                  ),
+                  if (!c.englishMission)
+                    FilledButton(
+                      onPressed: c.busy
+                          ? null
+                          : () async {
+                              if (await c.dismissDirectly() &&
+                                  context.mounted) {
+                                Navigator.pop(context);
+                              }
+                            },
+                      child: const Text('TẮT BÁO THỨC'),
+                    )
+                  else
+                    FilledButton(
+                      onPressed: c.busy ? null : c.mission,
+                      child: const Text('LÀM NHIỆM VỤ VỚI Z'),
+                    ),
                   const SizedBox(height: 24),
                 ],
               ),
             ),
-            Positioned(
-              top: 4,
-              right: 8,
-              child: Semantics(
-                label: 'Cửa thoát khẩn cấp. Nhấn giữ 5 giây.',
-                button: true,
-                child: Listener(
-                  onPointerDown: (_) {
-                    _hold?.cancel();
-                    _hold = Timer(const Duration(seconds: 5), c.emergency);
-                  },
-                  onPointerUp: (_) => _hold?.cancel(),
-                  onPointerCancel: (_) => _hold?.cancel(),
-                  child: const SizedBox(
-                    width: 48,
-                    height: 48,
-                    child: Center(
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: Color(0xFF63676D),
-                          shape: BoxShape.circle,
+            if (c.englishMission)
+              Positioned(
+                top: 4,
+                right: 8,
+                child: Semantics(
+                  label: 'Cửa thoát khẩn cấp. Nhấn giữ 5 giây.',
+                  button: true,
+                  child: Listener(
+                    onPointerDown: (_) {
+                      _hold?.cancel();
+                      _hold = Timer(const Duration(seconds: 5), c.emergency);
+                    },
+                    onPointerUp: (_) => _hold?.cancel(),
+                    onPointerCancel: (_) => _hold?.cancel(),
+                    child: const SizedBox(
+                      width: 48,
+                      height: 48,
+                      child: Center(
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: Color(0xFF63676D),
+                            shape: BoxShape.circle,
+                          ),
+                          child: SizedBox(width: 10, height: 10),
                         ),
-                        child: SizedBox(width: 10, height: 10),
                       ),
                     ),
                   ),
                 ),
               ),
-            ),
           ],
         ),
       ),

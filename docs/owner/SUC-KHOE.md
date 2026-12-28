@@ -73,7 +73,7 @@ Gõ hoặc nói “tuần này mình ngủ thế nào” trong Chat của app ho
 
 Giữ đủ 116 câu nhận diện cũ. Bộ thử bổ sung đạt nhóm A 38/38 câu thường, B 6/6 câu mở MoneyFlow, C 8/8 câu có dấu và 8/8 câu không dấu, D 8/8 câu nối. Ở Mini Chat, “mình đi ngủ đây” không đọc số, “hôm nay mua gối ngủ 300k” không gọi AI. Đã thử đổi phiên ở cả hai thời điểm, trước khi xử lý câu và khi kiểm tra sức khỏe.
 
-Trên máy dựng với Flutter 3.50.1 và JDK 21, `flutter analyze` không báo lỗi, `flutter test` đạt 746/746, `node --test apps_script/*.test.cjs` đạt 2/2 tệp. Ba tác vụ `testDebugUnitTest` của app, flutter_overlay_window và petserve_android đạt lần lượt 139, 17 và 16 ca. Đã dựng APK debug và kiểm tra đúng 2.32.0+4073.
+Trên máy dựng với Flutter 3.50.1 và JDK 21, `flutter analyze` không báo lỗi, `flutter test` đạt 746/746, `node --test apps_script/*.test.cjs` đạt 2/2 tệp. Ba tác vụ `testDebugUnitTest` của app, flutter_overlay_window và petserve_android đạt lần lượt 139, 17 và 16 ca. Đã dựng APK debug và kiểm tra đúng 2.32.0+4073. Kết quả này đo trước khi gộp main. Bản merge 2.40.0+4081 chạy lại `flutter analyze` và toàn bộ test Flutter của app sau khi gộp, đều đạt.
 
 ### Thử Chat trên điện thoại
 

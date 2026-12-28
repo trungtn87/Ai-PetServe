@@ -9,6 +9,9 @@ import 'package:flutter_overlay_window/flutter_overlay_window.dart';
 import '../../core/bridge/overlay_bridge.dart';
 import '../../core/bridge/overlay_message.dart';
 import '../../core/constants/overlay_constants.dart';
+import '../daily_dashboard/daily_board.dart';
+import '../daily_dashboard/daily_data.dart';
+import '../daily_dashboard/daily_gate.dart';
 import '../ai_brain/ai_brain_provider.dart';
 import '../ai_brain/ai_config.dart';
 import '../ai_brain/mock_ai_brain_provider.dart';
@@ -65,15 +68,6 @@ Future<void> _defaultPositionMover(OverlayPosition position) async {
 
 Future<OverlayPosition> _defaultScreenSizeReader() {
   return FlutterOverlayWindow.getScreenSize();
-}
-
-/// Đọc các nút menu giữ Z người dùng đã chọn (lưu trên máy).
-Future<List<PetMenuItem>> _defaultMenuItemsReader() async {
-  try {
-    return (await const PetMenuStore().load(reload: true)).items;
-  } catch (_) {
-    return PetMenuSetup.defaultShown;
-  }
 }
 
 /// Chỗ đặt cửa sổ menu giữ Z: khung menu nằm ngay trên hoặc dưới Z.
@@ -159,7 +153,7 @@ class PetOverlayView extends StatefulWidget {
     this.healthOpener = openHealth,
     this.musicCommand = dispatchMusicCommand,
     this.musicStatus = musicPlaybackContext,
-    this.menuItemsReader = _defaultMenuItemsReader,
+    this.menuItemsReader,
   });
 
   final OverlayBridge bridge;
@@ -189,7 +183,7 @@ class PetOverlayView extends StatefulWidget {
   final OverlayMusicStatus musicStatus;
 
   /// Các nút của menu giữ Z, đọc lại mỗi lần mở menu.
-  final Future<List<PetMenuItem>> Function() menuItemsReader;
+  final Future<List<PetMenuItem>> Function()? menuItemsReader;
 
   @override
   State<PetOverlayView> createState() => _PetOverlayViewState();
@@ -205,6 +199,9 @@ class _PetOverlayViewState extends State<PetOverlayView> {
   StreamSubscription<OverlayMessage>? _subscription;
   bool _bubbleShown = false;
   bool _isMiniChatOpen = false;
+  bool _todayEnabled = false;
+  DailySource? _daily;
+  bool get _panelOpen => _daily != null || _isMiniChatOpen;
   bool _isOpeningGemini = false;
   bool _isChatFullscreen = false;
   bool _isMaximizingChat = false;
@@ -306,7 +303,7 @@ class _PetOverlayViewState extends State<PetOverlayView> {
   }
 
   void _onControllerChanged() {
-    if (_isMiniChatOpen || _isMenuOpen || _isOpeningMenu) return;
+    if (_panelOpen || _isMenuOpen || _isOpeningMenu) return;
     final hasBubble = _controller.bubbleText != null;
     if (hasBubble != _bubbleShown) {
       _bubbleShown = hasBubble;
@@ -399,26 +396,35 @@ class _PetOverlayViewState extends State<PetOverlayView> {
     enableDrag: true,
   ).catchError((Object _) {});
 
+  Future<(List<PetMenuItem>, bool)> _readMenu() async {
+    try {
+      final custom = widget.menuItemsReader;
+      if (custom != null) return (await custom(), false);
+      return await const PetMenuStore().readMenu();
+    } catch (_) {
+      return (PetMenuSetup.defaultShown, false);
+    }
+  }
+
   Future<void> _openMenu() async {
-    if (_isOpeningMenu || _isMenuOpen || _isMiniChatOpen) return;
+    if (_isOpeningMenu || _isMenuOpen || _panelOpen) return;
     _isOpeningMenu = true;
     // Hủy lần mở chat còn đang đọc vị trí nếu người dùng chuyển sang giữ Z.
     _chatWindowRevision++;
     unawaited(HapticFeedback.lightImpact().catchError((Object _) {}));
     final OverlayPosition pet, screen;
     final List<PetMenuItem> chosen;
+    final bool today;
     final String? status;
     try {
-      (pet, screen, chosen) = await (
+      (pet, screen, (chosen, today)) = await (
         widget.positionReader().catchError(
           (Object _) => const OverlayPosition(0, 0),
         ),
         widget.screenSizeReader().catchError(
           (Object _) => const OverlayPosition(390, 840),
         ),
-        widget.menuItemsReader().catchError(
-          (Object _) => PetMenuSetup.defaultShown,
-        ),
+        _readMenu(),
       ).wait;
       if (!mounted) return;
       status = chosen.contains(PetMenuItem.music)
@@ -437,7 +443,7 @@ class _PetOverlayViewState extends State<PetOverlayView> {
     final placement = PetMenuPlacement.around(
       pet,
       screen,
-      items.where((item) => item != PetMenuItem.music).length,
+      items.where((item) => item != PetMenuItem.music).length + (today ? 1 : 0),
       music: music,
     );
     setState(() {
@@ -445,6 +451,7 @@ class _PetOverlayViewState extends State<PetOverlayView> {
       _musicBusy = false;
       _musicPlaying = status == 'đang phát';
       _menuItems = items;
+      _todayEnabled = today;
       _menuPlacement = placement;
       _menuPetCenter = placement.petCenter(pet, placement.window);
       _menuNote = null;
@@ -514,22 +521,10 @@ class _PetOverlayViewState extends State<PetOverlayView> {
     }
   }
 
-  Future<void> _menuOpenApp() async {
+  Future<void> _menuOpen(Future<bool> Function() open) async {
     if (!_isMenuOpen) return;
     await _closeMenu();
-    await _openApp();
-  }
-
-  Future<void> _menuMoney() async {
-    if (!_isMenuOpen) return;
-    await _closeMenu();
-    await widget.moneyOpener().catchError((Object _) => false);
-  }
-
-  Future<void> _menuRide() async {
-    if (!_isMenuOpen) return;
-    await _closeMenu();
-    await widget.healthOpener().catchError((Object _) => false);
+    await open().catchError((Object _) => false);
   }
 
   /// Từ menu sang Mini Chat: giữ vị trí cũ của Z để đóng chat thì Z về chỗ cũ.
@@ -539,6 +534,46 @@ class _PetOverlayViewState extends State<PetOverlayView> {
     await _closeMenu(restore: false);
     if (!mounted) return;
     await _openMiniChat(mic: mic, desk: desk, petPosition: petPosition);
+  }
+
+  Future<void> _menuToToday() async {
+    if (!_isMenuOpen || _panelOpen) return;
+    final revision = ++_chatWindowRevision;
+    final source = DailySource();
+    await _closeMenu(restore: false);
+    if (!mounted || _chatWindowRevision != revision) return;
+    setState(() {
+      _daily = source;
+      _bubbleShown = false;
+    });
+    final screen = await widget.screenSizeReader().catchError(
+      (Object _) => const OverlayPosition(390, 840),
+    );
+    if (!mounted || _daily != source) return;
+    final width = screen.x > 0
+        ? screen.x.toInt().clamp(1, OverlayConstants.miniChatWidth)
+        : OverlayConstants.miniChatWidth;
+    final height = screen.y > 0
+        ? screen.y.toInt().clamp(1, OverlayConstants.miniChatHeight)
+        : OverlayConstants.miniChatHeight;
+    _currentChatPosition = screen.y < height + 100
+        ? const OverlayPosition(0, 0)
+        : _computeChatOpenPosition(screen);
+    try {
+      await _updateWindow(_currentChatPosition, width, height);
+    } catch (_) {
+      if (mounted && _daily == source) await _closeToday();
+    }
+  }
+
+  Future<void> _closeToday() async {
+    if (_daily == null) return;
+    _dragGrabPoint = null;
+    setState(() {
+      _daily = null;
+      _chatWindowRevision++;
+    });
+    await _restorePet(_savedPetPosition);
   }
 
   Future<void> _voiceWindowChanged(bool active) async {
@@ -554,7 +589,7 @@ class _PetOverlayViewState extends State<PetOverlayView> {
     bool desk = false,
     OverlayPosition? petPosition,
   }) async {
-    if (_isMiniChatOpen || _isMenuOpen || _isOpeningMenu) return;
+    if (_panelOpen || _isMenuOpen || _isOpeningMenu) return;
     final revision = ++_chatWindowRevision;
     bool current() => mounted && revision == _chatWindowRevision;
     unawaited(_reloadQuickChips());
@@ -635,7 +670,7 @@ class _PetOverlayViewState extends State<PetOverlayView> {
       widget
           .positionReader()
           .then((pos) {
-            if (mounted && _isMiniChatOpen) {
+            if (mounted && _panelOpen) {
               _currentChatPosition = pos;
             }
           })
@@ -763,6 +798,26 @@ class _PetOverlayViewState extends State<PetOverlayView> {
       WidgetsBinding.instance.addPostFrameCallback((_) => _maybeSendDiag());
     }
 
+    if (_daily case final source?) {
+      void close() => unawaited(_closeToday());
+      return Padding(
+        padding: const EdgeInsets.all(4),
+        child: DailyGate(
+          source: source,
+          overlay: true,
+          onClose: close,
+          child: DailyBoard(
+            source: source,
+            onClose: close,
+            onPanStart: _onHeaderPanStart,
+            onPanUpdate: _onHeaderPanUpdate,
+            onPanEnd: _onHeaderPanEnd,
+            onPanCancel: _onHeaderPanCancel,
+          ),
+        ),
+      );
+    }
+
     if (_isMiniChatOpen) {
       return Opacity(
         opacity: _voiceWindow ? 0 : 1,
@@ -849,9 +904,13 @@ class _PetOverlayViewState extends State<PetOverlayView> {
                       onVoice: () => unawaited(_menuToChat(mic: true)),
                       onDesk: () => unawaited(_menuToChat(desk: true)),
                       onMusic: (action) => unawaited(_music(action)),
-                      onOpenApp: () => unawaited(_menuOpenApp()),
-                      onMoney: () => unawaited(_menuMoney()),
-                      onRide: () => unawaited(_menuRide()),
+                      onOpenApp: () => unawaited(_menuOpen(_openApp)),
+                      onMoney: () => unawaited(_menuOpen(widget.moneyOpener)),
+                      onRide: () => unawaited(_menuOpen(widget.healthOpener)),
+                      onZDef: () => unawaited(_menuOpen(openZDef)),
+                      onToday: _todayEnabled
+                          ? () => unawaited(_menuToToday())
+                          : null,
                       onClose: () => unawaited(_closeMenu()),
                     ),
                   ),

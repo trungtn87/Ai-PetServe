@@ -12,11 +12,14 @@ Future<bool> openMoney([String command = '']) async {
   }
 }
 
-/// Mở app PetServe Z ở màn Sức khỏe. Z nổi chạy engine riêng nên phải qua Android.
-Future<bool> openHealth() async {
+/// Z nổi chạy engine riêng nên phải mở màn trong app chính qua Android.
+Future<bool> openHealth() => _openScreen('openHealth');
+Future<bool> openZDef() => _openScreen('openZDef');
+
+Future<bool> _openScreen(String method) async {
   try {
     return await const MethodChannel('petserve/app')
-            .invokeMethod<bool>('openHealth') ??
+            .invokeMethod<bool>(method) ??
         false;
   } on PlatformException {
     return false;

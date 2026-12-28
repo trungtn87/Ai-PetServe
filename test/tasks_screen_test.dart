@@ -1,4 +1,7 @@
 import 'package:flutter/services.dart';
+import 'package:petserve/core/theme/app_theme.dart';
+import 'package:petserve/features/actions/plan.dart';
+import 'package:petserve/features/tasks/task_editor.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moneyflow/store.dart';
 import 'package:material_ui/material_ui.dart';
@@ -20,6 +23,7 @@ Future<void> openTasks(
   List<Map<String, Object>> done = const [],
   List<Map<String, Object>> missed = const [],
   bool showMissed = false,
+  ThemeData? theme,
   Future<Object?> Function(MethodCall)? onChange,
 }) async {
   final messenger = tester.binding.defaultBinaryMessenger;
@@ -42,6 +46,8 @@ Future<void> openTasks(
   await tester.runAsync(() => ledger.books());
   await tester.pumpWidget(
     MaterialApp(
+      theme: theme,
+      debugShowCheckedModeBanner: false,
       home: TasksScreen(missed: showMissed, ledger: ledger),
     ),
   );
@@ -54,6 +60,111 @@ Future<void> tapText(WidgetTester tester, String label) async {
 }
 
 void main() {
+  setUpAll(() async {
+    await (FontLoader(
+      'MaterialIcons',
+    )..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'))).load();
+    await (FontLoader('BeVietnamPro')
+          ..addFont(rootBundle.load('assets/fonts/BeVietnamPro-Regular.ttf')))
+        .load();
+  });
+  test('only the trailing bell phrase opts in', () {
+    for (final suffix in [
+      'có chuông',
+      'kèm chuông',
+      'reo chuông',
+      'đổ chuông',
+    ]) {
+      final step = Planner.parse(
+        'nhắc mình 8 giờ tối uống thuốc, $suffix',
+        1,
+        DateTime(2030, 1, 1, 12),
+      )!.steps.single;
+      expect(step.label, 'uống thuốc');
+      expect(step.data['ring'], true);
+    }
+    final door = Planner.parse(
+      'Nhắc mình mai sửa chuông cửa',
+      1,
+      DateTime.now(),
+    )!.steps.single;
+    expect(door.label, 'sửa chuông cửa');
+    expect(door.data['ring'], isNull);
+  });
+  testWidgets('ring toggle when adding from the calendar', (tester) async {
+    final draft = StepDraft(Kind.remind, 'Mẫu', data: {'fromCalendar': true})
+      ..setTime(DateTime(2035, 2, 3, 20));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () => editTaskDraft(context, draft),
+              child: const Text('Mở'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tapText(tester, 'Mở');
+    expect(
+      tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value,
+      isFalse,
+    );
+    await tester.ensureVisible(find.text('Reo chuông'));
+    await tapText(tester, 'Reo chuông');
+    await tester.tap(find.widgetWithText(FilledButton, 'Thêm việc'));
+    await tester.pumpAndSettle();
+    expect(draft.data['ring'], true);
+  });
+  testWidgets('task bell list and editor preserve schedule', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final at = DateTime(2031, 2, 3, 20).millisecondsSinceEpoch;
+    final row = {...task('Uống thuốc', at), 'ring': 1, 'note': 'Sau bữa tối'};
+    final writes = <Map>[];
+    await openTasks(
+      tester,
+      theme: AppTheme.dark(),
+      active: [row, task('Mua sữa', at + 3600000)],
+      onChange: (call) async {
+        if (call.method == 'checkRequiredPermissions') return <String, bool>{};
+        writes.add(call.arguments as Map);
+        return 'exact';
+      },
+    );
+    await tapText(tester, 'Sắp tới');
+    expect(find.bySemanticsLabel(RegExp('Có chuông')), findsOneWidget);
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/linux/tasks_ring.png'),
+    );
+    Future<void> menu(String action) async {
+      await tester.tap(find.byTooltip('Thao tác với việc').first);
+      await tester.pumpAndSettle();
+      await tapText(tester, action);
+    }
+
+    await menu('Sửa');
+    await tester.ensureVisible(find.text('Reo chuông'));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/linux/task_ring_edit.png'),
+    );
+    await tapText(tester, 'Reo chuông');
+    await tapText(tester, 'Cập nhật');
+    await menu('Tắt chuông việc này');
+    expect(writes, hasLength(2));
+    for (final write in writes) {
+      expect(write['ring'], false);
+      expect(write['keepSchedule'], true);
+      expect(write['at'], at);
+    }
+  });
+
   testWidgets('tabs split at local midnight using actual reminder time', (
     tester,
   ) async {

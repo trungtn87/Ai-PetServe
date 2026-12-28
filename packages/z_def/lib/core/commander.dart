@@ -98,9 +98,12 @@ abstract final class SiegeRun {
 /// người chơi, mỗi giây một lượt nghĩ.
 class SiegeCommander {
   /// [lead] xoay thứ tự xây để thử cách đánh khác.
-  SiegeCommander(this.game, {int lead = 0}) : plan = _plan(game.loadout, lead);
+  SiegeCommander(this.game, {int lead = 0, this.focusBoss = true})
+    : plan = _plan(game.loadout, lead);
   final Game game;
   final List<TowerType> plan;
+  final bool focusBoss;
+  final _orders = BossOrders();
   int _last = -1000;
 
   static List<TowerType> _plan(Loadout kit, int lead) {
@@ -149,7 +152,9 @@ class SiegeCommander {
     final before = g.commands.length;
     _build();
     if (g.fighting) {
+      if (focusBoss && g.bossActs) _orders.think(g);
       _skills();
+      g.useMachine();
       _upgrade();
       _surge();
       if (g.fusionOpen && !g.surgeOpen && g.towers.length == g.seats.length) {

@@ -83,7 +83,18 @@ class BoardFx {
     _calls = calls;
   }
 
+  double? chuteX;
+  int _chuteTick = 0;
+
   void observe(Game game) {
+    if (game.machine case final m? when m.kind == ZoneMachine.chute) {
+      final target = m.column.toDouble();
+      final delta = (game.tick - _chuteTick) / 6;
+      chuteX = game.progress.reduced || m.running || chuteX == null
+          ? target
+          : chuteX! + (target - chuteX!).clamp(-delta, delta);
+      _chuteTick = game.tick;
+    }
     _moves(game);
     if (game.strikeRow case final row? when game.tick - strikeAt > hz) {
       strikeAt = game.tick;

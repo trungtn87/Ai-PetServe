@@ -75,12 +75,12 @@ MiniChatPanel panel(
 
 void main() {
   for (final code in ['CLAUDE_TIMEOUT', 'CLAUDE_HTTP_529']) {
-    testWidgets('$code lets Mini Chat handle music locally', (tester) async {
+    testWidgets('$code remains visible for a normal AI turn', (tester) async {
       final repo = InMemoryChatRepository();
       final brain = _Brain();
       await tester.pumpWidget(host(panel(repo, brain: brain)));
       await tester.pumpAndSettle();
-      const prompt = 'Tạm dừng nhạc';
+      const prompt = 'Kể một câu chuyện về âm nhạc';
       await tester.enterText(find.byType(TextField), prompt);
       await tester.testTextInput.receiveAction(TextInputAction.send);
       await tester.pump();
@@ -89,8 +89,8 @@ void main() {
       );
       await tester.pumpAndSettle();
       final reply = (await repo.readConversation()).messages.last;
-      expect(reply.modelUsed, 'petserve.local');
-      expect(reply.content, contains('mở Petserve'));
+      expect(brain.pending.keys, [prompt]);
+      expect(reply.content, 'AI error');
     });
   }
 

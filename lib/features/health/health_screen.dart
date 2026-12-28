@@ -26,8 +26,6 @@ class HealthScreen extends StatefulWidget {
   });
 
   static const routeName = 'health';
-  static int _open = 0;
-  static bool get isOpen => _open > 0;
 
   static Route<void> route() => MaterialPageRoute<void>(
     settings: const RouteSettings(name: routeName),
@@ -66,7 +64,6 @@ class _HealthScreenState extends State<HealthScreen>
   @override
   void initState() {
     super.initState();
-    HealthScreen._open++;
     WidgetsBinding.instance.addObserver(this);
     unawaited(_loadGoal());
     _refresh();
@@ -74,7 +71,6 @@ class _HealthScreenState extends State<HealthScreen>
 
   @override
   void dispose() {
-    HealthScreen._open--;
     WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
     super.dispose();

@@ -15,6 +15,7 @@ import 'board_fx.dart';
 import 'board_painter.dart';
 import 'boss_intro.dart';
 import 'palette.dart';
+import 'command_view.dart';
 import 'pieces.dart';
 import 'result.dart';
 import 'steel.dart';
@@ -82,6 +83,7 @@ class PlayScreenState extends State<PlayScreen>
   int _intro = 0, _ending = 0;
   bool _met = false;
   static const _finale = 900000;
+  int _xpBefore = 0, _paidThrough = -1;
   Payout? payout;
   Discovery? discovery;
   String? _notice;
@@ -136,6 +138,9 @@ class PlayScreenState extends State<PlayScreen>
     progress: widget.campaign.progress,
     battleModules: true,
     freeFusion: true,
+    doctrines: widget.campaign.progress.command.doctrines,
+    zoneMachines: true,
+    bossActs: widget.scenario.boss,
     loadout: Loadout(
       towers: widget.loadout.towers,
       skills: widget.loadout.skills,
@@ -159,8 +164,11 @@ class PlayScreenState extends State<PlayScreen>
   }
 
   void _reset() {
+    _lastBlock = _lastAttack = -1;
     _cards.clear();
     _cardTimer?.cancel();
+    _paidThrough = -1;
+    _xpBefore = widget.campaign.progress.command.xp;
     payout = null;
     discovery = null;
     _offering = _left = false;
@@ -281,8 +289,19 @@ class PlayScreenState extends State<PlayScreen>
     _ticker.start();
   }
 
+  int _lastBlock = -1, _lastAttack = -1;
   void _step() {
     game.step();
+    if (game.mother case final m?) {
+      if (m.blockAt > _lastBlock) {
+        _lastBlock = m.blockAt;
+        game.progress.buzzSoft();
+      }
+      if (m.attackAt > _lastAttack) {
+        _lastAttack = m.attackAt;
+        game.progress.buzzHard();
+      }
+    }
     final before = _cards.length;
     for (final h in game.encountered) {
       if (!widget.campaign.progress.herds.add(h.name)) continue;
@@ -328,6 +347,8 @@ class PlayScreenState extends State<PlayScreen>
       _units = 0;
     }
     if (game.over) {
+      if (_paidThrough >= game.extra) return;
+      _paidThrough = game.extra;
       if (game.phase == Phase.won) {
         if (game.mother != null) {
           widget.campaign.progress.felled(game.bossKind);
@@ -529,7 +550,13 @@ class PlayScreenState extends State<PlayScreen>
           return 'Chạm tháp để dời hoặc đổi chỗ miễn phí ${game.movesLeft} lần';
         }
         if (game.mother case final m? when m.core.hp > 0) {
+          if (m.casting) {
+            return 'Chặn đòn lớn! Dồn Không kích, máy và Bùng sức vào trùm';
+          }
+          if (m.stagger > 0) return 'Trùm đang choáng · Đánh mạnh ngay';
           final stage = switch (m.phase) {
+            _ when m.mad =>
+              m.sides > 0 ? m.kind.advice(true) : 'Tập trung vào cột 4',
             _ when m.kind != BossKind.queen => _weakness(m),
             BossPhase.factory => 'Phá túi trứng ở cột 3 và 5',
             BossPhase.shield =>
@@ -650,6 +677,11 @@ class PlayScreenState extends State<PlayScreen>
         'Đang tạm dừng',
         style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
       ),
+      if (game.doctrines.isNotEmpty)
+        Text(
+          'Học thuyết · ${game.doctrines.map((d) => d.label).join(" · ")}',
+          textAlign: TextAlign.center,
+        ),
       const SizedBox(height: 16),
       FilledButton(
         onPressed: () => setState(_run),
@@ -901,7 +933,8 @@ class PlayScreenState extends State<PlayScreen>
               Positioned.fill(
                 child: BossIntro(
                   game.bossKind,
-                  tip: game.bossKind.tip,
+                  mad: game.mad,
+                  tip: game.bossKind.advice(game.mad),
                   time: 1 - _intro / BossIntro.length,
                   still: game.progress.reduced,
                   onSkip: () => setState(() => _intro = 0),
@@ -994,7 +1027,7 @@ class PlayScreenState extends State<PlayScreen>
         ? (
             'Đợt ${game.wave}/${game.scenario.waves.length}',
             '${game.mother != null
-                ? game.bossKind.label
+                ? game.bossKind.title(game.mad)
                 : (game.leader?.hp ?? 0) > 0
                 ? _chief
                 : game.wave == game.scenario.waves.length
@@ -1270,6 +1303,7 @@ class PlayScreenState extends State<PlayScreen>
                 Expanded(child: _fit(Text('Tường thép · ${game.maxWall} máu'))),
               if (game.fighting || game.over) ...[
                 for (final skill in game.loadout.skills) _skill(skill),
+                if (game.machine case final m?) _machineButton(m),
                 if (game.mech case final m?) _callButton(m),
               ] else
                 _button(prepare ? 'Bắt đầu' : 'Đợt tiếp', _start, fill: _teal),
@@ -1283,6 +1317,116 @@ class PlayScreenState extends State<PlayScreen>
   static const _amber = [GcColors.amberTop, GcColors.amberBottom];
   static const _teal = [GcColors.tealTop, GcColors.tealBottom];
   static const _blue = [Color(0xff4fb0f0), Color(0xff1f5fa8)];
+
+  Widget _machineButton(MachineState m) {
+    final color = m.kind.color;
+    final charged = m.charges > 0;
+    final number = charged
+        ? '${m.power}%'
+        : '${((m.rechargeTicks - m.chargeTicks) / hz).ceil()}s';
+    return Expanded(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 2),
+        child: Tooltip(
+          message: m.kind.hint,
+          child: Semantics(
+            label: '${m.kind.label}, ${m.charges} lượt, $number',
+            button: true,
+            enabled: m.ready,
+            child: GestureDetector(
+              key: const ValueKey('zone-machine'),
+              behavior: HitTestBehavior.opaque,
+              onTap: m.ready && _intro == 0
+                  ? () => setState(() {
+                      if (!game.activateMachine()) return;
+                      _notice = null;
+                      game.progress.buzzSoft();
+                      _fx.observe(game);
+                      _onPhaseChange(Phase.battle);
+                    })
+                  : null,
+              child: SteelPlate(
+                radius: 20,
+                outline: charged && m.power > 0 ? color : null,
+                shade: charged ? 0 : 1 - m.chargeTicks / m.rechargeTicks,
+                padding: const EdgeInsets.symmetric(horizontal: 5),
+                child: LayoutBuilder(
+                  builder: (_, bounds) {
+                    final small = bounds.maxWidth < 90;
+                    final icon = ArtIcon(
+                      m.kind.frame(m.running),
+                      size: small ? 18 : 24,
+                      zoom: 1.38,
+                      plain: color,
+                    );
+                    final info = Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        SizedBox(
+                          height: 18,
+                          child: _fit(
+                            Text(
+                              m.kind.label,
+                              style: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
+                        ),
+                        SizedBox(
+                          height: 18,
+                          child: _fit(
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (small) icon,
+                                for (int i = 0; i < 3; i++)
+                                  Container(
+                                    width: small ? 6 : 8,
+                                    height: small ? 6 : 8,
+                                    margin: EdgeInsets.only(
+                                      right: small ? 2 : 3,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      color: i < m.charges
+                                          ? color
+                                          : GcColors.background,
+                                      border: Border.all(color: Colors.white54),
+                                    ),
+                                  ),
+                                Text(
+                                  number,
+                                  style: TextStyle(
+                                    color: color,
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    );
+                    return small
+                        ? info
+                        : Row(
+                            children: [
+                              icon,
+                              Expanded(child: info),
+                            ],
+                          );
+                  },
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 
   Widget _callButton(WallMech m) => _button(
     m.active
@@ -1352,6 +1496,11 @@ class PlayScreenState extends State<PlayScreen>
     String? tooltip,
   }) {
     final enabled = action != null;
+    final compactSkill =
+        game.machine != null &&
+        game.mech != null &&
+        fill != null &&
+        sub == null;
     final color = fill != null ? Colors.white : accent ?? GcColors.text;
     return Expanded(
       child: Padding(
@@ -1392,7 +1541,7 @@ class PlayScreenState extends State<PlayScreen>
                         : Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              if (icon != null) ...[
+                              if (icon != null && !compactSkill) ...[
                                 Icon(icon, size: 20, shadows: _lift),
                                 const SizedBox(width: 6),
                               ],
@@ -1499,6 +1648,7 @@ class PlayScreenState extends State<PlayScreen>
                         child: _fit(
                           TowerIcon(
                             type,
+                            coating: game.progress.command.paint(type),
                             size: 56,
                             fusion: fused,
                             tier: towerTier(game.progress.level(type)),
@@ -1820,6 +1970,7 @@ class PlayScreenState extends State<PlayScreen>
                       : 'Chương ${chapterOf(widget.level)} · Bài ${stageOf(widget.level)}',
                   rewards: _rewards(),
                 ),
+                CommandResult(campaign, _xpBefore, _save),
                 const SizedBox(height: 12),
                 if (game.extra > 0) ...[
                   ExtraSummary(
@@ -1969,6 +2120,15 @@ class PlayScreenState extends State<PlayScreen>
     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
     child: Column(
       children: [
+        if (game.machine case final m?)
+          ShareRow((
+            icon: ArtIcon(m.kind.frame(true), size: 54, plain: m.kind.color),
+            label: '${m.kind.label} · Chạy ${m.runs} lần',
+            value:
+                '${_number(m.dealt / 1000)} sát thương${m.kind == ZoneMachine.vent ? " · Đóng băng ${_number(m.freezeTicks / hz)} giây" : ""}',
+            share: null,
+            color: m.kind.color,
+          )),
         if (game.mech case final m? when m.calls > 0)
           ShareRow((
             icon: SizedBox.square(
@@ -1985,6 +2145,7 @@ class PlayScreenState extends State<PlayScreen>
           ShareRow((
             icon: TowerIcon(
               t.type,
+              coating: game.progress.command.paint(t.type),
               size: 54,
               tier: t.appearance,
               fusion: t.fusion,
@@ -2030,6 +2191,8 @@ class PlayScreenState extends State<PlayScreen>
           'Năng lượng đã dùng ${_number(game.spent)}  ·  Dư ${_number(game.energy)}',
         ),
         Text('Bùng sức ${game.overloads} lần'),
+        if (game.bossActs)
+          Text('Chặn được ${game.mother?.blocked ?? 0}/2 đòn lớn'),
         for (final pair in game.combos)
           if (!game.battleModules ||
               pair != Combo.burn && pair != Combo.ion ||

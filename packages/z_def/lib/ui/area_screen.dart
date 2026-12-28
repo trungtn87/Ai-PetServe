@@ -15,6 +15,7 @@ import 'boss_intro.dart';
 import 'board_fx.dart';
 import 'board_painter.dart';
 import 'palette.dart';
+import 'command_view.dart';
 import 'pieces.dart';
 import 'steel.dart';
 import 'zones.dart';
@@ -39,6 +40,7 @@ class _AreaScreenState extends State<AreaScreen>
     with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   AreaSession? get session => widget.session;
   AreaPay? pay;
+  int _xpBefore = 0;
   late int _speed = widget.progress.areas.speed;
   void _save() {
     if (!run.done) session?.checkpoint(run);
@@ -80,6 +82,7 @@ class _AreaScreenState extends State<AreaScreen>
     run = next;
     marks = goals;
     count = 1;
+    _xpBefore = widget.progress.command.xp;
     pay = null;
     fx = BoardFx();
     _clear();
@@ -611,8 +614,12 @@ class _AreaScreenState extends State<AreaScreen>
     );
   }
 
-  Widget _icon(TowerType t, double size) =>
-      TowerIcon(t, size: size, tier: towerTier(game.progress.level(t)));
+  Widget _icon(TowerType t, double size) => TowerIcon(
+    t,
+    coating: widget.progress.command.paint(t),
+    size: size,
+    tier: towerTier(game.progress.level(t)),
+  );
 
   Widget _actions(AreaAction? action, Tower? range) {
     final t = source, to = confirm ?? hover;
@@ -782,6 +789,8 @@ class _AreaScreenState extends State<AreaScreen>
           Center(
             child: _line('${s.total} điểm', size: 32, color: GcColors.energy),
           ),
+          if (pay != null && session != null)
+            CommandResult(widget.progress, _xpBefore, session!.save),
           if (entry != null) ...[
             _line('Trụ ${run.wave - 1} đợt · +${pay?.parts ?? 0} linh kiện'),
             if (pay?.record == true)

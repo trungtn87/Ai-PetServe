@@ -83,7 +83,7 @@ Một xác nhận chỉ có hiệu lực cho đúng hành động, đối tượ
 | Tạo việc, nhắc một lần có giờ rõ | Thực hiện theo lựa chọn đã chốt, hiện kết quả và đường sửa. Mơ hồ thì hỏi lại. |
 | Tắt, xóa hoặc thay nhiều lịch, quên dữ liệu, ghi vào dịch vụ khác | Xem trước mục tiêu và tác động, xác nhận theo phạm vi. Không dùng câu AI tự sinh làm xác nhận. |
 | Nội dung xuất phát từ ảnh, Sheet, tài liệu và câu trả lời từ model | Chỉ là thông tin để đọc. Muốn chuyển thành hành động phải có yêu cầu riêng của Owner. |
-| Phiên báo thức đang reo | Chỉ luồng nhiệm vụ và thoát khẩn cấp hiện có có quyền kết thúc. Chưa mở quyền cho chat hay kết nối khác. |
+| Phiên báo thức đang reo | Lịch bật nhiệm vụ chỉ kết thúc khi hoàn thành hoặc thoát khẩn cấp. Lịch chỉ đổ chuông cho phép tắt một chạm sau khi Android đối chiếu mã phiên và chế độ. Chưa mở quyền cho chat hay kết nối khác. |
 
 ## 6. Mở rộng theo chiều sâu
 

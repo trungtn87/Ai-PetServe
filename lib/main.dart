@@ -41,6 +41,9 @@ import 'features/ai_brain/gemini_ai_brain_provider.dart';
 import 'features/ai_brain/model_catalog.dart';
 import 'features/control_panel/control_panel_screen.dart';
 import 'features/drive_hub/drive_hub_service.dart';
+import 'features/app_routes.dart';
+import 'features/personal_memory/private_note_host.dart';
+import 'features/share_capture/memory_share_host.dart';
 import 'features/health/health_screen.dart';
 import 'features/google_drive/google_drive_backend.dart';
 import 'features/memory/memory_repository.dart';
@@ -172,7 +175,10 @@ class _PetserveAppState extends State<PetserveApp> {
 
   final GlobalKey<ControlPanelScreenState> _panelKey =
       GlobalKey<ControlPanelScreenState>();
+  final _routes = AppRoutes();
   final _navigatorKey = GlobalKey<NavigatorState>();
+  late final _privateShares = MemoryShareHost(_navigatorKey);
+  late final _privateNotes = PrivateNoteHost(_navigatorKey);
   final _alarmStorage = AlarmStorage();
   late final AlarmSessionController _alarmController;
   late final BriefingRepository _briefing;
@@ -193,21 +199,22 @@ class _PetserveAppState extends State<PetserveApp> {
       );
       final nav = _navigatorKey.currentState;
       if (!mounted || route == null || nav == null) return;
+      if (route == AppRoutes.zDef) {
+        unawaited(_routes.openZDef());
+        return;
+      }
+      if (route == 'countdown') {
+        _routes.openCountdown();
+        return;
+      }
       if (route == HealthScreen.routeName) {
-        // Đã mở sẵn thì quay về màn đó, không chồng thêm một màn nữa.
-        if (HealthScreen.isOpen) {
-          nav.popUntil(
-            (page) =>
-                page.isFirst || page.settings.name == HealthScreen.routeName,
-          );
-        } else {
-          unawaited(nav.push<void>(HealthScreen.route()));
-        }
+        _routes.openHealth();
         return;
       }
       unawaited(
         nav.push<void>(
           MaterialPageRoute(
+            settings: RouteSettings(name: route),
             builder: (_) => switch (route) {
               'transfers' => const TransferScreen(),
               'notices' => const NoticesScreen(),
@@ -224,6 +231,8 @@ class _PetserveAppState extends State<PetserveApp> {
   @override
   void initState() {
     super.initState();
+    _privateShares.attach();
+    _privateNotes.attach();
     _ownsDriveHubService = widget.driveHubService == null;
     _ownsAiBrain = widget.aiBrain == null;
     _ownsMemoryRepo = widget.memoryRepository == null;
@@ -293,6 +302,8 @@ class _PetserveAppState extends State<PetserveApp> {
 
   @override
   void dispose() {
+    _privateShares.dispose();
+    _privateNotes.dispose();
     unregisterMusicCommands();
     if (AlarmPlatform.instance.supported) {
       _tasksRoute.setMethodCallHandler(null);
@@ -317,6 +328,7 @@ class _PetserveAppState extends State<PetserveApp> {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       navigatorKey: _navigatorKey,
+      navigatorObservers: [_routes],
       builder: (context, child) => AlarmHost(
         navigatorKey: _navigatorKey,
         controller: _alarmController,
@@ -329,6 +341,7 @@ class _PetserveAppState extends State<PetserveApp> {
       darkTheme: AppTheme.dark(),
       home: ControlPanelScreen(
         key: _panelKey,
+        routes: _routes,
         permissionService: widget.permissionService,
         bridge: widget.bridge,
         keyStorage: _keyStorage,

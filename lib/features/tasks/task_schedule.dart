@@ -119,6 +119,7 @@ DateTime? nextTaskPreview(
 
 Map<String, dynamic> storedRule(Map<String, dynamic> row) => {
   'rule': row['rule'],
+  if (row.containsKey('ring')) 'ring': row['ring'] == 1 || row['ring'] == true,
   'calendar': row['calendar'] ?? 'solar',
   if (row['advance_days'] case final String offsets)
     'advanceDays': offsets.isEmpty

@@ -1,0 +1,222 @@
+part of 'plan.dart';
+
+/// Recognize phone commands without effects. Routing, card edits and session
+/// checks live with the planner and runner, outside this reusable reader.
+abstract final class OfflineCommands {
+  static final _prefix = RegExp(r'^z\s+oi[,:!\s]+', caseSensitive: false);
+  static String stripGreeting(String text) =>
+      InterpreterMode.command(text.trim().replaceFirst(_prefix, ''));
+
+  static String _fold(String text) => foldVietnamese(Planner.normalize(text));
+  static final _intent = RegExp(
+    r'(?:^|[^a-z0-9])(?:dem nguoc|hen gio|bo dem|bat dau dem|bao thuc|'
+    r'(?:mo|phat|bat|dung|tat|tiep tuc) (?:nhac|bai)|tam dung|'
+    r'bai (?:truoc|sau|tiep theo)|chuyen bai|phat ngau nhien|nghe tiep|phat tiep|'
+    r'dung han nhac|tat (?:random|ngau nhien)|con bao lau)(?![a-z0-9])',
+  );
+  static final _guard = RegExp(
+    r'''['“”"‘’\x60]|(?:^|[ ,:])(?:dung co|cho co|khoi|neu|gia su|vi du|giai thich|voi dieu kien|khi .* thi|hay dich|dich|translate)(?:[ ,:]|$)''',
+  );
+  static final _negative = RegExp(
+    r'(?:^| )(?:đừng|chớ|thôi|khỏi|không|khong|dung|cho) (?:cần |can |có |co )?(?:(?:mở|mo|phát|phat|bật|bat|tắt|tat|tạm|tam|dừng|dung|đếm|dem|hẹn|hen|xem|hủy|huỷ|huy|chuyển|chuyen|bài|bai) )',
+  );
+
+  static bool protected(String text) {
+    final line = Planner.normalize(text);
+    final folded = foldVietnamese(line);
+    return _intent.hasMatch(folded) &&
+        (_guard.hasMatch(folded) ||
+            RegExp(r'^(?:đừng|chớ|không|khỏi|thôi|khong)[ ,:]')
+                .hasMatch(line) ||
+            _negative.hasMatch(line));
+  }
+
+  static StepDraft ask(String message) => StepDraft(Kind.unknown, message)
+    ..checked = false
+    ..stage = Stage.clarify;
+
+  static final _start = RegExp(
+    r'^(?:dem nguoc|hen gio|bat dau dem(?: nguoc)?)(?: sau)?(?: (.*))?$',
+  );
+  // Restore accents only on duration words so we can reuse spoken numbers.
+  static final _words = <String, String>{
+    for (final word in [
+      ...Planner._digits.keys,
+      'trăm',
+      'tư',
+      'lăm',
+      'giờ',
+      'phút',
+      'giây',
+    ])
+      foldVietnamese(word): word,
+  };
+  static String _durationWords(String text) {
+    if (!RegExp(r'[a-z]{2,} ').hasMatch(text)) return text;
+    final parts = text.split(' ');
+    for (var i = 0; i < parts.length; i++) {
+      final word = parts[i];
+      if (word == 'muoi') {
+        parts[i] = i > 0 && Planner._digits.containsKey(parts[i - 1])
+            ? 'mươi'
+            : 'mười';
+      } else {
+        parts[i] = _words[word] ?? word;
+      }
+    }
+    return _fold(parts.join(' '));
+  }
+
+  static final _duration = RegExp(r'(\d+)\s*(gio|phut|giay|h|p|s)(?![a-z])');
+
+  // Consume the entire duration. Don't accept a prefix of a choice or decimal.
+  static int? _seconds(String text) {
+    var total = 0, end = 0, previous = 3601;
+    for (final match in _duration.allMatches(text)) {
+      final gap = text.substring(end, match.start).trim();
+      if (gap.isNotEmpty && (end == 0 || !const {'va', ','}.contains(gap))) {
+        return null;
+      }
+      final unit = switch (match[2]) {
+        'gio' || 'h' => 3600,
+        'phut' || 'p' => 60,
+        _ => 1,
+      };
+      final number = int.tryParse(match[1]!);
+      if (unit >= previous ||
+          number == null ||
+          number > (0x7fffffff - total) ~/ unit) {
+        return null;
+      }
+      total += number * unit;
+      previous = unit;
+      end = match.end;
+    }
+    return end == text.length && total > 0 ? total : null;
+  }
+
+  // Match the complete interval sentence before the planner splits at commas
+  // or "rồi". A bare "hẹn" requires both a duration and a repetition cue.
+  static StepDraft? series(String input) {
+    final raw = stripGreeting(input);
+    final line = _fold(raw);
+    final start = RegExp(
+      r'^(dem nguoc|hen gio|hen|bat dau dem nguoc) (?:sau )?(.+)$',
+    ).firstMatch(line);
+    if (start == null || protected(raw)) return null;
+    var body = start[2]!
+        .replaceAll(RegExp(r'[,\.]\s*'), ' ')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+    const countIssue = 'Bạn muốn đếm mấy lượt? Chọn từ 1 đến 99.';
+    final suffix = RegExp(
+      r' (?:x\s*(\d+)|(?:(?:lap(?: lai)?|lam) )?((?:[a-z]+ ){0,2}[a-z]+|\d+) (?:lan|luot|vong|hiep|set))(?: lien tuc)?$',
+    ).firstMatch(body);
+    int? rounds;
+    if (suffix != null) {
+      var count = suffix[1] ?? suffix[2]!;
+      // Use the duration vocabulary to turn "ba", "hai mươi tư", etc. into digits.
+      rounds = int.tryParse(_durationWords('$count giay').split(' ').first);
+      body = body.substring(0, suffix.start);
+    } else if (!body.contains(' nghi ') &&
+        !body.endsWith(' lap lai') &&
+        !body.endsWith(' lap')) {
+      return null;
+    }
+    body = body.replaceFirst(RegExp(r' lap(?: lai)?$'), '');
+    final phases = body.split(RegExp(r' (?:roi )?(?:lai )?dem nguoc '));
+    final durations = phases.first.split(' nghi ');
+    final work = _seconds(_durationWords(durations.first));
+    if (work == null) return null;
+    final rest = durations.length == 1
+        ? 0
+        : _seconds(_durationWords(durations.last));
+    if (durations.length > 2 || rest == null || phases.length > 2) return null;
+    if (phases.length == 2 && _seconds(_durationWords(phases.last)) != work) {
+      return ask('Các lượt cần dài bằng nhau. Bạn muốn mỗi lượt bao lâu?');
+    }
+    if (rounds == null || rounds < 1 || rounds > 99) return ask(countIssue);
+    if (rounds > 1 && work < 10) return ask('Mỗi lượt cần ít nhất 10 giây.');
+    if (rounds > 1 && rest != 0 && (rest < 5 || rest > 3600)) {
+      return ask('Chọn nghỉ từ 5 giây đến 1 giờ hoặc không nghỉ.');
+    }
+    if (work * rounds + rest * (rounds - 1) > 0x7fffffff) {
+      return ask('Tổng thời gian quá dài. Bạn muốn đếm bao lâu?');
+    }
+    return StepDraft(
+      Kind.countdown,
+      raw,
+      data: {
+        'seconds': work,
+        'rounds': rounds,
+        'restSeconds': rounds == 1 ? 0 : rest,
+      },
+    );
+  }
+
+  static StepDraft? read(String input) {
+    final raw = stripGreeting(input);
+    final line = _fold(raw);
+    if (protected(raw)) return ask('Z chưa thực hiện. Hãy gửi lệnh trực tiếp.');
+    if (RegExp(r'(?:^| )(?:tren may tinh|tren pc|z desk)(?: |$)')
+        .hasMatch(line)) {
+      return null;
+    }
+    if (line == 'tat chuong dem nguoc' || line == 'tat chuong hen gio') {
+      return StepDraft(Kind.cancelCountdown, raw, data: {'silence': true});
+    }
+    if (RegExp(r'^(?:huy|tat|dung) (?:bo dem(?: nguoc)?|dem nguoc|hen gio)$')
+        .hasMatch(line)) {
+      return StepDraft(Kind.cancelCountdown, raw);
+    }
+    final followUp = line == 'con bao lau' || line == 'con bao lau nua';
+    if (followUp ||
+        RegExp(
+          r'^(?:(?:bo )?dem(?: nguoc)?|hen gio) con (?:lai )?(?:bao lau(?: nua)?|may phut|bao nhieu(?: thoi gian| phut| giay)?)$',
+        ).hasMatch(line) ||
+        RegExp(r'^con bao lau (?:nua )?(?:thi )?het gio(?: dem nguoc)?$')
+            .hasMatch(line)) {
+      return StepDraft(
+        Kind.remaining,
+        raw,
+        data: {if (followUp) 'followUp': true},
+      );
+    }
+    final repeat = series(raw);
+    if (repeat != null) return repeat;
+    final start = _start.firstMatch(line);
+    if (start != null) {
+      final seconds = _seconds(_durationWords(start[1] ?? ''));
+      return seconds == null
+          ? ask('Bạn muốn đếm ngược bao lâu? Ví dụ “1 phút 30 giây”.')
+          : StepDraft(Kind.countdown, raw, data: {'seconds': seconds});
+    }
+    if (RegExp(
+          r'^(?:xem|liet ke|cho (?:anh|toi|minh) xem) (?:(?:tat ca|cac|danh sach) )?bao thuc(?: (?:dang )?(?:bat va tat|bat|tat))?$',
+        ).hasMatch(line) ||
+        line == 'danh sach bao thuc') {
+      return StepDraft(
+        Kind.alarms,
+        raw,
+        data: {
+          if (!line.endsWith('bat va tat') &&
+              (line.endsWith(' bat') || line.endsWith(' tat')))
+            'enabled': line.endsWith(' bat'),
+        },
+      );
+    }
+    final music = parseMusicCommand(raw, preserveTitle: true);
+    if (music == null || music.$1 == 'download') return null;
+    if (music.$1 == 'title' &&
+        RegExp(
+          r'^(?:hat )?(?:nay|gi|nao|do|tap|viet|hoc|tren may tinh)(?: |$)|(?:^| )(?:tren may tinh|z desk|https?://)',
+        ).hasMatch(foldVietnamese(music.$2))) {
+      return null;
+    }
+    return StepDraft(
+      Kind.music,
+      raw,
+      data: {'action': music.$1, 'value': music.$2},
+    );
+  }
+}

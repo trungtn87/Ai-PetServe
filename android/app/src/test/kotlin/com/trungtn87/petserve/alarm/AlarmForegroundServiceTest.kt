@@ -118,6 +118,17 @@ class AlarmForegroundServiceTest {
         assertTrue(RecordingOverlay.calls.isEmpty())
     }
 
+    @Test fun directDismissOnlyAppliesToThePlainOccurrence() {
+        prefs.edit().putString("queue", """[{"id":"first","englishMission":false},{"id":"second"}]""").commit()
+        service.onStartCommand(null, 0, 1)
+        assertEquals(false, AlarmForegroundService.snapshot(service)?.get("englishMission"))
+        assertThrows(IllegalStateException::class.java) { service.pause(60) }
+        service.dismiss("first", direct = true)
+        assertEquals(true, AlarmForegroundService.snapshot(service)?.get("englishMission"))
+        assertThrows(IllegalStateException::class.java) { service.dismiss("second", direct = true) }
+        assertEquals("second", AlarmForegroundService.snapshot(service)?.get("alarmId"))
+    }
+
     @Test fun overlayStaysHiddenUntilLastAlarmIsDismissed() {
         prefs.edit().putString("queue", """[{"id":"first"},{"id":"second"}]""").commit()
         service.onStartCommand(null, 0, 1)

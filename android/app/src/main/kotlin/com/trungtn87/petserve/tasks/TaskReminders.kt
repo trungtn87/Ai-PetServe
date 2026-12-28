@@ -10,6 +10,11 @@ import android.content.Intent
 import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
 import android.os.Build
+import android.os.SystemClock
+import com.trungtn87.petserve.alarm.AlarmForegroundService
+import com.trungtn87.petserve.alarm.AlarmScheduler
+import com.trungtn87.petserve.alarm.RingItem
+import com.trungtn87.petserve.alarm.RingService
 import android.provider.Settings
 import com.trungtn87.petserve.MainActivity
 import com.trungtn87.petserve.alarm.PersonalReminderReceiver
@@ -63,7 +68,7 @@ internal class TaskReminders(private val context: Context, private val clock: ()
     private val legacy = context.getSharedPreferences("personal_reminders", Context.MODE_PRIVATE)
     private val summary = context.getSharedPreferences("z_task_notifications", Context.MODE_PRIVATE)
     private val fields = """t.*, r.rule, r.local_time, r.zone, r.rule_day, r.rule_month,
-        r.leap_march, r.calendar, r.advance_days, r.next_at, r.registration"""
+        r.leap_march, r.calendar, r.advance_days, r.next_at, r.registration, r.ring"""
     private val joined = "SELECT $fields FROM tasks t JOIN reminders r ON t.id=r.task_id"
     private val activeFields = """$fields, (
         SELECT scheduled_at FROM occurrences WHERE reminder_id=r.id
@@ -200,6 +205,9 @@ internal class TaskReminders(private val context: Context, private val clock: ()
         require(id.isNotBlank() && title.length in 1..200 && note.length <= 2000)
         val requested = args.getLong("at")
         val old = db.rows("$joined WHERE t.id=?", id).firstOrNull()
+        val ring = if (args.has("ring")) {
+            if (args.optBoolean("ring") || args.optInt("ring") == 1) 1 else 0
+        } else (old?.get("ring") as? Long)?.toInt() ?: 0
         if (old != null && !args.has("version") && !args.has("expected")) {
             if (old["title"] != title || old["status"] != "active" ||
                 old["due_at"] != requested || old["rule"] != args.optString("rule", "once")) return "changed"
@@ -211,6 +219,9 @@ internal class TaskReminders(private val context: Context, private val clock: ()
             val advances = old.recurrence().advances(args, old)
             val changed = db.atomic(commitIf = { it }) {
                 if (!updateTask(id, old["version"] as Long, values("title" to title, "note" to note))) return@atomic false
+                db.update("reminders", values("ring" to ring), "id=?", arrayOf(id))
+                // Editing an already posted task silences it, without moving snoozes.
+                db.execSQL("UPDATE occurrences SET ring_until=0 WHERE reminder_id=? AND status='posted' AND ring_until IS NOT NULL", arrayOf(id))
                 if (advances != old["advance_days"]) {
                     check(db.update("reminders", values("advance_days" to advances, "advance_from" to clock()),
                         "id=?", arrayOf(id)) == 1)
@@ -232,11 +243,12 @@ internal class TaskReminders(private val context: Context, private val clock: ()
         db.atomic {
             if (old == null) {
                 insert(id, title, note, "local", at, repeat, advances)
+                if (ring == 1) db.update("reminders", values("ring" to 1), "id=?", arrayOf(id))
             } else {
                 check(updateTask(id, old["version"] as Long, values("title" to title, "note" to note, "due_at" to at)))
                 val reminder = db.rows("SELECT version FROM reminders WHERE id=?", id).single()
                 val version = reminder["version"] as Long
-                check(db.update("reminders", values("rule" to repeat.rule, "local_time" to repeat.time.toString(),
+                check(db.update("reminders", values("ring" to ring, "rule" to repeat.rule, "local_time" to repeat.time.toString(),
                     "zone" to zone.id, "rule_day" to repeat.day, "rule_month" to repeat.month,
                     "calendar" to repeat.calendar, "advance_days" to advances, "advance_from" to now,
                     "leap_march" to if (repeat.march) 1 else 0, "next_at" to at, "registration" to "pending",
@@ -337,7 +349,7 @@ internal class TaskReminders(private val context: Context, private val clock: ()
             "skip" -> "skipped"
             else -> "snoozed"
         }
-        if (db.update("occurrences", values("status" to status, "fire_at" to fire, "version" to version + 1),
+        if (db.update("occurrences", values("status" to status, "fire_at" to fire, "ring_until" to null, "version" to version + 1),
                 "id=? AND version=? AND status IN $ACTIVE_OCCURRENCE_STATUSES",
                 arrayOf(item["id"].toString(), version.toString())) != 1) return false
         if (oneShot && action != "snooze") return stop(row, status)
@@ -523,6 +535,55 @@ internal class TaskReminders(private val context: Context, private val clock: ()
         }
     }
 
+    private val boot get() = Settings.Global.getInt(context.contentResolver, "boot_count", -1)
+
+    private fun ordinary(row: Map<String, Any?>, silent: Boolean) {
+        val id = row["reminder_id"] as String
+        val at = row["scheduled_at"] as Long
+        val version = row["version"] as Long
+        val title = row["title"] as String
+        val b = builder(if (silent) MISSED_CHANNEL else CHANNEL).setContentTitle("Z nhắc bạn")
+            .setContentText(title).setStyle(Notification.BigTextStyle().bigText(title)).setContentIntent(open(false))
+            .addAction(Notification.Action.Builder(null, "Hoãn", token("snooze", id, at, version)).build())
+            .addAction(Notification.Action.Builder(null, "Xong", token("done", id, at, version)).build())
+        notices.notify(noticeTag(id, at), NOTICE, b.build())
+    }
+
+    private val posted = """SELECT o.*,t.title,t.note FROM occurrences o JOIN tasks t ON o.reminder_id=t.id
+        WHERE o.status='posted' AND t.status='active'"""
+
+    // Called on worker after audio has already stopped, including stale button presses.
+    fun finishRing(id: String, at: Long, version: Long, op: String) {
+        db.execSQL("""UPDATE occurrences SET ring_until=NULL WHERE reminder_id=? AND scheduled_at=?
+            AND status='posted' AND version=?""", arrayOf<Any>(id, at, version))
+        try {
+            if (op == "done" || op == "snooze") notification(op, id, at, version)
+        } finally {
+            db.rows("$posted AND o.reminder_id=? AND o.scheduled_at=?", id, at).singleOrNull()?.let {
+                if (it["ring_until"] == null && allowed(CHANNEL)) ordinary(it, true)
+            }
+        }
+    }
+
+    fun reconcileRinging(restore: Boolean = false) {
+        val active = mutableListOf<RingItem>()
+        val now = SystemClock.elapsedRealtime()
+        for (row in db.rows("$posted AND o.ring_until IS NOT NULL ORDER BY o.fire_at,o.id")) {
+            val until = row["ring_until"] as Long
+            val id = row["reminder_id"] as String
+            val at = row["scheduled_at"] as Long
+            val version = row["version"] as Long
+            if (restore || row["ring_boot"] != boot.toLong() || until <= now ||
+                AlarmForegroundService.hasAlarm(AlarmScheduler(context))) {
+                finishRing(id, at, version, "silence")
+            } else {
+                active.add(RingItem(id, until, "Z nhắc bạn", row["title"] as String,
+                    row["fire_at"] as Long, null, at, version, row["note"] as String))
+            }
+        }
+        RingService.syncTasks(context, active)
+    }
+
     private fun publish(restore: Boolean) {
         val visible = if (restore) mutableSetOf<String>() else null
         for (notice in notices.activeNotifications) {
@@ -534,19 +595,18 @@ internal class TaskReminders(private val context: Context, private val clock: ()
             if (occurrence(id, at)?.get("status") !in listOf("posted", "pending")) notices.cancel(tag, NOTICE)
         }
         if (visible != null) restorePosted(visible)
-        if (allowed(CHANNEL)) for (row in db.rows("""SELECT o.*,t.title FROM occurrences o
-            JOIN tasks t ON o.reminder_id=t.id WHERE o.status='pending' AND t.status='active'""")) {
-            val id = row["reminder_id"] as String
-            val at = row["scheduled_at"] as Long
-            val version = row["version"] as Long
-            val title = row["title"] as String
-            notices.notify(noticeTag(id, at), NOTICE, builder(CHANNEL).setContentTitle("Z nhắc bạn")
-                .setContentText(title).setStyle(Notification.BigTextStyle().bigText(title)).setContentIntent(open(false))
-                .addAction(Notification.Action.Builder(null, "Hoãn", token("snooze", id, at, version)).build())
-                .addAction(Notification.Action.Builder(null, "Xong", token("done", id, at, version)).build()).build())
-            db.execSQL("UPDATE occurrences SET status='posted' WHERE id=? AND version=? AND status='pending'",
-                arrayOf(row["id"], version))
+        if (allowed(CHANNEL)) for (row in db.rows("""SELECT o.*,t.title,r.ring FROM occurrences o
+            JOIN tasks t ON o.reminder_id=t.id JOIN reminders r ON r.id=o.reminder_id
+            WHERE o.status='pending' AND t.status='active' ORDER BY o.fire_at,o.id""")) {
+            val ring = !restore && row["ring"] == 1L && clock() - (row["fire_at"] as Long) <= 600_000 &&
+                !AlarmForegroundService.hasAlarm(AlarmScheduler(context))
+            if (!ring) ordinary(row, false)
+            val fields = values("status" to "posted", "ring_until" to if (ring) SystemClock.elapsedRealtime() + 300_000 else null,
+                "ring_boot" to if (ring) boot else null)
+            db.update("occurrences", fields, "id=? AND version=? AND status='pending'",
+                arrayOf(row["id"].toString(), row["version"].toString()))
         }
+        reconcileRinging(restore)
         val count = db.rows("SELECT COUNT(*) AS count FROM occurrences WHERE status='missed'").single()["count"] as Long
         if (count == 0L) {
             notices.cancel("missed", NOTICE)

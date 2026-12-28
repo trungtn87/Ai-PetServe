@@ -264,12 +264,20 @@ class LocalMusic {
       } else if (action == 'title') {
         final query = normalizeMusicText(title);
         final names = files.map((f) => normalizeMusicText(f.title)).toList();
-        var index = names.indexOf(query);
-        if (index < 0) index = names.indexWhere((name) => name.contains(query));
-        if (index < 0) {
+        final exact = names.contains(query);
+        final matches = names.indexed
+            .where(
+              (entry) => exact ? entry.$2 == query : entry.$2.contains(query),
+            )
+            .take(2)
+            .toList();
+        if (matches.length > 1) {
+          return 'Có nhiều bài khớp “$title”. Bạn cho Z tên bài đầy đủ nhé.';
+        }
+        if (matches.isEmpty) {
           return 'Z chưa tìm thấy bài “$title” trong Nhạc trên máy.';
         }
-        await _start(files, index);
+        await _start(files, matches.single.$1);
       } else {
         await _start(files, 0);
       }

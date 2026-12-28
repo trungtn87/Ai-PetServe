@@ -20,11 +20,20 @@ class PersonalReminderReceiver : BroadcastReceiver() {
                 pending.finish()
             }
         }
+        val ring = intent.data?.takeIf { it.scheme == "z-ring" }
+        if (ring != null) {
+            val (id, at, version) = ring.pathSegments
+            RingService.removeTask(id, at.toLong(), version.toLong())
+            RingService.refresh(context)
+        }
         val work = Runnable {
             try {
                 val tasks = TaskReminders(context.applicationContext)
                 val data = intent.data
-                if (data?.authority in listOf("snooze", "done")) {
+                if (ring != null) {
+                    val (id, at, version) = ring.pathSegments
+                    tasks.finishRing(id, at.toLong(), version.toLong(), requireNotNull(ring.authority))
+                } else if (data?.authority in listOf("snooze", "done")) {
                     val (id, at, version) = requireNotNull(data).pathSegments
                     tasks.notification(requireNotNull(data.authority), id, at.toLong(), version.toLong())
                 } else {

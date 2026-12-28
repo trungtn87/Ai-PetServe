@@ -14,6 +14,28 @@ class PetMenuSettings extends StatefulWidget {
 
 class _PetMenuSettingsState extends State<PetMenuSettings> {
   PetMenuSetup? setup;
+  DailyPreferences daily = const DailyPreferences();
+  bool savingDaily = false;
+
+  Future<void> _saveDaily({bool? show, bool? count, bool? evening}) async {
+    setState(() => savingDaily = true);
+    try {
+      final saved = await daily.save(
+        show: show,
+        count: count,
+        evening: evening,
+      );
+      if (mounted) setState(() => daily = saved);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Chưa lưu được tùy chọn Hôm nay.')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => savingDaily = false);
+    }
+  }
 
   @override
   void initState() {
@@ -28,6 +50,9 @@ class _PetMenuSettingsState extends State<PetMenuSettings> {
     } catch (_) {
       loaded = PetMenuSetup.standard;
     }
+    try {
+      daily = await DailyPreferences.load();
+    } catch (_) {}
     if (mounted) setState(() => setup = loaded);
   }
 
@@ -66,7 +91,8 @@ class _PetMenuSettingsState extends State<PetMenuSettings> {
         leading: const Icon(Icons.touch_app_outlined),
         title: const Text('Menu giữ Z'),
         subtitle: Text(
-          'Đang bật ${current.shown.length}/${PetMenuItem.values.length} mục',
+          'Đang bật ${current.shown.length}/${PetMenuItem.values.length} mục'
+          '${daily.show ? ' + Hôm nay' : ''}',
         ),
         children: <Widget>[
           const Padding(
@@ -104,15 +130,43 @@ class _PetMenuSettingsState extends State<PetMenuSettings> {
                 ),
             ],
           ),
+          const Divider(),
+          SwitchListTile(
+            title: const Text('Hôm nay'),
+            subtitle: const Text('Thêm lối tắt ở cuối menu giữ Z.'),
+            value: daily.show,
+            onChanged: savingDaily ? null : (v) => _saveDaily(show: v),
+          ),
+          if (daily.show)
+            SwitchListTile(
+              title: const Text('Hiện số hạn MoneyFlow trên Z'),
+              subtitle: const Text('Chỉ đếm các khoản đến hạn hôm nay.'),
+              value: daily.count,
+              onChanged: savingDaily ? null : (v) => _saveDaily(count: v),
+            ),
+          SwitchListTile(
+            title: const Text('Đưa tổng kết lên đầu từ 20 giờ'),
+            subtitle: const Text('Chỉ khi mở bảng Hôm nay trong ứng dụng.'),
+            value: daily.evening,
+            onChanged: savingDaily ? null : (v) => _saveDaily(evening: v),
+          ),
           Align(
             alignment: Alignment.centerRight,
             child: Padding(
               padding: const EdgeInsets.fromLTRB(16, 0, 8, 8),
               child: TextButton.icon(
                 key: const Key('pet-menu-reset'),
-                onPressed: current.isStandard
+                onPressed:
+                    savingDaily ||
+                        (current.isStandard &&
+                            !daily.show &&
+                            !daily.count &&
+                            daily.evening)
                     ? null
-                    : () => _apply(PetMenuSetup.standard),
+                    : () {
+                        _apply(PetMenuSetup.standard);
+                        _saveDaily(show: false, count: false, evening: true);
+                      },
                 icon: const Icon(Icons.restart_alt),
                 label: const Text('Về mặc định'),
               ),

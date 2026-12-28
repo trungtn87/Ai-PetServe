@@ -163,6 +163,7 @@ class _TreeState extends State<EvolutionTree>
                           opacity: p.owns(t) ? 1 : .45,
                           child: TowerIcon(
                             t,
+                            coating: p.command.paint(t),
                             size: 44,
                             tier: towerTier(p.level(t)),
                             apex: p.apex[t],
@@ -318,6 +319,7 @@ class _TreeState extends State<EvolutionTree>
                     opacity: p.owns(t) ? 1 : .5,
                     child: TowerIcon(
                       t,
+                      coating: p.command.paint(t),
                       size: 170,
                       tier: towerTier(p.level(t)),
                       apex: p.apex[t],
@@ -559,7 +561,12 @@ class _TreeState extends State<EvolutionTree>
       [
         Row(
           children: [
-            TowerIcon(f.base, size: 68, fusion: f),
+            TowerIcon(
+              f.base,
+              coating: p.command.paint(f.base),
+              size: 68,
+              fusion: f,
+            ),
             const SizedBox(width: 10),
             Expanded(
               child: Column(

@@ -1,9 +1,13 @@
-import 'package:moneyflow/deadlines.dart';
+import 'dart:isolate';
+import 'dart:ui';
+
+import 'package:flutter/services.dart';
 import 'package:moneyflow/store.dart';
 import 'package:moneyflow/finance.dart';
 
 import '../alarm/data/alarm_platform.dart';
 import '../alarm/domain/countdown_tool.dart';
+import '../daily_dashboard/daily_data.dart';
 import '../memory/memory_repository.dart';
 import '../memory/sqlite_memory_repository.dart';
 import '../music/music_commands.dart';
@@ -293,6 +297,7 @@ class ActionRunner {
       'id': target?['id'] ?? step.id,
       'at': at.millisecondsSinceEpoch,
       'title': title,
+      if (data.containsKey('ring')) 'ring': data['ring'],
       if (target != null) 'version': target['version'],
       if (data['note'] != null) 'note': data['note'],
       if (data['wallDate'] != null) 'wallDate': data['wallDate'],
@@ -346,6 +351,171 @@ class ActionRunner {
         '${stamp(DateTime.fromMillisecondsSinceEpoch(data['savedAt'] as int))}';
   }
 
+  /// Claim one effect before invoking Android. With splitting off the slot
+  /// remains disabled, so the result exists only in the originating panel.
+  Future<Plan?> runImmediate(
+    Plan plan,
+    Plan? previous, {
+    required bool enabled,
+    required int lastMessageId,
+  }) async {
+    if (!plan.immediate || plan.steps.length != 1 || previous?.busy == true) {
+      return null;
+    }
+    final step = plan.steps.single;
+    if (step.stage != Stage.draft && step.stage != Stage.clarify) return null;
+    final name = 'petserve.phone.command.${plan.session}';
+    final lock = ReceivePort();
+    if (!IsolateNameServer.registerPortWithName(lock.sendPort, name)) {
+      lock.close();
+      return null;
+    }
+    try {
+      Future<bool> current() async {
+        final state = await slot.repo.readConversation(limit: 0);
+        if (state.session != plan.session ||
+            state.interpreter != null ||
+            state.lastInsertedId != lastMessageId) {
+          return false;
+        }
+        return enabled ? slot.current(plan) : !(await slot.read()).$1;
+      }
+
+      if (step.data['followUp'] == true) {
+        final recent =
+            previous != null &&
+            previous.immediate &&
+            previous.session == plan.session &&
+            previous.expires > plan.created &&
+            previous.steps.any(
+              (item) =>
+                  item.stage == Stage.done &&
+                  (item.kind == Kind.countdown ||
+                      item.kind == Kind.remaining) &&
+                  item.result != CountdownTool.inactive &&
+                  item.data['messageId'] == lastMessageId,
+            );
+        if (!recent) {
+          step.stage = Stage.clarify;
+          step.result = 'Bạn đang hỏi về bộ đếm hay việc khác?';
+        }
+      }
+      if (step.stage == Stage.draft) {
+        step.stage = Stage.running;
+        step.data['started'] = plan.created;
+        step.data['messageId'] = lastMessageId;
+        step.result = 'Đang thực hiện…';
+      }
+      if (enabled && !await slot.swap(previous, plan)) return null;
+      if (!await current()) {
+        if (enabled) await slot.swap(plan, null);
+        return null;
+      }
+      if (!plan.busy) return plan;
+      final done = plan.copy();
+      final output = done.steps.single;
+      try {
+        await _phone(output, current);
+        if (output.stage == Stage.retry) {
+          output.stage =
+              output.kind == Kind.music &&
+                  output.result.startsWith('Có nhiều bài khớp')
+              ? Stage.clarify
+              : Stage.failed;
+        }
+      } on PlatformException catch (error) {
+        output.stage = Stage.failed;
+        output.result =
+            error.message ?? 'Android chưa thực hiện được lệnh này.';
+      } catch (_) {
+        output.stage = Stage.uncertain;
+        output.result = 'Chưa xác minh được kết quả. Z sẽ không tự chạy lại.';
+      }
+      if (!await current()) {
+        if (enabled) await slot.swap(plan, null);
+        return null;
+      }
+      if (enabled && !await slot.swap(plan, done)) return null;
+      return done;
+    } finally {
+      IsolateNameServer.removePortNameMapping(name);
+      lock.close();
+    }
+  }
+
+  Future<void> _phone(StepDraft s, Future<bool> Function() current) async {
+    final d = s.data;
+    switch (s.kind) {
+      case Kind.music:
+        final response = await dispatchMusicCommand(d['action'], d['value']);
+        s.result = response.text;
+        if (!response.isError &&
+            !RegExp('^(Đã |Đang phát |Nhạc đã tắt)').hasMatch(response.text)) {
+          s.stage = Stage.retry;
+          return;
+        }
+        if (response.isError) {
+          s.stage = response.errorCode == 'NO_PLAYER'
+              ? Stage.failed
+              : Stage.uncertain;
+          return;
+        }
+      case Kind.countdown:
+      case Kind.remaining:
+      case Kind.cancelCountdown:
+        final timer = s.kind == Kind.countdown
+            ? await platform.invoke<Map>('getCountdown')
+            : null;
+        if (timer != null && timer['state'] != 'ringing') {
+          s.stage = Stage.retry;
+          s.result = 'Đang có bộ đếm. Hãy kiểm tra trước khi thay.';
+          return;
+        }
+        s.result =
+            await CountdownTool.execute(
+              platform,
+              {
+                'action': switch (s.kind) {
+                  Kind.countdown => 'start',
+                  Kind.cancelCountdown => 'cancel',
+                  _ => 'status',
+                },
+                'seconds': d['seconds'],
+                'rounds': d['rounds'],
+                'rest_seconds': d['restSeconds'],
+                'silence': d['silence'],
+              },
+              current: current,
+              confirm: (_) async => false,
+              directStart: true,
+              directCancel: true,
+              onStarted: (id) => d['countdownId'] = id,
+            ) ??
+            'Phiên đã đổi. Z chưa thực hiện lệnh.';
+        if (s.result == CountdownTool.inactive && d['followUp'] == true) {
+          s.stage = Stage.clarify;
+          s.result =
+              'Không có bộ đếm đang chạy. Bạn muốn hỏi thời gian của việc nào?';
+          return;
+        }
+      case Kind.alarms:
+        final all = (await platform.list()).where(
+          (a) => d['enabled'] == null || d['enabled'] == a['enabled'],
+        );
+        s.result = all.isEmpty
+            ? 'Không có báo thức.'
+            : all
+                  .map(
+                    (a) =>
+                        "${a['time_hhmm']} · ${a['label']} · ${a['enabled'] == true ? 'Bật' : 'Tắt'}",
+                  )
+                  .join('\n');
+      default:
+        throw StateError('unsupported phone command');
+    }
+    s.stage = Stage.done;
+  }
+
   Future<void> _execute(StepDraft s, Plan p) async {
     final d = s.data;
     if (!await slot.current(p)) return;
@@ -361,28 +531,23 @@ class ActionRunner {
       case Kind.lunarAnswer:
         s.result = d['answer'] as String;
       case Kind.tasksToday:
-        final now = DateTime.now();
-        final tomorrow = DateTime(
-          now.year,
-          now.month,
-          now.day + 1,
-        ).millisecondsSinceEpoch;
-        final today = (await reminders()).where(
-          (row) => (row['at'] as int) < tomorrow,
-        );
+        final source = DailySource(platform: platform);
+        final tasks = await source.tasks();
         final lines = [
-          for (final row in today)
-            "${row['title']} · ${stamp(DateTime.fromMillisecondsSinceEpoch(row['at'] as int))}",
+          for (final task in tasks.remaining) '${task.title} · ${task.label}',
         ];
         try {
-          final agenda = await _money((db) => moneyAgenda(db, now: now));
+          final agenda = await _money(
+            (db) => readDailyMoney(source.clock(), ledger: db),
+          );
+          final dues = [...agenda.today, ...agenda.upcoming];
           // Only the local action card receives these rows. They are never
           // task targets or chat messages in the synced conversation.
           d['moneyDues'] = [
-            for (final due in agenda.dues)
+            for (final due in dues)
               {'date': due.date, 'name': due.name, 'page': due.page.path},
           ];
-          if (lines.isEmpty && agenda.dues.isEmpty) {
+          if (lines.isEmpty && dues.isEmpty) {
             lines.add('Hôm nay bạn không còn việc nào.');
           }
         } catch (_) {
@@ -417,47 +582,11 @@ class ActionRunner {
           _ => 'Đã hủy lịch nhắc.',
         };
       case Kind.music:
-        final response = await dispatchMusicCommand(d['action'], d['value']);
-        s.result = response.text;
-        if (!response.isError &&
-            !RegExp('^(Đã |Đang phát |Nhạc đã tắt)').hasMatch(response.text)) {
-          s.stage = Stage.retry;
-          return;
-        }
-        if (response.isError) {
-          s.stage = Stage.uncertain;
-          return;
-        }
       case Kind.countdown:
       case Kind.remaining:
-        if (s.kind == Kind.countdown &&
-            await platform.invoke<Map>('getCountdown') != null) {
-          s.stage = Stage.retry;
-          s.result = 'Đang có bộ đếm. Hãy kiểm tra trước khi thay.';
-          return;
-        }
-        s.result =
-            await CountdownTool.execute(
-              platform,
-              {
-                'action': s.kind == Kind.countdown ? 'start' : 'status',
-                'seconds': d['seconds'],
-              },
-              current: () => slot.current(p),
-              confirm: (_) async => false,
-              directStart: true,
-            ) ??
-            'Đã hủy';
       case Kind.alarms:
-        final all = await platform.list();
-        s.result = all.isEmpty
-            ? 'Không có báo thức.'
-            : all
-                  .map(
-                    (a) =>
-                        "${a['time_hhmm']} · ${a['label']} · ${a['enabled'] == true ? 'Bật' : 'Tắt'}",
-                  )
-                  .join('\n');
+        await _phone(s, () => slot.current(p));
+        return;
       default:
         throw StateError('unsupported');
     }

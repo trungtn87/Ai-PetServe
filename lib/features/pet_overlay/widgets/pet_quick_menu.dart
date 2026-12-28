@@ -16,6 +16,8 @@ class PetQuickMenu extends StatelessWidget {
     this.onOpenApp,
     this.onMoney,
     this.onRide,
+    this.onZDef,
+    this.onToday,
     this.items = PetMenuSetup.defaultShown,
     this.onPause,
     this.onPauseMenu,
@@ -33,6 +35,8 @@ class PetQuickMenu extends StatelessWidget {
   final VoidCallback? onOpenApp;
   final VoidCallback? onMoney;
   final VoidCallback? onRide;
+  final VoidCallback? onZDef;
+  final VoidCallback? onToday;
 
   /// Các mục cần hiện, theo thứ tự (nút chính 4 nút một hàng, cộng hàng nhạc).
   final List<PetMenuItem> items;
@@ -84,6 +88,13 @@ class PetQuickMenu extends StatelessWidget {
       label: item.label,
       tooltip: 'Mở Sức khỏe để ghi chuyến đạp',
       onTap: onRide,
+    ),
+    PetMenuItem.zDef => _MenuButton(
+      key: const Key('pet-menu-zdef'),
+      icon: item.icon,
+      label: item.label,
+      tooltip: 'Mở game Z def',
+      onTap: onZDef,
     ),
     PetMenuItem.music => const SizedBox.shrink(),
   };
@@ -139,7 +150,14 @@ class PetQuickMenu extends StatelessWidget {
     final music = musicBusy ? null : onMusic;
     final buttons = [
       for (final item in items)
-        if (item != PetMenuItem.music) item,
+        if (item != PetMenuItem.music) _button(item),
+      if (onToday != null)
+        _MenuButton(
+          key: const Key('pet-menu-today'),
+          icon: Icons.today_outlined,
+          label: 'Hôm nay',
+          onTap: onToday,
+        ),
     ];
     final hasMusic = items.contains(PetMenuItem.music);
     final musicFirst = hasMusic && items.first == PetMenuItem.music;
@@ -147,7 +165,7 @@ class PetQuickMenu extends StatelessWidget {
       for (var row = 0; row < buttons.length; row += 4)
         Row(
           children: <Widget>[
-            for (final item in buttons.skip(row).take(4)) _button(item),
+            ...buttons.skip(row).take(4),
             for (var i = buttons.skip(row).take(4).length; i < 4; i++)
               const Expanded(child: SizedBox.shrink()),
           ],

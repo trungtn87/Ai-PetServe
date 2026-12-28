@@ -304,8 +304,9 @@ void main() {
           bot.think();
           run.step();
           run.boss?.hp = run.boss!.maxHp;
-          seen.addAll(run.hazards);
-          final live = run.hazards.where((h) => h.live(run.tick)).toList();
+          final attacks = run.hazards.where((h) => !h.rock);
+          seen.addAll(attacks);
+          final live = attacks.where((h) => h.live(run.tick)).toList();
           if (live.isEmpty) continue;
           final safe = [
             for (var c = .8; c <= 6.2; c += .1)

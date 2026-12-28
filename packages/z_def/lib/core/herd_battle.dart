@@ -90,7 +90,7 @@ extension HerdBattle on Game {
           _interceptable(t) &&
           _crabs.any((c) => c.iceBlock > 0 && _behind(r, c, .6, 4)));
 
-  int _herdDamage(Robot r, int amount, Tower? t) {
+  int _herdDamage(Robot r, int amount, Tower? t, MachineState? machineSource) {
     final h = r.herd;
     if (h != null) {
       if (t != null) amount = (amount * h.factor(t.type)).round();
@@ -120,14 +120,15 @@ extension HerdBattle on Game {
     final other = r.partner;
     if (other != null && other.hp > 0) {
       final half = amount ~/ 2;
-      _direct(other, half, t);
+      final shared = _direct(other, half, t);
+      if (machineSource != null) machineSource.dealt += shared;
       amount -= half;
     }
     return amount;
   }
 
   // Nổ và phần chuyển qua xích đã tính xong hệ số, bỏ qua cả giáp và khiên.
-  void _direct(Robot r, int amount, Tower? source, {bool blast = false}) {
+  int _direct(Robot r, int amount, Tower? source, {bool blast = false}) {
     final dealt = min(amount, r.hp * 1000 - r.fraction);
     source?.credit(dealt);
     if (dealt > 0) _quietSince = null;
@@ -138,6 +139,7 @@ extension HerdBattle on Game {
       r.slayer = source?.type;
       _defeated(r, source, blast: blast);
     }
+    return dealt;
   }
 
   void _onFallen(Robot r, {bool blast = false}) {

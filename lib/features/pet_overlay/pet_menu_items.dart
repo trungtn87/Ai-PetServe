@@ -14,7 +14,8 @@ enum PetMenuItem {
   openApp('app', 'Mở app', Icons.open_in_new),
 
   /// Mở màn Sức khỏe để bắt đầu hoặc kết thúc một chuyến đạp.
-  ride('ride', 'Đạp xe', Icons.directions_bike);
+  ride('ride', 'Đạp xe', Icons.directions_bike),
+  zDef('zdef', 'Z def', Icons.yard_outlined);
 
   const PetMenuItem(this.id, this.label, this.icon);
 
@@ -61,6 +62,7 @@ class PetMenuSetup {
     PetMenuItem.voice,
     PetMenuItem.desk,
     PetMenuItem.money,
+    PetMenuItem.zDef,
     PetMenuItem.music,
   ];
 
@@ -117,12 +119,13 @@ class PetMenuSetup {
       // Mục Nhạc bật khi bản cũ bật ít nhất một nút nhạc.
       if (!off) shown.add(item);
     }
-    // Mục mới ở bản sau thêm vào cuối. MoneyFlow (từ 1.4.0+4024) bật sẵn,
-    // các mục mới khác tắt sẵn.
+    // Chỉ bật sẵn MoneyFlow và Z def khi cấu hình cũ chưa có mục đó.
     for (final item in PetMenuItem.values) {
       if (order.contains(item)) continue;
       order.add(item);
-      if (item == PetMenuItem.money) shown.add(item);
+      if (item == PetMenuItem.money || item == PetMenuItem.zDef) {
+        shown.add(item);
+      }
     }
     if (shown.isEmpty) return standard;
     return PetMenuSetup(order, shown);
@@ -165,6 +168,15 @@ class PetMenuStore {
     return PetMenuSetup.decode(prefs.getString(key));
   }
 
+  Future<(List<PetMenuItem>, bool)> readMenu() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.reload();
+    return (
+      PetMenuSetup.decode(prefs.getString(key)).items,
+      prefs.getBool('daily_menu') ?? false,
+    );
+  }
+
   Future<void> save(PetMenuSetup setup) async {
     final prefs = await SharedPreferences.getInstance();
     if (setup.isStandard) {
@@ -172,5 +184,44 @@ class PetMenuStore {
     } else {
       await prefs.setString(key, setup.encode());
     }
+  }
+}
+
+/// Independent shortcuts do not migrate or rewrite the eight ordered items.
+class DailyPreferences {
+  const DailyPreferences({
+    this.show = false,
+    this.count = false,
+    this.evening = true,
+  });
+  final bool show, count, evening;
+
+  static Future<DailyPreferences> load() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.reload();
+    return DailyPreferences(
+      show: prefs.getBool('daily_menu') ?? false,
+      count: prefs.getBool('daily_money_count') ?? false,
+      evening: prefs.getBool('daily_evening') ?? true,
+    );
+  }
+
+  Future<DailyPreferences> save({
+    bool? show,
+    bool? count,
+    bool? evening,
+  }) async {
+    final prefs = await SharedPreferences.getInstance();
+    for (final entry in {
+      'daily_menu': show,
+      'daily_money_count': count,
+      'daily_evening': evening,
+    }.entries) {
+      if (entry.value != null &&
+          !await prefs.setBool(entry.key, entry.value!)) {
+        throw StateError('Chưa lưu được tùy chọn.');
+      }
+    }
+    return load();
   }
 }

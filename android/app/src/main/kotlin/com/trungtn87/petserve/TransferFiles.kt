@@ -18,6 +18,12 @@ class TransferFiles(private val activity: Activity) {
         private val worker = Executors.newSingleThreadExecutor()
         private const val PICK = 6141
         private const val SAVE = 6142
+        internal fun deskLink(text: String): String? {
+            val link = Regex("https://[^\\s]+").find(text)?.value ?: return null
+            return link.takeIf { Uri.parse(it).host in setOf(
+                "youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be"
+            ) }
+        }
     }
     fun method(call: io.flutter.plugin.common.MethodCall, result: MethodChannel.Result) {
         when (call.method) {
@@ -79,14 +85,12 @@ class TransferFiles(private val activity: Activity) {
             .setPositiveButton("Gửi") { _, _ -> acceptShared(shared) }
             .setNegativeButton("Hủy",null).show()
     }
-    private fun acceptShared(intent: Intent) {
+    internal fun acceptShared(intent: Intent) {
         val text = intent.getStringExtra(Intent.EXTRA_TEXT)
         if (intent.type == "text/plain" && text != null && !intent.hasExtra(Intent.EXTRA_STREAM)) {
             worker.execute {
                 try {
-                    val link = Regex("https://[^\\s]+").find(text)?.value ?: error("link")
-                    val uri = Uri.parse(link)
-                    require(uri.host in setOf("youtube.com","www.youtube.com","m.youtube.com","music.youtube.com","youtu.be"))
+                    val link = deskLink(text) ?: error("link")
                     publish { dir -> File(dir,"youtube").writeText(link) }
                     toast("Đã thêm link vào Máy tính, mục Chuyển tệp.")
                 } catch (_: Exception) { toast("Chỉ nhận link video YouTube.") }

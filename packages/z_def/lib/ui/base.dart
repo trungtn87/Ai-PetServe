@@ -7,14 +7,17 @@ import '../core/backup.dart';
 import '../core/chapters.dart';
 import '../core/config.dart';
 import '../core/game.dart'
-    show Herd, scoutWaves, BattlePlan, Combo, Deputy, surgeCost;
+    show ZoneMachine, Herd, scoutWaves, BattlePlan, Combo, Deputy, surgeCost;
 import '../core/catalog.dart';
 import '../core/progress.dart';
 import '../core/storage.dart';
 import 'palette.dart';
+import 'command_view.dart';
 import 'art.dart';
 import 'boss_look.dart';
+import 'boss_intro.dart';
 import 'campaign_view.dart';
+import 'chests_view.dart';
 import 'gifts_view.dart';
 import 'hub.dart';
 import 'mech_screen.dart';
@@ -285,6 +288,46 @@ class _BaseState extends State<Base> {
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(message)));
 
+  void _collectChests([int? chapter]) {
+    final amount = p.openChests(chapter);
+    if (amount == 0) return;
+    p.buzzSoft();
+    setState(() {});
+    unawaited(save());
+    notice('Đã nhận $amount linh kiện');
+  }
+
+  Future<void> _index() async {
+    // Một số bản lưu cũ có sao nhưng thiếu bài đã tạo. Dùng cùng
+    // mẫu và đội với prepare, không đổi chương người chơi đang xem.
+    for (final c in p.readyChapters) {
+      final n = c * 5;
+      p.generated.putIfAbsent(
+        n,
+        () => widget.chapters[(c - 2) % widget.chapters.length].generate(
+          n,
+          widget.levels.last,
+          opened: p.opened,
+          mainTower: p.mainTower,
+          recipes: p.recipes,
+        ),
+      );
+    }
+    final choice = await showModalBottomSheet<ChapterChoice>(
+      context: context,
+      backgroundColor: GcColors.background,
+      isScrollControlled: true,
+      constraints: const BoxConstraints(maxWidth: 520),
+      builder: (_) => ChapterIndex(p, collect: _collectChests),
+    );
+    if (!mounted || choice == null) return;
+    if (choice.level case final n?) {
+      advance(n);
+    } else {
+      changeChapter(choice.chapter);
+    }
+  }
+
   void changeChapter(int chapter) {
     setState(() {
       picked = null;
@@ -478,7 +521,7 @@ class _BaseState extends State<Base> {
         title: const Text('Chơi lại Chương 1?'),
         content: Text(
           'Z def sẽ xóa toàn bộ linh kiện, cấp tháp và đòn chính, module, kỹ năng, '
-          'nâng cấp bị động, ngọc, thông thạo, công thức ghép, sao, các bài đã thắng, tầng và cấp máy chiến đấu, kỷ lục Sinh tồn, quà, huy hiệu, thống kê, kháng tháp và nhật ký tiến hóa của quái.\n\n'
+          'nâng cấp bị động, ngọc, thông thạo, công thức ghép, sao, các bài đã thắng, tầng và cấp máy chiến đấu, cấp chỉ huy và sơn tháp, kỷ lục Sinh tồn, quà, huy hiệu, thống kê, kháng tháp và nhật ký tiến hóa của quái.\n\n'
           "$resetNote Dữ liệu khác của PetServe Z vẫn được giữ nguyên.",
         ),
         actions: [
@@ -560,19 +603,25 @@ class _BaseState extends State<Base> {
                 constraints: const BoxConstraints(maxWidth: 520),
                 child: Column(
                   children: [
-                    TopBar(
-                      title: title,
-                      parts: p.parts,
-                      onBack: back,
-                      actions: [
-                        if (atBase)
-                          SteelTap(
-                            tooltip: 'Hiệu ứng trận đấu',
-                            onTap: settings,
-                            padding: const EdgeInsets.all(8),
-                            child: const Icon(Icons.settings, size: 22),
-                          ),
-                      ],
+                    TweenAnimationBuilder<int>(
+                      tween: IntTween(end: p.parts),
+                      duration: selecting && level == null && !p.reduced
+                          ? const Duration(milliseconds: 650)
+                          : Duration.zero,
+                      builder: (_, parts, _) => TopBar(
+                        title: title,
+                        parts: parts,
+                        onBack: back,
+                        actions: [
+                          if (atBase)
+                            SteelTap(
+                              tooltip: 'Hiệu ứng trận đấu',
+                              onTap: settings,
+                              padding: const EdgeInsets.all(8),
+                              child: const Icon(Icons.settings, size: 22),
+                            ),
+                        ],
+                      ),
                     ),
                     if (saveError)
                       TextButton(
@@ -630,9 +679,7 @@ class _BaseState extends State<Base> {
     );
   }
 
-  int get _chapterStars =>
-      [for (var i = 0; i < 5; i++) p.stars[p.first + i] ?? 0]
-          .fold(0, (a, b) => a + b);
+  int get _chapterStars => p.chapterStars(p.chapter);
 
   /// Nút chính luôn nằm cuối màn, không trôi theo nội dung.
   List<Widget> _bottom() {
@@ -775,10 +822,16 @@ class _BaseState extends State<Base> {
         if (scenario(n).herdShare > 0)
           for (final h in _herds(n)) 'herd_${h.name}',
         for (final r in _enemies(n)) 'mob_${r.name}',
-        if (scenario(n).boss) HubView.parts,
+        if (scenario(n).boss) ...[
+          HubView.parts,
+          scenario(n).bossKind.atlas(scenario(n).bossKind.isMad(chapterOf(n))),
+        ],
         ..._towerSheets,
       } else if (selecting) ...{
         Zone.of(p.chapter).board,
+        if (BossKind.queen.isMad(p.chapter)) "mob_mad",
+        GiftBar.sheet,
+        for (final k in BossKind.values) k.sheet,
         HubView.parts,
         for (final r in _enemies(picked ?? upcoming)) 'mob_${r.name}',
       } else if (facility == Facility.data) ...{
@@ -1086,8 +1139,8 @@ class _BaseState extends State<Base> {
     ],
   );
 
-  Widget _challenge(Challenge c) => Text(
-    'Thử thách · ${c.label}',
+  Widget _challenge(Challenge c, int n) => Text(
+    'Thử thách · ${c.describe(c.boss.isMad(chapterOf(n)))}',
     style: const TextStyle(color: GcColors.energy, fontWeight: FontWeight.w600),
   );
 
@@ -1108,34 +1161,45 @@ class _BaseState extends State<Base> {
                 child: const Icon(Icons.chevron_left),
               ),
             Expanded(
-              child: Column(
-                children: [
-                  Text(
-                    p.unlockedChapter > 1
-                        ? 'Chương ${p.chapter} / ${p.unlockedChapter}'
-                        : 'Chương 1',
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w800,
-                      fontSize: 17,
+              child: InkWell(
+                key: const Key('chapter-index'),
+                borderRadius: BorderRadius.circular(15),
+                onTap: _index,
+                child: Column(
+                  children: [
+                    Text(
+                      p.unlockedChapter > 1
+                          ? 'Chương ${p.chapter} / ${p.unlockedChapter}'
+                          : 'Chương 1',
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 17,
+                      ),
                     ),
-                  ),
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(
-                        Icons.star_rounded,
-                        color: GcColors.energy,
-                        size: 17,
-                      ),
-                      Flexible(
-                        child: Text(
-                          ' $_chapterStars / 15 · ${Zone.of(p.chapter).label}',
-                          style: const TextStyle(color: GcColors.textMuted),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(
+                          Icons.star_rounded,
+                          color: GcColors.energy,
+                          size: 17,
                         ),
-                      ),
-                    ],
-                  ),
-                ],
+                        Flexible(
+                          child: Text(
+                            ' $_chapterStars / 15 · ${Zone.of(p.chapter).label}',
+                            style: const TextStyle(color: GcColors.textMuted),
+                          ),
+                        ),
+                        const Icon(
+                          Icons.apps_rounded,
+                          size: 18,
+                          color: GcColors.core,
+                          semanticLabel: 'Mục lục chương',
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
             ),
             if (p.unlockedChapter > 1)
@@ -1173,12 +1237,17 @@ class _BaseState extends State<Base> {
           ),
         ),
         const SizedBox(height: 10),
+        if (p.chapter >= 4) ...[
+          ChapterChest(p, collect: () => _collectChests(p.chapter)),
+          const SizedBox(height: 10),
+        ],
         _stageCard(n),
         if (p.chapter > 1) _card(_brief(scenario(p.first), chapter: true)),
         const Text(
           'Cách lấy sao\nThắng được 1 sao. Chương 1–3 cần giữ 50% máu tường để đạt 2 sao, 90% để đạt 3 sao. '
           'Từ Chương 4, giữ ít nhất 60% để đạt 2 sao và hoàn thành thử thách để đạt 3 sao. '
-          'Chơi lại vẫn giữ kỷ lục và nhận thêm 30 linh kiện mỗi sao mới.',
+          'Chơi lại vẫn giữ kỷ lục và nhận thêm 30 linh kiện mỗi sao mới. '
+          'Từ Chương 4, đủ 10 và 15 sao trong chương để mở hai phần rương.',
           style: TextStyle(color: GcColors.textMuted),
         ),
       ],
@@ -1208,7 +1277,7 @@ class _BaseState extends State<Base> {
           ),
           Text(
             p.available(n)
-                ? '${s.waves.length} đợt${s.boss ? " · ${s.bossKind.label}" : ""}${changes.isEmpty ? "" : " · ${changes.map((m) => m.label).join(" · ")}"}'
+                ? '${s.waves.length} đợt${s.boss ? " · ${s.bossKind.title(s.bossKind.isMad(chapterOf(n)))}" : ""}${changes.isEmpty ? "" : " · ${changes.map((m) => m.label).join(" · ")}"}'
                 : 'Thắng bài ${stageOf(n) - 1} để mở',
             style: const TextStyle(color: GcColors.textMuted),
           ),
@@ -1228,7 +1297,7 @@ class _BaseState extends State<Base> {
           ),
           if (chapterOf(n) >= 12) _weather(s.weather),
           if (s.map != MapLayout.straight) _map(s.map),
-          if (s.challenge case final c?) _challenge(c),
+          if (s.challenge case final c?) _challenge(c, n),
           if (s.limit case final rule?)
             if (!s.has(Variant.ban))
               Text(rule.label, style: const TextStyle(color: GcColors.energy)),
@@ -1289,7 +1358,7 @@ class _BaseState extends State<Base> {
                     _weather(scenario.weather),
                     Text(scenario.weather.effect),
                   ],
-                  if (scenario.challenge case final c?) _challenge(c),
+                  if (scenario.challenge case final c?) _challenge(c, n),
                   if (rule != null)
                     Text(
                       'Giới hạn · ${rule.label}',
@@ -1314,6 +1383,13 @@ class _BaseState extends State<Base> {
           ],
         ),
         const SizedBox(height: 10),
+        if (chapterOf(n) >= 6) ...[
+          DoctrineRow(p.command, towers.length, () {
+            setState(() {});
+            unawaited(save());
+          }),
+          const SizedBox(height: 10),
+        ],
         if (scenario.boss) _boss(n, scenario),
         if (scenario.leader > 0) _leader(n, scenario),
         TileGrid(
@@ -1363,6 +1439,17 @@ class _BaseState extends State<Base> {
               'Cột điện + Tia laser · ${combo.detail} (khi gắn Laser phá màng)',
             _ => '${combo.label} · ${combo.detail}',
           }, style: const TextStyle(color: GcColors.core)),
+        if (ZoneMachine.at(chapterOf(n)) case final machine?)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              machine.hint,
+              style: TextStyle(
+                color: machine.color,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
         _heading('Kỹ năng chủ động', skills.length, 2),
         Wrap(
           spacing: 10,
@@ -1381,46 +1468,52 @@ class _BaseState extends State<Base> {
       ? s.production?.label ?? 'Chó đột biến, Mắt bay rồi Kẻ chạy điên'
       : s.bossKind.brood(air: towers.contains(TowerType.antiAir)).label;
 
-  Widget _boss(int n, Scenario s) => _card(
-    Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (s.bossKind == BossKind.queen)
-          const ArtIcon('queen_face', size: 84)
-        else
-          BossPortrait(s.bossKind, size: 84),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Đợt cuối · ${s.bossKind == BossKind.queen ? "Nữ chúa đột biến" : s.bossKind.label}',
-                style: const TextStyle(
-                  color: GcColors.enemy,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              Text(
-                'Cột 4 · ${s.bossKind.parts(s.bossHealth).body} máu · Gọi ${_brood(s)}.',
-              ),
-              if (s.bossKind != BossKind.queen)
+  Widget _boss(int n, Scenario s) {
+    final mad = s.bossKind.isMad(chapterOf(n));
+    return _card(
+      Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (!mad && s.bossKind == BossKind.queen)
+            const ArtIcon('queen_face', size: 84)
+          else
+            BossPortrait(s.bossKind, mad: mad, size: 84),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
                 Text(
-                  s.bossKind.tip,
-                  style: const TextStyle(color: GcColors.energy),
-                )
-              else
-                for (final move in QueenMove.at(n))
-                  Text(
-                    move.label,
-                    style: const TextStyle(color: GcColors.energy),
+                  'Đợt cuối · ${!mad && s.bossKind == BossKind.queen ? "Nữ chúa đột biến" : s.bossKind.title(mad)}',
+                  style: TextStyle(
+                    color: mad ? s.bossKind.tone(true) : GcColors.enemy,
+                    fontWeight: FontWeight.bold,
                   ),
-            ],
+                ),
+                Text(
+                  'Cột 4 · ${s.bossKind.parts(s.actHealth).body} máu · Gọi ${_brood(s)}.',
+                ),
+                Text(
+                  'Ba hồi · Đầu hồi 2 và 3 trùm nạp đòn lớn 7 giây, bắn mất ${s.bossKind.blockPercent(mad)}% máu là chặn được',
+                ),
+                if (mad || s.bossKind != BossKind.queen)
+                  Text(
+                    s.bossKind.advice(mad),
+                    style: const TextStyle(color: GcColors.energy),
+                  )
+                else
+                  for (final move in QueenMove.at(n))
+                    Text(
+                      move.label,
+                      style: const TextStyle(color: GcColors.energy),
+                    ),
+              ],
+            ),
           ),
-        ),
-      ],
-    ),
-  );
+        ],
+      ),
+    );
+  }
 
   /// Quái đầu đàn giữa đợt cuối.
   Widget _leader(int n, Scenario s) => _card(
@@ -1477,8 +1570,17 @@ class _BaseState extends State<Base> {
       children: [
         if (n > 5) ...[_brief(s), const Divider(height: 24)],
         if (s.boss) ...[
-          Text(s.bossKind.guide),
-          Text('${s.bossKind.label} · Không sợ hoặc chịu nguyên tố'),
+          Text(
+            s.bossKind.isMad(chapterOf(n))
+                ? 'Phá hai cụm máy ở hai bên trước. Mỗi cụm vỡ làm trùm choáng và mất 6% máu.'
+                : s.bossKind.guide,
+          ),
+          Text(
+            'Đòn lớn · ${s.bossKind.attack(s.bossKind.isMad(chapterOf(n)))}',
+          ),
+          Text(
+            '${s.bossKind.title(s.bossKind.isMad(chapterOf(n)))} · Không sợ hoặc chịu nguyên tố',
+          ),
           const SizedBox(height: 8),
         ],
         for (final r in enemies) Text('${r.label} · ${r.counter}'),

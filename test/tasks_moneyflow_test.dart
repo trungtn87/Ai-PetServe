@@ -131,6 +131,48 @@ void main() {
     },
   );
 
+  test(
+    'chat keeps all remaining occurrences together with the full week of dues',
+    () async {
+      await seed();
+      final at = DateTime.now()
+          .subtract(const Duration(minutes: 10))
+          .millisecondsSinceEpoch;
+      Map<String, dynamic> row(int i) => {
+        'id': 'id$i',
+        'title': 'Mẫu $i',
+        'fire_at': at + i,
+        'scheduled_at': at + i,
+        'rule': 'once',
+      };
+      messenger.setMockMethodCallHandler(tasks, (call) async {
+        expect(call.method, 'loadTasksSnapshot');
+        return {
+          'active': [
+            row(1),
+            row(2),
+            row(3),
+            {...row(4), 'occurrence_status': 'snoozed'},
+          ],
+          'missed': [row(1)],
+          'done': [row(5)],
+          'mode': 'exact',
+        };
+      });
+      final result = (await ask(
+        ActionRunner(ActionSlot(InMemoryChatRepository()), ledger: store),
+      )).steps.single;
+      expect(result.result.split('\n').map((s) => s.split(' · ').first), [
+        'Mẫu 1',
+        'Mẫu 2',
+        'Mẫu 3',
+        'Mẫu 4',
+      ]);
+      expect(result.result, contains('Đã hoãn'));
+      expect(result.data['moneyDues'], hasLength(4));
+    },
+  );
+
   testWidgets('today card includes the week and taps open the right page', (
     tester,
   ) async {

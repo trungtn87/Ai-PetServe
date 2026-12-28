@@ -5,6 +5,8 @@ import '../../actions/action_card.dart';
 import 'package:moneyflow/command.dart';
 
 import '../../money.dart';
+import '../../personal_memory/personal_memory_screen.dart';
+import '../../personal_memory/private_note_host.dart';
 
 import 'dart:async';
 
@@ -463,6 +465,7 @@ class _MiniChatPanelState extends State<MiniChatPanel>
       _lastInsertedId = snapshot.lastInsertedId;
       if (changedSession) {
         _plan = null;
+        _transient = null;
         _cancelVoice();
         _answer(false);
         _requestId++;
@@ -503,6 +506,7 @@ class _MiniChatPanelState extends State<MiniChatPanel>
   late final _slot = ActionSlot(widget.memoryRepository);
   late final _runner = ActionRunner(_slot);
   Plan? _plan;
+  Plan? _transient;
   bool _working = false;
   int _planRead = 0;
 
@@ -592,7 +596,13 @@ class _MiniChatPanelState extends State<MiniChatPanel>
     locked: _working || plan.busy,
     onEdit: (value) => _perform(() => _replace(plan, value)),
     onRun: () => _perform(() => _runner.run(plan, _display)),
-    onClose: () => _perform(() => _replace(plan, null)),
+    onClose: () {
+      if (plan == _transient) {
+        setState(() => _transient = null);
+      } else {
+        unawaited(_perform(() => _replace(plan, null)));
+      }
+    },
     onDesk: (s) => _perform(() => _deskStep(plan, s)),
     onMemory: (s) => _perform(() async {
       if (_inputController.text.trim().isNotEmpty || _deskOn) {
@@ -623,10 +633,11 @@ class _MiniChatPanelState extends State<MiniChatPanel>
         setState(() => _voiceNotice = 'Thẻ đã đổi. Xem lại trước khi gửi.');
         return true;
       }
+      if (stored?.busy == true) return true;
       if (stored != null &&
+          !stored.immediate &&
           (stored.steps.any((step) => step.editable && !step.separate) ||
               !Planner.isLocalTask(text))) {
-        if (stored.busy) return true;
         final next = stored.copy();
         final issue = next.correct(text);
         if (issue != null) {
@@ -656,19 +667,62 @@ class _MiniChatPanelState extends State<MiniChatPanel>
           desk: _deskOn,
           enabled: enabled,
         );
-        if (plan == null) return false;
-        if (!enabled) {
-          setState(() => _voiceNotice = 'Hãy gửi từng yêu cầu riêng.');
-          return true;
+        final previous = enabled ? stored : _transient;
+        if (_transient != null) setState(() => _transient = null);
+        if (plan == null) {
+          if (stored != null) {
+            if (!await _slot.swap(stored, null)) {
+              await _stale();
+              return true;
+            }
+            _display(null);
+          }
+          // A translation example must not become a desktop job.
+          if (_deskOn &&
+              (snapshot.interpreter != null ||
+                  InterpreterMode.oneTurn(text) ||
+                  InterpreterMode.after(null, text) != null)) {
+            if (mounted) {
+              setState(
+                () => _voiceNotice =
+                    'Tắt Máy tính để tiếp tục phiên dịch. Nội dung chưa gửi.',
+              );
+            }
+            return true;
+          }
+          return false;
         }
-        await _runner.prepareTasks(plan);
-        if (!await _slot.swap(stored, plan)) {
-          await _stale();
-          return true;
-        }
-        _display(plan);
-        if (plan.steps.every((s) => s.readOnly)) {
-          await _runner.run(plan, _display);
+        if (plan.immediate) {
+          final result = await _runner.runImmediate(
+            plan,
+            previous,
+            enabled: enabled,
+            lastMessageId: snapshot.lastInsertedId,
+          );
+          if (!mounted) return true;
+          if (result == null) {
+            await _stale();
+            return true;
+          }
+          if (enabled) {
+            _display(result);
+          } else {
+            setState(() => _transient = result);
+          }
+        } else {
+          if (!enabled) {
+            setState(() => _voiceNotice = 'Hãy gửi từng yêu cầu riêng.');
+            return true;
+          }
+          await _runner.prepareTasks(plan);
+          if (!await _slot.swap(stored, plan)) {
+            await _stale();
+            return true;
+          }
+          _display(plan);
+          if (plan.steps.every((s) => s.readOnly)) {
+            await _runner.run(plan, _display);
+          }
         }
       }
       if (mounted) {
@@ -704,6 +758,32 @@ class _MiniChatPanelState extends State<MiniChatPanel>
     final text = raw.trim();
     if (text.isEmpty) return;
 
+    // A private command is consumed even if the app cannot accept it.
+    if (privateNoteCommand(text) != null) {
+      setState(() => _working = true);
+      final openApp = widget.onOpenApp;
+      var opened = false;
+      try {
+        opened = openApp == null
+            ? await PrivateNoteHost.open(
+                Navigator.of(context, rootNavigator: true),
+                text,
+                () => mounted && ModalRoute.of(context)?.isCurrent == true,
+              )
+            : await PrivateNoteHost.handoff(text, openApp);
+      } catch (_) {
+        // Never log a private draft or fall through to chat.
+      }
+      if (!mounted) return;
+      final unchanged = _inputController.text.trim() == text;
+      if (opened && unchanged) _inputController.clear();
+      setState(() {
+        _working = false;
+        _voiceNotice = opened ? '' : 'Chưa mở được ghi chú riêng. Hãy mở khóa, kết thúc báo thức rồi thử lại.';
+      });
+      if (opened && openApp != null && unchanged) widget.onClose();
+      return;
+    }
     if (await _routeActions(text) || !mounted) return;
     if (overrideText == null && _inputController.text.trim() != text) return;
     final repository = widget.memoryRepository;
@@ -755,7 +835,9 @@ class _MiniChatPanelState extends State<MiniChatPanel>
       return;
     }
     final desk = _desk;
-    if (desk != null && desk.enabled && parseMusicCommand(text) == null) {
+    if (desk != null &&
+        desk.enabled &&
+        parseMusicCommand(text)?.$1 != 'download') {
       // Việc cho máy tính không vào bộ nhớ chat và không gửi cho AI trên điện thoại.
       if (await desk.submit(text) &&
           overrideText == null &&
@@ -852,6 +934,7 @@ class _MiniChatPanelState extends State<MiniChatPanel>
       if (health == null &&
           local == null &&
           translation == null &&
+          parseMusicCommand(text)?.$1 == 'download' &&
           reply.isError &&
           (const {
                 'MISSING_API_KEY',
@@ -1019,8 +1102,8 @@ class _MiniChatPanelState extends State<MiniChatPanel>
                 _buildHeader(palette, tokens),
                 Divider(height: 1, thickness: 1, color: palette.cardBorder),
                 Expanded(
-                  child: _plan != null
-                      ? _actionCard(_plan!)
+                  child: (_plan ?? _transient) != null
+                      ? _actionCard((_plan ?? _transient)!)
                       : _confirmation == null
                       ? (_deskOn
                             ? DeskJobPane(controller: _desk!)
@@ -1046,7 +1129,10 @@ class _MiniChatPanelState extends State<MiniChatPanel>
                           ],
                         ),
                 ),
-                if (widget.showQuickChips && !_deskOn && _plan == null)
+                if (widget.showQuickChips &&
+                    !_deskOn &&
+                    _plan == null &&
+                    _transient == null)
                   AnimatedSize(
                     duration: reduceMotion
                         ? Duration.zero
@@ -1107,7 +1193,7 @@ class _MiniChatPanelState extends State<MiniChatPanel>
   }
 
   Widget _buildHeader(MiniChatPalette palette, PetServeTokens tokens) {
-    final statusLabel = _plan != null
+    final statusLabel = (_plan ?? _transient) != null
         ? 'Xử lý trên máy'
         : _deskOn
         ? 'Giao việc cho ${_desk!.deskName}'
@@ -1549,7 +1635,7 @@ class _MiniChatPanelState extends State<MiniChatPanel>
                   minWidth: 40,
                   minHeight: 34,
                 ),
-                hintText: _plan != null
+                hintText: _plan?.immediate == false
                     ? 'Sửa yêu cầu…'
                     : _deskOn
                     ? 'Giao việc cho máy tính...'

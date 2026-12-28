@@ -1,6 +1,24 @@
 # PetServe Z · Lộ trình trợ lý cá nhân
 
-[Hỏi Z về sức khỏe trong Chat · 2.32.0+4073](owner/SUC-KHOE.md#hỏi-z-trong-chat) · [PR #126](https://github.com/trungtn87/Ai-PetServe/pull/126). Hỏi trực tiếp bằng chữ hoặc giọng. Khi nhận câu rõ về số của mình, điện thoại tính số tổng và trung bình cho Gemini miễn phí. Claude dự phòng theo C1. Tin riêng chỉ lưu trên máy. Chờ Owner thử trong app và Z nổi.
+[Hỏi Z về sức khỏe trong Chat · 2.40.0+4081](owner/SUC-KHOE.md#hỏi-z-trong-chat) · [PR #126](https://github.com/trungtn87/Ai-PetServe/pull/126). Hỏi trực tiếp bằng chữ hoặc giọng. Khi nhận câu rõ về số của mình, điện thoại tính số tổng và trung bình cho Gemini miễn phí. Claude dự phòng theo C1. Tin riêng chỉ lưu trên máy. Chờ Owner thử trong app và Z nổi.
+
+[Đếm ngược và chuông nhắc việc · 2.39.0+4080](z_alarm.md#đếm-ngược) · Đặt một hoặc nhiều lượt, nghỉ giữa lượt, bật chuông riêng từng việc. Chờ thử máy.
+
+[Trợ lý ngoại tuyến · Ghép bốn nhóm](owner/parallel/integration.md) · Đã ghép trên nền 2.38.0+4079. Chat nhận lệnh trên máy, Hôm nay mở từ Tổng quan và Việc, Trí nhớ đọc chữ từ ảnh, Phân tích chỉ đọc dữ liệu khi yêu cầu. Chờ thử trên điện thoại.
+
+[Báo thức · Nhiệm vụ tiếng Anh theo lịch](z_alarm.md#chọn-nhiệm-vụ-cho-từng-lịch) · Đã thêm công tắc và 1.000 từ mới. Đã kiểm thử Flutter với lịch cũ, tắt một chạm và chuyển phiên. Chờ thử trên điện thoại.
+
+[Z def · Cấp chỉ huy · 2.38.0+4079](owner/Z-DEF.md#cấp-chỉ-huy) · Nhận kinh nghiệm khi chốt ván, chọn học thuyết và sơn tháp. Gộp cả bốn phần trong PR nháp #132, chờ thử máy và duyệt.
+
+[Z def · Trùm ba hồi · 2.37.0+4078](owner/Z-DEF.md#trùm-ba-hồi) · Chặn đòn trong 7 giây, gặp Cỗ máy điên ở Nhà máy từ Chương 12. Trong PR nháp #132, chờ thử máy và duyệt.
+
+[Z def · Lái máy mới và Săn trùm · 2.35.0+4076](owner/Z-DEF.md#lái-máy-mới-và-săn-trùm) · Đồ trên đường, cửa nạp, trùm hai hồi và mười bậc Săn trùm. Đã đo bốn máy, chưa thử điện thoại, chờ Owner duyệt.
+
+[Z def · Rương sao và điểm khu · 2.36.0+4077](owner/Z-DEF.md#rương-sao-và-điểm-khu-đang-chơi) · Hai mốc thưởng từ Chương 4, mục lục và điểm ván Sinh tồn chưa chốt. Thưởng dưới 10%. Người máy giỏi có thể học công thức sớm hơn nhờ lõi khu. Chưa thử điện thoại, chờ Owner duyệt.
+
+[Z def · Máy của khu · 2.34.0+4075](owner/Z-DEF.md#máy-của-khu) · Từ Chương 6, chờ quái vào vùng rồi chạm nút máy dưới sân. Trữ ba lượt qua các đợt và Đánh tiếp. Giữ bản lưu v10, Sinh tồn và Lái máy. Chờ thử điện thoại và duyệt merge.
+
+[Z def · Menu giữ Z · 2.31.0+4072](owner/Z-DEF.md#menu-giữ-z) · Từ ứng dụng khác, giữ Z rồi chạm **Z def** để vào game hoặc trở lại đúng trận. Bật sẵn, có thể tắt trong Cài đặt. Chờ thử điện thoại và duyệt merge.
 
 [Z def · Sinh tồn · Bản đồ khu · 2.30.0+4071](owner/Z-DEF.md#sinh-tồn--bản-đồ-khu) · PR a đã vào main qua #122. PR b thay sảnh thẻ bằng bản đồ, mở vùng mới qua khu trùm, xếp hạng, lưu ván và chốt ván cũ một lần. Đã đo 720 khu và so Máy đánh giúp trên 20 bài. Chờ chơi thử trên điện thoại và duyệt merge.
 

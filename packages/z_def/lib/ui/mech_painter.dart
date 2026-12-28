@@ -76,6 +76,8 @@ Zone zoneOf(int floor) => Zone.values[(floor - 1) % Zone.values.length];
 Set<String> mechSheets(int floor) => {
   for (final r in Rig.values) r.sheet,
   'hub_parts',
+  'road_props',
+  if (BossKind.at(floor - 1) == BossKind.queen) 'mob_larva',
   BossKind.at(floor - 1).sheet,
   zoneOf(floor).board,
   for (final p in Prey.values)
@@ -181,10 +183,11 @@ class MechPainter extends CustomPainter {
     if (run.rig == Rig.fire) _flame(canvas, cell);
     if (run.rig == Rig.ray) _ray(canvas, cell);
     _cannon(canvas, cell);
+    _prey(canvas, cell, size);
+    _badges(canvas, cell);
     for (final h in run.hazards) {
       h.rock ? _rock(canvas, h, cell) : _hazard(canvas, h, cell);
     }
-    _prey(canvas, cell, size);
     for (final b in run.bombs) {
       _bomb(canvas, b, cell);
     }
@@ -207,6 +210,16 @@ class MechPainter extends CustomPainter {
       _spark(canvas, s, cell);
     }
     _combo(canvas, size, cell);
+    if (run.bossAt == null &&
+        run.tick % (sceneSeconds * pilotHz) < 2 * pilotHz) {
+      labels.draw(
+        canvas,
+        run.scene.label,
+        Offset(cell * pilotWidth / 2, cell * pilotHeight - size.height + 155),
+        cell * .45,
+        color: GcColors.energy,
+      );
+    }
     canvas.restore();
   }
 
@@ -237,7 +250,7 @@ class MechPainter extends CustomPainter {
   /// đúng theo ô gạch.
   void _floor(Canvas canvas, Size size, double cell) {
     const from = 103.6, tall = 545.6, wide = 412.0;
-    final image = _art?.picture(zoneOf(run.floor).board);
+    final image = _art?.picture(zoneOf(run.arena).board);
     final width = math.max(size.width, cell * pilotWidth);
     final left = (cell * pilotWidth - width) / 2;
     final top = cell * pilotHeight - size.height;
@@ -327,6 +340,35 @@ class MechPainter extends CustomPainter {
           cell * .28,
           width: box.width - cell * .5,
         );
+      final track = Rect.fromLTWH(
+        box.left + cell * .3,
+        box.bottom - cell * .13,
+        box.width - cell * .6,
+        cell * .15,
+      );
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(track, Radius.circular(cell * .06)),
+        Paint()..color = GcColors.background,
+      );
+      if (g.load[i] > 0) {
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromLTWH(
+              track.left,
+              track.top,
+              track.width * g.load[i] / GiftGate.requiredTicks,
+              track.height,
+            ),
+            Radius.circular(cell * .06),
+          ),
+          Paint()..color = GcColors.energy,
+        );
+      }
+      if (g.full(i)) {
+        final c = box.topRight + Offset(-.52, .51) * cell;
+        canvas.drawCircle(c, cell * .39, Paint()..color = GcColors.energy);
+        labels.draw(canvas, '×2', c, cell * .37, color: GcColors.background);
+      }
       if (g.taken == null) _match(canvas, gift, box, cell);
       if (fade < 1) canvas.restore();
     }
@@ -532,6 +574,14 @@ class MechPainter extends CustomPainter {
   /// Tia của Máy tia: ba lớp sáng, rìa mờ để vẫn thấy sàn và đạn tím.
   void _ray(Canvas canvas, double cell) {
     final x = run.x * cell, w = run.rayHalf * cell;
+    var top = -cell * 2;
+    for (final e in run.prey) {
+      if (e.steel &&
+          (e.x - run.x).abs() < run.rayHalf + e.radius &&
+          e.y < 11.6) {
+        top = math.max(top, e.y * cell);
+      }
+    }
     final beat = still ? 1.0 : .92 + .08 * math.sin(run.tick * .6);
     for (final (k, inner, a) in const [
       (2.1, Color(0xff2fb8ff), .42),
@@ -540,7 +590,7 @@ class MechPainter extends CustomPainter {
     ]) {
       final half = w * k * beat;
       canvas.drawRect(
-        Rect.fromLTRB(x - half, -cell * 2, x + half, (mechRow - .95) * cell),
+        Rect.fromLTRB(x - half, top, x + half, (mechRow - .95) * cell),
         Paint()
           ..shader = ui.Gradient.linear(
             Offset(x - half, 0),
@@ -623,12 +673,50 @@ class MechPainter extends CustomPainter {
     labels.icon(canvas, Icons.bolt, p, cell * .34, const Color(0xff4a2c00));
   }
 
+  void _badges(Canvas canvas, double cell) {
+    for (final e in run.prey) {
+      final gift = e.gift;
+      if (gift == null) continue;
+      final box = e.kind == Prey.crate;
+      final p = Offset(e.x, e.y - (box ? 0 : .65)) * cell;
+      canvas.drawCircle(p, cell * .48, Paint()..color = gift.color);
+      canvas.drawCircle(p, cell * .43, Paint()..color = GcColors.background);
+      labels.icon(canvas, gift.icon, p, cell * .5, Colors.white);
+      if (box) {
+        labels.draw(
+          canvas,
+          gift.label,
+          Offset(e.x.clamp(1.2, 5.8), e.y + .96) * cell,
+          cell * .28,
+          color: gift.color,
+          width: cell * 2.4,
+        );
+      }
+    }
+  }
+
   void _prey(Canvas canvas, double cell, Size size) {
     // Màn thấp: vẽ trùm lùi xuống một chút để không khuất sau thanh máu.
     final sink = math.max(0.0, pilotHeight - size.height / cell + .6);
     final all = [...run.prey]..sort((a, b) => a.y.compareTo(b.y));
     final shade = Paint()..color = const Color(0x55000000);
     for (final e in all) {
+      if (e.steel && e.elite && e.y >= 4) {
+        final rect = Rect.fromLTRB(
+          (e.x - .95) * cell,
+          e.y * cell,
+          (e.x + .95) * cell,
+          mechRow * cell,
+        );
+        canvas.drawRect(rect, Paint()..color = const Color(0x55ff3929));
+        labels.icon(
+          canvas,
+          Icons.warning_rounded,
+          Offset(e.x, mechRow - 2) * cell,
+          cell * .75,
+          GcColors.enemy,
+        );
+      }
       if (e.kind.flies) continue;
       canvas.drawOval(
         Rect.fromCenter(
@@ -658,9 +746,19 @@ class MechPainter extends CustomPainter {
           : (Paint()
               ..filterQuality = FilterQuality.medium
               ..colorFilter = ColorFilter.mode(tint, BlendMode.srcATop));
+      if (e.kind == Prey.pod) continue;
+      if (e.boss && run.raging) {
+        _glow(
+          canvas,
+          p,
+          cell * 3,
+          const Color(0xfffa2020),
+          still ? .7 : .7 + .14 * math.sin(run.tick * .12),
+        );
+      }
       if (e.boss && run.bossKind != BossKind.queen) {
         final art = _art, age = run.tick - (roar ?? -100);
-        final hurt = e.hp / e.maxHp;
+
         if (art != null &&
             run.bossKind.paint(
               canvas,
@@ -669,24 +767,42 @@ class MechPainter extends CustomPainter {
               (e.kind.span + .7) * cell,
               beat: run.tick ~/ 8,
               paint: paint,
-              // Bộ phận rụng dần theo máu, chỉ để nhìn.
-              split: hurt < .5,
-              left: hurt > .66,
-              right: hurt > .33,
+
+              split: run.raging,
+              left: !run.armed || run.podAlive(-1),
+              right: !run.armed || run.podAlive(1),
               roar: age < 32 ? (age + 1) / 33 : 0,
             )) {
           continue;
         }
       }
-      final frame = switch (e.kind.type) {
-        null when roar != null && run.tick - roar < 32 =>
-          'queen_c${(run.tick - roar) ~/ 8}',
-        null => 'queen_${run.tick ~/ 8 % 8}',
-        final t when e.kind.flies => '${t.name}_${(run.tick ~/ 4 + e.id) % 8}',
-        final t => '${t.name}_${((e.y * 14).floor() + e.id) % 8}',
+      final prop = switch (e.kind) {
+        Prey.egg => ('hatch_h${run.tick ~/ 7 % 4}', 1.9),
+        Prey.crate => ('road_crate', 2.2),
+        Prey.drum => ('road_drum_${run.tick ~/ 15 % 2}', 1.9),
+        Prey.block => (e.elite ? 'road_anvil' : 'road_block', 2.55),
+        Prey.thief => ('road_thief_${run.tick ~/ 7 % 4}', 2.6),
+        _ => null,
       };
+      final frame =
+          prop?.$1 ??
+          switch (e.kind.type) {
+            null when roar != null && run.tick - roar < 32 =>
+              'queen_c${(run.tick - roar) ~/ 8}',
+            null => 'queen_${run.tick ~/ 8 % 8}',
+            final t when e.kind.flies =>
+              '${t.name}_${(run.tick ~/ 4 + e.id) % 8}',
+            final t => '${t.name}_${((e.y * 14).floor() + e.id) % 8}',
+          };
       final drawn =
-          _art?.draw(canvas, frame, p, e.span * cell, paint: paint) ?? false;
+          _art?.draw(
+            canvas,
+            frame,
+            p,
+            (prop?.$2 ?? e.span) * cell,
+            paint: paint,
+          ) ??
+          false;
       if (!drawn) {
         canvas.drawCircle(
           p,
@@ -716,6 +832,30 @@ class MechPainter extends CustomPainter {
           ),
           Paint()..color = GcColors.enemy,
         );
+    }
+    for (final e in all.where((e) => e.kind == Prey.pod)) {
+      final center = Offset(e.x, e.y + sink) * cell;
+      if (run.bossKind == BossKind.eye || run.bossKind == BossKind.queen) {
+        _art?.draw(canvas, 'road_pod', center, 2.1 * cell, paint: _smooth);
+      }
+      canvas.drawCircle(
+        center,
+        cell * .79,
+        Paint()
+          ..color = const Color(0xffff982f)
+          ..strokeWidth = 2
+          ..style = PaintingStyle.stroke,
+      );
+      final bar = Rect.fromCenter(
+        center: center - Offset(0, cell * .98),
+        width: cell * 1.35,
+        height: 5,
+      );
+      canvas.drawRect(bar, Paint()..color = GcColors.background);
+      canvas.drawRect(
+        Rect.fromLTWH(bar.left, bar.top, bar.width * e.hp / e.maxHp, 5),
+        Paint()..color = GcColors.enemy,
+      );
     }
   }
 

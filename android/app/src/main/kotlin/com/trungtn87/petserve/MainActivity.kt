@@ -22,6 +22,7 @@ import com.trungtn87.petserve.station.StationBridge
 class MainActivity : AudioServiceActivity() {
     private val musicFolder by lazy { MusicFolder(this) }
     private val transfers by lazy { TransferFiles(this) }
+    private val privateShares by lazy { MemoryShares(this, transfers) }
     private val health by lazy { HealthBridge(this) }
     private var transferChannel: io.flutter.plugin.common.MethodChannel? = null
     private var flutterHandlesBack = false
@@ -38,6 +39,8 @@ class MainActivity : AudioServiceActivity() {
 
     private fun receiveTasksRoute(intent: android.content.Intent?) {
         if (intent?.action == TransferService.OPEN) { tasksRoute = "transfers"; return }
+        if (intent?.action == "com.trungtn87.petserve.Z_DEF") { tasksRoute = "z_def"; return }
+        if (intent?.action == Countdown.OPEN) { tasksRoute = "countdown"; return }
         if (intent?.action == RideService.OPEN) { tasksRoute = "health"; return }
         if (intent?.action == DeskNotices.OPEN) { tasksRoute = "notices"; return }
         if (intent?.action != TaskReminders.OPEN_TASKS) return
@@ -48,7 +51,7 @@ class MainActivity : AudioServiceActivity() {
         super.onNewIntent(intent)
         receiveTasksRoute(intent)
         if (tasksRoute != null) tasksRouteChannel?.invokeMethod("open", null)
-        transfers.shared(intent)
+        privateShares.receive(intent)
     }
     @Deprecated("Uses platform document picker")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
@@ -64,13 +67,14 @@ class MainActivity : AudioServiceActivity() {
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
         super.onCreate(savedInstanceState)
         MoneyReminderJob.schedule(this)
-        Countdown(this).restore()
+        Countdown(this).status()
         if (savedInstanceState == null) receiveTasksRoute(intent)
-        if (savedInstanceState == null) transfers.shared(intent)
+        if (savedInstanceState == null) privateShares.receive(intent)
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        privateShares.bind(flutterEngine.dartExecutor.binaryMessenger)
         tasksRouteChannel = io.flutter.plugin.common.MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "petserve/tasks-route")
         io.flutter.plugin.common.MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "petserve/music-folder")
             .setMethodCallHandler(musicFolder::method)
@@ -108,6 +112,7 @@ class MainActivity : AudioServiceActivity() {
     fun updateAlarmWindow() {
         if (isDestroyed) return
         val active = AlarmForegroundService.snapshot(this) != null
+        if (active) privateShares.interrupt()
         alarmBack.update(active)
         if (Build.VERSION.SDK_INT >= 27) { setShowWhenLocked(active); setTurnScreenOn(active) }
         if (active) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON or WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
@@ -161,6 +166,7 @@ class MainActivity : AudioServiceActivity() {
         alarmBack.consumes(event) || super.dispatchKeyEvent(event)
 
     override fun onDestroy() {
+        privateShares.dispose()
         alarmBack.update(false)
         super.onDestroy()
     }

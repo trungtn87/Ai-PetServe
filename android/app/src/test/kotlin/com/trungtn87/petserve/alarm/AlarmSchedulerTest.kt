@@ -42,6 +42,23 @@ class AlarmSchedulerTest {
         .put("id", "sample").put("label", "A").put("time_hhmm", "08:00")
         .put("repeat_days", JSONArray()).put("triggerAtMillis", at)
 
+    @Test fun missionSettingSurvivesRestoreAndEditsOnlyAffectFutureOccurrences() {
+        val at = morning(2)
+        scheduler.schedule(alarm(at))
+        assertTrue(saved.getBoolean("englishMission"))
+        scheduler.edit(alarm(morning(1)).put("englishMission", false).put("expectedRevision", 1))
+        assertEquals(at, saved.getLong("triggerAtMillis"))
+        scheduler.restore()
+        assertFalse(AlarmScheduler(app).alarms().single().getBoolean("englishMission"))
+        advanceTo(at)
+        assertTrue(scheduler.consume("sample", at))
+        scheduler.edit(alarm(morning(1)).put("englishMission", true)
+            .put("expectedRevision", saved.getLong("revision")))
+        assertFalse(saved.getBoolean("enabled"))
+        assertTrue(saved.getBoolean("englishMission"))
+        assertFalse(scheduler.hydrate(queue.getJSONObject(0)).getBoolean("englishMission"))
+    }
+
     @Test fun editingEnabledAlarmReplacesTheOnlyAppointment() {
         scheduler.schedule(alarm(morning(1)))
         val next = morning(1, 9)

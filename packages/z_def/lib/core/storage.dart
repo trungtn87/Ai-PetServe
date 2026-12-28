@@ -29,21 +29,26 @@ class Campaign {
       return Campaign(storage, Progress(), corrupt: true);
     }
     final campaign = Campaign(storage, progress)..empty = raw == null;
-    if (raw != null && (jsonDecode(raw) as Map)['schema'] != Progress.schema) {
+    final data = raw == null ? null : jsonDecode(raw) as Map;
+    if (data != null &&
+        (data['schema'] != Progress.schema || data['command'] == null)) {
       // Chỉ ghi sau khi kiểm tra đủ tiến trình cũ. Lỗi ghi cho phép mở lại.
-      await campaign.save();
+      if (data['schema'] == Progress.schema) progress.command.persist();
+      await campaign._write(progress.encode(), false);
     }
     return campaign;
   }
 
   Future<void> save({bool upload = true}) {
-    final raw = progress.encode();
-    return _enqueue(() async {
-      await storage.write(raw);
-      empty = false;
-      if (upload) await backup?.changed();
-    });
+    progress.command.persist();
+    return _write(progress.encode(), upload);
   }
+
+  Future<void> _write(String raw, bool upload) => _enqueue(() async {
+    await storage.write(raw);
+    empty = false;
+    if (upload) await backup?.changed();
+  });
 
   Future<void> leave() async {
     await _pending;
@@ -51,7 +56,7 @@ class Campaign {
   }
 
   Future<void> restore(DriveCopy copy) => _enqueue(() async {
-    final validated = Progress.decode(copy.raw);
+    final validated = Progress.decode(copy.raw)..command.persist();
     await backup!.restore(copy, () async {
       await storage.write(validated.encode());
       _progress = validated;

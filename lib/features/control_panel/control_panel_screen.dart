@@ -4,8 +4,7 @@ import '../pet_overlay/pet_menu_settings.dart';
 import '../money.dart';
 import '../tasks/tasks_screen.dart';
 import '../tasks/lunar.dart';
-import '../z_def/prefs_storage.dart';
-import '../z_def/drive_backup.dart';
+import '../app_routes.dart';
 import 'app_log.dart';
 import 'widgets/feature_grid.dart';
 import 'widgets/log_section.dart';
@@ -16,7 +15,6 @@ import '../alarm/data/alarm_platform.dart';
 import '../alarm/presentation/alarm_list_screen.dart';
 import '../remote_desktop/remote_desktop_screen.dart';
 
-import 'package:z_def/z_def.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_overlay_window/flutter_overlay_window.dart';
@@ -51,6 +49,7 @@ import '../remote_desktop/remote_desktop_store.dart';
 class ControlPanelScreen extends StatefulWidget {
   const ControlPanelScreen({
     super.key,
+    required this.routes,
     required this.permissionService,
     required this.bridge,
     required this.keyStorage,
@@ -65,6 +64,7 @@ class ControlPanelScreen extends StatefulWidget {
     this.appLog,
   });
 
+  final AppRoutes routes;
   final OverlayPermissionService permissionService;
   final OverlayBridge bridge;
   final SecureKeyStorage keyStorage;
@@ -618,23 +618,17 @@ class ControlPanelScreenState extends State<ControlPanelScreen>
         onTap: () => _push(() => const TasksScreen()),
       ),
       HomeFeature(
-        id: 'z_def',
+        id: AppRoutes.zDef,
         label: 'Z def',
         icon: Icons.yard_outlined,
-        onTap: () => _push(
-          () => ZDefHome(
-            storage: const PrefsZDefStorage(),
-            backup: ZDefDrive.shared,
-          ),
-        ),
+        onTap: widget.routes.openZDef,
       ),
       if (android)
         HomeFeature(
-          id: 'health',
+          id: HealthScreen.routeName,
           label: 'Sức khỏe',
           icon: Icons.monitor_heart_outlined,
-          onTap: () =>
-              unawaited(Navigator.of(context).push(HealthScreen.route())),
+          onTap: widget.routes.openHealth,
         ),
     ];
   }
@@ -958,6 +952,13 @@ class ControlPanelScreenState extends State<ControlPanelScreen>
           _sectionTitle(tokens, 'Chức năng'),
           FeatureGrid(features: _features()),
           _sectionTitle(tokens, 'Tổng quan'),
+          ListTile(
+            leading: const Icon(Icons.today_outlined),
+            title: const Text('Hôm nay'),
+            subtitle: const Text('Việc cần làm, ghi chú riêng và phân tích'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => AppRoutes.openDaily(context),
+          ),
           Row(
             children: <Widget>[
               Expanded(

@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:material_ui/material_ui.dart';
 
 import '../core/config.dart';
+import '../core/command.dart';
 import '../core/evolution.dart';
 import '../core/game.dart';
 import '../core/pilot.dart' show Rig;
@@ -19,6 +20,8 @@ import 'zones.dart';
 part 'board_effects.dart';
 part 'board_mech.dart';
 part 'board_core.dart';
+part 'board_machine.dart';
+part 'board_acts.dart';
 
 /// Tất cả tọa độ chạm và vẽ dùng chung hình chữ nhật 7 × 14. Tranh sàn và
 /// quái được tràn ra ngoài hình này, nơi đặt bảng tự cắt mép.
@@ -83,6 +86,7 @@ class BoardPainter extends CustomPainter {
     }
     _splats(canvas, w, h, cell);
     _zones(canvas, w, h, cell);
+    if (game.machine case final machine?) _machine(canvas, machine, w, h);
     final slot = selected;
     if (slot != null) {
       final tower =
@@ -108,9 +112,9 @@ class BoardPainter extends CustomPainter {
     }
 
     final robots = [...game.robots]..sort((a, b) => a.y.compareTo(b.y));
-    final spots = {
-      for (final r in robots) r.id: robotCenter(r, size, game.tick),
-    };
+    final boss = game.bossActs ? game.mother : null;
+    if (boss != null && robots.remove(boss.core)) robots.add(boss.core);
+    final spots = {for (final r in robots) r.id: _movingCenter(r, size)};
     _mechFire(canvas, w, h, cell);
     for (final r in robots) {
       if (r.prone) continue;
@@ -120,10 +124,17 @@ class BoardPainter extends CustomPainter {
     for (final r in robots) {
       _robot(canvas, cell, spots[r.id]!, r);
     }
-    _dogs(canvas, w, h, cell);
-    for (final r in robots) {
-      _status(canvas, cell, spots[r.id]!, r);
+    if (game.machine case final m? when m.kind == ZoneMachine.press) {
+      _pressPlate(canvas, m, w, h);
     }
+    _dogs(canvas, w, h, cell);
+    final crowd = game.machine != null && robots.length >= 80
+        ? _CrowdEffects()
+        : null;
+    for (final r in robots) {
+      _status(canvas, cell, spots[r.id]!, r, crowd);
+    }
+    crowd?.paint(canvas, cell);
     if (slot != null) {
       final focus = game.at(slot)?.focus;
       final p = focus == null ? null : spots[focus];
@@ -145,7 +156,16 @@ class BoardPainter extends CustomPainter {
     _strike(canvas, size, w, h, cell);
     _weather(canvas, size, cell);
 
-    _gates(canvas, size, w, h);
+    if (boss != null &&
+        !game.progress.reduced &&
+        game.tick - boss.attackAt < 15) {
+      canvas.save();
+      canvas.translate(3 * math.sin(game.tick * 2), 0);
+      _gates(canvas, size, w, h);
+      canvas.restore();
+    } else {
+      _gates(canvas, size, w, h);
+    }
     final core = center(4, wallRow);
     if (_art?.draw(
           canvas,
@@ -237,6 +257,9 @@ class BoardPainter extends CustomPainter {
     }
     if (game.layout case final m when m != MapLayout.straight) {
       _badge(canvas, size, mapIcon(m), m.label);
+    }
+    if (boss != null) {
+      _acts(canvas, size, boss, _movingCenter(boss.core, size), cell);
     }
     if (dragging case final add?) {
       if (game is! AreaGame) {
@@ -597,7 +620,7 @@ class BoardPainter extends CustomPainter {
     final acted =
         action != null &&
         art?.draw(canvas, action, p, width, paint: paint) == true;
-    if (r is BossPart && r.kind != BossKind.queen) {
+    if (r is BossPart && (r.kind != BossKind.queen || game.mad)) {
       if (r.core) _boss(canvas, p, cell, r, paint, tint);
       return;
     }
@@ -649,6 +672,13 @@ class BoardPainter extends CustomPainter {
     final m = game.mother!;
     bool alive(int column) =>
         m.pods.any((pod) => pod.column == column && pod.hp > 0);
+    if (m.mad && !game.progress.reduced) {
+      if (m.casting) p += Offset(cell * .04 * math.sin(game.tick), 0);
+      final age = game.tick - m.attackAt;
+      if (age >= 0 && age < 21) {
+        p += Offset(0, (_height * 13 - p.dy) * math.sin(math.pi * age / 21));
+      }
+    }
     final age = game.tick - m.castAt;
     final art = _art;
     final drawn =
@@ -657,7 +687,9 @@ class BoardPainter extends CustomPainter {
           canvas,
           art,
           p,
-          cell * _span(r),
+          cell * (m.mad ? 3.7 : _span(r)),
+          mad: m.mad,
+          exposed: m.act == 3,
           beat: _calm ~/ 4,
           paint: paint,
           shut: m.shut,
@@ -741,7 +773,13 @@ class BoardPainter extends CustomPainter {
     }
   }
 
-  void _status(Canvas canvas, double cell, Offset c, Robot r) {
+  void _status(
+    Canvas canvas,
+    double cell,
+    Offset c,
+    Robot r,
+    _CrowdEffects? crowd,
+  ) {
     if (r.prone) return;
     if (r.herd == Herd.crab && r.iceBlock > 0) {
       canvas.drawRect(
@@ -766,15 +804,16 @@ class BoardPainter extends CustomPainter {
       ].indexed) {
         final base = p + d * cell * k;
         final tall = cell * (i == 1 ? .34 : .26) * k;
-        canvas.drawPath(
-          Path()
-            ..moveTo(base.dx - tall * .35, base.dy)
-            ..lineTo(base.dx, base.dy - tall)
-            ..lineTo(base.dx + tall * .35, base.dy)
-            ..lineTo(base.dx, base.dy + tall * .2)
-            ..close(),
-          Paint()..color = const Color(0xd9dff8ff),
-        );
+        final ice = crowd?.ice ?? Path();
+        ice
+          ..moveTo(base.dx - tall * .35, base.dy)
+          ..lineTo(base.dx, base.dy - tall)
+          ..lineTo(base.dx + tall * .35, base.dy)
+          ..lineTo(base.dx, base.dy + tall * .2)
+          ..close();
+        if (crowd == null) {
+          canvas.drawPath(ice, Paint()..color = const Color(0xd9dff8ff));
+        }
       }
     } else if (r.slowed) {
       // Thân đã nhuộm xanh nên một bông tuyết là đủ.
@@ -788,7 +827,11 @@ class BoardPainter extends CustomPainter {
     }
     // Quái bị chó máy giữ đã có con chó bên cạnh, không quấn cáp.
     if (r.bound > 0 && !game.dogs.any((d) => d.held.contains(r))) {
-      _wrap(canvas, p, cell * k);
+      if (crowd == null) {
+        _wrap(canvas, p, cell * k);
+      } else {
+        crowd.wrap(p, cell * k);
+      }
     }
     if (r.markTicks > 0) {
       _marked(
@@ -827,6 +870,7 @@ class BoardPainter extends CustomPainter {
       );
       return;
     }
+    if (boss && r.core && game.bossActs) return;
     if (boss || r.hp < r.maxHp) {
       final width = cell * (boss ? (r.core ? 1.7 : .8) : .5 + .16 * k);
       final top = p.dy - cell * (boss && r.core ? .95 : .62 * k + .04);
@@ -1173,6 +1217,7 @@ class BoardPainter extends CustomPainter {
     c,
     cell,
     tower.type,
+    coating: game.progress.command.paint(tower.type),
     tier: tower.appearance,
     fusion: tower.fusion,
     apex: tower.apex,
@@ -1186,8 +1231,7 @@ class BoardPainter extends CustomPainter {
     for (final n in game.numbers) {
       final age = game.tick - n.tick;
       final point =
-          robotCenter(n.target, size, game.tick) -
-          Offset(0, cell * (.72 + age * .03));
+          _movingCenter(n.target, size) - Offset(0, cell * (.72 + age * .03));
       final label = n.amount < 1000
           ? (n.amount / 1000).toStringAsFixed(1)
           : '${(n.amount / 1000).round()}';
@@ -1297,12 +1341,17 @@ class BoardPainter extends CustomPainter {
   bool shouldRepaint(BoardPainter oldDelegate) => true;
 }
 
+final _filters = {
+  for (final p in TowerPaint.values) p: ColorFilter.matrix(p.matrix),
+};
+
 /// Một tháp ở tâm ô [c]. Dùng chung cho bàn chơi, thẻ và cây tiến hóa.
 void drawTower(
   Canvas canvas,
   Offset c,
   double cell,
   TowerType type, {
+  TowerPaint? coating,
   int tier = 0,
   Fusion? fusion,
   Apex? apex,
@@ -1346,6 +1395,7 @@ void drawTower(
   final paint = Paint()
     ..filterQuality = FilterQuality.medium
     ..color = Color.fromRGBO(0, 0, 0, alpha);
+  if (coating != null) paint.colorFilter = _filters[coating];
   final name =
       '${drawn ? own : type.name}_${empty
           ? 'e0'
@@ -1408,6 +1458,7 @@ class TowerIcon extends StatelessWidget {
     this.type, {
     super.key,
     this.size = 42,
+    this.coating,
     this.tier = 0,
     this.fusion,
     this.apex,
@@ -1415,20 +1466,22 @@ class TowerIcon extends StatelessWidget {
   final Fusion? fusion;
   final Apex? apex;
   final TowerType type;
+  final TowerPaint? coating;
   final int tier;
   final double size;
   @override
   Widget build(BuildContext context) => CustomPaint(
     size: Size.square(size),
-    painter: _TowerPainter(type, tier, fusion, apex),
+    painter: _TowerPainter(type, tier, fusion, apex, coating),
   );
 }
 
 class _TowerPainter extends CustomPainter {
-  _TowerPainter(this.type, this.tier, this.fusion, this.apex)
+  _TowerPainter(this.type, this.tier, this.fusion, this.apex, this.coating)
     : super(repaint: ZArt.current);
   final Apex? apex;
   final Fusion? fusion;
+  final TowerPaint? coating;
   final int tier;
   final TowerType type;
 
@@ -1439,6 +1492,7 @@ class _TowerPainter extends CustomPainter {
     size.center(Offset(0, size.height * .16)),
     size.shortestSide * .74,
     type,
+    coating: coating,
     tier: tier,
     fusion: fusion,
     apex: apex,
@@ -1446,6 +1500,7 @@ class _TowerPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_TowerPainter oldDelegate) =>
+      oldDelegate.coating != coating ||
       oldDelegate.fusion != fusion ||
       oldDelegate.apex != apex ||
       oldDelegate.type != type ||

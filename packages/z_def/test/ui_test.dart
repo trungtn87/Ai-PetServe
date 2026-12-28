@@ -221,11 +221,13 @@ Future<void> boardShot(
   }
 }
 
+Future<void> loadUiAssets() async {
+  await _loadFonts();
+  await ZArt.open(bundle: _ArtFiles(), all: true);
+}
+
 void main() {
-  setUpAll(() async {
-    await _loadFonts();
-    await ZArt.open(bundle: _ArtFiles(), all: true);
-  });
+  setUpAll(loadUiAssets);
   testWidgets('Giảm rung tắt lớp thời tiết, giữ luật', (tester) async {
     // Dùng bàn trống không nhãn chương để chỉ so lớp thời tiết.
     Game reduced(Weather w) => Game(
@@ -2393,6 +2395,8 @@ void main() {
         matchesGoldenFile(_golden(name)),
       );
       await shot('mech_chain');
+      await tester.ensureVisible(find.byKey(const Key('combo-list')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('combo-list')));
       await tester.pumpAndSettle();
       await expectLater(
@@ -2401,12 +2405,15 @@ void main() {
       );
       await tester.tapAt(const Offset(200, 5));
       await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const Key('chain-go')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('chain-go')));
       await tester.pump();
       final state = tester.state<MechScreenState>(find.byType(MechScreen));
       final run = state.run!, bot = PilotBot(run, 2, 1);
       void go(bool Function() done) {
         while (!done()) {
+          if (run.over) fail("Ván đã hết trước khi chụp món ghép");
           bot.think();
           state.advance(16667);
         }

@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../core/config.dart' show chapterOf;
 import '../core/bosses.dart';
 import '../core/progress.dart';
 import 'art.dart';
@@ -119,9 +120,15 @@ class CampaignMap extends StatelessWidget {
                           child: OverflowBox(
                             maxWidth: 132,
                             maxHeight: 132,
-                            child: s.boss == BossKind.queen
+                            child:
+                                s.boss == BossKind.queen &&
+                                    !s.boss!.isMad(chapterOf(s.level))
                                 ? const ArtIcon('queen_face', size: 132)
-                                : BossPortrait(s.boss!, size: 122),
+                                : BossPortrait(
+                                    s.boss!,
+                                    mad: s.boss!.isMad(chapterOf(s.level)),
+                                    size: 122,
+                                  ),
                           ),
                         )
                       else if (s.open)

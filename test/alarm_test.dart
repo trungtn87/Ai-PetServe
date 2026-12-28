@@ -70,6 +70,7 @@ class FakeNative extends AlarmPlatform {
     'stage': 'RINGING',
     'remainingMillis': 60000,
   };
+  Map<String, dynamic>? queued;
   final calls = <String>[];
   final arguments = <String, Map<String, dynamic>?>{};
   Duration evaluationStartDelay = Duration.zero;
@@ -98,6 +99,8 @@ class FakeNative extends AlarmPlatform {
     arguments[method] = args;
     Object? result;
     switch (method) {
+      case 'dismissAlarmPermanently':
+        result = queued;
       case 'pauseRingtoneForMission':
         snapshot['stage'] = 'GRACE_MUTE';
         result = snapshot;
@@ -262,11 +265,16 @@ void main() {
       MaterialApp(home: AlarmListScreen(platform: native)),
     );
     await tester.pumpAndSettle();
+    // The countdown entry puts the first schedule below the fold on short screens.
+    await tester.scrollUntilVisible(find.byType(Switch), 120);
+    await tester.pumpAndSettle();
     // Another editor updates the schedule after the list has been drawn.
     native.alarms[0] = {...alarm, 'revision': 8, 'enabled': false};
     await tester.tap(find.byType(Switch));
     await tester.pumpAndSettle();
     expect(native.arguments['cancelAlarm']?['expectedRevision'], 7);
+    await tester.scrollUntilVisible(find.byType(Switch), 120);
+    await tester.pumpAndSettle();
     native.alarms[0] = {...alarm, 'revision': 9};
     await tester.tap(find.byType(Switch));
     await tester.pumpAndSettle();
@@ -279,13 +287,139 @@ void main() {
     expect(native.arguments['cancelAlarm']?['expectedRevision'], 9);
   });
 
-  test('bank has 60 unique complete offline entries', () async {
+  testWidgets('mission switch saves per schedule and can be turned back on', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(600, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final native = FakeNative();
+    await tester.pumpWidget(
+      MaterialApp(home: AlarmListScreen(platform: native)),
+    );
+    await tester.pumpAndSettle();
+    for (final creating in [true, false]) {
+      await tester.tap(find.text(creating ? 'Thêm báo thức' : 'Chỉ đổ chuông'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+      final tile = find.byType(SwitchListTile);
+      expect(tester.widget<SwitchListTile>(tile).value, creating);
+      await tester.tap(tile);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Lưu báo thức'));
+      await tester.pumpAndSettle();
+      expect(
+        native.arguments[creating
+            ? 'scheduleAlarm'
+            : 'editAlarm']?['englishMission'],
+        !creating,
+      );
+    }
+  });
+
+  testWidgets('plain alarm dismisses in one tap with no word or grading', (
+    tester,
+  ) async {
+    final native = FakeNative();
+    var reads = 0;
+    final c = AlarmSessionController(
+      platform: native,
+      vocabulary: VocabRepository(
+        storage,
+        loader: () async {
+          reads++;
+          return [sample];
+        },
+      ),
+      grader: ZVocabGrader(keyStorage: Keys()),
+    );
+    addTearDown(c.dispose);
+    await c.sync({...native.snapshot, 'englishMission': false});
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => TextButton(
+            onPressed: () => Navigator.push<void>(
+              context,
+              MaterialPageRoute(
+                builder: (_) => AlarmRingingScreen(controller: c),
+              ),
+            ),
+            child: const Text('Open'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    expect(find.text('LÀM NHIỆM VỤ VỚI Z'), findsNothing);
+    await tester.tap(find.text('TẮT BÁO THỨC'));
+    await tester.pumpAndSettle();
+    expect(find.text('Open'), findsOneWidget);
+    expect(reads, 0);
+    expect(c.math, isEmpty);
+    expect(native.calls, ['dismissAlarmPermanently']);
+    expect(native.arguments['dismissAlarmPermanently'], {
+      'id': 'test',
+      'sessionId': 's1',
+      'direct': true,
+    });
+  });
+
+  test('queued legacy alarm requires a mission after a plain alarm', () async {
+    final native = FakeNative()
+      ..queued = {'alarmId': 'second', 'sessionId': 's2', 'stage': 'RINGING'};
+    final c = AlarmSessionController(
+      platform: native,
+      vocabulary: VocabRepository(storage, loader: () async => [sample]),
+      grader: ZVocabGrader(keyStorage: Keys()),
+    );
+    addTearDown(c.dispose);
+    await c.sync({...native.snapshot, 'englishMission': false});
+    expect(await c.dismissDirectly(), isFalse);
+    expect(c.sessionId, 's2');
+    expect(c.englishMission, isTrue);
+    expect(await c.dismissDirectly(), isFalse);
+    expect(native.calls, ['dismissAlarmPermanently']);
+    native.snapshot = native.queued!;
+    await c.mission();
+    final db = await storage.database;
+    expect((await db.query('alarm_sessions')).single['session_id'], 's2');
+    expect(await db.query('vocab_progress'), isEmpty);
+  });
+
+  test('chat preserves a plain alarm when reenabled', () async {
+    final native = FakeNative();
+    final tool = ManageAlarmTool(native);
+    await tool.execute({
+      'action': 'create',
+      'time_hhmm': '14:00',
+      'englishMission': false,
+    });
+    final id = native.alarms.single['id'];
+    await tool.execute({'action': 'toggle', 'alarm_id': id, 'enabled': true});
+    expect(native.alarms.single['englishMission'], false);
+    expect(await tool.execute({'action': 'list'}), contains('chỉ đổ chuông'));
+  });
+
+  test('bank has 1060 unique complete offline entries', () async {
     final bank = await VocabRepository(storage).bank;
-    expect(bank.length, 60);
+    expect(bank.length, 1060);
+    expect(
+      bank.map((w) => w.word.trim().toLowerCase()).toSet().length,
+      bank.length,
+    );
+    expect(bank.first.word, 'prioritize');
+    expect(bank[59].id, 'v_0060');
+    expect(bank.last.id, 'v_1060');
     expect(bank.map((w) => w.id).toSet().length, bank.length);
     expect(
       bank.every(
         (w) =>
+            w.pos.isNotEmpty &&
+            w.category.isNotEmpty &&
             w.ipa.isNotEmpty &&
             w.meaningVi.isNotEmpty &&
             w.example.toLowerCase().contains(w.word),
@@ -444,21 +578,22 @@ void main() {
     // Android starts its deadline before Flutter receives beginEvaluation.
     final native = FakeNative()
       ..evaluationStartDelay = const Duration(milliseconds: 100);
-    final controller = AlarmSessionController(
-      platform: native,
-      vocabulary: VocabRepository(storage),
-      grader: ZVocabGrader(
-        keyStorage: Keys(),
-        client: MockClient((_) async {
-          await Future<void>.delayed(const Duration(milliseconds: 4901));
-          return gradeResponse();
-        }),
-      ),
-    )
-      ..sessionId = 's1'
-      ..alarmId = 'test'
-      ..word = sample
-      ..stage = AlarmStage.graceMute;
+    final controller =
+        AlarmSessionController(
+            platform: native,
+            vocabulary: VocabRepository(storage),
+            grader: ZVocabGrader(
+              keyStorage: Keys(),
+              client: MockClient((_) async {
+                await Future<void>.delayed(const Duration(milliseconds: 4901));
+                return gradeResponse();
+              }),
+            ),
+          )
+          ..sessionId = 's1'
+          ..alarmId = 'test'
+          ..word = sample
+          ..stage = AlarmStage.graceMute;
     addTearDown(controller.dispose);
     final submission = controller.submit('We prepare fresh meals for guests.');
     await tester.pump(const Duration(milliseconds: 100));
@@ -672,6 +807,7 @@ void main() {
     );
     expect(result.isError, false);
     expect(native.alarms.single['time_hhmm'], '07:00');
+    expect(native.alarms.single['englishMission'], true);
     provider.dispose();
   });
 

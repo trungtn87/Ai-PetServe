@@ -22,6 +22,7 @@ public final class PetserveAndroidPlugin implements FlutterPlugin {
     private MethodChannel healthChannel;
     private MethodChannel alarmChannel;
     private MethodChannel voiceChannel;
+    private DailyDashboardBridge daily;
     private static boolean appResumed;
     private static PetserveAndroidPlugin pendingOpen;
     private MethodChannel.Result openResult;
@@ -109,6 +110,7 @@ public final class PetserveAndroidPlugin implements FlutterPlugin {
         } catch (ReflectiveOperationException error) {
             android.util.Log.e("PetServe", "Health chat registration failed");
         }
+        daily = new DailyDashboardBridge(context, binding.getBinaryMessenger());
         // The app-owned alarm bridge must also be available to the overlay engine.
         try {
             Class<?> alarm = Class.forName("com.trungtn87.petserve.alarm.AlarmMethodHandler");
@@ -143,9 +145,11 @@ public final class PetserveAndroidPlugin implements FlutterPlugin {
                 }
                 return;
             }
-            if (call.method.equals("openHealth")) {
+            if (call.method.equals("openHealth") || call.method.equals("openZDef")) {
+                String action = call.method.equals("openZDef")
+                    ? "com.trungtn87.petserve.Z_DEF" : "com.trungtn87.petserve.HEALTH";
                 try {
-                    context.startActivity(new Intent("com.trungtn87.petserve.HEALTH")
+                    context.startActivity(new Intent(action)
                         .setClassName(context, MAIN_ACTIVITY).addFlags(
                             Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
                             | Intent.FLAG_ACTIVITY_SINGLE_TOP));
@@ -234,6 +238,8 @@ public final class PetserveAndroidPlugin implements FlutterPlugin {
 
     @Override
     public void onDetachedFromEngine(FlutterPluginBinding binding) {
+        if (daily != null) daily.close();
+        daily = null;
         finishOpen(false);
         if (healthChannel != null) {
             healthChannel.setMethodCallHandler(null);

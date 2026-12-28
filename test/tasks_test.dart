@@ -623,6 +623,16 @@ void main() {
           .setMockMethodCallHandler(channel, (call) async {
             calls.add(call);
             if (call.method == 'listReminders') return rows;
+            if (call.method == 'loadTasksSnapshot') {
+              return {
+                'active': [
+                  for (final row in rows) {...row, 'fire_at': row['at']},
+                ],
+                'missed': [],
+                'done': [],
+                'mode': 'exact',
+              };
+            }
             if (call.method == 'changeTask') return true;
             return null;
           });

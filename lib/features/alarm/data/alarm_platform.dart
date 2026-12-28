@@ -7,6 +7,10 @@ class AlarmPlatform {
   AlarmPlatform({MethodChannel? channel})
     : channel = channel ?? const MethodChannel('com.petserve/alarm') {
     this.channel.setMethodCallHandler((call) async {
+      if (call.method == 'onCountdownChanged') {
+        _countdowns.add(null);
+        return;
+      }
       if (call.arguments is Map) {
         _events.add(Map<String, dynamic>.from(call.arguments as Map));
       }
@@ -14,6 +18,8 @@ class AlarmPlatform {
   }
   static final instance = AlarmPlatform();
   final MethodChannel channel;
+  final _countdowns = StreamController<void>.broadcast();
+  Stream<void> get countdownChanges => _countdowns.stream;
   final _events = StreamController<Map<String, dynamic>>.broadcast();
   Stream<Map<String, dynamic>> get events => _events.stream;
   bool get supported =>

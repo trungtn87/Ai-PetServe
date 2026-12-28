@@ -406,7 +406,13 @@ class Scenario {
         waves.last,
       ],
       added: 2,
-      power: power ?? (chapter >= 12 && chapter <= 60 ? 4.3 : 2),
+      power:
+          power ??
+          (chapter < 12
+              ? 2
+              : chapter <= 60
+              ? 6
+              : 3.4),
     );
   }
 
@@ -556,6 +562,7 @@ class Scenario {
   int get leaderHealth => (baseLeaderHealth * finalPower).round();
 
   /// Máu trùm trước khi chia cho các bộ phận.
+  int get actHealth => (bossHealth * 1.52).round();
   int get bossHealth => 30 * robotHp * bossHp ~/ 100;
   final RobotType? production;
   final String chapterName, story;

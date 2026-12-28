@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../daily_dashboard/daily_data.dart';
+import '../../daily_dashboard/daily_gate.dart';
 import '../data/briefing_repository.dart';
 import '../domain/alarm_state.dart';
 import 'alarm_mission_screen.dart';
@@ -118,6 +120,28 @@ class _AlarmSessionRoute extends StatelessWidget {
   const _AlarmSessionRoute({required this.controller, required this.briefing});
   final AlarmSessionController controller;
   final BriefingRepository briefing;
+  Widget _briefing(BuildContext context) {
+    final source = DailySource(platform: controller.platform);
+    void close() {
+      if (controller.stage == AlarmStage.dismissedBriefing &&
+          ModalRoute.of(context)?.isCurrent == true) {
+        Navigator.pop(context);
+      }
+    }
+
+    return DailyGate(
+      key: ValueKey(controller.sessionId),
+      source: source,
+      onClose: close,
+      child: MorningBriefingScreen(
+        controller: controller,
+        repository: briefing,
+        daily: source,
+        onDone: close,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) => Theme(
     data: alarmTheme(),
@@ -127,11 +151,7 @@ class _AlarmSessionRoute extends StatelessWidget {
         canPop: controller.stage == AlarmStage.dismissedBriefing,
         child: switch (controller.stage) {
           AlarmStage.ringing => AlarmRingingScreen(controller: controller),
-          AlarmStage.dismissedBriefing => MorningBriefingScreen(
-            controller: controller,
-            repository: briefing,
-            onDone: () => Navigator.pop(context),
-          ),
+          AlarmStage.dismissedBriefing => _briefing(context),
           _ => AlarmMissionScreen(
             key: ValueKey(
               '${controller.sessionId}_${controller.stage == AlarmStage.offlineFallback}_${controller.stage == AlarmStage.emergencyEscape}',

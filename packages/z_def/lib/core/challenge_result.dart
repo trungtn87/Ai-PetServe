@@ -63,7 +63,7 @@ extension ChallengeResult on Game {
       ChallengeId.queen60 => ' · ${queenTicks ~/ hz} s',
       _ => '',
     };
-    return '${c.label}$progress';
+    return '${c.describe(mad)}$progress';
   }
 
   List<String> get starReasons {
@@ -77,8 +77,8 @@ extension ChallengeResult on Game {
             '${c!.element!.label} gây $fearedPercent% sát thương, cần ${Challenge.target}%',
       ChallengeId.queen60 =>
         _queenKilled == null
-            ? 'Chưa hạ ${bossKind.label}'
-            : 'Hạ ${bossKind.label} sau ${(queenTicks / hz).ceil()} giây, tối đa ${Challenge.seconds} giây',
+            ? 'Chưa hạ ${bossKind.title(mad)}'
+            : 'Hạ ${bossKind.title(mad)} sau ${(queenTicks / hz).ceil()} giây, tối đa ${Challenge.seconds} giây',
       _ => _failure ?? c!.label,
     };
     if (scenario.eased.isNotEmpty) {

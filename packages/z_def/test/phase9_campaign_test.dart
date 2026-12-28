@@ -10,7 +10,11 @@ import 'package:z_def/core/replay.dart';
 import 'phase7_campaign_test.dart' hide main, bot;
 
 final player = ChapterBot(catalog);
-void prepare(Progress p, {bool expanded = false}) {
+void prepare(
+  Progress p, {
+  bool expanded = false,
+  bool reserveStarCores = false,
+}) {
   for (final e in p.mastery.entries) {
     while (e.value.pending > 0) {
       e.value.choose(e.key, e.value.offers(e.key).first);
@@ -22,8 +26,18 @@ void prepare(Progress p, {bool expanded = false}) {
         p.detach(t, g);
       }
     }
-    for (final f in Fusion.values) {
-      if (p.learn(f)) break;
+    // Đối chứng 2.31 dùng cùng số lõi mua công thức. Ván thường vẫn
+    // tự dùng cả lõi thưởng từ các chương đủ 15 sao.
+    final budget = reserveStarCores
+        ? BossKind.values.fold<int>(
+            0,
+            (n, k) => n + p.cores(k) - p.starCores(k),
+          )
+        : null;
+    if (budget == null || budget >= Fusion.cores) {
+      for (final f in Fusion.values) {
+        if (p.learn(f)) break;
+      }
     }
     p.gems.sort((a, b) => b.rank.compareTo(a.rank));
     for (int slot = 0; slot < p.sockets; slot++) {

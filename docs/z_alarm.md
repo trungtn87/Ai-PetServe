@@ -2,14 +2,38 @@
 
 Mở biểu tượng báo thức trên thanh trên cùng của PetServe. Tạo/sửa giờ, nhãn và ngày lặp; bật/tắt hoặc xóa lịch tại đây. Có thể nhắn Z: “Đặt báo thức 7 giờ sáng các ngày trong tuần”, “Liệt kê báo thức”, rồi yêu cầu bật/tắt hoặc xóa theo mã. Chat trong app và chat overlay cùng dùng bridge Android.
 
+## Đếm ngược
+
+Mở **Báo thức → Đếm ngược**. Cuộn ba cột hoặc chạm một số phút, chọn **Số lượt**, rồi bấm **Bắt đầu**. Chạm vào thời gian nghỉ để nhập số giây khác. Có thể tạm dừng, chạy tiếp, cộng một phút và hủy từ thông báo. Chat trong app và chat nổi điều khiển cùng một bộ đếm trên máy.
+
+- “Hẹn 20p lặp lại 6 lần liên tục” chạy tổng cộng 2 giờ. “Đếm ngược 5p nghỉ 30s làm 3 lượt” chạy 16 phút. Không có nghỉ sau lượt cuối.
+- Đến mốc giữa, **Dừng chuông** chỉ tắt tiếng. Đoạn mới vẫn chạy. **Hủy hết** bỏ cả chuỗi. Sau lượt cuối, **Thêm 1 phút** đặt một bộ đếm một lượt.
+- Chuông cuối tự tắt sau 5 phút. Báo thức luôn được ưu tiên. Khi đang gọi điện, máy chỉ rung và hiện thông báo. Sau khởi động lại, bộ đếm đã kết thúc lúc tắt máy chỉ hiện thông báo.
+- Trong **Việc**, bật **Reo chuông** khi thêm hoặc sửa, hay chọn **Bật chuông** trong menu của việc. Trong chat, thêm “có chuông” vào cuối câu nhắc. Bấm **Xong**, **Hoãn 15 phút** hoặc **Chỉ tắt chuông**. Nếu chỉ tắt tiếng hoặc hết 5 phút, việc vẫn chưa xong và còn thông báo thường. Tên và ghi chú hiện trên màn reo kể cả khi khóa máy.
+- Muốn quay lại cách nhắc cũ, chọn **Tắt chuông việc này**. Không hạ phiên bản hay xóa dữ liệu sau khi nâng cơ sở dữ liệu việc lên v4. Các nhắc trước ngày, nhắc đã lỡ và MoneyFlow giữ cách báo cũ.
+
+**Chờ thử máy** · [Đếm ngược khi khóa máy, im lặng, phát nhạc và vuốt tắt app](owner/dem-nguoc/cau-lenh.md#8-tài-liệu-và-bàn-giao) · [Chuyển lượt](owner/dem-nguoc/lap-lai.md) · [Hoãn và nhắc lại](owner/dem-nguoc/nhac-viec.md#5-bài-thử-trên-điện-thoại).
+
+## Chọn nhiệm vụ cho từng lịch
+
+Sau khi chọn giờ, bật hoặc tắt **Nhiệm vụ tiếng Anh** rồi bấm **Lưu báo thức**. Để đổi lựa chọn, chạm vào giờ của lịch đã có. Công tắc ở danh sách chính vẫn dùng để bật hoặc tắt cả lịch.
+
+- **Bật** là mặc định cho lịch mới và các lịch cũ chưa có lựa chọn. Mỗi lần reo có một nhiệm vụ như trước.
+- **Tắt** thì lịch hiện **Chỉ đổ chuông**. Bấm **TẮT BÁO THỨC** một lần để dừng chuông. Z bỏ qua từ vựng, phép tính, chấm bài và bản tin. Tiến độ học giữ nguyên. Nếu còn báo thức trong hàng đợi, Z chuyển sang phiên kế tiếp.
+- Lịch lặp giữ lựa chọn cho những lần sau. Sửa lịch không đổi chế độ của phiên đã reo hoặc đã xếp hàng. Đổi riêng công tắc nhiệm vụ giữ nguyên giờ, ngày và trạng thái bật của lịch.
+- Trong chat chính hoặc chat nổi, có thể yêu cầu “Đặt báo thức 13 giờ 30, chỉ đổ chuông”. Khi tạo lịch, công cụ `manage_alarm` nhận `englishMission: false` cho yêu cầu này.
+
 ## Hoạt động
 
 - Android `AlarmManager.setAlarmClock()` lưu lịch bằng SharedPreferences, khôi phục sau reboot, đổi giờ/múi giờ, cập nhật app hoặc cấp lại quyền báo thức chính xác. Báo thức một lần tự tắt lịch sau khi kích hoạt; lịch lặp được đăng ký cho lần kế tiếp. Các phiên trùng nhau được xếp hàng.
 - `AlarmForegroundService` giữ wake lock, phát chuông bằng `USAGE_ALARM`, rung, thông báo toàn màn hình và giữ mức âm lượng tối thiểu. Có âm thanh WAV đóng gói dự phòng khi URI nhạc chuông không đọc được. Service quản lý deadline bằng `elapsedRealtime`, độc lập với timer giao diện Flutter.
+
+### Khi bật nhiệm vụ
+
 - Bấm “LÀM NHIỆM VỤ VỚI Z” để tạm im 60 giây. Câu mẫu hiện ngay bên cạnh từ vựng. Khi bắt đầu nhập câu, từ hoặc phép tính, đồng hồ giữ nguyên thời gian còn lại. Xóa hết nội dung hoặc rời ứng dụng sẽ đếm tiếp. Nếu chuông reo lại, mở nhiệm vụ trong cùng phiên để tiếp tục bản nháp. Chấm bài tạm dừng thời gian làm bài tối đa 5 giây. Trượt khi còn dưới 20 giây được cộng 30 giây.
 - Lỗi mạng/API, thiếu khóa hoặc hết 5 giây chuyển sang nhiệm vụ ngoại tuyến: gõ từ tiếng Anh từ nghĩa tiếng Việt và giải đủ hai phép tính. Từ và phép tính không đổi khi mở lại phiên. Nhiệm vụ ngoại tuyến cũng phải hoàn thành trong thời gian tạm im còn lại.
 - Nhấn giữ chấm mờ góc trên phải màn hình chuông trong 5 giây để mở cửa thoát. Gõ đúng chuỗi xác nhận 48 ký tự; chuông tiếp tục phát trong lúc xác nhận. Tắt khẩn cấp không cộng tiến độ học.
-- Kho 60 từ đóng gói trong `assets/data/vocab_bank.json`. SQLite `z_alarm.db` lưu tiến độ, khóa từ theo UUID phiên và chống ghi hoàn thành hai lần. Database chat hiện tại không bị thay đổi schema.
+- Kho [1.060 từ](../assets/data/vocab_bank.json) giữ nguyên 60 mục ban đầu và thêm `v_0061` đến `v_1060`. Từ mới có nghĩa tiếng Việt, loại từ, phiên âm IPA tiếng Anh Mỹ và câu mẫu. Phiên âm được tạo bằng eSpeak NG và có chỉnh sửa. SQLite `z_alarm.db` lưu tiến độ, khóa từ theo UUID phiên và chống ghi hoàn thành hai lần. Database chat hiện tại không bị thay đổi schema.
 - Chấm bằng model Flash-Lite mặc định của dự án (`AiConfig.defaultFallbackModel`), temperature 0.1, JSON schema và timeout 5 giây. Dùng khóa Gemini đã cấu hình trong ứng dụng. Câu ví dụ sao chép, câu ngắn và lời xin tắt chuông bằng tiếng Việt được từ chối ngay trên máy. Kết quả AI đến sau deadline native không được tắt chuông.
 
 ## Quyền Android
@@ -27,6 +51,15 @@ Nguồn là sheet `AI_Task_Queue` hiện có. Chọn tối đa 5 task chưa DONE
 Briefing đọc cache SQLite trước rồi đồng bộ nền. Task vừa giao thành công từ chat app/overlay cũng được lưu cục bộ để vẫn đọc được khi mất mạng. Lỗi đồng bộ giữ lại cache và hiển thị trạng thái rõ ràng; không dựng task mẫu.
 
 ## Kiểm tra
+
+### Tùy chọn nhiệm vụ và kho từ
+
+- [x] Đã đối chiếu đủ 1.060 từ và mã riêng biệt. 60 mục gốc giữ nguyên cả nội dung lẫn thứ tự. Mỗi câu mẫu có từ mục tiêu.
+- [x] Flutter đã qua 28 bài kiểm thử báo thức, gồm tạo và sửa, tắt một chạm, chuyển sang phiên kế tiếp và giữ tiến độ. Đã kiểm tra giao diện bật và tắt trên khung 390 × 844.
+- [x] Đã chạy 19 bài Robolectric cho bộ lập lịch, dịch vụ chuông và cầu nối trên JVM riêng với các phần phụ thuộc ngoài báo thức được mô phỏng.
+- [ ] Trên Android, thử một lịch lặp có nhiệm vụ và một lịch một lần chỉ đổ chuông. Khởi động lại, kiểm tra chế độ của cả hai, thử lúc khóa màn hình và kiểm tra rằng tắt chuông trực tiếp không cộng lượt học.
+
+### Lệnh kiểm tra
 
 ```powershell
 flutter analyze --no-pub

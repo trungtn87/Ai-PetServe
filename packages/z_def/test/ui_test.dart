@@ -1455,10 +1455,13 @@ void main() {
     tester.view.physicalSize = const Size(412, 915);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
+    // Đồng hồ trên Căn cứ và mốc mở kho phải cùng một thời điểm khi chụp.
+    final now = DateTime(2026, 12, 24, 9);
     final p = Progress();
     for (int n = 1; n <= 5; n++) {
       p.finish(
         level: n,
+        day: now,
         earnedStars: 2,
         killsReward: 0,
         waves: 4,
@@ -1473,6 +1476,7 @@ void main() {
         storage: storage,
         levels: loadChapter(),
         backup: drive,
+        clock: () => now,
       ),
     );
     await tester.pumpWidget(app);
@@ -1504,6 +1508,14 @@ void main() {
     await tap(tester, 'Lấy tiến trình từ Drive');
     await tester.pumpAndSettle();
     expect(find.textContaining('123 linh kiện'), findsOneWidget);
+    expect(find.text('Trên máy'), findsOneWidget);
+    expect(find.text('Trên Drive'), findsOneWidget);
+    if (Platform.isLinux) {
+      await expectLater(
+        find.byType(MaterialApp),
+        matchesGoldenFile(_golden('drive_compare')),
+      );
+    }
     await tap(tester, 'Hủy');
     await tester.pumpAndSettle();
     expect(drive.restores, 0);
@@ -1520,6 +1532,56 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Lấy tiến trình từ Drive?'), findsOneWidget);
     expect(storage.value, isNull);
+  });
+
+  testWidgets('Căn cứ nhỏ và bộ lọc cây giữ nguyên tiến trình', (tester) async {
+    tester.view.physicalSize = const Size(320, 568);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final storage = MemorySave()..value = Progress().encode();
+    await tester.pumpWidget(
+      _app(
+        ZDefHome(
+          chapters: loadTemplates(maps: false),
+          storage: storage,
+          levels: loadChapter(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final before = storage.value;
+    expect(find.byKey(const Key('compact-hub')), findsOneWidget);
+    for (final label in [
+      'Cây tiến hóa',
+      'Trạm năng lượng',
+      'Đài chỉ huy',
+      'Xưởng máy',
+      'Sổ quan sát',
+      'Chiến dịch',
+    ]) {
+      expect(find.text(label).hitTestable(), findsOneWidget, reason: label);
+    }
+    if (Platform.isLinux) {
+      await expectLater(
+        find.byType(ZDefHome),
+        matchesGoldenFile(_golden('base_320')),
+      );
+    }
+    await tap(tester, 'Cây tiến hóa');
+    await tester.pumpAndSettle();
+    int count() => tester.widget<TabBar>(find.byType(TabBar)).tabs.length;
+    final all = count();
+    await tap(tester, 'Đã mở');
+    await tester.pumpAndSettle();
+    expect(count(), lessThan(all));
+    expect(find.byKey(const Key('node-tower-gun')), findsOneWidget);
+    await tap(tester, 'Có thể nâng');
+    await tester.pumpAndSettle();
+    expect(find.text('Chưa có nhánh nào có thể nâng.'), findsOneWidget);
+    await tap(tester, 'Tất cả');
+    await tester.pumpAndSettle();
+    expect(count(), all);
+    expect(storage.value, before);
   });
 
   testWidgets('Căn cứ, nâng cấp, mở lại, trinh sát và mang theo', (
@@ -2175,7 +2237,7 @@ void main() {
       await tester.pump();
       await tester.tap(find.text('Chốt ván?'));
       await tester.pump();
-      expect(find.text('Điểm từ đâu'),findsOneWidget);
+      expect(find.text('Điểm từ đâu'), findsOneWidget);
       await tester.tap(find.text('Đánh lại cùng súng'));
       await tester.pump();
       expect(find.text('Đánh đợt 1'), findsOneWidget);

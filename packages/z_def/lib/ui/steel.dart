@@ -43,12 +43,16 @@ class _PlatePainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    if (size.width < 2 || size.height <= depth) return;
     final face = Offset.zero & Size(size.width, size.height - depth);
     final round = Radius.circular(radius);
     final body = RRect.fromRectAndRadius(face, round);
     canvas.drawRRect(
       body.shift(const Offset(0, depth)),
-      Paint()..color = const Color(0xff080b10),
+      Paint()
+        ..color = colors.first == GcColors.amberTop
+            ? const Color(0xffa35f24)
+            : GcColors.edge,
     );
     canvas.drawRRect(
       body,
@@ -73,29 +77,17 @@ class _PlatePainter extends CustomPainter {
       );
       canvas.restore();
     }
+    final bright = colors.first == GcColors.amberTop;
+    final edge =
+        outline ?? (bright ? const Color(0xffffe2a2) : GcColors.panelBorder);
+    final stroke = outline == null ? 1.0 : 1.75;
     canvas.drawRRect(
-      body.deflate(1),
+      body.deflate(stroke / 2),
       Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 2
-        ..color = GcColors.edge,
+        ..strokeWidth = stroke
+        ..color = edge,
     );
-    canvas.drawRRect(
-      body.deflate(2.6),
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.2
-        ..color = const Color(0x4dffffff),
-    );
-    if (outline case final color?) {
-      canvas.drawRRect(
-        body.inflate(1),
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 3.5
-          ..color = color,
-      );
-    }
   }
 
   @override

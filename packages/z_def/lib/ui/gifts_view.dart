@@ -5,7 +5,6 @@ import 'package:material_ui/material_ui.dart';
 import '../core/progress.dart';
 import 'boss_intro.dart';
 import 'palette.dart';
-import 'command_view.dart';
 import 'pieces.dart';
 import 'steel.dart';
 
@@ -217,11 +216,6 @@ class _GiftBarState extends State<GiftBar> with SingleTickerProviderStateMixin {
                   ),
               ],
             ),
-          ),
-          const SizedBox(width: 6),
-          CommandBadge(
-            p.command,
-            onTap: () => showCommand(context, p, widget.onChanged),
           ),
         ],
       ),
@@ -488,7 +482,10 @@ class _QuestSheetState extends State<QuestSheet> {
                 heightFactor: 1,
                 child: Text(
                   'Chơi',
-                  style: TextStyle(fontWeight: FontWeight.w800),
+                  style: TextStyle(
+                    fontWeight: FontWeight.w800,
+                    color: GcColors.ink,
+                  ),
                 ),
               ),
             ),
@@ -512,6 +509,18 @@ class MedalSheet extends StatelessWidget {
     ],
   );
 
+  Widget _medal(int tier) {
+    const colors = [Color(0xffcd895c), Color(0xffc4d8eb), GcColors.energy];
+    final color = colors[tier - 1];
+    final icon = ArtIcon('medal$tier', size: 36, zoom: 1.05, plain: color);
+    return tier == 3
+        ? icon
+        : ColorFiltered(
+            colorFilter: ColorFilter.mode(color, BlendMode.color),
+            child: icon,
+          );
+  }
+
   Widget _row(Medal m) {
     final value = m.value(progress), tier = m.tier(progress);
     final goal = tier < 3 ? m.goals[tier] : m.goals.last;
@@ -526,15 +535,7 @@ class MedalSheet extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 for (var i = 1; i <= 3; i++)
-                  Opacity(
-                    opacity: i <= tier ? 1 : .16,
-                    child: ArtIcon(
-                      'medal$i',
-                      size: 36,
-                      zoom: 1.05,
-                      plain: GcColors.energy,
-                    ),
-                  ),
+                  Opacity(opacity: i <= tier ? 1 : .16, child: _medal(i)),
               ],
             ),
           ),

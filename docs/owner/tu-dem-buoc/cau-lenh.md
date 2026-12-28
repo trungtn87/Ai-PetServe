@@ -44,9 +44,17 @@ Lưu theo giờ để một lần đăng ký lại chỉ có thể làm thiếu 
 ## Đọc
 
 - Mọi nơi vẫn đi qua `StepData.read`. Đếm được thì trả `ok`, kể cả khi máy chưa cài Health Connect.
-- `days` trả về lấy từ `health_days.db` trong khoảng được hỏi, để biểu đồ 30 ngày và Chat không bị cắt ở 10 ngày. Từ Android 14 giữ nguyên kết quả như hiện nay.
+- `days` trả về lấy từ `health_days.db` trong khoảng được hỏi, để biểu đồ 30 ngày và Chat không bị cắt ở 10 ngày. Từ Android 14 vẫn đọc Health Connect như hiện nay, chỉ thêm mục **Khi lên Android 14** dưới đây.
 - Z nổi đọc bằng application context, không cần Activity. Đọc từ hai engine cùng lúc không làm hỏng số.
 - Đọc quá 5 giây thì trả số đã lưu. Không ghi số bước vào nhật ký hay nội dung lỗi.
+
+## Khi lên Android 14
+
+Owner có thể đổi sang máy mới, hoặc máy được nâng lên Android 14. Z tự chuyển nguồn, không phải làm lại và không mất số cũ.
+
+- Từ Android 14 dùng Health Connect, không đăng ký Recording API nữa. Thẻ hỏi quyền Health Connect như hiện nay.
+- Ngày Health Connect không có số thì lấy từ `health_days.db`, để biểu đồ 7 và 30 ngày và Chat liền mạch. Gồm cả số chép về từ Drive.
+- Ngày đã có số do Z tự đếm hoặc chép về từ Drive thì giữ số lớn hơn, không để số thiếu của ngày chuyển máy ghi đè.
 
 ## Thẻ Bước chân trên Android 13 trở xuống
 
@@ -66,7 +74,7 @@ Không nhắc tới Health Connect. Không thêm công tắc, hộp hỏi hay l�
 
 ## Giữ nguyên
 
-Cách đọc từ Android 14, Giờ ngủ, chuyến đạp, bảng và cách ghi lên Drive, nội dung gửi Gemini và Claude ngoài số bước nay đã có, Z def, Z Desk, Z mini. Không dịch vụ nền, không thông báo, không WorkManager.
+Cách xin quyền và đọc Health Connect từ Android 14, Giờ ngủ, chuyến đạp, bảng và cách ghi lên Drive, nội dung gửi Gemini và Claude ngoài số bước nay đã có, Z def, Z Desk, Z mini. Không dịch vụ nền, không thông báo, không WorkManager.
 
 ## Test
 
@@ -78,7 +86,8 @@ Bọc `LocalRecordingClient` sau một giao diện nhỏ như `SleepSource` đ�
 - **Không có số:** không ghi 0, không xóa dòng cũ. Lỗi, mất quyền, quá thời gian: trả số đã lưu hoặc đúng trạng thái trong bảng trên.
 - **Nâng cấp kho:** bản 1 có dữ liệu lên bản 2, đủ ngày. Số chép về từ Drive không bị giảm.
 - **Hai nguồn:** Health Connect nhiều hơn, ít hơn, lỗi, chưa cài.
-- **Android 14:** kết quả, chữ và lệnh gọi giống hệt trước PR này, không đăng ký Recording API.
+- **Android 14, kho trống:** kết quả, chữ và lệnh gọi giống hệt trước PR này, không đăng ký Recording API.
+- **Lên Android 14, kho đã có số:** 30 ngày liền mạch, ngày chuyển máy giữ số lớn hơn, chưa cấp quyền Health Connect thì số cũ vẫn còn trong 12 tháng.
 - **Nửa đêm, đổi múi giờ, ngày 23 và 25 giờ.**
 - **Hai engine** đọc cùng lúc. Z nổi có số khi màn Sức khỏe chưa mở.
 - **Giao diện:** từng dòng của bảng trên, sáng, tối, chữ lớn, 375x667.

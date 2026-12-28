@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -7,6 +8,7 @@ import 'package:http/testing.dart';
 import 'package:petserve/core/theme/app_theme.dart';
 import 'package:petserve/features/ai_brain/ai_brain_provider.dart';
 import 'package:petserve/features/ai_brain/models/ai_response.dart';
+import 'package:petserve/features/health/health_chat.dart';
 import 'package:petserve/features/memory/memory_repository.dart';
 import 'package:petserve/features/pet_overlay/renderer/placeholder_pet_renderer.dart';
 import 'package:petserve/features/pet_overlay/widgets/mini_chat_panel.dart';
@@ -340,6 +342,28 @@ void main() {
       await tester.pump();
       return (repo, brain, api);
     }
+
+    testWidgets('Máy tính đang bật thì không kèm số sức khỏe', (tester) async {
+      final (repo, brain, api) = await pump(tester);
+      final reads = <MethodCall>[];
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(healthChannel, (call) async {
+        reads.add(call);
+        return {'state': 'off'};
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(healthChannel, null));
+      await tester.tap(find.byKey(const Key('mini_chat_desk_toggle')));
+      await tester.pump();
+      const text = 'tuần này mình ngủ thế nào';
+      await tester.enterText(find.byType(TextField), text);
+      await tester.testTextInput.receiveAction(TextInputAction.send);
+      await tester.pump();
+      expect(api.calls.last, 'submit:$text');
+      expect(reads, isEmpty);
+      expect(brain.prompts, isEmpty);
+      expect(await repo.countMessages(), 0);
+      await tester.pumpWidget(const SizedBox());
+    });
 
     testWidgets('bật Máy tính, giao việc, bấm Cho chạy; tin nhắn không sang AI điện thoại', (tester) async {
       final (repo, brain, api) = await pump(tester);

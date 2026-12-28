@@ -204,6 +204,7 @@ class ChatLogSync {
     ChatLogEntry entry, {
     Iterable<String> known = const [],
   }) {
+    if (entry.private) throw StateError('Tin chỉ trên máy');
     var text = SecretRedactor.redact(entry.content, known: known);
     if (text.length > maxText) text = '${text.substring(0, maxText - 1)}…';
     return <String, dynamic>{

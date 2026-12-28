@@ -1,5 +1,7 @@
 # PetServe Z · Lộ trình trợ lý cá nhân
 
+[Hỏi Z về sức khỏe trong Chat · 2.40.0+4081](owner/SUC-KHOE.md#hỏi-z-trong-chat) · [PR #126](https://github.com/trungtn87/Ai-PetServe/pull/126). Hỏi trực tiếp bằng chữ hoặc giọng. Khi nhận câu rõ về số của mình, điện thoại tính số tổng và trung bình cho Gemini miễn phí. Claude dự phòng theo C1. Tin riêng chỉ lưu trên máy. Chờ Owner thử trong app và Z nổi.
+
 [Đếm ngược và chuông nhắc việc · 2.39.0+4080](z_alarm.md#đếm-ngược) · Đặt một hoặc nhiều lượt, nghỉ giữa lượt, bật chuông riêng từng việc. Chờ thử máy.
 
 [Trợ lý ngoại tuyến · Ghép bốn nhóm](owner/parallel/integration.md) · Đã ghép trên nền 2.38.0+4079. Chat nhận lệnh trên máy, Hôm nay mở từ Tổng quan và Việc, Trí nhớ đọc chữ từ ảnh, Phân tích chỉ đọc dữ liệu khi yêu cầu. Chờ thử trên điện thoại.

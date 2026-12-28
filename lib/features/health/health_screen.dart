@@ -6,6 +6,7 @@ import 'package:flutter_map/flutter_map.dart' show TileProvider;
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_theme.dart';
+import 'health_chat_widgets.dart';
 import 'ride_map.dart';
 import 'ride_screen.dart';
 import 'rides.dart';
@@ -395,6 +396,11 @@ class _HealthScreenState extends State<HealthScreen>
           _rideCard(),
           const SizedBox(height: PetServeSpace.sm),
           ..._rideList(),
+          const SizedBox(height: PetServeSpace.md),
+          Text(
+            'Hỏi Z về bước chân, giờ ngủ hay chuyến đạp ngay trong Chat. Z gửi số tổng cho Gemini, hoặc Claude khi Gemini lỗi, để viết câu trả lời.',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
         ],
       ),
     ),
@@ -475,7 +481,7 @@ class _HealthScreenState extends State<HealthScreen>
         );
       case 'denied':
         return ask(
-          'Cho Z đọc số bước từ Health Connect. Số liệu chỉ hiện trên máy này.',
+          'Cho Z đọc số bước từ Health Connect. $healthPrivacy',
           'Cho phép',
           _allowSteps,
         );
@@ -484,6 +490,7 @@ class _HealthScreenState extends State<HealthScreen>
           _title('Bước chân'),
           _note('Máy này không dùng được Health Connect.'),
         ]);
+      case 'foreground':
       case 'error':
         return ask('Chưa đọc được bước chân.', 'Thử lại', _loadSteps);
     }
@@ -535,7 +542,7 @@ class _HealthScreenState extends State<HealthScreen>
         'denied' => 'Đang bật nhưng Z không còn quyền Hoạt động thể chất, nên chưa ghi được.',
         _ =>
           'Z đoán giờ ngủ và giờ dậy từ ánh sáng và chuyển động của điện thoại. '
-              'Đây là ước đoán, bạn sửa được. Số liệu chỉ nằm trên máy này.',
+              'Đây là ước đoán, bạn sửa được. $healthPrivacy',
       };
       return _card([
         _title('Giờ ngủ'),

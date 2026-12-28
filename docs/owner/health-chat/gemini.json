@@ -1,0 +1,19 @@
+{
+  "systemInstruction": {
+    "parts": [
+      {
+        "text": "Bạn là Z.\n\n[core.md]\nTrả lời bằng tiếng Việt.\n\nNgười dùng hỏi về số liệu sức khỏe của chính họ. Chỉ dùng các số trong phần SỐ LIỆU, không tự tính thêm hay đoán số thiếu.\n- Trả lời thẳng câu hỏi trong 2–4 câu, nêu đúng số.\n- Giờ ngủ là điện thoại ước đoán: phải nói là ước đoán và nói số đêm thiếu.\n- Phần ghi \"chưa đủ để so\" thì nói chưa đủ số, không nêu xu hướng.\n- \"Không ghi chuyến nào\" nghĩa là chưa ghi, không có nghĩa là không đạp.\n- Không chẩn đoán, không nhắc tên bệnh hay thuốc, không chấm điểm, không khẳng định nguyên nhân.\n- Chỉ gợi ý việc thường ngày khi người dùng hỏi nên làm gì.\n- Người dùng kể triệu chứng thì khuyên gặp bác sĩ. Đau ngực, khó thở, ngất hay dấu hiệu gấp thì bảo gọi 115 ngay, nói câu này đầu tiên.\n- Không nói đã lưu, đã đặt hay đã nhắc điều gì."
+      }
+    ]
+  },
+  "contents": [
+    {
+      "role": "user",
+      "parts": [
+        {
+          "text": "SỐ LIỆU DO ĐIỆN THOẠI TÍNH\nGiờ ngủ (điện thoại ước đoán, có thể sai):\n- Đêm qua: 6 giờ 17 phút\n- 7 đêm qua: trung bình 6 giờ 17 phút, có số 5/7 đêm, thiếu 2 đêm, 0 đêm tự sửa, 0 đêm máy thiếu đoạn\n- 7 đêm trước đó: có số 0/7 đêm, chưa đủ để so, thiếu 7 đêm, 0 đêm tự sửa, 0 đêm máy thiếu đoạn\n- 30 đêm: trung bình 6 giờ 17 phút, có số 5/30 đêm, thiếu 25 đêm, 0 đêm tự sửa, 0 đêm máy thiếu đoạn\n\ntuần này mình ngủ thế nào"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,123 @@
+package com.trungtn87.petserve.alarm
+
+import android.app.Activity
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.media.AudioManager
+import android.os.*
+import android.view.*
+import android.widget.*
+import java.lang.ref.WeakReference
+
+class RingActivity : Activity() {
+    companion object {
+        private var screen: WeakReference<RingActivity>? = null
+        fun refresh() { screen?.get()?.render() }
+        fun close() { screen?.get()?.finish() }
+    }
+
+    private val handler = Handler(Looper.getMainLooper())
+    private val tick = Runnable { render() }
+    private val gold = Color.rgb(230, 184, 0)
+    private val dark = Color.rgb(17, 19, 21)
+    private fun dp(n: Int) = (n * resources.displayMetrics.density).toInt()
+    private fun font(name: String) = runCatching {
+        Typeface.createFromAsset(assets, "flutter_assets/assets/fonts/BeVietnamPro-$name.ttf")
+    }.getOrDefault(Typeface.DEFAULT)
+    private val bold by lazy { font("Bold") }
+    private val regular by lazy { font("Regular") }
+    private lateinit var body: LinearLayout
+    private lateinit var time: TextView
+    private lateinit var elapsed: TextView
+    private var previous: Pair<Long, Int>? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        screen = WeakReference(this)
+        volumeControlStream = AudioManager.STREAM_ALARM
+        @Suppress("DEPRECATION")
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON or
+            WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
+        body = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(22), dp(48), dp(22), dp(48))
+        }
+        setContentView(ScrollView(this).apply {
+            setBackgroundColor(dark)
+            isFillViewport = true
+            addView(body)
+        })
+        render()
+    }
+
+    private fun label(value: String, size: Int, tint: Int = Color.WHITE) = TextView(this).apply {
+        text = value
+        gravity = Gravity.CENTER
+        textSize = size.toFloat()
+        typeface = if (size >= 20) bold else regular
+        setTextColor(tint)
+        setPadding(0, dp(6), 0, dp(6))
+    }
+
+    private fun render() {
+        handler.removeCallbacks(tick)
+        if (isFinishing) return
+        val list = RingService.items(this)
+        val item = list.firstOrNull()
+        if (item == null || AlarmForegroundService.hasAlarm(AlarmScheduler(this))) { finish(); return }
+        if (previous != (item.until to list.size)) {
+            previous = item.until to list.size
+            body.removeAllViews()
+            time = label("", 18, Color.LTGRAY)
+            body.addView(time)
+            val rings = FrameLayout(this)
+            for (n in 0..2) rings.addView(View(this).apply {
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setStroke(dp(if (n == 2) 4 else 2), if (n == 2) gold else Color.rgb(89, 71, 0))
+                }
+            }, FrameLayout.LayoutParams(-1, -1).apply { val m = dp(n * 18); setMargins(m,m,m,m) })
+            val center = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER }
+            center.addView(label(item.title, 28))
+            elapsed = label("", 17, gold)
+            center.addView(elapsed)
+            rings.addView(center)
+            val size = minOf(dp(292), resources.displayMetrics.widthPixels - dp(44))
+            body.addView(rings, size, size)
+            body.addView(label(item.detail, 21).apply { maxLines = 3 })
+            if (list.size > 1) body.addView(label("Còn ${list.size - 1} mục nữa", 16))
+            item.buttons().forEachIndexed { i, (title, op) ->
+                body.addView(Button(this).apply {
+                    text = if (i == 0) title.uppercase() else title
+                    isAllCaps = false
+                    typeface = bold
+                    textSize = if (i == 0) 19f else 16f
+                    minHeight = dp(if (i == 0) 68 else 56)
+                    setTextColor(if (i == 0) dark else Color.WHITE)
+                    background = GradientDrawable().apply {
+                        cornerRadius = dp(48).toFloat()
+                        if (i == 0) setColor(gold) else setStroke(dp(1), Color.GRAY)
+                    }
+                    setOnClickListener {
+                        runCatching { item.handle(this@RingActivity, op) }
+                            .onFailure { Toast.makeText(context, "Chưa hẹn lại được.", Toast.LENGTH_SHORT).show() }
+                        render()
+                    }
+                }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(if (i == 0) 40 else 14) })
+            }
+        }
+        val now = System.currentTimeMillis()
+        time.text = clock(now)
+        val s = (now - item.at).coerceAtLeast(0) / 1000
+        elapsed.text = "quá %02d:%02d".format(s / 60, s % 60)
+        handler.postDelayed(tick, 500)
+    }
+
+    override fun onDestroy() {
+        handler.removeCallbacks(tick)
+        if (screen?.get() === this) screen = null
+        super.onDestroy()
+    }
+}

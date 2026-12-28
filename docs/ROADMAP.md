@@ -1,8 +1,8 @@
 # PetServe Z · Lộ trình trợ lý cá nhân
 
-[Z def · Cấp chỉ huy · 2.38.0+4079](owner/Z-DEF.md#cấp-chỉ-huy) · Nhận kinh nghiệm khi chốt ván, chọn học thuyết và sơn tháp. PR nháp trên Trùm ba hồi, chờ thử máy và duyệt.
+[Z def · Cấp chỉ huy · 2.38.0+4079](owner/Z-DEF.md#cấp-chỉ-huy) · Nhận kinh nghiệm khi chốt ván, chọn học thuyết và sơn tháp. Gộp cả bốn phần trong PR nháp #132, chờ thử máy và duyệt.
 
-[Z def · Trùm ba hồi · 2.37.0+4078](owner/Z-DEF.md#trùm-ba-hồi) · Chặn đòn trong 7 giây, gặp Cỗ máy điên ở Nhà máy từ Chương 12. PR nháp chờ thử máy và duyệt.
+[Z def · Trùm ba hồi · 2.37.0+4078](owner/Z-DEF.md#trùm-ba-hồi) · Chặn đòn trong 7 giây, gặp Cỗ máy điên ở Nhà máy từ Chương 12. Trong PR nháp #132, chờ thử máy và duyệt.
 
 [Z def · Lái máy mới và Săn trùm · 2.35.0+4076](owner/Z-DEF.md#lái-máy-mới-và-săn-trùm) · Đồ trên đường, cửa nạp, trùm hai hồi và mười bậc Săn trùm. Đã đo bốn máy, chưa thử điện thoại, chờ Owner duyệt.
 

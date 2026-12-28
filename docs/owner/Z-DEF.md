@@ -1,10 +1,18 @@
-# Z def · Cấp chỉ huy · 2.38.0+4079
+# Z def · Lái máy, Rương sao, Trùm ba hồi và Cấp chỉ huy · 2.38.0+4079
 
 [Lộ trình](../ROADMAP.md) · [Quyết định](DECISIONS.md) · [Nghiệm thu](VALIDATION.md) · [Phiếu và số đo giai đoạn 1–7](https://github.com/trungtn87/Ai-PetServe/blob/1f39136df6ae326182b262dd9f7e98bf6013516e/docs/owner/Z-DEF.md)
 
 [Giai đoạn 8](https://github.com/trungtn87/ai-petserve/blob/c0b66f494d526415b9e5cefed03d4c31fba6428e/docs/owner/Z-DEF.md) · [Lắp lõi vào tháp](#lắp-lõi-vào-tháp) · [Đánh tiếp và gọi máy](#đánh-tiếp-và-gọi-máy) · [Bộ thẻ và ngã rẽ](#bộ-thẻ-và-ngã-rẽ) · [Món ghép và chạy tiếp](#món-ghép-và-chạy-tiếp) · [Ghép tháp bằng lõi](#ghép-tháp-bằng-lõi) · [Bốn máy, mỗi tầng một luật](#bốn-máy-mỗi-tầng-một-luật) · [Đợt cuối có chuyện](#đợt-cuối-có-chuyện) · [Trùm theo khu và ba tháp](#trùm-theo-khu-và-ba-tháp) · [Sửa lỗi 2.16.1](#sửa-lỗi-2161) · [Quà chờ](#quà-chờ) · [Ba trùm mới](#ba-trùm-mới) · [Sinh tồn](#sinh-tồn) · [Lái máy](#lái-máy) · [Căn cứ và các màn mới](#căn-cứ-và-các-màn-mới) · [Bản đồ nhiều đường](#bản-đồ-nhiều-đường) · [Hình ảnh 12B](#hình-ảnh-12b) · [Hình ảnh 12A](#hình-ảnh-12a) · [Bản đồ](#bản-đồ-theo-chương) · [Bảng bot](#bảng-bot) · [42 đặc tính](#42-đặc-tính)
 
 Owner duyệt giai đoạn 11 lúc 00:01 ngày 24/12/2026 và giao Claude viết. Bản 4046 đã đo trên Linux, chờ thử máy. [Bảng theo bản đồ](#giai-đoạn-11--4046) · [Nghiệm thu và quay lại](#nghiệm-thu-4046) · [Bản 4043](https://github.com/trungtn87/ai-petserve/blob/1785bb5/docs/owner/Z-DEF.md)
+
+## Bản chung 4079
+
+[PR nháp #132](https://github.com/trungtn87/ai-petserve/pull/132) vào main. Gồm Lái máy và Săn trùm, Rương sao và điểm khu đang chơi, Trùm ba hồi và Cỗ máy điên, Cấp chỉ huy. Chưa thử điện thoại. Số phiên bản và phép đo trong từng phần bên dưới ghi lại mốc trước khi gộp. Bảng đo trên bản chung được cập nhật trong PR.
+
+- Máy tia đổi từ ×1,12 lên ×1,36. Trong `packages/z_def`, chạy `dart run tool/pilot_measure.dart ray`. Leo tầng dùng hạt 1–12 trên chín tầng. Săn trùm dùng hạt 1–48 ở từng bậc, cấp máy theo gợi ý, bot thường ở bậc 1–9 và bot giỏi ở bậc 10.
+- Để kiểm tra lõi, lấy đủ 15 sao ở Chương 12 rồi qua bậc săn đầu tiên. Hai mốc cùng cộng lõi Nữ chúa. Hạ bốn trùm nhận 240 kinh nghiệm, dừng ở hai trùm khi thua nhận 120. Xem lại kết quả không được cộng hai lần. Thử đóng và mở lại game.
+- Giữ bản sao trước khi thử. Khi quay về bản trước #132, dùng bản sao tương ứng vì bản cũ có thể bỏ các trường mới khi lưu. Tiến trình sau thời điểm sao lưu sẽ mất nếu khôi phục bản sao.
 
 ## Cấp chỉ huy
 
@@ -31,7 +39,7 @@ Trong bài trùm chiến dịch, nhìn hai vạch 70% và 35%. Mỗi lần sang 
 - Qua Tầng 4, vào **Gara → Săn trùm**. Dọn đường 16 giây mỗi chặng, hạ bốn trùm liền để mở bậc tiếp và nhận lõi lần đầu. Dùng chung ba lượt đủ thưởng mỗi ngày. Bỏ ván không tốn lượt, không thay chuỗi Leo tầng.
 - Giữ khóa lưu và schema 10. Trong `mech` chỉ thêm `hunt` và `hunted` tùy chọn. Chuỗi cũ tiếp tục theo luật mới. Thử lại bằng cách để dành chuỗi, săn tới trùm thứ ba, thoát về gara và chơi tiếp chuỗi. Muốn quay lại, giữ bản sao trước thử và dùng main trước PR. Bản cũ có thể bỏ hai số mới và nguồn lõi tương ứng khi lưu lại.
 
-### Đo Lái máy
+### Đo Lái máy trước khi gộp · Máy tia ×1,12
 
 So main `ef6c4a6` với bản này bằng `dart run tool/pilot_measure.dart` trong `packages/z_def` (trên main dùng số quái thật cho thưởng). Cùng seed 1–12 mỗi tầng 3, 4, 5, 6, 7, 8, 12, 15, 20. Mỗi ô tỷ lệ tính trên 108 ván. Cấp máy bằng 1 cộng phần làm tròn của 1,7 × (tầng − 1), thấp nhất là 1.
 
@@ -89,7 +97,7 @@ Test cũ cập nhật danh sách tranh (phase12), lịch cổng (15), tách đá
 - Vẫn dùng `z_def.save.v10`, schema 10. Trường `chests` tùy chọn lưu số phần đã mở theo chương. Bỏ từng mục hỏng. Nhận một hoặc nhiều rương đều cộng linh kiện cùng lần ghi. Khôi phục Drive đọc cả hai, chơi lại từ đầu xóa cả hai.
 - Sinh tồn hiện **Đang chơi** cùng điểm và huy chương tạm nếu đã qua khu mà chưa có điểm chốt. Bản đồ, thông tin khu và xếp hạng dùng chung điều kiện. Khi có kỷ lục thì ưu tiên kỷ lục, kể cả khi ván dở có điểm cao hơn. Không đổi chấm điểm, chốt ván hoặc dữ liệu khu.
 
-### Đo thưởng rương
+### Đo thưởng rương trước khi gộp · nền ef6c4a6
 
 Dùng nhóm test `fusion_*near_test.dart`, ghép theo sát thương, seed 1, Chương 4–60, không mở rương trong trận đo. Linh kiện trận là tổng tăng qua các lần chốt, kể cả đánh lại. Linh kiện rương là giá trị nếu nhận hết sau Chương 60. Số trận theo bộ đo hiện tại khác ví dụ trong phiếu. Tỷ lệ dưới trần 10% ở cả ba cách chơi.
 

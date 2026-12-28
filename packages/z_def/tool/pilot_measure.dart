@@ -5,6 +5,7 @@ import 'dart:math';
 import 'package:z_def/core/pilot.dart';
 
 const seeds = 12;
+const huntSeeds = 48;
 String fmt(double n) => n.toStringAsFixed(2);
 
 void play(PilotRun run, int skill, int seed) {
@@ -80,7 +81,7 @@ void main(List<String> args) {
     final wins = <int>[];
     for (final rig in rigs) {
       int count = 0;
-      for (int seed = 1; seed <= seeds; seed++) {
+      for (int seed = 1; seed <= huntSeeds; seed++) {
         final run = PilotRun.hunt(
           rank: rank,
           level: Hangar.recommended(rank),
@@ -93,7 +94,7 @@ void main(List<String> args) {
       wins.add(count);
     }
     print(
-      'Bậc $rank · $wins · ${fmt(100 * wins.reduce((a, b) => a + b) / (rigs.length * seeds))}%',
+      'Bậc $rank · $wins · ${fmt(100 * wins.reduce((a, b) => a + b) / (rigs.length * huntSeeds))}%',
     );
   }
 }

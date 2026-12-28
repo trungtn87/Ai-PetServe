@@ -8,6 +8,37 @@ PilotRun hunt(int rank) =>
 
 void main() {
   final day = DateTime(2026, 12, 27);
+  test('Cộng cả lõi sao và lõi săn, chỉ thưởng kinh nghiệm một lần', () {
+    final p = Progress()..hangar.floor = 5;
+    for (int n = 1; n <= 60; n++) {
+      p.stars[n] = 2;
+    }
+    final kind = Hangar.huntCore(1);
+    final before = p.coresEarned(kind);
+    for (int n = 56; n <= 60; n++) {
+      p.stars[n] = 3;
+    }
+    expect(p.starCores(kind), 1);
+    expect(p.coresEarned(kind), before + 1);
+    final win = hunt(1)
+      ..won = true
+      ..felled = 4;
+    final pay = p.settlePilot(win, day);
+    expect(p.settlePilot(win, day), pay);
+    expect(p.command.xp, 240);
+    expect(p.coresEarned(kind), before + 2);
+    final saved = Progress.decode(p.encode());
+    expect(saved.coresEarned(kind), before + 2);
+    expect(saved.command.xp, 240);
+    final loss = hunt(2)
+      ..lost = true
+      ..felled = 2;
+    saved.settlePilot(loss, day);
+    saved.settlePilot(loss, day);
+    expect(saved.command.xp, 360);
+    expect(saved.coresEarned(kind), before + 2);
+  });
+
   test('Bốn sân, không có luật tầng, mang món, bỏ khiên và vá giáp', () {
     for (final rank in [1, 4, 7, 10]) {
       final r = hunt(rank);

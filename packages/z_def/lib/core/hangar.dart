@@ -176,20 +176,16 @@ extension SideModes on Progress {
     if (!run.over) throw ArgumentError('Ván chưa kết thúc');
     final paid = _pilotPayouts[run];
     if (paid != null) return paid;
-    // Săn trùm ghi từng lần hạ vào sổ, kể cả khi thua giữa chuỗi.
-    // Lái máy thường không ghi sổ và nhận XP ở finishPilot.
-    int total() => BossKind.values.fold<int>(0, (sum, k) => sum + beaten(k));
-    final before = total();
     final pay = _settlePilot(run, now);
-    command.hunt(total() - before);
     return _pilotPayouts[run] = pay;
   }
 
   PilotPay _settlePilot(PilotRun run, DateTime now) {
     if (run.rank case final rank?) {
-      if (!hangar.canHunt || rank > hangar.nextHunt || !run.over) {
-        throw ArgumentError('Ván săn chưa kết thúc hoặc bậc chưa mở');
+      if (!hangar.canHunt || rank > hangar.nextHunt) {
+        throw ArgumentError('Bậc săn chưa mở');
       }
+      command.hunt(run.felled);
       final full = hangar.spend(now);
       final first = run.won && rank > hangar.hunt;
       if (first) {

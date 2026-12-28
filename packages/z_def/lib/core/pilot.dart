@@ -342,7 +342,7 @@ class MechChain {
 /// Bốn máy chiến đấu, chung một cấp. Ba máy sau mở bằng lõi trùm.
 enum Rig {
   gun('Máy súng', 'Bắn thẳng, đều tay', force: 1),
-  ray('Máy tia', 'Tia xuyên cả cột', core: BossKind.eye, force: 1.12),
+  ray('Máy tia', 'Tia xuyên cả cột', core: BossKind.eye, force: 1.36),
   mortar(
     'Máy cối',
     'Tự ném vào chỗ đông nhất',

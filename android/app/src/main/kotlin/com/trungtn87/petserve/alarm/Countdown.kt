@@ -5,6 +5,7 @@ import android.content.*
 import android.net.Uri
 import android.os.*
 import android.provider.Settings
+import android.text.format.DateUtils
 import com.trungtn87.petserve.MainActivity
 import java.text.SimpleDateFormat
 import java.util.*
@@ -133,7 +134,7 @@ class Countdown(private val context: Context) {
         }
         if (t.paused) {
             val s = (t.left + 999) / 1000
-            builder.setShowWhen(false).setContentText("Còn %02d:%02d, đang tạm dừng".format(s / 60, s % 60))
+            builder.setShowWhen(false).setContentText("Còn ${DateUtils.formatElapsedTime(s)}, đang tạm dừng")
             button("Chạy tiếp", "resume")
         } else {
             builder.setUsesChronometer(true).setChronometerCountDown(true).setWhen(t.wall)
@@ -221,14 +222,14 @@ class Countdown(private val context: Context) {
         val t = read() ?: return
         if (!t.paused && t.left == 0L) {
             finish(t.id)
-            if (t.ringing && active() != null) RingService.start(context)
+            if (t.ringing && active() != null) RingService.restore(context)
             return
         }
         val restored = if (rebooted || now >= t.until) t.copy(until = 0) else t
         save(restored)
         if (!restored.paused) runCatching { schedule(restored) }
         changed(restored)
-        if (restored.chiming) RingService.start(context)
+        if (restored.chiming) RingService.restore(context)
     }
 
     internal fun current(): TimerState? = synchronized(Companion) { read() }

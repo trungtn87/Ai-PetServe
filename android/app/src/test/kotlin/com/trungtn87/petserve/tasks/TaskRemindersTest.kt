@@ -571,6 +571,40 @@ class TaskRemindersTest {
         assertTrue(RingService.items(context).isEmpty())
     }
 
+    @Test fun queuedReconciliationCannotRestartSilencedTask() = silenceAfterReconciliation(false)
+    @Test fun queuedReconciliationKeepsOtherTaskRinging() = silenceAfterReconciliation(true)
+
+    private fun silenceAfterReconciliation(withOther: Boolean) {
+        val at = now + 60_000
+        tasks.put(schedule("a", at).put("ring", true))
+        if (withOther) tasks.put(schedule("b", at).put("ring", true))
+        now = at
+        tick()
+        val item = RingService.items(context).single { it.id == "a" }
+        // Hold the worker until taskAction has removed the item and queued finishRing.
+        val gate = java.util.concurrent.CountDownLatch(1)
+        val pending = TaskReminders.worker.submit {
+            check(gate.await(5, TimeUnit.SECONDS))
+            tasks.reconcileRinging()
+            assertTrue(item in RingService.items(context))
+        }
+        try {
+            item.handle(context, "silence")
+            assertFalse(item in RingService.items(context))
+        } finally {
+            gate.countDown()
+        }
+        pending.get(5, TimeUnit.SECONDS)
+        TaskReminders.worker.submit {}.get(5, TimeUnit.SECONDS)
+        assertEquals(if (withOther) listOf("b") else emptyList<String>(), RingService.items(context).map { it.id })
+        val notice = notifications.activeNotifications.single()
+        assertEquals("task:a:$at", notice.tag)
+        assertEquals("z_tasks_missed", notice.notification.channelId)
+        val channel = notifications.getNotificationChannel(notice.notification.channelId)
+        assertNull(channel.sound)
+        assertFalse(channel.shouldVibrate())
+    }
+
     @Test fun deadlineRestoreAndLateCutoff() {
         val at = now + 60_000
         tasks.put(schedule("normal", at))

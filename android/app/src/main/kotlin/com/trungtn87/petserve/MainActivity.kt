@@ -67,7 +67,7 @@ class MainActivity : AudioServiceActivity() {
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
         super.onCreate(savedInstanceState)
         MoneyReminderJob.schedule(this)
-        Countdown(this).status()
+        Countdown(this).restore()
         if (savedInstanceState == null) receiveTasksRoute(intent)
         if (savedInstanceState == null) privateShares.receive(intent)
     }

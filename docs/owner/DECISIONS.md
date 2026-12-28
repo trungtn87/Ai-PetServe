@@ -135,6 +135,10 @@ Owner giao triển khai V1, V2 và chỉ nghiên cứu [V3 “Z ơi”](VOICE-WA
 
 Theo yêu cầu mới, thay tùy chọn mở mic bằng một chạm ở bản thử V1 và V2. Chạm một lần giữ hành vi gốc. Giữ Z mở menu, Nói nhập chữ vào Chat, Ra lệnh mở màn nghe trực tiếp và trả lời cạnh Z. Chỉ mở thẻ trong Chat nếu người dùng bấm xem. Giữ chạm đúp, nháp và cách sắp xếp các mục có sẵn. Cài đặt menu cho phép ẩn và sắp xếp Ra lệnh, bật hoặc tắt Hội thoại. Kiểm tra bằng dữ liệu giả, không đổi phiên bản, thêm quyền hay mở mic nền. Chưa cài máy hoặc ghép main.
 
+### 28/12/2026 · [Ghép V1–V2 và thử gọi “Z ơi”](VOICE-WAKE.md)
+
+Owner yêu cầu ghép V1 và V2 vào main, đã ghép ở `8d77e3e`. Quyết định mới thay phạm vi chỉ nghiên cứu V3. Giữ 2.42.0+4084. Owner duyệt một phiên mic cả trong Z và khi dùng ứng dụng khác, thêm `FOREGROUND_SERVICE_MICROPHONE`, có thông báo Dừng. Chỉ bật chủ động khi mở khóa, dừng khi tắt màn hình, có cuộc gọi hoặc báo thức. Dạy bằng ba mẫu, chỉ lưu đặc trưng trên máy, cho xóa. Khi khớp, báo hiệu rồi nhận lệnh theo V1–V2, Google có thể dùng mạng ở bước này. Dùng dữ liệu giả, bàn giao APK thử riêng, chưa cài máy, phát hành hoặc ghép V3.
+
 ## Trước khi bắt đầu một giai đoạn
 
 - [ ] Đọc yêu cầu mới nhất, xem mục đã chốt và mã nguồn thật.

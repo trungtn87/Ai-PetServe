@@ -19,7 +19,6 @@ import '../memory/memory_repository.dart';
 import 'edge_settings.dart';
 import 'pet_menu_items.dart';
 import '../actions/coordinator.dart';
-import 'voice_conversation.dart';
 import 'voice_mode.dart';
 import 'voice_session.dart';
 import 'renderer/animated_pet_renderer.dart';
@@ -542,17 +541,7 @@ class _PetOverlayViewState extends State<PetOverlayView> {
               plan.steps.any((step) => step.editable);
         },
         present: (reply) {
-          final result = reply.draft != null
-              ? const VoiceReply(
-                  'Z chưa hiểu lệnh này. Chưa thực hiện.',
-                  finish: true,
-                )
-              : reply.note != null
-              ? const VoiceReply(
-                  'Hãy dùng Chat để soạn ghi chú riêng.',
-                  finish: true,
-                )
-              : reply;
+          final result = reply.handsFree;
           setState(() => _menuAnswer = result.text);
           return result;
         },

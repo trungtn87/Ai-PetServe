@@ -16,7 +16,8 @@ class VoiceActivity : Activity(), RecognitionListener {
     private val id get() = intent.getStringExtra("id").orEmpty()
     private val main = Handler(Looper.getMainLooper())
     private val commandMode get() = intent.getBooleanExtra("commandMode", false)
-    private val followUp get() = intent.getBooleanExtra("followUp", false)
+    private val wake get() = intent.getBooleanExtra("wake", false)
+    private val followUp get() = wake || intent.getBooleanExtra("followUp", false)
     // Separate from the engine timeout so retries cannot reset the silence limit.
     private val silence = Runnable { end() }
     private var armed = false
@@ -61,8 +62,9 @@ class VoiceActivity : Activity(), RecognitionListener {
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
-        if (!VoiceBridge.attach(id, this)) { end(); return }
+        if (!VoiceBridge.attach(id, this)) { closeMic(); return }
         title = when {
+            wake -> "Z đã nghe · Nói lệnh sau khi rung"
             followUp -> "Z đang nghe tiếp · 8 giây"
             commandMode -> "Ra lệnh cho Z"
             else -> "Nói với Z"
@@ -270,6 +272,11 @@ class VoiceActivity : Activity(), RecognitionListener {
             })
             if (followUp && !armed) {
                 armed = true
+                if (wake) runCatching {
+                    @Suppress("DEPRECATION")
+                    getSystemService(Vibrator::class.java)?.vibrate(
+                        VibrationEffect.createOneShot(70, VibrationEffect.DEFAULT_AMPLITUDE))
+                }
                 main.postDelayed(silence, 8000)
             }
             engine.startListening(recognizeIntent().apply {

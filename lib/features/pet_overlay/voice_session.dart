@@ -47,12 +47,16 @@ class VoiceSession {
     void Function(String draft)? draft,
     DeskJobController? desk,
     Plan? transient,
+    String? wakeId,
   }) async {
     bool live() => !_cancelled && active();
     try {
       final prefs = await SharedPreferences.getInstance();
       if (!live()) return;
-      final id = await VoiceInput.channel.invokeMethod<String>('beginCommands');
+      final id = await VoiceInput.channel.invokeMethod<String>(
+        'beginCommands',
+        wakeId == null ? null : {'wakeId': wakeId},
+      );
       _owner = id;
       if (id == null || !live()) return;
       final args = {'language': 'vi-VN', 'command': id};

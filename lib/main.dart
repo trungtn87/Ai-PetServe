@@ -49,6 +49,7 @@ import 'features/google_drive/google_drive_backend.dart';
 import 'features/memory/memory_repository.dart';
 import 'features/memory/sqlite_memory_repository.dart';
 import 'features/pet_overlay/overlay_entry.dart';
+import 'features/pet_overlay/wake_voice.dart';
 import 'features/remote_desktop/watch_monitor.dart';
 import 'features/chat_log/app_secrets.dart';
 import 'features/chat_log/chat_log_store.dart';
@@ -178,6 +179,7 @@ class _PetserveAppState extends State<PetserveApp> {
   final _routes = AppRoutes();
   final _navigatorKey = GlobalKey<NavigatorState>();
   late final _privateShares = MemoryShareHost(_navigatorKey);
+  late final _wake = WakeVoice(_memoryRepository);
   late final _privateNotes = PrivateNoteHost(_navigatorKey);
   final _alarmStorage = AlarmStorage();
   late final AlarmSessionController _alarmController;
@@ -271,6 +273,7 @@ class _PetserveAppState extends State<PetserveApp> {
     }
     unawaited(_loadThemeMode());
     if (AlarmPlatform.instance.supported) {
+      _wake.attach();
       _tasksRoute.setMethodCallHandler(
         (_) async => _openTasksFromNotification(),
       );
@@ -306,6 +309,7 @@ class _PetserveAppState extends State<PetserveApp> {
     _privateNotes.dispose();
     unregisterMusicCommands();
     if (AlarmPlatform.instance.supported) {
+      _wake.dispose();
       _tasksRoute.setMethodCallHandler(null);
     }
     _alarmController.dispose();

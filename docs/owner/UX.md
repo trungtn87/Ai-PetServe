@@ -6,7 +6,8 @@ Mỗi thay đổi bắt đầu từ một việc Owner thường làm. Xem Owner
 
 ## Mốc hiện tại cần giữ
 
-- [PetOverlayView](../../lib/features/pet_overlay/pet_overlay_view.dart) đang phản ứng cục bộ khi chạm. Chạm đúp mở chat, nhấn giữ mở menu nhanh. Kéo để di chuyển. Xung đột giữa nhấn giữ và nói phải được Owner quyết định ở [V1.2](V1.2.md).
+- [PetOverlayView](../../lib/features/pet_overlay/pet_overlay_view.dart) đang phản ứng cục bộ khi chạm. Chạm đúp mở chat, nhấn giữ mở menu nhanh. Kéo để di chuyển. Trong menu giữ Z, **Nói** nhập chữ vào Chat, **Ra lệnh** mở lượt nghe trực tiếp. Chạm một lần giữ nguyên.
+- [Gọi “Z ơi”](VOICE-WAKE.md) là lựa chọn riêng trong Cài đặt → Z nổi. Dạy ba lần, thử nhận giọng rồi bật khi cần. Chờ rung hoặc màn nghe trước khi nói. Dùng **Dừng** trên thông báo hoặc trong cài đặt. Sau khi tắt màn hình phải tự bật lại.
 - [OverlayConstants](../../lib/core/constants/overlay_constants.dart) có ba kích thước danh nghĩa. Pet 96 × 96 dp với hình 84 dp, bong bóng 190 × 170 dp và chat 332 × 430 dp. Khi mở cửa sổ và đổi cỡ, chú ý khác biệt đơn vị của hai hàm plugin đã ghi trong tệp. Không nhân mật độ hai lần.
 - [AppTheme](../../lib/core/theme/app_theme.dart) dùng BeVietnamPro, màu nhấn hổ phách `#F59E0B` và chủ đề hệ thống, sáng, tối. [Báo thức](../../lib/features/alarm/presentation/alarm_theme.dart) dùng nền tối, điểm nhấn `#E6B800`. [Bản thiết kế cũ](../../design-system/petserve-z/MASTER.md) ghi Fira và xanh lá. Khi chưa duyệt đổi nhận diện, giữ giao diện đang chạy và chỉ ra chỗ lệch nếu liên quan.
 - App có hai trang: Trang chủ (thẻ Z, lưới chức năng, tổng quan) và Cài đặt (danh sách mở trang con). Nhật ký nằm trong Cài đặt › Nâng cao, lưu trên máy 7 ngày, chỉ gửi đi khi Owner bấm Xuất. Chat trong app dùng chung thành phần với overlay. Giữ “Vào app”, “Xóa hội thoại”, bản nháp và khả năng dùng app khi tắt quyền nổi.

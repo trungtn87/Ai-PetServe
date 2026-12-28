@@ -1,6 +1,8 @@
 # PetServe Z · Lộ trình trợ lý cá nhân
 
-[Ra lệnh bằng giọng nói · V1 và V2](owner/VOICE-COMMANDS.md) · Giữ Z → Ra lệnh để nói trực tiếp. Giữ Z → Nói để soạn tin. Bật Hội thoại trong Cài đặt → Menu giữ Z. Bản thử trên 2.42.0+4084, chờ thử máy. [V3 “Z ơi”](owner/VOICE-WAKE.md) đang nghiên cứu, chưa bật mic nền.
+[Ra lệnh bằng giọng nói · V1 và V2](owner/VOICE-COMMANDS.md) · Giữ Z → Ra lệnh để nói trực tiếp. Giữ Z → Nói để soạn tin. Bật Hội thoại trong Cài đặt → Menu giữ Z. Đã ghép V1 và V2 vào main ở [8d77e3e](https://github.com/trungtn87/Ai-PetServe/commit/8d77e3e977e957247018a92a5289646cdc738e0a).
+
+[V3 “Z ơi”](owner/VOICE-WAKE.md) · Bản thử riêng 2.42.0+4084. Mặc định tắt. Mở Cài đặt → Z nổi → Gọi “Z ơi” để học ba mẫu và bật một phiên cả khi dùng app khác. Chờ thử máy, chưa ghép V3 vào main.
 
 [Sức khỏe trên Drive · 2.42.0+4084](owner/SUC-KHOE.md#trên-drive) · Xem 12 tháng trên máy, tự lưu số và đường đi khi đăng nhập Google, chép lại phần thiếu khi đổi máy. Đã viết, chờ Owner thử máy.
 

@@ -1,17 +1,17 @@
 # Ra lệnh cho Z bằng tiếng Việt · V1 và V2
 
-**Bản thử 2.42.0+4084** · Trong app và Z nổi. Giữ phiên bản của mốc `a3c16bd`. Chờ thử điện thoại. V1 và V2 ở đây là hai chế độ của mic, tách khỏi số phiên bản ứng dụng. [V3 · Nghiên cứu gọi “Z ơi”](VOICE-WAKE.md).
+**Bản thử 2.42.0+4084** · Trong app và Z nổi. Giữ phiên bản của mốc `a3c16bd`. Chờ thử điện thoại. V1 và V2 ở đây là hai chế độ của mic, tách khỏi số phiên bản ứng dụng. [V3 · Bản thử gọi “Z ơi”](VOICE-WAKE.md).
 
 ## Giữ Z nổi để ra lệnh
 
-1. **Nhấn giữ Z nổi** để mở menu. Mic vẫn tắt khi chưa chọn nút.
+1. **Nhấn giữ Z nổi** để mở menu. Mở menu không tự bật mic.
 2. Chạm **Ra lệnh** có biểu tượng sóng âm cạnh **Nói**. Lần đầu, cho phép dùng mic trong khi sử dụng ứng dụng. Chờ màn nghe Android báo sẵn sàng.
 3. Nói “Đếm ngược một phút”. Z chạy lệnh, đọc và hiện kết quả ngay cạnh Z. Không mở Chat, bật bàn phím hoặc yêu cầu bấm Gửi. Chỉ dùng bộ đếm mẫu khi thử.
 4. Muốn nói tiếp, vào **Cài đặt → Menu giữ Z → Hội thoại khi ra lệnh**. Bật rồi thử “Đếm ngược một phút” → “Còn bao lâu?” → “Hủy bộ đếm” → “Dừng nghe”. Đợi Z đọc xong trước mỗi câu mới.
 
 | Thao tác trên Z nổi | Kết quả |
 |---|---|
-| Chạm một lần | Hiện lời của Z. Khi Z nép cạnh, chạm để hiện lại. Luôn giữ mic tắt. |
+| Chạm một lần | Hiện lời của Z. Khi Z nép cạnh, chạm để hiện lại. Thao tác chạm không tự bật mic. |
 | Chạm đúp | Mở Chat và giữ bản nháp. |
 | Giữ → Nói | Đọc để soạn tin trong ô nhập Chat. Có thể sửa chữ rồi bấm Gửi. |
 | Giữ → Ra lệnh | Nghe lệnh trực tiếp, kể cả khi Chat có nháp. Không dùng chữ đang soạn làm lệnh, không chèn bản chép vào nháp. |

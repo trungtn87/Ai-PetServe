@@ -1509,7 +1509,7 @@ class _BaseState extends State<Base> {
           Text(
             s.bossKind.isMad(chapterOf(n))
                 ? 'Phá hai cụm máy ở hai bên trước. Mỗi cụm vỡ làm trùm choáng và mất 6% máu.'
-                : s.bossKind.guide.replaceFirst('Còn nửa máu', 'Còn 70% máu'),
+                : s.bossKind.guide,
           ),
           Text(
             'Đòn lớn · ${s.bossKind.attack(s.bossKind.isMad(chapterOf(n)))}',

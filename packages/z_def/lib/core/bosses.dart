@@ -16,7 +16,7 @@ enum BossKind {
       this == queen && chapter >= 12 && zone(chapter) == 0;
   String title(bool mad) => mad ? 'Cỗ máy điên' : label;
   String advice(bool mad) => mad ? 'Phá hai cụm máy ở hai bên trước' : tip;
-  int blockPercent(bool mad) => this == queen && !mad ? 20 : 22;
+  int blockPercent(bool mad) => this == queen && !mad ? 20 : 23;
   String attack(bool mad) => mad
       ? 'Húc tường'
       : switch (this) {
@@ -29,9 +29,9 @@ enum BossKind {
   /// Luật của trùm, viết đủ trong phần đọc kỹ ở màn trinh sát.
   String get guide => switch (this) {
     queen => 'Dùng Tập trung phá hai túi trứng. Nữ chúa có màng nhầy khi còn 70% máu và lộ bụng dưới 35%.',
-    eye => 'Mắt chúa mở mắt 5 giây rồi nhắm 3 giây. Lúc mở nhận gấp rưỡi sát thương, lúc nhắm chỉ nhận một phần tư. Còn nửa máu thì sáu mắt con rụng ra.',
-    giant => 'Khổng lồ độc đeo hai bình độc ở cột 3 và 5. Bình vỡ là nổ mất 60% máu quái đứng gần. Cứ 6 giây nó ném vũng độc khóa một tháp trong 4 giây.',
-    hound => 'Chó ba đầu phun lửa vào tường mỗi 6 giây, mỗi đầu một luồng. Còn đầu bên thì đầu giữa chỉ nhận nửa sát thương, nên hạ hai đầu bên trước.',
+    eye => 'Mắt chúa mở mắt 5 giây rồi nhắm 3 giây. Lúc mở nhận gấp rưỡi sát thương, lúc nhắm chỉ nhận một phần tư. Còn 70% máu thì sáu mắt con rụng ra.',
+    giant => 'Khổng lồ độc đeo hai bình độc ở cột 3 và 5. Bình vỡ là nổ mất 60% máu quái đứng gần. Cứ 6 giây nó ném vũng độc khóa một tháp trong 4 giây, từ hồi 2 khóa hai tháp.',
+    hound => 'Chó ba đầu phun lửa vào tường mỗi 6 giây, từ hồi 2 mỗi 5 giây, mỗi đầu một luồng. Còn đầu bên thì đầu giữa chỉ nhận nửa sát thương, nên hạ hai đầu bên trước.',
   };
 
   /// Cách né trong Lái máy.

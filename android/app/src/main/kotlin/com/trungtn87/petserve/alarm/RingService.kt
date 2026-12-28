@@ -104,6 +104,12 @@ class RingService : Service() {
             handoff = null
         }
 
+        // Reopening the app must not restart a live ring, a pending start or its fallback.
+        internal fun restore(c: Context) {
+            if (instance != null || handoff?.isHeld == true) return
+            if (manager(c).activeNotifications.none { it.id == BACKUP }) start(c)
+        }
+
         fun start(c: Context) {
             channels(c)
             synchronized(this) {

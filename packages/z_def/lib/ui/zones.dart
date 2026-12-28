@@ -18,6 +18,7 @@ enum Zone {
 
   /// Tên quái đầu đàn của khu.
   final String chief;
+  String get chiefFrame => 'chief_$name';
 
   /// Lớp màu phủ lên khối thép, ô tháp và rãnh để hợp với sàn của khu.
   final Color tint;

@@ -23,7 +23,10 @@ class TileGrid extends StatelessWidget {
       const gap = 8.0;
       final want =
           least * MediaQuery.textScalerOf(context).scale(14).clamp(14, 24) / 14;
-      final n = ((box.maxWidth + gap) / (want + gap)).floor().clamp(1, 4);
+      final n = ((box.maxWidth + gap) / (want + gap)).floor().clamp(
+        1,
+        children.length.clamp(1, 4),
+      );
       return Column(
         children: [
           for (var i = 0; i < children.length; i += n)
@@ -125,7 +128,6 @@ class TowerTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = progress;
-    final ink = selected ? GcColors.ink : GcColors.text;
     final detail = fusion != null
         ? fusion!.pair
         : 'Cấp ${p.level(type)} · Đòn ${p.rounds(type)}';
@@ -133,8 +135,8 @@ class TowerTile extends StatelessWidget {
       onTap: onTap,
       selected: selected,
       radius: 14,
-      colors: selected ? GcColors.card : GcColors.steel,
-      outline: selected ? GcColors.energy : null,
+      colors: selected ? GcColors.selected : GcColors.steel,
+      outline: selected ? GcColors.core : null,
       padding: const EdgeInsets.fromLTRB(5, 5, 5, 7),
       child: Column(
         children: [
@@ -160,7 +162,7 @@ class TowerTile extends StatelessWidget {
                       : Icons.add_circle_outline,
                   size: 20,
                   color: selected
-                      ? const Color(0xff1c8a45)
+                      ? GcColors.core
                       : banned
                       ? GcColors.enemy
                       : GcColors.textMuted,
@@ -174,7 +176,7 @@ class TowerTile extends StatelessWidget {
             style: TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.w700,
-              color: ink,
+              color: GcColors.text,
             ),
           ),
           if (fusion == null)
@@ -183,18 +185,13 @@ class TowerTile extends StatelessWidget {
               style: TextStyle(
                 fontSize: 11.5,
                 fontWeight: FontWeight.w600,
-                color: selected
-                    ? Color.lerp(GcColors.tower(type), GcColors.ink, .62)
-                    : GcColors.tower(type),
+                color: GcColors.tower(type),
               ),
             ),
           Text(
             detail,
             textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 11.5,
-              color: selected ? const Color(0xff44515e) : GcColors.textMuted,
-            ),
+            style: TextStyle(fontSize: 11.5, color: GcColors.textMuted),
           ),
           if (fusion == null && p.apex[type] != null)
             Text(
@@ -203,7 +200,7 @@ class TowerTile extends StatelessWidget {
               style: TextStyle(
                 fontSize: 11.5,
                 fontWeight: FontWeight.w600,
-                color: selected ? const Color(0xff7a4a00) : GcColors.energy,
+                color: GcColors.energy,
               ),
             ),
           const SizedBox(height: 2),
@@ -220,18 +217,14 @@ class TowerTile extends StatelessWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(
-                  Icons.bolt,
-                  size: 15,
-                  color: selected ? const Color(0xffb86a00) : GcColors.energy,
-                ),
+                Icon(Icons.bolt, size: 15, color: GcColors.energy),
                 Text(
                   '${fusion?.cost ?? type.cost}',
                   semanticsLabel: '${fusion?.cost ?? type.cost} năng lượng',
                   style: gcNumbers.copyWith(
                     fontSize: 12.5,
                     fontWeight: FontWeight.w700,
-                    color: ink,
+                    color: GcColors.text,
                   ),
                 ),
               ],
@@ -244,7 +237,14 @@ class TowerTile extends StatelessWidget {
 
 /// Đội đang chọn khắc được loài nào. Chỉ đếm loại sát thương quái sợ.
 class SquadCheck extends StatelessWidget {
-  const SquadCheck(this.enemies, this.towers, this.fusion, {super.key});
+  const SquadCheck(
+    this.enemies,
+    this.towers,
+    this.fusion, {
+    super.key,
+    this.progress,
+  });
+  final Progress? progress;
   final Set<RobotType> enemies;
   final Set<TowerType> towers;
   final Fusion? fusion;
@@ -275,6 +275,56 @@ class SquadCheck extends StatelessWidget {
               'Còn thiếu ${{for (final r in open) r.affinity.$1.label}.join(' · ')}',
               style: const TextStyle(fontSize: 12.5, color: GcColors.textMuted),
             ),
+          if (progress case final p? when towers.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                for (final type in towers)
+                  Expanded(
+                    child: Tooltip(
+                      message: '${type.label} · ${type.cost} năng lượng',
+                      child: Column(
+                        children: [
+                          SizedBox(
+                            height: 44,
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: TowerIcon(
+                                type,
+                                size: 46,
+                                coating: p.command.paint(type),
+                                tier: towerTier(p.level(type)),
+                                apex: p.apex[type],
+                              ),
+                            ),
+                          ),
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(
+                                  Icons.bolt,
+                                  size: 14,
+                                  color: GcColors.energy,
+                                ),
+                                Text(
+                                  '${type.cost}',
+                                  style: gcNumbers.copyWith(
+                                    color: GcColors.energy,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ],
         ],
       ),
     );

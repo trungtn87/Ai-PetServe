@@ -12,7 +12,7 @@ import 'pieces.dart';
 import 'steel.dart';
 import 'zones.dart';
 
-const _active = [GcColors.tealTop, GcColors.tealBottom];
+const _active = GcColors.selected;
 const _title = TextStyle(
   fontSize: 16,
   fontWeight: FontWeight.w800,
@@ -69,25 +69,50 @@ class CommandBadge extends StatelessWidget {
         child: Text(
           '${command.level}',
           style: gcNumbers.copyWith(
-            color: Colors.white,
+            color: GcColors.ink,
             fontSize: side * .48,
             fontWeight: FontWeight.w900,
-            shadows: lifted,
           ),
         ),
       ),
     );
     if (onTap == null) return circle;
-    return Center(
+    return Align(
+      alignment: Alignment.centerLeft,
       child: Tooltip(
         message: 'Chỉ huy cấp ${command.level}',
         child: InkWell(
           key: const Key('command'),
-          customBorder: const CircleBorder(),
+          borderRadius: BorderRadius.circular(12),
           onTap: onTap,
           child: Stack(
             children: [
-              circle,
+              SizedBox(
+                height: 44,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        Icons.military_tech,
+                        color: GcColors.energy,
+                        size: 26,
+                      ),
+                      const SizedBox(width: 5),
+                      Text(
+                        'Chỉ huy ${command.level}',
+                        style: const TextStyle(
+                          color: GcColors.core,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const SizedBox(width: 15),
+                    ],
+                  ),
+                ),
+              ),
               if (command.unseen)
                 Positioned(
                   top: 0,
@@ -209,6 +234,9 @@ class _CommandViewState extends State<CommandView> {
                             Expanded(
                               child: SteelTap(
                                 selected: painting == isPaint,
+                                outline: painting == isPaint
+                                    ? GcColors.core
+                                    : null,
                                 colors: painting == isPaint
                                     ? _active
                                     : GcColors.steel,

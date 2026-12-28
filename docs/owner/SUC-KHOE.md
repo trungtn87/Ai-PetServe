@@ -53,7 +53,7 @@ Quyền: `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`, `FOREGROUND_SERVICE_L
 
 ## Trên Drive
 
-Từ 2.42.0+4083, đăng nhập Google trong Z là tự lưu. Chưa đăng nhập thì chạm **Trên Drive** cuối màn để tới phần đăng nhập. Không có yêu cầu về sức khỏe tới Drive khi đăng xuất. Tin Chat sức khỏe vẫn chỉ ở máy. Z không ghi số hay tọa độ vào nhật ký lỗi.
+Từ 2.42.0+4084, đăng nhập Google trong Z là tự lưu. Chưa đăng nhập thì chạm **Trên Drive** cuối màn để tới phần đăng nhập. Không có yêu cầu về sức khỏe tới Drive khi đăng xuất. Tin Chat sức khỏe vẫn chỉ ở máy. Z không ghi số hay tọa độ vào nhật ký lỗi.
 
 - App chính lưu khi mở hoặc trở lại sau 3 giờ, sau khi sửa, xóa hoặc kết thúc chuyến. Nếu kết thúc bằng thông báo lúc app đóng, mở lại để lưu. Z nổi có thể bổ sung lịch sử bước trên máy. Không đồng bộ nền. Kiểm tra dòng **Đã lưu lúc** trước khi đổi máy.
 - **Mở bảng** hoặc vào **PetServe Z → Sức khỏe → PetServe Z sức khỏe** trên máy tính. Hai trang **Theo ngày** và **Chuyến đạp** dùng ngày và giờ địa phương lúc thức dậy hoặc bắt đầu chuyến. Có thể thêm cột, đổi thứ tự và vẽ biểu đồ. Giữ nguyên tên các cột Z, cả cột ẩn. Ô trống là chưa có số. Từ chuyến đầu tiên, ngày có hoạt động nhưng không ghi chuyến có 0 km và 0 chuyến.

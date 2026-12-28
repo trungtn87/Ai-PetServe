@@ -80,7 +80,18 @@ void main() {
     for (final z in Zone.values) {
       expect(File('${art.path}/${z.board}.webp').existsSync(), isTrue);
     }
+    final heavy = index['mob_heavy'] as Map<String, dynamic>;
+    final leaders = {
+      for (final zone in Zone.values)
+        (heavy[zone.chiefFrame] as List).take(4).join(','),
+    };
+    expect(leaders, hasLength(Zone.values.length));
+    expect(
+      leaders,
+      isNot(contains((heavy['heavy_0'] as List).take(4).join(','))),
+    );
     expect(frames, {
+      for (final zone in Zone.values) zone.chiefFrame,
       // Căn cứ: hình công trình cỡ hai, cỡ ba và chân dung Nữ chúa.
       'queen_face',
       'engl', 'engr', 'engl_x', 'engr_x',

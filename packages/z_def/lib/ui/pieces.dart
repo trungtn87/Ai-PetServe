@@ -84,18 +84,21 @@ class MainButton extends StatelessWidget {
   final VoidCallback? onTap;
   final List<Color> colors;
 
+  Color get _ink =>
+      colors.first == GcColors.amberTop ? GcColors.ink : GcColors.text;
+
   @override
   Widget build(BuildContext context) => SteelTap(
     onTap: onTap,
     colors: colors,
-    radius: 18,
+    radius: 13,
     child: Center(
       heightFactor: 1,
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           if (icon != null) ...[
-            Icon(icon, size: 26, color: Colors.white, shadows: lifted),
+            Icon(icon, size: 26, color: _ink),
             const SizedBox(width: 8),
           ],
           Flexible(
@@ -109,11 +112,10 @@ class MainButton extends StatelessWidget {
                   fit: BoxFit.scaleDown,
                   child: Text(
                     label,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 18,
                       fontWeight: FontWeight.w800,
-                      color: Colors.white,
-                      shadows: lifted,
+                      color: _ink,
                     ),
                   ),
                 ),
@@ -123,11 +125,7 @@ class MainButton extends StatelessWidget {
                     child: Text(
                       text,
                       maxLines: 1,
-                      style: const TextStyle(
-                        fontSize: 12.5,
-                        color: Colors.white,
-                        shadows: lifted,
-                      ),
+                      style: TextStyle(fontSize: 12.5, color: _ink),
                     ),
                   ),
               ],
@@ -154,8 +152,16 @@ class TopBar extends StatelessWidget {
   final List<Widget> actions;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(10, 8, 10, 6),
+  Widget build(BuildContext context) => Container(
+    decoration: const BoxDecoration(
+      gradient: LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [Color(0xff192d45), Color(0xff101f31)],
+      ),
+      border: Border(bottom: BorderSide(color: GcColors.panelBorder)),
+    ),
+    padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
     child: Row(
       children: [
         SteelTap(
@@ -166,22 +172,16 @@ class TopBar extends StatelessWidget {
         ),
         const SizedBox(width: 8),
         Expanded(
-          child: SteelPlate(
-            radius: 14,
-            padding: const EdgeInsets.symmetric(horizontal: 14),
-            child: SizedBox(
-              height: 44,
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    title,
-                    style: const TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                title,
+                style: const TextStyle(
+                  fontSize: 21,
+                  color: GcColors.text,
+                  fontWeight: FontWeight.w800,
                 ),
               ),
             ),
@@ -189,7 +189,8 @@ class TopBar extends StatelessWidget {
         ),
         const SizedBox(width: 8),
         SteelPlate(
-          radius: 14,
+          radius: 12,
+          colors: const [GcColors.ink, GcColors.background],
           padding: const EdgeInsets.symmetric(horizontal: 12),
           child: SizedBox(
             height: 44,
@@ -233,9 +234,9 @@ class CountBadge extends StatelessWidget {
     constraints: const BoxConstraints(minWidth: 22, minHeight: 22),
     padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
     decoration: BoxDecoration(
-      color: const Color(0xffe5391f),
+      color: const Color(0xffcd4d39),
       borderRadius: BorderRadius.circular(12),
-      border: Border.all(color: Colors.white, width: 2),
+      border: Border.all(color: GcColors.background, width: 1.5),
     ),
     child: Text(
       count > 9 ? '9+' : '$count',

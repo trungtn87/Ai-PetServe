@@ -6,6 +6,33 @@
 
 Owner duyệt giai đoạn 11 lúc 00:01 ngày 24/12/2026 và giao Claude viết. Bản 4046 đã đo trên Linux, chờ thử máy. [Bảng theo bản đồ](#giai-đoạn-11--4046) · [Nghiệm thu và quay lại](#nghiệm-thu-4046) · [Bản 4043](https://github.com/trungtn87/ai-petserve/blob/1785bb5/docs/owner/Z-DEF.md)
 
+## Làm mới giao diện
+
+Bản chơi thử PetServe Z 2.41.0+4082 tích hợp thay đổi giao diện trên nền 2.40.0+4081. Cài cập nhật bằng APK PetServe Z từ GitHub Actions để giữ dữ liệu hiện có.
+
+**Đã kiểm tra giao diện trên Linux với nền 2.39.0+4080, mốc `bd29af8`. Chờ thử điện thoại và Owner duyệt.** Chỉ thay phần hiển thị và tranh trong `packages/z_def`. Giữ nguyên cách chơi, nhịp mô phỏng, vùng chạm trên sân, điều kiện mở khóa, chỉ số, phần thưởng, bản lưu v10 và cách đồng bộ Drive.
+
+### Đối chiếu giao diện
+
+- [x] [Căn cứ](../../packages/z_def/test/goldens/linux/base.png) đưa Chỉ huy, chương và sao lên đầu, giữ các nút chơi dưới cùng. [Màn nhỏ](../../packages/z_def/test/goldens/linux/base_320.png) xếp năm công trình thành lưới. Vạch trên bệ cho biết bậc công trình.
+- [x] [Chiến dịch](../../packages/z_def/test/goldens/linux/chapter_open.png) phân biệt bài hiện tại và bài đang chọn. [Chuẩn bị](../../packages/z_def/test/goldens/linux/loadout.png) hiện hệ còn thiếu cùng chi phí tháp trong đội. [Cây tiến hóa](../../packages/z_def/test/goldens/linux/tree_mid.png) lọc theo nhánh đã mở hoặc có thể nâng. Bộ lọc chỉ dùng trong lần mở hiện tại.
+- [x] [Giao chiến](../../packages/z_def/test/goldens/linux/battle.png) dùng nền tối hơn, viền xanh cho lựa chọn và nút vàng cho thao tác chính. [Kéo ghép](../../packages/z_def/test/goldens/linux/fusion_drag.png) ghi tháp tiêu hao và tháp giữ lại. [Trùm](../../packages/z_def/test/goldens/linux/boss_cast_1.png) hiện thời gian và sát thương cần thêm dưới thanh máu.
+- [x] [Sinh tồn](../../packages/z_def/test/goldens/linux/area_360_setup.png), [Lái máy](../../packages/z_def/test/goldens/linux/mech_garage.png), [kết quả](../../packages/z_def/test/goldens/linux/result.png), [sơn tháp](../../packages/z_def/test/goldens/linux/command_paints.png) và [Sổ quan sát](../../packages/z_def/test/goldens/linux/archive.png) dùng chung bảng màu và bộ tranh.
+- [x] [Lấy lại từ Drive](../../packages/z_def/test/goldens/linux/drive_compare.png) cho xem cả tiến trình trên máy và trên Drive trước khi xác nhận. Ca thử dùng dữ liệu giả và kiểm tra cả nhánh Hủy.
+
+### Tranh và kiểm thử
+
+Ảnh WebP nằm trong `assets/art` và `assets/herds` của gói, tổng 3.684.316 byte so với 6.107.184 byte ở mốc cũ. Mỗi mục trong `index.json` ghi vùng ảnh nguồn và vị trí trong khung vẽ. Nhiều nhịp dùng cùng một hình với vị trí hoặc cỡ khác nhau. Chuyển động đi và ra đòn vì vậy đơn giản hơn ở một số loài. Hiệu ứng trên sân vẫn chạy theo đồng hồ của trận. Năm quái đầu đàn có năm hình riêng trong `mob_heavy`. Các sàn và một số chi tiết phụ dùng lại tranh cũ.
+
+- [x] [Đối chiếu khi vẽ và khi chỉ chạy mô phỏng](../../packages/z_def/test/render_parity_test.dart) với cùng đầu vào cho năm trùm, một đợt Sinh tồn và bốn loại máy. Kiểm tra nhịp, sát thương, giáp, điểm, vật phẩm và trạng thái lưu tương ứng.
+- [x] [Kiểm tra bộ tranh](../../packages/z_def/test/phase12_test.dart) giữ nguyên trần dung lượng và yêu cầu năm hình đầu đàn khác nhau. [Kiểm tra màn nhỏ](../../packages/z_def/test/ui_test.dart) thử chạm các công trình và xác minh đổi bộ lọc không ghi tiến trình.
+- [x] Trong `packages/z_def`, `flutter analyze --no-pub` không báo lỗi. 268 ca kiểm tra màn hình và luồng sử dụng cùng 142 ca thuộc nhóm ảnh chuẩn và đối chiếu khi vẽ đã qua với `flutter test --no-pub`. Bộ ảnh gồm 180 trạng thái cập nhật và hai ảnh mới cho Căn cứ nhỏ và hộp so sánh bản lưu. Lượt đối chiếu cuối dùng ảnh chuẩn cố định, không ghi lại ảnh.
+- [x] Thử 160 quái trên năm máy của khu bằng [kiểm thử máy](../../packages/z_def/test/zone_machine_ui_test.dart). Lượt cuối trên Linux ghi nhận tối đa 789 lệnh vẽ và 364 µs mỗi nhịp luật sau khi làm tròn lên. Giới hạn là 900 lệnh vẽ và dưới 1.000 µs. Đây là số đo trong kiểm thử, tốc độ khung hình trên điện thoại cần đo riêng.
+- [ ] Thử trên điện thoại với dữ liệu thử. Mở đủ năm công trình, kiểm tra chữ lớn, kéo ghép hai chiều, chạm chỉ định khi đông quái, mở lại trận Sinh tồn và thử cổng Lái máy. Theo dõi độ mượt, độ rõ của đòn đánh và các dấu hỏng bộ phận trùm.
+- [ ] Owner xác nhận giao diện sau khi thử máy.
+
+**Quay lại** bằng cách hoàn tác commit giao diện cùng tranh, mục lục và ảnh chuẩn. Giữ nguyên dữ liệu trên thiết bị. Không cần chuyển đổi hay xóa tiến trình.
+
 ## Bản chung 4079
 
 [PR nháp #132](https://github.com/trungtn87/ai-petserve/pull/132) vào main. Gồm Lái máy và Săn trùm, Rương sao và điểm khu đang chơi, Trùm ba hồi và Cỗ máy điên, Cấp chỉ huy. Chưa thử điện thoại. Số phiên bản và phép đo trong từng phần bên dưới ghi lại mốc trước khi gộp. Bảng đo trên bản chung được cập nhật trong PR.

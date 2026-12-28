@@ -559,6 +559,9 @@ internal class TaskReminders(private val context: Context, private val clock: ()
         try {
             if (op == "done" || op == "snooze") notification(op, id, at, version)
         } finally {
+            // A queued reconciliation may have re-added this occurrence after the tap.
+            RingService.removeTask(id, at, version)
+            RingService.refresh(context)
             db.rows("$posted AND o.reminder_id=? AND o.scheduled_at=?", id, at).singleOrNull()?.let {
                 if (it["ring_until"] == null && allowed(CHANNEL)) ordinary(it, true)
             }

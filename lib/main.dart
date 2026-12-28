@@ -203,6 +203,10 @@ class _PetserveAppState extends State<PetserveApp> {
         unawaited(_routes.openZDef());
         return;
       }
+      if (route == 'countdown') {
+        _routes.openCountdown();
+        return;
+      }
       if (route == HealthScreen.routeName) {
         _routes.openHealth();
         return;

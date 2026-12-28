@@ -4,6 +4,7 @@ import 'package:moneyflow/command.dart';
 
 import '../money.dart';
 import '../alarm/domain/countdown_tool.dart';
+import '../alarm/presentation/countdown_screen.dart';
 import '../tasks/task_schedule.dart';
 import '../tasks/task_editor.dart';
 import 'coordinator.dart';
@@ -485,6 +486,8 @@ class ActionCard extends StatelessWidget {
                 'Sửa hoặc hủy trong màn Việc',
                 style: TextStyle(fontSize: 11),
               ),
+            if (s.kind == Kind.countdown && s.stage == Stage.done && d['countdownId'] is String)
+              CountdownCard(platform: runner.platform, id: d['countdownId']),
             if (s.result.isNotEmpty)
               Text(
                 s.result,

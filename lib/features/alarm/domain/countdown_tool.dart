@@ -40,6 +40,7 @@ class CountdownTool {
     required Future<bool> Function(String) confirm,
     required bool directStart,
     bool directCancel = false,
+    void Function(String)? onStarted,
   }) async {
     switch (args['action']) {
       case 'start':
@@ -52,14 +53,27 @@ class CountdownTool {
           return null;
         }
         if (!await current()) return null;
-        await platform.invoke<void>('startCountdown', {'seconds': seconds});
+        final started = await platform.invoke<Map>('startCountdown', {
+          'seconds': seconds,
+        });
+        if (started?['id'] case final String id) onStarted?.call(id);
         return 'Đã bắt đầu đếm ngược $duration.';
       case 'status':
       case 'cancel':
         final timer = await platform.invoke<Map>('getCountdown');
         if (timer == null) return inactive;
+        if (timer['state'] == 'ringing') {
+          if (args['action'] == 'status') return 'Đã hết giờ, chuông đang reo.';
+          if (!await current()) return null;
+          await platform.invoke<void>('cancelCountdown', {'id': timer['id']});
+          return 'Đã tắt chuông đếm ngược.';
+        }
         final remaining = durationText(timer['seconds'] as int);
-        if (args['action'] == 'status') return 'Bộ đếm còn $remaining.';
+        if (args['action'] == 'status') {
+          return timer['state'] == 'paused'
+              ? 'Bộ đếm còn $remaining, đang tạm dừng.'
+              : 'Bộ đếm còn $remaining.';
+        }
         final id = timer['id'];
         if (id is! String || id.isEmpty) {
           throw const FormatException('Thiếu mã bộ đếm.');

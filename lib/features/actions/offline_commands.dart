@@ -103,6 +103,9 @@ abstract final class OfflineCommands {
         .hasMatch(line)) {
       return null;
     }
+    if (line == 'tat chuong dem nguoc' || line == 'tat chuong hen gio') {
+      return StepDraft(Kind.cancelCountdown, raw, data: {'silence': true});
+    }
     if (RegExp(r'^(?:huy|tat|dung) (?:bo dem(?: nguoc)?|dem nguoc|hen gio)$')
         .hasMatch(line)) {
       return StepDraft(Kind.cancelCountdown, raw);

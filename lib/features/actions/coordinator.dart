@@ -462,8 +462,8 @@ class ActionRunner {
       case Kind.countdown:
       case Kind.remaining:
       case Kind.cancelCountdown:
-        if (s.kind == Kind.countdown &&
-            await platform.invoke<Map>('getCountdown') != null) {
+        final timer = s.kind == Kind.countdown ? await platform.invoke<Map>('getCountdown') : null;
+        if (timer != null && timer['state'] != 'ringing') {
           s.stage = Stage.retry;
           s.result = 'Đang có bộ đếm. Hãy kiểm tra trước khi thay.';
           return;
@@ -483,6 +483,7 @@ class ActionRunner {
               confirm: (_) async => false,
               directStart: true,
               directCancel: true,
+              onStarted: (id) => d['countdownId'] = id,
             ) ??
             'Phiên đã đổi. Z chưa thực hiện lệnh.';
         if (s.result == CountdownTool.inactive && d['followUp'] == true) {

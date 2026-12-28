@@ -8,6 +8,7 @@ import 'daily_dashboard/daily_data.dart';
 import 'personal_insights/personal_insights_screen.dart';
 import 'personal_memory/personal_memory_screen.dart';
 import 'health/health_screen.dart';
+import 'alarm/presentation/countdown_screen.dart';
 import 'z_def/drive_backup.dart';
 import 'z_def/prefs_storage.dart';
 
@@ -100,6 +101,16 @@ class AppRoutes extends NavigatorObserver {
     }
     final topOfGame = _stack[_nextScreen(game) - 1];
     if (!topOfGame.isCurrent) nav.popUntil((r) => r == topOfGame);
+  }
+
+  void openCountdown() {
+    final index = _index('countdown');
+    if (index < 0) {
+      unawaited(navigator!.push<void>(CountdownScreen.route()));
+    } else {
+      final target = _stack[index];
+      navigator!.popUntil((r) => r == target);
+    }
   }
 
   void openHealth() {

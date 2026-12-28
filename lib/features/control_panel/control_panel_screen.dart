@@ -952,6 +952,13 @@ class ControlPanelScreenState extends State<ControlPanelScreen>
           _sectionTitle(tokens, 'Chức năng'),
           FeatureGrid(features: _features()),
           _sectionTitle(tokens, 'Tổng quan'),
+          ListTile(
+            leading: const Icon(Icons.today_outlined),
+            title: const Text('Hôm nay'),
+            subtitle: const Text('Việc cần làm, ghi chú riêng và phân tích'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => AppRoutes.openDaily(context),
+          ),
           Row(
             children: <Widget>[
               Expanded(

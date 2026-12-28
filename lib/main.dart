@@ -42,6 +42,8 @@ import 'features/ai_brain/model_catalog.dart';
 import 'features/control_panel/control_panel_screen.dart';
 import 'features/drive_hub/drive_hub_service.dart';
 import 'features/app_routes.dart';
+import 'features/personal_memory/private_note_host.dart';
+import 'features/share_capture/memory_share_host.dart';
 import 'features/health/health_screen.dart';
 import 'features/google_drive/google_drive_backend.dart';
 import 'features/memory/memory_repository.dart';
@@ -175,6 +177,8 @@ class _PetserveAppState extends State<PetserveApp> {
       GlobalKey<ControlPanelScreenState>();
   final _routes = AppRoutes();
   final _navigatorKey = GlobalKey<NavigatorState>();
+  late final _privateShares = MemoryShareHost(_navigatorKey);
+  late final _privateNotes = PrivateNoteHost(_navigatorKey);
   final _alarmStorage = AlarmStorage();
   late final AlarmSessionController _alarmController;
   late final BriefingRepository _briefing;
@@ -223,6 +227,8 @@ class _PetserveAppState extends State<PetserveApp> {
   @override
   void initState() {
     super.initState();
+    _privateShares.attach();
+    _privateNotes.attach();
     _ownsDriveHubService = widget.driveHubService == null;
     _ownsAiBrain = widget.aiBrain == null;
     _ownsMemoryRepo = widget.memoryRepository == null;
@@ -292,6 +298,8 @@ class _PetserveAppState extends State<PetserveApp> {
 
   @override
   void dispose() {
+    _privateShares.dispose();
+    _privateNotes.dispose();
     unregisterMusicCommands();
     if (AlarmPlatform.instance.supported) {
       _tasksRoute.setMethodCallHandler(null);

@@ -3,6 +3,10 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:z_def/z_def.dart';
 
+import 'daily_dashboard/daily_dashboard_screen.dart';
+import 'daily_dashboard/daily_data.dart';
+import 'personal_insights/personal_insights_screen.dart';
+import 'personal_memory/personal_memory_screen.dart';
 import 'health/health_screen.dart';
 import 'z_def/drive_backup.dart';
 import 'z_def/prefs_storage.dart';
@@ -47,6 +51,27 @@ class AppRoutes extends NavigatorObserver {
   int _nextScreen(int index) {
     final next = _stack.indexWhere((r) => r.settings.name != null, index + 1);
     return next < 0 ? _stack.length : next;
+  }
+
+  static Future<void> openDaily(BuildContext context) async {
+    final allowed = await DailySource().available();
+    if (!context.mounted || ModalRoute.of(context)?.isCurrent != true) return;
+    if (!allowed) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Hãy mở khóa và kết thúc báo thức để xem Hôm nay.'),
+        ),
+      );
+      return;
+    }
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => DailyDashboardScreen(
+          memoryBuilder: (_) => const PersonalMemoryScreen(),
+          insightsBuilder: (_) => const PersonalInsightsScreen(),
+        ),
+      ),
+    );
   }
 
   Future<void> openZDef() async {

@@ -1,0 +1,92 @@
+import 'dart:async';
+import 'dart:isolate';
+import 'dart:ui' show IsolateNameServer;
+
+import 'package:material_ui/material_ui.dart';
+
+import '../daily_dashboard/daily_data.dart';
+import 'personal_memory_screen.dart';
+
+/// Chỉ engine chính nhận bản nháp. Intent mở app không mang nội dung.
+class PrivateNoteHost {
+  PrivateNoteHost(this.key);
+  final GlobalKey<NavigatorState> key;
+  static const _name = 'petserve.private.note';
+  final _inbox = ReceivePort();
+  bool _disposed = false;
+
+  void attach() {
+    IsolateNameServer.removePortNameMapping(_name);
+    IsolateNameServer.registerPortWithName(_inbox.sendPort, _name);
+    _inbox.listen((message) async {
+      if (message case (String text, SendPort reply, int deadline)) {
+        bool valid() =>
+            !_disposed && DateTime.now().millisecondsSinceEpoch < deadline;
+        while (valid() &&
+            (key.currentState == null ||
+                WidgetsBinding.instance.lifecycleState !=
+                    AppLifecycleState.resumed)) {
+          await Future<void>.delayed(const Duration(milliseconds: 50));
+        }
+        final nav = key.currentState;
+        reply.send(valid() && nav != null && await open(nav, text, valid));
+      }
+    });
+  }
+
+  void dispose() {
+    _disposed = true;
+    if (IsolateNameServer.lookupPortByName(_name) == _inbox.sendPort) {
+      IsolateNameServer.removePortNameMapping(_name);
+    }
+    _inbox.close();
+  }
+
+  static Future<bool> open(
+    NavigatorState nav,
+    String text,
+    bool Function() valid,
+  ) async {
+    final note = privateNoteCommand(text);
+    if (note == null ||
+        !await DailySource().available() ||
+        !valid() ||
+        !nav.mounted ||
+        WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+      return false;
+    }
+    unawaited(
+      nav.push<void>(
+        MaterialPageRoute(
+          builder: (_) =>
+              PersonalMemoryScreen(draft: note.draft, query: note.query),
+        ),
+      ),
+    );
+    return true;
+  }
+
+  static Future<bool> handoff(
+    String text,
+    Future<bool> Function() openApp,
+  ) async {
+    if (!await DailySource().available() || !await openApp()) return false;
+    final reply = ReceivePort();
+    try {
+      final deadline = DateTime.now().add(const Duration(seconds: 4));
+      while (true) {
+        final remaining = deadline.difference(DateTime.now());
+        if (remaining <= Duration.zero) return false;
+        final port = IsolateNameServer.lookupPortByName(_name);
+        if (port != null) {
+          port.send((text, reply.sendPort, deadline.millisecondsSinceEpoch));
+          return await reply.first.timeout(remaining, onTimeout: () => false) ==
+              true;
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
+    } finally {
+      reply.close();
+    }
+  }
+}

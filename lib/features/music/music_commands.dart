@@ -42,7 +42,7 @@ void registerMusicCommands() {
   });
 }
 
-(String, String)? parseMusicCommand(String text) {
+(String, String)? parseMusicCommand(String text, {bool preserveTitle = false}) {
   final url = RegExp(r'https://\S+', caseSensitive: false).firstMatch(text);
   if (url != null &&
       RegExp(
@@ -64,7 +64,16 @@ void registerMusicCommands() {
     'phat tiep': 'play',
     'tam dung': 'pause',
     'tam dung nhac': 'pause',
-    'dung nhac': 'pause',
+    'dung nhac': 'stop',
+    'phat tiep nhac': 'play',
+    'tiep tuc nhac': 'play',
+    'tiep tuc phat nhac': 'play',
+    'nghe tiep nhac': 'play',
+    'dung phat nhac': 'stop',
+    'dung han nhac': 'stop',
+    'chuyen bai sau': 'next',
+    'chuyen bai truoc': 'previous',
+    'tam dung phat nhac': 'pause',
     'bai sau': 'next',
     'bai tiep theo': 'next',
     'chuyen bai': 'next',
@@ -82,7 +91,14 @@ void registerMusicCommands() {
   final action = commands[query];
   if (action != null) return (action, '');
   final title = RegExp(r'^(?:mo|phat) bai (.+)$').firstMatch(query)?.group(1);
-  return title == null ? null : ('title', title);
+  if (title == null) return null;
+  if (!preserveTitle) return ('title', title);
+  // Match the folded prefix but send the user's original track name.
+  final raw = text.trim().replaceFirst(RegExp(r'[.!?]+$'), '').trim();
+  final tokens = RegExp(r'\S+').allMatches(raw).toList();
+  final count = title.split(' ').length;
+  if (tokens.length < count) return null;
+  return ('title', raw.substring(tokens[tokens.length - count].start));
 }
 
 Future<String?> musicPlaybackContext() async {
@@ -127,6 +143,7 @@ Future<AiResponse> dispatchMusicCommand(String action, String value) async {
   }
   return const AiResponse(
     text: 'Bạn mở Petserve trên điện thoại để Z điều khiển nhạc nhé.',
+    errorCode: 'NO_PLAYER',
     isError: true,
   );
 }

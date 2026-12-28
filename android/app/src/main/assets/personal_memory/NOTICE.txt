@@ -1,0 +1,10 @@
+Vietnamese OCR data, tessdata_fast 4.1.0.
+https://github.com/tesseract-ocr/tessdata_fast/blob/4.1.0/vie.traineddata
+Apache License 2.0, see LICENSE.txt.
+SHA-256 79df64caf7bcfb2a27df5042ecb6121e196eada34da774956995747636d5bfa1
+
+Tesseract4Android 4.9.0
+Copyright 2019 Adaptech s.r.o., Robert Pösel
+https://github.com/adaptech-cz/Tesseract4Android/tree/4.9.0
+Apache License 2.0, see LICENSE.txt.
+Includes Tesseract OCR, Leptonica, libjpeg and libpng.

@@ -117,6 +117,12 @@ Dùng một dòng cho mỗi thay đổi đã được duyệt. Ghi ngày, mã vi
 | 13/12/2026 | V1.2 · giao tiếp giọng nói | Owner yêu cầu triển khai và cho phép giả định thiết bị mục tiêu có nhận giọng tiếng Việt. Dùng mic để soạn, cho xem lại trước khi gửi. Điều khiển phiên dịch và cách đọc qua câu lệnh trong chat. | Triển khai và thử cục bộ trên nền có bộ đếm ngược. Dùng bộ nhận giọng trên thiết bị. | Kiểm tra vòng đời Android, bản nháp, hai engine, dịch không gây hành động, báo thức ưu tiên và cài đè. |
 | 16/12/2026 | Menu giữ Z + thẻ nhạc | Owner chọn cách 1: giữ Z nổi hiện menu nhanh gồm Chat, Nói, Máy tính và hàng nút nhạc (bài trước, phát/dừng, bài sau). Chạm đúp vẫn mở Mini Chat. Giữ Z luôn mở menu, thay cho tùy chọn cũ "giữ pet để nói" (Nói nằm trong menu). Menu tự đóng sau 12 giây. Thẻ nhạc: thêm tên app và nguồn nhạc vào thẻ; màn Nhạc trên máy tự kiểm tra khi đang phát và báo nếu thông báo bị tắt, mục "Nhạc trên máy" bị tắt, thẻ không hiện hoặc bị ẩn trên màn hình khóa, kèm nút mở cài đặt thông báo. | Code, test bằng dữ liệu giả, PR nháp riêng. Không thêm quyền Android, chỉ đọc cài đặt thông báo của chính app. | Giữ Z thấy menu, ba nút mở đúng kiểu chat, nút nhạc điều khiển trình phát; phát nhạc thì thấy thẻ ngoài màn hình và trên màn hình khóa, hoặc thấy lời báo nguyên nhân. |
 
+### 28/12/2026 · [Tích hợp trợ lý trên điện thoại](parallel/integration.md)
+
+Owner giao ghép bốn nhóm cục bộ trên mốc 2.31.0+4072. Giữ lưới Trang chủ, thêm Hôm nay ở Tổng quan, cho mở Trí nhớ và Phân tích trong app khi đã mở khóa. Lệnh riêng đi trước lịch sử, AI và PC. Chỉ lưu vào sổ SQLite riêng khi xác nhận, không tự sao lưu. Đọc chữ tiếng Việt bằng Tesseract4Android 4.9.0 với tessdata_fast 4.1.0 đóng gói sẵn. Phân tích khi bấm xem, ẩn tiền mặc định, dự báo từ bảy ngày đủ dữ liệu. Khoản cao vượt ba lần trung vị của ít nhất năm khoản cùng loại trong 90 ngày trước. Kiểm thử trên dữ liệu giả và build debug. Giữ nguyên quyền, khóa ký phát hành và phiên bản. Chưa cài máy, đưa lên GitHub hoặc phát hành.
+
+Owner đã duyệt gộp cả bốn nhóm vào main. Giữ phiên bản hiện có 2.38.0+4079, bao gồm Z def và tùy chọn nhiệm vụ tiếng Anh theo từng lịch báo thức. Dùng quy trình kiểm tra và tạo APK sẵn có của kho. Chưa cài thiết bị hoặc công bố bản phát hành.
+
 ## Trước khi bắt đầu một giai đoạn
 
 - [ ] Đọc yêu cầu mới nhất, xem mục đã chốt và mã nguồn thật.

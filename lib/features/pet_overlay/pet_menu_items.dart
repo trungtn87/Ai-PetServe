@@ -168,6 +168,15 @@ class PetMenuStore {
     return PetMenuSetup.decode(prefs.getString(key));
   }
 
+  Future<(List<PetMenuItem>, bool)> readMenu() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.reload();
+    return (
+      PetMenuSetup.decode(prefs.getString(key)).items,
+      prefs.getBool('daily_menu') ?? false,
+    );
+  }
+
   Future<void> save(PetMenuSetup setup) async {
     final prefs = await SharedPreferences.getInstance();
     if (setup.isStandard) {
@@ -175,5 +184,44 @@ class PetMenuStore {
     } else {
       await prefs.setString(key, setup.encode());
     }
+  }
+}
+
+/// Independent shortcuts do not migrate or rewrite the eight ordered items.
+class DailyPreferences {
+  const DailyPreferences({
+    this.show = false,
+    this.count = false,
+    this.evening = true,
+  });
+  final bool show, count, evening;
+
+  static Future<DailyPreferences> load() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.reload();
+    return DailyPreferences(
+      show: prefs.getBool('daily_menu') ?? false,
+      count: prefs.getBool('daily_money_count') ?? false,
+      evening: prefs.getBool('daily_evening') ?? true,
+    );
+  }
+
+  Future<DailyPreferences> save({
+    bool? show,
+    bool? count,
+    bool? evening,
+  }) async {
+    final prefs = await SharedPreferences.getInstance();
+    for (final entry in {
+      'daily_menu': show,
+      'daily_money_count': count,
+      'daily_evening': evening,
+    }.entries) {
+      if (entry.value != null &&
+          !await prefs.setBool(entry.key, entry.value!)) {
+        throw StateError('Chưa lưu được tùy chọn.');
+      }
+    }
+    return load();
   }
 }

@@ -21,6 +21,7 @@ public final class PetserveAndroidPlugin implements FlutterPlugin {
     private MethodChannel channel;
     private MethodChannel alarmChannel;
     private MethodChannel voiceChannel;
+    private DailyDashboardBridge daily;
     private static boolean appResumed;
     private static PetserveAndroidPlugin pendingOpen;
     private MethodChannel.Result openResult;
@@ -101,6 +102,7 @@ public final class PetserveAndroidPlugin implements FlutterPlugin {
     @Override
     public void onAttachedToEngine(FlutterPluginBinding binding) {
         Context context = binding.getApplicationContext();
+        daily = new DailyDashboardBridge(context, binding.getBinaryMessenger());
         // The app-owned alarm bridge must also be available to the overlay engine.
         try {
             Class<?> alarm = Class.forName("com.trungtn87.petserve.alarm.AlarmMethodHandler");
@@ -228,6 +230,8 @@ public final class PetserveAndroidPlugin implements FlutterPlugin {
 
     @Override
     public void onDetachedFromEngine(FlutterPluginBinding binding) {
+        if (daily != null) daily.close();
+        daily = null;
         finishOpen(false);
         if (voiceChannel != null) {
             try {

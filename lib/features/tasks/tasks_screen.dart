@@ -7,6 +7,8 @@ import 'package:moneyflow/store.dart';
 
 import '../actions/plan.dart';
 import '../alarm/data/alarm_platform.dart';
+import '../daily_dashboard/daily_data.dart';
+import '../app_routes.dart';
 import '../money.dart';
 import 'task_editor.dart';
 import 'task_calendar.dart';
@@ -23,9 +25,10 @@ class TasksScreen extends StatefulWidget {
 
 class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
   final _platform = AlarmPlatform.instance;
-  MoneyAgenda? _money;
+  DailyMoney? _money;
   bool _moneyFailed = false;
   List<Json>? _active;
+  DailyTasks? _schedule;
   List<Json> _done = [], _missed = [];
   bool _failed = false, _changing = false;
   int _loadVersion = 0;
@@ -59,13 +62,10 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
 
   Future<void> _loadMoney(int version) async {
     try {
-      final store = widget.ledger ?? MoneyStore.onDevice();
-      final MoneyAgenda agenda;
-      try {
-        agenda = await moneyAgenda(store);
-      } finally {
-        if (widget.ledger == null) await store.close();
-      }
+      final agenda = await readDailyMoney(
+        DateTime.now(),
+        ledger: widget.ledger,
+      );
       if (!mounted || version != _loadVersion) return;
       setState(() {
         _money = agenda;
@@ -82,20 +82,26 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
 
   Future<void> _loadTasks(int version) async {
     try {
-      final snapshot = (await _platform.invoke<Map>('loadTasksSnapshot'))!;
+      final snapshot = await TaskSnapshot.read(_platform);
+      // Missed and completed rows have their own views in Tasks.
+      final active = TaskSnapshot(
+        snapshot.active,
+        const [],
+        const [],
+        snapshot.mode,
+      );
+      // Older snapshots with no occurrence fields only support device-local grouping.
+      final schedule =
+          snapshot.active.any((row) => row.containsKey('scheduled_at'))
+          ? await DailySource(platform: _platform).resolve(active)
+          : DailyTasks.group(active, DateTime.now());
       if (!mounted || version != _loadVersion) return;
-      List<Json> rows(String key) => (snapshot[key] as List)
-          .map((row) => Map<String, dynamic>.from(row as Map))
-          .toList();
-      final mode = snapshot['mode'] as String;
-      final active = rows('active');
-      final done = rows('done');
-      final missed = rows('missed');
       setState(() {
-        _mode = mode;
-        _active = active;
-        _done = done;
-        _missed = missed;
+        _mode = snapshot.mode;
+        _active = snapshot.active;
+        _schedule = schedule;
+        _done = snapshot.done;
+        _missed = snapshot.missed;
         _failed = false;
       });
     } catch (_) {
@@ -215,8 +221,6 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
   }
 
-  int _fireAt(Json row) => (row['fire_at'] ?? row['due_at']) as int;
-
   Widget _list(
     List<Json> rows,
     String empty, {
@@ -248,7 +252,7 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
               children: [
                 Text(
                   [
-                    stamp(DateTime.fromMillisecondsSinceEpoch(_fireAt(row))),
+                    stamp(DateTime.fromMillisecondsSinceEpoch(fireAt(row))),
                     if (row['rule'] != 'once') repeatLabel(storedRule(row)),
                     if ((row['note'] as String).isNotEmpty)
                       row['note'] as String,
@@ -302,16 +306,12 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final rows = _active ?? [];
-    final now = DateTime.now();
-    final tomorrow = DateTime(
-      now.year,
-      now.month,
-      now.day + 1,
-    ).millisecondsSinceEpoch;
-    final today = <Json>[], upcoming = <Json>[];
-    for (final row in rows) {
-      (_fireAt(row) < tomorrow ? today : upcoming).add(row);
-    }
+    final today = [
+      for (final item in _schedule?.remaining ?? const <DailyTask>[]) item.row,
+    ];
+    final upcoming = [
+      for (final item in _schedule?.upcoming ?? const <DailyTask>[]) item.row,
+    ];
     return DefaultTabController(
       length: 4,
       child: Scaffold(
@@ -321,6 +321,15 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
               ? BackButton(onPressed: () => setState(() => _showMissed = false))
               : null,
           actions: [
+            if (!_showMissed)
+              IconButton(
+                icon: const Icon(Icons.today_outlined),
+                tooltip: 'Bảng Hôm nay',
+                onPressed: () async {
+                  await AppRoutes.openDaily(context);
+                  if (mounted) await _load();
+                },
+              ),
             if (!_showMissed && _missed.isNotEmpty)
               IconButton(
                 tooltip: 'Nhắc đã lỡ (${_missed.length})',
@@ -389,16 +398,12 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
                         _list(
                           today,
                           'Hôm nay bạn không còn việc nào.',
-                          dues: (_money?.dues ?? const <MoneyDue>[]).where(
-                            (due) => due.date == _money?.today,
-                          ),
+                          dues: _money?.today ?? const <MoneyDue>[],
                         ),
                         _list(
                           upcoming,
                           'Chưa có việc sắp tới.',
-                          dues: (_money?.dues ?? const <MoneyDue>[]).where(
-                            (due) => due.date != _money?.today,
-                          ),
+                          dues: _money?.upcoming ?? const <MoneyDue>[],
                         ),
                         _list(_done, 'Chưa có việc đã xong.', done: true),
                         TaskCalendar(

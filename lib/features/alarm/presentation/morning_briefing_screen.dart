@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../daily_dashboard/daily_data.dart';
+import '../../daily_dashboard/drive_section.dart';
 import '../data/briefing_repository.dart';
 import '../domain/alarm_state.dart';
 import 'alarm_theme.dart';
@@ -12,22 +14,30 @@ class MorningBriefingScreen extends StatefulWidget {
     required this.controller,
     required this.repository,
     required this.onDone,
+    this.daily,
   });
   final AlarmSessionController controller;
   final BriefingRepository repository;
   final VoidCallback onDone;
+  final DailySource? daily;
   @override
   State<MorningBriefingScreen> createState() => _MorningBriefingScreenState();
 }
 
 class _MorningBriefingScreenState extends State<MorningBriefingScreen> {
+  Future<DailyTasks>? _local;
   List<Map<String, dynamic>> _tasks = [];
   bool _loading = true;
   String? _status;
   @override
   void initState() {
     super.initState();
-    unawaited(_load());
+    // Standalone read-only previews can still supply just a briefing repository.
+    if (widget.daily case final daily?) {
+      _local = daily.tasks();
+    } else {
+      unawaited(_load());
+    }
   }
 
   Future<void> _load() async {
@@ -105,25 +115,83 @@ class _MorningBriefingScreenState extends State<MorningBriefingScreen> {
               style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: 8),
-            if (_status != null)
-              Text(
-                _status!,
-                style: const TextStyle(color: Color(0xFF9CA3AF), fontSize: 12),
+            if (widget.daily case final daily?) ...[
+              FutureBuilder<DailyTasks>(
+                future: _local,
+                builder: (context, result) {
+                  if (result.hasError) {
+                    return TextButton(
+                      onPressed: () => setState(() => _local = daily.tasks()),
+                      child: const Text('Chưa đọc được việc trên máy. Tải lại'),
+                    );
+                  }
+                  final tasks = result.data;
+                  if (tasks == null) {
+                    return const Text('Đang đọc việc trên máy…');
+                  }
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Trên máy · Còn ${tasks.count}'),
+                      for (final item in tasks.firstThree)
+                        ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          title: Text(item.title),
+                          subtitle: Text(
+                            [
+                              if (tasks.overdue.contains(item)) 'Quá hạn',
+                              item.label,
+                              if (item.zone.isNotEmpty) item.zone,
+                            ].join(' · '),
+                          ),
+                        ),
+                      TextButton(
+                        onPressed: () async {
+                          await daily.openTasks(
+                            beforeLaunch: () {
+                              if (!mounted ||
+                                  c.stage != AlarmStage.dismissedBriefing ||
+                                  ModalRoute.of(context)?.isCurrent != true) {
+                                return false;
+                              }
+                              // Finish this route before Android can push Tasks.
+                              widget.onDone();
+                              return true;
+                            },
+                          );
+                        },
+                        child: const Text('Xem tất cả trong Việc'),
+                      ),
+                    ],
+                  );
+                },
               ),
-            if (_loading)
-              const LinearProgressIndicator()
-            else if (_tasks.isEmpty)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 24),
-                child: Text('Chưa có việc hôm nay trong dữ liệu đã lưu.'),
-              ),
-            for (var i = 0; i < _tasks.length; i++)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.check_box_outline_blank),
-                title: Text(_tasks[i]['title'] as String? ?? ''),
-                subtitle: Text(_tasks[i]['ai'] as String? ?? ''),
-              ),
+              const Divider(height: 28),
+              DriveSection(morning: widget.repository, clock: daily.clock),
+            ] else ...[
+              if (_status != null)
+                Text(
+                  _status!,
+                  style: const TextStyle(
+                    color: Color(0xFF9CA3AF),
+                    fontSize: 12,
+                  ),
+                ),
+              if (_loading)
+                const LinearProgressIndicator()
+              else if (_tasks.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 24),
+                  child: Text('Chưa có việc hôm nay trong dữ liệu đã lưu.'),
+                ),
+              for (var i = 0; i < _tasks.length; i++)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.check_box_outline_blank),
+                  title: Text(_tasks[i]['title'] as String? ?? ''),
+                  subtitle: Text(_tasks[i]['ai'] as String? ?? ''),
+                ),
+            ],
             const SizedBox(height: 32),
             FilledButton(
               onPressed: widget.onDone,

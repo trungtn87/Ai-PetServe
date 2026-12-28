@@ -4,12 +4,14 @@ import 'package:moneyflow/command.dart';
 import 'package:moneyflow/finance.dart';
 import 'package:uuid/uuid.dart';
 
+import '../chat_log/vietnamese_fold.dart';
 import '../memory/interpreter_mode.dart';
 import '../music/music_commands.dart';
 import '../tasks/task_schedule.dart';
 import '../tasks/lunar.dart';
 
 part 'lunar_commands.dart';
+part 'offline_commands.dart';
 
 typedef Json = Map<String, dynamic>;
 
@@ -25,6 +27,7 @@ enum Kind {
   taskStop,
   music,
   countdown,
+  cancelCountdown,
   remaining,
   alarms,
   money,
@@ -33,7 +36,7 @@ enum Kind {
   unknown,
 }
 
-enum Stage { draft, running, done, retry, uncertain, skipped }
+enum Stage { draft, running, done, retry, uncertain, skipped, clarify, failed }
 
 String two(int n) => n.toString().padLeft(2, '0');
 String stamp(DateTime d) =>
@@ -134,17 +137,19 @@ class StepDraft {
 }
 
 class Plan {
-  Plan(this.session, this.steps, DateTime now)
+  Plan(this.session, this.steps, DateTime now, {this.immediate = false})
     : id = const Uuid().v4(),
       created = now.millisecondsSinceEpoch;
   Plan.load(Json row)
-    : session = row['session'],
+    : immediate = row['immediate'] == true,
+      session = row['session'],
       id = row['id'],
       created = row['created'],
       steps = [for (final s in row['steps']) StepDraft.load(s)],
       revision = row['revision'];
   final String id;
   final int session, created;
+  final bool immediate;
   final List<StepDraft> steps;
   int revision = 0;
   List<StepDraft> get chosen =>
@@ -152,6 +157,7 @@ class Plan {
   bool get busy => steps.any((s) => s.stage == Stage.running);
   int get expires => created + 600000;
   String encode() => jsonEncode({
+    if (immediate) 'immediate': true,
     'session': session,
     'id': id,
     'created': created,
@@ -226,7 +232,6 @@ class Planner {
   static final _amount = RegExp(
     r'(\d+(?:[.,]\d+)*)\s*(triệu|tr|k|nghìn|ngàn|đồng|vnd|đ|₫)(?=\s|[,!.?]|$)',
   );
-  static final _duration = RegExp(r'(\d+)\s*(giờ|phút|giây)');
   static const _digits = {
     'một': 1,
     'hai': 2,
@@ -370,7 +375,8 @@ class Planner {
       r'hôm nay còn việc|đặt|mua |chi |thu |đổ xăng|ăn |uống |ghi |ghi nhớ|'
       r'lưu |nhận |mở |phát |bật |tắt |dừng |tạm dừng|bài |chuyển |đếm |hẹn |'
       r'xem |liệt kê |bộ đếm|máy tính|giao |sao lưu|khôi phục|kiểm tra|cho |'
-      r'trả |gửi |gọi |dịch |báo thức|z desk)';
+      r'trả |gửi |gọi |dịch |báo thức|z desk|hủy bộ đếm|tiếp tục nhạc|'
+      r'dem nguoc|hen gio|(?:mo|phat|bat|tat|tam dung|dung) nhac|xem bao thuc|bai (?:sau|truoc))';
   static const _negation = r'(?:đừng|không|chớ|thôi|khỏi) (?:cần )?';
   static const _prefixedNegation =
       r'(?:(?:anh|tôi|mình|em|hãy|làm ơn|vui lòng|xin|giúp|'
@@ -379,11 +385,12 @@ class Planner {
       r'\d{1,2}\s*(?:giờ|h|:)\s*(?:\d{1,2}|rưỡi)?) )*'
       '$_negation(?=$_command)';
   static final _delimiter = RegExp(
-    r'\s*(?:[;\n]|,(?!\d)|\s+(?:và|rồi|với|sau đó)\s+)\s*'
+    r'\s*(?:[;\n]|,(?!\d)|\s+(?:và|rồi|với|sau đó|va|roi)\s+)\s*'
     '(?=$_prefixedNegation|'
     r'(?:(?:còn|chỉ|hãy|giúp anh|đừng|không cần|anh|tôi|mình|ngày mai|mai|'
     r'hôm nay|sáng|chiều|tối|lúc|\d{1,2}(?:\s*giờ|h|:)\s*(?:\d{1,2}|rưỡi)?)\s+)*'
     '$_command)',
+    caseSensitive: false,
   );
   static final _private = RegExp(
     r'\d\s*(?:k|nghìn|ngàn|triệu|đồng|₫|vnd|đ)(?=\s|[,.!?]|$)|tiền|moneyflow|tài chính|thu chi|sổ chi|số dư|lương|công nợ|trả nợ|chi tiêu|xăng|trả thẻ',
@@ -649,7 +656,8 @@ class Planner {
     bool enabled = true,
   }) {
     // Dictation often omits the comma between a price and a dated reminder.
-    final line = normalize(input.replaceAll('\n', '; ')).replaceAllMapped(
+    final original = OfflineCommands.stripGreeting(input);
+    final line = normalize(original.replaceAll('\n', '; ')).replaceAllMapped(
       RegExp(
         r'(\d\s*(?:k|triệu|nghìn|ngàn|đồng|₫|vnd|đ))\s+(?=(?:(?:ngày )?mai |lúc |\d{1,2}(?: giờ|h)|nhắc ))',
       ),
@@ -657,15 +665,27 @@ class Planner {
     );
     final private = sensitive(line);
     Plan stop(String why) => Plan(session, [_manual(why)], now);
+    Plan direct(StepDraft step) => Plan(session, [step], now, immediate: true);
+    final translating =
+        interpreter ||
+        InterpreterMode.oneTurn(input) ||
+        InterpreterMode.after(null, input) != null;
     final quoted = RegExp('[“”"‘’]|^(?:dịch|translate|giải thích|ví dụ) ')
         .hasMatch(line);
-    if (quoted || interpreter) {
+    if (quoted || translating) {
       if (isLocalTask(line)) {
         return stop('Gửi lệnh việc trực tiếp, ngoài chế độ phiên dịch.');
       }
       if (private) {
         return stop(
           'Có nội dung tài chính. Hãy tách phần cần dịch hoặc dừng phiên dịch trước khi ghi.',
+        );
+      }
+      if (!translating && OfflineCommands.protected(original)) {
+        return direct(
+          OfflineCommands.ask(
+            'Z chưa thực hiện lệnh trong ví dụ hoặc trích dẫn.',
+          ),
         );
       }
       return null;
@@ -689,6 +709,19 @@ class Planner {
         'Có thể là dữ liệu tài chính. Dùng /moneyflow để mở sổ hoặc nhập rõ khoản thu, chi.',
       );
     }
+    if (!private && !singleRemind && !localTask) {
+      if (!multiple) {
+        final step = OfflineCommands.read(original);
+        if (step != null) return direct(step);
+      } else if (OfflineCommands.protected(original) &&
+          !segments.any(_negative.hasMatch)) {
+        return direct(
+          OfflineCommands.ask(
+            'Z chưa thực hiện. Hãy gửi lệnh trực tiếp, không kèm điều kiện.',
+          ),
+        );
+      }
+    }
     if (!multiple && !singleRemind && !localTask) {
       if (private &&
           (_negative.hasMatch(line) ||
@@ -710,7 +743,8 @@ class Planner {
       return stop('Z nhận tối đa 3 việc độc lập. Hãy tách yêu cầu này.');
     }
     final steps = <StepDraft>[];
-    for (final part in segments) {
+    final originals = original.split(_delimiter);
+    for (final (index, part) in segments.indexed) {
       final s = part.replaceFirst(RegExp(r'^(?:chỉ |hãy |còn )'), '');
       if (_negative.hasMatch(s)) continue;
       if (RegExp(r'^(?:máy tính|z desk|giao .*máy tính)').hasMatch(s) &&
@@ -805,39 +839,20 @@ class Planner {
         }
         continue;
       }
-      final music = parseMusicCommand(s);
-      if (music != null && music.$1 != 'download') {
-        steps.add(
-          StepDraft(
-            Kind.music,
-            s,
-            data: {'action': music.$1, 'value': music.$2},
-          ),
-        );
-      } else if (RegExp(r'^(?:đếm ngược|hẹn giờ|bắt đầu đếm)').hasMatch(s) &&
-          _duration.hasMatch(s)) {
-        final seconds = _duration
-            .allMatches(s)
-            .fold(
-              0,
-              (total, m) =>
-                  total +
-                  (int.tryParse(m[1]!) ?? 0) *
-                      (m[2] == 'giờ'
-                          ? 3600
-                          : m[2] == 'phút'
-                          ? 60
-                          : 1),
-            );
-        steps.add(
-          seconds > 0 && seconds <= 2147483647
-              ? StepDraft(Kind.countdown, s, data: {'seconds': seconds})
-              : _manual(s),
-        );
-      } else if (s.contains('đếm') && s.contains('còn')) {
-        steps.add(StepDraft(Kind.remaining, s));
-      } else if (RegExp('^(xem|liệt kê).*báo thức').hasMatch(s)) {
-        steps.add(StepDraft(Kind.alarms, s));
+      final raw = originals.length == segments.length
+          ? originals[index].trim().replaceFirst(
+              RegExp(r'^(?:chỉ |hãy |còn )', caseSensitive: false),
+              '',
+            )
+          : s;
+      final phone = OfflineCommands.read(raw);
+      if (phone != null) {
+        if (phone.kind == Kind.cancelCountdown ||
+            phone.data['followUp'] == true) {
+          steps.add(_manual('Hãy gửi riêng lệnh này cho bộ đếm.'));
+        } else {
+          steps.add(phone);
+        }
       } else if (RegExp('^(máy tính|z desk|giao .*máy tính)').hasMatch(s)) {
         steps.add(StepDraft(Kind.desk, s)..checked = false);
       } else if (s.startsWith('ghi nhớ ')) {

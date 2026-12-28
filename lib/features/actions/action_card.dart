@@ -3,7 +3,6 @@ import 'package:moneyflow/finance.dart';
 import 'package:moneyflow/command.dart';
 
 import '../money.dart';
-import '../music/music_commands.dart';
 import '../alarm/domain/countdown_tool.dart';
 import '../tasks/task_schedule.dart';
 import '../tasks/task_editor.dart';
@@ -52,19 +51,16 @@ Future<bool> editDraft(BuildContext context, StepDraft step) async {
                       step.label =
                           'Đếm ngược ${CountdownTool.durationText(seconds)}';
                     } else {
-                      final command = parseMusicCommand(text);
+                      final command = OfflineCommands.read(text);
                       if (command == null ||
-                          command.$1 == 'download' ||
-                          Planner.sensitive(text.toLowerCase())) {
+                          command.kind != Kind.music ||
+                          Planner.sensitive(Planner.normalize(text))) {
                         refresh(
                           () => issue = 'Ví dụ “Bật nhạc” hoặc “Bài sau”.',
                         );
                         return;
                       }
-                      step.data.addAll({
-                        'action': command.$1,
-                        'value': command.$2,
-                      });
+                      step.data.addAll(command.data);
                       step.label = text;
                     }
                     step.result = '';
@@ -528,7 +524,7 @@ class ActionCard extends StatelessWidget {
                     : () => onMemory(s),
                 child: const Text('Soạn riêng yêu cầu ghi nhớ'),
               ),
-            if (s.kind == Kind.unknown)
+            if (s.kind == Kind.unknown && !plan.immediate)
               const Text(
                 'Chưa thực hiện. Hãy gửi riêng sau khi đóng thẻ.',
                 style: TextStyle(fontSize: 12),

@@ -1,6 +1,7 @@
 import '../data/alarm_platform.dart';
 
 class CountdownTool {
+  static const inactive = 'Hiện không có bộ đếm ngược đang chạy.';
   static const name = 'manage_countdown';
   static const declaration = {
     'name': name,
@@ -56,15 +57,19 @@ class CountdownTool {
       case 'status':
       case 'cancel':
         final timer = await platform.invoke<Map>('getCountdown');
-        if (timer == null) return 'Hiện không có bộ đếm ngược đang chạy.';
+        if (timer == null) return inactive;
         final remaining = durationText(timer['seconds'] as int);
         if (args['action'] == 'status') return 'Bộ đếm còn $remaining.';
+        final id = timer['id'];
+        if (id is! String || id.isEmpty) {
+          throw const FormatException('Thiếu mã bộ đếm.');
+        }
         if (!await current() ||
             (!directCancel && !await confirm('Hủy bộ đếm còn $remaining?')) ||
             !await current()) {
           return null;
         }
-        await platform.invoke<void>('cancelCountdown', {'id': timer['id']});
+        await platform.invoke<void>('cancelCountdown', {'id': id});
         return 'Đã hủy bộ đếm ngược.';
       default:
         throw const FormatException('Thao tác đếm ngược không hợp lệ.');

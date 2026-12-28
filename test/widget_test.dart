@@ -25,6 +25,10 @@ import 'package:petserve/features/memory/conversation_events.dart';
 import 'package:petserve/features/memory/models/chat_message.dart';
 import 'package:petserve/features/pet_overlay/widgets/mini_chat_panel.dart';
 import 'package:petserve/features/health/health_screen.dart';
+import 'package:petserve/features/daily_dashboard/daily_data.dart';
+import 'package:petserve/features/daily_dashboard/daily_dashboard_screen.dart';
+import 'package:petserve/features/personal_memory/personal_memory_screen.dart';
+import 'package:petserve/features/personal_insights/personal_insights_screen.dart';
 import 'package:z_def/core/progress.dart';
 import 'package:z_def/ui/play_screen.dart';
 import 'package:z_def/z_def.dart';
@@ -180,6 +184,64 @@ Future<void> _pumpApp(
 
 void main() {
   FlutterSecureStorage.setMockInitialValues({});
+  testWidgets('Trang chủ mở Hôm nay, Trí nhớ và Phân tích sau khi hết chuông', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    const alarm = MethodChannel('com.petserve/alarm');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    var ringing = true;
+    messenger.setMockMethodCallHandler(dailyChannel, (call) async => true);
+    messenger.setMockMethodCallHandler(alarm, (call) async {
+      if (call.method == 'getActiveAlarm' && ringing) return {'id': 'sample'};
+      if (call.method == 'loadTasksSnapshot') {
+        return {'active': [], 'done': [], 'missed': [], 'mode': 'exact'};
+      }
+      return null;
+    });
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(alarm, null);
+      messenger.setMockMethodCallHandler(dailyChannel, null);
+    });
+    await _pumpApp(tester);
+    final today = find.text('Hôm nay');
+    await tester.ensureVisible(today);
+    await tester.pumpAndSettle();
+    await tester.tap(today);
+    await tester.pumpAndSettle();
+    expect(find.byType(DailyDashboardScreen), findsNothing);
+    ringing = false;
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    await tester.tap(today);
+    await tester.pumpAndSettle();
+    expect(find.byType(DailyDashboardScreen), findsOneWidget);
+    for (final (label, screen) in [
+      ('Trí nhớ', PersonalMemoryScreen),
+      ('Phân tích', PersonalInsightsScreen),
+    ]) {
+      final entry = find.text(label);
+      await tester.ensureVisible(entry);
+      await tester.pumpAndSettle();
+      await tester.tap(entry);
+      await tester.pumpAndSettle();
+      expect(find.byType(screen), findsOneWidget);
+      if (screen == PersonalMemoryScreen) {
+        // No SQLite plugin in this host. The route can still retry and exit.
+        final retry = find.text('Chưa đọc được sổ. Thử lại');
+        expect(retry, findsOneWidget);
+        await tester.tap(retry);
+        await tester.pumpAndSettle();
+        expect(retry, findsOneWidget);
+      }
+      if (screen == PersonalInsightsScreen) {
+        expect(find.text('Hiện số tiền'), findsOneWidget);
+      }
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+    }
+    await tester.pumpWidget(const SizedBox());
+  });
   testWidgets('measure overlay toggle latency across five confirmed shows', (
     tester,
   ) async {

@@ -74,7 +74,14 @@ val verifyOwnerCertificate = tasks.register("verifyOwnerCertificate") {
 }
 tasks.matching { it.name == "preReleaseBuild" }.configureEach { dependsOn(verifyOwnerCertificate) }
 
+repositories {
+    maven("https://jitpack.io") {
+        content { includeModule("cz.adaptech.tesseract4android", "tesseract4android") }
+    }
+}
+
 dependencies {
+    implementation("cz.adaptech.tesseract4android:tesseract4android:4.9.0")
     implementation("androidx.health.connect:connect-client:1.1.0")
     implementation("com.google.android.gms:play-services-location:21.4.0")
     testImplementation("junit:junit:4.13.2")

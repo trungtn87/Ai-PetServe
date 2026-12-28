@@ -690,6 +690,10 @@ class Planner {
       }
       return null;
     }
+    if (!private) {
+      final series = OfflineCommands.series(original);
+      if (series != null) return direct(series);
+    }
     final segments = line.split(_delimiter);
     if (segments.length > 1 && RegExp(r'(?:^| )nếu ').hasMatch(line)) {
       return stop('Z chưa hỗ trợ việc có điều kiện. Hãy gửi từng yêu cầu.');

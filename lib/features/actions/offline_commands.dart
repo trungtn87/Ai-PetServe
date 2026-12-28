@@ -95,6 +95,63 @@ abstract final class OfflineCommands {
     return end == text.length && total > 0 ? total : null;
   }
 
+  // Match the complete interval sentence before the planner splits at commas
+  // or "rồi". A bare "hẹn" requires both a duration and a repetition cue.
+  static StepDraft? series(String input) {
+    final raw = stripGreeting(input);
+    final line = _fold(raw);
+    final start = RegExp(
+      r'^(dem nguoc|hen gio|hen|bat dau dem nguoc) (?:sau )?(.+)$',
+    ).firstMatch(line);
+    if (start == null || protected(raw)) return null;
+    var body = start[2]!
+        .replaceAll(RegExp(r'[,\.]\s*'), ' ')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+    const countIssue = 'Bạn muốn đếm mấy lượt? Chọn từ 1 đến 99.';
+    final suffix = RegExp(
+      r' (?:x\s*(\d+)|(?:(?:lap(?: lai)?|lam) )?((?:[a-z]+ ){0,2}[a-z]+|\d+) (?:lan|luot|vong|hiep|set))(?: lien tuc)?$',
+    ).firstMatch(body);
+    int? rounds;
+    if (suffix != null) {
+      var count = suffix[1] ?? suffix[2]!;
+      // Use the duration vocabulary to turn "ba", "hai mươi tư", etc. into digits.
+      rounds = int.tryParse(_durationWords('$count giay').split(' ').first);
+      body = body.substring(0, suffix.start);
+    } else if (!body.contains(' nghi ') &&
+        !body.endsWith(' lap lai') &&
+        !body.endsWith(' lap')) {
+      return null;
+    }
+    body = body.replaceFirst(RegExp(r' lap(?: lai)?$'), '');
+    final phases = body.split(RegExp(r' (?:roi )?(?:lai )?dem nguoc '));
+    final durations = phases.first.split(' nghi ');
+    final work = _seconds(_durationWords(durations.first));
+    if (work == null) return null;
+    final rest = durations.length == 1
+        ? 0
+        : _seconds(_durationWords(durations.last));
+    if (durations.length > 2 || rest == null || phases.length > 2) return null;
+    if (phases.length == 2 && _seconds(_durationWords(phases.last)) != work) {
+      return ask('Các lượt cần dài bằng nhau. Bạn muốn mỗi lượt bao lâu?');
+    }
+    if (rounds == null || rounds < 1 || rounds > 99) return ask(countIssue);
+    if (rounds > 1 && work < 10) return ask('Mỗi lượt cần ít nhất 10 giây.');
+    if (rounds > 1 && rest != 0 && (rest < 5 || rest > 3600))
+      return ask('Chọn nghỉ từ 5 giây đến 1 giờ hoặc không nghỉ.');
+    if (work * rounds + rest * (rounds - 1) > 0x7fffffff)
+      return ask('Tổng thời gian quá dài. Bạn muốn đếm bao lâu?');
+    return StepDraft(
+      Kind.countdown,
+      raw,
+      data: {
+        'seconds': work,
+        'rounds': rounds,
+        'restSeconds': rounds == 1 ? 0 : rest,
+      },
+    );
+  }
+
   static StepDraft? read(String input) {
     final raw = stripGreeting(input);
     final line = _fold(raw);
@@ -123,6 +180,8 @@ abstract final class OfflineCommands {
         data: {if (followUp) 'followUp': true},
       );
     }
+    final repeat = series(raw);
+    if (repeat != null) return repeat;
     final start = _start.firstMatch(line);
     if (start != null) {
       final seconds = _seconds(_durationWords(start[1] ?? ''));

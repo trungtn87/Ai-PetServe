@@ -101,6 +101,10 @@ class _LiveState extends State<_Live> with WidgetsBindingObserver {
   int revision = 0;
   bool loading = true, busy = false;
   String error = '';
+  int get rounds => data?['rounds'] ?? 1;
+  int get round => data?['round'] ?? 1;
+  bool get resting => data?['phase'] == 'rest';
+  String get phase => resting ? 'Nghỉ' : 'Lượt $round/$rounds';
   bool get paused => data?['state'] == 'paused';
   bool get ringing => data?['state'] == 'ringing';
   int get seconds {
@@ -220,6 +224,7 @@ class CountdownCard extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        if (live.rounds > 1) Text(live.phase),
         Text(
           _time(live.seconds),
           style: const TextStyle(
@@ -253,7 +258,8 @@ class CountdownCard extends StatelessWidget {
 }
 
 class CountdownScreen extends StatelessWidget {
-  const CountdownScreen({super.key, required this.platform});
+  const CountdownScreen({super.key, required this.platform, this.now});
+  final DateTime Function()? now;
   final AlarmPlatform platform;
   static Route<void> route([AlarmPlatform? platform]) =>
       MaterialPageRoute<void>(
@@ -292,7 +298,7 @@ class CountdownScreen extends StatelessWidget {
                                   RingPermissions(platform: platform),
                                   AlarmFeedback(live.error),
                                   if (live.data == null)
-                                    _Picker(live)
+                                    _Picker(live, now)
                                   else
                                     _Running(live),
                                 ],
@@ -315,14 +321,32 @@ class _Running extends StatelessWidget {
     final data = live.data!;
     final over = live.ringing;
     final end = data['endsAt'];
+    final multiple = live.rounds > 1;
+    final color = live.resting ? const Color(0xff5bc8af) : alarmAccent;
+    final heading = multiple ? 'Xong cả ${live.rounds} lượt' : 'Hết giờ';
     final sub = live.paused
         ? 'Đang tạm dừng'
+        : live.resting
+        ? 'Sắp vào lượt ${live.round + 1}/${live.rounds}'
         : end is int
         ? 'Hết giờ lúc ${_end(end)}'
         : '';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (multiple && !over)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 26),
+            child: Text(
+              live.phase,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: color,
+                fontWeight: FontWeight.bold,
+                fontSize: 20,
+              ),
+            ),
+          ),
         Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 290),
@@ -335,7 +359,7 @@ class _Running extends StatelessWidget {
                     value: over ? 1 : live.progress,
                     strokeWidth: 10,
                     backgroundColor: const Color(0xff34373d),
-                    color: alarmAccent,
+                    color: color,
                   ),
                   Center(
                     child: Padding(
@@ -345,9 +369,9 @@ class _Running extends StatelessWidget {
                         children: [
                           FittedBox(
                             child: Text(
-                              over ? 'Hết giờ' : _time(live.seconds),
+                              over ? heading : _time(live.seconds),
                               semanticsLabel: over
-                                  ? 'Hết giờ'
+                                  ? heading
                                   : 'Còn ${CountdownTool.durationText(live.seconds)}',
                               style: const TextStyle(
                                 fontSize: 66,
@@ -372,10 +396,41 @@ class _Running extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 36),
-        Text(
-          'Đếm ngược ${CountdownTool.durationText(data["totalSeconds"] ?? live.seconds)}',
-          textAlign: TextAlign.center,
-        ),
+        if (multiple && !over) ...[
+          if (live.rounds > 12)
+            LinearProgressIndicator(value: live.round / live.rounds)
+          else
+            Row(
+              children: [
+                for (var i = 1; i <= live.rounds; i++)
+                  Expanded(
+                    child: Container(
+                      height: 6,
+                      margin: const EdgeInsets.symmetric(horizontal: 4),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(5),
+                        color: i <= live.round ? alarmAccent : Colors.white24,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          const SizedBox(height: 16),
+          if (!live.paused)
+            Text(
+              'Xong hết lúc ${_end(data["allEndsAt"])}',
+              textAlign: TextAlign.center,
+            ),
+          if (data['chiming'] == true)
+            TextButton(
+              onPressed: () => live.act('silence'),
+              child: const Text('Dừng chuông'),
+            ),
+        ] else
+          Text(
+            'Đếm ngược ${CountdownTool.durationText(data["totalSeconds"] ?? live.seconds)}',
+            textAlign: TextAlign.center,
+          ),
         const SizedBox(height: 54),
         FilledButton(
           onPressed: () => live.act(
@@ -412,7 +467,7 @@ class _Running extends StatelessWidget {
                     foregroundColor: const Color(0xffffb4ab),
                   ),
                   onPressed: () => live.act('cancel'),
-                  child: const Text('Hủy'),
+                  child: Text(multiple ? 'Hủy hết' : 'Hủy'),
                 ),
               ),
             ],
@@ -424,13 +479,18 @@ class _Running extends StatelessWidget {
 }
 
 class _Picker extends StatefulWidget {
-  const _Picker(this.live);
+  const _Picker(this.live, this.now);
+  final DateTime Function()? now;
   final _LiveState live;
   @override
   State<_Picker> createState() => _PickerState();
 }
 
 class _PickerState extends State<_Picker> {
+  int rounds = 1, rest = 0;
+  Timer? repeat;
+  static const rests = [0, 10, 15, 20, 30, 45, 60, 120, 180, 300, 600];
+  int get total => seconds * rounds + rest * (rounds - 1);
   final parts = [0, 5, 0];
   late final wheels = parts
       .map((n) => FixedExtentScrollController(initialItem: n))
@@ -445,11 +505,16 @@ class _PickerState extends State<_Picker> {
   Future<void> restore() async {
     final prefs = await SharedPreferences.getInstance();
     final last = prefs.getInt('countdown.last');
-    if (mounted && last != null) select(last);
+    if (mounted && last != null) {
+      rounds = prefs.getInt('countdown.rounds') ?? 1;
+      rest = prefs.getInt('countdown.rest') ?? 0;
+      select(last);
+    }
   }
 
   @override
   void dispose() {
+    repeat?.cancel();
     for (final w in wheels) {
       w.dispose();
     }
@@ -467,10 +532,129 @@ class _PickerState extends State<_Picker> {
 
   Future<void> start() async {
     final n = seconds;
-    await widget.live.act('start', {'seconds': n});
-    if (widget.live.error.isEmpty) {
-      (await SharedPreferences.getInstance()).setInt('countdown.last', n);
+    final state = widget.live;
+    await state.act('start', {
+      'seconds': n,
+      'rounds': rounds,
+      'restSeconds': rest,
+    });
+    if (state.error.isEmpty) {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setInt('countdown.last', n);
+      await prefs.setInt('countdown.rounds', rounds);
+      await prefs.setInt('countdown.rest', rest);
     }
+  }
+
+  Future<void> custom(bool isRest) async {
+    var value = isRest ? rest : rounds;
+    final result = await showDialog<int>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(isRest ? 'Nghỉ giữa lượt (giây)' : 'Số lượt'),
+        content: TextFormField(
+          initialValue: '$value',
+          keyboardType: TextInputType.number,
+          autofocus: true,
+          onChanged: (v) => value = int.tryParse(v) ?? -1,
+          decoration: InputDecoration(
+            helperText: isRest ? '0 hoặc 5–3600 giây' : '1–99 lượt',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Hủy'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, value),
+            child: const Text('Đặt'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || result == null) return;
+    final valid = isRest
+        ? result == 0 || result >= 5 && result <= 3600
+        : result >= 1 && result <= 99;
+    if (!valid) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(isRest ? 'Chọn 0 hoặc 5–3600 giây' : 'Chọn 1–99 lượt'),
+        ),
+      );
+      return;
+    }
+    setState(() {
+      if (isRest) {
+        rest = result;
+      } else {
+        rounds = result;
+      }
+    });
+  }
+
+  Widget adjust(bool isRest) {
+    void change(int delta) => setState(() {
+      if (isRest) {
+        rest = delta > 0
+            ? rests.firstWhere((v) => v > rest, orElse: () => rest)
+            : rests.lastWhere((v) => v < rest, orElse: () => 0);
+      } else {
+        rounds = (rounds + delta).clamp(1, 99);
+      }
+    });
+    Widget button(int delta) => GestureDetector(
+      onLongPressStart: (_) {
+        repeat?.cancel();
+        repeat = Timer.periodic(
+          const Duration(milliseconds: 110),
+          (_) => change(delta),
+        );
+      },
+      onLongPressEnd: (_) => repeat?.cancel(),
+      onLongPressCancel: () => repeat?.cancel(),
+      child: IconButton.filledTonal(
+        tooltip: delta > 0 ? 'Tăng' : 'Giảm',
+        onPressed: () => change(delta),
+        icon: Icon(delta > 0 ? Icons.add : Icons.remove),
+      ),
+    );
+    final label = Text(isRest ? 'Nghỉ giữa lượt' : 'Số lượt');
+    final controls = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        button(-1),
+        Flexible(
+          child: TextButton(
+            onPressed: () => custom(isRest),
+            child: Text(
+              isRest
+                  ? rest == 0
+                        ? 'Không'
+                        : CountdownTool.durationText(rest)
+                  : '$rounds',
+              textAlign: TextAlign.center,
+            ),
+          ),
+        ),
+        button(1),
+      ],
+    );
+    return LayoutBuilder(
+      builder: (context, box) =>
+          box.maxWidth < 305 || MediaQuery.textScalerOf(context).scale(14) > 18
+          ? Column(children: [label, controls])
+          : Row(
+              children: [
+                Expanded(child: label),
+                ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: box.maxWidth * .62),
+                  child: controls,
+                ),
+              ],
+            ),
+    );
   }
 
   Widget wheel(int index) {
@@ -563,15 +747,45 @@ class _PickerState extends State<_Picker> {
               ),
           ],
         ),
-      const SizedBox(height: 34),
-      const Text(
-        'Hết giờ, chuông reo tới khi bấm Dừng.',
-        textAlign: TextAlign.center,
-        style: TextStyle(color: Colors.white70),
+      const SizedBox(height: 18),
+      Container(
+        decoration: BoxDecoration(
+          color: alarmSurface,
+          borderRadius: BorderRadius.circular(18),
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        child: Column(
+          children: [
+            adjust(false),
+            if (rounds > 1) ...[const Divider(), adjust(true)],
+          ],
+        ),
       ),
+      const SizedBox(height: 14),
+      if (rounds > 1) ...[
+        Text(
+          '$rounds lượt × ${CountdownTool.durationText(seconds)}${rest == 0 ? "" : ", nghỉ ${CountdownTool.durationText(rest)}"}',
+          textAlign: TextAlign.center,
+        ),
+        Text(
+          seconds < 10
+              ? 'Mỗi lượt cần ít nhất 10 giây.'
+              : 'Tổng ${CountdownTool.durationText(total)}, xong hết lúc ${_end((widget.now?.call() ?? DateTime.now()).millisecondsSinceEpoch + total * 1000)}',
+          textAlign: TextAlign.center,
+          style: const TextStyle(color: Colors.white70),
+        ),
+      ] else
+        const Text(
+          'Hết giờ, chuông reo tới khi bấm Dừng.',
+          textAlign: TextAlign.center,
+          style: TextStyle(color: Colors.white70),
+        ),
       const SizedBox(height: 54),
       FilledButton(
-        onPressed: seconds == 0 || widget.live.busy ? null : start,
+        onPressed:
+            seconds == 0 || (rounds > 1 && seconds < 10) || widget.live.busy
+            ? null
+            : start,
         child: const Text('BẮT ĐẦU'),
       ),
     ],

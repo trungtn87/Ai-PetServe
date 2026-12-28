@@ -11,7 +11,7 @@ import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 
-/** Màn Sức khỏe gọi vào đây. Dữ liệu chỉ đi từ máy lên màn hình, không gửi đi đâu. */
+/** Màn Sức khỏe gọi vào đây. */
 class HealthBridge(private val activity: Activity) {
     companion object {
         const val RIDE_REQUEST = 40331
@@ -23,6 +23,8 @@ class HealthBridge(private val activity: Activity) {
     private var starting: MethodChannel.Result? = null
 
     fun register(messenger: BinaryMessenger) {
+        MethodChannel(messenger, "petserve/health_restore", io.flutter.plugin.common.StandardMethodCodec.INSTANCE,
+            messenger.makeBackgroundTaskQueue()).setMethodCallHandler(HealthRestore(activity.applicationContext))
         MethodChannel(messenger, "petserve/rides").setMethodCallHandler(::rides)
         MethodChannel(messenger, "petserve/steps").setMethodCallHandler(steps::method)
         MethodChannel(messenger, "petserve/sleep").setMethodCallHandler(sleep::method)
@@ -33,6 +35,12 @@ class HealthBridge(private val activity: Activity) {
         try {
             when (call.method) {
                 "status" -> reply.success(status())
+                "sheet" -> {
+                    val sheet = call.arguments as String
+                    require(Regex("[a-zA-Z0-9_-]{1,200}").matches(sheet))
+                    activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://docs.google.com/spreadsheets/d/$sheet/edit")))
+                    reply.success(null)
+                }
                 "start" -> start(reply)
                 "finish" -> reply.success(finish())
                 "keep" -> { db.setState(id, "done"); reply.success(null) }

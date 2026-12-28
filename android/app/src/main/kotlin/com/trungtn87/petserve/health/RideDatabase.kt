@@ -6,7 +6,7 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 
 /**
- * Chuyến đạp và đường đi, chỉ nằm trên máy. Không đồng bộ, không ghi vào nhật ký.
+ * Chuyến đạp và đường đi trên máy. App chính sao lưu lên Drive khi đăng nhập Google. Không ghi nhật ký.
  *
  * state: active đang ghi (hoặc bị ngắt), short quá ngắn chờ Owner quyết định, done đã lưu.
  */
@@ -72,6 +72,25 @@ internal class RideDatabase private constructor(context: Context) : SQLiteOpenHe
             }
             db.update("rides", values, "id = ? AND state = 'active'", arrayOf("$id"))
             db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    /** Chuyến và toàn bộ đường đi cùng thành công hoặc cùng bị hủy. */
+    fun restore(ride: Ride, points: List<RidePoint>): Boolean {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            if (db.rawQuery("SELECT 1 FROM rides WHERE started_at = ? LIMIT 1",
+                    arrayOf(ride.startedAt.toString())).use { it.moveToFirst() }) return false
+            val id = create(ride.startedAt, ride.offset)
+            save(id, ride.endedAt, ride.duration, ride.distance, points)
+            db.update("rides", ContentValues().apply {
+                put("segments", ride.segments); put("state", "done")
+            }, "id = ?", arrayOf("$id"))
+            db.setTransactionSuccessful()
+            return true
         } finally {
             db.endTransaction()
         }

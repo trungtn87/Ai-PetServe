@@ -100,7 +100,7 @@ class SleepData {
   final List<Sleep> sleeps;
 }
 
-/// Giờ ngủ do Android giữ, chỉ trên máy.
+/// Giờ ngủ do Android giữ.
 class SleepStore {
   const SleepStore();
   static const _channel = MethodChannel('petserve/sleep');

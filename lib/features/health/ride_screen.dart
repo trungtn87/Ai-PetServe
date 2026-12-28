@@ -6,11 +6,14 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/theme/app_theme.dart';
 import 'ride_map.dart';
 import 'rides.dart';
+import 'drive/health_drive.dart';
+import 'drive/rows.dart';
 
 /// Một chuyến đạp. Trả về true khi Owner đã xóa chuyến.
 class RideScreen extends StatefulWidget {
   const RideScreen({
     super.key,
+    this.drive,
     required this.ride,
     this.store = const RideStore(),
     this.tiles,
@@ -19,6 +22,8 @@ class RideScreen extends StatefulWidget {
   final Ride ride;
   final RideStore store;
   final TileProvider? tiles;
+
+  final HealthDrive? drive;
 
   @override
   State<RideScreen> createState() => _RideScreenState();
@@ -35,7 +40,9 @@ class _RideScreenState extends State<RideScreen> {
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Xóa chuyến này?'),
-        content: const Text('Đường đi cũng bị xóa và không lấy lại được.'),
+        content: const Text(
+          'Đường đi trên máy cũng bị xóa. Bản trên Drive cũng vào thùng rác.',
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
@@ -52,14 +59,18 @@ class _RideScreenState extends State<RideScreen> {
     if (sure != true || !mounted) return;
     setState(() => _deleting = true);
     try {
-      await widget.store.delete(widget.ride.id);
+      await (widget.drive ?? HealthDrive.shared).change(
+        tripKey(widget.ride.startMs),
+        () => widget.store.delete(widget.ride.id),
+        day: serial(widget.ride.start),
+      );
       if (mounted) Navigator.pop(context, true);
     } catch (_) {
       if (!mounted) return;
       setState(() => _deleting = false);
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Chưa xóa được chuyến này.')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Chưa xóa được chuyến này.')),
+      );
     }
   }
 
@@ -94,7 +105,9 @@ class _RideScreenState extends State<RideScreen> {
                 future: _points,
                 builder: (context, snapshot) {
                   if (snapshot.hasError) {
-                    return const Center(child: Text('Không đọc được đường đi.'));
+                    return const Center(
+                      child: Text('Không đọc được đường đi.'),
+                    );
                   }
                   final points = snapshot.data;
                   if (points == null) {

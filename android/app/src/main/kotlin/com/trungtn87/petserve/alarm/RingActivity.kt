@@ -73,7 +73,7 @@ class RingActivity : Activity() {
         val item = list.firstOrNull() ?: rest?.let { RingItem(it.id, 0, it.heading, "", it.wall, it) }
         if (item == null || AlarmForegroundService.hasAlarm(AlarmScheduler(this))) { finish(); return }
         if (previous != (item.until to list.size)) {
-            restingId = item.timer.takeIf { it.resting }?.id
+            restingId = item.timer?.takeIf { it.resting }?.id
             previous = item.until to list.size
             body.removeAllViews()
             time = label("", 18, Color.LTGRAY)
@@ -86,7 +86,10 @@ class RingActivity : Activity() {
                 }
             }, FrameLayout.LayoutParams(-1, -1).apply { val m = dp(n * 18); setMargins(m,m,m,m) })
             val center = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER }
-            center.addView(label(item.title, 28))
+            if (item.timer == null) center.addView(ImageView(this).apply {
+                setImageResource(android.R.drawable.ic_popup_reminder)
+                setColorFilter(gold)
+            }, dp(90), dp(90)) else center.addView(label(item.title, 28))
             elapsed = label("", 17, gold)
             center.addView(elapsed)
             rings.addView(center)
@@ -94,12 +97,13 @@ class RingActivity : Activity() {
             body.addView(rings, size, size)
             detail = label(item.detail, 21).apply { maxLines = 3 }
             body.addView(detail)
+            if (item.note.isNotBlank()) body.addView(label(item.note, 16, Color.LTGRAY).apply { maxLines = 2 })
             if (list.size > 1) body.addView(label("Còn ${list.size - 1} mục nữa", 16))
             item.buttons().forEachIndexed { i, (title, op) ->
                 body.addView(Button(this).apply {
                     text = when {
                         i == 0 -> title.uppercase()
-                        item.timer.chiming -> "Hủy các lượt còn lại"
+                        item.timer?.ringing == false -> "Hủy các lượt còn lại"
                         else -> title
                     }
                     if (list.isEmpty() && i == 0) visibility = View.GONE
@@ -115,16 +119,21 @@ class RingActivity : Activity() {
                     setOnClickListener {
                         runCatching { item.handle(this@RingActivity, op) }
                             .onFailure { Toast.makeText(context, "Chưa hẹn lại được.", Toast.LENGTH_SHORT).show() }
-                        if (op == "silence" && item.timer.resting) finish() else render()
+                        render()
                     }
                 }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(if (i == 0) 40 else 14) })
             }
+            if (item.timer == null) body.addView(label("Chỉ tắt chuông", 16, Color.LTGRAY).apply {
+                minimumHeight = dp(52)
+                setOnClickListener { item.handle(this@RingActivity, "silence"); render() }
+            })
         }
         val now = System.currentTimeMillis()
         time.text = clock(now)
         val s = (now - item.at).coerceAtLeast(0) / 1000
         elapsed.text = "quá %02d:%02d".format(s / 60, s % 60)
-        if (!item.timer.ringing) {
+        if (item.timer == null) elapsed.visibility = View.GONE
+        if (item.timer?.ringing == false) {
             val t = item.timer
             val left = (t.left + 999) / 1000
             elapsed.text = if (t.resting) "Sắp vào lượt ${t.round + 1}" else ""

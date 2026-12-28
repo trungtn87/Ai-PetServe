@@ -159,7 +159,8 @@ class Countdown(private val context: Context) {
             (rest == 0L || rest in 5..3600) && seconds * rounds + rest * (rounds - 1) <= Int.MAX_VALUE) {
             "Kiểm tra số lượt (1–99), thời gian mỗi lượt và quãng nghỉ."
         }
-        check(status()?.get("state") in listOf(null, "ringing")) { "Đang có một bộ đếm. Hãy hủy bộ đếm trước." }
+        val replacing = status()
+        check(replacing == null || replacing["state"] == "ringing") { "Đang có một bộ đếm. Hãy hủy bộ đếm trước." }
         channels()
         check(notices.areNotificationsEnabled() && listOf(RUN, RingService.CHANNEL).all {
             notices.getNotificationChannel(it).importance != NotificationManager.IMPORTANCE_NONE
@@ -171,7 +172,7 @@ class Countdown(private val context: Context) {
             throw error
         }
         changed(t)
-        RingService.refresh(context)
+        if (replacing != null) RingService.refresh(context)
         t.snapshot()
     }
 
@@ -254,13 +255,18 @@ class Countdown(private val context: Context) {
         while (t.end <= now && t.round < t.rounds) t = t.next()
         if (t.end > now) {
             val length = if (!t.resting && t.rest > 0) 3000L else minOf(60_000L, t.total * 500)
-            val canRing = !rebooted && !AlarmForegroundService.hasAlarm(AlarmScheduler(context))
+            val bootChanged = rebooted
+            val canRing = !AlarmForegroundService.hasAlarm(AlarmScheduler(context))
             val next = t.copy(until = if (canRing) minOf(t.end, now + length) else 0)
             // If permission was revoked, keep the actual deadline for restore().
             runCatching { schedule(next) }
             save(next)
             changed(next)
-            if (canRing) RingService.start(context) else RingService.refresh(context)
+            when {
+                !canRing -> RingService.refresh(context)
+                bootChanged -> RingService.fallback(context)
+                else -> RingService.start(context)
+            }
             return
         }
         when {

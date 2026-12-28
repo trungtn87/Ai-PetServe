@@ -6,15 +6,27 @@ import android.media.*
 import android.net.Uri
 import android.os.*
 import com.trungtn87.petserve.R
+import com.trungtn87.petserve.tasks.TaskReminders
 import com.trungtn87.petserve.voice.VoiceBridge
 
 internal data class RingItem(
-    val id: String, val until: Long, val title: String, val detail: String, val at: Long, val timer: TimerState
+    val id: String, val until: Long, val title: String, val detail: String, val at: Long, val timer: TimerState?,
+    val occurrence: Long = 0, val version: Long = 0, val note: String = ""
 ) {
-    fun buttons() = if (timer.chiming) listOf("Dừng chuông" to "silence", "Hủy hết" to "cancel")
+    fun buttons() = if (timer == null) listOf("Xong" to "done", "Hoãn 15 phút" to "snooze")
+        else if (!timer.ringing) listOf("Dừng chuông" to "silence", "Hủy hết" to "cancel")
         else listOf("Dừng chuông" to "silence", "Thêm 1 phút" to "extend")
-    fun action(c: Context, op: String) = Countdown.action(c, id, op)
-    fun handle(c: Context, op: String) = Countdown(c).control(id, op)
+    fun action(c: Context, op: String): PendingIntent {
+        if (timer != null) return Countdown.action(c, id, op)
+        val uri = Uri.Builder().scheme("z-ring").authority(op).appendPath(id)
+            .appendPath(occurrence.toString()).appendPath(version.toString()).build()
+        return PendingIntent.getBroadcast(c, 0, Intent(c, PersonalReminderReceiver::class.java).setData(uri),
+            PendingIntent.FLAG_IMMUTABLE)
+    }
+    fun handle(c: Context, op: String) {
+        if (timer != null) Countdown(c).control(id, op)
+        else RingService.taskAction(c, id, occurrence, version, op)
+    }
 }
 
 @Suppress("DEPRECATION")
@@ -26,8 +38,8 @@ class RingService : Service() {
         private const val BACKUP = 7212
         private val attributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build()
         private val pattern = longArrayOf(0, 600, 400)
-        private var instance: RingService? = null
-        private var handoff: PowerManager.WakeLock? = null
+        @Volatile private var instance: RingService? = null
+        @Volatile private var handoff: PowerManager.WakeLock? = null
         private val main = Handler(Looper.getMainLooper())
 
         private fun raw(c: Context) = Uri.parse("android.resource://${c.packageName}/${R.raw.z_alarm}")
@@ -39,17 +51,46 @@ class RingService : Service() {
                 .apply { setSound(raw(c), attributes); vibrationPattern = pattern; enableVibration(true) })
         }
 
-        internal fun items(c: Context): List<RingItem> = listOfNotNull(Countdown(c).active()?.let {
+        @Volatile private var tasks = emptyList<RingItem>()
+
+        internal fun syncTasks(c: Context, active: List<RingItem>) {
+            val old = synchronized(this) {
+                val previous = tasks
+                tasks = active
+                previous
+            }
+            if (active == old) return
+            if (active.any { it !in old }) start(c) else refresh(c)
+        }
+
+        internal fun removeTask(id: String, at: Long, version: Long) {
+            synchronized(this) {
+                tasks = tasks.filterNot { it.id == id && it.occurrence == at && it.version == version }
+            }
+        }
+
+        internal fun taskAction(c: Context, id: String, at: Long, version: Long, op: String) {
+            val app = c.applicationContext
+            removeTask(id, at, version)
+            refresh(app)
+            TaskReminders.worker.execute { TaskReminders(app).finishRing(id, at, version, op) }
+        }
+
+        internal fun items(c: Context): List<RingItem> = (tasks + listOfNotNull(Countdown(c).active()?.let {
             RingItem(it.id, it.until, it.heading, it.title,
-                if (it.chiming) it.wall - it.total * 1000 else it.wall, it)
-        })
+                if (it.chiming) it.wall - (it.end - it.chimeAt) else it.wall, it)
+        })).sortedBy { it.at }
 
         private fun notification(c: Context, list: List<RingItem>, fallback: Boolean): Notification {
             val b = Notification.Builder(c, if (fallback) FALLBACK else CHANNEL)
                 .setSmallIcon(android.R.drawable.ic_lock_idle_alarm).setCategory(Notification.CATEGORY_ALARM)
                 .setVisibility(Notification.VISIBILITY_PRIVATE).setOngoing(true)
             val item = list.firstOrNull() ?: return b.setContentTitle("Chuông").build()
-            val open = PendingIntent.getActivity(c, 0, Intent(c, RingActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+            val options = if (Build.VERSION.SDK_INT >= 35) ActivityOptions.makeBasic()
+                .setPendingIntentCreatorBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED)
+                .toBundle() else null
+            val open = PendingIntent.getActivity(c, 0, Intent(c, RingActivity::class.java),
+                PendingIntent.FLAG_IMMUTABLE, options)
             b.setContentTitle(item.title).setContentText(item.detail)
                 .setFullScreenIntent(open, true).setContentIntent(open).setDeleteIntent(item.action(c, "silence"))
             if (list.size > 1) b.setSubText("Còn ${list.size - 1} mục nữa")
@@ -77,7 +118,7 @@ class RingService : Service() {
             }
         }
 
-        private fun fallback(c: Context) {
+        internal fun fallback(c: Context) {
             val list = items(c)
             val first = list.firstOrNull() ?: return
             runCatching { manager(c).notify(BACKUP, notification(c, list, true)) }
@@ -86,10 +127,11 @@ class RingService : Service() {
                     expire(c)
                     fallback(c)
                 }
-            }, (first.until - SystemClock.elapsedRealtime()).coerceAtLeast(1))
+            }, (list.minOf { it.until } - SystemClock.elapsedRealtime()).coerceAtLeast(1))
         }
 
         private fun expire(c: Context) {
+            tasks.filter { it.until <= SystemClock.elapsedRealtime() }.forEach { it.handle(c, "silence") }
             val t = Countdown(c)
             if ((t.active()?.until ?: Long.MAX_VALUE) <= SystemClock.elapsedRealtime()) t.stopSound(true)
         }
@@ -99,7 +141,7 @@ class RingService : Service() {
             main.post {
                 instance?.update() ?: run {
                     manager(app).cancel(BACKUP)
-                    if (items(app).isNotEmpty()) fallback(app)
+                    if (handoff?.isHeld != true && items(app).isNotEmpty()) fallback(app)
                 }
                 RingActivity.refresh()
             }
@@ -108,6 +150,7 @@ class RingService : Service() {
         fun yieldToAlarm(c: Context) {
             instance?.stopRing()
             manager(c).cancel(BACKUP)
+            tasks.forEach { it.handle(c, "silence") }
             Countdown(c).stopSound(false)
             RingActivity.close()
         }
@@ -122,6 +165,7 @@ class RingService : Service() {
         .setAudioAttributes(attributes).build()
     private var player: MediaPlayer? = null
     private var playing = false
+    private val volumePrefs by lazy { createDeviceProtectedStorageContext().getSharedPreferences("ring_volume", 0) }
     private var original: Int? = null
     private var raised = 0
     private var shown: List<RingItem> = emptyList()
@@ -131,6 +175,10 @@ class RingService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         channels(this)
         instance = this
+        if (original == null && volumePrefs.contains("before")) {
+            original = volumePrefs.getInt("before", 0)
+            raised = volumePrefs.getInt("raised", 0)
+        }
         try {
             startForeground(NOTICE, notification(this, items(this), false))
         } catch (_: RuntimeException) {
@@ -142,7 +190,14 @@ class RingService : Service() {
             releaseHandoff()
         }
         manager(this).cancel(BACKUP)
-        update()
+        if (intent == null && tasks.isEmpty() && getSystemService(UserManager::class.java).isUserUnlocked &&
+            getDatabasePath("z_tasks.db").exists()) {
+            val app = applicationContext
+            TaskReminders.worker.execute {
+                try { TaskReminders(app).reconcileRinging() }
+                finally { main.post { if (instance === this) update() } }
+            }
+        } else update()
         return START_STICKY
     }
 
@@ -155,13 +210,13 @@ class RingService : Service() {
         expire(this)
         val list = items(this)
         if (list.isEmpty()) { stopRing(); return }
-        if (shown.map { it.until } != list.map { it.until }) {
+        if (shown.map { it.id to it.until } != list.map { it.id to it.until }) {
             if (shown.isEmpty()) VoiceBridge.interrupt()
             shown = list
             manager(this).notify(NOTICE, notification(this, list, false))
             lock.acquire((list.maxOf { it.until } - SystemClock.elapsedRealtime()).coerceAtLeast(1) + 1000)
             val timer = list.first().timer
-            val short = timer.chiming && !timer.resting && timer.rest > 0
+            val short = timer?.chiming == true && !timer.resting && timer.rest > 0
             val effect = if (short) VibrationEffect.createWaveform(longArrayOf(0, 200, 150, 200), -1)
                 else VibrationEffect.createWaveform(pattern, 0)
             runCatching { vibrator.vibrate(effect, attributes) }
@@ -176,6 +231,7 @@ class RingService : Service() {
                 val stream = AudioManager.STREAM_ALARM
                 original = audio.getStreamVolume(stream)
                 raised = (audio.getStreamMaxVolume(stream) + 1) / 2
+                volumePrefs.edit().putInt("before", original!!).putInt("raised", raised).commit()
                 if (original!! < raised) audio.setStreamVolume(stream, raised, 0)
             }
             play(getSystemService(UserManager::class.java).isUserUnlocked)
@@ -215,8 +271,11 @@ class RingService : Service() {
         if (shown.isNotEmpty()) runCatching { vibrator.cancel() }
         shown = emptyList()
         original?.let {
-            if (it < raised && audio.getStreamVolume(AudioManager.STREAM_ALARM) == raised)
-                runCatching { audio.setStreamVolume(AudioManager.STREAM_ALARM, it, 0) }
+            runCatching {
+                if (it < raised && audio.getStreamVolume(AudioManager.STREAM_ALARM) == raised)
+                    audio.setStreamVolume(AudioManager.STREAM_ALARM, it, 0)
+            }
+            volumePrefs.edit().clear().commit()
         }
         original = null
         if (instance === this) instance = null

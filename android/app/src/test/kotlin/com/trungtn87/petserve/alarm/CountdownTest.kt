@@ -17,6 +17,7 @@ import android.media.AudioManager
 import android.os.Looper
 import android.os.VibratorManager
 import org.robolectric.shadows.ShadowPowerManager
+import org.robolectric.shadows.ShadowMediaPlayer
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
@@ -107,8 +108,15 @@ class CountdownTest {
         assertEquals("ringing", timer.status()!!["state"])
         receiver.onReceive(app, intent)
         assertNull(shadowOf(app).nextStartedService)
+        var player: android.media.MediaPlayer? = null
+        ShadowMediaPlayer.setMediaInfoProvider { ShadowMediaPlayer.MediaInfo(60_000, 0) }
+        ShadowMediaPlayer.setCreateListener { mp, _ -> player = mp }
         val service = Robolectric.buildService(RingService::class.java).create()
         service.get().onStartCommand(null, 0, 1)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100))
+        assertTrue(requireNotNull(player).isLooping)
+        assertTrue(requireNotNull(player).isPlaying)
+        ShadowMediaPlayer.setCreateListener(null)
         val notice = notices.activeNotifications.single().notification
         assertNotNull(notice.fullScreenIntent)
         assertEquals("z_countdown_ring", notice.channelId)
@@ -225,11 +233,11 @@ class CountdownTest {
     }
 
     @Test fun restsClockAndFinalBoundary() {
-        val start = System.currentTimeMillis()
+        val start = SystemClock.elapsedRealtime()
         val id = timer.start(300, 3, 30)["id"] as String
         for ((i, seconds) in listOf(300,330,630,660,960).withIndex()) {
             assertEquals(start + seconds * 1000L, scheduled.triggerAtMs)
-            ShadowSystemClock.advanceBy(Duration.ofMillis(scheduled.triggerAtMs - System.currentTimeMillis() + 3000))
+            ShadowSystemClock.advanceBy(Duration.ofMillis(scheduled.triggerAtMs - SystemClock.elapsedRealtime() + 3000))
             timer.finish(id)
             assertEquals(start + 960_000, timer.status()!!["allEndsAt"])
             val t = timer.active()!!
@@ -268,11 +276,55 @@ class CountdownTest {
         Settings.Global.putInt(app.contentResolver, "boot_count", 2)
         timer.restore()
         assertEquals(false, timer.status()!!["chiming"])
-        assertEquals(System.currentTimeMillis() + 8000, scheduled.triggerAtMs)
+        assertEquals(SystemClock.elapsedRealtime() + 8000, scheduled.triggerAtMs)
         ShadowSystemClock.advanceBy(Duration.ofSeconds(9))
         timer.finish(id)
         timer.control(id, "pause")
         assertNull(timer.active())
         assertEquals(29L, timer.status()!!["seconds"])
+    }
+
+    @Test fun deniedForegroundServiceUsesInsistentAlarmFallback() {
+        val blocked = object : android.content.ContextWrapper(app) {
+            override fun startForegroundService(service: android.content.Intent): android.content.ComponentName {
+                throw IllegalStateException("blocked")
+            }
+        }
+        val id = start()
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(60))
+        Countdown(blocked).finish(id)
+        val notice = notices.activeNotifications.single().notification
+        assertEquals("z_countdown_fallback", notice.channelId)
+        assertTrue(notice.flags and Notification.FLAG_INSISTENT != 0)
+        assertEquals(300_000L, notice.timeoutAfter)
+        assertNotNull(notice.fullScreenIntent)
+        assertEquals(2, notice.actions.size)
+        assertEquals(android.media.AudioAttributes.USAGE_ALARM, notices.getNotificationChannel(notice.channelId).audioAttributes.usage)
+        timer.cancel(id)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(notices.activeNotifications.isEmpty())
+    }
+
+    @Test fun lockedScreenStopsWithoutChangingUserVolume() {
+        val audio = app.getSystemService(AudioManager::class.java)
+        audio.setStreamVolume(AudioManager.STREAM_ALARM, 1, 0)
+        val id = start()
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(60))
+        timer.finish(id)
+        val service = Robolectric.buildService(RingService::class.java).create()
+        service.get().onStartCommand(null, 0, 1)
+        val screen = Robolectric.buildActivity(RingActivity::class.java).setup()
+        val button = screen.get().window.decorView.findViewById<android.view.ViewGroup>(android.R.id.content)
+        val views = arrayListOf<android.view.View>()
+        button.findViewsWithText(views, "DỪNG CHUÔNG", android.view.View.FIND_VIEWS_WITH_TEXT)
+        audio.setStreamVolume(AudioManager.STREAM_ALARM, 2, 0)
+        views.single().performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(screen.get().isFinishing)
+        assertNull(timer.status())
+        assertEquals(2, audio.getStreamVolume(AudioManager.STREAM_ALARM))
+        assertTrue(shadowOf(service.get()).isStoppedBySelf)
+        screen.destroy()
+        service.destroy()
     }
 }

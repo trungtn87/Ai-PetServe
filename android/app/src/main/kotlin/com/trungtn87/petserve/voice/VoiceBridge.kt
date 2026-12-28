@@ -35,15 +35,27 @@ object VoiceBridge {
     // from a cancelled turn cannot reopen the mic or approve a different card.
     private var commands: Session? = null
     private var commandRead = false
+    private var wakeId: String? = null
+    internal val idle get() = commands == null && session == null && reading == null
+
+    internal fun stopWake(id: String) { if (id == wakeId) interrupt() }
+
+    internal fun interruptForAlarm() {
+        WakeBridge.current?.cancel("Đã dừng lấy mẫu do báo thức.")
+        if (WakeService.running) WakeService.stop("Đã dừng mic do báo thức.")
+        interrupt()
+    }
+
     private fun valid(context: Context, channel: MethodChannel, token: String?): Boolean {
         val owner = commands ?: return false
-        return owner.channel === channel && owner.id == token &&
+        return owner.channel === channel && owner.id == token && wakeId?.let(WakeService::valid) != false &&
             context.getSystemService(PowerManager::class.java).isInteractive && available(context)
     }
 
     private fun releaseCommands() {
         commands?.cancelTimeout()
         commands = null
+        wakeId = null
     }
 
     private fun renew(owner: Session) {
@@ -73,15 +85,25 @@ object VoiceBridge {
                     result.error("STALE", "Phiên nói đã kết thúc.", null)
                     return@setMethodCallHandler
                 }
+                if (call.method == "listen" || call.method == "beginCommands" || call.method == "speak") {
+                    if (WakeBridge.current?.sampling == true) {
+                        result.error("BUSY", "Z đang lấy mẫu giọng.", null)
+                        return@setMethodCallHandler
+                    }
+                    WakeService.pauseAudio()
+                }
                 when (call.method) {
                     "beginCommands" -> {
+                        val wake = call.argument<String>("wakeId")
                         if (session != null || commands != null || !available(context) ||
-                            !context.getSystemService(PowerManager::class.java).isInteractive) {
+                            !context.getSystemService(PowerManager::class.java).isInteractive ||
+                            (wake != null && !WakeService.claim(wake))) {
                             result.error("BUSY", "Hãy mở khóa và kết thúc cuộc gọi hoặc báo thức.", null)
                         } else {
                             stopReading()
                             val owner = Session(channel, result, UUID.randomUUID().toString())
                             commands = owner
+                            wakeId = wake
                             renew(owner)
                             result.success(owner.id)
                         }
@@ -99,17 +121,23 @@ object VoiceBridge {
                             stopReading()
                             val request = Session(channel, result, UUID.randomUUID().toString())
                             session = request
+                            val wake = wakeId
                             val intent = Intent(context, VoiceActivity::class.java)
+                                .putExtra("wake", wake != null && call.argument<Boolean>("followUp") != true)
                                 .putExtra("commandMode", token != null)
                                 .putExtra("followUp", token != null && call.argument<Boolean>("followUp") == true)
                                 .putExtra("id", request.id).putExtra("language", call.argument<String>("language") ?: "vi-VN")
                                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
-                            request.scheduleTimeout(4500) {
+                            if (wake != null) WakeService.waiting(wake, intent)
+                            if (session !== request) return@setMethodCallHandler
+                            request.scheduleTimeout(if (wake == null) 4500 else 12000) {
                                 if (session === request && recorder == null)
-                                    finish(request.id, null, "Android chưa mở được mic. Hãy dùng chat trong app.")
+                                    finish(request.id, null, if (wake == null)
+                                        "Android chưa mở được mic. Hãy dùng chat trong app." else null)
                             }
                             try { context.startActivity(intent) } catch (e: Exception) {
-                                finish(request.id, null, "Hãy mở chat trong app để dùng mic.")
+                                // Android may require a direct tap on the notification.
+                                if (wake == null) finish(request.id, null, "Hãy mở chat trong app để dùng mic.")
                             }
                         }
                     }
@@ -135,7 +163,7 @@ object VoiceBridge {
         return channel
     }
 
-    private fun available(context: Context): Boolean {
+    internal fun available(context: Context): Boolean {
         val mode = context.getSystemService(AudioManager::class.java).mode
         return !context.getSystemService(KeyguardManager::class.java).isKeyguardLocked &&
             mode != AudioManager.MODE_IN_CALL && mode != AudioManager.MODE_IN_COMMUNICATION && mode != AudioManager.MODE_RINGTONE &&
@@ -143,7 +171,11 @@ object VoiceBridge {
     }
 
     fun attach(id: String, activity: VoiceActivity): Boolean {
-        if (session?.id != id || !available(activity)) return false
+        if (session?.id != id || !available(activity) || recorder != null && recorder !== activity) return false
+        val wake = wakeId
+        if (wake != null && !WakeService.valid(wake)) return false
+        if (wake != null && recorder == null) WakeService.waiting(wake, null)
+        if (session?.id != id) return false
         session?.cancelTimeout()
         recorder = activity
         return true

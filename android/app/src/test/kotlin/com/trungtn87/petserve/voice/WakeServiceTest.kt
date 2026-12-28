@@ -1,0 +1,272 @@
+package com.trungtn87.petserve.voice
+
+import android.Manifest
+import android.app.*
+import android.content.Intent
+import android.media.AudioManager
+import android.os.Looper
+import io.flutter.plugin.common.BinaryMessenger
+import io.flutter.plugin.common.FlutterException
+import io.flutter.plugin.common.MethodCall
+import io.flutter.plugin.common.StandardMethodCodec
+import org.junit.*
+import org.junit.Assert.*
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowAudioRecord
+import java.io.File
+import java.nio.ByteBuffer
+import java.time.Duration
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+class WakeServiceTest {
+    private val app = RuntimeEnvironment.getApplication()
+    private val ui = Robolectric.buildActivity(Activity::class.java).setup().visible()
+    private val bridge = WakeBridge(ui.get())
+    private val service = Robolectric.buildService(WakeService::class.java).create().get()
+    private val store = WakeStore(app)
+    private val main = shadowOf(Looper.getMainLooper())
+    private val codec = StandardMethodCodec.INSTANCE
+    private val handlers = mutableMapOf<String, BinaryMessenger.BinaryMessageHandler>()
+    private var detected: String? = null
+    private var recordingAtDetection = false
+    private val messenger = object : BinaryMessenger {
+        override fun setMessageHandler(channel: String, handler: BinaryMessenger.BinaryMessageHandler?) {
+            if (handler != null) handlers[channel] = handler else handlers.remove(channel)
+        }
+        override fun send(channel: String, message: ByteBuffer?) = error("Unexpected call")
+        override fun send(channel: String, message: ByteBuffer?, callback: BinaryMessenger.BinaryReply?) {
+            message!!.flip()
+            val call = codec.decodeMethodCall(message)
+            assertEquals("detected", call.method)
+            recordingAtDetection = WakeAudio.active
+            detected = call.arguments as String
+        }
+    }
+    private val voice = VoiceBridge.register(messenger,app)
+    private val replies = mutableListOf<Any?>()
+
+    private fun call(name: String, args: Map<String,Any> = emptyMap(), channel: String = "wake") {
+        val message = codec.encodeMethodCall(MethodCall(name, args))
+        message.flip()
+        handlers.getValue("petserve/$channel").onMessage(message) { result ->
+            result!!.flip()
+            replies += try { codec.decodeEnvelope(result) } catch (e: FlutterException) { e }
+        }
+    }
+
+    @Before fun setup() {
+        shadowOf(app).grantPermissions(Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS)
+        ui.windowFocusChanged(true)
+        bridge.attach(messenger)
+        bridge.resume()
+        input(emptyList())
+    }
+
+    @After fun release() {
+        bridge.dispose()
+        VoiceBridge.unregister(voice)
+        service.onDestroy()
+        store.delete()
+        ShadowAudioRecord.clearSource()
+        ui.pause().stop().destroy()
+    }
+
+    private fun input(data: List<ShortArray>) {
+        val frames = data.iterator()
+        ShadowAudioRecord.setSourceProvider {
+            object : ShadowAudioRecord.AudioRecordSource {
+                override fun readInShortArray(buffer: ShortArray, offset: Int, size: Int, blocking: Boolean): Int {
+                    if (!frames.hasNext()) return 0
+                    return frames.next().copyInto(buffer, offset).size
+                }
+            }
+        }
+    }
+
+    private fun await(condition: () -> Boolean) {
+        repeat(200) {
+            main.idle()
+            if (condition()) return
+            Thread.sleep(5)
+        }
+        fail("Missing audio callback")
+    }
+
+    private fun arm() {
+        store.save(wakeProfile())
+        call("arm")
+        assertNull(replies.last())
+        val intent = shadowOf(app).nextStartedService
+        assertNotNull(intent)
+        assertEquals(Service.START_NOT_STICKY, service.onStartCommand(intent,0,1))
+        assertTrue(WakeService.notice, WakeService.running)
+    }
+
+    @Test fun noAutoStartMissingPermissionAndStaleTicket() {
+        assertEquals(Service.START_NOT_STICKY, service.onStartCommand(null,0,1))
+        call("arm")
+        assertTrue(replies.last() is FlutterException)
+        store.save(wakeProfile())
+        shadowOf(app).denyPermissions(Manifest.permission.RECORD_AUDIO)
+        call("arm")
+        assertTrue(replies.last() is FlutterException)
+        assertFalse(WakeService.running)
+        call("beginCommands", mapOf("wakeId" to "old"), "voice")
+        assertEquals("BUSY", (replies.last() as FlutterException).code)
+        assertTrue(VoiceBridge.idle)
+    }
+
+    @Test fun featuresRoundTripArePrivateAndCorruptionFailsClosed() {
+        val profile = wakeProfile()
+        store.save(profile)
+        val file = File(app.noBackupFilesDir, "wake-pattern-v1")
+        assertEquals(4L + profile.samples.sumOf { 4 + it.length * 13 * 4 }, file.length())
+        assertTrue(store.read()!!.matches(profile.samples[0]))
+        file.appendBytes(byteArrayOf(1))
+        assertNull(store.read())
+        file.writeBytes(byteArrayOf(0,1))
+        assertNull(store.read())
+        store.delete()
+        assertFalse(file.exists())
+    }
+
+    @Test fun cancelOnPauseNoStorageBeforeThirdSampleTestNeverDispatchesAndDelete() {
+        call("learn")
+        assertTrue(bridge.sampling)
+        call("listen", channel="voice")
+        assertEquals("BUSY",(replies.last() as FlutterException).code)
+        bridge.pause()
+        assertFalse(WakeAudio.active)
+        assertFalse(bridge.sampling)
+        bridge.resume()
+        repeat(3) { index ->
+            assertNull(store.read())
+            input(phrase(36 + index))
+            call("learn")
+            await { !bridge.sampling }
+            assertEquals(true,replies.last())
+        }
+        assertNotNull(store.read())
+        input(phrase())
+        call("test")
+        await { !bridge.sampling }
+        assertEquals(true,replies.last())
+        assertNull(detected)
+        assertFalse(WakeService.running)
+        call("delete")
+        assertNull(store.read())
+    }
+
+    @Test fun movingToOtherAppKeepsMicButNotificationStopRevokesIt() {
+        arm()
+        bridge.pause()
+        assertTrue(WakeAudio.active)
+        val notification = shadowOf(service).lastForegroundNotification
+        assertEquals("Dừng", notification.actions.single().title)
+        val stop = shadowOf(notification.actions.single().actionIntent).savedIntent
+        service.onStartCommand(stop,0,2)
+        assertFalse(WakeAudio.active)
+        assertFalse(WakeService.running)
+        assertTrue(shadowOf(service).isForegroundStopped)
+    }
+
+    @Test fun screenOffAndAlarmBothReleaseMic() {
+        arm()
+        app.sendBroadcast(Intent(Intent.ACTION_SCREEN_OFF))
+        main.idle()
+        assertFalse(WakeService.running)
+        assertFalse(WakeAudio.active)
+        arm()
+        VoiceBridge.interruptForAlarm()
+        assertFalse(WakeService.running)
+        assertFalse(WakeAudio.active)
+    }
+
+    @Test fun callModeAndDisabledNotificationsStopTheSession() {
+        arm()
+        app.getSystemService(AudioManager::class.java).mode = AudioManager.MODE_IN_COMMUNICATION
+        main.idleFor(Duration.ofSeconds(1))
+        assertFalse(WakeService.running)
+        app.getSystemService(AudioManager::class.java).mode = AudioManager.MODE_NORMAL
+        arm()
+        shadowOf(app.getSystemService(NotificationManager::class.java)).setNotificationsEnabled(false)
+        main.idleFor(Duration.ofSeconds(1))
+        assertFalse(WakeService.running)
+        assertFalse(WakeAudio.active)
+    }
+
+    @Test fun manualMicTakesPriorityAndCannotBeInterruptedByStopWake() {
+        arm()
+        call("beginCommands",channel="voice")
+        val id = replies.last() as String
+        assertFalse(WakeAudio.active)
+        main.idleFor(Duration.ofSeconds(3))
+        assertFalse(WakeAudio.active)
+        call("stop")
+        call("commandReady",mapOf("command" to id),"voice")
+        assertEquals(true, replies.last())
+    }
+
+    @Test fun lockedDeviceAndPermissionRevocationStopTheRecorder() {
+        arm()
+        val keyguard = shadowOf(app.getSystemService(KeyguardManager::class.java))
+        keyguard.setKeyguardLocked(true)
+        main.idleFor(Duration.ofSeconds(1))
+        assertFalse(WakeService.running)
+        assertFalse(WakeAudio.active)
+        keyguard.setKeyguardLocked(false)
+        arm()
+        shadowOf(app).denyPermissions(Manifest.permission.RECORD_AUDIO)
+        main.idleFor(Duration.ofSeconds(1))
+        assertFalse(WakeService.running)
+        assertFalse(WakeAudio.active)
+    }
+
+    @Test fun staleLaunchAndExpiredNotificationCannotOpenMic() {
+        input(phrase())
+        arm()
+        await { detected != null }
+        call("beginCommands", mapOf("wakeId" to detected!!), "voice")
+        val command = replies.last() as String
+        call("listen", mapOf("command" to command), "voice")
+        val launch = shadowOf(app).nextStartedActivity
+        main.idleFor(Duration.ofSeconds(13))
+        assertNull(replies.last())
+        val late = Robolectric.buildActivity(VoiceActivity::class.java, launch).create().get()
+        assertTrue(late.isFinishing)
+        assertNull(VoiceBridge.recorder)
+        call("stop")
+        assertTrue(VoiceBridge.idle)
+    }
+
+    @Test fun detectionClosesRecorderFirstAndTicketOnlyWorksOnce() {
+        input(phrase())
+        arm()
+        await { detected != null }
+        assertFalse(recordingAtDetection)
+        val id = detected!!
+        call("beginCommands", mapOf("wakeId" to id), "voice")
+        val command = replies.last() as String
+        assertFalse(WakeService.claim(id))
+        call("listen", mapOf("command" to command), "voice")
+        val launch = shadowOf(app).nextStartedActivity
+        assertEquals(VoiceActivity::class.java.name, launch.component!!.className)
+        assertTrue(launch.getBooleanExtra("wake",false))
+        val notification = shadowOf(app.getSystemService(NotificationManager::class.java))
+            .getNotification(shadowOf(service).lastForegroundNotificationId)
+        assertEquals(launch.getStringExtra("id"),
+            shadowOf(notification.contentIntent).savedIntent.getStringExtra("id"))
+        call("stop")
+        assertTrue(VoiceBridge.idle)
+        assertFalse(WakeService.valid(id))
+        call("commandReady", mapOf("command" to command), "voice")
+        assertEquals(false,replies.last())
+        assertFalse(WakeAudio.active)
+    }
+}

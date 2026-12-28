@@ -1,6 +1,7 @@
 import '../actions/action_settings.dart';
 import '../pet_overlay/edge_settings.dart';
 import '../pet_overlay/pet_menu_settings.dart';
+import '../pet_overlay/wake_settings.dart';
 import '../money.dart';
 import '../tasks/tasks_screen.dart';
 import '../tasks/lunar.dart';
@@ -1031,6 +1032,7 @@ class ControlPanelScreenState extends State<ControlPanelScreen>
           _SettingsSection.pet => <Widget>[
             const EdgeSettings(),
             const PetMenuSettings(),
+            const WakeSettings(),
             _moodCard(tokens),
           ],
           _SettingsSection.ai => <Widget>[_aiCard()],

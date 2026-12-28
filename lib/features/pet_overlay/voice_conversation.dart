@@ -10,10 +10,32 @@ import '../remote_desktop/desk_jobs.dart';
 /// Only a final recognition result enters this class. No chat, AI or Drive
 /// fallback. A review is returned to the caller as an unsent draft.
 class VoiceReply {
-  const VoiceReply(this.text, {this.finish = false, this.draft, this.note});
+  const VoiceReply(
+    this.text, {
+    this.finish = false,
+    this.stopWake = false,
+    this.draft,
+    this.note,
+  });
   final String text;
   final String? draft, note;
-  final bool finish;
+  final bool finish, stopWake;
+
+  VoiceReply get handsFree {
+    if (draft != null) {
+      return const VoiceReply(
+        'Z chưa hiểu lệnh này. Chưa thực hiện.',
+        finish: true,
+      );
+    }
+    if (note != null) {
+      return const VoiceReply(
+        'Hãy dùng Chat để soạn ghi chú riêng.',
+        finish: true,
+      );
+    }
+    return this;
+  }
 }
 
 class VoiceConversation {
@@ -89,6 +111,7 @@ class VoiceConversation {
       _pending = null;
       return VoiceReply(
         pending == null ? 'Đã dừng nghe.' : 'Đã hủy yêu cầu.',
+        stopWake: _stop.contains(command),
         finish: true,
       );
     }

@@ -39,6 +39,7 @@ class RingService : Service() {
         private val attributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build()
         private val pattern = longArrayOf(0, 600, 400)
         @Volatile private var instance: RingService? = null
+        internal val ringing get() = instance?.shown?.isNotEmpty() == true
         @Volatile private var handoff: PowerManager.WakeLock? = null
         private val main = Handler(Looper.getMainLooper())
 
@@ -217,7 +218,7 @@ class RingService : Service() {
         val list = items(this)
         if (list.isEmpty()) { stopRing(); return }
         if (shown.map { it.id to it.until } != list.map { it.id to it.until }) {
-            if (shown.isEmpty()) VoiceBridge.interrupt()
+            if (shown.isEmpty()) VoiceBridge.interruptForAlarm()
             shown = list
             manager(this).notify(NOTICE, notification(this, list, false))
             lock.acquire((list.maxOf { it.until } - SystemClock.elapsedRealtime()).coerceAtLeast(1) + 1000)

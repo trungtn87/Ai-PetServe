@@ -94,10 +94,10 @@ class MainActivity : AudioServiceActivity() {
 
     override fun onResume() {
         super.onResume()
-        Recording.refresh(applicationContext)
         // Khi được đưa lên trên MoneyFlow, Trang chủ cũng cần nhận cử chỉ Quay lại.
         setFrameworkHandlesBack(flutterHandlesBack)
         PetserveAndroidPlugin.setAppResumed(true)
+        Recording.refresh(applicationContext)
         AlarmMethodHandler.activity = WeakReference(this)
         AlarmForegroundService.activityVisible = true
         updateAlarmWindow()

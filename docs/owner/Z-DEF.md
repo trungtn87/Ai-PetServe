@@ -29,6 +29,71 @@ Từ Chương 6, mở bài 2 hoặc 4 có đường đi để xem việc ở Tri
 
 Từ `packages/z_def`, chạy `MISSION=on,normal,1 flutter test --no-pub -r expanded test/mission_measure.dart`. Thay `on` bằng `off` để đối chứng, `nofocus` để tắt ưu tiên ngắm. Dùng `normal`, `skilled`, `fixed` với từng hạt 1–3. Chạy xuyên tới bài 600 theo `fusion_measure.dart`, ghép theo sát thương, không mở rương, không Đánh tiếp. So số thắng ngay lượt đầu trên cùng bộ bài. Cộng linh kiện thực nhận qua mọi lần chốt, kể cả đánh lại và thưởng làm tốt. Kẹt nghĩa là chưa thắng lần nào sau 40 lượt.
 
+Đối chứng với main `55b4e71`. Đo bằng Dart AOT trên Linux, cùng vòng chiến dịch `fusion_measure.dart`, hạt 1, 2, 3 cho từng nhóm trên cả hai bản. Ghép theo sát thương, không mở rương, không Đánh tiếp, không bấm Về bài giữ tường. So cùng bài và hạt. Mỗi nhóm có 1.755 lượt đầu, gồm 690 có việc và 1.065 giữ tường. Tỷ lệ thắng lượt đầu theo % từ main → PR, trong ngoặc là chênh lệch điểm phần trăm tính trước khi làm tròn. Linh kiện gồm cả các lần đánh lại và thưởng làm tốt. Kẹt là chưa thắng lần nào sau 40 lượt.
+
+| Chương 4–60 | Mẫu mỗi nhóm | Bot thường | Bot giỏi | Đội cố định |
+| --- | ---: | ---: | ---: | ---: |
+| Hộ tống xe | 84 | 64,29 → 65,48 (+1,19) | 85,71 → 82,14 (-3,57) | 76,19 → 75,00 (-1,19) |
+| Giữ máy khoan | 81 | 82,72 → 81,48 (-1,23) | 90,12 → 87,65 (-2,47) | 86,42 → 77,78 (-8,64) |
+| Phá ổ | 84 | 75,00 → 75,00 (+0,00) | 90,48 → 88,10 (-2,38) | 94,05 → 90,48 (-3,57) |
+| Chặn kẻ trộm | 81 | 69,14 → 66,67 (-2,47) | 96,30 → 90,12 (-6,17) | 85,19 → 82,72 (-2,47) |
+| Gộp bốn việc | 330 | 72,73 → 72,12 (-0,61) | 90,61 → 86,97 (-3,64) | 85,45 → 81,52 (-3,94) |
+| Bài không có việc | 525 | 70,86 → 72,57 (+1,71) | 87,62 → 87,81 (+0,19) | 89,33 → 90,10 (+0,76) |
+
+| Chương 61–120 | Mẫu mỗi nhóm | Bot thường | Bot giỏi | Đội cố định |
+| --- | ---: | ---: | ---: | ---: |
+| Hộ tống xe | 90 | 51,11 → 54,44 (+3,33) | 71,11 → 71,11 (+0,00) | 64,44 → 65,56 (+1,11) |
+| Giữ máy khoan | 90 | 67,78 → 65,56 (-2,22) | 83,33 → 80,00 (-3,33) | 82,22 → 78,89 (-3,33) |
+| Phá ổ | 90 | 55,56 → 53,33 (-2,22) | 71,11 → 73,33 (+2,22) | 65,56 → 67,78 (+2,22) |
+| Chặn kẻ trộm | 90 | 55,56 → 57,78 (+2,22) | 74,44 → 56,67 (-17,78) | 64,44 → 53,33 (-11,11) |
+| Gộp bốn việc | 360 | 57,50 → 57,78 (+0,28) | 75,00 → 70,28 (-4,72) | 69,17 → 66,39 (-2,78) |
+| Bài không có việc | 540 | 56,85 → 56,30 (-0,56) | 69,07 → 70,19 (+1,11) | 73,89 → 75,93 (+2,04) |
+
+| Chương 4–120 | Mẫu mỗi nhóm | Bot thường | Bot giỏi | Đội cố định |
+| --- | ---: | ---: | ---: | ---: |
+| Hộ tống xe | 174 | 57,47 → 59,77 (+2,30) | 78,16 → 76,44 (-1,72) | 70,11 → 70,11 (+0,00) |
+| Giữ máy khoan | 171 | 74,85 → 73,10 (-1,75) | 86,55 → 83,63 (-2,92) | 84,21 → 78,36 (-5,85) |
+| Phá ổ | 174 | 64,94 → 63,79 (-1,15) | 80,46 → 80,46 (+0,00) | 79,31 → 78,74 (-0,57) |
+| Chặn kẻ trộm | 171 | 61,99 → 61,99 (+0,00) | 84,80 → 72,51 (-12,28) | 74,27 → 67,25 (-7,02) |
+| Gộp bốn việc | 690 | 64,78 → 64,64 (-0,14) | 82,46 → 78,26 (-4,20) | 76,96 → 73,62 (-3,33) |
+| Bài không có việc | 1065 | 63,76 → 64,32 (+0,56) | 78,22 → 78,87 (+0,66) | 81,50 → 82,91 (+1,41) |
+
+| Bot thường · Chương 4–120 | Thua vì việc / lượt đầu | Làm tốt / thắng lượt đầu | Ổ nở / lượt đầu |
+| --- | ---: | ---: | ---: |
+| Hộ tống xe | 3/174 (1,72%) | 94/104 (90,38%) | — |
+| Giữ máy khoan | 11/171 (6,43%) | 115/125 (92,00%) | — |
+| Phá ổ | — | 52/111 (46,85%) | 0,61 / 3 |
+| Chặn kẻ trộm | 13/171 (7,60%) | 82/106 (77,36%) | — |
+
+| Chương 4–120 | Trận main → PR | Linh kiện main → PR | Chênh lệch | Lượt nhiều nhất mới thắng main → PR | Kẹt trên PR |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Bot thường | 4.023 → 3.983 | 3.802.906 → 3.905.090 | +2,69% | 38 → 32 (bài 469, hạt 3) | 0 |
+| Bot giỏi | 3.895 → 4.010 | 4.019.687 → 4.236.533 | +5,39% | 36 → 36 (bài 469, hạt 2) | 0 |
+| Đội cố định | 4.778 → 4.892 | 4.548.228 → 4.787.596 | +5,26% | 37 → 37 (bài 152, hạt 3) | 0 |
+
+### Cân chỉnh theo phiếu
+
+- Giữ xe 50%, ổ ×5,5 và hệ số máu quái thường 0,9. Máy khoan 25% và kẻ trộm ×4 tới hết Chương 60. Từ Chương 61, máy khoan 25% → 34%, kẻ trộm ×2 → ×2,8. Với số ban đầu, riêng Chương 61–120 bot thường lệch −6,67 điểm ở Giữ máy khoan và +7,78 điểm ở Chặn kẻ trộm.
+- Giảm thưởng làm tốt 20% → 10%. Số ban đầu khiến linh kiện cả chiến dịch của bot giỏi tăng 7,31%.
+- Tách Chương 4–60 và 61–120, tỷ lệ thua do xe lần lượt là 0/84 và 3/90, do máy khoan là 6,17% và 6,67%, do mất lõi là 11,11% và 4,44%. Ổ nở trung bình 0,45 và 0,76 trên 3. Ngưỡng thua 1–12% đạt khi tính trọn chiến dịch. Nếu áp riêng từng giai đoạn, xe ở Chương 4–60 dưới 1%.
+
+### Đối chiếu mục “Phải đạt”
+
+Tính từ Chương 4 đến 120, cả ba nhóm nằm trong các giới hạn. Tỷ lệ thắng gộp lệch tối đa 4,20 điểm trên mức cho phép 6 điểm, riêng bot thường lệch 0,14 điểm trên 3 điểm. Từng việc của bot thường lệch tối đa 2,30 điểm trên 6 điểm. Bài giữ tường lệch tối đa 1,41 điểm trên 2 điểm. Linh kiện tăng tối đa 5,39% trên 6%. Tất cả 12.885 trận kết thúc, không có bài kẹt.
+
+Nếu áp từng ngưỡng riêng cho hai khoảng chương, ngoài tỷ lệ xe hỏng ở Chương 4–60, bài giữ tường của đội cố định ở Chương 61–120 tăng 11 lượt thắng trên 540, tương đương 2,04 điểm. Cần chú ý Chặn kẻ trộm ở chương xa khi thử máy. Bot giỏi giảm 17,78 điểm và đội cố định giảm 11,11 điểm. Phiếu đặt ngưỡng từng việc cho bot thường.
+
+### Hiệu năng trên Linux
+
+| 160 quái | ms/nhịp, trung bình 500 nhịp | Lệnh vẽ sân |
+|---|---:|---:|
+| Hộ tống xe | 0,0955 | 473 |
+| Giữ máy khoan | 0,0352 | 486 |
+| Phá ổ | 0,0466 | 479 |
+| Chặn kẻ trộm | 0,0216 | 468 |
+
+Cả bốn dưới 1 ms và không quá 900 lệnh. Chạy nóng trên sân riêng trước khi đo. Chưa thử điện thoại.
+
 ## Bản chung 4079
 
 [PR nháp #132](https://github.com/trungtn87/ai-petserve/pull/132) vào main. Gồm Lái máy và Săn trùm, Rương sao và điểm khu đang chơi, Trùm ba hồi và Cỗ máy điên, Cấp chỉ huy. Chưa thử điện thoại. Số phiên bản và phép đo trong từng phần bên dưới ghi lại mốc trước khi gộp. Bảng đo trên bản chung được cập nhật trong PR.

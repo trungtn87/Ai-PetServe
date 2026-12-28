@@ -329,6 +329,12 @@ class CountdownTest {
         assertNotNull(notice.fullScreenIntent)
         assertEquals(2, notice.actions.size)
         assertEquals(android.media.AudioAttributes.USAGE_ALARM, notices.getNotificationChannel(notice.channelId).audioAttributes.usage)
+        val originalDeadline = timer.active()!!.until
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(12))
+        timer.restore()
+        assertNull(shadowOf(app).nextStartedService)
+        assertEquals(originalDeadline, timer.active()!!.until)
+        assertEquals("z_countdown_fallback", notices.activeNotifications.single().notification.channelId)
         timer.cancel(id)
         shadowOf(Looper.getMainLooper()).idle()
         assertTrue(notices.activeNotifications.isEmpty())

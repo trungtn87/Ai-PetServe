@@ -32,9 +32,9 @@ Game encounter(
 void main() {
   test('Hai mốc và chặn sát ngưỡng, choáng đứng yên', () {
     final g = encounter(0), m = g.mother!, r = m.core;
-    expect(r.maxHp, 4800);
+    expect(r.maxHp, 4560);
     r.distance = end;
-    g.hurt(r, 1439);
+    g.hurt(r, r.maxHp * 30 ~/ 100 - 1);
     expect(m.act, 1);
     g.hurt(r, 1);
     expect(m.castLeft, 7 * hz);
@@ -49,7 +49,7 @@ void main() {
     expect(g.wall, g.maxWall);
     expect(m.clock, 0);
     g.step();
-    g.hurt(r, r.hp - 1680);
+    g.hurt(r, r.hp - r.maxHp * 35 ~/ 100);
     expect([m.act, m.castLeft, m.phase], [3, 7 * hz, BossPhase.exposed]);
     g.hurt(r, 10000);
     g.steps(8 * hz);
@@ -77,7 +77,7 @@ void main() {
     expect(BossKind.queen.isMad(16), isFalse);
     expect(m.pods.map((p) => p.column), [3, 5]);
     g.hurt(m.pods.first, 10000);
-    expect([r.hp, m.stagger], [4512, 2 * hz]);
+    expect([r.hp, m.stagger], [r.maxHp - r.maxHp * 6 ~/ 100, 2 * hz]);
     g.steps(2 * hz);
     g.hurt(r, 1200);
     expect([r.shield, m.pause, m.casting], [0, 0, true]);

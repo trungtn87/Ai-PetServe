@@ -10,7 +10,7 @@ Owner duyệt giai đoạn 11 lúc 00:01 ngày 24/12/2026 và giao Claude viết
 
 **2.37.0+4078 · Chờ thử điện thoại và duyệt.** [Phiếu](z-def-them-viec/trum-ba-hoi/cau-lenh.md) · [Đang nạp](../../packages/z_def/test/goldens/linux/boss_cast_0.png) · [Chặn được](../../packages/z_def/test/goldens/linux/boss_blocked.png)
 
-Trong bài trùm chiến dịch, nhìn hai vạch 70% và 35%. Mỗi lần sang hồi, dồn Không kích, máy của khu và Bùng sức để bắn hết đoạn vàng trong 7 giây. Chặn được thì trùm đứng yên 3 giây và nhận thêm 50% sát thương. Trùm có máu ×1,6 trước khi chia bộ phận. Lần đo đầu ở mức chặn 24% cho bot thường thắng ngay 98/147 bài trùm Chương 12–60, thấp hơn 103/147 của #128. Hạ ngưỡng xuống 22%, giữ Nữ chúa 20%. Bảng theo từng trùm, hạt và nhóm bot ở PR.
+Trong bài trùm chiến dịch, nhìn hai vạch 70% và 35%. Mỗi lần sang hồi, dồn Không kích, máy của khu và Bùng sức để bắn hết đoạn vàng trong 7 giây. Chặn được thì trùm đứng yên 3 giây và nhận thêm 50% sát thương. Trùm có máu ×1,52 trước khi chia bộ phận. Lần đo đầu ở mức chặn 24% cho bot thường thắng ngay 98/147 bài trùm Chương 12–60, thấp hơn 103/147 của #128. Sau khi thử ngưỡng 22% và 20% rồi mới chỉnh máu, chọn 23%, giữ Nữ chúa 20%. Bot thường thắng 100/147 bài trùm Chương 12–60, 74/180 ở Chương 61–120. [Bảng theo từng trùm và nhóm bot](https://github.com/trungtn87/Ai-PetServe/pull/131).
 
 Ở Nhà máy từ Chương 12, phá từng cụm máy để trừ 6% máu thân và gây choáng. Để thử nhánh thất bại, đợi Húc tường đánh ra. Bật Giảm hiệu ứng để kiểm tra vòng và chữ còn rõ, máy không rung. Hạ Cỗ máy điên vẫn nhận lõi Nữ chúa theo luật cũ. Thử lại với Máy đánh giúp và phát lại. Bản ghi 15 thêm cờ ba hồi. Bản ghi cũ, Sinh tồn và Lái máy giữ luật cũ. Có thể trở về bản #128 với cùng bản lưu v10.
 

@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_theme.dart';
 import 'health_chat_widgets.dart';
+import 'months.dart';
 import 'ride_map.dart';
 import 'ride_screen.dart';
 import 'rides.dart';
@@ -349,6 +350,19 @@ class _HealthScreenState extends State<HealthScreen>
     appBar: AppBar(
       title: const Text('Sức khỏe'),
       actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).push<void>(
+            MaterialPageRoute(
+              builder: (_) => MonthsScreen(
+                now: widget.now(),
+                steps: widget.steps,
+                sleep: widget.sleep,
+                rides: widget.rides,
+              ),
+            ),
+          ),
+          child: const Text('12 tháng'),
+        ),
         PopupMenuButton<String>(
           key: const Key('health-menu'),
           onSelected: (value) async {
@@ -465,20 +479,17 @@ class _HealthScreenState extends State<HealthScreen>
           'Cần cài hoặc cập nhật Health Connect để xem bước chân.',
           'Mở Play Store',
           () async {
-            if (!await widget.steps.install()) _say('Không mở được Play Store.');
+            if (!await widget.steps.install())
+              _say('Không mở được Play Store.');
           },
         );
       case 'denied' when _askedSteps:
         // Android không hỏi lại sau khi đã từ chối.
-        return ask(
-          'Z chưa có quyền đọc bước chân. Bật cho PetServe trong Health Connect.',
-          'Mở Health Connect',
-          () async {
-            if (!await widget.steps.openSettings()) {
-              _say('Không mở được Health Connect.');
-            }
-          },
-        );
+        return ask('Z chưa có quyền đọc bước chân. Bật cho PetServe trong Health Connect.', 'Mở Health Connect', () async {
+          if (!await widget.steps.openSettings()) {
+            _say('Không mở được Health Connect.');
+          }
+        });
       case 'denied':
         return ask(
           'Cho Z đọc số bước từ Health Connect. $healthPrivacy',

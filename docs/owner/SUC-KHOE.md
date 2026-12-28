@@ -26,6 +26,8 @@ Mở từ ô **Sức khỏe** ở Trang chủ, hoặc bật mục **Đạp xe** 
 - Đọc từ Health Connect mỗi lần mở màn: hôm nay, 7 ngày, 30 ngày. Nhiều app cùng đếm thì Health Connect tự gộp.
 - Android 13 trở xuống cần cài app Health Connect. Từ Android 14 có sẵn trong máy.
 - Chưa có số liệu thì ghi rõ, không hiện số 0.
+- Mở Z ít nhất một lần mỗi 30 ngày để đọc và giữ số bước. Không xin quyền đọc nền.
+- Chọn **12 tháng** để xem cả ba biểu đồ trên máy, kể cả khi mất mạng. Chạm một cột để xem giá trị và số ngày có dữ liệu. Bước và giấc đêm tính trung bình, đạp xe cộng quãng đường theo ngày bắt đầu.
 - Mục tiêu bước đặt trong menu ba chấm, để trống là không dùng.
 
 ## Giờ ngủ (2.14.0)
@@ -43,7 +45,7 @@ Mở từ ô **Sức khỏe** ở Trang chủ, hoặc bật mục **Đạp xe** 
 | Dữ liệu | Ở đâu |
 |---|---|
 | Chuyến đạp và đường đi | `rides.db` trên máy. Xóa chuyến là xóa luôn đường đi |
-| Bước chân | Đọc từ Health Connect, không chép bảng theo ngày |
+| Bước chân | Android giữ kết quả đọc từ Health Connect trong `health_days.db` |
 | Mục tiêu bước | Cài đặt của app trên máy |
 | Giờ ngủ | `sleep.db` trên máy. Đêm đã xóa được giữ ẩn 7 ngày để máy không ghi lại, rồi bỏ hẳn |
 

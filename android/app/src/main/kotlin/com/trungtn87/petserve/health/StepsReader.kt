@@ -21,7 +21,7 @@ import kotlin.coroutines.Continuation
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.coroutines.startCoroutine
 
-/** Đọc bước chân theo ngày từ Health Connect. Chỉ đọc, không ghi, không đọc nền, không chép lại. */
+/** Đọc bước chân theo ngày từ Health Connect. Không ghi vào Health Connect hay đọc nền. */
 internal class StepsReader(private val activity: Activity) {
     companion object {
         const val REQUEST = 40332
@@ -35,6 +35,11 @@ internal class StepsReader(private val activity: Activity) {
     fun method(call: MethodCall, reply: MethodChannel.Result) {
         when (call.method) {
             "read" -> StepData.read(activity, reply)
+            "history" -> try {
+                reply.success(HealthDays.get(activity).history())
+            } catch (_: RuntimeException) {
+                reply.error("history", "Chưa đọc được lịch sử bước chân.", null)
+            }
             "request" -> request(reply)
             "settings" -> reply.success(open(Intent(HealthConnectClient.ACTION_HEALTH_CONNECT_SETTINGS)))
             "install" -> reply.success(open(Intent(Intent.ACTION_VIEW,
@@ -91,6 +96,9 @@ internal object StepData {
                         row.result[StepsRecord.COUNT_TOTAL]?.let {
                             mapOf("day" to row.startTime.toLocalDate().toString(), "steps" to it)
                         }
+                    }.also { daysRead ->
+                        // Lỗi lưu trên máy không thay đổi kết quả cho Chat.
+                        runCatching { HealthDays.get(context).record(daysRead) }
                     }
                 },
             )

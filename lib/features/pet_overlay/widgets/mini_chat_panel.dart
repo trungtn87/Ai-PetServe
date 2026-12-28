@@ -95,6 +95,35 @@ class MiniChatPanel extends StatefulWidget {
   State<MiniChatPanel> createState() => _MiniChatPanelState();
 }
 
+// The parent keeps its controller when the panel collapses. Keep the matching
+// session and outstanding local write for exactly that lifetime, in RAM only.
+class _DraftState {
+  static final _states = Expando<_DraftState>();
+  static _DraftState of(TextEditingController controller) =>
+      _states[controller] ??= _DraftState();
+
+  int? session;
+  int? savingSession;
+  String? saving;
+  String? confirmed;
+  String? failure;
+  final held = <String>[];
+  VoidCallback? refresh;
+
+  void finish(String raw, bool saved) {
+    saving = null;
+    if (savingSession != null && savingSession != session) {
+      if (!saved && !held.contains(raw)) held.add(raw);
+    } else if (saved) {
+      confirmed = raw;
+    } else {
+      failure = raw;
+    }
+    savingSession = null;
+    refresh?.call();
+  }
+}
+
 class _MiniChatPanelState extends State<MiniChatPanel>
     with WidgetsBindingObserver {
   static const double _peekPetSize = 76;
@@ -110,6 +139,42 @@ class _MiniChatPanelState extends State<MiniChatPanel>
 
   late final TextEditingController _inputController =
       widget.draftController ?? TextEditingController();
+  late final _draft = _DraftState.of(_inputController);
+  static const _notSaved = 'Chưa lưu được tin. Bạn có thể thử lại.';
+  static const _noReply = 'Tin đã lưu trên máy. Z chưa trả lời được.';
+
+  void _settleDraft() {
+    final confirmed = _draft.confirmed;
+    final failed = _draft.failure;
+    _draft.confirmed = null;
+    _draft.failure = null;
+    if (confirmed != null && _inputController.text == confirmed) {
+      _inputController.clear();
+    }
+    if (failed != null) {
+      if (_inputController.text != failed && !_draft.held.contains(failed)) {
+        _draft.held.add(failed);
+      }
+      _voiceNotice = _notSaved;
+    }
+    if (mounted &&
+        (confirmed != null || failed != null || _draft.held.isNotEmpty)) {
+      setState(() {});
+    }
+  }
+
+  void _bindDraft(int session) {
+    if (_draft.session != null && _draft.session != session) {
+      final text = _inputController.text;
+      if (text.isNotEmpty) {
+        if (text != _draft.saving) _draft.held.add(text);
+        _inputController.clear();
+      }
+      _voiceNotice = '';
+    }
+    _draft.session = session;
+  }
+
   StreamSubscription<void>? _localChanges;
   StreamSubscription<OverlayMessage>? _remoteChanges;
   Timer? _historyPoll;
@@ -501,6 +566,8 @@ class _MiniChatPanelState extends State<MiniChatPanel>
         if (mounted) unawaited(_listen(dictate: widget.onVoiceWindow != null));
       });
     }
+    _draft.refresh = _settleDraft;
+    _settleDraft();
     _inputController.addListener(_onInputChanged);
     _hasInputText = _inputController.text.isNotEmpty;
     _localChanges = ConversationEvents.changes.listen(
@@ -579,7 +646,7 @@ class _MiniChatPanelState extends State<MiniChatPanel>
     }
   }
 
-  Future<void> _loadHistory() async {
+  Future<void> _loadHistory({bool keepHealthQuestion = false}) async {
     unawaited(_syncPlan());
     final revision = ++_loadRevision;
     try {
@@ -593,6 +660,13 @@ class _MiniChatPanelState extends State<MiniChatPanel>
           loaded.length == _messages.length &&
           (loaded.isEmpty || loaded.last.id == _messages.last.id);
       if (unchanged && !_isLoadingHistory) return;
+      // Before a health question is accepted, preserve its existing manual
+      // re-confirmation path. No health read or request has started yet.
+      if (keepHealthQuestion && _draft.saving == null) {
+        _draft.session = snapshot.session;
+      } else {
+        _bindDraft(snapshot.session);
+      }
       _session = snapshot.session;
       _lastInsertedId = snapshot.lastInsertedId;
       if (changedSession) {
@@ -787,7 +861,9 @@ class _MiniChatPanelState extends State<MiniChatPanel>
         );
         if (!mounted) return true;
         if (revision != null && revision != snapshot.session) {
-          await _loadHistory();
+          await _loadHistory(
+            keepHealthQuestion: mayAskHealth(text) && !_deskOn,
+          );
           return true;
         }
         final plan = Planner.parse(
@@ -884,11 +960,18 @@ class _MiniChatPanelState extends State<MiniChatPanel>
   }
 
   Future<void> _sendMessage([String? overrideText]) async {
-    if (_isSending || _working) return;
+    if (_isSending || _working || _draft.saving != null) return;
     if (_listening) _cancelVoice();
     final raw = overrideText ?? _inputController.text;
     final text = raw.trim();
     if (text.isEmpty) return;
+    final originalSession = _session ?? _draft.session;
+    if (originalSession != null && _session == null) {
+      await _loadHistory();
+      if (!mounted || originalSession != _session || _isSending || _working) {
+        return;
+      }
+    }
 
     // A private command is consumed even if the app cannot accept it.
     if (privateNoteCommand(text) != null) {
@@ -917,6 +1000,7 @@ class _MiniChatPanelState extends State<MiniChatPanel>
       return;
     }
     if (await _routeActions(text) || !mounted) return;
+    if (originalSession != null && originalSession != _session) return;
     if (overrideText == null && _inputController.text.trim() != text) return;
     final repository = widget.memoryRepository;
     ConversationSnapshot? checked;
@@ -927,7 +1011,7 @@ class _MiniChatPanelState extends State<MiniChatPanel>
         final snapshot = await repository.forReply();
         if (!mounted) return;
         if (_session != null && snapshot.session != _session) {
-          await _loadHistory();
+          await _loadHistory(keepHealthQuestion: true);
           return;
         }
         if (snapshot.interpreter == null &&
@@ -979,12 +1063,16 @@ class _MiniChatPanelState extends State<MiniChatPanel>
       return;
     }
 
-    if (overrideText == null) {
-      _inputController.clear();
-    }
     _happyRevertTimer?.cancel();
+    var saved = false;
+    final draft = _draft;
+    if (overrideText == null) {
+      draft.saving = raw;
+      draft.savingSession = _session;
+    }
 
     setState(() {
+      _voiceNotice = '';
       _isSending = true;
       _petMood = PetMood.thinking;
     });
@@ -1001,6 +1089,8 @@ class _MiniChatPanelState extends State<MiniChatPanel>
         return;
       }
       _session = snapshot.session;
+      _bindDraft(snapshot.session);
+      if (overrideText == null) draft.savingSession = snapshot.session;
       final user = await repository.insertMessageIfSession(
         ChatMessage.now(
           role: ChatRole.user,
@@ -1010,11 +1100,14 @@ class _MiniChatPanelState extends State<MiniChatPanel>
         snapshot.session,
       );
       if (user == null) {
-        await _loadHistory();
+        if (mounted) await _loadHistory();
         return;
       }
-      await _loadHistory();
+      saved = true;
+      if (overrideText == null) draft.finish(raw, true);
+      if (mounted) await _loadHistory();
       ConversationEvents.changed();
+      if (requestId != _requestId || _session != snapshot.session) return;
       if (mounted) widget.onChatUpdated?.call();
       final mode = InterpreterMode.after(snapshot.interpreter, text);
       final stop = snapshot.interpreter != null && InterpreterMode.stops(text);
@@ -1109,6 +1202,7 @@ class _MiniChatPanelState extends State<MiniChatPanel>
       await _loadHistory();
       if (!mounted || requestId != _requestId) return;
       setState(() {
+        if (stored != null && reply.isError) _voiceNotice = _noReply;
         _petMood = stored == null || reply.isError
             ? PetMood.idle
             : PetMood.happy;
@@ -1118,9 +1212,13 @@ class _MiniChatPanelState extends State<MiniChatPanel>
       });
     } catch (_) {
       if (mounted && requestId == _requestId) {
-        setState(() => _petMood = PetMood.idle);
+        setState(() {
+          _petMood = PetMood.idle;
+          _voiceNotice = saved ? _noReply : _notSaved;
+        });
       }
     } finally {
+      if (!saved && overrideText == null) draft.finish(raw, false);
       if (mounted && requestId == _requestId) {
         setState(() => _isSending = false);
       }
@@ -1188,6 +1286,7 @@ class _MiniChatPanelState extends State<MiniChatPanel>
     WidgetsBinding.instance.removeObserver(this);
     _happyRevertTimer?.cancel();
     _copiedResetTimer?.cancel();
+    if (_draft.refresh == _settleDraft) _draft.refresh = null;
     _inputController.removeListener(_onInputChanged);
     _historyPoll?.cancel();
     unawaited(_localChanges?.cancel());
@@ -1281,6 +1380,7 @@ class _MiniChatPanelState extends State<MiniChatPanel>
                             child: _buildQuickChips(palette),
                           ),
                   ),
+                if (_draft.held.isNotEmpty) _heldDraft(),
                 if (_voiceNotice.isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 10),
@@ -1726,6 +1826,43 @@ class _MiniChatPanelState extends State<MiniChatPanel>
     );
   }
 
+  Widget _heldDraft() => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 10),
+    child: Row(
+      children: [
+        const Expanded(
+          child: Text(
+            'Nháp chưa gửi',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+        IconButton(
+          tooltip: 'Sao chép nháp',
+          icon: const Icon(Icons.copy, size: 18),
+          onPressed: () async {
+            try {
+              await Clipboard.setData(ClipboardData(text: _draft.held.first));
+              if (mounted) setState(() => _voiceNotice = 'Đã sao chép nháp.');
+            } catch (_) {
+              if (mounted) {
+                setState(() => _voiceNotice = 'Chưa sao chép được nháp.');
+              }
+            }
+          },
+        ),
+        IconButton(
+          tooltip: 'Bỏ nháp',
+          icon: const Icon(Icons.close, size: 18),
+          onPressed: () => setState(() {
+            _draft.held.removeAt(0);
+            _voiceNotice = '';
+          }),
+        ),
+      ],
+    ),
+  );
+
   Widget _buildInputBar(MiniChatPalette palette) {
     return Padding(
       padding: EdgeInsets.fromLTRB(10, widget.showQuickChips ? 6 : 4, 10, 10),
@@ -1736,8 +1873,6 @@ class _MiniChatPanelState extends State<MiniChatPanel>
             child: TextField(
               controller: _inputController,
               focusNode: _inputFocusNode,
-              enabled: widget.onGeminiTap != null || !_isSending,
-              readOnly: _isSending,
               onChanged: (_) {
                 if (_commands || _listening || _voiceNotice.isNotEmpty) {
                   setState(() {

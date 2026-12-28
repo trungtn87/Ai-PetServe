@@ -172,7 +172,7 @@ class _PetserveAppState extends State<PetserveApp> {
   late final ThemeModeStore _themeModeStore =
       widget.themeModeStore ?? const ThemeModeStore();
   late final ChatMemoryRepository _memoryRepository =
-      widget.memoryRepository ?? SqliteMemoryRepository();
+      widget.memoryRepository ?? SqliteMemoryRepository.onDevice();
 
   final GlobalKey<ControlPanelScreenState> _panelKey =
       GlobalKey<ControlPanelScreenState>();

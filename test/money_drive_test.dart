@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:moneyflow/command.dart';
 import 'package:moneyflow/finance.dart';
@@ -23,14 +24,15 @@ void main() {
   late DateTime now;
   late String cash;
 
-  ZMoneyBackup service(MoneyStore db) => ZMoneyBackup(
+  ZMoneyBackup service(MoneyStore db, {http.Client? client}) => ZMoneyBackup(
     db,
     clock: () => now,
     connect: (_) async => MoneyArchive(
       DriveApiClient(
         tokens: FakeTokens(),
         email: () async => drive.email,
-        httpClient: drive.client,
+        httpClient: client ?? drive.client,
+        clock: () => now,
       ),
       'finance',
       'history',
@@ -85,37 +87,230 @@ void main() {
     },
   );
 
-  test('runBackupJob retries only network and server failures', () async {
+  test(
+    'runBackupJob uses standard Android backoff for transport and 5xx only',
+    () async {
+      const channel = MethodChannel('petserve/money-job');
+      final messenger =
+          TestWidgetsFlutterBinding.ensureInitialized().defaultBinaryMessenger;
+      final results = <bool>[];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        expect(call.method, 'done');
+        results.add(call.arguments as bool);
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      for (final (error, retry) in [
+        (const BackupProblem('conflict'), false),
+        (const GoogleAuthRequired(), false),
+        (const FormatException(), false),
+        (const DriveApiException(403, 'forbidden'), false),
+        (StateError('local'), false),
+        (const SocketException('offline'), true),
+        (TimeoutException('timeout'), true),
+        (http.ClientException('connection lost'), true),
+        (const DriveApiException(503, 'unavailable'), true),
+      ]) {
+        await runBackupJob(
+          service: ZMoneyBackup(store, connect: (_) async => throw error),
+        );
+        expect(results.single, retry, reason: error.toString());
+        results.clear();
+      }
+      await runBackupJob(service: z);
+      expect(results, [false]);
+    },
+  );
+
+  Future<Object> runJob(ZMoneyBackup backup) async {
     const channel = MethodChannel('petserve/money-job');
     final messenger =
         TestWidgetsFlutterBinding.ensureInitialized().defaultBinaryMessenger;
-    final results = <bool>[];
+    final results = <Object>[];
     messenger.setMockMethodCallHandler(channel, (call) async {
       expect(call.method, 'done');
-      results.add(call.arguments as bool);
+      results.add(call.arguments!);
       return null;
     });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
-    for (final (error, retry) in [
-      (const BackupProblem('conflict'), false),
-      (const GoogleAuthRequired(), false),
-      (const FormatException(), false),
-      (const DriveApiException(403, 'forbidden'), false),
-      (StateError('local'), false),
-      (const SocketException('offline'), true),
-      (TimeoutException('timeout'), true),
-      (http.ClientException('connection lost'), true),
-      (const DriveApiException(503, 'unavailable'), true),
-    ]) {
-      await runBackupJob(
-        service: ZMoneyBackup(store, connect: (_) async => throw error),
-      );
-      expect(results.single, retry, reason: error.toString());
-      results.clear();
+    try {
+      await runBackupJob(service: backup);
+      return results.single;
+    } finally {
+      messenger.setMockMethodCallHandler(channel, null);
     }
-    await runBackupJob(service: z);
-    expect(results, [false]);
+  }
+
+  test(
+    '01G 429 then success, later 429 stops after three persisted retries',
+    () async {
+      final folder = await Directory.systemTemp.createTemp('retry-');
+      addTearDown(() => folder.delete(recursive: true));
+      final path = '${folder.path}/test.sqlite';
+      var db = MoneyStore.onDevice(databasePath: path);
+      addTearDown(() => db.close());
+      await db.replaceFromDrive(await store.backupEvents(), []);
+      drive.extra = (_) async => http.Response('hidden-data', 429);
+      expect(await runJob(service(db)), 60000);
+      expect(await db.setting('z_last_ok'), isNull);
+      final calls = drive.requests.length;
+      now = now.add(const Duration(seconds: 15));
+      await db.close();
+      db = MoneyStore.onDevice(databasePath: path);
+      expect(await runJob(service(db)), 45000);
+      expect(drive.requests, hasLength(calls));
+      expect(await service(db).status(), contains('1/3'));
+      drive.extra = null;
+      now = now.add(const Duration(seconds: 45));
+      expect(await runJob(service(db)), false);
+      final confirmed = await db.setting('z_last_ok');
+      expect(confirmed, now.millisecondsSinceEpoch.toString());
+      expect(await db.setting('z_retry'), isEmpty);
+      final before = drive
+          .filesIn('finance')
+          .singleWhere((f) => f.name == 'current.json')
+          .content;
+
+      await db.record(Operation.expense, 50, cash);
+      now = now.add(const Duration(minutes: 2));
+      drive.extra = (_) async => http.Response('hidden-data', 429);
+      for (final minutes in [1, 2, 4]) {
+        expect(await runJob(service(db)), minutes * 60000);
+        now = now.add(Duration(minutes: minutes));
+      }
+      expect(await runJob(service(db)), false);
+      final limit = drive.requests.length;
+      await db.close();
+      db = MoneyStore.onDevice(databasePath: path);
+      expect(await runJob(service(db)), false);
+      expect(drive.requests, hasLength(limit));
+      expect(await db.setting('z_last_ok'), confirmed);
+      expect(await db.setting('z_last_error'), isNot(contains('hidden-data')));
+      expect(
+        drive
+            .filesIn('finance')
+            .singleWhere((f) => f.name == 'current.json')
+            .content,
+        before,
+      );
+      final status = await service(db).status();
+      expect(status, contains('3 lần thử lại'));
+      expect(status, contains('Lỗi gần nhất'));
+      expect(status, contains('2026-01-01'));
+      drive.extra = null;
+      now = now.add(const Duration(minutes: 1));
+      await service(db).save();
+      expect(await db.setting('z_retry'), isEmpty);
+      expect(await service(db).status(), isNot(contains('Chưa sao lưu')));
+      expect(FinancialSummary(await db.totals()).money, 450);
+    },
+  );
+
+  test(
+    '01G Retry-After supports HTTP date, seconds, invalid and short hints',
+    () async {
+      final headers = [
+        '101',
+        HttpDate.format(now.add(const Duration(seconds: 300))),
+        'bad',
+      ];
+      drive.extra = (_) async =>
+          http.Response('', 429, headers: {'Retry-After': headers.removeAt(0)});
+      for (final seconds in [101, 199, 240]) {
+        expect(await runJob(z), seconds * 1000);
+        now = now.add(Duration(seconds: seconds));
+      }
+      drive.extra = null;
+      expect(await runJob(z), false);
+      await store.record(Operation.expense, 2, cash);
+      drive.extra = (_) async =>
+          http.Response('', 429, headers: {'retry-after': '3'});
+      expect(await runJob(z), 60000);
+    },
+  );
+
+  test('01G lost metadata response does not duplicate or rewrite a completed backup', () async {
+    final loseAck = MockClient((req) async {
+      final forwarded = http.Request(req.method, req.url)
+        ..headers.addAll(req.headers)
+        ..bodyBytes = req.bodyBytes;
+      final res = await http.Response.fromStream(
+        await drive.client.send(forwarded),
+      );
+      if (req.method == 'POST' && req.body.contains('metadata.json')) {
+        // The fake server has committed all four files. Only its reply is lost.
+        throw const SocketException('lost response');
+      }
+      return res;
+    });
+    addTearDown(loseAck.close);
+    expect(await runJob(service(store, client: loseAck)), true);
+    expect(await store.setting('z_last_hash'), isNull);
+    expect(drive.filesIn('finance'), hasLength(2));
+    now = now.add(const Duration(minutes: 1));
+    final offset = drive.requests.length;
+    expect(await runJob(z), false);
+    expect(
+      drive.requests.skip(offset).every((r) => r.startsWith('GET')),
+      isTrue,
+    );
+    expect(drive.filesIn('finance'), hasLength(2));
+    expect(drive.filesIn('history'), hasLength(2));
+    expect(await store.setting('z_retry'), isEmpty);
   });
+
+  test(
+    '01H disable, change account or lose permission during a wait',
+    () async {
+      final email = drive.email;
+      drive.extra = (_) async => http.Response('', 429);
+      expect(await runJob(z), 60000);
+      final count = drive.requests.length;
+      await store.setSetting('z_auto', 'off');
+      now = now.add(const Duration(minutes: 1));
+      expect(await runJob(z), false);
+      await store.setSetting('z_auto', 'on');
+      drive.email = 'other@example.invalid';
+      expect(await runJob(z), false);
+      expect(await store.setting('z_last_error'), contains('ACCOUNT'));
+      expect(drive.requests, hasLength(count));
+      drive.email = email;
+      drive.extra = (_) async => http.Response('', 403);
+      expect(await runJob(z), false);
+      expect(await store.setting('z_last_error'), contains('403'));
+      expect(drive.nodes, isEmpty);
+      expect(await store.setting('z_last_ok'), isNull);
+      expect(FinancialSummary(await store.totals()).money, 500);
+    },
+  );
+
+  test(
+    '01H conflict appearing during backoff preserves both ledgers',
+    () async {
+      await z.save();
+      await store.record(Operation.expense, 10, cash);
+      drive.extra = (_) async => http.Response('', 429);
+      expect(await runJob(z), 60000);
+      drive.extra = null;
+      final other = MoneyStore.memory();
+      addTearDown(other.close);
+      await other.addBook('other');
+      final changed = (await LedgerCopy.local(other)).text;
+      final file = drive
+          .filesIn('finance')
+          .singleWhere((f) => f.name == 'current.json');
+      file.content = changed;
+      final offset = drive.requests.length;
+      now = now.add(const Duration(minutes: 1));
+      expect(await runJob(z), false);
+      expect(await store.setting('z_last_error'), contains('CONFLICT'));
+      expect(file.content, changed);
+      expect(
+        drive.requests.skip(offset).every((r) => r.startsWith('GET')),
+        isTrue,
+      );
+      expect(FinancialSummary(await store.totals()).money, 490);
+    },
+  );
 
   test(
     'an oversized ledger can be checked and safely restored locally',
@@ -229,6 +424,26 @@ void main() {
     await tester.pump();
     await restoring;
     expect(await store.setting('z_lease'), isNull);
+  });
+
+  test('01H disable during a Drive read stops the next write', () async {
+    await z.save();
+    final before = {
+      for (final node in drive.nodes.values) node.id: node.content,
+    };
+    await store.record(Operation.expense, 1, cash);
+    drive.extra = (req) async {
+      if (req.url.queryParameters['alt'] == 'media') {
+        await store.setSetting('z_auto', 'off');
+      }
+      return null;
+    };
+    expect(await runJob(z), false);
+    expect(await store.setting('z_auto'), 'off');
+    expect({
+      for (final node in drive.nodes.values) node.id: node.content,
+    }, before);
+    expect(FinancialSummary(await store.totals()).money, 499);
   });
 
   test('publish reads back only current.json and rejects a mismatch', () async {

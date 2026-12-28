@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show HttpDate, HttpException;
 import 'dart:math';
 
 import 'package:http/http.dart' as http;
@@ -8,7 +9,8 @@ import 'google_auth.dart';
 
 /// Lỗi trả về từ Google Drive API.
 class DriveApiException implements Exception {
-  const DriveApiException(this.statusCode, this.message);
+  const DriveApiException(this.statusCode, this.message, {this.retryAfter});
+  final Duration? retryAfter;
   final int statusCode;
   final String message;
   @override
@@ -72,11 +74,20 @@ class DriveApiClient {
   final bool _ownsClient;
   final DateTime Function() _clock;
   String? _token;
+  String? _tokenEmail;
+
+  // Keep the destination fixed across Drive reads, writes and a 401 refresh.
+  // An async zone isolates this check from unrelated requests on the client.
+  final _accountKey = Object();
+  Future<T> forChatAccount<T>(String account, Future<T> Function() task) =>
+      runZoned(task, zoneValues: {_accountKey: account});
+
   DateTime? _tokenAt;
 
   /// Xin mã có hiện màn hình chọn tài khoản. Chỉ gọi khi người dùng bấm nút.
   Future<void> authorizeInteractively() async {
     _token = await tokens.token(email: await email(), interactive: true);
+    _tokenEmail = null;
     _tokenAt = _clock();
   }
 
@@ -92,13 +103,20 @@ class DriveApiClient {
   }
 
   Future<String> _currentToken() async {
+    final requiredEmail = Zone.current[_accountKey] as String?;
+    if (requiredEmail != null && await email() != requiredEmail) {
+      throw const GoogleAuthRequired('Tài khoản đồng bộ chat đã thay đổi.');
+    }
     final at = _tokenAt;
     if (_token != null &&
+        (requiredEmail == null || requiredEmail == _tokenEmail) &&
         at != null &&
         _clock().difference(at) < const Duration(minutes: 45)) {
       return _token!;
     }
-    _token = await tokens.token(email: await email());
+    final owner = requiredEmail ?? await email();
+    _token = await tokens.token(email: owner);
+    _tokenEmail = owner;
     _tokenAt = _clock();
     return _token!;
   }
@@ -134,9 +152,40 @@ class DriveApiClient {
         continue;
       }
       if (response.statusCode < 200 || response.statusCode >= 300) {
-        throw DriveApiException(response.statusCode, _errorText(response));
+        throw DriveApiException(
+          response.statusCode,
+          _errorText(response),
+          retryAfter: response.statusCode == 429
+              ? _retryAfter(
+                  response.headers.entries
+                      .where(
+                        (entry) => entry.key.toLowerCase() == 'retry-after',
+                      )
+                      .firstOrNull
+                      ?.value,
+                )
+              : null,
+        );
       }
       return response;
+    }
+  }
+
+  Duration? _retryAfter(String? header) {
+    if (header == null) return null;
+    final value = header.trim();
+    final seconds = int.tryParse(value);
+    if (seconds != null) {
+      if (seconds < 0 || seconds > 8640000000000) return null;
+      return Duration(seconds: seconds);
+    }
+    try {
+      final wait = HttpDate.parse(value).difference(_clock().toUtc());
+      return wait.isNegative ? null : wait;
+    } on HttpException {
+      return null;
+    } on FormatException {
+      return null;
     }
   }
 
@@ -256,7 +305,11 @@ class DriveApiClient {
     }
   }
 
-  Future<String> downloadText(String id, {Duration? timeout}) async {
+  Future<String> downloadText(
+    String id, {
+    Duration? timeout,
+    bool strict = false,
+  }) async {
     final response = await send(
       'GET',
       _api
@@ -264,7 +317,7 @@ class DriveApiClient {
           .replace(queryParameters: <String, String>{'alt': 'media'}),
       timeout: timeout,
     );
-    return utf8.decode(response.bodyBytes, allowMalformed: true);
+    return utf8.decode(response.bodyBytes, allowMalformed: !strict);
   }
 
   /// Tạo tệp văn bản mới trong [parentId] (một lần gửi cả tên và nội dung).

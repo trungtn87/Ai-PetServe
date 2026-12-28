@@ -94,7 +94,7 @@ class _PetOverlayAppState extends State<_PetOverlayApp> {
   late final _briefing = BriefingRepository(_alarmStorage, _driveHubService);
   final ThemeModeStore _themeModeStore = const ThemeModeStore();
   late final SqliteMemoryRepository _memoryRepository =
-      SqliteMemoryRepository();
+      SqliteMemoryRepository.onDevice();
   late final DriveHubService _driveHubService = DriveHubService.withStorage(
     storage: const PetServeConnectionStorage(),
     google: GoogleDriveBackend.forDevice(),

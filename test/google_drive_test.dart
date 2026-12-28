@@ -9,6 +9,7 @@ import 'package:http/testing.dart';
 import 'package:petserve/core/storage/drive_hub_storage.dart';
 import 'package:petserve/core/storage/google_drive_storage.dart';
 import 'package:petserve/features/chat_log/chat_log_sync.dart';
+import 'package:petserve/features/chat_log/chat_log_store.dart';
 import 'package:petserve/features/drive_hub/drive_hub_service.dart';
 import 'package:petserve/features/google_drive/drive_api_client.dart';
 import 'package:petserve/features/google_drive/google_drive_backend.dart';
@@ -148,6 +149,48 @@ void main() {
       expect(await repo.countMessages(), 0);
     });
 
+    test('01D/01I only the original account can claim sessions bound before the first upload', () async {
+      final first = await s.storage.read();
+      final second = first.copyWith(email: 'second@example.invalid');
+      final db = SqliteMemoryRepository(
+        customPath: repo.customPath,
+        destination: () async => chatDestination(
+          DriveHubConfig.google((await s.storage.read()).cacheScope!),
+        ),
+      );
+      addTearDown(db.close);
+      await db.insertMessage(
+        ChatMessage.now(role: ChatRole.user, content: 'first'),
+      );
+      await db.insertMessage(
+        ChatMessage.now(
+          role: ChatRole.user,
+          content: 'local only',
+          private: true,
+        ),
+      );
+      final pending = (await db.pendingEntries()).single;
+      await db.close();
+      await s.storage.save(second);
+      await db.insertMessage(
+        ChatMessage.now(role: ChatRole.user, content: 'second'),
+      );
+      await app.syncNow();
+      expect((await repo.pendingEntries()).single.uid, pending.uid);
+      expect((await repo.entries(pending.session)).last.private, isTrue);
+      final files = s.drive.nodes.values.where(
+        (n) => n.name.endsWith('.jsonl'),
+      );
+      expect(_lines(files.single.content).single['text'], 'second');
+      await s.storage.save(first);
+      await overlay.syncNow();
+      expect((await repo.counts()).pending, 0);
+      expect(
+        files.expand((f) => _lines(f.content)).map((e) => e['text']),
+        unorderedEquals(['first', 'second']),
+      );
+    });
+
     // Hold a specific HTTP request until the other engine has run. A fixed
     // sleep alone would not guarantee that we hit the intended race.
     Future<void> overlap(
@@ -210,6 +253,82 @@ void main() {
         },
       );
     }
+
+    test('01A/B invalid middle line preserves copies, 50 waiting rows do not block a healthy session', () async {
+      for (var i = 0; i < 50; i++) {
+        await insert(i);
+      }
+      final id = (await repo.sessions()).single.id;
+      final month = s.drive.add(
+        '2026-12',
+        (await s.storage.read()).chatsId!,
+        folder: true,
+      );
+      final first = jsonEncode(_entry('old1', session: id)..remove('day'));
+      final last = jsonEncode(_entry('old2', session: id));
+      final original = '$first\n\n{"invalid":"PRIVATE-EXAMPLE"\n$last\n';
+      final file = s.drive.add('$id.jsonl', month.id, content: original)
+        ..appProperties['petserveSession'] = id;
+      final copy = s.drive.add('$id.jsonl', month.id, content: last);
+      await repo.clearHistory();
+      await insert(51);
+      await app.syncNow().timeout(const Duration(seconds: 5));
+      expect(app.status.value.error, contains('dòng 3'));
+      expect(app.status.value.error, isNot(contains('PRIVATE-EXAMPLE')));
+      expect(file.content, original);
+      expect(copy.content, last);
+      expect([file.trashed, copy.trashed], [false, false]);
+      expect((await repo.counts()).pending, 50);
+      expect((await repo.sessions()).first.pending, 0);
+      file.content = '$first\n$last\n';
+      await overlay.syncNow();
+      expect((await repo.counts()).pending, 0);
+      expect(
+        _lines(file.content).map((row) => row['id']).toSet(),
+        hasLength(52),
+      );
+      expect(_lines(file.content), hasLength(52));
+      expect(copy.trashed, isTrue);
+    });
+
+    test('01D account switch during a 401 never redirects a pending upload or delete', () async {
+      await insert(1);
+      final original = await s.storage.read();
+      final other = original.copyWith(email: 'another@example.com');
+      var switched = false;
+      s.drive.extra = (request) async {
+        if (request.method == 'POST' && !switched) {
+          switched = true;
+          await s.storage.save(other);
+          return http.Response('{}', 401);
+        }
+        return null;
+      };
+      await app.syncNow();
+      expect(switched, isTrue);
+      expect((await repo.counts()).pending, 1);
+      await repo.close();
+      await overlay.syncNow();
+      expect((await repo.counts()).pending, 1);
+      expect(
+        s.drive.nodes.values.where((n) => n.name.endsWith('.jsonl')),
+        isEmpty,
+      );
+      await s.storage.save(original);
+      await app.syncNow();
+      final file = s.drive.nodes.values.singleWhere(
+        (n) => n.name.endsWith('.jsonl'),
+      );
+      await repo.deleteSession((await repo.sessions()).single.id);
+      await s.storage.save(other);
+      await overlay.syncNow();
+      expect(file.trashed, isFalse);
+      expect((await repo.counts()).deletes, 1);
+      await s.storage.save(original);
+      await overlay.syncNow();
+      expect(file.trashed, isTrue);
+      expect((await repo.counts()).deletes, 0);
+    });
 
     test('parallel pushes preserve every id with one month and file', () async {
       await insert(0);
@@ -483,6 +602,47 @@ void main() {
     expect(files.first.trashed, isTrue);
     expect(files.last.trashed, isFalse);
     expect(account.chatsId, isNotNull);
+  });
+
+  test('01A tagged rows must match the session and the complete content for each ID', () async {
+    final s = _Setup();
+    await s.backend.signIn();
+    await s.backend.appendChat([_entry('a')]);
+    final file = s.drive.nodes.values.singleWhere((n) => n.name == 's1.jsonl');
+    for (final row in [
+      _entry('a')..['text'] = 'changed',
+      _entry('b')..['at'] = 'later',
+      _entry('c')..['role'] = 'invalid',
+      _entry('d', session: 'other'),
+      _entry('e')..['day'] = '2026-02-31',
+      _entry('f')..remove('text'),
+      _entry('g')..remove('id'),
+    ]) {
+      final original = file.content = jsonEncode(row);
+      await expectLater(
+        s.backend.appendChat([_entry('a')]),
+        throwsA(isA<ChatFileProblem>()),
+      );
+      expect(file.content, original);
+      expect(file.trashed, isFalse);
+    }
+  });
+
+  test('01A never replace invalid UTF-8 with a replacement character during merge', () async {
+    final s = _Setup();
+    await s.backend.signIn();
+    await s.backend.appendChat([_entry('a')]);
+    final file = s.drive.nodes.values.singleWhere((n) => n.name == 's1.jsonl');
+    final bytes = utf8.encode(file.content);
+    s.drive.extra = (req) async => req.url.queryParameters['alt'] == 'media'
+        ? http.Response.bytes([...bytes, 0xff, 10], 200)
+        : null;
+    await expectLater(
+      s.backend.appendChat([_entry('b')]),
+      throwsA(isA<ChatFileProblem>().having((e) => e.message, 'line', contains('dòng 2'))),
+    );
+    expect(utf8.encode(file.content), bytes);
+    expect(file.trashed, isFalse);
   });
 
   test('bad chat entries are refused before anything is written', () async {

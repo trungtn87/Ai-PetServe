@@ -4,6 +4,8 @@
 
 [V3 “Z ơi”](owner/VOICE-WAKE.md) · Đã ghép vào main trên 2.42.0+4084. Mặc định tắt. Mở Cài đặt → Z nổi → Gọi “Z ơi” để học ba mẫu và bật một phiên cả khi dùng app khác. Chờ thử nhận giọng, độ trễ và pin trên điện thoại thật.
 
+[Ổn định dữ liệu · Đợt 01, kế hoạch 1.2](owner/ON-DINH-DU-LIEU-01.md) · T1–T3 trên nền 2.42.0+4084. Bảo toàn tệp chat và hàng chờ, giữ nháp đến khi lưu, hẹn lại MoneyFlow khi Drive trả 429. Đã viết và kiểm tra bằng dữ liệu giả. Chờ kiểm tra APK, thử điện thoại và Owner nghiệm thu. Chưa chuyển Đợt 02.
+
 [Sức khỏe trên Drive · 2.42.0+4084](owner/SUC-KHOE.md#trên-drive) · Xem 12 tháng trên máy, tự lưu số và đường đi khi đăng nhập Google, chép lại phần thiếu khi đổi máy. Đã viết, chờ Owner thử máy.
 
 [Z def · Làm mới giao diện · 2.41.0+4082](owner/Z-DEF.md#làm-mới-giao-diện) · Căn cứ gọn trên máy nhỏ, tranh quái và tháp mới, bộ lọc nâng cấp, cảnh báo trùm, so sánh bản lưu. Giữ nguyên luật chơi và bản lưu v10. Chờ thử điện thoại và Owner duyệt.

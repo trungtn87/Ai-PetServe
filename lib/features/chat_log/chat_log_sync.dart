@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import '../../core/storage/drive_hub_storage.dart';
 import '../drive_hub/drive_hub_service.dart';
 import '../memory/conversation_events.dart';
 import 'chat_log_store.dart';
@@ -99,9 +100,17 @@ class ChatLogSync {
   }
 
   Future<void> _run() async {
-    if (!await hub.isConfigured() || _disposed) return;
-    status.value = status.value.copyWith(running: true);
+    if (_disposed) return;
+    status.value = status.value.copyWith(
+      running: true,
+      needsScriptUpdate: false,
+    );
     try {
+      final connection = await hub.chatConnection();
+      if (!connection.isConfigured) {
+        if (!_disposed) status.value = status.value.copyWith(running: false);
+        return;
+      }
       final lease = await store.tryAcquireSyncLease();
       if (_disposed) {
         await lease?.release();
@@ -113,7 +122,7 @@ class ChatLogSync {
         schedule(const Duration(seconds: 2));
         return;
       }
-      final error = await _syncWithLease(lease);
+      final error = await _syncWithLease(lease, connection);
       if (_disposed) return;
       if (error == null) {
         status.value = status.value.copyWith(
@@ -126,14 +135,20 @@ class ChatLogSync {
         status.value = status.value.copyWith(running: false, error: error);
         schedule(retryAfter);
       }
-    } catch (e) {
+    } catch (_) {
       if (_disposed) return;
-      status.value = status.value.copyWith(running: false, error: '$e');
+      status.value = status.value.copyWith(
+        running: false,
+        error: 'Chưa đồng bộ được nhật ký. Z sẽ thử lại.',
+      );
       schedule(retryAfter);
     }
   }
 
-  Future<String?> _syncWithLease(ChatLogLease lease) async {
+  Future<String?> _syncWithLease(
+    ChatLogLease lease,
+    DriveHubConfig connection,
+  ) async {
     final heartbeat = Timer.periodic(ChatLogLease.lifetime ~/ 3, (timer) async {
       try {
         await lease.renew();
@@ -143,50 +158,92 @@ class ChatLogSync {
       }
     });
     try {
-      List<String>? known;
+      const changed =
+          'Có phiên chờ tài khoản Drive ban đầu. Hãy kiểm tra kết nối.';
+      final destination = chatDestination(connection);
+      if (destination == null) return changed;
+      Future<bool> current() async =>
+          connection.matches(await hub.chatConnection());
+
+      // A cursor advances even across a full page from a damaged session.
+      // Skip just that session for this pass. A later sync starts at the head.
+      ChatLogEntry? cursor;
+      final blocked = <String>{};
+      String? issue;
       while (!_disposed) {
-        // Also drain deletions queued while the previous upload was in flight.
-        final error = await _deletes(lease);
-        if (_disposed || error != null) return error;
-        final batch = await store.pendingEntries(limit: batchSize);
-        if (_disposed || batch.isEmpty) return null;
-        // Kho khóa lỗi không được chặn đồng bộ mãi: vẫn che khóa, mật khẩu và số thẻ theo mẫu.
-        if (known == null) {
-          try {
-            known = await secrets?.call() ?? const <String>[];
-          } catch (_) {
-            known = const <String>[];
+        for (final op in await store.pendingDeletes()) {
+          if (blocked.contains(op.session)) continue;
+          if (!await lease.claimSession(op.session, destination)) {
+            issue ??= changed;
+            blocked.add(op.session);
+            continue;
+          }
+          if (_disposed || !await current()) return changed;
+          final result = await hub.deleteChatSession(
+            connection: connection,
+            session: op.session,
+            days: op.days,
+            beforeTrash: lease.renew,
+          );
+          if (!await current()) return changed;
+          if (result.chatIssue != null) {
+            issue ??= result.chatIssue!.message;
+            blocked.add(op.session);
+            continue;
+          }
+          if (!result.ok) return _failure(result);
+          await lease.completeDelete(op.id);
+        }
+        final batch = await store.pendingEntries(
+          limit: batchSize,
+          after: cursor,
+        );
+        if (_disposed || batch.isEmpty) return issue;
+        cursor = batch.last;
+        final sessions = <String, List<ChatLogEntry>>{};
+        for (final entry in batch) {
+          if (!blocked.contains(entry.session)) {
+            (sessions[entry.session] ??= []).add(entry);
           }
         }
-        await lease.renew();
-        if (_disposed) return null;
-        final result = await hub.appendChat(
-          entries: [for (final entry in batch) toWire(entry, known: known)],
-          canWrite: lease.canWrite,
-        );
-        if (!result.ok) return _failure(result);
-        await lease.markSynced(batch.map((e) => e.uid));
+        if (sessions.isEmpty) continue;
+        for (final session in sessions.keys) {
+          if (!await lease.claimSession(session, destination)) {
+            issue ??= changed;
+            blocked.add(session);
+          }
+        }
+        final List<String> known;
+        try {
+          known = await secrets?.call() ?? const [];
+        } catch (_) {
+          return 'Chưa đọc được kho khóa. Tạm dừng tải tin lên Drive.';
+        }
+        for (final MapEntry(key: session, value: entries) in sessions.entries) {
+          if (_disposed || !await current()) return changed;
+          if (blocked.contains(session) || !await lease.canWrite(session)) {
+            continue;
+          }
+          final result = await hub.appendChat(
+            connection: connection,
+            entries: [for (final entry in entries) toWire(entry, known: known)],
+            canWrite: lease.canWrite,
+          );
+          if (!await current()) return changed;
+          if (result.chatIssue != null) {
+            blocked.add(session);
+            issue ??= result.chatIssue!.message;
+            continue;
+          }
+          if (!result.ok) return _failure(result);
+          await lease.markSynced(entries.map((e) => e.uid));
+        }
       }
-      return null;
+      return issue;
     } finally {
       heartbeat.cancel();
       await lease.release();
     }
-  }
-
-  Future<String?> _deletes(ChatLogLease lease) async {
-    for (final op in await store.pendingDeletes()) {
-      await lease.renew();
-      if (_disposed) return null;
-      final result = await hub.deleteChatSession(
-        session: op.session,
-        days: op.days,
-        beforeTrash: lease.renew,
-      );
-      if (!result.ok) return _failure(result);
-      await lease.completeDelete(op.id);
-    }
-    return null;
   }
 
   String _failure(DriveHubResult result) {
@@ -196,7 +253,7 @@ class ChatLogSync {
       }
       return 'Cần cập nhật Apps Script lên bản mới để lưu chat lên Drive.';
     }
-    return result.error ?? result.message ?? 'Không gửi được lên Drive.';
+    return 'Chưa đồng bộ được nhật ký. Z sẽ thử lại.';
   }
 
   /// Dạng một tin gửi lên Apps Script, đã che bí mật và giới hạn độ dài.

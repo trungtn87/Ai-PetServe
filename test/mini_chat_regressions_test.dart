@@ -33,6 +33,23 @@ class _Brain implements AiBrainProvider {
   }
 }
 
+class _SlowStorage extends InMemoryChatRepository {
+  final write = Completer<void>();
+  int attempts = 0;
+
+  @override
+  Future<ChatMessage?> insertMessageIfSession(
+    ChatMessage message,
+    int session,
+  ) async {
+    if (message.role == ChatRole.user) {
+      attempts++;
+      await write.future;
+    }
+    return super.insertMessageIfSession(message, session);
+  }
+}
+
 class _Bridge implements OverlayBridge {
   final incoming = StreamController<OverlayMessage>.broadcast();
   @override
@@ -74,6 +91,144 @@ MiniChatPanel panel(
 );
 
 void main() {
+  for (final overlay in [false, true]) {
+    const original = '  Kể chuyện về mùa xuân  ';
+    Widget chat(_SlowStorage repo, _Brain brain, TextEditingController draft) =>
+        host(
+          SizedBox(
+            width: 332,
+            height: 430,
+            child: panel(
+              repo,
+              brain: brain,
+              draft: draft,
+              open: overlay ? () async => true : null,
+            ),
+          ),
+        );
+
+    Future<void> submit(WidgetTester tester) async {
+      await tester.enterText(find.byType(TextField), original);
+      await tester.testTextInput.receiveAction(TextInputAction.send);
+      await tester.pump();
+    }
+
+    testWidgets(
+      '01E local commit during collapse clears only the saved text, overlay=$overlay',
+      (tester) async {
+        final repo = _SlowStorage();
+        final brain = _Brain();
+        final draft = TextEditingController();
+        addTearDown(draft.dispose);
+        await tester.pumpWidget(chat(repo, brain, draft));
+        await tester.pumpAndSettle();
+        await submit(tester);
+        expect(draft.text, original);
+        await tester.pumpWidget(const SizedBox());
+        repo.write.complete();
+        await tester.pump();
+        await tester.pumpWidget(chat(repo, brain, draft));
+        await tester.pumpAndSettle();
+        expect(draft.text, isEmpty);
+        expect(repo.attempts, 1);
+        expect((await repo.getAllMessages()).first.content, original.trim());
+        brain.pending[original.trim()]!.complete(const AiResponse(text: 'ok'));
+        await tester.pumpAndSettle();
+        expect(await repo.countMessages(), 2);
+      },
+    );
+
+    testWidgets('01E storage failure preserves exact draft, overlay=$overlay', (
+      tester,
+    ) async {
+      final repo = _SlowStorage();
+      final brain = _Brain();
+      final draft = TextEditingController();
+      addTearDown(draft.dispose);
+      await tester.pumpWidget(chat(repo, brain, draft));
+      await tester.pumpAndSettle();
+      await submit(tester);
+      expect(repo.attempts, 1);
+      expect(draft.text, original);
+      repo.write.completeError(StateError('test'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Chưa lưu được tin'), findsOneWidget);
+      expect(draft.text, original);
+      expect(brain.pending, isEmpty);
+      expect(await repo.countMessages(), 0);
+    });
+
+    testWidgets(
+      '01E/01F keep newer draft and never retry after AI exception, overlay=$overlay',
+      (tester) async {
+        final repo = _SlowStorage();
+        final brain = _Brain();
+        final draft = TextEditingController();
+        addTearDown(draft.dispose);
+        await tester.pumpWidget(chat(repo, brain, draft));
+        await tester.pumpAndSettle();
+        await submit(tester);
+        await tester.enterText(find.byType(TextField), 'nháp B');
+        await tester.testTextInput.receiveAction(TextInputAction.send);
+        await tester.pump();
+        repo.write.complete();
+        await tester.pump();
+        expect(brain.pending.keys, [original.trim()]);
+        expect(draft.text, 'nháp B');
+        brain.pending[original.trim()]!.completeError(StateError('fake'));
+        await tester.pumpAndSettle();
+        expect(find.textContaining('Tin đã lưu trên máy'), findsOneWidget);
+        expect(draft.text, 'nháp B');
+        expect(repo.attempts, 1);
+        expect((await repo.getAllMessages()).single.content, original.trim());
+      },
+    );
+
+    testWidgets(
+      '01E session changes while saving, keep separate across collapse, overlay=$overlay',
+      (tester) async {
+        final repo = _SlowStorage();
+        final brain = _Brain();
+        final draft = TextEditingController();
+        addTearDown(draft.dispose);
+        await tester.pumpWidget(chat(repo, brain, draft));
+        await tester.pumpAndSettle();
+        await submit(tester);
+        await ConversationEvents.clear(repo);
+        await tester.pump();
+        repo.write.complete();
+        await tester.pumpAndSettle();
+        await tester.pumpWidget(const SizedBox());
+        await tester.pumpWidget(chat(repo, brain, draft));
+        await tester.pumpAndSettle();
+        expect(draft.text, isEmpty);
+        expect(brain.pending, isEmpty);
+        expect(await repo.countMessages(), 0);
+        expect(find.byTooltip('Sao chép nháp'), findsOneWidget);
+        final messenger = tester.binding.defaultBinaryMessenger;
+        String? copied;
+        messenger.setMockMethodCallHandler(SystemChannels.platform, (
+          call,
+        ) async {
+          if (call.method == 'Clipboard.setData') {
+            copied = call.arguments['text'] as String;
+          }
+          return null;
+        });
+        addTearDown(
+          () =>
+              messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+        );
+        await tester.tap(find.byTooltip('Sao chép nháp'));
+        await tester.pumpAndSettle();
+        expect(copied, original);
+        await tester.tap(find.byTooltip('Bỏ nháp'));
+        await tester.pumpAndSettle();
+        expect(find.byTooltip('Sao chép nháp'), findsNothing);
+      },
+    );
+  }
+
   for (final code in ['CLAUDE_TIMEOUT', 'CLAUDE_HTTP_529']) {
     testWidgets('$code remains visible for a normal AI turn', (tester) async {
       final repo = InMemoryChatRepository();

@@ -7,7 +7,7 @@ import '../core/backup.dart';
 import '../core/chapters.dart';
 import '../core/config.dart';
 import '../core/game.dart'
-    show Herd, scoutWaves, BattlePlan, Combo, Deputy, surgeCost;
+    show ZoneMachine, Herd, scoutWaves, BattlePlan, Combo, Deputy, surgeCost;
 import '../core/catalog.dart';
 import '../core/progress.dart';
 import '../core/storage.dart';
@@ -1427,6 +1427,17 @@ class _BaseState extends State<Base> {
               'Cột điện + Tia laser · ${combo.detail} (khi gắn Laser phá màng)',
             _ => '${combo.label} · ${combo.detail}',
           }, style: const TextStyle(color: GcColors.core)),
+        if (ZoneMachine.at(chapterOf(n)) case final machine?)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              machine.hint,
+              style: TextStyle(
+                color: machine.color,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
         _heading('Kỹ năng chủ động', skills.length, 2),
         Wrap(
           spacing: 10,

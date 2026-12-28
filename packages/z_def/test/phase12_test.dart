@@ -135,6 +135,9 @@ void main() {
       for (final rig in ['ray', 'mortar', 'fire'])
         for (var i = 0; i < 8; i++) 'rig_${rig}_$i',
       'rock',
+      'zm_plate',
+      for (final machine in ['press', 'vent', 'acid', 'chute', 'cocoon'])
+        for (final i in [0, 1]) 'zm_${machine}_$i',
       'block_0',
       // Ba trùm của 16A gồm nhiều tranh rời.
       ...['crate', 'giftbox', 'medal1', 'medal2', 'medal3'],
@@ -159,7 +162,10 @@ void main() {
     // thêm tối đa 1,5 MB và ba trùm mới dùng chừng 0,33 MB. Phiếu 17 cũng cho
     // thêm 1,5 MB, ba tháp mới dùng 0,46 MB. Phiếu 18 cho thêm 1 MB, ba máy và
     // ba tháp ghép dùng 0,31 MB.
-    expect(bytes, lessThan(5 * 1024 * 1024));
+    // 1B thêm một tấm riêng. Phần còn lại, kể cả index, vẫn dưới 5 MiB.
+    final machines = File('${art.path}/zone_machines.webp').lengthSync();
+    expect(machines, lessThanOrEqualTo(68108));
+    expect(bytes - machines, lessThan(5 * 1024 * 1024));
   });
 
   testWidgets('Tranh hỏng thì vẽ hình thay thế, trận không dừng', (

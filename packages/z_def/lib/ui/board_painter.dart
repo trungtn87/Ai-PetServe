@@ -19,6 +19,7 @@ import 'zones.dart';
 part 'board_effects.dart';
 part 'board_mech.dart';
 part 'board_core.dart';
+part 'board_machine.dart';
 
 /// Tất cả tọa độ chạm và vẽ dùng chung hình chữ nhật 7 × 14. Tranh sàn và
 /// quái được tràn ra ngoài hình này, nơi đặt bảng tự cắt mép.
@@ -83,6 +84,7 @@ class BoardPainter extends CustomPainter {
     }
     _splats(canvas, w, h, cell);
     _zones(canvas, w, h, cell);
+    if (game.machine case final machine?) _machine(canvas, machine, w, h);
     final slot = selected;
     if (slot != null) {
       final tower =
@@ -108,9 +110,7 @@ class BoardPainter extends CustomPainter {
     }
 
     final robots = [...game.robots]..sort((a, b) => a.y.compareTo(b.y));
-    final spots = {
-      for (final r in robots) r.id: robotCenter(r, size, game.tick),
-    };
+    final spots = {for (final r in robots) r.id: _movingCenter(r, size)};
     _mechFire(canvas, w, h, cell);
     for (final r in robots) {
       if (r.prone) continue;
@@ -120,10 +120,17 @@ class BoardPainter extends CustomPainter {
     for (final r in robots) {
       _robot(canvas, cell, spots[r.id]!, r);
     }
-    _dogs(canvas, w, h, cell);
-    for (final r in robots) {
-      _status(canvas, cell, spots[r.id]!, r);
+    if (game.machine case final m? when m.kind == ZoneMachine.press) {
+      _pressPlate(canvas, m, w, h);
     }
+    _dogs(canvas, w, h, cell);
+    final crowd = game.machine != null && robots.length >= 80
+        ? _CrowdEffects()
+        : null;
+    for (final r in robots) {
+      _status(canvas, cell, spots[r.id]!, r, crowd);
+    }
+    crowd?.paint(canvas, cell);
     if (slot != null) {
       final focus = game.at(slot)?.focus;
       final p = focus == null ? null : spots[focus];
@@ -741,7 +748,13 @@ class BoardPainter extends CustomPainter {
     }
   }
 
-  void _status(Canvas canvas, double cell, Offset c, Robot r) {
+  void _status(
+    Canvas canvas,
+    double cell,
+    Offset c,
+    Robot r,
+    _CrowdEffects? crowd,
+  ) {
     if (r.prone) return;
     if (r.herd == Herd.crab && r.iceBlock > 0) {
       canvas.drawRect(
@@ -766,15 +779,16 @@ class BoardPainter extends CustomPainter {
       ].indexed) {
         final base = p + d * cell * k;
         final tall = cell * (i == 1 ? .34 : .26) * k;
-        canvas.drawPath(
-          Path()
-            ..moveTo(base.dx - tall * .35, base.dy)
-            ..lineTo(base.dx, base.dy - tall)
-            ..lineTo(base.dx + tall * .35, base.dy)
-            ..lineTo(base.dx, base.dy + tall * .2)
-            ..close(),
-          Paint()..color = const Color(0xd9dff8ff),
-        );
+        final ice = crowd?.ice ?? Path();
+        ice
+          ..moveTo(base.dx - tall * .35, base.dy)
+          ..lineTo(base.dx, base.dy - tall)
+          ..lineTo(base.dx + tall * .35, base.dy)
+          ..lineTo(base.dx, base.dy + tall * .2)
+          ..close();
+        if (crowd == null) {
+          canvas.drawPath(ice, Paint()..color = const Color(0xd9dff8ff));
+        }
       }
     } else if (r.slowed) {
       // Thân đã nhuộm xanh nên một bông tuyết là đủ.
@@ -788,7 +802,11 @@ class BoardPainter extends CustomPainter {
     }
     // Quái bị chó máy giữ đã có con chó bên cạnh, không quấn cáp.
     if (r.bound > 0 && !game.dogs.any((d) => d.held.contains(r))) {
-      _wrap(canvas, p, cell * k);
+      if (crowd == null) {
+        _wrap(canvas, p, cell * k);
+      } else {
+        crowd.wrap(p, cell * k);
+      }
     }
     if (r.markTicks > 0) {
       _marked(
@@ -1186,8 +1204,7 @@ class BoardPainter extends CustomPainter {
     for (final n in game.numbers) {
       final age = game.tick - n.tick;
       final point =
-          robotCenter(n.target, size, game.tick) -
-          Offset(0, cell * (.72 + age * .03));
+          _movingCenter(n.target, size) - Offset(0, cell * (.72 + age * .03));
       final label = n.amount < 1000
           ? (n.amount / 1000).toStringAsFixed(1)
           : '${(n.amount / 1000).round()}';

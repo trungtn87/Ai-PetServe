@@ -42,6 +42,93 @@ Chạy đối chứng trong `packages/z_def` bằng `CHEST_CONTROL=1 flutter tes
 | Chương | [Ảnh](../../packages/z_def/test/goldens/linux/chests_412_chapter.png) | [Ảnh](../../packages/z_def/test/goldens/linux/chests_360_chapter.png) | [Ảnh](../../packages/z_def/test/goldens/linux/chests_320_chapter.png) |
 | Mục lục | [Ảnh](../../packages/z_def/test/goldens/linux/chests_412_index.png) | [Ảnh](../../packages/z_def/test/goldens/linux/chests_360_index.png) | [Ảnh](../../packages/z_def/test/goldens/linux/chests_320_index.png) |
 
+## Máy của khu
+
+**1B · 2.34.0+4075 · Chờ thử điện thoại và duyệt merge.** [Yêu cầu](z-def-may-cua-khu/cau-lenh.md) · [Hình mẫu](z-def-may-cua-khu/mau-may-cua-khu.png) · [Tranh trong game](../../packages/z_def/assets/art/zone_machines.webp)
+
+Mỗi bài chiến dịch từ Chương 6 dùng máy của khu, kể cả bài trùm và bài đã lưu. Trinh sát ghi tác dụng ngay trên phần kỹ năng. Trong trận, giữ nút để xem lại. Chỉ chạm một lần khi có lượt và quái trong vùng. Càng đông quái lúc bấm càng mạnh, tối đa 150%. Máy tự nạp sau 20 giây giao chiến, kể cả khi đang chạy. Ba chấm là ba lượt có thể để dành tới Đánh tiếp. Máy đánh giúp cũng biết chờ dồn quái.
+
+| Khu | Máy đang chạy | Tác dụng ở 100% |
+|---|---|---|
+| Nhà máy | [Máy ép](../../packages/z_def/test/goldens/linux/machine_press.png) | Hàng 6–8, mất 60% máu |
+| Kho lạnh | [Van khí lạnh](../../packages/z_def/test/goldens/linux/machine_vent.png) | Hàng 5–11, cả quái bay, đông 4 giây và mất 15% máu |
+| Nhiễm độc | [Van axit](../../packages/z_def/test/goldens/linux/machine_acid.png) | Hàng 8–10, ngập 6 giây, mất 8% máu mỗi giây và 4 giáp |
+| Lò luyện | [Máng gang](../../packages/z_def/test/goldens/linux/machine_chute.png) | Cột nhiều điểm nhất, hàng 3–13, cháy 5 giây, mất 5% máu mỗi giây |
+| Hang nữ chúa | [Kén nổ](../../packages/z_def/test/goldens/linux/machine_cocoon.png) | Hai cột mỗi bên, hàng 3–13, cả quái bay, lùi 2 ô và mất 5% máu |
+
+Sức máy chốt lúc bấm. Axit và gang vẫn đánh quái vào sau. Thống kê máy tách khỏi tháp, thông thạo và thử thách. Ba đợt cuối tăng dần tới ×2 ở Chương 4–11, ×6 ở Chương 12–60 và ×3,4 từ Chương 61. Giữ hệ số Đánh tiếp và cách tính linh kiện. Luật 14 ghi cờ máy, bản ghi 9–13 giữ lịch và hệ số cũ.
+
+### Kết quả đo 1B
+
+Bot thường dùng hạt 1–6, đội cố định và bot giỏi dùng hạt 1–3. Mỗi hạt nặng như nhau. Chương 12–60 có 245 bài mỗi hạt, Chương 61–120 có 300. Bốn cột chiến thuật là tỷ lệ thắng ngay lần đầu của bot thường. Bản 2.31 chạy lại với M cũ và tắt máy. Bot bấm ngay thử ở từng nhịp khi nút sáng. Bot để dành quyết định cùng lúc với các thao tác khác, theo cùng điều kiện như Máy đánh giúp.
+
+- Chương 12–60, để dành thắng 1.009/1.470 bài ngay lần đầu, hơn bấm ngay 38 bài (2,59 điểm phần trăm) và thấp hơn 2.31 0,61 điểm. Đội cố định 3★ lần đầu từ 47,21% xuống 42,18%. Bot giỏi 3★ trong ba lượt từ 92,11% lên 93,33%.
+- Chương 61–120, tỷ lệ thắng ngay tăng 0,72 điểm. Đánh tiếp lệch dưới 0,5 đợt ở cả hai nhóm. Thời gian tính theo giây ×1, gồm các lần đánh lại, tách riêng Đánh tiếp.
+- Mọi trận đo đều kết thúc. Không kẹt khi dùng máy tới Chương 120. Đối chứng 2.31 kẹt bài 469 hạt 3, không bấm với M mới kẹt bài 65 hạt 2. Kẹt nghĩa là hết 40 lần thử mà chưa thắng.
+- Các ngưỡng bot áp dụng cho cả nhóm chương. Riêng Kho lạnh và Hang nữ chúa, không bấm chỉ thắng ngay khoảng 54%. Riêng Lò luyện, bot giỏi đạt 86% trong ba lượt. Ở Khu nhiễm độc, ba chiến thuật cùng đạt 70%.
+
+#### Chương 12–60
+
+| Khu | 2.31 % | Để dành % | Bấm ngay % | Không bấm % | Cố định 3★ đầu % | Giỏi 3★ ≤3 % |
+|---|---:|---:|---:|---:|---:|---:|
+| Chung | 69,25 | 68,64 | 66,05 | 64,08 | 42,18 | 93,33 |
+| Máy ép | 74,33 | 77,00 | 74,67 | 74,00 | 56,00 | 94,00 |
+| Van khí lạnh | 65,00 | 63,33 | 58,33 | 54,00 | 36,00 | 100,00 |
+| Van axit | 68,67 | 70,00 | 70,00 | 70,00 | 39,33 | 96,00 |
+| Máng gang | 74,67 | 68,67 | 65,33 | 67,33 | 41,33 | 86,00 |
+| Kén nổ | 62,96 | 63,70 | 61,48 | 54,07 | 37,78 | 90,37 |
+
+| Khu | Giây cũ | Giây mới | Lượt thường | Lượt giỏi | Đánh tiếp cũ | Đánh tiếp mới |
+|---|---:|---:|---:|---:|---:|---:|
+| Chung | 301,34 | 315,46 | 5,62 | 6,37 | 2,73 | 2,77 |
+| Máy ép | 282,63 | 284,89 | 4,03 | 4,63 | 3,22 | 3,24 |
+| Van khí lạnh | 311,02 | 334,41 | 6,59 | 6,77 | 2,31 | 2,52 |
+| Van axit | 300,89 | 308,36 | 1,99 | 2,59 | 2,60 | 2,34 |
+| Máng gang | 322,90 | 328,35 | 6,69 | 8,17 | 3,00 | 3,16 |
+| Kén nổ | 293,07 | 326,77 | 9,39 | 9,19 | 2,53 | 2,57 |
+
+#### Chương 61–120
+
+| Khu | 2.31 % | Để dành % | Giây mới | Lượt thường | Đánh tiếp cũ | Đánh tiếp mới |
+|---|---:|---:|---:|---:|---:|---:|
+| Chung | 56,56 | 57,28 | 235,60 | 4,98 | 2,43 | 2,24 |
+| Máy ép | 46,67 | 50,00 | 209,60 | 2,92 | 2,65 | 2,27 |
+| Van khí lạnh | 56,94 | 60,56 | 245,13 | 6,34 | 2,43 | 2,45 |
+| Van axit | 51,11 | 49,72 | 202,09 | 2,72 | 1,90 | 1,50 |
+| Máng gang | 63,33 | 60,83 | 274,16 | 6,61 | 2,51 | 2,62 |
+| Kén nổ | 64,72 | 65,28 | 271,75 | 8,07 | 2,65 | 2,34 |
+
+#### Sức từng máy và tải khi có 160 quái
+
+So sánh trên cùng 60 lịch thường, mỗi lịch ba hạt 1–3, giữ thời tiết và đường, bỏ thay loài theo khu. Vì phiếu chưa chỉ định đội tháp, phép đo dùng sáu ghế lần lượt là Súng liên thanh, Cột điện, Tia laser, Đại bác, Súng liên thanh và Đại bác. Dò sáu lần bằng chia đôi để tìm mức máu còn giữ được tường, tính theo máu gốc của lịch. Dưới độ phân giải thì tính 0. Trung bình khi tắt máy là **0,3044**, khác mốc 0,378 trong phiếu. Tỷ số lấy trên cùng đội và lịch của lần đo này.
+
+| Máy | Mức máu ban đầu | Sau chỉnh | Tỷ số sau chỉnh | Nhịp luật (ms) | Lệnh vẽ |
+|---|---:|---:|---:|---:|---:|
+| Máy ép | 0,3991 | 0,3991 | 1,3113 | 0,215 | 761 |
+| Van khí lạnh | 0,3863 | 0,3863 | 1,2690 | 0,019 | 785 |
+| Van axit | 0,4121 | 0,3835 | 1,2597 | 0,291 | 788 |
+| Máng gang | 0,4280 | 0,4086 | 1,3424 | 0,029 | 496 |
+| Kén nổ | 0,3569 | 0,3569 | 1,1724 | 0,048 | 668 |
+
+Ban đầu Van axit đạt ×1,3538 và Máng gang ×1,4061. Hạ axit từ 11% xuống 8% máu/giây (−27,27%), gang từ 6% xuống 5% (−16,67%). Giữ các số khác của phiếu. Cả năm nằm trong khoảng ×1,15–1,35. Đo nhịp luật trên Linux khi máy chạy, lấy số lệnh vẽ cao nhất giữa hiệu ứng. Đây là số trên môi trường phát triển, chờ đối chiếu trên CI và điện thoại.
+
+#### Kiểm tra lại
+
+Trong `packages/z_def`, chạy `ZM=save,normal,1 flutter test --no-pub -r expanded test/machine_measure.dart` rồi lưu đầu ra từng hạt. Dùng `before` để mô phỏng 2.31, `save` để dành, `immediate` bấm ngay, `never` không bấm. Đổi `normal` thành `fixed` hoặc `skilled` cho đội cố định hoặc bot giỏi. Tổng hợp bằng `dart run tool/machine_report.dart` kèm các tệp đầu ra. Đo sức bằng `dart run tool/machine_power.dart 1`, thay 1 bằng 2 rồi 3. Bảng chiến dịch dùng cùng hàm đo biên dịch Dart AOT để chạy nhiều hạt.
+
+- Luật và phát lại ở `zone_machine_test.dart`. Nút, giữ xem luật, tạm dừng, bảy ảnh và giới hạn tải ở `zone_machine_ui_test.dart`. Máy đánh giúp thử thêm đội gọn trong 24 phương án, giữ nguyên test 10 bài cũ.
+- Test cũ đổi M ở `fusion_waves_test.dart`, thêm phép đo ở `fusion_measure.dart`. Theo xác nhận của Owner, `phase12_test.dart` thêm đúng 11 khung, giới hạn riêng WebP 68.108 byte, phần còn lại gồm cả index vẫn dưới 5 MiB (5.186.045 byte).
+- Ảnh chuẩn cập nhật ở Chương 6 trở đi gồm `fusion_drag`, `fusion_selected`, `fusion_rare`, `herd_overlay`, `phase6` và hai ảnh chuẩn bị `fusion_prepare` (gợi ý máy), `scout_lanes` (máu đầu đàn theo M).
+
+### Thử trên điện thoại
+
+- [ ] Mở bài cũ ở Chương 5 rồi Chương 6. Kiểm tra tên máy trong Trinh sát, giữ nút, [đếm giây](../../packages/z_def/test/goldens/linux/machine_empty.png), bấm khi có viền sáng và thử giữ tới ba lượt.
+- [ ] Thử năm khu ở ×1 và ×2. Chọn tháp giữa sân khi máy chạy. Thử giảm hiệu ứng, tạm dừng, chuyển ứng dụng và quay lại.
+- [ ] Thử trùm và [Đánh tiếp ở 360 điểm](../../packages/z_def/test/goldens/linux/machine_extra.png), gọi máy chiến đấu riêng. Xem số lần chạy, sát thương và thời gian đóng băng ở kết quả.
+- [ ] Chơi lại bằng Máy đánh giúp. Kiểm tra Sinh tồn và Lái máy không có nút mới.
+
+**Quay lại.** Bỏ hai commit của 1B trên nhánh thử. Giữ khóa `z_def.save.v10` và schema 10. Bản ghi luật 14 chỉ phát trên bản có hỗ trợ máy.
+
 ## Menu giữ Z
 
 **2.31.0+4072 · Chờ thử máy.** Khi dùng ứng dụng khác, giữ Z rồi chạm **Z def**. Nếu game đang mở, trở lại đúng màn đang chơi. Ô ở Trang chủ và menu dùng chung màn game, bản lưu máy và sao lưu Drive. Để về menu cũ, vào **Cài đặt → Z nổi → Menu giữ Z** rồi tắt **Z def**.

@@ -406,7 +406,13 @@ class Scenario {
         waves.last,
       ],
       added: 2,
-      power: power ?? (chapter >= 12 && chapter <= 60 ? 4.3 : 2),
+      power:
+          power ??
+          (chapter < 12
+              ? 2
+              : chapter <= 60
+              ? 6
+              : 3.4),
     );
   }
 

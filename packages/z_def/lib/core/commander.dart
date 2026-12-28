@@ -150,6 +150,7 @@ class SiegeCommander {
     _build();
     if (g.fighting) {
       _skills();
+      g.useMachine();
       _upgrade();
       _surge();
       if (g.fusionOpen && !g.surgeOpen && g.towers.length == g.seats.length) {

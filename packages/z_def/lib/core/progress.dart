@@ -287,9 +287,10 @@ class Progress {
         : afterWeather * 110 ~/ 100;
   }
 
+  static const missionPercent = 10;
   // Máy đánh giúp và tự chơi cùng nhận một lần cho mỗi bài.
   int _missionBonus(int level, int reward, bool good) =>
-      good && missionRewards.add(level) ? reward ~/ 5 : 0;
+      good && missionRewards.add(level) ? reward * missionPercent ~/ 100 : 0;
 
   Payout finish({
     required int level,

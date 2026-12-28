@@ -265,10 +265,48 @@ void main() {
     final first = settle(2, good: true);
     p = Progress.decode(p.encode());
     final again = settle(2, good: true);
-    expect(first.missionBonus, again.parts ~/ 5);
+    expect(first.missionBonus, again.parts ~/ 10);
     expect(again.missionBonus, 0);
     expect(first.parts, again.parts + first.missionBonus);
     expect(p.stars[n], 2);
+  });
+
+  test('Bài đã thắng giữ sao, dùng chung lối thoát và thưởng với máy', () {
+    const n = 29;
+    var p = Progress()..chapter = 6;
+    for (int i = 1; i <= n; i++) {
+      p.stars[i] = 3;
+    }
+    p.generated[n] = scenario(n).original;
+    DeputyPay deputy(bool won) => p.finishDeputy(
+      level: n,
+      killsReward: 100,
+      waves: 6,
+      won: won,
+      missionGood: won,
+      now: DateTime.utc(2026, 12, 28),
+    );
+    for (int i = 0; i < 5; i++) {
+      expect(deputy(false).missionBonus, 0);
+    }
+    p = Progress.decode(p.encode());
+    expect(p.easeMission(n), isTrue);
+    p = Progress.decode(p.encode());
+    expect(p.battle(n)!.missionFor(n), isNull);
+    expect(p.relief[n]!.left, 1);
+    p.finish(level: n, earnedStars: 2, killsReward: 100, waves: 6);
+    expect(p.stars[n], 3);
+    expect(deputy(true).missionBonus, greaterThan(0));
+    p = Progress.decode(p.encode());
+    final again = p.finish(
+      level: n,
+      earnedStars: 3,
+      killsReward: 100,
+      waves: 6,
+      stats: start(n).matchStats,
+    );
+    expect(again.missionBonus, 0);
+    expect(p.stars[n], 3);
   });
 
   test('Máy đánh giúp nhắm ổ rồi trở về ưu tiên cũ', () {

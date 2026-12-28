@@ -1644,11 +1644,13 @@ class _BaseState extends State<Base> {
             style: const TextStyle(color: GcColors.energy),
           ),
         const SizedBox(height: 6),
-        if (r.losses >= Relief.every && now.missionFor(n) != null)
+        if (r.losses >= Relief.every && now.missionFor(n) != null) ...[
+          const Text('Bỏ việc không tốn lượt bỏ luật. Bài tối đa 2 sao.'),
           OutlinedButton(
             onPressed: () => apply(p.easeMission(n)),
             child: const Text('Về bài giữ tường'),
           ),
+        ],
         if (r.left > 0) ...[
           const Text(
             'Chọn một cách để đi tiếp. Bỏ luật thì bài tối đa 2 sao, thắng rồi chơi lại đủ luật vẫn lấy được 3 sao.',

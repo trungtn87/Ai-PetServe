@@ -158,33 +158,39 @@ void main() {
     });
 
     test('160 quái · ${kind.label}', () {
-      final g =
-          Game(
-              sample(n),
-              seed: 1,
-              level: n,
-              zoneMachines: true,
-              missions: true,
-              freeFusion: true,
-            )
-            ..wave = 1
-            ..start()
-            ..steps(8 * hz);
-      final m = g.mission!;
-      for (int i = 0; i < 160; i++) {
-        g.robots.add(
-          Robot(100 + i, RobotType.heavy, 1 + i % 7, health: 100000)
-            ..distance = 5 * units
-            ..bound = 2000,
-        );
+      Game crowd() {
+        final g =
+            Game(
+                sample(n),
+                seed: 1,
+                level: n,
+                zoneMachines: true,
+                missions: true,
+                freeFusion: true,
+              )
+              ..wave = 1
+              ..start();
+        if (kind == MissionKind.thief) g.steps(8 * hz);
+        for (int i = 0; i < 160; i++) {
+          g.robots.add(
+            Robot(100 + i, RobotType.heavy, 1 + i % 7, health: 100000)
+              ..distance = 5 * units
+              ..bound = 2000,
+          );
+        }
+        return g;
       }
-      // Chạy nóng vòng lặp có đủ đám đông trước khi bấm giờ.
-      g.steps(120);
+
+      // Chạy nóng trên bàn riêng để không tính lúc máy ảo biên dịch.
+      // Bàn đo bắt đầu từ đầu chặng, xe vẫn chạy suốt 500 nhịp.
+      crowd().steps(1500);
+      final g = crowd(), m = g.mission!;
       final before = g.tick;
       final watch = Stopwatch()..start();
       g.steps(500);
       watch.stop();
       expect(g.tick - before, 500);
+      expect(g.robots.length, greaterThanOrEqualTo(160));
       final canvas = TestRecordingCanvas();
       board(g).paint(canvas, const Size(364, 700));
       final us = watch.elapsedMicroseconds / 500,

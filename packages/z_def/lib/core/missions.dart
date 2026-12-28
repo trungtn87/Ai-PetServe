@@ -39,13 +39,13 @@ class Mission {
   Mission(this.kind, this.path, this.waves, int wall, int chapter)
     : maxHealth = switch (kind) {
         MissionKind.truck => wall * hz ~/ 2,
-        MissionKind.drill => wall * hz * (chapter >= 61 ? 28 : 25) ~/ 100,
+        MissionKind.drill => wall * hz * (chapter >= 61 ? 34 : 25) ~/ 100,
         _ => 0,
       } {
     if (kind == MissionKind.drill) {
       travel = path.lastIndexWhere((c) => c.row == 8) * units + units ~/ 2;
-      _locate();
     }
+    if (maxHealth > 0) _locate();
   }
 
   static const leg = 18 * hz, incubation = 40 * hz;
@@ -144,7 +144,7 @@ class Mission {
     final factor = hive
         ? 5.5
         : chapterOf(g.level) >= 61
-        ? 2.6
+        ? 2.8
         : 4;
     final r = Robot(
       g._robotId++,

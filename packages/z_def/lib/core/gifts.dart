@@ -301,6 +301,10 @@ extension GiftRules on Progress {
       played,
     );
     final reward = full ? whole : whole ~/ 3;
+    if (played?.missionFor(level) != null ||
+        played?.eased.contains('mission') == true) {
+      _countLoss(level, won ? 1 : 0);
+    }
     final bonus = _missionBonus(level, reward, won && missionGood);
     parts += reward + bonus;
     return (

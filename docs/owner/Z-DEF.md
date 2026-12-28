@@ -12,13 +12,14 @@ Owner duyệt giai đoạn 11 lúc 00:01 ngày 24/12/2026 và giao Claude viết
 
 Từ Chương 6, mở bài 2 hoặc 4 có đường đi để xem việc ở Trinh sát. Chạm vào bài đã thắng vẫn thấy việc và giữ kỷ lục sao. Vẫn đặt, nâng, ghép tháp và dùng máy của khu như cũ. Quái thường còn 90% máu. Đầu đàn giữ máu cũ. Đánh tiếp chỉ giữ tường.
 
-| Thử ở chiến dịch | Cách qua | Điều kiện thêm 20% linh kiện | Ảnh 412 × 915 |
+| Thử ở chiến dịch | Cách qua | Điều kiện thêm 10% linh kiện | Ảnh 412 × 915 |
 |---|---|---|---|
 | 6 · 2 · Phá ổ | Phá trước 40 giây hoặc hạ Gã khổng lồ sau khi nở. Chỉ thua khi vỡ tường. | Phá cả ba ổ | [Trinh sát](../../packages/z_def/test/goldens/linux/mission_hive_scout.png) · [Trận](../../packages/z_def/test/goldens/linux/mission_hive.png) · [Thua](../../packages/z_def/test/goldens/linux/mission_hive_lost.png) |
 | 6 · 4 · Hộ tống xe | Che đường xe tự chạy từ đợt 2. Xe tới cổng thì an toàn. | Xe còn ít nhất nửa máu | [Trinh sát](../../packages/z_def/test/goldens/linux/mission_truck_scout.png) · [Trận](../../packages/z_def/test/goldens/linux/mission_truck.png) · [Thua](../../packages/z_def/test/goldens/linux/mission_truck_lost.png) |
 | 7 · 2 · Chặn kẻ trộm | Hạ kẻ đang ôm lõi trước khi nó chạy khỏi sân. Mất ba lõi thì thua. | Không mất lõi | [Trinh sát](../../packages/z_def/test/goldens/linux/mission_thief_scout.png) · [Trận](../../packages/z_def/test/goldens/linux/mission_thief.png) · [Thua](../../packages/z_def/test/goldens/linux/mission_thief_lost.png) |
 | 7 · 4 · Giữ máy khoan | Đặt tháp che vị trí được đánh dấu ở hàng 8. Máy hỏng thì thua. | Máy còn ít nhất nửa máu | [Trinh sát](../../packages/z_def/test/goldens/linux/mission_drill_scout.png) · [Trận](../../packages/z_def/test/goldens/linux/mission_drill.png) · [Thua](../../packages/z_def/test/goldens/linux/mission_drill_lost.png) |
 
+- Xe có 50% máu tường. Máy khoan có 25%, từ Chương 61 có 34%. Ổ có máu gấp 5,5 lần Gã khổng lồ, kẻ trộm gấp 4 lần, từ Chương 61 gấp 2,8 lần.
 - Thưởng một lần mỗi bài khi thắng đủ điều kiện, kể cả bài đã thắng trước cập nhật. Tự đánh và Máy đánh giúp dùng chung danh sách. Chơi lại, đóng rồi mở game để kiểm tra.
 - Thua năm lượt thì vào Trinh sát, chọn **Về bài giữ tường**. Không tốn lượt đổi bản đồ hay bỏ luật. Bài trở về máu thường, tối đa hai sao trong lần chơi này. Thắng xong mở lại để lấy đủ ba sao.
 - Bật Giảm hiệu ứng rồi thử khi xe gần hỏng hoặc mất lõi. Chữ, vạch và vòng đếm vẫn hiện. Trong Sinh tồn, chốt trước khi qua đợt đầu tiên được 0 kinh nghiệm chỉ huy.

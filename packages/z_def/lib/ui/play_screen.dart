@@ -1964,7 +1964,7 @@ class PlayScreenState extends State<PlayScreen>
       ),
       if (bonus > 0)
         const Text(
-          'Làm tốt, thêm 20% linh kiện',
+          'Làm tốt, thêm ${Progress.missionPercent}% linh kiện',
           style: TextStyle(color: GcColors.energy),
         ),
     ],

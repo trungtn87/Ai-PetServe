@@ -53,6 +53,8 @@ class MachineState {
   final Game game;
   final ZoneMachine kind;
   static const recharge = 20 * hz;
+  int get rechargeTicks =>
+      game.doctrines.contains(Doctrine.mechanic) ? 14 * hz : recharge;
   int charges = 0, chargeTicks = 0, runs = 0, dealt = 0, freezeTicks = 0;
   int elapsed = 0, duration = 0, lockedPower = 0;
   bool get running => elapsed < duration;
@@ -156,7 +158,7 @@ class MachineState {
   void _step() {
     // Quái có thể vừa vào sân hoặc mọc lại sau khi màn hình đọc sức.
     _tick = -1;
-    if (charges < 3 && ++chargeTicks == recharge) {
+    if (charges < 3 && ++chargeTicks == rechargeTicks) {
       chargeTicks = 0;
       charges++;
     }

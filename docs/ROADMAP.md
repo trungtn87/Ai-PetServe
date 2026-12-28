@@ -2,6 +2,14 @@
 
 [Báo thức · Nhiệm vụ tiếng Anh theo lịch](z_alarm.md#chọn-nhiệm-vụ-cho-từng-lịch) · Đã thêm công tắc và 1.000 từ mới. Đã kiểm thử Flutter với lịch cũ, tắt một chạm và chuyển phiên. Chờ thử trên điện thoại.
 
+[Z def · Cấp chỉ huy · 2.38.0+4079](owner/Z-DEF.md#cấp-chỉ-huy) · Nhận kinh nghiệm khi chốt ván, chọn học thuyết và sơn tháp. Gộp cả bốn phần trong PR nháp #132, chờ thử máy và duyệt.
+
+[Z def · Trùm ba hồi · 2.37.0+4078](owner/Z-DEF.md#trùm-ba-hồi) · Chặn đòn trong 7 giây, gặp Cỗ máy điên ở Nhà máy từ Chương 12. Trong PR nháp #132, chờ thử máy và duyệt.
+
+[Z def · Lái máy mới và Săn trùm · 2.35.0+4076](owner/Z-DEF.md#lái-máy-mới-và-săn-trùm) · Đồ trên đường, cửa nạp, trùm hai hồi và mười bậc Săn trùm. Đã đo bốn máy, chưa thử điện thoại, chờ Owner duyệt.
+
+[Z def · Rương sao và điểm khu · 2.36.0+4077](owner/Z-DEF.md#rương-sao-và-điểm-khu-đang-chơi) · Hai mốc thưởng từ Chương 4, mục lục và điểm ván Sinh tồn chưa chốt. Thưởng dưới 10%. Người máy giỏi có thể học công thức sớm hơn nhờ lõi khu. Chưa thử điện thoại, chờ Owner duyệt.
+
 [Z def · Máy của khu · 2.34.0+4075](owner/Z-DEF.md#máy-của-khu) · Từ Chương 6, chờ quái vào vùng rồi chạm nút máy dưới sân. Trữ ba lượt qua các đợt và Đánh tiếp. Giữ bản lưu v10, Sinh tồn và Lái máy. Chờ thử điện thoại và duyệt merge.
 
 [Z def · Menu giữ Z · 2.31.0+4072](owner/Z-DEF.md#menu-giữ-z) · Từ ứng dụng khác, giữ Z rồi chạm **Z def** để vào game hoặc trở lại đúng trận. Bật sẵn, có thể tắt trong Cài đặt. Chờ thử điện thoại và duyệt merge.

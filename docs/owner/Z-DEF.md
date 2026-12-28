@@ -1,10 +1,129 @@
-# Z def · Máy của khu · 2.34.0+4075
+# Z def · Lái máy, Rương sao, Trùm ba hồi và Cấp chỉ huy · 2.38.0+4079
 
 [Lộ trình](../ROADMAP.md) · [Quyết định](DECISIONS.md) · [Nghiệm thu](VALIDATION.md) · [Phiếu và số đo giai đoạn 1–7](https://github.com/trungtn87/Ai-PetServe/blob/1f39136df6ae326182b262dd9f7e98bf6013516e/docs/owner/Z-DEF.md)
 
 [Giai đoạn 8](https://github.com/trungtn87/ai-petserve/blob/c0b66f494d526415b9e5cefed03d4c31fba6428e/docs/owner/Z-DEF.md) · [Lắp lõi vào tháp](#lắp-lõi-vào-tháp) · [Đánh tiếp và gọi máy](#đánh-tiếp-và-gọi-máy) · [Bộ thẻ và ngã rẽ](#bộ-thẻ-và-ngã-rẽ) · [Món ghép và chạy tiếp](#món-ghép-và-chạy-tiếp) · [Ghép tháp bằng lõi](#ghép-tháp-bằng-lõi) · [Bốn máy, mỗi tầng một luật](#bốn-máy-mỗi-tầng-một-luật) · [Đợt cuối có chuyện](#đợt-cuối-có-chuyện) · [Trùm theo khu và ba tháp](#trùm-theo-khu-và-ba-tháp) · [Sửa lỗi 2.16.1](#sửa-lỗi-2161) · [Quà chờ](#quà-chờ) · [Ba trùm mới](#ba-trùm-mới) · [Sinh tồn](#sinh-tồn) · [Lái máy](#lái-máy) · [Căn cứ và các màn mới](#căn-cứ-và-các-màn-mới) · [Bản đồ nhiều đường](#bản-đồ-nhiều-đường) · [Hình ảnh 12B](#hình-ảnh-12b) · [Hình ảnh 12A](#hình-ảnh-12a) · [Bản đồ](#bản-đồ-theo-chương) · [Bảng bot](#bảng-bot) · [42 đặc tính](#42-đặc-tính)
 
 Owner duyệt giai đoạn 11 lúc 00:01 ngày 24/12/2026 và giao Claude viết. Bản 4046 đã đo trên Linux, chờ thử máy. [Bảng theo bản đồ](#giai-đoạn-11--4046) · [Nghiệm thu và quay lại](#nghiệm-thu-4046) · [Bản 4043](https://github.com/trungtn87/ai-petserve/blob/1785bb5/docs/owner/Z-DEF.md)
+
+## Bản chung 4079
+
+[PR nháp #132](https://github.com/trungtn87/ai-petserve/pull/132) vào main. Gồm Lái máy và Săn trùm, Rương sao và điểm khu đang chơi, Trùm ba hồi và Cỗ máy điên, Cấp chỉ huy. Chưa thử điện thoại. Số phiên bản và phép đo trong từng phần bên dưới ghi lại mốc trước khi gộp. Bảng đo trên bản chung được cập nhật trong PR.
+
+- Máy tia đổi từ ×1,12 lên ×1,36. Trong `packages/z_def`, chạy `dart run tool/pilot_measure.dart ray`. Leo tầng dùng hạt 1–12 trên chín tầng. Săn trùm dùng hạt 1–48 ở từng bậc, cấp máy theo gợi ý, bot thường ở bậc 1–9 và bot giỏi ở bậc 10.
+- Để kiểm tra lõi, lấy đủ 15 sao ở Chương 12 rồi qua bậc săn đầu tiên. Hai mốc cùng cộng lõi Nữ chúa. Hạ bốn trùm nhận 240 kinh nghiệm, dừng ở hai trùm khi thua nhận 120. Xem lại kết quả không được cộng hai lần. Thử đóng và mở lại game.
+- Giữ bản sao trước khi thử. Khi quay về bản trước #132, dùng bản sao tương ứng vì bản cũ có thể bỏ các trường mới khi lưu. Tiến trình sau thời điểm sao lưu sẽ mất nếu khôi phục bản sao.
+
+## Cấp chỉ huy
+
+**2.38.0+4079 · Chờ thử điện thoại và duyệt.** [Phiếu](z-def-them-viec/cap-chi-huy/cau-lenh.md) · [Học thuyết](../../packages/z_def/test/goldens/linux/command_doctrines.png) · [Sơn tháp](../../packages/z_def/test/goldens/linux/command_paints.png) · [Lên cấp](../../packages/z_def/test/goldens/linux/command_result.png)
+
+Chạm số cấp cạnh huy hiệu ở Căn cứ. Cấp 2 mở học thuyết đầu, cấp 12 mở ô thứ hai. Chọn lại miễn phí ở Chuẩn bị, có tác dụng từ Chương 6, cả Máy đánh giúp và Đánh tiếp. Sơn riêng từng loại tháp, giữ màu của tháp gốc khi ghép. Sau cấp 24 mỗi 1.740 kinh nghiệm lên thêm một cấp, hết quà.
+
+**Cân học thuyết.** Hạt 1–3, bot thường từ Chương 6. Vốn sớm và Ít mà tinh thắng 65,33% ở Chương 61–120, cao hơn không mang 8,22 điểm. Giảm năng lượng Vốn sớm từ 75 xuống 70, còn 64,00% (+6,89 điểm). Diệt trùm và Dồn hỏa lực kẹt bài 469 ở hạt 1 sau 40 lần. Tăng phần được của Dồn hỏa lực từ 50% lên 55%, bot qua ở lần 38. Giữ nguyên phần mất của cả hai.
+
+Thử bản lưu cũ có bài thắng, tầng máy và khu đã qua. Mỗi mục được 100 kinh nghiệm đúng một lần. Sau khi mở Chỉ huy, đóng và vào lại để kiểm tra dòng tính bù và chấm đỏ đã tắt. Thử thua, Đánh tiếp, chốt khu và mở lại kết quả. Kiểm tra dải cấp khi bật Giảm hiệu ứng. Bản ghi 16 lưu học thuyết đã chốt. Bản lưu v10 có thêm `command`, quà tính từ cấp. Sao lưu trước khi quay về bản cũ vì bản cũ ghi lại sẽ bỏ tiến trình Chỉ huy.
+
+## Trùm ba hồi
+
+**2.37.0+4078 · Chờ thử điện thoại và duyệt.** [Phiếu](z-def-them-viec/trum-ba-hoi/cau-lenh.md) · [Đang nạp](../../packages/z_def/test/goldens/linux/boss_cast_0.png) · [Chặn được](../../packages/z_def/test/goldens/linux/boss_blocked.png)
+
+Trong bài trùm chiến dịch, nhìn hai vạch 70% và 35%. Mỗi lần sang hồi, dồn Không kích, máy của khu và Bùng sức để bắn hết đoạn vàng trong 7 giây. Chặn được thì trùm đứng yên 3 giây và nhận thêm 50% sát thương. Trùm có máu ×1,52 trước khi chia bộ phận. Lần đo đầu ở mức chặn 24% cho bot thường thắng ngay 98/147 bài trùm Chương 12–60, thấp hơn 103/147 của #128. Sau khi thử ngưỡng 22% và 20% rồi mới chỉnh máu, chọn 23%, giữ Nữ chúa 20%. Bot thường thắng 100/147 bài trùm Chương 12–60, 74/180 ở Chương 61–120. [Bảng theo từng trùm và nhóm bot](https://github.com/trungtn87/Ai-PetServe/pull/131).
+
+Ở Nhà máy từ Chương 12, phá từng cụm máy để trừ 6% máu thân và gây choáng. Để thử nhánh thất bại, đợi Húc tường đánh ra. Bật Giảm hiệu ứng để kiểm tra vòng và chữ còn rõ, máy không rung. Hạ Cỗ máy điên vẫn nhận lõi Nữ chúa theo luật cũ. Thử lại với Máy đánh giúp và phát lại. Bản ghi 15 thêm cờ ba hồi. Bản ghi cũ, Sinh tồn và Lái máy giữ luật cũ. Có thể trở về bản #128 với cùng bản lưu v10.
+
+## Lái máy mới và Săn trùm
+
+**2.35.0+4076** · [Phiếu](z-def-mot-luot/lai-may/cau-lenh.md) · Chờ Owner duyệt, chưa thử điện thoại.
+
+- Mỗi ván rút bốn cảnh. Bắn hộp hoặc kẻ trộm để nhận món, bắn thùng để nổ lan, tránh thép nặng khi đứng ì. Đứng thẳng một cửa 3,5 giây để nhân đôi món, trong lúc nạp hỏa lực chính còn 30%.
+- Trùm còn bộ phận bên hông chỉ nhận 55% sát thương vào thân. Giận thì quét tia ngược, đập kèm vũng độc, phun lửa lặp cột hoặc đẻ trứng tùy trùm.
+- Qua Tầng 4, vào **Gara → Săn trùm**. Dọn đường 16 giây mỗi chặng, hạ bốn trùm liền để mở bậc tiếp và nhận lõi lần đầu. Dùng chung ba lượt đủ thưởng mỗi ngày. Bỏ ván không tốn lượt, không thay chuỗi Leo tầng.
+- Giữ khóa lưu và schema 10. Trong `mech` chỉ thêm `hunt` và `hunted` tùy chọn. Chuỗi cũ tiếp tục theo luật mới. Thử lại bằng cách để dành chuỗi, săn tới trùm thứ ba, thoát về gara và chơi tiếp chuỗi. Muốn quay lại, giữ bản sao trước thử và dùng main trước PR. Bản cũ có thể bỏ hai số mới và nguồn lõi tương ứng khi lưu lại.
+
+### Đo Lái máy trước khi gộp · Máy tia ×1,12
+
+So main `ef6c4a6` với bản này bằng `dart run tool/pilot_measure.dart` trong `packages/z_def` (trên main dùng số quái thật cho thưởng). Cùng seed 1–12 mỗi tầng 3, 4, 5, 6, 7, 8, 12, 15, 20. Mỗi ô tỷ lệ tính trên 108 ván. Cấp máy bằng 1 cộng phần làm tròn của 1,7 × (tầng − 1), thấp nhất là 1.
+
+| Thắng (%) trước → sau | Súng | Tia | Cối | Lửa | Mốc |
+|---|---:|---:|---:|---:|---|
+| Thường | 98,15 → 97,22 | 97,22 → 95,37 | 97,22 → 100 | 99,07 → 100 | ≥90 |
+| Giỏi | 98,15 → 99,07 | 100 → 98,15 | 98,15 → 99,07 | 100 → 100 | ≥ thường − 3 điểm |
+| Thiếu 4 cấp | 69,44 → 80,56 | 64,81 → 78,70 | 72,22 → 82,41 | 86,11 → 90,74 | 60–92 |
+| Tay mơ | 62,04 → 54,63 | 75,93 → 46,30 | 50,93 → 62,04 | 53,70 → 65,74 | ≥35 |
+| Đứng yên | 0 → 0 | 0 → 0 | 0 → 0 | 0 → 0 | 0 |
+
+| Người thường | Súng | Tia | Cối | Lửa | Mốc |
+|---|---:|---:|---:|---:|---|
+| Giây mỗi ván thắng | 126,94 | 130,44 | 127,59 | 127,84 | 120–140 |
+| Giây đánh trùm | 14,94 | 18,44 | 15,59 | 15,84 | 14–25 |
+| Số chặng thắng trung bình | 2,28 | 2,51 | 3,23 | 3,00 | 2–3,5 |
+| Dài nhất | 3 | 4 | 4 | 4 | Có hồi kết |
+| Linh kiện mỗi ván đủ thưởng, bỏ thưởng lần đầu | 134,79 → 135,94 | 138,62 → 138,14 | 137,17 → 137,81 | 138,19 → 138,28 | Lệch ≤10% |
+
+Seed 7 trên 50 tầng cho **50** bộ cảnh có thứ tự khác nhau, yêu cầu ít nhất 40. Khung đông nhất khi đo bốn máy Tầng 7 seed 3 có **522** lệnh vẽ. Trên Linux, 29.689 nhịp trung bình 15,75 µs. Test kiểm tra dưới 900 lệnh và dưới 500 µs mỗi nhịp.
+
+| Bậc | Súng /12 | Tia /12 | Cối /12 | Lửa /12 | Thắng /48 | Mốc |
+|---|---:|---:|---:|---:|---:|---:|
+| 1 | 11 | 11 | 12 | 12 | 95,83% | ≥80% |
+| 2 | 10 | 7 | 12 | 11 | 83,33% | ≥80% |
+| 3 | 11 | 9 | 12 | 10 | 87,50% | ≥80% |
+| 4 | 10 | 5 | 9 | 11 | 72,92% | ≥40% |
+| 5 | 9 | 5 | 9 | 9 | 66,67% | ≥40% |
+| 6 | 8 | 4 | 9 | 9 | 62,50% | ≥40% |
+| 7 | 10 | 3 | 9 | 11 | 68,75% | ≥30% |
+| 8 | 6 | 2 | 5 | 9 | 45,83% | ≥30% |
+| 9 | 10 | 4 | 9 | 4 | 56,25% | ≥30% |
+| 10, giỏi | 7 | 4 | 7 | 7 | 52,08% | ≥10% |
+
+Săn trùm đo tỷ lệ chung bốn máy, người thường ở bậc 1–9 và giỏi ở bậc 10. Mẫu Máy tia yếu hơn, nhất là bậc 8. Máy lửa thiếu 4 cấp thắng 96,30% khi dùng hệ số 1,95 nên hạ còn 1,8. Riêng Tầng 1 giữ hệ số máu trùm 1 thay vì 1,2 vì có ván thắng mất 168,53 giây, vượt trần 165 giây của test cũ. Từ Tầng 2 dùng 1,2. Áp dụng đúng phiếu cho máu quái, chặng ×4, trùm tiến từ giây 48, đạn súng ×1,3 và tia ×1,12.
+
+Test cũ cập nhật danh sách tranh (phase12), lịch cổng (15), tách đá khỏi chiêu trùm (16), quái và luật theo cảnh (18), sát thương nền và đo cổng trước khi nhận đồ (19a), cuộn tới nút ghép và chạy tiếp (ui). Thêm test đường, trùm, né đòn, săn, bản lưu và ảnh hai kích thước.
+
+| Màn | 412 × 915 | 360 × 640, chữ ×1,3 |
+|---|---|---|
+| Hộp và cửa | [Ảnh](../../packages/z_def/test/goldens/linux/pilot_crate.png) | [Ảnh](../../packages/z_def/test/goldens/linux/pilot_crate_360.png) |
+| Thùng nổ | [Ảnh](../../packages/z_def/test/goldens/linux/pilot_drum.png) | [Ảnh](../../packages/z_def/test/goldens/linux/pilot_drum_360.png) |
+| Hẻm thép | [Ảnh](../../packages/z_def/test/goldens/linux/pilot_block.png) | [Ảnh](../../packages/z_def/test/goldens/linux/pilot_block_360.png) |
+| Trùm giận | [Ảnh](../../packages/z_def/test/goldens/linux/pilot_rage.png) | [Ảnh](../../packages/z_def/test/goldens/linux/pilot_rage_360.png) |
+| Gara Săn trùm | [Ảnh](../../packages/z_def/test/goldens/linux/pilot_hunt.png) | [Ảnh](../../packages/z_def/test/goldens/linux/pilot_hunt_360.png) |
+| Kết quả | [Ảnh](../../packages/z_def/test/goldens/linux/pilot_result.png) | [Ảnh](../../packages/z_def/test/goldens/linux/pilot_result_360.png) |
+
+## Rương sao và điểm khu đang chơi
+
+**2.36.0+4077** · [Phiếu](z-def-mot-luot/ruong-sao/cau-lenh.md) · Chờ Owner duyệt, chưa thử điện thoại.
+
+- Từ Chương 4, đạt 10 và 15 sao để nhận lần lượt 30% và 25% linh kiện của một lần thắng lại bài 5. Từng phần làm tròn xuống tại lúc mở. Có thể nhận hai phần trong một lần. Thiếu sao thì nút mờ, đã nhận đủ thì ẩn nút.
+- Chạm tên chương để mở mục lục. Chọn bài gần mốc tiếp theo hoặc nhận tất cả rương sẵn sàng. Khi các chương bằng nhau, ưu tiên chương cao hơn, rồi bài thiếu ít sao hơn, rồi số bài nhỏ hơn. Nút mũi tên xuống đưa tới đầu chiến dịch. Từ Chương 60 về Chương 5 mất ba chạm. Lưới chỉ dựng ô quanh vùng nhìn, đã thử với 200 chương.
+- Mỗi khu có 1 rồi 3 chương đạt 15 sao được thêm một lõi mỗi mốc, tối đa 10 lõi. Nhà máy và Hang nữ chúa đếm riêng. Tính từ sao cũ, không phụ thuộc mở rương.
+- Vẫn dùng `z_def.save.v10`, schema 10. Trường `chests` tùy chọn lưu số phần đã mở theo chương. Bỏ từng mục hỏng. Nhận một hoặc nhiều rương đều cộng linh kiện cùng lần ghi. Khôi phục Drive đọc cả hai, chơi lại từ đầu xóa cả hai.
+- Sinh tồn hiện **Đang chơi** cùng điểm và huy chương tạm nếu đã qua khu mà chưa có điểm chốt. Bản đồ, thông tin khu và xếp hạng dùng chung điều kiện. Khi có kỷ lục thì ưu tiên kỷ lục, kể cả khi ván dở có điểm cao hơn. Không đổi chấm điểm, chốt ván hoặc dữ liệu khu.
+
+### Đo thưởng rương trước khi gộp · nền ef6c4a6
+
+Dùng nhóm test `fusion_*near_test.dart`, ghép theo sát thương, seed 1, Chương 4–60, không mở rương trong trận đo. Linh kiện trận là tổng tăng qua các lần chốt, kể cả đánh lại. Linh kiện rương là giá trị nếu nhận hết sau Chương 60. Số trận theo bộ đo hiện tại khác ví dụ trong phiếu. Tỷ lệ dưới trần 10% ở cả ba cách chơi.
+
+| Người máy | Trận | ≥10 sao /57 | 15 sao /57 | Trận, linh kiện | Rương, linh kiện | Tăng |
+|---|---:|---:|---:|---:|---:|---:|
+| Thường | 404 | 55 | 2 | 331.771 | 18.580 | 5,60% |
+| Đội cố định | 467 | 53 | 2 | 382.577 | 18.002 | 4,71% |
+| Giỏi | 526 | 57 | 36 | 402.051 | 28.017 | 6,97% |
+| Giỏi, giữ riêng lõi sao | 489 | 57 | 36 | 389.971 | 28.422 | 7,29% |
+
+**Giới hạn khi so với main.** Dù không mở rương, người máy giỏi vẫn tự dùng lõi khu để học công thức. Trong ván đo, máy học `grove` sau bài 80, trước đây là sau bài 107. Vì thế số liệu mặc định của người máy giỏi khác main. Riêng Chương 12–60, thắng lần đầu 214 → 213 trên 245 bài, ba sao lần đầu 190 → 192 và ba sao trong ba lượt vẫn là 223. Giữ nguyên cách mua trong phép đo mặc định và luật nhận lõi tự động cho người chơi.
+
+Chạy đối chứng trong `packages/z_def` bằng `CHEST_CONTROL=1 flutter test -r expanded test/fusion_*near_test.dart test/fusion_*far_test.dart`. Chỉ người máy đối chứng để dành số lõi mới, cùng ngân sách mua công thức như main `ef6c4a6`. Bỏ biến này để đo cả ảnh hưởng của lõi mới. Test kiểm tra tỷ lệ thưởng ở cả hai cách đo.
+
+### Thử và quay lại
+
+- Mở lại bản có 10 sao, bấm nhận hai lần, thử lại sau khi khôi phục bản sao. Kiếm đủ 15 sao và nhận phần còn lại. Bật Giảm rung để kiểm tra số đổi ngay.
+- Qua khu Sinh tồn lần đầu rồi về bản đồ trước khi chốt. Test dùng 1.105 điểm, được Bạc. Chốt ván, quay lại khu và để dở ở 2.222 điểm, vẫn hiện kỷ lục 1.105.
+- Giữ bản sao trước thử. Trước khi gộp có thể về main trước PR. Bản cũ không giữ trường mới khi ghi lại và không tính lõi sao. Khôi phục bản sao trước thử sẽ mất tiến trình phát sinh sau thời điểm sao lưu.
+
+| Màn | 412 × 915 | 360 × 640, chữ ×1,3 | 320 × 568 |
+|---|---|---|---|
+| Chương | [Ảnh](../../packages/z_def/test/goldens/linux/chests_412_chapter.png) | [Ảnh](../../packages/z_def/test/goldens/linux/chests_360_chapter.png) | [Ảnh](../../packages/z_def/test/goldens/linux/chests_320_chapter.png) |
+| Mục lục | [Ảnh](../../packages/z_def/test/goldens/linux/chests_412_index.png) | [Ảnh](../../packages/z_def/test/goldens/linux/chests_360_index.png) | [Ảnh](../../packages/z_def/test/goldens/linux/chests_320_index.png) |
 
 ## Máy của khu
 

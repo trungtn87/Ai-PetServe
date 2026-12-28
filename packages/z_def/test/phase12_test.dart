@@ -83,6 +83,8 @@ void main() {
     expect(frames, {
       // Căn cứ: hình công trình cỡ hai, cỡ ba và chân dung Nữ chúa.
       'queen_face',
+      'engl', 'engr', 'engl_x', 'engr_x',
+      for (var i = 0; i < 8; i++) ...['mad_$i', 'madx_$i'],
       for (final f in Facility.values) ...['hub_${f.name}2', 'hub_${f.name}3'],
       for (final name in [
         for (final r in RobotType.values) r.name,
@@ -135,6 +137,9 @@ void main() {
       for (final rig in ['ray', 'mortar', 'fire'])
         for (var i = 0; i < 8; i++) 'rig_${rig}_$i',
       'rock',
+      'road_crate', 'road_block', 'road_anvil', 'road_pod',
+      for (int i = 0; i < 2; i++) 'road_drum_$i',
+      for (int i = 0; i < 4; i++) 'road_thief_$i',
       'zm_plate',
       for (final machine in ['press', 'vent', 'acid', 'chute', 'cocoon'])
         for (final i in [0, 1]) 'zm_${machine}_$i',
@@ -165,7 +170,9 @@ void main() {
     // 1B thêm một tấm riêng. Phần còn lại, kể cả index, vẫn dưới 5 MiB.
     final machines = File('${art.path}/zone_machines.webp').lengthSync();
     expect(machines, lessThanOrEqualTo(68108));
-    expect(bytes - machines, lessThan(5 * 1024 * 1024));
+    final mad = File('${art.path}/mob_mad.webp').lengthSync();
+    expect(mad, lessThanOrEqualTo(180000));
+    expect(bytes - machines - mad, lessThan(5 * 1024 * 1024));
   });
 
   testWidgets('Tranh hỏng thì vẽ hình thay thế, trận không dừng', (

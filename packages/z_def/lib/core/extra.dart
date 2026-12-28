@@ -59,6 +59,7 @@ extension ExtraWaves on Progress {
     final had = extraCore(chapterOf(level));
     final gain = extraPot(cleared, base) - extraSafe(cleared - 1, base);
     extras[level] = max(extras[level] ?? 0, cleared);
+    command.earn(10);
     parts += gain;
     return (
       parts: gain,

@@ -239,7 +239,7 @@ void main() {
           for (final e in run.prey) {
             if (!ids.add(e.id)) continue;
             seen[rule]![e.kind] = (seen[rule]![e.kind] ?? 0) + 1;
-            if (e.elite) elites[rule] = (elites[rule] ?? 0) + 1;
+            if (e.elite && !e.kind.prop) elites[rule] = (elites[rule] ?? 0) + 1;
           }
           doors.addAll(run.gates);
           stones.addAll(run.hazards.where((h) => h.rock));
@@ -247,26 +247,22 @@ void main() {
         gates[rule] = doors.length;
         rocks[rule] = stones.length;
       }
-      int of(FloorRule r, List<Prey> kinds) =>
-          kinds.fold(0, (a, k) => a + (seen[r]![k] ?? 0));
-      const flies = [Prey.flying, Prey.moth];
-      const thick = [Prey.shielder, Prey.breaker, Prey.heavy];
-      expect(
-        of(FloorRule.air, flies),
-        greaterThan(of(FloorRule.none, flies) * 1.5),
-      );
-      expect(
-        of(FloorRule.armor, thick),
-        greaterThan(of(FloorRule.none, thick) * 1.5),
-      );
-      expect(
-        of(FloorRule.swarm, const [Prey.swarm]),
-        greaterThan(of(FloorRule.none, const [Prey.swarm]) * 1.5),
-      );
-      expect(gates[FloorRule.gates], greaterThan(gates[FloorRule.none]! + 3));
-      expect(rocks.values.where((n) => n > 0), hasLength(1));
+      for (final rule in FloorRule.values) {
+        final run = PilotRun(floor: 3, level: 8, seed: 9, rule: rule);
+        if (Scene.of(rule) case final required?) {
+          expect(run.script, contains(required));
+        }
+        expect(elites[rule] ?? 0, run.script.contains(Scene.chief) ? 1 : 0);
+        expect(gates[rule], rule == FloorRule.gates ? 12 : 8);
+        expect(
+          rocks[rule]! > 0,
+          rule == FloorRule.hail || run.script.contains(Scene.rocks),
+        );
+      }
+      expect(seen[FloorRule.air]![Prey.flying], greaterThanOrEqualTo(35));
+      expect(seen[FloorRule.armor]![Prey.shielder], greaterThanOrEqualTo(12));
+      expect(seen[FloorRule.swarm]![Prey.swarm], greaterThanOrEqualTo(120));
       expect(rocks[FloorRule.hail], greaterThan(10));
-      expect(elites, {FloorRule.elite: 2});
     });
 
     test('Đá có vệt báo hơn một giây, né ra là không sao', () {

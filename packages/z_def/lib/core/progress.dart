@@ -3,6 +3,7 @@ import 'dart:math';
 
 import 'catalog.dart' show Module;
 import 'config.dart';
+import 'command.dart';
 import 'game.dart' show Area, AreaRun;
 import 'chapters.dart';
 import 'evolution.dart';
@@ -16,6 +17,7 @@ part 'growth.dart';
 part 'advancement.dart';
 part 'relief.dart';
 part 'gifts.dart';
+part 'chests.dart';
 part 'hangar.dart';
 part 'area_book.dart';
 part 'extra.dart';
@@ -118,10 +120,13 @@ class Progress {
   /// Lượt thua của bài đang kẹt, theo số bài.
   final relief = <int, Relief>{};
 
-  /// Chế độ Lái máy, không ảnh hưởng gì tới chiến dịch ngoài linh kiện.
+  final command = CommandProgress();
+
+  /// Chế độ Lái máy.
+  final _pilotPayouts = Expando<PilotPay>();
   final hangar = Hangar();
 
-  /// Chế độ Sinh tồn, cũng chỉ góp linh kiện cho chiến dịch.
+  /// Chế độ Sinh tồn.
   final siege = Siege();
   final areas = AreaBook();
 
@@ -141,6 +146,7 @@ class Progress {
   final skills = <Skill, int>{};
   final passives = <Passive, int>{};
   final stars = <int, int>{};
+  final chests = <int, int>{};
 
   Iterable<Module> researched(TowerType type) =>
       Module.values.where((m) => m.owner == type && (modules[m.name] ?? 0) > 0);
@@ -327,6 +333,7 @@ class Progress {
       }
       if (stats != null) wonBattle(stats, earn: lateGame);
     }
+    command.battle(earnedStars > 0);
     return Payout(
       reward,
       earnedStars,
@@ -336,9 +343,14 @@ class Progress {
     );
   }
 
+  int get _cleared => stars.length + hangar.floor - 1 + areas.cleared;
+
   String encode({bool includeLevels = true, bool legacyReplay = false}) =>
       jsonEncode({
         if (!legacyReplay) 'schema': schema,
+        if (!legacyReplay &&
+            (!command.implicit || command.xp != 100 * _cleared))
+          'command': command.toJson(),
         ...advancedSave,
         if (chapter != 1 || unlockedChapter > 1) 'chapter': chapter,
         if (includeLevels && generated.isNotEmpty)
@@ -391,6 +403,8 @@ class Progress {
           'lastModules': {
             for (final e in lastModules.entries) e.key.name: e.value.name,
           },
+        if (chests.isNotEmpty)
+          'chests': {for (final e in chests.entries) e.key.toString(): e.value},
         'stars': {for (final e in stars.entries) e.key.toString(): e.value},
         'won': stars.keys.toList(),
       });
@@ -448,6 +462,7 @@ class Progress {
         !p.stars.keys.every(p.available)) {
       throw const FormatException('Sai bài đã thắng');
     }
+    p._readChests(data['chests']);
     // 4038 và cũ hơn mở tháp chỉ theo bài thắng. Chốt một lần,
     // kể cả khi lưu lại với danh sách trống.
     final old = towerUnlock.entries
@@ -530,6 +545,7 @@ class Progress {
     p.readExtras(data['extras']);
     p.readAdvanced(data);
     if (!battleCopy) p.areas.read(data['areas']);
+    p.command.read(data['command'], p._cleared);
     p.readFitted(data['fitted'], battleCopy: battleCopy);
     if (data.containsKey("evolution")) {
       p.evolution.restore(data["evolution"] as Map<String, dynamic>, p);

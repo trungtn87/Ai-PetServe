@@ -60,6 +60,7 @@ class Deputy {
       for (final towers in [
         {TowerType.gun, TowerType.cannon, TowerType.antiAir},
         if (scenario.boss) {TowerType.gun, TowerType.ice},
+        if (scenario.boss) {TowerType.gun, TowerType.coil},
         {TowerType.gun, TowerType.antiAir, TowerType.seer},
         {TowerType.gun, TowerType.ice, TowerType.seer},
       ]) {
@@ -87,7 +88,9 @@ class Deputy {
     seed: 1,
     battleModules: true,
     freeFusion: true,
+    doctrines: progress.command.doctrines,
     zoneMachines: true,
+    bossActs: scenario.boss,
     level: level,
     effects: effects,
     progress: progress,

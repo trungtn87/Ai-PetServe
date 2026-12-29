@@ -1,14 +1,37 @@
-# Z def · Bài có việc khác · 2.44.0+4086
+# Z def · Sửa giao diện và dáng quái · 2.45.0+4087
 
 [Lộ trình](../ROADMAP.md) · [Quyết định](DECISIONS.md) · [Nghiệm thu](VALIDATION.md) · [Phiếu và số đo giai đoạn 1–7](https://github.com/trungtn87/Ai-PetServe/blob/1f39136df6ae326182b262dd9f7e98bf6013516e/docs/owner/Z-DEF.md)
 
-[Giai đoạn 8](https://github.com/trungtn87/ai-petserve/blob/c0b66f494d526415b9e5cefed03d4c31fba6428e/docs/owner/Z-DEF.md) · [Lắp lõi vào tháp](#lắp-lõi-vào-tháp) · [Đánh tiếp và gọi máy](#đánh-tiếp-và-gọi-máy) · [Bộ thẻ và ngã rẽ](#bộ-thẻ-và-ngã-rẽ) · [Món ghép và chạy tiếp](#món-ghép-và-chạy-tiếp) · [Ghép tháp bằng lõi](#ghép-tháp-bằng-lõi) · [Bốn máy, mỗi tầng một luật](#bốn-máy-mỗi-tầng-một-luật) · [Đợt cuối có chuyện](#đợt-cuối-có-chuyện) · [Trùm theo khu và ba tháp](#trùm-theo-khu-và-ba-tháp) · [Sửa lỗi 2.16.1](#sửa-lỗi-2161) · [Quà chờ](#quà-chờ) · [Ba trùm mới](#ba-trùm-mới) · [Sinh tồn](#sinh-tồn) · [Lái máy](#lái-máy) · [Căn cứ và các màn mới](#căn-cứ-và-các-màn-mới) · [Bản đồ nhiều đường](#bản-đồ-nhiều-đường) · [Hình ảnh 12B](#hình-ảnh-12b) · [Hình ảnh 12A](#hình-ảnh-12a) · [Bản đồ](#bản-đồ-theo-chương) · [Bảng bot](#bảng-bot) · [42 đặc tính](#42-đặc-tính)
+[Giai đoạn 8](https://github.com/trungtn87/ai-petserve/blob/c0b66f494d526415b9e5cefed03d4c31fba6428e/docs/owner/Z-DEF.md) · [Sửa giao diện và dáng quái](#sửa-giao-diện-và-dáng-quái) · [Bài có việc khác](#bài-có-việc-khác) · [Lắp lõi vào tháp](#lắp-lõi-vào-tháp) · [Đánh tiếp và gọi máy](#đánh-tiếp-và-gọi-máy) · [Bộ thẻ và ngã rẽ](#bộ-thẻ-và-ngã-rẽ) · [Món ghép và chạy tiếp](#món-ghép-và-chạy-tiếp) · [Ghép tháp bằng lõi](#ghép-tháp-bằng-lõi) · [Bốn máy, mỗi tầng một luật](#bốn-máy-mỗi-tầng-một-luật) · [Đợt cuối có chuyện](#đợt-cuối-có-chuyện) · [Trùm theo khu và ba tháp](#trùm-theo-khu-và-ba-tháp) · [Sửa lỗi 2.16.1](#sửa-lỗi-2161) · [Quà chờ](#quà-chờ) · [Ba trùm mới](#ba-trùm-mới) · [Sinh tồn](#sinh-tồn) · [Lái máy](#lái-máy) · [Căn cứ và các màn mới](#căn-cứ-và-các-màn-mới) · [Bản đồ nhiều đường](#bản-đồ-nhiều-đường) · [Hình ảnh 12B](#hình-ảnh-12b) · [Hình ảnh 12A](#hình-ảnh-12a) · [Bản đồ](#bản-đồ-theo-chương) · [Bảng bot](#bảng-bot) · [42 đặc tính](#42-đặc-tính)
 
 Owner duyệt giai đoạn 11 lúc 00:01 ngày 24/12/2026 và giao Claude viết. Bản 4046 đã đo trên Linux, chờ thử máy. [Bảng theo bản đồ](#giai-đoạn-11--4046) · [Nghiệm thu và quay lại](#nghiệm-thu-4046) · [Bản 4043](https://github.com/trungtn87/ai-petserve/blob/1785bb5/docs/owner/Z-DEF.md)
 
+## Sửa giao diện và dáng quái
+
+**2.45.0+4087 · Chờ thử điện thoại và duyệt.** [Phiếu](z-def-giao-dien/cau-lenh.md) · [Ảnh lỗi trước khi sửa](z-def-giao-dien/loi-giao-dien.jpg) · [Ảnh ghép các dáng](z-def-giao-dien/dang-moi.jpg)
+
+Chỉ thay phần hiển thị và tranh trong `packages/z_def`. Giữ nguyên luật, chỉ số, bản lưu v10, phát lại và bố cục Cây tiến hóa.
+
+| Chỗ sửa | Trước | Sau | Ảnh chuẩn |
+|---|---|---|---|
+| Cây tiến hóa | Đang lọc "Có thể nâng", mua một nút thì màn nhảy sang tháp khác | Danh sách chỉ tính lại khi chạm bộ lọc. Đứng yên ở tháp đang xem | [Cây](../../packages/z_def/test/goldens/linux/tree_mid.png) |
+| Mắt chúa | Lúc giận quay về tranh cũ, nhắm mắt lại mọc đủ mắt nhỏ | Mở hay nhắm đều là con đã mất mắt nhỏ | [Các dáng](z-def-giao-dien/dang-moi.jpg) |
+| Cổng Lái máy | Đạn và quái che tên món | Chữ vẽ sau quái và đạn của mình, có nền tối. Vệt báo đòn và đạn địch vẫn nằm trên | [Cổng ghép](../../packages/z_def/test/goldens/linux/mech_combo_gate.png) |
+| Kéo ghép | Mất mũi tên giữa hai tháp | Dùng biểu tượng mũi tên | [Kéo ghép](../../packages/z_def/test/goldens/linux/fusion_drag.png) |
+| Bể axit, Cáp móc | Biểu tượng bông tuyết, đầu mũi lao | Giọt axit, đầu móc | |
+
+- Mỗi loài có 4 dáng đi. Loài biết đánh có thêm 2 dáng, lấy đà và đập xuống. Quái đào đất có 4 hình chui lên. Nữ chúa có dáng đẻ, Chó ba đầu có dáng há miệng phun lửa, năm đầu đàn và bốn loại máy của Lái máy có dáng đi riêng.
+- Dáng mới dựng từ chính bộ tranh hiện có: tách chân, tay, cánh, đầu, xoay quanh khớp rồi vẽ bù phần thân bị che. Không phải tranh vẽ mới từ đầu, nên góc nhìn của mỗi con vẫn như cũ.
+- Tranh gồm 377 hình, 5.786.398 byte, giới hạn 6,2 MB. Giải nén 107,1 MB nếu nạp hết, giới hạn 110 MB.
+- 160 quái: tối đa 789 lệnh vẽ trên năm máy của khu, 509 lệnh trên năm bầy quái, một nhịp luật không quá 115 µs trên Linux. Giới hạn 900 lệnh và 1.000 µs.
+- Test mới: [look_fix_test](../../packages/z_def/test/look_fix_test.dart) cho năm chỗ sửa và [phase12_test](../../packages/z_def/test/phase12_test.dart) đếm số dáng từng loài. Danh sách khung trong phase12_test đổi vì đầu đàn có tấm tranh riêng và các mảnh rời không dùng đã bỏ.
+- [ ] Thử trên điện thoại: nhìn quái đi và đập tường ở ×1 và ×2, mua nâng cấp khi đang lọc, đánh Mắt chúa tới lúc giận, đọc tên cổng khi đông quái, theo dõi độ mượt.
+
+**Quay lại** bằng cách hoàn tác hai commit của bản này. Không cần đổi hay xóa tiến trình.
+
 ## Bài có việc khác
 
-**2.44.0+4086 · Chờ thử điện thoại và duyệt.** [Phiếu](z-def-viec-khac/cau-lenh.md) · [Sửa PR #134](https://github.com/trungtn87/Ai-PetServe/blob/e869c404a63d6259a71c4f86227e3baba75145e8/docs/owner/z-def-viec-khac/sua-134.md) · [Mẫu](z-def-viec-khac/mau-viec-khac.jpg) · [Bản đồ](../../packages/z_def/test/goldens/linux/mission_map.png)
+**2.44.0+4086 · Đã vào main ngày 29/12 (#134). Chờ thử điện thoại.** [Phiếu](z-def-viec-khac/cau-lenh.md) · [Sửa PR #134](https://github.com/trungtn87/Ai-PetServe/blob/e869c404a63d6259a71c4f86227e3baba75145e8/docs/owner/z-def-viec-khac/sua-134.md) · [Mẫu](z-def-viec-khac/mau-viec-khac.jpg) · [Bản đồ](../../packages/z_def/test/goldens/linux/mission_map.png)
 
 Từ Chương 6, mở bài 2 hoặc 4 có đường đi để xem việc ở Trinh sát. Chạm vào bài đã thắng vẫn thấy việc và giữ kỷ lục sao. Vẫn đặt, nâng, ghép tháp và dùng máy của khu như cũ. Quái thường còn 90% máu. Đầu đàn giữ máu cũ. Đánh tiếp chỉ giữ tường.
 

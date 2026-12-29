@@ -135,8 +135,25 @@ extension _FusionControls on PlayScreenState {
           ),
           if (keep != null) ...[
             _fit(
-              Text(
-                'Tiêu hao ${add.type.label}   →   Giữ ${keep.type.label}',
+              // Phông của Z không có ký tự mũi tên nên dùng biểu tượng.
+              Text.rich(
+                TextSpan(
+                  children: [
+                    TextSpan(text: 'Tiêu hao ${add.type.label}'),
+                    const WidgetSpan(
+                      alignment: PlaceholderAlignment.middle,
+                      child: Padding(
+                        padding: EdgeInsets.symmetric(horizontal: 8),
+                        child: Icon(
+                          Icons.arrow_forward,
+                          size: 18,
+                          color: GcColors.core,
+                        ),
+                      ),
+                    ),
+                    TextSpan(text: 'Giữ ${keep.type.label}'),
+                  ],
+                ),
                 style: const TextStyle(
                   color: GcColors.core,
                   fontWeight: FontWeight.w700,

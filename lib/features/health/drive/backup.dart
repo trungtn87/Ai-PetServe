@@ -148,17 +148,11 @@ class Backup {
       final parts = old == null ? null : DayParts(d, old);
       if (parts?.invalidNumbers == true) throw rowProblem(dayTitle, index!);
       final before = parts?.steps;
-      final stepMark = 's$d', nightMark = 'n$d';
-      if (steps != null && saved[stepMark] != digest(steps)) {
-        if (before == null || saved.containsKey(stepMark) || steps >= before) {
-          changes[1] = steps;
-          saved[stepMark] = digest(steps);
-        } else {
-          suggest = true;
-        }
-      } else if (steps == null && before != null) {
-        suggest = true;
+      // So trực tiếp với bảng, kể cả khi một máy khác vừa ghi số cao hơn.
+      if (steps != null && (before == null || steps > before)) {
+        changes[1] = steps;
       }
+      final nightMark = 'n$d';
       final night = local.nights[d];
       final edited = pending.containsKey('edit$d');
       final owned = saved.containsKey(nightMark);
@@ -243,6 +237,8 @@ class Backup {
   }
 
   Future<void> save() async {
+    // Xóa dấu băm bước cũ, không giữ lịch sử từng ngày trong tùy chọn.
+    saved.removeWhere((key, _) => key.startsWith('s'));
     _index();
     await _trips();
     _days();

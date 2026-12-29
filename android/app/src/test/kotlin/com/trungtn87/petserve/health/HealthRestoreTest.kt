@@ -1,6 +1,8 @@
 package com.trungtn87.petserve.health
 
 import android.app.Application
+import io.flutter.plugin.common.MethodCall
+import io.flutter.plugin.common.MethodChannel
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Test
@@ -17,6 +19,18 @@ class HealthRestoreTest {
     @After fun clean() {
         SleepDatabase.resetForTests()
         RideDatabase.resetForTests()
+    }
+
+    @Test fun restoreNeverCopiesSheetStepsToThePhone() {
+        var refused = false
+        val call = MethodCall("steps", mapOf("days" to listOf(mapOf("day" to "2026-12-28", "steps" to 8000))))
+        HealthRestore(app).onMethodCall(call, object : MethodChannel.Result {
+            override fun success(result: Any?) = fail("steps")
+            override fun error(code: String, message: String?, details: Any?) = fail(message)
+            override fun notImplemented() { refused = true }
+        })
+        assertTrue(refused)
+        assertFalse(app.getDatabasePath("health_days.db").exists())
     }
 
     @Test fun overlapAndGuessedSource() {

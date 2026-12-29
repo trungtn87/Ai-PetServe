@@ -183,15 +183,6 @@ class RestorePlan {
     }
     await a.check();
     const channel = MethodChannel('petserve/health_restore');
-    await channel.invokeMethod<void>('steps', {
-      'days': [
-        for (final e in steps.entries)
-          {
-            'day': fromSerial(e.key).toIso8601String().substring(0, 10),
-            'steps': e.value,
-          },
-      ],
-    });
     final pending = commands(a.prefs);
     for (final s in sleeps) {
       if (!a.foreground()) throw const HealthPaused();

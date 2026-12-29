@@ -4,6 +4,7 @@ import '../ai_brain/ai_brain_provider.dart';
 import '../ai_brain/gemini_ai_brain_provider.dart';
 import '../ai_brain/health_prompt.dart';
 import '../ai_brain/models/ai_response.dart';
+import 'drive/health_drive.dart';
 import 'health_question.dart';
 import 'health_summary.dart';
 import 'sleep.dart';
@@ -19,6 +20,18 @@ Future<HealthData> readHealth(Set<HealthPart> parts) async {
   int? goal;
   for (final part in parts) {
     try {
+      if (part == HealthPart.steps) {
+        final data = await HealthDrive.shared.readSteps(
+          phone: healthChannel
+              .invokeMapMethod<Object?, Object?>('steps')
+              .timeout(const Duration(seconds: 5))
+              .then((map) => StepsResult.fromMap(map!)),
+        );
+        states[part] = data.state;
+        steps.addAll(data.days);
+        goal = await const StepsStore().goal();
+        continue;
+      }
       final data = (await healthChannel
           .invokeMapMethod<Object?, Object?>(part.name)
           .timeout(const Duration(seconds: 10)))!;
@@ -27,10 +40,7 @@ Future<HealthData> readHealth(Set<HealthPart> parts) async {
           (data[name] as List? ?? const []).cast<Map<Object?, Object?>>();
       switch (part) {
         case HealthPart.steps:
-          goal = await const StepsStore().goal();
-          for (final row in rows('days')) {
-            steps[DateTime.parse(row['day'] as String)] = row['steps'] as int;
-          }
+          break;
         case HealthPart.sleep:
           sleeps.addAll(rows('sleeps').map(Sleep.fromMap));
         case HealthPart.rides:

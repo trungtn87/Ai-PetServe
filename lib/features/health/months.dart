@@ -42,7 +42,7 @@ class MonthsScreen extends StatelessWidget {
     required this.rides,
   });
   final DateTime now;
-  final StepsStore steps;
+  final Future<StepsResult> steps;
   final SleepStore sleep;
   final RideStore rides;
 
@@ -63,6 +63,7 @@ class MonthsScreen extends StatelessWidget {
       Future<Map<DateTime, num>> data,
       String Function(double) format, {
       bool total = false,
+      bool stepChart = false,
     }) => Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -70,6 +71,16 @@ class MonthsScreen extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(title, style: Theme.of(context).textTheme.titleMedium),
+            if (stepChart)
+              FutureBuilder(
+                future: steps,
+                builder: (context, snapshot) =>
+                    snapshot.data?.sheetAvailable == false
+                    ? const Text(
+                        'Chỉ hiện số từ điện thoại. Để xem lịch sử trên Google Sheets, cần mạng và đăng nhập Google.',
+                      )
+                    : const SizedBox.shrink(),
+              ),
             const SizedBox(height: 8),
             FutureBuilder(
               future: data,
@@ -93,8 +104,9 @@ class MonthsScreen extends StatelessWidget {
           children: [
             chart(
               'Bước chân · trung bình ngày',
-              steps.history(),
+              steps.then((data) => data.days),
               (v) => '${formatSteps(v.round())} bước',
+              stepChart: true,
             ),
             chart(
               'Giờ ngủ · trung bình đêm',

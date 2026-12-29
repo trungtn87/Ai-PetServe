@@ -34,6 +34,41 @@ enum Zone {
     hive => const Color(0xff946b99),
   };
 
+  /// Tấm tranh máy móc của khu, xem `board_yard.dart`.
+  String get yard => 'yard_$name';
+
+  /// Gờ sáng quanh boong máy và đèn dưới gờ.
+  Color get trim => switch (this) {
+    factory => const Color(0xffe8b04a),
+    cold => const Color(0xffa9d6ee),
+    toxic => const Color(0xffb4d86a),
+    forge => const Color(0xffe8965a),
+    hive => const Color(0xffd68ac8),
+  };
+  Color get lamp => switch (this) {
+    factory => const Color(0xffffc93a),
+    cold => const Color(0xff4fe3ff),
+    toxic => const Color(0xffa4ff2e),
+    forge => const Color(0xffff8a1c),
+    hive => const Color(0xffff5ac8),
+  };
+
+  /// Boong và máy vẽ tối hơn đường để quái nổi lên.
+  Color get deck => switch (this) {
+    factory => const Color(0xff70747e),
+    cold => const Color(0xff7b8aa3),
+    toxic => const Color(0xff7c7070),
+    forge => const Color(0xff646468),
+    hive => const Color(0xff686c74),
+  };
+  Color get rig => switch (this) {
+    factory => const Color(0xff9a9aa2),
+    cold => const Color(0xff94a1b8),
+    toxic => const Color(0xff9c9898),
+    forge => const Color(0xff9c908c),
+    hive => const Color(0xff9890a2),
+  };
+
   static Zone forGame(Game game) => game is AreaGame
       ? values[(game.run.area.region - 1) % values.length]
       : of(chapterOf(game.level));
@@ -69,6 +104,12 @@ Set<String> sheetsFor(Game game) {
   final loadout = game.loadout;
   return {
     Zone.forGame(game).board,
+    if (game.scenario.lanes != null ||
+        switch (game.layout) {
+          MapLayout.straight || MapLayout.moat => false,
+          _ => true,
+        })
+      Zone.forGame(game).yard,
     if (game.mission != null) 'missions',
     if (game.mission?.kind == MissionKind.hive) ...{'mob_heavy', 'mob_swarm'},
     if (game.machine != null) 'zone_machines',

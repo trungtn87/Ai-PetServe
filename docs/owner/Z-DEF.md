@@ -1,14 +1,38 @@
-# Z def · Trùm ra trùm · 2.47.0+4089
+# Z def · Mỗi khu một chiến trường · 2.48.0+4090
 
 [Lộ trình](../ROADMAP.md) · [Quyết định](DECISIONS.md) · [Nghiệm thu](VALIDATION.md) · [Phiếu và số đo giai đoạn 1–7](https://github.com/trungtn87/Ai-PetServe/blob/1f39136df6ae326182b262dd9f7e98bf6013516e/docs/owner/Z-DEF.md)
 
-[Giai đoạn 8](https://github.com/trungtn87/ai-petserve/blob/c0b66f494d526415b9e5cefed03d4c31fba6428e/docs/owner/Z-DEF.md) · [Trùm ra trùm](#trùm-ra-trùm) · [Mượt và có lực](#mượt-và-có-lực) · [Sửa giao diện và dáng quái](#sửa-giao-diện-và-dáng-quái) · [Bài có việc khác](#bài-có-việc-khác) · [Lắp lõi vào tháp](#lắp-lõi-vào-tháp) · [Đánh tiếp và gọi máy](#đánh-tiếp-và-gọi-máy) · [Bộ thẻ và ngã rẽ](#bộ-thẻ-và-ngã-rẽ) · [Món ghép và chạy tiếp](#món-ghép-và-chạy-tiếp) · [Ghép tháp bằng lõi](#ghép-tháp-bằng-lõi) · [Bốn máy, mỗi tầng một luật](#bốn-máy-mỗi-tầng-một-luật) · [Đợt cuối có chuyện](#đợt-cuối-có-chuyện) · [Trùm theo khu và ba tháp](#trùm-theo-khu-và-ba-tháp) · [Sửa lỗi 2.16.1](#sửa-lỗi-2161) · [Quà chờ](#quà-chờ) · [Ba trùm mới](#ba-trùm-mới) · [Sinh tồn](#sinh-tồn) · [Lái máy](#lái-máy) · [Căn cứ và các màn mới](#căn-cứ-và-các-màn-mới) · [Bản đồ nhiều đường](#bản-đồ-nhiều-đường) · [Hình ảnh 12B](#hình-ảnh-12b) · [Hình ảnh 12A](#hình-ảnh-12a) · [Bản đồ](#bản-đồ-theo-chương) · [Bảng bot](#bảng-bot) · [42 đặc tính](#42-đặc-tính)
+[Giai đoạn 8](https://github.com/trungtn87/ai-petserve/blob/c0b66f494d526415b9e5cefed03d4c31fba6428e/docs/owner/Z-DEF.md) · [Mỗi khu một chiến trường](#mỗi-khu-một-chiến-trường) · [Trùm ra trùm](#trùm-ra-trùm) · [Mượt và có lực](#mượt-và-có-lực) · [Sửa giao diện và dáng quái](#sửa-giao-diện-và-dáng-quái) · [Bài có việc khác](#bài-có-việc-khác) · [Lắp lõi vào tháp](#lắp-lõi-vào-tháp) · [Đánh tiếp và gọi máy](#đánh-tiếp-và-gọi-máy) · [Bộ thẻ và ngã rẽ](#bộ-thẻ-và-ngã-rẽ) · [Món ghép và chạy tiếp](#món-ghép-và-chạy-tiếp) · [Ghép tháp bằng lõi](#ghép-tháp-bằng-lõi) · [Bốn máy, mỗi tầng một luật](#bốn-máy-mỗi-tầng-một-luật) · [Đợt cuối có chuyện](#đợt-cuối-có-chuyện) · [Trùm theo khu và ba tháp](#trùm-theo-khu-và-ba-tháp) · [Sửa lỗi 2.16.1](#sửa-lỗi-2161) · [Quà chờ](#quà-chờ) · [Ba trùm mới](#ba-trùm-mới) · [Sinh tồn](#sinh-tồn) · [Lái máy](#lái-máy) · [Căn cứ và các màn mới](#căn-cứ-và-các-màn-mới) · [Bản đồ nhiều đường](#bản-đồ-nhiều-đường) · [Hình ảnh 12B](#hình-ảnh-12b) · [Hình ảnh 12A](#hình-ảnh-12a) · [Bản đồ](#bản-đồ-theo-chương) · [Bảng bot](#bảng-bot) · [42 đặc tính](#42-đặc-tính)
 
 Owner duyệt giai đoạn 11 lúc 00:01 ngày 24/12/2026 và giao Claude viết. Bản 4046 đã đo trên Linux, chờ thử máy. [Bảng theo bản đồ](#giai-đoạn-11--4046) · [Nghiệm thu và quay lại](#nghiệm-thu-4046) · [Bản 4043](https://github.com/trungtn87/ai-petserve/blob/1785bb5/docs/owner/Z-DEF.md)
 
+## Mỗi khu một chiến trường
+
+**2.48.0+4090 · Chờ thử điện thoại và duyệt.** [Năm khu](z-def-ban-10/nam-khu.jpg) · [Kho lạnh trước và sau](z-def-ban-10/kho-lanh.jpg) · [Bộ máy](z-def-ban-10/may-moc.jpg)
+
+Chỉ thay phần vẽ và tranh trong `packages/z_def`. Giữ nguyên luật, đường đi, ô tháp, bản lưu v10 và phát lại.
+
+| Phần | Trước | Sau |
+|---|---|---|
+| Khối chắn | Cùng một khối thép ở cả năm khu, chỉ nhuộm màu | Mỗi khu có boong riêng với bảy loại máy: bánh răng ở Nhà máy, bể khí lỏng ở Kho lạnh, bể axit và nấm ở Khu nhiễm độc, lò và máng gang ở Lò luyện, tổ ong và kén ở Hang nữ chúa |
+| Đường đi | Lẫn với khối | Luôn sáng hơn boong, có gờ sáng theo màu khu. Ô đặt tháp để trống |
+| Tháp | Đứng yên khi bắn | Quay mặt sang trái hoặc phải, thân nghiêng về mục tiêu và giật khi bắn. Bệ đứng yên |
+| Quái | Trượt ngang khi rẽ, chết là biến mất | Nghiêng theo hướng rẽ. Chết thì đổ xuống sàn rồi mờ dần |
+
+- Áp dụng cho mọi bản đồ có khối chắn của Chiến dịch và Sinh tồn. Tường thẳng và Rãnh axit không có khối nên giữ như cũ. Lái máy không đổi.
+- Cách xếp máy tính từ hình bản đồ, nên cùng một bài luôn ra cùng một boong. Boong ghi một lần rồi dán lại.
+- **Giảm rung và nhấp nháy:** tháp và quái đứng thẳng, không có xác ngã.
+- Đông quái thì chỉ 16 con chết gần nhất có xác. Quái bầy nhỏ và quái đang chui không có xác.
+- Tranh thêm năm tấm, 332.382 byte. Cả bộ 6.442.254 byte, nâng giới hạn từ 6,2 lên 6,6 MB. Một trận chỉ nạp thêm tấm của khu mình, khoảng 1,4 MB khi giải nén. Nạp hết năm khu là 116,1 MB, nâng giới hạn từ 110 lên 118 MB.
+- 160 quái thêm ba đội tháp: 575, 805 và 764 lệnh vẽ, giới hạn 900. Đo trên Linux, chưa phải tốc độ trên điện thoại.
+- Test mới: [yard_test](../../packages/z_def/test/yard_test.dart) đo đường sáng hơn boong ở mọi kiểu đường của cả năm khu, boong vẽ lại y hệt, tháp và quái nghiêng đúng phía, Giảm rung không có xác. Ảnh chuẩn trên Linux có 50 tấm đổi, đã xem.
+- [ ] Thử trên điện thoại: mỗi khu một bài nhiều đường. Xem quái có nổi trên nền không, máy có rối mắt không, tháp quay có tự nhiên không. Bật đồng hồ khung hình ở bài đông.
+
+**Quay lại** bằng cách hoàn tác bản này. Không cần đổi hay xóa tiến trình.
+
 ## Trùm ra trùm
 
-**2.47.0+4089 · Chờ thử điện thoại và duyệt.** [Trước và sau](z-def-ban-9/truoc-sau.jpg) · [Cảnh phá cửa](z-def-ban-9/pha-cua.jpg)
+**2.47.0+4089 · Đã vào main ngày 29/12 (#141). Chờ thử điện thoại.** [Trước và sau](z-def-ban-9/truoc-sau.jpg) · [Cảnh phá cửa](z-def-ban-9/pha-cua.jpg)
 
 Chỉ thay phần vẽ trong `packages/z_def`. Giữ nguyên luật, chỉ số, bản lưu v10, phát lại và vùng trúng đòn: thân ở cột 4, hai cụm ở cột 3 và 5.
 

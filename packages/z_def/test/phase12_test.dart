@@ -194,6 +194,13 @@ void main() {
       for (final machine in ['press', 'vent', 'acid', 'chute', 'cocoon'])
         for (final i in [0, 1]) 'zm_${machine}_$i',
       'block_0',
+      // Máy móc trên boong của năm khu.
+      for (final zone in Zone.values)
+        for (final part in const [
+          ...['big', 'long', 'tall', 'a', 'b', 'c', 'd'],
+          ...['deck0', 'deck1', 'deck2', 'deck3'],
+        ])
+          '${zone.yard}_$part',
       ...['crate', 'giftbox', 'medal1', 'medal2', 'medal3'],
       // Ba trùm của 16A. Đuôi x là lúc hai bên đã hỏng, solo là lúc mắt nhỏ
       // đã tách ra. Tranh rời của bộ cũ đã bỏ vì không nơi nào vẽ nữa.
@@ -229,7 +236,7 @@ void main() {
     );
   });
 
-  test('Quái, trùm và máy có dáng đi, dáng đánh thật; tranh dưới 6,2 MB', () {
+  test('Quái, trùm và máy có dáng đi, dáng đánh thật; tranh dưới 6,6 MB', () {
     final herds = Directory('${packageRoot()}/assets/herds');
     final region = <String, String>{};
     var size = 0, decoded = 0;
@@ -305,8 +312,9 @@ void main() {
         reason: name,
       );
     }
-    expect(size, lessThan(6200000));
-    expect(decoded, lessThan(110 * 1000 * 1000));
+    // Máy móc của năm khu thêm 0,33 MB. Một trận chỉ nạp máy của khu mình.
+    expect(size, lessThan(6600000));
+    expect(decoded, lessThan(118 * 1000 * 1000));
   });
 
   testWidgets('Tranh hỏng thì vẽ hình thay thế, trận không dừng', (

@@ -24,6 +24,8 @@ part 'board_core.dart';
 part 'board_machine.dart';
 part 'board_acts.dart';
 part 'board_boss.dart';
+part 'board_lean.dart';
+part 'board_yard.dart';
 part 'board_missions.dart';
 part 'board_shots.dart';
 
@@ -151,6 +153,7 @@ class BoardPainter extends CustomPainter {
       if (r.herd != null) _herdGround(canvas, spots, r, cell);
       if (!r.airborne) _shadow(canvas, spots[r.id]!, r, cell);
     }
+    _bodies(canvas, w, h, cell);
     _fallenBody(canvas, size, cell);
     for (final r in robots) {
       if (r.role == null) _robot(canvas, cell, spots[r.id]!, r);
@@ -180,7 +183,8 @@ class BoardPainter extends CustomPainter {
         canvas,
         cell,
         e,
-        center(slotColumn(e.from), slotRow(e.from)) - Offset(0, cell * .5),
+        center(slotColumn(e.from), slotRow(e.from)) +
+            Offset(_bend(e.from) * cell * .6, -cell * .5),
         Offset((e.x - .5) * w, e.y.clamp(.35, _reach) * h),
       );
     }
@@ -645,6 +649,15 @@ class BoardPainter extends CustomPainter {
       if (r.core) _boss(canvas, p, cell, r, paint, tint);
       return;
     }
+    final tilt = _tilt(r);
+    if (tilt != 0) {
+      final foot = c + Offset(0, cell * .35);
+      canvas
+        ..save()
+        ..translate(foot.dx, foot.dy)
+        ..rotate(tilt)
+        ..translate(-foot.dx, -foot.dy);
+    }
     final action = _action(r);
     final hatch = switch (fx?.hatched[r.id]) {
       final at? when game.tick - at < BoardFx.hatchTicks =>
@@ -667,6 +680,7 @@ class BoardPainter extends CustomPainter {
         _plainRobot(canvas, p, cell, r, tint);
       }
     }
+    if (tilt != 0) canvas.restore();
     if (hatch != null) {
       art?.draw(canvas, 'hatch_h${(hatch * 4).floor()}', p, cell * 1.5);
     }
@@ -1044,11 +1058,14 @@ class BoardPainter extends CustomPainter {
     if (game.canSurge(t)) _offer(canvas, p, cell);
     _tower(
       canvas,
-      p + Offset(0, cell * (.06 * recoil - (t.surged ? .14 : 0))),
+      p + Offset(0, cell * (.03 * recoil - (t.surged ? .14 : 0))),
       cell * (t.surged ? 1.4 : 1),
       t,
       ghost: t.offline > 0,
       firing: age >= 0 && age < 6,
+      lean: _bend(t.slot),
+      flip: fx?.right.contains(t.slot) ?? false,
+      press: 1 - .13 * recoil,
     );
     if (recoil > 0 &&
         t.type != TowerType.swamp &&
@@ -1056,7 +1073,7 @@ class BoardPainter extends CustomPainter {
         t.type != TowerType.kennel) {
       _glow(
         canvas,
-        p - Offset(0, cell * .78),
+        p + Offset(_bend(t.slot) * cell * .75, -cell * .78),
         cell * .38,
         Color.lerp(GcColors.tower(t.type), Colors.white, .5)!,
         recoil,
@@ -1201,6 +1218,9 @@ class BoardPainter extends CustomPainter {
     Tower tower, {
     bool ghost = false,
     bool firing = false,
+    double lean = 0,
+    double press = 1,
+    bool flip = false,
   }) => drawTower(
     canvas,
     c,
@@ -1212,6 +1232,9 @@ class BoardPainter extends CustomPainter {
     apex: tower.apex,
     ghost: ghost,
     firing: firing,
+    lean: lean,
+    press: press,
+    flip: flip,
     empty: game.dogs.any((d) => d.home == tower),
     frame: _calm ~/ 5 + tower.slot,
   );
@@ -1324,6 +1347,9 @@ void drawTower(
   bool firing = false,
   bool empty = false,
   int frame = 0,
+  double lean = 0,
+  double press = 1,
+  bool flip = false,
 }) {
   final art = ZArt.current.value;
   // Tháp ghép và tháp từ cấp 4 có tranh riêng. Chưa nạp hoặc hỏng thì dùng
@@ -1368,8 +1394,27 @@ void drawTower(
           ? 's0'
           : frame % 6}';
   final center = c - Offset(0, cell * .27);
-  if (art == null ||
-      !art.draw(canvas, name, center, cell * 1.54, paint: paint)) {
+  if (flip) {
+    canvas
+      ..save()
+      ..translate(center.dx * 2, 0)
+      ..scale(-1, 1);
+  }
+  final painted =
+      art != null &&
+      (lean.abs() < .01 && press == 1
+          ? art.draw(canvas, name, center, cell * 1.54, paint: paint)
+          : art.leaning(
+              canvas,
+              name,
+              center,
+              cell * 1.54,
+              lean: flip ? -lean : lean,
+              press: press,
+              paint: paint,
+            ));
+  if (flip) canvas.restore();
+  if (!painted) {
     // Hình thay thế: bệ thép với vòng màu của hệ và nòng ngắn.
     canvas.drawOval(
       base,

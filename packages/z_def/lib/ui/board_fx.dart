@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart' show ValueNotifier;
 import 'package:flutter/painting.dart' show Offset, Size;
 
@@ -13,6 +15,7 @@ typedef Death = ({
   double y,
   double size,
   TowerType? by,
+  Robot who,
 });
 
 /// Dấu vết chỉ để nhìn: quái vừa chết, kỹ năng vừa dùng. Đọc trạng thái trận
@@ -114,6 +117,54 @@ class BoardFx {
     _calls = calls;
   }
 
+  /// Độ nghiêng của tháp theo ô đặt và của quái theo số hiệu, đi dần tới đích.
+  final aim = <int, double>{}, tilt = <int, double>{};
+
+  /// Ô có tháp đang quay mặt sang phải. Tranh gốc quay sang trái.
+  final right = <int>{};
+  final _seen = <int, Offset>{};
+  int _leanTick = 0;
+
+  /// Nghiêng nhiều nhất: tháp xô ngang một phần ba chiều cao, quái 10 độ.
+  static const aimMost = .34, tiltMost = .17;
+
+  void _lean(Game game) {
+    final ticks = game.tick - _leanTick;
+    if (ticks <= 0) return;
+    _leanTick = game.tick;
+    double ease(double? from, double to, double rate) =>
+        (from ?? 0) + (to - (from ?? 0)) * (1 - math.pow(1 - rate, ticks));
+    final goals = <int, double>{};
+    for (final s in game.shots) {
+      final dx = s.x - slotColumn(s.from), dy = (slotRow(s.from) - s.y).abs();
+      final far = dx.abs() + dy;
+      goals[s.from] = far == 0 ? 0 : dx / far * aimMost;
+    }
+    aim.removeWhere((slot, _) => game.at(slot) == null);
+    right.removeWhere((slot) => game.at(slot) == null);
+    for (final t in game.towers) {
+      final goal = goals[t.slot];
+      // Hết quái vài giây thì mới đứng thẳng lại.
+      if (goal == null && game.tick - t.firedAt < 2 * hz) continue;
+      aim[t.slot] = ease(aim[t.slot], goal ?? 0, goal == null ? .06 : .3);
+      // Mục tiêu lệch hẳn một bên mới quay, để tháp không lật qua lật lại.
+      if (goal != null && goal > .04) right.add(t.slot);
+      if (goal != null && goal < -.04) right.remove(t.slot);
+    }
+    final ids = <int>{};
+    for (final r in game.robots) {
+      ids.add(r.id);
+      if (r is BossPart) continue;
+      final now = BoardPainter.robotCenter(r, _unit, game.tick);
+      final d = now - (_seen[r.id] ?? now), far = d.dx.abs() + d.dy.abs();
+      _seen[r.id] = now;
+      final goal = far < .0005 || far > 1 ? 0.0 : d.dx / far * tiltMost;
+      tilt[r.id] = ease(tilt[r.id], r.leader ? goal * .5 : goal, .16);
+    }
+    tilt.removeWhere((id, _) => !ids.contains(id));
+    _seen.removeWhere((id, _) => !ids.contains(id));
+  }
+
   double? chuteX;
   int _chuteTick = 0;
 
@@ -127,6 +178,7 @@ class BoardFx {
       _chuteTick = game.tick;
     }
     _moves(game);
+    _lean(game);
     if (game.mother case final m? when m.core.hp <= 0 && _felled != m) {
       _felled = m;
       fellAt = game.tick;
@@ -167,6 +219,7 @@ class BoardFx {
         y: r.y,
         size: size,
         by: r.slayer,
+        who: r,
       ));
     }
     _alive = now;

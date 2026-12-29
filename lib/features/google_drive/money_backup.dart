@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:isolate';
 
 import 'package:crypto/crypto.dart';
+import 'package:http/http.dart' as http;
 import 'package:moneyflow/backup.dart';
 import 'package:moneyflow/finance.dart';
 import 'package:moneyflow/store.dart';
@@ -15,11 +16,22 @@ import 'drive_api_client.dart';
 import 'google_auth.dart';
 
 class BackupProblem implements Exception {
-  const BackupProblem(this.message);
+  const BackupProblem(this.message, {this.code = 'CHECK'});
+  final String code;
   final String message;
 }
 
 String _hash(String value) => sha256.convert(utf8.encode(value)).toString();
+
+/// Android schedules a separate persisted job, without keeping Flutter alive.
+class BackupDeferred implements Exception {
+  const BackupDeferred(this.delay);
+  final Duration delay;
+}
+
+class _AutoOff implements Exception {
+  const _AutoOff();
+}
 
 class _TooLarge extends BackupProblem {
   const _TooLarge()
@@ -75,6 +87,7 @@ class MoneyArchive {
     MoneyStore store, {
     GoogleDriveStorage storage = const FlutterGoogleDriveStorage(),
     DriveApiClient? client,
+    Future<void> Function(String?)? beforeAccess,
   }) async {
     final account = await storage.read();
     final email = account.email;
@@ -85,6 +98,7 @@ class MoneyArchive {
       );
     }
     Future<void> check() async {
+      await beforeAccess?.call(email);
       final current = await storage.read();
       final bound = await store.setting('z_drive_owner');
       if (current.email != email ||
@@ -114,6 +128,7 @@ class MoneyArchive {
       }
       await check();
       final root = await api.ensureFolder('MoneyFlow', folder);
+      await check();
       final history = await api.ensureFolder('backups', root.id);
       await check();
       return MoneyArchive(api, root.id, history.id, check);
@@ -239,12 +254,14 @@ class RestorePreview {
 class ZMoneyBackup {
   ZMoneyBackup(
     this.store, {
-    this.connect = MoneyArchive.connect,
+    Future<MoneyArchive> Function(MoneyStore)? connect,
     this.clock = DateTime.now,
     this.supportDirectory = getApplicationSupportDirectory,
-  });
+  }) : _connector = connect;
   final MoneyStore store;
-  final Future<MoneyArchive> Function(MoneyStore) connect;
+  final Future<MoneyArchive> Function(MoneyStore)? _connector;
+  Future<MoneyArchive> Function(MoneyStore) get connect =>
+      _connector ?? MoneyArchive.connect;
   final Future<Directory> Function() supportDirectory;
   final DateTime Function() clock;
   static const _leaseDuration = Duration(minutes: 1);
@@ -252,8 +269,13 @@ class ZMoneyBackup {
     'Z đang xử lý một bản sao lưu. Hãy thử lại sau.',
   );
 
-  Future<T> _run<T>(Future<T> Function(MoneyArchive) action) async {
-    final drive = await connect(store);
+  Future<T> _run<T>(
+    Future<T> Function(MoneyArchive) action, {
+    Future<void> Function(String?)? beforeAccess,
+  }) async {
+    final drive = _connector == null
+        ? await MoneyArchive.connect(store, beforeAccess: beforeAccess)
+        : await connect(store);
     try {
       return await action(drive);
     } finally {
@@ -261,7 +283,31 @@ class ZMoneyBackup {
     }
   }
 
-  Future<T> _withLease<T>(Future<T> Function(MoneyArchive) action) async {
+  Future<T> _withLease<T>(Future<T> Function(MoneyArchive) action) =>
+      _locked((renew) => _guardedRun(action, renew));
+
+  Future<T> _guardedRun<T>(
+    Future<T> Function(MoneyArchive) action,
+    Future<void> Function() renew, {
+    Future<void> Function(String?)? beforeAccess,
+  }) => _run(
+    (drive) => action(
+      MoneyArchive(drive.api, drive.root, drive.history, () async {
+        await drive.checkAccount();
+        if (_connector != null && beforeAccess != null) {
+          await beforeAccess(await drive.api.email());
+        }
+        await renew();
+      }, clock: drive.clock),
+    ),
+    beforeAccess: beforeAccess,
+  );
+
+  // Retry state, remote verification and local confirmation must share the
+  // same lease. Otherwise a late 429 could replace a newer successful result.
+  Future<T> _locked<T>(
+    Future<T> Function(Future<void> Function() renew) work,
+  ) async {
     final token = ids.v4();
     final now = clock().millisecondsSinceEpoch;
     var lease = '$now:$token';
@@ -309,14 +355,7 @@ class ZMoneyBackup {
       }
     });
     try {
-      return await _run(
-        (drive) => action(
-          MoneyArchive(drive.api, drive.root, drive.history, () async {
-            await drive.checkAccount();
-            await renew();
-          }, clock: drive.clock),
-        ),
-      );
+      return await work(renew);
     } finally {
       heartbeat.cancel();
       try {
@@ -347,7 +386,117 @@ class ZMoneyBackup {
     return (row['last_event'], row['cursor'], row['restored']);
   }
 
-  Future<String> save({bool automatic = false}) async {
+  // The retry queue uses the same one-way ledger and owner identifiers as
+  // z_last_hash and z_drive_owner. No ledger, account name or server message
+  // is stored in the status shown to the user.
+  String _errorRecord(String code, int retries) => jsonEncode({
+    'at': clock().millisecondsSinceEpoch,
+    'code': code,
+    'retries': retries,
+  });
+
+  Future<void> _confirmed(String hash) async {
+    await store.write(
+      "INSERT OR REPLACE INTO settings(key,value) VALUES ('z_last_hash',?), ('z_last_ok',?), ('z_retry','')",
+      [hash, clock().millisecondsSinceEpoch.toString()],
+    );
+  }
+
+  Future<String> save({bool automatic = false}) =>
+      _locked((renew) => _attempt(automatic, renew));
+
+  Future<String> _attempt(bool automatic, Future<void> Function() renew) async {
+    var retries = 0;
+    String? owner;
+    String? snapshot;
+    try {
+      Future<void> guard(String? email) async {
+        if (automatic && await store.setting('z_auto') == 'off') {
+          throw const _AutoOff();
+        }
+        final account = email == null ? null : _hash(email);
+        final bound = await store.setting('z_drive_owner');
+        if ((bound != null && account != bound) ||
+            (owner != null && account != owner)) {
+          throw const BackupProblem(
+            'Tài khoản Drive đã thay đổi. Hãy kiểm tra lại.',
+            code: 'ACCOUNT',
+          );
+        }
+        owner = account;
+      }
+
+      Future<void> prepare(String hash) async {
+        snapshot = hash;
+        if (!automatic) return;
+        final raw = await store.setting('z_retry');
+        if (raw == null || raw.isEmpty) return;
+        final state = jsonDecode(raw) as Map;
+        owner = state['owner'] as String?;
+        if (state['hash'] == hash) {
+          retries = state['attempt'] as int;
+          if (retries > 3) throw const BackupDeferred(Duration.zero);
+        }
+        final wait = (state['after'] as int) - clock().millisecondsSinceEpoch;
+        if (wait > 0) throw BackupDeferred(Duration(milliseconds: wait));
+      }
+
+      return await _save(automatic, prepare, guard, renew);
+    } on _AutoOff {
+      return 'Đã tắt sao lưu.';
+    } on BackupDeferred {
+      rethrow;
+    } catch (error) {
+      if (identical(error, _busy)) rethrow;
+      await renew();
+      if (error is DriveApiException &&
+          error.statusCode == 429 &&
+          automatic &&
+          snapshot != null) {
+        if (await store.setting('z_auto') == 'off') return 'Đã tắt sao lưu.';
+        final floor = Duration(minutes: 1 << retries);
+        final hint = error.retryAfter;
+        final delay = hint != null && hint > floor ? hint : floor;
+        final exhausted = retries >= 3;
+        await store.write(
+          "INSERT OR REPLACE INTO settings(key,value) VALUES ('z_retry',?), ('z_last_error',?)",
+          [
+            jsonEncode({
+              'hash': snapshot,
+              'owner': owner,
+              'attempt': retries + 1,
+              'after':
+                  clock().millisecondsSinceEpoch +
+                  (exhausted ? 0 : delay.inMilliseconds),
+            }),
+            _errorRecord(exhausted ? '429_STOP' : '429', retries),
+          ],
+        );
+        throw BackupDeferred(exhausted ? Duration.zero : delay);
+      }
+      await store.writeSetting(
+        'z_last_error',
+        _errorRecord(switch (error) {
+          DriveApiException(:final statusCode) => '$statusCode',
+          GoogleAuthRequired() => 'AUTH',
+          BackupProblem(:final code) => code,
+          FormatException() => 'DATA',
+          SocketException() ||
+          TimeoutException() ||
+          http.ClientException() => 'NETWORK',
+          _ => 'LOCAL',
+        }, retries),
+      );
+      rethrow;
+    }
+  }
+
+  Future<String> _save(
+    bool automatic,
+    Future<void> Function(String) prepare,
+    Future<void> Function(String?) guard,
+    Future<void> Function() renew,
+  ) async {
     if (automatic && await store.setting('z_auto') == 'off') {
       return 'Tự động sao lưu đang tắt.';
     }
@@ -358,59 +507,115 @@ class ZMoneyBackup {
     }
     final last = await store.setting('z_last_hash');
     if (automatic && last == local.hash) return 'Sổ chưa thay đổi.';
-    return _withLease((drive) async {
-      final main = await drive.files(drive.root);
-      final current = main['current.json'];
-      final remote = current == null ? null : await drive.read(current);
-      if (remote != null &&
-          remote.hash == local.hash &&
-          main.containsKey('metadata.json')) {
-        final meta = jsonDecode(
-          await drive.api.downloadText(main['metadata.json']!.id),
-        );
-        if (meta['sha256'] == local.hash) {
-          await _bind(drive);
-          await store.writeSetting('z_last_hash', local.hash);
-          return 'Sổ đã khớp với Drive. Không cần tạo bản mới.';
+    await prepare(local.hash);
+    return _guardedRun(
+      (drive) async {
+        final main = await drive.files(drive.root);
+        final current = main['current.json'];
+        final remote = current == null ? null : await drive.read(current);
+        if (remote != null &&
+            remote.hash == local.hash &&
+            main.containsKey('metadata.json')) {
+          final meta = jsonDecode(await drive.readText(main['metadata.json']!));
+          if (meta['sha256'] == local.hash) {
+            if (await _revision() != revision) {
+              throw const BackupProblem('Sổ vừa thay đổi. Hãy sao lưu lại.');
+            }
+            await _bind(drive);
+            await _confirmed(local.hash);
+            return 'Sổ đã khớp với Drive. Không cần tạo bản mới.';
+          }
+        }
+        if (remote != null &&
+            remote.hash != local.hash &&
+            remote.hash != last) {
+          throw const BackupProblem(
+            'Drive có sổ khác. Z đã giữ nguyên cả hai. Hãy kiểm tra và chọn bản khôi phục.',
+            code: 'CONFLICT',
+          );
+        }
+        if (automatic && await store.setting('z_auto') == 'off') {
+          return 'Đã tắt sao lưu.';
+        }
+        if (await _revision() != revision) {
+          throw const BackupProblem('Sổ vừa thay đổi. Hãy sao lưu lại.');
+        }
+        await _bind(drive);
+        await drive.publish(local);
+        await drive.checkAccount();
+        await _confirmed(local.hash);
+        return 'Z đã sao lưu và kiểm tra ${local.events.length} thay đổi trên Google Drive.';
+      },
+      renew,
+      beforeAccess: guard,
+    );
+  }
+
+  Future<String> _localStatus(bool enabled) async {
+    String stampMs(int ms) =>
+        DateTime.fromMillisecondsSinceEpoch(ms).toString().substring(0, 16);
+    final ok = int.tryParse(await store.setting('z_last_ok') ?? '');
+    final raw = await store.setting('z_last_error');
+    final lines = <String>[
+      'Tự động sao lưu đang ${enabled ? "bật" : "tắt"}.',
+      'Lần xác nhận thành công trên máy này: ${ok == null ? "chưa ghi nhận" : stampMs(ok)}.',
+    ];
+    if (raw != null && raw.isNotEmpty) {
+      final info = jsonDecode(raw) as Map;
+      final at = info['at'] as int;
+      final retries = info['retries'] as int;
+      final code = info['code'];
+      lines.add(
+        'Lỗi gần nhất: ${stampMs(at)} · ${code == "429_STOP" ? "429" : code}.',
+      );
+      final pending = await store.setting('z_retry');
+      if (ok == null ||
+          at > ok ||
+          (at == ok && pending != null && pending.isNotEmpty)) {
+        if (code == '429_STOP') {
+          lines.add(
+            'Chưa sao lưu được sau 3 lần thử lại. Hãy yêu cầu “Sao lưu tài chính”.',
+          );
+        } else if (code == '429' &&
+            enabled &&
+            pending != null &&
+            pending.isNotEmpty) {
+          final next = (jsonDecode(pending) as Map)['after'] as int;
+          lines.add(
+            'Chưa sao lưu. Lần thử lại ${retries + 1}/3 sớm nhất lúc ${stampMs(next)}.',
+          );
+        } else {
+          lines.add('Chưa xác nhận sao lưu. Hãy kiểm tra và thử lại.');
         }
       }
-      if (remote != null && remote.hash != local.hash && remote.hash != last) {
-        throw const BackupProblem(
-          'Drive có sổ khác. Z đã giữ nguyên cả hai. Hãy kiểm tra và chọn bản khôi phục.',
-        );
-      }
-      if (automatic && await store.setting('z_auto') == 'off') {
-        return 'Đã tắt sao lưu.';
-      }
-      if (await _revision() != revision) {
-        throw const BackupProblem('Sổ vừa thay đổi. Hãy sao lưu lại.');
-      }
-      await _bind(drive);
-      await drive.publish(local);
-      await drive.checkAccount();
-      await store.writeSetting('z_last_hash', local.hash);
-      return 'Z đã sao lưu và kiểm tra ${local.events.length} thay đổi trên Google Drive.';
-    });
+    }
+    return lines.join('\n');
   }
 
   Future<String> status() async {
     final enabled = await store.setting('z_auto') != 'off';
-    final mode = 'Tự động sao lưu đang ${enabled ? "bật" : "tắt"}.';
-    return _run((drive) async {
-      final current = (await drive.files(drive.root))['current.json'];
-      final latest = current == null
-          ? 'Chưa có bản sao lưu trên Drive.'
-          : 'Lần sao lưu gần nhất: ${stamp(current)}.';
-      final summary = '$mode\n$latest';
-      try {
-        final local = await LedgerCopy.local(store);
-        if (current == null) return summary;
-        final same = (await drive.read(current)).hash == local.hash;
-        return '$summary\n${same ? "Sổ trên máy khớp với Drive." : "Sổ trên máy khác bản trên Drive."}';
-      } on _TooLarge catch (error) {
-        return '$summary\n${error.message}';
-      }
-    });
+    final mode = await _localStatus(enabled);
+    try {
+      return await _run((drive) async {
+        final current = (await drive.files(drive.root))['current.json'];
+        final latest = current == null
+            ? 'Chưa có bản sao lưu trên Drive.'
+            : 'Lần sao lưu gần nhất: ${stamp(current)}.';
+        final summary = '$mode\n$latest';
+        try {
+          final local = await LedgerCopy.local(store);
+          if (current == null) return summary;
+          final same = (await drive.read(current)).hash == local.hash;
+          return '$summary\n${same ? "Sổ trên máy khớp với Drive." : "Sổ trên máy khác bản trên Drive."}';
+        } on _TooLarge catch (error) {
+          return '$summary\n${error.message}';
+        }
+      });
+    } on BackupProblem catch (e) {
+      return '$mode\n${e.message}';
+    } catch (_) {
+      return '$mode\nChưa kiểm tra được Drive. Hãy kiểm tra kết nối.';
+    }
   }
 
   static String stamp(DriveFile file) =>

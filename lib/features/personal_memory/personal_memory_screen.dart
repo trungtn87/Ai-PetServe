@@ -155,9 +155,9 @@ class _PersonalMemoryScreenState extends State<PersonalMemoryScreen>
             onPressed: () => showDialog<void>(
               context: context,
               builder: (context) => AlertDialog(
-                title: const Text('Chỉ trên điện thoại này'),
+                title: const Text('Nơi lưu ghi chú'),
                 content: const Text(
-                  'Sổ nằm trong vùng riêng của Z, không có mã hóa riêng. Z không đồng bộ sổ lên Drive hay gửi cho AI. Gỡ ứng dụng hoặc xóa dữ liệu ứng dụng sẽ làm mất sổ.',
+                  'Sổ nằm trong vùng riêng của Z, không có mã hóa riêng trên máy. Chỉ khi bạn bật sao lưu ghi chú trong Bộ nhớ của Z, bản mã hóa mới được gửi lên Drive. Không gửi cho AI. Gỡ ứng dụng sẽ làm mất bản trên máy.',
                 ),
                 actions: [
                   TextButton(
@@ -266,7 +266,7 @@ class _PersonalMemoryScreenState extends State<PersonalMemoryScreen>
                             const SizedBox(height: 8),
                             Text(
                               emptyQuery
-                                  ? 'Lưu vị trí đồ vật, ngày bảo dưỡng hoặc bảo hành. Ghi chú chỉ có trên máy này.'
+                                  ? 'Lưu vị trí đồ vật, ngày bảo dưỡng hoặc bảo hành. Mặc định, ghi chú chỉ lưu trên máy này.'
                                   : 'Thử từ ngắn hơn hoặc chọn Tất cả.',
                               textAlign: TextAlign.center,
                             ),

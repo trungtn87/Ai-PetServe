@@ -1,5 +1,8 @@
 # Z Desk · Tuyển, dạy và giao việc cho trợ lý
 
+**Cập nhật khi tích hợp Đợt 02 và 04.** Chat và giọng nói thông thường xử lý trên máy. Việc AI có công cụ tạm dừng, giữ lịch sử và nút dừng. Trợ lý 0.6 vẫn dùng được khi bạn bật. Mở, xem danh sách và xem trước không gọi AI. Chỉ dùng AI khi bạn chủ động bấm gợi ý, giao báo cáo hoặc xác nhận sửa hay giao lại. Telegram đã ghép vẫn cần bấm nút giao. Không tự chạy lại báo cáo bị gián đoạn.
+
+
 **Z Desk 0.6 · Đã duyệt triển khai, chờ thử thiết bị.** [Hướng dẫn bản thử](../../desktop/TRO-LY.md). Đối chiếu nhánh [main tại 749e293](https://github.com/trungtn87/Ai-PetServe/tree/749e2936c60dbae2eef18945a4c8b933dc16a14e), Z Desk 0.5.0. Tình huống dưới đây dùng dữ liệu giả. Tên lệnh, tệp và giới hạn mới là đề xuất.
 
 [Quyết định đã chốt](DECISIONS.md) · [Z Desk hiện tại](../../desktop/README.md) · [Lộ trình](../ROADMAP.md) · [Mini Chat](UX.md) · [Nghiệm thu](VALIDATION.md)

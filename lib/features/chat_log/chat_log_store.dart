@@ -2,6 +2,19 @@
 /// `PetServe Z/chats` trên Drive, và được nhóm thành phiên để xem lại.
 library;
 
+import 'dart:convert';
+
+import 'package:crypto/crypto.dart';
+
+import '../../core/storage/drive_hub_storage.dart';
+
+/// Local binding only. Never store a raw account, webhook or token in chat.
+String? chatDestination(DriveHubConfig config) {
+  if (!config.isConfigured) return null;
+  final key = config.google ? config.cacheScope : 'script:${config.webhookUrl}';
+  return sha256.convert(utf8.encode(key)).toString();
+}
+
 /// Một khoảng nghỉ dài hơn mức này mở phiên mới.
 const Duration chatLogSessionGap = Duration(minutes: 30);
 
@@ -95,6 +108,7 @@ abstract interface class ChatLogLease {
   static const lifetime = Duration(seconds: 90);
 
   Future<void> renew();
+  Future<bool> claimSession(String session, String destination);
   Future<bool> canWrite(String session);
   Future<void> markSynced(Iterable<String> uids);
   Future<void> completeDelete(int id);
@@ -106,7 +120,10 @@ abstract interface class ChatLogStore {
   Future<ChatLogLease?> tryAcquireSyncLease();
 
   /// Các tin chưa lên Drive, cũ trước.
-  Future<List<ChatLogEntry>> pendingEntries({int limit = 50});
+  Future<List<ChatLogEntry>> pendingEntries({
+    int limit = 50,
+    ChatLogEntry? after,
+  });
 
   /// Các phiên đã xóa trên máy nhưng chưa xóa trên Drive.
   Future<List<ChatLogDelete>> pendingDeletes();

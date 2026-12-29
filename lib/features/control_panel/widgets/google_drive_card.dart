@@ -263,10 +263,12 @@ class _GoogleDriveCardState extends State<GoogleDriveCard> {
                         'Thư mục: ${GoogleDriveBackend.folderName} '
                         '(rules, chats, memory, summaries)\n'
                         'Bảng: ${GoogleSheetsStore.title} '
-                        '(việc, ghi nhớ, cấu hình AI)'
+                        '(việc, ghi nhớ, cấu hình AI)\n'
+                        'Quản lý lịch, việc, từ vựng và tùy chọn ở Bộ nhớ của Z.'
                         '${_account.migratedAt == null ? '' : '\nĐã chép dữ liệu cũ từ Apps Script.'}'
                   : 'Đăng nhập để Z đọc quy tắc, lưu nhật ký chat, việc và ghi nhớ '
                         'thẳng vào thư mục "${GoogleDriveBackend.folderName}" trên Drive của bạn. '
+                        'Z tự lưu cả lịch, nội dung việc, từ vựng và cài đặt. Ghi chú riêng chỉ sao lưu khi bạn bật mã hóa. '
                         'App chỉ xin quyền với tệp do chính app tạo.',
               style: TextStyle(fontSize: 12.5, color: tokens.textSecondary),
             ),

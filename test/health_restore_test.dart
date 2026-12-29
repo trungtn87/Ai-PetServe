@@ -21,11 +21,13 @@ void main() {
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
   const channel = MethodChannel('petserve/health_restore');
   late FakeDrive f;
+  final copied = <int>{};
   var writes = 0;
   var stop = false;
   setUp(() {
     SharedPreferences.setMockInitialValues({});
     f = FakeDrive();
+    copied.clear();
     writes = 0;
     stop = false;
     messenger.setMockMethodCallHandler(channel, (call) async {
@@ -49,7 +51,10 @@ void main() {
           f.sleep.data.add(s);
         case 'ride':
           if (stop) throw PlatformException(code: 'stop');
-          if (f.rides.data.any((r) => r.startMs == a['start'])) return false;
+          final hasPoints = (a['place'] as List).isNotEmpty;
+          if (f.rides.data.any((r) => r.startMs == a['start'])) {
+            return hasPoints && copied.add(a['start']) ? 'filled' : 'existing';
+          }
           final ride = Ride.fromMap({
             'id': writes,
             'startedAt': a['start'],
@@ -58,8 +63,11 @@ void main() {
             'segments': a['count'],
           });
           f.rides.data.add(ride);
+          if (!hasPoints) return 'inserted';
+          copied.add(a['start']);
           expect(a['place'], [0.123, 0.321, 0.1, 0.32, 0.12, 0.3]);
           expect(a['segments'], [0, 0, 1]);
+          return 'inserted';
       }
       return true;
     });
@@ -110,6 +118,32 @@ void main() {
       );
     },
   );
+
+  test('04B thiếu GPX, bổ sung một lần, không ghi ngược', () async {
+    await f.drive.sync();
+    final total = f.writes;
+    final id = f.media.keys.single, xml = f.media[id]!;
+    f.rides.data.clear();
+    f.media[id] = 'broken';
+    final initial = (await f.drive.preview())!;
+    expect(await f.drive.restore(initial), true);
+    expect([initial.added, initial.missing], [1, 1]);
+    f.media[id] = xml;
+    final next = (await f.drive.preview())!;
+    expect(await f.drive.restore(next), true);
+    expect([next.added, next.filled, next.missing], [0, 1, 0]);
+    expect(await f.drive.restore(next), true);
+    expect([next.filled, next.existing], [0, 1]);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(
+      '$pendingPrefix${tripKey(trip(40).startMs)}',
+      'delete',
+    );
+    expect(await f.drive.restore(next), true);
+    expect(next.blocked, 1);
+    expect(f.rides.data.length, 1);
+    expect(f.writes, total);
+  });
 
   test('dòng hỏng và GPX lỗi vẫn lấy được chuyến, không theo thực thể hay liên kết', () async {
     await f.drive.sync();

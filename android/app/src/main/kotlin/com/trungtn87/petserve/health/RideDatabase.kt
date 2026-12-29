@@ -77,20 +77,46 @@ internal class RideDatabase private constructor(context: Context) : SQLiteOpenHe
         }
     }
 
-    /** Chuyến và toàn bộ đường đi cùng thành công hoặc cùng bị hủy. */
-    fun restore(ride: Ride, points: List<RidePoint>): Boolean {
+    /** Chỉ chép đường vào đúng chuyến đã kết thúc và hoàn toàn chưa có điểm. */
+    fun restoreTrip(ride: Ride, points: List<RidePoint>, deleted: () -> Boolean = { false }): String {
         val db = writableDatabase
         db.beginTransaction()
         try {
-            if (db.rawQuery("SELECT 1 FROM rides WHERE started_at = ? LIMIT 1",
-                    arrayOf(ride.startedAt.toString())).use { it.moveToFirst() }) return false
-            val id = create(ride.startedAt, ride.offset)
-            save(id, ride.endedAt, ride.duration, ride.distance, points)
-            db.update("rides", ContentValues().apply {
-                put("segments", ride.segments); put("state", "done")
-            }, "id = ?", arrayOf("$id"))
+            if (deleted()) return "pending"
+            if (points.isNotEmpty()) {
+                require(points.first().segment == 0 && points.last().segment == ride.segments - 1)
+                points.forEachIndexed { i, p ->
+                    require(p.lat in -90.0..90.0 && p.lon in -180.0..180.0)
+                    if (i > 0) require(p.segment - points[i - 1].segment in 0..1)
+                }
+            }
+            val existing = db.rawQuery("SELECT * FROM rides WHERE started_at = ? LIMIT 2",
+                arrayOf(ride.startedAt.toString())).use { c ->
+                if (!c.moveToFirst()) null else {
+                    fun long(key: String) = c.getLong(c.getColumnIndexOrThrow(key))
+                    if (c.count != 1 || c.getString(c.getColumnIndexOrThrow("state")) != "done" ||
+                        long("ended_at") != ride.endedAt || long("duration") != ride.duration ||
+                        long("zone_offset") != ride.offset.toLong() || long("segments") != ride.segments.toLong() ||
+                        kotlin.math.abs(c.getDouble(c.getColumnIndexOrThrow("distance")) - ride.distance) > 0.000001
+                    ) return "conflict"
+                    long("id")
+                }
+            }
+            if (existing != null) {
+                if (pointCount(existing) > 0 || points.isEmpty()) return "existing"
+                for ((i, p) in points.withIndex()) db.insertOrThrow("points", null, ContentValues().apply {
+                    put("ride_id", existing); put("seq", i); put("segment", p.segment); put("lat", p.lat); put("lon", p.lon)
+                })
+            } else {
+                val id = create(ride.startedAt, ride.offset)
+                save(id, ride.endedAt, ride.duration, ride.distance, points)
+                db.update("rides", ContentValues().apply {
+                    put("segments", ride.segments); put("state", "done")
+                }, "id = ?", arrayOf("$id"))
+            }
+            if (deleted()) return "pending"
             db.setTransactionSuccessful()
-            return true
+            return if (existing == null) "inserted" else "filled"
         } finally {
             db.endTransaction()
         }

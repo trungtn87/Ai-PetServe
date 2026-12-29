@@ -3,7 +3,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
-import 'package:crypto/crypto.dart';
+import 'package:petserve/features/ai_brain/ai_brain_provider.dart';
+import 'package:petserve/features/ai_brain/models/ai_response.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -62,12 +63,12 @@ class _ChangingSession extends InMemoryChatRepository {
   bool changeOnReply = false;
 
   @override
-  Future<ConversationSnapshot> forReply() async {
-    if (changeOnReply) {
+  Future<ConversationSnapshot> readConversation({int limit = 50}) async {
+    if (changeOnReply && limit == 10) {
       changeOnReply = false;
       await clearHistory();
     }
-    return super.forReply();
+    return super.readConversation(limit: limit);
   }
 }
 
@@ -210,6 +211,24 @@ Future<void> send(WidgetTester tester, String text) async {
   await tester.pumpAndSettle();
 }
 
+// Exercise the stored provider protocol with synthetic input in isolation.
+// The actual health screen and MiniChat never create a HealthPrompt.
+Future<({AiResponse response, HealthPrompt prompt})> providerFixture({
+  required HealthQuestion question,
+  required String text,
+  required GeminiAiBrainProvider brain,
+  required Future<bool> Function() current,
+}) async {
+  final local = await answerHealth(question);
+  final prompt = HealthPrompt(local.text, question.history);
+  final reply = await brain.generateReply(
+    prompt: text,
+    health: prompt,
+    actions: ChatActionContext(current: current, confirm: (_) async => false),
+  );
+  return (response: reply, prompt: prompt);
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   final messenger =
@@ -246,7 +265,7 @@ void main() {
     (cooldown, 0, 1),
     (claudeTool, 2, 1),
   ]) {
-    test('C1, dòng đã gửi và nhật ký · $status', () async {
+    test('C1 cô lập với dữ liệu giả, kiểm tra nhật ký · $status', () async {
       if (status == claudeOff) {
         await (await SharedPreferences.getInstance()).setBool(
           'claude_fallback_enabled',
@@ -261,7 +280,7 @@ void main() {
       }
       if (status == cooldown) await store.startGeminiCooldown();
       final server = Server(status);
-      final result = await answerHealth(
+      final result = await providerFixture(
         question: healthQuestion(question, [], DateTime.now())!,
         text: question,
         brain: server.brain,
@@ -275,14 +294,7 @@ void main() {
         if (g > 0 && status != geminiOffline) 'Gemini',
         if (c > 0 && status != claudeOffline) 'Claude',
       ].join(' và ');
-      if (destinations.isEmpty) {
-        expect(result.sentNote, isNull);
-      } else {
-        expect(
-          result.sentNote,
-          startsWith('Đã gửi $destinations: giờ ngủ, 5 đêm có số ›\n'),
-        );
-      }
+      expect(result.prompt.recipients.join(' và '), destinations);
       expect(
         result.response.isError,
         status != 200 &&
@@ -309,12 +321,7 @@ void main() {
       );
       final content = body['contents'].single['parts'].single['text'];
       expect(content, contains('6 giờ 17 phút'));
-      if (result.sentNote != null) {
-        expect(
-          content,
-          '${result.sentNote!.split('\n').skip(1).join('\n')}\n\n$question',
-        );
-      }
+      expect(content, '${result.prompt.summary}\n\n$question');
       if (g == 2) expect(server.gemini.last, server.gemini.first);
       if (c == 1) {
         final fallback = jsonDecode(server.claude.single);
@@ -349,15 +356,13 @@ void main() {
       );
       final server = Server(200);
       final result = await answerHealth(
-        question: const HealthQuestion({HealthPart.steps, HealthPart.sleep}),
-        text: 'Sức khỏe:',
-        brain: server.brain,
-        current: () async => true,
+        const HealthQuestion({HealthPart.steps, HealthPart.sleep}),
       );
       expect(server.gemini, isEmpty);
       expect(server.claude, isEmpty);
-      expect(result.sentNote, isNull);
-      expect(result.response.text, isNotEmpty);
+      expect(result.modelUsed, 'petserve.local');
+      expect(result.text, isNotEmpty);
+      if (state == 'denied') expect(result.text, contains('Quyền ứng dụng'));
     });
   }
 
@@ -389,7 +394,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     final tile = find.text(
-      'Hỏi Z về bước chân, giờ ngủ hay chuyến đạp ngay trong Chat. Z gửi số tổng cho Gemini, hoặc Claude khi Gemini lỗi, để viết câu trả lời.',
+      'Hỏi Z về bước chân, giờ ngủ hay chuyến đạp ngay trong Chat. Z tính và trả lời ngay trên máy. Tin sức khỏe trong Chat được giữ riêng.',
     );
     await tester.scrollUntilVisible(
       tile,
@@ -450,29 +455,40 @@ void main() {
       final turns = await repo.getRecentMessages();
       expect(turns, hasLength(2));
       expect(turns.every((m) => m.private), isTrue);
-      expect(turns.last.sentNote, startsWith('Đã gửi Gemini'));
+      expect(turns.last.sentNote, isNull);
+      expect(turns.last.content, contains('6 giờ 17 phút'));
       expect(server.claude, isEmpty);
       await send(tester, 'mình đi ngủ đây');
       expect(reads, ['sleep']);
-      expect(server.gemini.last, isNot(contains('6 giờ 17 phút')));
-      expect(server.gemini.last, isNot(contains('phan tich')));
-      expect((await repo.getRecentMessages()).last.private, isFalse);
+      expect(server.gemini, isEmpty);
+      expect(await repo.countMessages(), 2);
+      expect(find.text('mình đi ngủ đây'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
     });
   }
 
-  test('Phiên đã đổi khi lưu câu hỏi thì chưa đọc và chưa gửi số', () async {
+  testWidgets('Phiên đổi trong lúc đọc sức khỏe thì không lưu kết quả cũ', (
+    tester,
+  ) async {
+    final repo = InMemoryChatRepository();
+    final pending = Completer<Map>();
+    messenger.setMockMethodCallHandler(healthChannel, (call) async {
+      reads.add(call.method);
+      return pending.future;
+    });
     final server = Server(200);
-    final result = await answerHealth(
-      question: healthQuestion(question, [], DateTime.now())!,
-      text: question,
-      brain: server.brain,
-      current: () async => false,
-    );
-    expect(reads, isEmpty);
+    await tester.pumpWidget(host(panel(repo, brain: server.brain)));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), question);
+    await tester.testTextInput.receiveAction(TextInputAction.send);
+    await tester.pump();
+    expect(reads, ['sleep']);
+    await repo.clearHistory();
+    pending.complete(sampleSleep());
+    await tester.pumpAndSettle();
+    expect(await repo.countMessages(), 0);
     expect(server.gemini, isEmpty);
     expect(server.claude, isEmpty);
-    expect(result.sentNote, isNull);
   });
 
   test('Tắt Claude khi đang chờ Gemini', () async {
@@ -485,7 +501,7 @@ void main() {
         );
       },
     );
-    final result = await answerHealth(
+    final result = await providerFixture(
       question: healthQuestion(question, [], DateTime.now())!,
       text: question,
       brain: server.brain,
@@ -494,7 +510,7 @@ void main() {
     expect(server.gemini, hasLength(2));
     expect(server.claude, isEmpty);
     expect(await store.usedToday(), 0);
-    expect(result.sentNote, startsWith('Đã gửi Gemini:'));
+    expect(result.prompt.recipients, {'Gemini'});
   });
 
   test('Quá giờ cả hai Gemini khi Claude tắt', () async {
@@ -503,7 +519,7 @@ void main() {
       false,
     );
     final server = Server(geminiTimeout);
-    final result = await answerHealth(
+    final result = await providerFixture(
       question: healthQuestion(question, [], DateTime.now())!,
       text: question,
       brain: server.brain,
@@ -512,10 +528,10 @@ void main() {
     expect(server.gemini, hasLength(2));
     expect(server.claude, isEmpty);
     expect(result.response.text, contains('Cấu hình AI'));
-    expect(result.sentNote, startsWith('Đã gửi Gemini:'));
+    expect(result.prompt.recipients, {'Gemini'});
   });
 
-  testWidgets('Câu thường qua Claude khi Gemini nghỉ vẫn đủ 10 tin thường', (
+  testWidgets('Hỏi tiếp tại máy vẫn giữ 10 tin thường riêng với tin sức khỏe', (
     tester,
   ) async {
     final repo = InMemoryChatRepository();
@@ -532,18 +548,12 @@ void main() {
     await tester.pumpAndSettle();
     await send(tester, question);
     await send(tester, 'còn tuần trước');
-    expect(server.gemini, hasLength(2));
-    expect(server.claude, hasLength(2));
-    final follow = jsonDecode(server.claude.last);
-    expect(follow['messages'], hasLength(3));
-    expect(follow['messages'][0]['content'], question);
-    expect(follow['messages'][1]['content'], fakeAnswer);
-    expect(server.claude.last, isNot(contains('Đã gửi')));
-    expect(server.claude.last, isNot(contains('tin thường')));
+    expect(reads, ['sleep', 'sleep']);
     await send(tester, 'Chào Z');
-    expect(server.gemini, hasLength(2));
-    expect(server.claude, hasLength(3));
-    final next = server.claude.last;
+    expect(server.gemini, isEmpty);
+    expect(server.claude, isEmpty);
+    expect(find.text('Chào Z'), findsOneWidget);
+    final next = (await repo.forReply()).contextMemories.join();
     for (final item in [
       question,
       'còn tuần trước',
@@ -589,7 +599,7 @@ void main() {
         expect(server.gemini, isEmpty);
         await tester.tap(find.byIcon(Icons.arrow_upward_rounded));
         await tester.pumpAndSettle();
-        expect(server.gemini, hasLength(1));
+        expect(server.gemini, isEmpty);
         expect(reads, ['sleep']);
         await tester.pumpWidget(const SizedBox());
       },
@@ -619,7 +629,7 @@ void main() {
       await send(tester, text);
     }
     expect(commands, money);
-    expect(server.gemini, hasLength(1));
+    expect(server.gemini, isEmpty);
     expect(reads, ['sleep']);
     expect(await repo.countMessages(), 2);
     await tester.pumpWidget(const SizedBox());
@@ -634,9 +644,12 @@ void main() {
     await tester.pumpAndSettle();
     await send(tester, 'Dịch sang tiếng Anh $question');
     await send(tester, 'Z, làm phiên dịch Việt–Anh');
-    await send(tester, question);
     expect(reads, isEmpty);
-    expect((await repo.getRecentMessages()).every((m) => !m.private), isTrue);
+    expect(await repo.countMessages(), 0);
+    await send(tester, question);
+    expect(reads, ['sleep']);
+    expect(server.gemini, isEmpty);
+    expect((await repo.getRecentMessages()).every((m) => m.private), isTrue);
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -663,14 +676,12 @@ void main() {
         };
       });
       final result = await answerHealth(
-        question: healthQuestion('Sức khỏe:', [], DateTime.now())!,
-        text: 'Sức khỏe:',
-        brain: server.brain,
-        current: () async => true,
+        healthQuestion('Sức khỏe:', [], DateTime.now())!,
       );
-      expect(result.response.text, contains('Bước chân'));
-      expect(result.sentNote, contains('12.30 km'));
-      expect(result.sentNote, contains('6 giờ 17 phút'));
+      expect(result.text, contains('Bước chân'));
+      expect(result.text, contains('12.30 km'));
+      expect(result.text, contains('6 giờ 17 phút'));
+      expect(server.gemini, isEmpty);
       for (final field in [
         '765432',
         '123456',
@@ -679,7 +690,7 @@ void main() {
         'lat',
         'endedAt',
       ]) {
-        expect(server.gemini.single, isNot(contains(field)));
+        expect(result.text, isNot(contains(field)));
       }
     },
   );
@@ -724,42 +735,32 @@ void main() {
       expect(find.text(healthPrefix), findsOneWidget);
       await send(tester, question);
       expect(reads, ['sleep']);
-      expect(server.gemini, hasLength(1));
-      for (final line in ordinary) {
-        expect(server.gemini.first, isNot(contains(line)));
-      }
-      expect(
-        (await repo.getRecentMessages(limit: 2)).every((m) => m.private),
-        true,
-      );
-      final note = find.text('Đã gửi Gemini: giờ ngủ, 5 đêm có số ›');
-      expect(note, findsOneWidget);
-      await tester.ensureVisible(note);
-      await tester.pumpAndSettle();
-      await capture(tester, dark ? 'sent-dark' : 'sent');
-      await tester.tap(note);
-      await tester.pumpAndSettle();
+      expect(server.gemini, isEmpty);
+      expect(server.claude, isEmpty);
+      final recent = await repo.getRecentMessages(limit: 2);
+      expect(recent.every((m) => m.private && m.sentNote == null), isTrue);
+      expect(find.textContaining('Đã gửi'), findsNothing);
       expect(find.textContaining('SỐ LIỆU DO ĐIỆN THOẠI TÍNH'), findsOneWidget);
-      await tester.tap(find.text('Đóng'));
-      await tester.pumpAndSettle();
+      await capture(tester, dark ? 'local-dark' : 'local');
       await send(tester, 'còn tuần trước thì sao');
-      expect(jsonDecode(server.gemini.last)['contents'], hasLength(3));
-      expect(server.gemini.last, isNot(contains('Đã gửi')));
+      expect(reads, ['sleep', 'sleep']);
       await send(tester, 'Xin chào');
-      final next = server.gemini.last;
-      for (final item in [question, fakeAnswer, '6 giờ 17 phút', 'Đã gửi']) {
-        expect(next, isNot(contains(item)));
-      }
-      for (var i = 0; i < 10; i++) {
-        expect(next, contains(ordinary[i]));
-      }
+      expect(server.gemini, isEmpty);
+      expect(
+        (await repo.forReply()).contextMemories.join(),
+        isNot(contains('6 giờ 17 phút')),
+      );
+      expect(
+        (await repo.getAllMessages()).take(10).map((m) => m.content),
+        ordinary,
+      );
       await send(tester, 'mục tiêu bước chân mình đạt bao nhiêu ngày');
       expect(reads.last, 'steps');
       expect((await repo.getRecentMessages()).last.private, true);
       await tester.pumpWidget(const SizedBox());
     });
   }
-  testWidgets('Câu thường có chữ ngủ giữ nguyên từng byte của Chat trên main', (
+  testWidgets('Câu thường có chữ ngủ ở lại ô nhập, không đọc số hay gửi AI', (
     tester,
   ) async {
     SharedPreferences.setMockInitialValues({'claude_fallback_enabled': true});
@@ -777,24 +778,10 @@ void main() {
     );
     await send(tester, 'mình đi ngủ đây');
     expect(reads, isEmpty);
-    expect(await repo.countMessages(), 2);
-    for (final body in server.gemini) {
-      expect(body, isNot(contains('SỐ LIỆU')));
-    }
-    // Exact request bytes verified with this fixture on main f0c2238.
-    String digest(String body) => sha256.convert(utf8.encode(body)).toString();
-    expect(
-      server.gemini.map(digest),
-      List.filled(
-        2,
-        '98e0cc0a2d3c215add298889ecffab28f54fc0aa6a31b85eba23ba56e60d8751',
-      ),
-    );
-    expect(
-      digest(server.claude.single),
-      '504da58b04fb0e4995e4cf45b6958ad2ad6ab554e271ad0dbaa7f03fdf0b00fe',
-    );
-    expect((await repo.getRecentMessages()).every((m) => !m.private), true);
+    expect(await repo.countMessages(), 0);
+    expect(find.text('mình đi ngủ đây'), findsOneWidget);
+    expect(server.gemini, isEmpty);
+    expect(server.claude, isEmpty);
     await tester.pumpWidget(const SizedBox());
   });
 }

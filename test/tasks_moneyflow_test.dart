@@ -192,7 +192,6 @@ void main() {
             onEdit: (_) {},
             onRun: () {},
             onClose: () {},
-            onDesk: (_) {},
             onMemory: (_) {},
           ),
         ),

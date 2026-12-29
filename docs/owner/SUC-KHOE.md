@@ -81,7 +81,7 @@ Chưa xác nhận độ chính xác trên điện thoại. Kiểm tra nguồn đ
 |---|---|
 | Chuyến đạp và đường đi | `rides.db` trên máy. Drive giữ thông số chuyến trong bảng và đường đi trong tệp GPX riêng |
 | Bước chân | Chỉ Google Sheets giữ lịch sử theo ngày. Z không tạo hoặc ghi thêm vào `health_days.db` |
-| Mục tiêu bước | Cài đặt của app trên máy |
+| Mục tiêu bước | Cài đặt của app trên máy. Khi bật tự lưu các nhóm mới, mục tiêu nằm trong bản cài đặt của Bộ nhớ của Z |
 | Giờ ngủ | `sleep.db` trên máy. Drive giữ cả giấc phụ, nguồn và dấu thiếu đoạn. Đêm đã xóa được giữ ẩn 7 ngày để máy không ghi lại, rồi bỏ hẳn |
 
 Quyền: `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`, `FOREGROUND_SERVICE_LOCATION`, `health.READ_STEPS`, `ACTIVITY_RECOGNITION`. Thư viện: `flutter_map`, `latlong2`, `connect-client`, `play-services-location`, `play-services-fitness:21.2.0` (Recording API trên máy). Android tối thiểu tăng từ 7 lên 8.
@@ -99,7 +99,7 @@ Từ 2.42.0+4084, đăng nhập Google trong Z là tự lưu. Chưa đăng nhậ
 
 Xóa chuyến sẽ bỏ dòng chuyến, tính lại tổng ngày và đưa đúng tệp GPX của Z vào thùng rác. Xóa giờ ngủ sẽ cập nhật các giấc còn lại hoặc xóa phần ngủ trong ngày. **Xóa hết giờ ngủ** khi đã đăng nhập cho chọn **Chỉ trên máy** hoặc **Xóa cả hai**. Bản chỉ giữ trên Drive không tự hiện lại. Giấc mới do máy đoán hoặc gửi lại không thay đêm đã giữ trên Drive. Bạn vẫn có thể sửa hay xóa đêm đó trong Z. Khi mất mạng hoặc đăng xuất, Z giữ lệnh xóa trên máy để làm nốt khi kết nối đúng tài khoản cũ. Không gỡ app khi còn lệnh chưa gửi.
 
-Để lấy lại giấc ngủ và chuyến đạp trên máy mới, đăng nhập cùng tài khoản rồi chọn **Lấy lại từ Drive**. Có thể bỏ qua gợi ý. Xem khoảng ngày, số ngày, chuyến, đường đi và dòng hỏng trước khi bấm **Chép về**. Bước chân đọc trực tiếp từ Sheets. Z bỏ qua giấc chồng giờ và chuyến trùng giờ bắt đầu. Đường đi hỏng hoặc mất vẫn giữ được chuyến. Dòng có lỗi hiện tên trang và số dòng. Nếu chỉ hỏng phần ngủ, Z vẫn lấy bước chân và ngược lại. Khi nhiều giấc trên Drive chồng giờ, Z chép giấc bạn đã sửa trước rồi ưu tiên giấc dài hơn. Nếu gián đoạn, chạy lại để chép phần thiếu.
+Để lấy lại giấc ngủ và chuyến đạp trên máy mới, đăng nhập cùng tài khoản rồi chọn **Lấy lại từ Drive**. Có thể bỏ qua gợi ý. Xem khoảng ngày, số ngày, chuyến, đường đi và dòng hỏng trước khi bấm **Chép về**. Bước chân đọc trực tiếp từ Sheets. Z bỏ qua giấc chồng giờ. Đường đi hỏng hoặc mất vẫn giữ được chuyến. Từ [Đợt 04](BO-NHO-THONG-NHAT-04.md), lần chép sau có thể bổ sung GPS nếu chuyến đã kết thúc, khớp thông số, chưa có điểm và không chờ xóa. Z giữ nguyên quãng đường, không nhân đôi chuyến hoặc nối vào đường dở. Dòng có lỗi hiện tên trang và số dòng. Nếu chỉ hỏng phần ngủ, Z vẫn lấy bước chân và ngược lại. Khi nhiều giấc trên Drive chồng giờ, Z chép giấc bạn đã sửa trước rồi ưu tiên giấc dài hơn. Nếu gián đoạn, chạy lại để chép phần thiếu.
 
 ### Kiểm tra với dữ liệu giả
 
@@ -124,9 +124,10 @@ Xóa chuyến sẽ bỏ dòng chuyến, tính lại tổng ngày và đưa đún
 Gõ hoặc nói “tuần này mình ngủ thế nào” trong Chat của app hoặc Z nổi. Z chỉ nhận câu hỏi rõ về số của mình. Muốn chắc chắn, hãy bắt đầu bằng `Sức khỏe:`. Trong app, chạm gợi ý này ở đầu hàng rồi nhập câu hỏi. Z nổi không có hàng gợi ý. Có thể hỏi nối “tuần trước thì sao” trong 10 phút. Nếu Z nổi không đọc được bước chân, mở app Z và hỏi lại.
 
 - Điện thoại tính sẵn số tổng, trung bình và mức độ đầy đủ cho 7 ngày, 7 ngày trước đó và 30 ngày. Bước hôm nay chưa hết ngày nên đứng riêng. Đêm qua tính theo ngày thức dậy. Giờ ngủ là ước đoán. Thiếu số thì Z nói rõ. Không có số ở phần nào thì trả lời ngay trên máy.
-- Khi có số, Z gửi câu hỏi và số của phần được hỏi cho Gemini miễn phí. Nếu Gemini lỗi, C1 có thể chuyển đúng nội dung cho Claude khi đã bật dự phòng, có khóa và còn lượt. Khi Gemini đang nghỉ, có thể chỉ gửi Claude. Câu nối kèm tối đa 3 cặp tin riêng trong 10 phút. Không gửi bản đồ, vị trí, các mốc giờ, danh sách từng ngày, bộ nhớ chung hay tin thường.
-- Chạm **Đã gửi** để xem nguyên văn số đã gửi. Máy chủ trả lỗi vẫn có thể đã nhận dữ liệu. Không thu hồi được số đã gửi. Câu hỏi, trả lời và lỗi được đánh dấu **Chỉ trên máy**, tìm và xóa trong Lịch sử chat. Xóa phiên cũng xóa tin thường của phiên trên Drive nếu có.
-- Câu chưa rõ ý xem số vẫn đi theo Chat thường hoặc MoneyFlow. Ví dụ “mình đi ngủ đây” là tin thường, “hôm nay mua gối ngủ 300k” mở MoneyFlow. Khi đổi phiên từ nơi khác, Z tải lại lịch sử và giữ chữ đang gõ để bạn gửi lại.
+- Từ [Đợt 02](XU-LY-TAI-MAY-02.md), Z trả kết quả tại máy. Không gửi câu hỏi hay số tổng cho Gemini hoặc Claude. Câu hỏi và câu trả lời sức khỏe vẫn là tin riêng trên máy. Đồng bộ bảng sức khỏe và tệp GPX là luồng riêng khi đã kết nối Drive.
+- “Hôm nay mua gối ngủ 300k” vẫn mở MoneyFlow. Với câu chưa nhận diện được, Z giữ chữ để bạn sửa. Đổi phiên từ nơi khác sẽ tải lại lịch sử và giữ nội dung đang gõ.
+
+### Tư liệu bản cũ trước Đợt 02
 
 Ảnh trước khi sửa trên `f0c2238` gồm [Sức khỏe](health-chat/before-health.png), [Chat sáng](health-chat/before-sent.png) và [Chat tối](health-chat/before-dark.png). Ảnh sau khi sửa ở 375 × 667 với số giả gồm [dòng hướng dẫn](health-chat/health.png), [Đã gửi](health-chat/sent.png) và [nền tối, chữ lớn](health-chat/sent-dark.png). Đối chiếu hai yêu cầu trên máy chủ giả khi cả hai model Gemini trả 429 trong [Gemini](health-chat/gemini.json) và [Claude](health-chat/claude.json).
 

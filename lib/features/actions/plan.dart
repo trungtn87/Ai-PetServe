@@ -375,7 +375,7 @@ class Planner {
       r'hôm nay còn việc|đặt|mua |chi |thu |đổ xăng|ăn |uống |ghi |ghi nhớ|'
       r'lưu |nhận |mở |phát |bật |tắt |dừng |tạm dừng|bài |chuyển |đếm |hẹn |'
       r'xem |liệt kê |bộ đếm|máy tính|giao |sao lưu|khôi phục|kiểm tra|cho |'
-      r'trả |gửi |gọi |dịch |báo thức|z desk|hủy bộ đếm|tiếp tục nhạc|'
+      r'phân tích |rút gọn |tóm tắt |viết |dịch |translate |giải thích |tải |trả |gửi |gọi |báo thức|z desk|hủy bộ đếm|tiếp tục nhạc|'
       r'dem nguoc|hen gio|(?:mo|phat|bat|tat|tam dung|dung) nhac|xem bao thuc|bai (?:sau|truoc))';
   static const _negation = r'(?:đừng|không|chớ|thôi|khỏi) (?:cần )?';
   static const _prefixedNegation =
@@ -647,6 +647,57 @@ class Planner {
     return step;
   }
 
+  // A pasted source or a request about text is not permission to execute
+  // instructions found later in that text. Check before editing an open card too.
+  static String? localNotice(String input) {
+    final line = foldVietnamese(normalize(input));
+    if (InterpreterMode.after(null, input) != null ||
+        InterpreterMode.oneTurn(input) ||
+        RegExp(
+          r'^(?:hay |giup (?:minh|toi) )?(?:dich|translate|phien dich|'
+          r'(?:bat|tat|dung|thoat|ngung) (?:che do )?phien dich)(?:[ :]|$)',
+        ).hasMatch(line)) {
+      return 'Phiên dịch đang tạm tắt. Nội dung vẫn ở ô nhập.';
+    }
+    final firstLine = input.split('\n').first;
+    if (RegExp(
+          r'^(?:(?:hay|giup minh|giup toi|vui long) )?'
+          r'(?:giao @|(?:rut gon|tom tat|phan tich (?:chuyen sau|sau)|'
+          r'giai thich|vi du|tai lieu|trich dan|noi dung|ket qua (?:tu )?ai|'
+          r'(?:cau )?tra loi cua|ai|chatgpt|gemini|claude)(?:[ :]|$))',
+        ).hasMatch(line) ||
+        RegExp(
+          r'\x60|\b(?:tai lieu|ket qua ai|tra loi cua ai|vi du|van ban|'
+          r'trich dan|assistant|chatgpt|gemini|claude|ai)\s*[:\n]',
+          caseSensitive: false,
+        ).hasMatch(foldVietnamese(input)) ||
+        input.contains('\n') &&
+            !isLocalTask(firstLine) &&
+            OfflineCommands.read(firstLine) == null) {
+      return 'Z chưa thực hiện nội dung này. Hãy nhập riêng lệnh cần làm.';
+    }
+    if (RegExp(r'^(?:nhac|dat (?:loi )?nhac)$').hasMatch(line)) {
+      return 'Bạn muốn nhắc việc gì và lúc mấy giờ?';
+    }
+    if (RegExp(r'^(?:mo|phat) bai$').hasMatch(line)) {
+      return 'Bạn muốn phát bài nào?';
+    }
+    return null;
+  }
+
+  static bool createAlarm(String input) {
+    final line = foldVietnamese(normalize(input));
+    return RegExp(r'^(?:hay )?(?:dat|tao|them|hen) bao thuc(?: |$)')
+            .hasMatch(line) &&
+        !_delimiter.hasMatch(input) &&
+        !sensitive(input) &&
+        !OfflineCommands.protected(input);
+  }
+
+  static bool _outside(String part) => RegExp(
+    r'^(?:dịch|translate|rút gọn|tóm tắt|phân tích chuyên sâu|giải thích|viết|tải)(?: |$)',
+  ).hasMatch(part);
+
   static Plan? parse(
     String input,
     int session,
@@ -717,7 +768,8 @@ class Planner {
       if (!multiple) {
         final step = OfflineCommands.read(original);
         if (step != null) return direct(step);
-      } else if (OfflineCommands.protected(original) &&
+      } else if (!segments.any(_outside) &&
+          OfflineCommands.protected(original) &&
           !segments.any(_negative.hasMatch)) {
         return direct(
           OfflineCommands.ask(
@@ -751,6 +803,10 @@ class Planner {
     for (final (index, part) in segments.indexed) {
       final s = part.replaceFirst(RegExp(r'^(?:chỉ |hãy |còn )'), '');
       if (_negative.hasMatch(s)) continue;
+      if (_outside(s)) {
+        steps.add(_manual('Phần yêu cầu ngoài phạm vi xử lý trên máy.'));
+        continue;
+      }
       if (RegExp(r'^(?:máy tính|z desk|giao .*máy tính)').hasMatch(s) &&
           sensitive(s)) {
         steps.add(
@@ -867,7 +923,7 @@ class Planner {
       } else if (s.startsWith('ghi nhớ ')) {
         steps.add(StepDraft(Kind.memory, s)..checked = false);
       } else {
-        steps.add(_manual(s));
+        steps.add(_manual('Z chưa nhận diện được phần này.'));
       }
     }
     if (steps.length > 3) {

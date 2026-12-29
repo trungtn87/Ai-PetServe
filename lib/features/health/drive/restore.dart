@@ -107,6 +107,15 @@ class RestorePlan {
   final dates = <int>{};
   final paths = <int, List<RidePoint>>{};
   final deferred = <int, (String, String)>{};
+  int added = 0,
+      filled = 0,
+      existing = 0,
+      missing = 0,
+      conflicts = 0,
+      blocked = 0;
+  String get result =>
+      'Đã thêm $added chuyến · Bổ sung $filled đường đi · Đã có $existing chuyến · Thiếu GPX trên Drive $missing · Xung đột $conflicts · Đang xóa $blocked';
+  int _initialBlocked = 0;
   int skipped = 0;
   String? firstProblem;
 
@@ -158,7 +167,10 @@ class RestorePlan {
         plan._skip(tripTitle, entry.key);
         continue;
       }
-      if (pending.containsKey(tripKey(ride.startMs))) continue;
+      if (pending.containsKey(tripKey(ride.startMs))) {
+        plan.blocked++;
+        continue;
+      }
       plan.rides[ride.startMs] = ride;
       plan.dates.add(serial(ride.start));
       final file = row[10] as String?;
@@ -172,6 +184,7 @@ class RestorePlan {
         plan.deferred[ride.startMs] = (file, digest(writeRoute(points)));
       }
     }
+    plan._initialBlocked = plan.blocked;
     return plan;
   }
 
@@ -181,6 +194,8 @@ class RestorePlan {
         'Bảng đã thay đổi. Hãy xem lại trước khi chép.',
       );
     }
+    added = filled = existing = missing = conflicts = 0;
+    blocked = _initialBlocked;
     await a.check();
     const channel = MethodChannel('petserve/health_restore');
     final pending = commands(a.prefs);
@@ -200,7 +215,10 @@ class RestorePlan {
     }
     for (final r in rides.values) {
       if (!a.foreground()) throw const HealthPaused();
-      if (pending.containsKey(tripKey(r.startMs))) continue;
+      if (pending.containsKey(tripKey(r.startMs))) {
+        blocked++;
+        continue;
+      }
       var points = paths[r.startMs] ?? const <RidePoint>[];
       final later = deferred[r.startMs];
       if (later != null) {
@@ -210,7 +228,12 @@ class RestorePlan {
           throw changed;
         }
       }
-      await channel.invokeMethod<bool>('ride', {
+      await a.check();
+      if (commands(a.prefs).containsKey(tripKey(r.startMs))) {
+        blocked++;
+        continue;
+      }
+      final outcome = await channel.invokeMethod<String>('ride', {
         'start': r.startMs,
         'end': r.endMs,
         'offset': r.offset.inMilliseconds,
@@ -222,6 +245,21 @@ class RestorePlan {
         ]),
         'segments': Int32List.fromList([for (final p in points) p.segment]),
       });
+      switch (outcome) {
+        case 'inserted':
+          added++;
+        case 'existing':
+          existing++;
+        case 'filled':
+          filled++;
+        case 'pending':
+          blocked++;
+        case 'conflict':
+          conflicts++;
+        default:
+          throw changed;
+      }
+      if (points.isEmpty && outcome != 'pending') missing++;
     }
     await a.prefs.remove('health.localClear');
     await a.prefs.setBool('health.drive.suggest', false);

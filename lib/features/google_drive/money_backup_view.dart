@@ -13,12 +13,15 @@ import 'money_backup.dart';
 Future<void> runBackupJob({ZMoneyBackup? service}) async {
   WidgetsFlutterBinding.ensureInitialized();
   final backup = service ?? ZMoneyBackup(MoneyStore.onDevice());
-  var retry = false;
+  Object retry = false;
   try {
     await backup.save(automatic: true);
   } catch (error) {
-    // Only transport failures and server errors benefit from Android backoff.
+    // A positive delay requests an explicit 429 retry. Other transient
+    // failures use the existing JobScheduler backoff (true).
     retry = switch (error) {
+      BackupDeferred(:final delay) =>
+        delay > Duration.zero ? delay.inMilliseconds : false,
       SocketException() || TimeoutException() || http.ClientException() => true,
       DriveApiException(:final statusCode) =>
         statusCode >= 500 && statusCode < 600,

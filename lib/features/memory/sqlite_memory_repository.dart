@@ -4,6 +4,8 @@ import 'dart:math';
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
+import '../../core/storage/google_drive_storage.dart';
+import '../../core/storage/drive_hub_storage.dart';
 import '../chat_log/chat_log_store.dart';
 import '../chat_log/vietnamese_fold.dart';
 import 'memory_repository.dart';
@@ -12,7 +14,30 @@ import 'models/chat_message.dart';
 
 /// 2-Isolate-safe SQLite [ChatMemoryRepository] using WAL mode and short transactions.
 class SqliteMemoryRepository implements ChatMemoryRepository, ChatLogStore {
-  SqliteMemoryRepository({this.customPath});
+  SqliteMemoryRepository({this.customPath, this.destination});
+
+  factory SqliteMemoryRepository.onDevice() => SqliteMemoryRepository(
+    destination: () async {
+      final scope = (await const FlutterGoogleDriveStorage().read()).cacheScope;
+      return chatDestination(
+        scope == null
+            ? await const FlutterDriveHubStorage().readConfig()
+            : DriveHubConfig.google(scope),
+      );
+    },
+  );
+
+  final Future<String?> Function()? destination;
+
+  Future<String?> _target() async {
+    try {
+      return await destination?.call();
+    } catch (_) {
+      // Keep local chat available. An existing session keeps its original
+      // binding. Unbound/offline sessions are claimed at the first sync.
+      return null;
+    }
+  }
 
   static const String databaseName = 'petserve.db';
   static const String tableName = 'chat_messages';
@@ -59,6 +84,20 @@ class SqliteMemoryRepository implements ChatMemoryRepository, ChatLogStore {
             expires INTEGER NOT NULL
           )
         ''');
+        await db.execute(
+          'CREATE TABLE IF NOT EXISTS chat_log_target (session TEXT PRIMARY KEY, destination TEXT NOT NULL)',
+        );
+        // Existing v5 rows predate account bindings. Pin them once, including
+        // previously confirmed sessions that might later be deleted.
+        final target = await _target();
+        if (target != null) {
+          await db.rawInsert(
+            'INSERT OR IGNORE INTO chat_log_target (session,destination) '
+            'SELECT session, ? FROM chat_log WHERE private=0 '
+            'UNION SELECT session, ? FROM chat_log_ops',
+            [target, target],
+          );
+        }
         // Separate, local-only scratch space. Never enqueue a chat-log entry.
         await db.execute(
           'CREATE TABLE IF NOT EXISTS action_slot (id INTEGER PRIMARY KEY, enabled INTEGER NOT NULL, body TEXT, expires INTEGER)',
@@ -333,13 +372,14 @@ class SqliteMemoryRepository implements ChatMemoryRepository, ChatLogStore {
     int session,
   ) async {
     final db = await _getDb();
+    final target = message.private ? null : await _target();
     return db.transaction((txn) async {
       final state = (await txn.query(
         'conversation_state',
         where: 'id = 1',
       )).single;
       if (state['session'] != session) return null;
-      return _insert(txn, message, state);
+      return _insert(txn, message, state, target);
     });
   }
 
@@ -347,6 +387,7 @@ class SqliteMemoryRepository implements ChatMemoryRepository, ChatLogStore {
     Transaction txn,
     ChatMessage message,
     Map<String, Object?> state,
+    String? target,
   ) async {
     final current = state['interpreter'] as String?;
     if (message.role == ChatRole.user) {
@@ -366,6 +407,15 @@ class SqliteMemoryRepository implements ChatMemoryRepository, ChatLogStore {
         message.createdAt - lastAt > chatLogSessionGap.inMilliseconds) {
       logSession = newLogSessionId(message.createdAt);
     }
+    if (target != null) {
+      if (!await _claimTarget(txn, logSession, target)) {
+        logSession = newLogSessionId(message.createdAt);
+        await txn.insert('chat_log_target', {
+          'session': logSession,
+          'destination': target,
+        });
+      }
+    }
     final uid = newLogUid();
     final id = await txn.insert(tableName, {
       ...message.toMap(),
@@ -383,12 +433,13 @@ class SqliteMemoryRepository implements ChatMemoryRepository, ChatLogStore {
   @override
   Future<ChatMessage> insertMessage(ChatMessage message) async {
     final db = await _getDb();
+    final target = message.private ? null : await _target();
     return db.transaction((txn) async {
       final state = (await txn.query(
         'conversation_state',
         where: 'id = 1',
       )).single;
-      return _insert(txn, message, state);
+      return _insert(txn, message, state, target);
     });
   }
 
@@ -467,11 +518,17 @@ class SqliteMemoryRepository implements ChatMemoryRepository, ChatLogStore {
   // ---------------------------------------------------------------------------
 
   @override
-  Future<List<ChatLogEntry>> pendingEntries({int limit = 50}) async {
+  Future<List<ChatLogEntry>> pendingEntries({
+    int limit = 50,
+    ChatLogEntry? after,
+  }) async {
     final db = await _getDb();
     final rows = await db.query(
       logTable,
-      where: 'private = 0 AND synced = 0',
+      where: after == null ? 'private = 0 AND synced = 0' : 'private = 0 AND synced = 0 AND (created_at > ? OR (created_at = ? AND uid > ?))',
+      whereArgs: after == null
+          ? null
+          : [after.createdAt, after.createdAt, after.uid],
       orderBy: 'created_at ASC, uid ASC',
       limit: limit,
     );
@@ -637,6 +694,21 @@ class SqliteMemoryRepository implements ChatMemoryRepository, ChatLogStore {
   }
 }
 
+Future<bool> _claimTarget(
+  Transaction txn,
+  String session,
+  String destination,
+) async {
+  await txn.rawInsert(
+    'INSERT OR IGNORE INTO chat_log_target (session,destination) VALUES (?,?)',
+    [session, destination],
+  );
+  return (await txn.rawQuery(
+    'SELECT 1 FROM chat_log_target WHERE session=? AND destination=?',
+    [session, destination],
+  )).isNotEmpty;
+}
+
 class _SqliteChatLogLease implements ChatLogLease {
   _SqliteChatLogLease(this.db, this.owner);
 
@@ -657,6 +729,10 @@ class _SqliteChatLogLease implements ChatLogLease {
 
   @override
   Future<void> renew() => _guarded((_) async {});
+
+  @override
+  Future<bool> claimSession(String session, String destination) =>
+      _guarded((txn) => _claimTarget(txn, session, destination));
 
   @override
   Future<bool> canWrite(String session) => _guarded((txn) async {
@@ -682,6 +758,10 @@ class _SqliteChatLogLease implements ChatLogLease {
 
   @override
   Future<void> completeDelete(int id) => _guarded((txn) async {
+    await txn.rawDelete(
+      'DELETE FROM chat_log_target WHERE session IN (SELECT session FROM chat_log_ops WHERE id=?)',
+      [id],
+    );
     await txn.delete('chat_log_ops', where: 'id = ?', whereArgs: [id]);
   });
 

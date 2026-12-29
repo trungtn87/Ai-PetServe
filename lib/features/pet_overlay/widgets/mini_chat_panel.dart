@@ -12,6 +12,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/foundation.dart' show listEquals;
 
 import '../../../core/theme/app_theme.dart';
 import '../../../core/bridge/overlay_bridge.dart';
@@ -96,6 +97,35 @@ class MiniChatPanel extends StatefulWidget {
   State<MiniChatPanel> createState() => _MiniChatPanelState();
 }
 
+// The parent keeps its controller when the panel collapses. Keep the matching
+// session and outstanding local write for exactly that lifetime, in RAM only.
+class _DraftState {
+  static final _states = Expando<_DraftState>();
+  static _DraftState of(TextEditingController controller) =>
+      _states[controller] ??= _DraftState();
+
+  int? session;
+  int? savingSession;
+  String? saving;
+  String? confirmed;
+  String? failure;
+  final held = <String>[];
+  VoidCallback? refresh;
+
+  void finish(String raw, bool saved) {
+    saving = null;
+    if (savingSession != null && savingSession != session) {
+      if (!saved && !held.contains(raw)) held.add(raw);
+    } else if (saved) {
+      confirmed = raw;
+    } else {
+      failure = raw;
+    }
+    savingSession = null;
+    refresh?.call();
+  }
+}
+
 class _MiniChatPanelState extends State<MiniChatPanel>
     with WidgetsBindingObserver {
   static const double _peekPetSize = 76;
@@ -103,14 +133,52 @@ class _MiniChatPanelState extends State<MiniChatPanel>
 
   List<String> get _effectiveQuickChips {
     final custom = widget.quickChips;
-    if (custom != null && custom.isNotEmpty) {
+    if (custom != null &&
+        custom.isNotEmpty &&
+        !listEquals(custom, AiConfig.defaultQuickChips)) {
       return custom;
     }
-    return AiConfig.defaultQuickChips;
+    return const ['Nhắc', 'Đếm ngược', 'Ghi chú riêng:'];
   }
 
   late final TextEditingController _inputController =
       widget.draftController ?? TextEditingController();
+  late final _draft = _DraftState.of(_inputController);
+  static const _notSaved = 'Chưa lưu được tin. Bạn có thể thử lại.';
+  static const _noReply = 'Tin đã lưu trên máy. Z chưa trả lời được.';
+
+  void _settleDraft() {
+    final confirmed = _draft.confirmed;
+    final failed = _draft.failure;
+    _draft.confirmed = null;
+    _draft.failure = null;
+    if (confirmed != null && _inputController.text == confirmed) {
+      _inputController.clear();
+    }
+    if (failed != null) {
+      if (_inputController.text != failed && !_draft.held.contains(failed)) {
+        _draft.held.add(failed);
+      }
+      _voiceNotice = _notSaved;
+    }
+    if (mounted &&
+        (confirmed != null || failed != null || _draft.held.isNotEmpty)) {
+      setState(() {});
+    }
+  }
+
+  void _bindDraft(int session) {
+    if (_draft.session != null && _draft.session != session) {
+      final text = _inputController.text;
+      if (text.isNotEmpty) {
+        if (text != _draft.saving) _draft.held.add(text);
+        _inputController.clear();
+      }
+      _voiceNotice = '';
+    }
+    _draft.session = session;
+  }
+
   StreamSubscription<void>? _localChanges;
   StreamSubscription<OverlayMessage>? _remoteChanges;
   Timer? _historyPoll;
@@ -283,18 +351,14 @@ class _MiniChatPanelState extends State<MiniChatPanel>
       setState(() => _voiceSettings = settings);
       if (!dictate &&
           settings.mode != VoiceMode.dictate &&
-          draft.text.isEmpty &&
-          snapshot.interpreter == null &&
-          _confirmation == null) {
+          draft.text.isEmpty) {
         await _commandLoop(token, settings.mode, (
           snapshot.session,
           snapshot.lastInsertedId,
         ));
         return;
       }
-      final locale = await VoiceInput.microphoneLanguage(
-        interpreting: snapshot.interpreter != null,
-      );
+      final locale = await VoiceInput.microphoneLanguage(interpreting: false);
       if (!mounted || token != _voiceRequest) return;
       final onVoiceWindow = widget.onVoiceWindow;
       if (onVoiceWindow != null) {
@@ -374,19 +438,19 @@ class _MiniChatPanelState extends State<MiniChatPanel>
     }
   }
 
-  Future<AiResponse?> _voiceCommand(
-    String text,
-    List<ChatMessage> history, {
-    required bool interpreting,
-  }) async {
+  // Resolve an exact command without effects. Only execute it after the
+  // session-checked write, so an unrecognized draft never enters chat sync.
+  Future<AiResponse> Function(List<ChatMessage>)? _voiceCommand(String text) {
     final command = InterpreterMode.command(text)
         .toLowerCase()
         .replaceFirst(RegExp(r'[.!?]+$'), '');
     if (command == 'dừng đọc' || command == 'ngừng đọc') {
-      _readingRequest++;
-      _reading = false;
-      await VoiceInput.release('stopSpeaking');
-      return const AiResponse(text: 'Đã dừng đọc.');
+      return (_) async {
+        _readingRequest++;
+        _reading = false;
+        await VoiceInput.release('stopSpeaking');
+        return const AiResponse(text: 'Đã dừng đọc.');
+      };
     }
     final speed = {
       'đọc chậm hơn': 0.8,
@@ -394,91 +458,44 @@ class _MiniChatPanelState extends State<MiniChatPanel>
       'đọc tốc độ bình thường': 1.0,
     }[command];
     if (speed != null) {
-      await (await SharedPreferences.getInstance()).setDouble(
-        'voice.rate',
-        speed,
-      );
-      return const AiResponse(text: 'Đã đổi tốc độ đọc.');
+      return (_) async {
+        await (await SharedPreferences.getInstance()).setDouble(
+          'voice.rate',
+          speed,
+        );
+        return const AiResponse(text: 'Đã đổi tốc độ đọc.');
+      };
     }
     final read = RegExp(
       r'^(?:đọc lại|đọc câu trả lời|đọc to câu trả lời vừa rồi)(?: bằng tiếng (.+))?$',
     ).firstMatch(command);
     if (read != null) {
-      final target = read.group(1);
-      if (target != null && !VoiceInput.languages.containsKey(target)) {
-        return const AiResponse(
-          text: 'Z chưa có lựa chọn giọng đọc cho ngôn ngữ đó.',
-        );
-      }
-      final previous = history
-          .where(
-            (m) => m.role == ChatRole.model && m.modelUsed != 'petserve.local',
-          )
-          .lastOrNull;
-      if (previous == null) {
-        return const AiResponse(text: 'Chưa có câu trả lời để đọc.');
-      }
-      unawaited(_readAloud(previous.content, VoiceInput.languages[target]));
-      return const AiResponse(text: 'Đã yêu cầu đọc câu trả lời.');
-    }
-    final match = RegExp(r'^(?:nghe|nhận giọng|chuyển mic sang) tiếng (.+)$')
-        .firstMatch(command);
-    if (match != null) {
-      final name = match.group(1)!;
-      final code = VoiceInput.languages[name];
-      if (!interpreting) {
-        return const AiResponse(
-          text: 'Mic luôn nghe tiếng Việt. Bật phiên dịch để đổi ngôn ngữ mic.',
-        );
-      }
-      if (code == null) {
-        return const AiResponse(
-          text: 'Z chưa có lựa chọn mic cho ngôn ngữ đó.',
-        );
-      }
-      final ok = await (await SharedPreferences.getInstance()).setString(
-        'voice.language',
-        code,
-      );
-      return AiResponse(
-        text: ok
-            ? 'Khi phiên dịch, mic sẽ nghe tiếng $name nếu Google có gói nhận giọng.'
-            : 'Chưa lưu được ngôn ngữ.',
-      );
+      return (history) async {
+        final target = read.group(1);
+        if (target != null && !VoiceInput.languages.containsKey(target)) {
+          return const AiResponse(
+            text: 'Z chưa có lựa chọn giọng đọc cho ngôn ngữ đó.',
+          );
+        }
+        final previous = history
+            .where(
+              (m) =>
+                  m.role == ChatRole.model && m.modelUsed != 'petserve.local',
+            )
+            .lastOrNull;
+        if (previous == null) {
+          return const AiResponse(text: 'Chưa có câu trả lời để đọc.');
+        }
+        unawaited(_readAloud(previous.content, VoiceInput.languages[target]));
+        return const AiResponse(text: 'Đã yêu cầu đọc câu trả lời.');
+      };
     }
     if (command == 'bật giữ pet để nói' || command == 'tắt giữ pet để nói') {
-      return const AiResponse(
+      return (_) async => const AiResponse(
         text: 'Giữ Z giờ mở menu nhanh. Bấm Nói trong menu để nói với Z.',
       );
     }
     return null;
-  }
-
-  Completer<bool>? _confirmation;
-  String _proposal = '';
-
-  void _answer(bool accepted) {
-    final pending = _confirmation;
-    if (pending == null) return;
-    _confirmation = null;
-    pending.complete(accepted);
-  }
-
-  Future<bool> _confirm(String description) async {
-    if (!mounted) return false;
-    final pending = Completer<bool>();
-    setState(() {
-      _proposal = description;
-      _confirmation = pending;
-    });
-    final timer = Timer(const Duration(minutes: 2), () {
-      if (_confirmation == pending && mounted) setState(() => _answer(false));
-    });
-    try {
-      return await pending.future;
-    } finally {
-      timer.cancel();
-    }
   }
 
   final FocusNode _inputFocusNode = FocusNode();
@@ -488,8 +505,6 @@ class _MiniChatPanelState extends State<MiniChatPanel>
   bool _isLoadingHistory = true;
   bool _isSending = false;
   bool _hasInputText = false;
-  bool _isFallbackActive = false;
-  bool _isClaudeActive = false;
   PetMood _petMood = PetMood.idle;
   int? _copiedMessageIndex;
   Timer? _happyRevertTimer;
@@ -504,6 +519,8 @@ class _MiniChatPanelState extends State<MiniChatPanel>
         if (mounted) unawaited(_listen(dictate: widget.onVoiceWindow != null));
       });
     }
+    _draft.refresh = _settleDraft;
+    _settleDraft();
     _inputController.addListener(_onInputChanged);
     _hasInputText = _inputController.text.isNotEmpty;
     _localChanges = ConversationEvents.changes.listen(
@@ -582,7 +599,7 @@ class _MiniChatPanelState extends State<MiniChatPanel>
     }
   }
 
-  Future<void> _loadHistory() async {
+  Future<void> _loadHistory({bool keepHealthQuestion = false}) async {
     unawaited(_syncPlan());
     final revision = ++_loadRevision;
     try {
@@ -596,31 +613,26 @@ class _MiniChatPanelState extends State<MiniChatPanel>
           loaded.length == _messages.length &&
           (loaded.isEmpty || loaded.last.id == _messages.last.id);
       if (unchanged && !_isLoadingHistory) return;
+      // Before a health question is accepted, preserve its existing manual
+      // re-confirmation path. No health read or request has started yet.
+      if (keepHealthQuestion && _draft.saving == null) {
+        _draft.session = snapshot.session;
+      } else {
+        _bindDraft(snapshot.session);
+      }
       _session = snapshot.session;
       _lastInsertedId = snapshot.lastInsertedId;
       if (changedSession) {
         _plan = null;
         _transient = null;
         _cancelVoice();
-        _answer(false);
         _requestId++;
         _isSending = false;
         _petMood = PetMood.idle;
         _happyRevertTimer?.cancel();
       }
-      bool lastFallback = false;
-      bool lastClaude = false;
-      for (var i = loaded.length - 1; i >= 0; i--) {
-        if (loaded[i].role == ChatRole.model) {
-          lastFallback = loaded[i].isFallback;
-          lastClaude = loaded[i].modelUsed?.startsWith('claude-') ?? false;
-          break;
-        }
-      }
       setState(() {
         _messages = loaded;
-        _isFallbackActive = lastFallback;
-        _isClaudeActive = lastClaude;
         _isLoadingHistory = false;
       });
       _scrollToBottom();
@@ -701,30 +713,6 @@ class _MiniChatPanelState extends State<MiniChatPanel>
     }
   }
 
-  Future<void> _deskStep(Plan plan, StepDraft s) async {
-    final desk = _desk;
-    if (desk == null || !desk.available) {
-      setState(() => _voiceNotice = 'Chưa ghép cặp máy tính.');
-      return;
-    }
-    final next = plan.copy();
-    final item = next.steps.singleWhere((e) => e.id == s.id);
-    item.stage = Stage.running;
-    item.data['started'] = DateTime.now().millisecondsSinceEpoch;
-    if (!await _slot.swap(plan, next)) return;
-    _display(next);
-    final done = next.copy();
-    final output = done.steps.singleWhere((e) => e.id == s.id);
-    if (!await _slot.current(next)) return;
-    // Sending one explicit step must not route later messages to Desk.
-    final sent = await desk.submit(s.label);
-    output.stage = sent ? Stage.done : Stage.uncertain;
-    output.result = sent
-        ? 'Đã gửi. Xem tiến độ tại Máy tính.'
-        : 'Cần kiểm tra Z Desk.';
-    await _replace(next, done);
-  }
-
   Widget _actionCard(Plan plan) => ActionCard(
     plan: plan,
     runner: _runner,
@@ -738,7 +726,6 @@ class _MiniChatPanelState extends State<MiniChatPanel>
         unawaited(_perform(() => _replace(plan, null)));
       }
     },
-    onDesk: (s) => _perform(() => _deskStep(plan, s)),
     onMemory: (s) => _perform(() async {
       if (_inputController.text.trim().isNotEmpty || _deskOn) {
         setState(
@@ -790,16 +777,15 @@ class _MiniChatPanelState extends State<MiniChatPanel>
         );
         if (!mounted) return true;
         if (revision != null && revision != snapshot.session) {
-          await _loadHistory();
+          await _loadHistory(
+            keepHealthQuestion: mayAskHealth(text) && !_deskOn,
+          );
           return true;
         }
         final plan = Planner.parse(
           text,
           snapshot.session,
           DateTime.now(),
-          interpreter:
-              snapshot.interpreter != null && !InterpreterMode.stops(text),
-          desk: _deskOn,
           enabled: enabled,
         );
         final previous = enabled ? stored : _transient;
@@ -811,19 +797,6 @@ class _MiniChatPanelState extends State<MiniChatPanel>
               return true;
             }
             _display(null);
-          }
-          // A translation example must not become a desktop job.
-          if (_deskOn &&
-              (snapshot.interpreter != null ||
-                  InterpreterMode.oneTurn(text) ||
-                  InterpreterMode.after(null, text) != null)) {
-            if (mounted) {
-              setState(
-                () => _voiceNotice =
-                    'Tắt Máy tính để tiếp tục phiên dịch. Nội dung chưa gửi.',
-              );
-            }
-            return true;
           }
           return false;
         }
@@ -887,11 +860,18 @@ class _MiniChatPanelState extends State<MiniChatPanel>
   }
 
   Future<void> _sendMessage([String? overrideText]) async {
-    if (_isSending || _working) return;
+    if (_isSending || _working || _draft.saving != null) return;
     if (_listening) _cancelVoice();
     final raw = overrideText ?? _inputController.text;
     final text = raw.trim();
     if (text.isEmpty) return;
+    final originalSession = _session ?? _draft.session;
+    if (originalSession != null && _session == null) {
+      await _loadHistory();
+      if (!mounted || originalSession != _session || _isSending || _working) {
+        return;
+      }
+    }
 
     // A private command is consumed even if the app cannot accept it.
     if (privateNoteCommand(text) != null) {
@@ -919,23 +899,56 @@ class _MiniChatPanelState extends State<MiniChatPanel>
       if (opened && openApp != null && unchanged) widget.onClose();
       return;
     }
+    final notice = Planner.localNotice(text);
+    if (notice != null) {
+      setState(() => _voiceNotice = notice);
+      return;
+    }
     if (await _routeActions(text) || !mounted) return;
+    if (originalSession != null && originalSession != _session) return;
     if (overrideText == null && _inputController.text.trim() != text) return;
     final repository = widget.memoryRepository;
     ConversationSnapshot? checked;
     HealthQuestion? health;
-    if (!_deskOn && !InterpreterMode.oneTurn(text) && mayAskHealth(text)) {
+    if (Planner.createAlarm(text)) {
       setState(() => _working = true);
       try {
-        final snapshot = await repository.forReply();
+        final openApp = widget.onOpenApp;
+        final opened = openApp == null
+            ? await PrivateNoteHost.openAlarm(
+                Navigator.of(context, rootNavigator: true),
+                () => mounted && ModalRoute.of(context)?.isCurrent == true,
+              )
+            : await PrivateNoteHost.handoffAlarm(openApp);
+        if (!mounted) return;
+        if (opened && openApp != null) widget.onClose();
+        if (!opened) {
+          setState(
+            () => _voiceNotice =
+                'Mở Báo thức → Thêm báo thức để chọn giờ và ngày lặp.',
+          );
+        }
+      } catch (_) {
+        if (mounted) {
+          setState(
+            () => _voiceNotice = 'Chưa mở được Báo thức. Lịch vẫn giữ nguyên.',
+          );
+        }
+      } finally {
+        if (mounted) setState(() => _working = false);
+      }
+      return;
+    }
+    if (!_deskOn && mayAskHealth(text)) {
+      setState(() => _working = true);
+      try {
+        final snapshot = await repository.readConversation(limit: 10);
         if (!mounted) return;
         if (_session != null && snapshot.session != _session) {
-          await _loadHistory();
+          await _loadHistory(keepHealthQuestion: true);
           return;
         }
-        if (snapshot.interpreter == null &&
-            InterpreterMode.after(null, text) == null &&
-            !_deskOn) {
+        if (!_deskOn) {
           health = healthQuestion(text, snapshot.messages, DateTime.now());
           checked = snapshot;
         }
@@ -969,41 +982,45 @@ class _MiniChatPanelState extends State<MiniChatPanel>
       });
       return;
     }
-    final desk = _desk;
-    if (desk != null &&
-        desk.enabled &&
-        parseMusicCommand(text)?.$1 != 'download') {
-      // Việc cho máy tính không vào bộ nhớ chat và không gửi cho AI trên điện thoại.
-      if (await desk.submit(text) &&
-          overrideText == null &&
-          _inputController.text.trim() == text) {
-        _inputController.clear();
-      }
+    final voice = _voiceCommand(text);
+    final music = parseMusicCommand(text);
+    final download = music?.$1 == 'download' && text.endsWith(music!.$2);
+    if (health == null && voice == null && !download) {
+      setState(
+        () => _voiceNotice = _deskOn
+            ? 'Chưa gửi nội dung. Muốn giao báo cáo, hãy mở Trợ lý Z Desk.'
+            : 'Z chưa nhận diện được lệnh. Bạn có thể sửa nội dung trong ô nhập.',
+      );
       return;
     }
 
-    if (overrideText == null) {
-      _inputController.clear();
-    }
     _happyRevertTimer?.cancel();
+    var saved = false;
+    final draft = _draft;
+    if (overrideText == null) {
+      draft.saving = raw;
+      draft.savingSession = _session;
+    }
 
     setState(() {
+      _voiceNotice = '';
       _isSending = true;
       _petMood = PetMood.thinking;
     });
 
     final requestId = ++_requestId;
     final displayedSession = _session;
-    final brain = widget.aiBrain;
     final bridge = widget.bridge;
     try {
-      final snapshot = checked ?? await repository.forReply();
+      final snapshot = checked ?? await repository.readConversation(limit: 10);
       if (!mounted || requestId != _requestId) return;
       if (displayedSession != null && snapshot.session != displayedSession) {
         await _loadHistory();
         return;
       }
       _session = snapshot.session;
+      _bindDraft(snapshot.session);
+      if (overrideText == null) draft.savingSession = snapshot.session;
       final user = await repository.insertMessageIfSession(
         ChatMessage.now(
           role: ChatRole.user,
@@ -1013,88 +1030,30 @@ class _MiniChatPanelState extends State<MiniChatPanel>
         snapshot.session,
       );
       if (user == null) {
-        await _loadHistory();
+        if (mounted) await _loadHistory();
         return;
       }
-      await _loadHistory();
+      saved = true;
+      if (overrideText == null) draft.finish(raw, true);
+      if (mounted) await _loadHistory();
       ConversationEvents.changed();
+      if (requestId != _requestId || _session != snapshot.session) return;
       if (mounted) widget.onChatUpdated?.call();
-      final mode = InterpreterMode.after(snapshot.interpreter, text);
-      final stop = snapshot.interpreter != null && InterpreterMode.stops(text);
-      final translation = mode ?? (InterpreterMode.oneTurn(text) ? text : null);
-      Future<bool> current() async {
-        if (requestId != _requestId) return false;
-        final latest = await repository.readConversation(limit: 0);
-        return latest.session == snapshot.session && latest.interpreter == mode;
+      if ((await repository.revision()).$1 != snapshot.session ||
+          requestId != _requestId) {
+        return;
       }
-
-      final result = health == null
-          ? null
-          : await answerHealth(
-              question: health,
-              text: text,
-              brain: brain,
-              current: current,
-            );
-      var local = health != null
-          ? null
-          : stop
-          ? const AiResponse(text: 'Đã dừng phiên dịch.')
-          : mounted &&
-                (translation == null ||
-                    RegExp(
-                      r'^z[\s,!:]+',
-                      caseSensitive: false,
-                    ).hasMatch(text.toLowerCase()))
-          ? await _voiceCommand(
-              text,
-              snapshot.messages,
-              interpreting: mode != null,
-            )
-          : null;
-      var reply =
-          result?.response ??
-          local ??
-          await brain.generateReply(
-            prompt: text,
-            actions: ChatActionContext(
-              interpreter: translation,
-              music: dispatchMusicCommand,
-              playbackContext: musicPlaybackContext,
-              current: current,
-              confirm: _confirm,
-            ),
-            contextMemories: snapshot.contextMemories,
-          );
-      if (health == null &&
-          local == null &&
-          translation == null &&
-          parseMusicCommand(text)?.$1 == 'download' &&
-          reply.isError &&
-          (const {
-                'MISSING_API_KEY',
-                'TIMEOUT',
-                'NETWORK_ERROR',
-                'CLAUDE_DAILY_CAP',
-                'CLAUDE_TIMEOUT',
-              }.contains(reply.errorCode) ||
-              (reply.errorCode?.startsWith('HTTP_') ?? false) ||
-              (reply.errorCode?.startsWith('CLAUDE_HTTP_') ?? false)) &&
-          requestId == _requestId &&
-          mounted &&
-          (await repository.readConversation(limit: 0)).session ==
-              snapshot.session) {
-        local = await replyToMusic(text);
-        if (local != null) reply = local;
-      }
+      final reply = health != null
+          ? await answerHealth(health)
+          : voice != null
+          ? await voice(snapshot.messages)
+          : await dispatchMusicCommand('download', music!.$2);
       final stored = await repository.insertMessageIfSession(
         ChatMessage.now(
           role: ChatRole.model,
           content: reply.text,
           private: health != null,
-          sentNote: result?.sentNote,
-          modelUsed: local == null ? reply.modelUsed : 'petserve.local',
-          isFallback: reply.isFallbackUsed,
+          modelUsed: 'petserve.local',
         ),
         snapshot.session,
       );
@@ -1112,6 +1071,7 @@ class _MiniChatPanelState extends State<MiniChatPanel>
       await _loadHistory();
       if (!mounted || requestId != _requestId) return;
       setState(() {
+        if (stored != null && reply.isError) _voiceNotice = _noReply;
         _petMood = stored == null || reply.isError
             ? PetMood.idle
             : PetMood.happy;
@@ -1121,9 +1081,13 @@ class _MiniChatPanelState extends State<MiniChatPanel>
       });
     } catch (_) {
       if (mounted && requestId == _requestId) {
-        setState(() => _petMood = PetMood.idle);
+        setState(() {
+          _petMood = PetMood.idle;
+          _voiceNotice = saved ? _noReply : _notSaved;
+        });
       }
     } finally {
+      if (!saved && overrideText == null) draft.finish(raw, false);
       if (mounted && requestId == _requestId) {
         setState(() => _isSending = false);
       }
@@ -1187,10 +1151,10 @@ class _MiniChatPanelState extends State<MiniChatPanel>
   void dispose() {
     // Also restore the window before the pending listen returns.
     _cancelVoice();
-    _answer(false);
     WidgetsBinding.instance.removeObserver(this);
     _happyRevertTimer?.cancel();
     _copiedResetTimer?.cancel();
+    if (_draft.refresh == _settleDraft) _draft.refresh = null;
     _inputController.removeListener(_onInputChanged);
     _historyPoll?.cancel();
     unawaited(_localChanges?.cancel());
@@ -1239,43 +1203,31 @@ class _MiniChatPanelState extends State<MiniChatPanel>
                 Expanded(
                   child: (_plan ?? _transient) != null
                       ? _actionCard((_plan ?? _transient)!)
-                      : _confirmation == null
-                      ? (_deskOn
-                            ? _assistants
-                                ? DeskAssistants(
-                                    draft: _reportDraft,
-                                    call: assistantCall(_desk!.api.client, _desk!.peer!),
-                                    onBack: () => setState(() => _assistants = false),
-                                  )
-                                : DeskJobPane(
-                                    controller: _desk!,
-                                    onAssistants: () {
-                                      if (_listening || _commands || _isSending) return;
-                                      FocusScope.of(context).unfocus();
-                                      setState(() => _assistants = true);
-                                    },
-                                  )
-                            : _buildMessagesList(palette, tokens, reduceMotion))
-                      : ListView(
-                          padding: const EdgeInsets.all(12),
-                          children: [
-                            Text(_proposal),
-                            Wrap(
-                              children: [
-                                TextButton(
-                                  onPressed: () =>
-                                      setState(() => _answer(false)),
-                                  child: const Text('Hủy'),
+                      : _deskOn
+                      ? _assistants
+                            ? DeskAssistants(
+                                draft: _reportDraft,
+                                call: assistantCall(
+                                  _desk!.api.client,
+                                  _desk!.peer!,
                                 ),
-                                FilledButton(
-                                  onPressed: () =>
-                                      setState(() => _answer(true)),
-                                  child: const Text('Xác nhận'),
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
+                                onBack: () =>
+                                    setState(() => _assistants = false),
+                              )
+                            : DeskJobPane(
+                                controller: _desk!,
+                                onAssistants: () {
+                                  if (_listening ||
+                                      _commands ||
+                                      _isSending ||
+                                      _working) {
+                                    return;
+                                  }
+                                  FocusScope.of(context).unfocus();
+                                  setState(() => _assistants = true);
+                                },
+                              )
+                      : _buildMessagesList(palette, tokens, reduceMotion),
                 ),
                 if (!_commands &&
                     widget.showQuickChips &&
@@ -1297,6 +1249,7 @@ class _MiniChatPanelState extends State<MiniChatPanel>
                             child: _buildQuickChips(palette),
                           ),
                   ),
+                if (_draft.held.isNotEmpty) _heldDraft(),
                 if (_voiceNotice.isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 10),
@@ -1345,12 +1298,10 @@ class _MiniChatPanelState extends State<MiniChatPanel>
     final statusLabel = (_plan ?? _transient) != null
         ? 'Xử lý trên máy'
         : _deskOn
-        ? 'Giao việc cho ${_desk!.deskName}'
+        ? (_assistants ? 'Trợ lý Z Desk' : 'Lịch sử Z Desk')
         : _isSending
-        ? 'Đang nghĩ...'
-        : _isClaudeActive
-        ? 'Claude'
-        : (_isFallbackActive ? 'Lite' : 'Flash AI');
+        ? 'Đang xử lý…'
+        : 'Xử lý trên máy';
     final canDrag =
         widget.onHeaderPanStart != null ||
         widget.onHeaderPanUpdate != null ||
@@ -1448,9 +1399,7 @@ class _MiniChatPanelState extends State<MiniChatPanel>
             _HeaderIconButton(
               key: const Key('mini_chat_desk_toggle'),
               icon: Icons.computer_rounded,
-              tooltip: _deskOn
-                  ? 'Tắt giao việc cho máy tính'
-                  : 'Giao việc cho máy tính',
+              tooltip: _deskOn ? 'Đóng Z Desk' : 'Lịch sử và Trợ lý Z Desk',
               selected: _deskOn,
               backgroundColor: _deskOn ? tokens.accent : palette.iconButtonBg,
               iconColor: _deskOn ? Colors.white : palette.textPrimary,
@@ -1541,7 +1490,7 @@ class _MiniChatPanelState extends State<MiniChatPanel>
               ),
               const SizedBox(height: 10),
               Text(
-                'Chào bạn! Mình là Z.\nGiao việc, lưu bộ nhớ hoặc nhắn gì cho Z nha.',
+                'Chào bạn! Mình là Z.\nBạn có thể nhắc việc, đếm ngược hoặc hỏi số bước chân.',
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   color: palette.textSecondary,
@@ -1743,6 +1692,43 @@ class _MiniChatPanelState extends State<MiniChatPanel>
     );
   }
 
+  Widget _heldDraft() => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 10),
+    child: Row(
+      children: [
+        const Expanded(
+          child: Text(
+            'Nháp chưa gửi',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+        IconButton(
+          tooltip: 'Sao chép nháp',
+          icon: const Icon(Icons.copy, size: 18),
+          onPressed: () async {
+            try {
+              await Clipboard.setData(ClipboardData(text: _draft.held.first));
+              if (mounted) setState(() => _voiceNotice = 'Đã sao chép nháp.');
+            } catch (_) {
+              if (mounted) {
+                setState(() => _voiceNotice = 'Chưa sao chép được nháp.');
+              }
+            }
+          },
+        ),
+        IconButton(
+          tooltip: 'Bỏ nháp',
+          icon: const Icon(Icons.close, size: 18),
+          onPressed: () => setState(() {
+            _draft.held.removeAt(0);
+            _voiceNotice = '';
+          }),
+        ),
+      ],
+    ),
+  );
+
   Widget _buildInputBar(MiniChatPalette palette) {
     return Padding(
       padding: EdgeInsets.fromLTRB(10, widget.showQuickChips ? 6 : 4, 10, 10),
@@ -1753,8 +1739,6 @@ class _MiniChatPanelState extends State<MiniChatPanel>
             child: TextField(
               controller: _inputController,
               focusNode: _inputFocusNode,
-              enabled: widget.onGeminiTap != null || !_isSending,
-              readOnly: _isSending,
               onChanged: (_) {
                 if (_commands || _listening || _voiceNotice.isNotEmpty) {
                   setState(() {
@@ -1814,7 +1798,7 @@ class _MiniChatPanelState extends State<MiniChatPanel>
                 hintText: _plan?.immediate == false
                     ? 'Sửa yêu cầu…'
                     : _deskOn
-                    ? 'Giao việc cho máy tính...'
+                    ? 'Z không tự gửi nội dung cho PC'
                     : 'Nhắn gì cho Z...',
                 hintStyle: TextStyle(
                   color: palette.textSecondary,

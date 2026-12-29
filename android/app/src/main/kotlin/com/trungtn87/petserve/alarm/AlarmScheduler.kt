@@ -85,6 +85,48 @@ class AlarmScheduler(private val context: Context) {
         root.keys().asSequence().map { hydrate(root.getJSONObject(it), privateRows) }.toList()
     }
 
+    fun portableAlarms() = synchronized(scheduleLock) {
+        check(unlocked)
+        alarms().sortedBy { it.getString("id") }.map { alarm ->
+            val copy = JSONObject()
+            for (key in listOf("id", "label", "time_hhmm", "repeat_days", "triggerAtMillis", "enabled", "englishMission")) {
+                if (alarm.has(key)) copy.put(key, alarm.get(key))
+            }
+            copy
+        }
+    }
+
+    fun importDisabled(rows: JSONArray) = synchronized(scheduleLock) {
+        check(unlocked && records().length() == 0 && !prefs.contains("active"))
+        val privateRows = JSONObject()
+        val publicRows = JSONObject()
+        for (i in 0 until rows.length()) {
+            val source = rows.getJSONObject(i)
+            val id = source.getString("id")
+            val time = source.getString("time_hhmm")
+            val repeat = source.getJSONArray("repeat_days")
+            val trigger = source.getLong("triggerAtMillis")
+            require(id.isNotBlank() && !publicRows.has(id) && trigger > 0)
+            require(time.matches(Regex("(?:[01][0-9]|2[0-3]):[0-5][0-9]")))
+            require(repeat.length() <= 7 && (0 until repeat.length()).all { repeat.get(it) is Int && repeat.getInt(it) in 1..7 })
+            val alarm = JSONObject().put("id", id).put("time_hhmm", time).put("repeat_days", repeat)
+                .put("label", source.optString("label")).put("englishMission", source.optBoolean("englishMission", true))
+                .put("triggerAtMillis", trigger).put("targetDate", dateOf(trigger))
+                .put("enabled", false).put("missed", false).put("revision", 1L)
+            privateRows.put(id, alarm)
+            publicRows.put(id, minimal(alarm))
+        }
+        val previous = privatePrefs.getString("alarms", null)
+        try {
+            check(privatePrefs.edit().putString("alarms", privateRows.toString()).commit())
+            check(prefs.edit().putString("alarms", publicRows.toString()).commit())
+        } catch (failure: Exception) {
+            privatePrefs.edit().putString("alarms", previous).commit()
+            prefs.edit().putString("alarms", "{}").commit()
+            throw failure
+        }
+    }
+
     private fun dateOf(time: Long) = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(java.util.Date(time))
 
     // The same ID always replaces the same PendingIntent. A revision guards concurrent editors.

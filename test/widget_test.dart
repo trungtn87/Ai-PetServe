@@ -49,7 +49,7 @@ class _LogRepository extends InMemoryChatRepository implements ChatLogStore {
   Future<ChatLogLease?> tryAcquireSyncLease() async => null;
 
   @override
-  Future<List<ChatLogEntry>> pendingEntries({int limit = 50}) async => [];
+  Future<List<ChatLogEntry>> pendingEntries({int limit = 50, ChatLogEntry? after}) async => [];
 
   @override
   Future<List<ChatLogDelete>> pendingDeletes() async => [];

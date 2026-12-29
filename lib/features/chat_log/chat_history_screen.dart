@@ -108,7 +108,9 @@ class _ChatHistoryScreenState extends State<ChatHistoryScreen> {
     final status = widget.sync?.status.value;
     final notes = <String>[
       if (status?.needsScriptUpdate == true)
-        'Cần cập nhật Apps Script để lưu chat lên Drive.',
+        'Cần cập nhật Apps Script để lưu chat lên Drive.'
+      else if (status?.error != null)
+        status!.error!,
       if (_counts.pending > 0) '${_counts.pending} tin đang chờ lưu lên Drive.',
       if (_counts.deletes > 0)
         '${_counts.deletes} phiên đã xóa trên máy, đang chờ xóa trên Drive.',

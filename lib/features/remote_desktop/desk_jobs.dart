@@ -6,11 +6,7 @@ import 'remote_desktop_store.dart';
 import 'zdesk_client.dart';
 import 'zdesk_protocol.dart';
 
-/// Giai đoạn D4: Mini Chat giao việc cho AI trên máy tính (Z Desk, mốc D2).
-///
-/// Điện thoại chỉ gửi việc khi Owner bật nút "Máy tính" trong Mini Chat, và chỉ hỏi
-/// tình trạng việc (2 giây một lần) khi khung chat đang mở. Không có việc chạy nền.
-
+/// Trong chế độ tại máy, Mini Chat chỉ xem lại và dừng việc cũ.
 /// Một bước đã làm, đúng như Z Desk gửi về.
 class DeskJobStep {
   const DeskJobStep({required this.at, required this.kind, required this.text, this.tone});
@@ -146,14 +142,26 @@ class DeskJobsApi {
 
   final ZDeskClient client;
 
-  Future<DeskJobReply> submit(PairedPeer desk, String text, String requestId) =>
-      _run(desk, 'job.submit', <String, Object?>{'text': text, 'requestId': requestId});
+  static const paused = DeskJobReply(
+    code: 'JOBS_OFF',
+    message: 'Giao việc AI đang tạm tắt.',
+  );
+
+  Future<DeskJobReply> submit(
+    PairedPeer desk,
+    String text,
+    String requestId,
+  ) async => paused;
 
   Future<DeskJobReply> status(PairedPeer desk, {String? jobId}) =>
       _run(desk, 'job.status', <String, Object?>{'jobId': ?jobId});
 
-  Future<DeskJobReply> decide(PairedPeer desk, String jobId, String approvalId, {required bool approve}) =>
-      _run(desk, 'job.decide', <String, Object?>{'jobId': jobId, 'approvalId': approvalId, 'approve': approve});
+  Future<DeskJobReply> decide(
+    PairedPeer desk,
+    String jobId,
+    String approvalId, {
+    required bool approve,
+  }) async => paused;
 
   Future<DeskJobReply> cancel(PairedPeer desk, String jobId) =>
       _run(desk, 'job.cancel', <String, Object?>{'jobId': jobId});

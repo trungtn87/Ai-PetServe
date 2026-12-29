@@ -61,7 +61,7 @@ class _AlarmRingingScreenState extends State<AlarmRingingScreen> {
                   const SizedBox(height: 12),
                   if (c.englishMission)
                     const Text(
-                      'Một câu tiếng Anh để đánh thức tâm trí.',
+                      'Gõ từ tiếng Anh\nvà giải hai phép tính.',
                       textAlign: TextAlign.center,
                       style: TextStyle(color: Color(0xFF9CA3AF)),
                     ),

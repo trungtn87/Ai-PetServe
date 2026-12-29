@@ -25,8 +25,6 @@ class _AlarmMissionScreenState extends State<AlarmMissionScreen> {
       _sentence.text = c.spellingDraft;
       _first.text = c.firstDraft;
       _second.text = c.secondDraft;
-    } else if (c.stage != AlarmStage.emergencyEscape) {
-      _sentence.text = c.sentenceDraft;
     }
   }
 
@@ -36,8 +34,6 @@ class _AlarmMissionScreenState extends State<AlarmMissionScreen> {
       c.spellingDraft = _sentence.text;
       c.firstDraft = _first.text;
       c.secondDraft = _second.text;
-    } else if (c.stage == AlarmStage.graceMute) {
-      c.sentenceDraft = _sentence.text;
     } else {
       return;
     }
@@ -92,7 +88,7 @@ class _AlarmMissionScreenState extends State<AlarmMissionScreen> {
               if (!emergency) ...[
                 Text(
                   evaluating
-                      ? 'Z đang chấm bài · tối đa 5 giây'
+                      ? 'Đang khôi phục bài ngoại tuyến…'
                       : c.answerPaused
                       ? 'Đang trả lời · Tạm dừng ở $seconds giây'
                       : 'Còn $seconds giây',
@@ -128,7 +124,7 @@ class _AlarmMissionScreenState extends State<AlarmMissionScreen> {
                 const LinearProgressIndicator(),
                 const SizedBox(height: 16),
                 const Text('Đang tải từ vựng ngoại tuyến…'),
-              ] else if (offline) ...[
+              ] else ...[
                 Text(
                   word.meaningVi,
                   style: const TextStyle(
@@ -143,43 +139,6 @@ class _AlarmMissionScreenState extends State<AlarmMissionScreen> {
                 const SizedBox(height: 12),
                 const Text(
                   'Gõ từ tiếng Anh đúng với nghĩa này, rồi giải hai phép tính.',
-                ),
-                const SizedBox(height: 24),
-              ] else ...[
-                Container(
-                  padding: const EdgeInsets.all(20),
-                  decoration: BoxDecoration(
-                    color: alarmSurface,
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        word.word,
-                        style: const TextStyle(
-                          fontSize: 32,
-                          fontWeight: FontWeight.w700,
-                          color: alarmAccent,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        '${word.pos} · ${word.ipa}',
-                        style: const TextStyle(color: Color(0xFF9CA3AF)),
-                      ),
-                      const SizedBox(height: 16),
-                      Text(
-                        word.meaningVi,
-                        style: const TextStyle(fontSize: 18, height: 1.5),
-                      ),
-                      const SizedBox(height: 12),
-                      Text(
-                        'Câu mẫu: ${word.example}',
-                        style: const TextStyle(height: 1.5),
-                      ),
-                    ],
-                  ),
                 ),
                 const SizedBox(height: 24),
               ],
@@ -200,17 +159,10 @@ class _AlarmMissionScreenState extends State<AlarmMissionScreen> {
                   autocorrect: false,
                   enableSuggestions: false,
                   contextMenuBuilder: (_, _) => const SizedBox.shrink(),
-                  minLines: emergency || offline ? 1 : 3,
+                  minLines: 1,
                   maxLines: emergency ? 3 : 5,
                   decoration: InputDecoration(
-                    labelText: emergency
-                        ? 'Chuỗi xác nhận'
-                        : offline
-                        ? 'Từ tiếng Anh'
-                        : 'Câu tiếng Anh của bạn',
-                    helperText: emergency || offline
-                        ? null
-                        : 'Tự đặt một câu có ít nhất 5 từ.',
+                    labelText: emergency ? 'Chuỗi xác nhận' : 'Từ tiếng Anh',
                   ),
                 ),
               ),
@@ -249,13 +201,11 @@ class _AlarmMissionScreenState extends State<AlarmMissionScreen> {
                             _first.text,
                             _second.text,
                           );
-                        } else {
-                          c.submit(_sentence.text);
                         }
                       },
                 child: Text(
                   evaluating
-                      ? 'Đang chấm…'
+                      ? 'Đang khôi phục…'
                       : emergency
                       ? 'Xác nhận tắt khẩn cấp'
                       : 'Gửi',

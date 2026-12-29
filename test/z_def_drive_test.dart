@@ -140,16 +140,79 @@ void main() {
     expect(restored.towerLimit, 5);
   });
 
+  test('04A máy mới và máy cũ không ghi đè bất kỳ bản nào', () async {
+    await save(100);
+    final prefs = await SharedPreferences.getInstance();
+    final old = prefs.getString('z_def.drive.verified')!;
+    now = now.add(ZDefDrive.interval);
+    await save(140);
+    final files = {for (final n in drive.nodes.values) n.id: n.content};
+    for (final known in [null, old]) {
+      if (known == null) {
+        await prefs.remove('z_def.drive.verified');
+      } else {
+        await prefs.setString('z_def.drive.verified', known);
+      }
+      now = now.add(ZDefDrive.interval);
+      await save(3);
+      await backup.flush();
+      expect(backup.status, ZDefDrive.conflict);
+      expect({for (final n in drive.nodes.values) n.id: n.content}, files);
+      expect(Progress.decode(await local.read()).parts, 3);
+    }
+  });
+
+  test('04A mất xác nhận, mở lại hai lần, tệp bị mất', () async {
+    await save(99);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove('z_def.drive.verified');
+    await prefs.setBool('z_def.drive.pending', true);
+    final files = {for (final n in drive.nodes.values) n.id: n.content};
+    now = now.add(const Duration(days: 2));
+    await backup.flush();
+    await backup.flush();
+    expect(prefs.getString('z_def.drive.verified'), isNotNull);
+    expect({for (final n in drive.nodes.values) n.id: n.content}, files);
+    file('current.json').trashed = true;
+    now = now.add(ZDefDrive.interval);
+    await save(120);
+    expect(backup.status, ZDefDrive.conflict);
+    expect({for (final n in drive.nodes.values) n.id: n.content}, files);
+  });
+
+  test('04A máy mới không ghi đè lịch sử còn lại khi mất current', () async {
+    await save(55);
+    file('current.json').trashed = true;
+    SharedPreferences.setMockInitialValues({});
+    await save(9);
+    expect(backup.status, ZDefDrive.conflict);
+    expect(parts('2026-01-02.json'), 55);
+    expect(parts('2026-01.json'), 55);
+    expect(
+      drive.nodes.values.where((n) => n.name == 'current.json' && !n.trashed),
+      isEmpty,
+    );
+    await save(55);
+    expect(parts('current.json'), 55);
+  });
+
+  test('04A dừng khi current trùng tên với tệp khác', () async {
+    await save(40);
+    drive.add('current.json', file('Z def').id);
+    final original = {for (final n in drive.nodes.values) n.id: n.content};
+    now = now.add(ZDefDrive.interval);
+    await save(6);
+    expect(backup.status, DriveChanged.message);
+    expect({for (final n in drive.nodes.values) n.id: n.content}, original);
+  });
+
   test('Tự lưu, gộp 5 phút và đẩy bản mới nhất khi rời game', () async {
     await save(100);
     expect(file('Z def').parents, [parent]);
     expect(file('current.json').parents, [file('Z def').id]);
     expect(parts('2026-01-02.json'), 100);
     expect(parts('2026-01.json'), 100);
-    expect(
-      backup.status,
-      startsWith('Đã lưu tiến trình Z def lên Drive lúc'),
-    );
+    expect(backup.status, startsWith('Đã lưu tiến trình Z def lên Drive lúc'));
     final requests = drive.requests.length;
     now = now.add(const Duration(minutes: 4, seconds: 59));
     await save(90);

@@ -3,6 +3,9 @@ import '../pet_overlay/edge_settings.dart';
 import '../pet_overlay/pet_menu_settings.dart';
 import '../pet_overlay/wake_settings.dart';
 import '../money.dart';
+import '../z_memory/controller.dart';
+import '../z_memory/screen.dart';
+import '../z_def/drive_backup.dart';
 import '../tasks/tasks_screen.dart';
 import '../tasks/lunar.dart';
 import '../app_routes.dart';
@@ -61,6 +64,7 @@ class ControlPanelScreen extends StatefulWidget {
     required this.aiBrain,
     required this.memoryRepository,
     this.chatLogSync,
+    this.zMemory,
     required this.themeMode,
     required this.onThemeModeChanged,
     this.appLog,
@@ -76,6 +80,7 @@ class ControlPanelScreen extends StatefulWidget {
   final AiBrainProvider aiBrain;
   final ChatMemoryRepository memoryRepository;
   final ChatLogSync? chatLogSync;
+  final ZMemory? zMemory;
   final ThemeMode themeMode;
   final Future<void> Function(ThemeMode mode) onThemeModeChanged;
 
@@ -132,6 +137,8 @@ class ControlPanelScreenState extends State<ControlPanelScreen>
     widget.routes.healthSignIn = () {
       if (mounted) _openSection(_SettingsSection.drive);
     };
+    widget.zMemory?.foreground(true);
+    if (widget.zMemory != null) unawaited(ZDefDrive.shared.resume());
     unawaited(HealthDrive.shared.resume());
     _refreshDate();
     WidgetsBinding.instance.addObserver(this);
@@ -353,8 +360,10 @@ class ControlPanelScreenState extends State<ControlPanelScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    widget.zMemory?.foreground(state == AppLifecycleState.resumed);
     HealthDrive.shared.foreground = state == AppLifecycleState.resumed;
     if (state == AppLifecycleState.resumed) {
+      if (widget.zMemory != null) unawaited(ZDefDrive.shared.resume());
       unawaited(HealthDrive.shared.resume());
       setState(_refreshDate);
       unawaited(_refreshStatus());
@@ -552,6 +561,7 @@ class ControlPanelScreenState extends State<ControlPanelScreen>
 
   @override
   void dispose() {
+    widget.zMemory?.foreground(false);
     widget.routes.healthSignIn = null;
     _midnight?.cancel();
     _chatDraft.dispose();
@@ -1181,13 +1191,84 @@ class ControlPanelScreenState extends State<ControlPanelScreen>
     );
   }
 
+  Widget _memoryScreen(ZMemory memory) {
+    final game = ZDefDrive.shared;
+    final health = HealthDrive.shared;
+    return MemoryScreen(
+      memory: memory,
+      otherGroups: Column(
+        children: [
+          ListenableBuilder(
+            listenable: game,
+            builder: (_, _) => ListTile(
+              leading: const Icon(Icons.sports_esports_outlined),
+              title: const Text('Z def'),
+              subtitle: Text(game.status),
+              onTap: widget.routes.openZDef,
+            ),
+          ),
+          ListenableBuilder(
+            listenable: health,
+            builder: (_, _) => ListTile(
+              leading: const Icon(Icons.directions_bike),
+              title: const Text('Sức khỏe và đường đi'),
+              subtitle: Text(
+                health.lastError.isEmpty ? health.status : health.lastError,
+              ),
+              onTap: widget.routes.openHealth,
+            ),
+          ),
+          ListTile(
+            leading: const Icon(Icons.account_balance_wallet_outlined),
+            title: const Text('MoneyFlow'),
+            subtitle: const Text('Kiểm tra lần lưu và các bản tài chính'),
+            onTap: () async {
+              if (!await openMoney('Kiểm tra dữ liệu tài chính') && mounted) {
+                await _openMoneyFlow();
+              }
+            },
+          ),
+          DriveMemoryCard(
+            config: _aiConfig,
+            chatLog: _chatLog,
+            sync: widget.chatLogSync,
+            onChatChanged: _onChatLogChanged,
+          ),
+        ],
+      ),
+    );
+  }
+
   List<Widget> _driveCards() {
     return <Widget>[
+      if (widget.zMemory case final memory?) ...[
+        ListenableBuilder(
+          listenable: memory,
+          builder: (_, _) => Card(
+            child: ListTile(
+              leading: const Icon(Icons.storage_rounded),
+              title: const Text('Bộ nhớ của Z'),
+              subtitle: Text(
+                memory.paused
+                    ? 'Đang tạm dừng'
+                    : memory.notice ??
+                          (memory.pending > 0
+                              ? '${memory.pending} nhóm cần kiểm tra'
+                              : 'Quản lý bản lưu và khôi phục'),
+              ),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => _push(() => _memoryScreen(memory)),
+            ),
+          ),
+        ),
+        const SizedBox(height: PetServeSpace.md),
+      ],
       if (widget.driveHubService.google != null)
         GoogleDriveCard(
           backend: widget.driveHubService.google!,
           driveHubService: widget.driveHubService,
           onChanged: () async {
+            unawaited(widget.zMemory?.sync(force: true));
             unawaited(HealthDrive.shared.sync());
             // Đổi tài khoản thì đổi luôn bộ đệm cấu hình và việc.
             final config = await widget.configStore.load(reload: true);

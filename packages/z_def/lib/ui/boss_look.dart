@@ -40,11 +40,15 @@ extension BossLook on BossKind {
       BossKind.queen when roar > 0 =>
         'queen_c${(roar * 4).floor().clamp(0, 3)}',
       BossKind.queen => '${exposed ? "queenx" : "queen"}_${beat % 8}',
-      BossKind.eye when shut => 'eyeshut_${beat ~/ 3 % 3}',
+      // Mắt nhỏ đã tách ra thì thân không còn cuống mắt, cả lúc mở lẫn nhắm.
+      BossKind.eye when shut =>
+        '${split ? "eyesolo" : "eyeshut"}_${beat ~/ 3 % 3}',
       BossKind.eye when split => 'eye_${beat % 8}',
       BossKind.eye => 'eyestalk_${beat ~/ 2 % 4}',
-      BossKind.giant => bare ? 'tankl_x' : 'giant_${beat % 8}',
-      BossKind.hound => bare ? 'houndl_x' : 'hound_${beat % 8}',
+      BossKind.giant => '${bare ? "giantx" : "giant"}_${beat % 8}',
+      BossKind.hound when bare => 'houndx_${beat % 8}',
+      BossKind.hound when roar > 0 => 'houndf_${roar < .35 ? 0 : 1}',
+      BossKind.hound => 'hound_${beat % 8}',
     };
     if (!art.draw(canvas, frame, c, width * k, paint: paint)) return false;
     // Một bên hỏng trước. Đánh dấu trực tiếp trên bình, đầu hoặc động cơ

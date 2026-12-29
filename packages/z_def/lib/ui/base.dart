@@ -895,7 +895,7 @@ class _BaseState extends State<Base> {
         ...ModeDoor.mechSheets,
         GiftBar.sheet,
       } else if (level case final n?) ...{
-        if (scenario(n).leader > 0) 'mob_heavy',
+        if (scenario(n).leader > 0) Zone.of(chapterOf(n)).chiefFrame,
         if (scenario(n).herdShare > 0)
           for (final h in _herds(n)) 'herd_${h.name}',
         for (final r in _enemies(n)) 'mob_${r.name}',

@@ -490,8 +490,9 @@ class BoardPainter extends CustomPainter {
           : 'queen';
       return '${base}_${(_calm + r.id * 3) ~/ 5 % 8}';
     }
-    if (r.leader) return zone.chiefFrame;
-    final name = r.submerged
+    final name = r.leader
+        ? zone.chiefFrame
+        : r.submerged
         ? 'digsub'
         : r.type == RobotType.worm && !r.head
         ? 'wormb'
@@ -547,7 +548,8 @@ class BoardPainter extends CustomPainter {
     }
     if (!_atWall(r)) return null;
     final i = _swingFrame((game.tick + r.id * 7) % _swing);
-    return i == null ? null : '${_skin(r)}_a$i';
+    if (i == null) return null;
+    return '${r.leader ? zone.chiefFrame : _skin(r)}_a$i';
   }
 
   void _robot(Canvas canvas, double cell, Offset c, Robot r) {
@@ -617,7 +619,7 @@ class BoardPainter extends CustomPainter {
       _dust(canvas, p, cell, r);
     }
     final art = _art;
-    final action = r.leader ? null : _action(r);
+    final action = _action(r);
     final hatch = switch (fx?.hatched[r.id]) {
       final at? when game.tick - at < BoardFx.hatchTicks =>
         (game.tick - at) / BoardFx.hatchTicks,

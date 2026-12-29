@@ -80,6 +80,7 @@ Set<String> mechSheets(int floor) => {
   if (BossKind.at(floor - 1) == BossKind.queen) 'mob_larva',
   BossKind.at(floor - 1).sheet,
   zoneOf(floor).board,
+  zoneOf(floor).chiefFrame,
   for (final p in Prey.values)
     if (p.type case final t?) 'mob_${t.name}',
 };
@@ -185,14 +186,18 @@ class MechPainter extends CustomPainter {
     _cannon(canvas, cell);
     _prey(canvas, cell, size);
     _badges(canvas, cell);
-    for (final h in run.hazards) {
-      h.rock ? _rock(canvas, h, cell) : _hazard(canvas, h, cell);
-    }
     for (final b in run.bombs) {
       _bomb(canvas, b, cell);
     }
     for (final s in run.shots) {
       s.rocket ? _rocket(canvas, s, cell) : _bullet(canvas, s, cell);
+    }
+    // Tên món nằm trên quái và đạn của mình để luôn đọc được lúc chọn cổng.
+    for (final g in run.gates) {
+      _gate(canvas, g, cell, text: true);
+    }
+    for (final h in run.hazards) {
+      h.rock ? _rock(canvas, h, cell) : _hazard(canvas, h, cell);
     }
     for (final s in run.spits) {
       final p = Offset(s.x, s.y) * cell;
@@ -284,7 +289,8 @@ class MechPainter extends CustomPainter {
     canvas.drawRect(room, Paint()..color = const Color(0x5707162a));
   }
 
-  void _gate(Canvas canvas, GiftGate g, double cell) {
+  /// [text] chỉ vẽ lớp chữ và biểu tượng, còn lại chỉ vẽ khung cổng.
+  void _gate(Canvas canvas, GiftGate g, double cell, {bool text = false}) {
     final y = g.y * cell;
     for (var i = 0; i < 2; i++) {
       final gift = i == 0 ? g.left : g.right;
@@ -303,6 +309,11 @@ class MechPainter extends CustomPainter {
           box.inflate(cell * .3),
           Paint()..color = Color.fromRGBO(0, 0, 0, fade.toDouble()),
         );
+      }
+      if (text) {
+        _gateText(canvas, g, i, box, cell);
+        if (fade < 1) canvas.restore();
+        continue;
       }
       canvas.drawRRect(
         RRect.fromRectAndRadius(box, Radius.circular(cell * .16)),
@@ -325,21 +336,6 @@ class MechPainter extends CustomPainter {
         Rect.fromLTWH(box.left, box.top - cell * .2, box.width, cell * .2),
         gift.color,
       );
-      labels
-        ..icon(
-          canvas,
-          gift.icon,
-          Offset(box.center.dx, box.top + cell * .55),
-          cell * .58,
-          Colors.white,
-        )
-        ..draw(
-          canvas,
-          gift.label,
-          Offset(box.center.dx, box.top + cell * 1.25),
-          cell * .28,
-          width: box.width - cell * .5,
-        );
       final track = Rect.fromLTWH(
         box.left + cell * .3,
         box.bottom - cell * .13,
@@ -364,14 +360,46 @@ class MechPainter extends CustomPainter {
           Paint()..color = GcColors.energy,
         );
       }
-      if (g.full(i)) {
-        final c = box.topRight + Offset(-.52, .51) * cell;
-        canvas.drawCircle(c, cell * .39, Paint()..color = GcColors.energy);
-        labels.draw(canvas, '×2', c, cell * .37, color: GcColors.background);
-      }
-      if (g.taken == null) _match(canvas, gift, box, cell);
       if (fade < 1) canvas.restore();
     }
+  }
+
+  void _gateText(Canvas canvas, GiftGate g, int i, Rect box, double cell) {
+    final gift = i == 0 ? g.left : g.right;
+    // Nền tối mờ tách chữ khỏi con quái hoặc luồng đạn ngay phía sau.
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTRB(
+          box.left + cell * .26,
+          box.top + cell * 1.03,
+          box.right - cell * .26,
+          box.top + cell * 1.47,
+        ),
+        Radius.circular(cell * .12),
+      ),
+      Paint()..color = const Color(0xb3081420),
+    );
+    labels
+      ..icon(
+        canvas,
+        gift.icon,
+        Offset(box.center.dx, box.top + cell * .55),
+        cell * .58,
+        Colors.white,
+      )
+      ..draw(
+        canvas,
+        gift.label,
+        Offset(box.center.dx, box.top + cell * 1.25),
+        cell * .28,
+        width: box.width - cell * .5,
+      );
+    if (g.full(i)) {
+      final c = box.topRight + Offset(-.52, .51) * cell;
+      canvas.drawCircle(c, cell * .39, Paint()..color = GcColors.energy);
+      labels.draw(canvas, '×2', c, cell * .37, color: GcColors.background);
+    }
+    if (g.taken == null) _match(canvas, gift, box, cell);
   }
 
   /// Bảng nhỏ trên cổng: món này hợp với món đang có thành gì.
@@ -777,7 +805,10 @@ class MechPainter extends CustomPainter {
         }
       }
       final prop = switch (e.kind) {
-        Prey.heavy when e.elite => (zoneOf(run.arena).chiefFrame, e.span),
+        Prey.heavy when e.elite => (
+          '${zoneOf(run.arena).chiefFrame}_${((e.y * 14).floor() + e.id) % 8}',
+          e.span,
+        ),
         Prey.egg => ('hatch_h${run.tick ~/ 7 % 4}', 1.9),
         Prey.crate => ('road_crate', 2.2),
         Prey.drum => ('road_drum_${run.tick ~/ 15 % 2}', 1.9),
@@ -930,9 +961,8 @@ class MechPainter extends CustomPainter {
     }
     final firing = run.tick - run.firedAt < 4;
     final gun = run.rig == Rig.gun;
-    final frame = gun && firing && !still
-        ? 'mech${run.stage}_s0'
-        : run.rig.frame(stage: run.stage, beat: run.tick ~/ 6 % 8);
+    // Chân vẫn bước khi bắn. Lửa đầu nòng được vẽ thêm bên dưới.
+    final frame = run.rig.frame(stage: run.stage, beat: run.tick ~/ 6 % 8);
     canvas
       ..save()
       ..translate(p.dx, p.dy)

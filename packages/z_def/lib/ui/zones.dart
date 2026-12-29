@@ -18,6 +18,8 @@ enum Zone {
 
   /// Tên quái đầu đàn của khu.
   final String chief;
+
+  /// Tên hình đứng yên, cũng là tên tấm tranh riêng của nó.
   String get chiefFrame => 'chief_$name';
 
   /// Lớp màu phủ lên khối thép, ô tháp và rãnh để hợp với sàn của khu.
@@ -76,6 +78,7 @@ Set<String> sheetsFor(Game game) {
         'herd_${h.name}',
     },
     for (final m in mobs) 'mob_${m.name}',
+    if (game.scenario.leader > 0) Zone.forGame(game).chiefFrame,
     if (boss) game.bossKind.atlas(game.mad),
     for (final t in loadout.towers)
       if (towerTier(game.progress.level(t)) > 0 || t.ownSheet)

@@ -29,7 +29,7 @@ Từ Chương 6, mở bài 2 hoặc 4 có đường đi để xem việc ở Tri
 
 Từ `packages/z_def`, chạy `MISSION=on,normal,1 flutter test --no-pub -r expanded test/mission_measure.dart`. Thay `on` bằng `off` để đối chứng, `nofocus` để tắt ưu tiên ngắm. Dùng `normal`, `skilled`, `fixed` với từng hạt 1–3. Chạy xuyên tới bài 600 theo `fusion_measure.dart`, ghép theo sát thương, không mở rương, không Đánh tiếp. So số thắng ngay lượt đầu trên cùng bộ bài. Cộng linh kiện thực nhận qua mọi lần chốt, kể cả đánh lại và thưởng làm tốt. Kẹt nghĩa là chưa thắng lần nào sau 40 lượt.
 
-Đo trên Linux bằng Dart 3.14.0 AOT, đối chiếu với main `653734d`. Toàn bộ `packages/z_def` trên main `1454cd6` giống hệt mốc đo. Cả hai bản dùng vòng chiến dịch của `fusion_measure.dart` với hạt 1, 2, 3 cho từng nhóm. Trên main chỉ thêm phần ghi số sau mỗi trận. Ghép theo sát thương, không mở rương, không Đánh tiếp và không chọn Về bài giữ tường. Ghép cặp theo nhóm, bài và hạt, phân loại theo việc trên PR. Mỗi nhóm có 1.755 lượt đầu từ Chương 4 đến 120, gồm 690 lượt có việc và 1.065 lượt giữ tường.
+Đo trên Linux bằng Dart 3.14.0 AOT, đối chiếu với main `653734d`. Toàn bộ `packages/z_def` trên main `e80f6cd` giống hệt mốc đo. Cả hai bản dùng vòng chiến dịch của `fusion_measure.dart` với hạt 1, 2, 3 cho từng nhóm. Trên main chỉ thêm phần ghi số sau mỗi trận. Ghép theo sát thương, không mở rương, không Đánh tiếp và không chọn Về bài giữ tường. Ghép cặp theo nhóm, bài và hạt, phân loại theo việc trên PR. Mỗi nhóm có 1.755 lượt đầu từ Chương 4 đến 120, gồm 690 lượt có việc và 1.065 lượt giữ tường.
 
 Các bảng ghi tỷ lệ thắng ngay lần đầu (%) trên main → PR. Trong ngoặc là chênh lệch điểm phần trăm tính trước khi làm tròn. Linh kiện tính cả lượt đánh lại và thưởng làm tốt.
 

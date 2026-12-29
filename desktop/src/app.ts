@@ -18,6 +18,7 @@ export function helpText(features: readonly Feature[] = FEATURES): string {
   const width = Math.max(...features.flatMap((f) => f.commands.map((c) => c.usage.length))) + 8;
   for (const feature of features) {
     lines.push(`${feature.title}:`);
+    if (feature.ui && !feature.commands.length) lines.push('  Mở bằng zdesk ui trên máy tính.');
     for (const command of feature.commands) lines.push(`  ${`zdesk ${command.usage}`.padEnd(width)} ${command.summary}`);
     lines.push('');
   }

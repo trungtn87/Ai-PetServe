@@ -17,3 +17,9 @@ zdesk.jobs.json
 *.assistants.*.tmp
 assistants.v1
 verified-cli.json
+
+# Văn phòng và tên dự án khởi tạo của từng máy.
+*.office
+*.office.*.tmp
+office.v1
+zdesk.office-names.json

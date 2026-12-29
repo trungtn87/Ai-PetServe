@@ -4,6 +4,10 @@
 
 Chỉ ghi quyết định về sản phẩm có thể công khai. Cấu hình thực tế, câu nói riêng, mức chi, tên thiết bị và bằng chứng có dữ liệu cá nhân ở lại cuộc trao đổi riêng hoặc trên máy. Có thể ghi “đã chốt trong phiên làm việc” kèm phạm vi và tác động đã lược thông tin riêng.
 
+## Z Desk · Khung văn phòng đa dự án trên PC
+
+Owner đã chốt trong phiên làm việc việc dựng giao diện và khung quản lý dự án. Dùng chung phương pháp trong thư viện kỹ năng. Ngữ cảnh, nhân viên, lời dặn, công việc và ghi chú thuộc từng dự án. Chỉ thao tác thủ công trên PC, giữ nguyên sổ 0.6. Chưa nối nhóm Telegram, phân công tự động, truy xuất trí nhớ bằng AI hay thay đổi Android. [Phạm vi, cách thử và quay lại](../../desktop/VAN-PHONG.md).
+
 ## Z Desk 0.6 · ZT-1 đến ZT-6
 
 Owner giao triển khai [thiết kế trợ lý](Z-DESK-TRO-LY.md) và kiểm thử bằng dữ liệu giả. **Antigravity là lựa chọn mặc định**. Trên PC chọn AI được phép và AI mặc định. Chat Android và Z nổi vẫn xử lý việc điện thoại. Chỉ vào Máy tính hoặc nhắn bot Telegram riêng mới giao cho trợ lý PC từ xa. Giữ nguyên D2, D4, quyền Android, khóa ký và sổ cũ. Owner đã duyệt gộp Z Desk 0.6 vào `main`. Chưa duyệt cài máy, dùng tài khoản thật hoặc phát hành.

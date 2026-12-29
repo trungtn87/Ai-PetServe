@@ -1,6 +1,6 @@
 # PetServe Z · Lộ trình trợ lý cá nhân
 
-[Z def · Bài có việc khác · 2.44.0+4086](owner/Z-DEF.md#bài-có-việc-khác) · Bài 2 và 4 từ Chương 6 có hộ tống xe, giữ máy khoan, phá ổ hoặc chặn kẻ trộm. Từ lần thua thứ năm, màn kết quả nhắc cách về giữ tường. [PR nháp #134](https://github.com/trungtn87/Ai-PetServe/pull/134) chờ thử điện thoại và duyệt.
+[Z Desk · Khung văn phòng đa dự án](../desktop/VAN-PHONG.md) · Đã dựng giao diện PC, thư viện kỹ năng và sổ cục bộ tách nội dung theo dự án. Đã kiểm tra trên Linux với dữ liệu giả. Chờ thử trên Windows và Owner nghiệm thu.
 
 [Ra lệnh bằng giọng nói · V1 và V2](owner/VOICE-COMMANDS.md) · Giữ Z → Ra lệnh để nói trực tiếp. Giữ Z → Nói để soạn tin. Bật Hội thoại trong Cài đặt → Menu giữ Z. Đã ghép V1 và V2 vào main ở [8d77e3e](https://github.com/trungtn87/Ai-PetServe/commit/8d77e3e977e957247018a92a5289646cdc738e0a).
 
@@ -17,6 +17,8 @@
 [Sức khỏe trên Drive · 2.42.0+4084](owner/SUC-KHOE.md#trên-drive) · Xem 12 tháng trên máy, tự lưu số và đường đi khi đăng nhập Google, chép lại phần thiếu khi đổi máy. Đã viết, chờ Owner thử máy.
 
 [Z đếm bước trên Android 13 trở xuống · 2.43.0+4085](owner/SUC-KHOE.md#bước-chân) · Lịch sử bước chỉ lưu ở Google Sheets. Chưa đăng nhập hoặc mất mạng thì xem được số gần đây mà điện thoại cung cấp. Chờ đối chiếu với số bước đếm tay trên máy thật.
+
+[Z def · Bài có việc khác · 2.44.0+4086](owner/Z-DEF.md#bài-có-việc-khác) · Bài 2 và 4 từ Chương 6 có hộ tống xe, giữ máy khoan, phá ổ hoặc chặn kẻ trộm. Từ lần thua thứ năm, màn kết quả nhắc cách về giữ tường. [PR nháp #134](https://github.com/trungtn87/Ai-PetServe/pull/134) chờ thử điện thoại và duyệt.
 
 [Z def · Làm mới giao diện · 2.41.0+4082](owner/Z-DEF.md#làm-mới-giao-diện) · Căn cứ gọn trên máy nhỏ, tranh quái và tháp mới, bộ lọc nâng cấp, cảnh báo trùm, so sánh bản lưu. Giữ nguyên luật chơi và bản lưu v10. Chờ thử điện thoại và Owner duyệt.
 

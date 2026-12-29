@@ -134,7 +134,7 @@ export const agentUi: FeatureUi = {
     };
   },
   script: assistantScript + String.raw`
-ZDesk.panel('agent', async function (el, kit) {
+ZDesk.panel('agent', async function (el, kit, route={}) {
   const s = await kit.call('info');
   const STATE = { queued: ['Đang chờ', ''], running: ['Đang làm', 'good'], waiting: ['Chờ bạn duyệt', 'warn'], done: ['Xong', 'good'], failed: ['Không xong', 'bad'], cancelled: ['Đã dừng', ''], interrupted: ['Bị dừng', 'warn'] };
 
@@ -297,7 +297,7 @@ ZDesk.panel('agent', async function (el, kit) {
 
   if (!s.listening) el.prepend(kit.message('Để chọn AI cho Trợ lý, bật nhận lệnh ở Điều khiển từ xa rồi mở Việc → Kết nối.'));
   if (s.listening) {
-    try { await mountAssistants(el, kit, STATE); }
+    try { await mountAssistants(el, kit, STATE, route.connections); }
     catch (e) { el.prepend(kit.message(e.message,'warn')); }
   }
   await drawJobs();

@@ -1,3 +1,4 @@
+import { officeFor, type OfficeStore } from '../office/store.js';
 import { AssistantRuntime, unavailable } from '../assistants/runtime.js';
 import { redact } from '../agent/driveMemory.js';
 import qrcode from 'qrcode-terminal';
@@ -88,8 +89,10 @@ export async function startRemote(remote: RemoteConfig, io: RemoteIo, extras: Re
     return [current.desk.privateKey, current.lastRemote?.id ?? '', current.pending?.token ?? '', current.localCode ?? ''];
   };
   let jobs: AgentService | undefined;
+  let office: OfficeStore | undefined;
   if (extras.config) {
     const first = await extras.config();
+    if (first.file) office = officeFor(first.file);
     const load = async () => {
       const config = await extras.config!();
       return { agent: config.agent, servers: [...config.servers.values()], memory: config.memory };
@@ -133,7 +136,7 @@ export async function startRemote(remote: RemoteConfig, io: RemoteIo, extras: Re
     notify:remote.noticeAuto === false ? undefined : async () => {
       await notices.add({ nguon:'z-desk', muc:'thuong', tieuDe:'Z Desk', noiDung:'Mở Máy tính để xem tiến độ báo cáo.' },[]);
     },
-  }) : undefined;
+  }, office) : undefined;
   const endpoints: ConstructorParameters<typeof RemoteAgent>[0] = {
     store, power, access, jobs, notices, transfers: new Transfers(remote.stateFile+'.files'), log: io.out,
   };

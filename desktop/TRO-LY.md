@@ -35,7 +35,7 @@ Không có tệp, sai phiên bản, khác tài khoản, thay đổi tệp hoặc
 ## Từ điện thoại
 
 - **Chat Android và Z nổi** vẫn xử lý việc điện thoại. Vào **Máy tính → Giao việc cho Z Desk**, hoặc mở Máy tính trong Mini Chat rồi chọn **Trợ lý Z Desk · Báo cáo**. Xem trước khi gửi. Việc đã nhận vẫn chạy khi rời Máy tính. Tìm lại trong **Việc gần đây**. Nháp chưa gửi chỉ giữ trong cửa sổ hiện tại.
-- **Telegram** chỉ hỗ trợ chat riêng. Dùng BotFather tạo bot. Trong **Việc → Kết nối** nhập token, bấm **Lấy mã ghép**, rồi nhắn `/start <mã>` cho bot trong 5 phút. Bấm **Kiểm tra ghép** trên PC, so sánh tài khoản và mã đối chiếu, bấm **Cho phép**. Chỉ dùng ghi chú được phép gửi qua Telegram.
+- **Báo cáo Telegram** dùng chat riêng. Để ghi việc dự án qua nhóm, xem [Nhóm Telegram](VAN-PHONG.md#nhóm-telegram). Dùng BotFather tạo bot. Trong **Việc → Kết nối** nhập token, bấm **Lấy mã ghép**, rồi nhắn `/start <mã>` cho bot trong 5 phút. Bấm **Kiểm tra ghép** trên PC, so sánh tài khoản và mã đối chiếu, bấm **Cho phép**. Chỉ dùng ghi chú được phép gửi qua Telegram.
 - Dùng `/doi`, `/giao An: nội dung`, `/viec`, `/viec B1`, `/dung B1`, `/tuyen Vy: lời dặn` hoặc `/huy`. Giao việc cần nhấn nút. Bot không nhận lệnh tắt máy hoặc duyệt công cụ. Đề nghị dạy hoặc tuyển chờ duyệt trên PC, có thể chuyển riêng đến một điện thoại đã chọn. PC phải chạy dịch vụ. Không có cổng Telegram mở ra Internet.
 
 ## Dữ liệu và quay lại

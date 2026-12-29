@@ -9,6 +9,7 @@ const paths = {
   people:'M15 21v-2a6 6 0 0 0-12 0v2M9 4a4 4 0 1 0 .01 8A4 4 0 0 0 9 4M16 4a4 4 0 0 1 0 8m1 3q5 0 5 6',
   book:'M5 20a2 2 0 0 1 2-2h12V3H7a2 2 0 0 0-2 2v15q0 2 2 2h12M9 8h6m-6 4h4',
   task:'M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm2 9 3 3 7-7',
+  plane:'M3 11 21 3l-4 18-7-6-4 2 1-4 9-6-6 8',
   link:'m10 14 4-4M9 7l2-2a5 5 0 1 1 8 8l-2 2m-2 2-2 2a5 5 0 1 1-8-8l2-2',
   lock:'M5 10h14v11H5ZM8 10V7a4 4 0 0 1 8 0v3m-4 5v2',
   edit:'m4 16 12-12 4 4L8 20l-5 1zM14 6l4 4',
@@ -100,7 +101,7 @@ ZDesk.panel('office',async function(el,kit,route={}){
       field('detail','Chi tiết',4000,false);
       pick('memberId','Người phụ trách',[['','Chưa phân công'],...p.members.map(m=>[m.id,m.name+' · '+m.role])]);
       pick('status','Trạng thái',Object.entries(states));
-      form.append(div('of-hint','Lưu và phân công thủ công trên PC. Chưa gọi AI hoặc gửi tin Telegram.'));
+      form.append(div('of-hint','Thay đổi chỉ lưu trên PC. Z không gửi nội dung việc này vào nhóm Telegram.'));
     }
     form.append(error,div('of-end',button('Hủy',close,'btn','Hủy'),save));
     form.onsubmit=async e=>{
@@ -144,7 +145,7 @@ ZDesk.panel('office',async function(el,kit,route={}){
   function heading(label,count,btn){
     return div('of-between',div('of-row',title(label),text('of-number',count)),btn);
   }
-  const local=div('of-row of-muted',icon('lock'),'Chỉ lưu trên máy');
+  const local=div('of-row of-muted',icon('lock'),'Sổ văn phòng lưu trên máy');
   if(library){
     el.append(heading('Kỹ năng dùng chung',skills.length,action('Thêm kỹ năng','plus',()=>edit('skill'),true)),
       div('of-hint','Mỗi nhân viên dùng phương pháp chung và giữ lời dặn riêng trong dự án. Chỉnh sửa ở đây sẽ áp dụng cho mọi dự án sử dụng kỹ năng đó.'),
@@ -203,7 +204,7 @@ ZDesk.panel('office',async function(el,kit,route={}){
       tasks.append(div('of-between of-filter',filter,text('of-muted',summary.done+' đã xong')),list);
     }
     const team=div('of-tile of-block',heading('Nhân viên',p.members.length),
-      div('of-leader',image('z'),div('',h('strong',null,'Z · Điều phối'),div('of-muted','Phân công thủ công'))),
+      div('of-leader',image('z'),div('',h('strong',null,'Z · Điều phối'),div('of-muted','Ghép nhóm tại Kết nối để dùng /giao'))),
       people(),action('Thêm nhân viên','plus',()=>edit('member')));
     el.append(div('of-split',tasks,team));
   }else if(tab==='members'){
@@ -219,11 +220,93 @@ ZDesk.panel('office',async function(el,kit,route={}){
     else el.append(div('of-grid',p.notes.slice().reverse().map(n=>button('Sửa '+n.title,()=>edit('note',n),'of-tile of-record',
       div('of-between',icon('book'),icon('edit')),title(n.title),div('of-copy',n.body)))));
   }else{
-    const link=(name,body)=>div('of-tile of-block',title(name),div('of-copy',body));
-    el.append(div('of-grid',
-      link('Telegram','Chưa liên kết cuộc trò chuyện. Chưa nhận hoặc gửi tin cho dự án.'),
-      link('Tự phân công','Chưa bật. Bạn có thể chọn nhân viên khi tạo việc.'),
-      link('AI và công cụ','Dự án chưa dùng AI, MCP hay Google Drive. Các kết nối cũ vẫn quản lý ở mục Hệ thống.')));
+    const panel=div('of-tile of-block of-telegram');
+    const code=s=>h('code',{class:'of-command'},s);
+    const member=p.members[0];
+    const sample=p.icon==='ship'?'Điều phối tài xế giao đơn':p.icon==='personal'?'Tổng hợp thu chi tuần này':'Viết bài giới thiệu món mới';
+    const guide=div('of-tile of-block',title('Giao việc trong nhóm'),
+      div('of-copy','Z chọn người theo vai trò và kỹ năng của dự án.'),code('/giao '+sample),
+      member?[div('of-copy','Hoặc ghi rõ tên nhân viên.'),code('/giao '+member.name+': '+sample)]:div('of-copy','Thêm nhân viên để Z có thể phân công.'),
+      div('of-muted','Khi chưa rõ người nhận, Z lưu việc chưa phân công để bạn chọn trên PC. Không tự gọi AI hay chạy công cụ.'),
+      action('Xem Hộp việc','task',()=>go({projectId:p.id})));
+    el.append(div('of-split',panel,guide),
+      div('of-row of-muted',icon('lock'),text('of-grow','Chỉ nhận lệnh từ tài khoản đã ghép. Thành viên nhóm thấy tin nhắn và tên người nhận việc. Bộ nhớ và lời dặn ở lại trên PC.')));
+    const request=(action,params={})=>call('group',{projectId:p.id,action,...params});
+    let seq=0,timer,waiting;
+    const run=(label,fn,primary=false)=>kit.button(label,fn,primary?'primary':'');
+    const refresh=()=>run('Kiểm tra lại',()=>draw());
+    async function draw(){
+      clearTimeout(timer);
+      const turn=++seq;
+      let info;
+      try{info=await request('status');}catch(e){info={problem:e.message};}
+      if(!kit.isCurrent()||turn!==seq)return;
+      const link=info.link;
+      // Giữ nguyên mã QR và vùng chọn khi thăm dò cùng một mã.
+      if(link?.state==='waiting'&&!link.candidate&&waiting===link.id&&!info.status){
+        timer=setTimeout(()=>{if(kit.isCurrent()&&turn===seq)void draw();},3500);
+        return;
+      }
+      waiting=link?.state==='waiting'&&!link.candidate&&!info.status?link.id:null;
+      const linked=link?.state==='linked';
+      const state=linked?'Đã liên kết':link?.candidate?'Chờ xác nhận':link?'Đang ghép':'Chưa liên kết';
+      panel.replaceChildren(div('of-between',div('of-row',div('of-round',icon('plane')),title('Nhóm Telegram')),
+        text('of-state '+(linked?'done':link?'review':''),info.offline||info.problem?'Chưa kết nối':state)));
+      const setup=()=>kit.open('agent',{connections:true});
+      if(info.status)panel.append(div('of-hint',info.status));
+      if(info.problem||info.offline){
+        panel.append(div('of-copy',info.problem||info.reason||'Chưa bật nhận lệnh.'),
+          div('of-muted','Bật nhận lệnh trong Điều khiển từ xa, sau đó ghép tài khoản Telegram tại Việc → Kết nối.'),
+          div('of-row',run('Mở Điều khiển từ xa',()=>kit.open('remote'),true),refresh()));
+        return;
+      }
+      if(!info.protected){
+        panel.append(div('of-hint','Cần Windows để bảo vệ token bot bằng tài khoản trên máy.'));
+        return;
+      }
+      if(!info.enabled||!info.paired||!info.canJoin){
+        panel.append(div('of-copy',!info.enabled?'Bật Trợ lý trong Việc → Kết nối rồi lưu cài đặt.':!info.paired?
+          'Ghép bot với tài khoản Telegram riêng trước khi chọn nhóm.':'Cho phép bot tham gia nhóm trong BotFather rồi ghép lại bot riêng.'),
+          div('of-row',run('Mở cài đặt bot',setup,true),refresh()));
+        return;
+      }
+      const change=async(action,params)=>{
+        clearTimeout(timer);
+        ++seq;
+        try{await request(action,params);}finally{if(kit.isCurrent())await draw();}
+      };
+      const cancel=run(linked?'Ngắt nhóm':'Hủy ghép',()=>{
+        if(!linked||confirm('Ngắt nhóm khỏi '+p.name+'? Việc đã nhận vẫn còn trên PC.'))return change('unlink',{id:link.id});
+      });
+      panel.append(div('of-row of-muted',icon('people'),'@'+info.name+' · '+p.name));
+      if(!link){
+        panel.append(div('of-copy','Tạo nhóm trong Telegram hoặc chọn nhóm có sẵn. Mỗi nhóm chỉ gắn với một dự án.'),
+          div('of-hint','Giữ chế độ riêng tư của bot. Không cần cấp quyền quản trị nhóm.'),
+          div('of-row',run('Ghép nhóm Telegram',()=>change('begin'),true)));
+      }else if(linked||link.candidate){
+        const group=link.group||link.candidate;
+        panel.append(div('of-group-name',h('strong',null,group.title),div('of-muted','ID nhóm '+group.chat)));
+        if(linked)panel.append(div('of-copy','Gửi /giao trong nhóm để tạo việc tại '+p.name+'. Nếu nhóm có nhiều bot, dùng /giao@'+info.name+'.'),div('of-hint','Mở Hộp việc để xem kết quả. Nếu đã mở sẵn, bấm Làm mới.'),
+          div('of-row',cancel,refresh()));
+        else panel.append(div('of-copy','Đối chiếu tên và ID với tin bot vừa trả trong nhóm. Chỉ xác nhận nếu đúng nhóm của '+p.name+'.'),
+          div('of-row',run('Xác nhận liên kết',()=>change('confirm',{id:link.id,chat:group.chat}),true),cancel));
+      }else{
+        const cmd='/ghep@'+info.name+' '+link.code;
+        const pick=div('of-grow',h('strong',null,'Chọn một nhóm trên Telegram'),
+          div('of-muted','Quét mã hoặc mở Telegram để thêm bot vào nhóm. Nếu chưa có nhóm, hãy tạo nhóm trước.'),
+          info.url&&h('a',{href:info.url,target:'_blank',rel:'noopener noreferrer'},'Mở Telegram',icon('arrow')));
+        panel.append(div('of-pair',info.qr&&kit.qr(info.qr),pick),
+          div('of-copy','Nếu bot đã ở trong nhóm, gửi lệnh sau bằng tài khoản đã ghép.'),
+          code(cmd),div('of-row',run('Sao chép lệnh',async()=>{await navigator.clipboard.writeText(cmd);kit.toast('Đã sao chép.','good');},true),
+            refresh(),cancel));
+      }
+      if(link?.state==='waiting'){
+        panel.append(div('of-muted','Mã dùng một lần, hết hạn lúc '+new Date(link.expires).toLocaleTimeString('vi-VN')+'.'));
+        timer=setTimeout(()=>{if(kit.isCurrent()&&turn===seq)void draw();},link.candidate?Math.max(1000,link.expires-Date.now()+100):3500);
+      }
+    }
+    await draw();
+    return;
   }
   el.append(local);
 });

@@ -23,3 +23,5 @@ verified-cli.json
 *.office.*.tmp
 office.v1
 zdesk.office-names.json
+*.office.lock
+office.v1.lock

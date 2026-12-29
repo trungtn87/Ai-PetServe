@@ -1,6 +1,8 @@
 # PetServe Z · Lộ trình trợ lý cá nhân
 
-[Z Desk · Khung văn phòng đa dự án](../desktop/VAN-PHONG.md) · Đã dựng giao diện PC, thư viện kỹ năng và sổ cục bộ tách nội dung theo dự án. Đã kiểm tra trên Linux với dữ liệu giả. Chờ thử trên Windows và Owner nghiệm thu.
+[Z Desk · Nhóm Telegram cho từng dự án](../desktop/VAN-PHONG.md#nhóm-telegram) · Đã viết TG1–TG3 trên nhánh riêng. Ghép qua tài khoản chủ máy và xác nhận trên PC. Phân công cục bộ theo nội dung, không tự gọi AI. Đã thử bot giả trên Linux, chờ Windows và Telegram thật.
+
+[Z Desk · Khung văn phòng đa dự án](../desktop/VAN-PHONG.md) · Đã gộp vào main giao diện PC, thư viện kỹ năng và sổ cục bộ tách nội dung theo dự án. Đã kiểm tra trên Linux với dữ liệu giả. Chờ thử trên Windows và Owner nghiệm thu.
 
 [Ra lệnh bằng giọng nói · V1 và V2](owner/VOICE-COMMANDS.md) · Giữ Z → Ra lệnh để nói trực tiếp. Giữ Z → Nói để soạn tin. Bật Hội thoại trong Cài đặt → Menu giữ Z. Đã ghép V1 và V2 vào main ở [8d77e3e](https://github.com/trungtn87/Ai-PetServe/commit/8d77e3e977e957247018a92a5289646cdc738e0a).
 

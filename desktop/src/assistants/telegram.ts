@@ -1,3 +1,5 @@
+import { TelegramGroups } from './groups.js';
+import type { OfficeStore } from '../office/store.js';
 import { randomInt } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { uid, type Bot, type Button, type Pair } from './book.js';
@@ -29,11 +31,15 @@ export class Telegram {
   private abort = new AbortController();
   private loop?: Promise<void>;
   private setup = false;
+  private readonly groups?: TelegramGroups;
   status = '';
   constructor(
     private desk: Assistants,
     private call: Api = api,
-  ) {}
+    office?: OfficeStore,
+  ) {
+    if (office) this.groups = new TelegramGroups(desk, office);
+  }
 
   private async stop() {
     this.abort.abort();
@@ -58,6 +64,10 @@ export class Telegram {
 
   async control(action: string, p: Params) {
     if (this.setup) return fail('Đang kết nối bot.');
+    if (action.startsWith('group.')) {
+      if (!this.groups) return fail('Chưa có sổ văn phòng.');
+      return this.groups.control(action, p);
+    }
     this.setup = true;
     try {
       if (action === 'bot.disconnect') {
@@ -104,6 +114,7 @@ export class Telegram {
         b.bot = {
           token,
           botId: me.id,
+          canJoinGroups: me.can_join_groups,
           name: me.username,
           buttons: [],
           since: Math.floor(now / 1000),
@@ -132,7 +143,7 @@ export class Telegram {
         const updates = await this.call(
           bot.token,
           'getUpdates',
-          { offset: bot.offset, timeout: 3, limit: 10, allowed_updates: ['message', 'callback_query'] },
+          { offset: bot.offset, timeout: 3, limit: 10, allowed_updates: ['message', 'callback_query', 'my_chat_member'] },
           signal,
         );
         for (const u of updates) {
@@ -219,7 +230,32 @@ export class Telegram {
     const from = q ? q.from : msg?.from;
     const bot = await this.desk.store.read((b) => b.bot);
     if (!bot.token || botId !== bot.botId || !Number.isSafeInteger(u.update_id) || u.update_id < (bot.offset ?? 0)) return;
+    let advance = true;
     try {
+      if (!q && bot.pair && this.groups) {
+        const event = u.my_chat_member;
+        if (event?.new_chat_member?.user?.id === botId && ['left', 'kicked'].includes(event.new_chat_member.status)) {
+          await this.groups.removed(botId, event.chat?.id);
+          return;
+        }
+        if (msg?.chat?.type === 'group' || msg?.chat?.type === 'supergroup') {
+          if (msg.migrate_to_chat_id) return await this.groups.removed(botId, msg.chat.id);
+          // Chỉ xác nhận update sau khi đã ghi sổ. Nếu gửi phản hồi lỗi,
+          // giữ nguyên việc đã lưu và không tự gửi tin lần hai.
+          advance = false;
+          await this.groups.receive(botId, msg, async text => {
+            advance = true;
+            await this.call(bot.token!, 'sendMessage', {
+              chat_id: msg.chat.id, text,
+              message_thread_id: msg.is_topic_message ? msg.message_thread_id : undefined,
+              reply_parameters: { message_id: msg.message_id },
+              link_preview_options: { is_disabled: true },
+            }, this.abort.signal);
+          });
+          advance = true;
+          return;
+        }
+      }
       if (
         !msg ||
         msg.chat?.type !== 'private' ||
@@ -251,7 +287,7 @@ export class Telegram {
         else throw e;
       }
     } finally {
-      await this.desk.store.update((b) => {
+      if (advance) await this.desk.store.update((b) => {
         if (b.bot.botId === botId) b.bot.offset = Math.max(b.bot.offset ?? 0, u.update_id + 1);
       });
     }

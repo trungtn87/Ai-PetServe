@@ -1,6 +1,6 @@
-import path from 'node:path';
+import { callJobs, ControlUnavailable } from '../remote/control.js';
 import { OfficeError } from '../office/model.js';
-import { officeFile, OfficeStore } from '../office/store.js';
+import { officeFor } from '../office/store.js';
 import { officeScript } from './office.ui.js';
 import { UsageError, type Feature } from './types.js';
 
@@ -18,12 +18,24 @@ export const officeFeature: Feature = {
   ui: {
     label: 'Văn phòng AI',
     script: officeScript,
-    actions({ configPath }) {
-      const store = () => new OfficeStore(officeFile(configPath), undefined,
-        path.join(path.dirname(configPath), 'zdesk.office-names.json'));
+    actions({ configPath, config }) {
+      const store = () => officeFor(configPath);
       return {
         view: body => local(() => store().view(body.projectId)),
         save: body => local(() => store().save(body)),
+        group: async ({ action, projectId, id, chat }) => {
+          if (typeof action !== 'string' || !['status','begin','confirm','unlink'].includes(action))
+            throw new UsageError('Thao tác nhóm không hợp lệ.');
+          const remote = (await config()).remote;
+          if (!remote) return { offline: true };
+          try {
+            return await callJobs(remote.stateFile, 'assistants', { op: 'group.' + action, projectId, id, chat });
+          } catch (error) {
+            if (error instanceof ControlUnavailable && action === 'status')
+              return { offline: true, reason: error.message };
+            throw error;
+          }
+        },
       };
     },
   },

@@ -64,7 +64,17 @@ export interface Button {
   action: 'submit' | 'revise' | 'review' | 'teach' | 'feedback' | 'cancel';
   params: Record<string, unknown>;
 }
+export interface GroupChat {
+  chat: number;
+  title: string;
+}
+export type GroupLink = { id: string; projectId: string; since: number } & (
+  | { state: 'waiting'; code: string; expires: number; candidate?: GroupChat }
+  | { state: 'linked'; group: GroupChat }
+);
 export interface Bot {
+  groups?: GroupLink[];
+  canJoinGroups?: boolean;
   token?: string;
   name?: string;
   botId?: number;

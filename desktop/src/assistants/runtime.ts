@@ -1,3 +1,4 @@
+import type { OfficeStore } from '../office/store.js';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
 import type { PairedDevice, StateStore } from '../remote/state.js';
@@ -26,13 +27,14 @@ export class AssistantRuntime {
   constructor(
     private state: StateStore,
     options: Omit<Options, 'store' | 'paired'>,
+    office?: OfficeStore,
   ) {
     this.desk = new Assistants({
       ...options,
       store: new BookStore(bookPath(state.file)),
       paired: async (owner) => (await state.load()).devices.some((d) => phoneOwner(d) === owner),
     });
-    this.bot = new Telegram(this.desk);
+    this.bot = new Telegram(this.desk, undefined, office);
   }
   async start() {
     await this.desk.start();
@@ -51,6 +53,10 @@ export class AssistantRuntime {
         a.target = phoneOwner(target);
         return { sent: true };
       });
+    }
+    if (op.startsWith('group.')) {
+      const result = await this.bot.control(op, p);
+      return { ...result, status: this.bot.status };
     }
     if (op.startsWith('bot.')) return this.bot.control(op, p);
     const r = await this.desk.request('pc', op, p);

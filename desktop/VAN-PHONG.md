@@ -10,7 +10,47 @@ Khung thử trên nền Z Desk 0.6. Mở bằng `npm ci`, `npm run build` rồi 
 - **Hộp việc** cho tạo, phân công, lọc và đổi trạng thái thủ công. Bấm một việc để mở và cập nhật.
 - **Bộ nhớ** cho lưu và sửa ghi chú trong dự án đang mở. Chưa có tự học, tóm tắt hay tra cứu bằng AI.
 - **Thư viện kỹ năng** dùng chung. Chỉ nhập phương pháp có thể dùng lại cho mọi dự án. Sửa kỹ năng ảnh hưởng tới các hồ sơ tham chiếu kỹ năng đó sau khi xác nhận. Dữ liệu khách hàng, giá và quy tắc riêng nên để ở Bộ nhớ hoặc Lời dặn riêng.
-- **Kết nối** cho biết phần việc để sau. Không có luồng mới gửi tin, gọi AI hay chạy MCP. Các màn hình trong **Hệ thống** hoạt động riêng như trước và chưa biết dự án đang chọn.
+- **Kết nối** cho ghép hoặc ngắt nhóm Telegram của dự án. Đây là lựa chọn riêng. Không ghép nhóm vẫn dùng được văn phòng trên PC.
+
+## Nhóm Telegram
+
+Bản thử trên nền 0.6, một tài khoản chủ máy, một bot và nhiều dự án. Một nhóm hoặc siêu nhóm gắn với đúng một dự án và ngược lại. Các chủ đề trong cùng siêu nhóm thuộc cùng dự án. Tạo nhóm riêng cho từng dự án cần tách biệt. Bot không tự lập nhóm hay mời thành viên.
+
+### Ghép lần đầu
+
+1. Trên Windows, dùng BotFather tạo bot riêng, cho phép tham gia nhóm, giữ chế độ riêng tư. Không cấp quyền quản trị nhóm. Bot cần đọc lệnh và gửi phản hồi. Tránh dùng chung bot với webhook hay chương trình khác.
+2. Mở **Điều khiển từ xa → Bật nhận lệnh**, rồi **Việc → Kết nối → Bật Trợ lý → Lưu cài đặt**. Nếu đã chạy bản cũ, tắt nhận lệnh trước khi thay ứng dụng rồi bật lại. Để chỉ dùng Telegram trên PC, cấu hình có thể đặt `remote.listen` là `127.0.0.1` ngay từ đầu. Không đổi địa chỉ nếu còn dùng kết nối từ điện thoại. Không cần đăng nhập AI để ghi việc nhóm.
+3. [Ghép bot riêng](TRO-LY.md) qua ô mật khẩu trên PC, gửi `/start <mã>` trong chat riêng, đối chiếu mã và tài khoản rồi bấm **Cho phép**. Không đưa token vào nhóm, lệnh, cấu hình hay log.
+4. Tạo nhóm trong Telegram nếu chưa có. Mở **Văn phòng AI → dự án → Kết nối → Ghép nhóm Telegram**. Quét QR hoặc mở Telegram để chọn nhóm. Nếu đã thêm bot hoặc chưa thấy phản hồi, sao chép lệnh `/ghep@TenBot <mã>` từ PC và gửi vào nhóm bằng tài khoản đã ghép, không gửi ẩn danh. Mã có hiệu lực 5 phút, dùng một lần.
+5. Đối chiếu tên và ID với tin bot trả trong nhóm rồi bấm **Xác nhận liên kết** trên PC. Nếu sai nhóm, chọn **Hủy ghép**. Lặp lại cho từng dự án khác.
+
+### Giao việc
+
+| Trong nhóm đã ghép | Kết quả trên PC với bộ mẫu |
+| --- | --- |
+| `/giao Viết bài giới thiệu món mới` | Nhóm hải sản chọn Mai, phụ trách nội dung. |
+| `/giao@TenBot Điều phối tài xế giao đơn` | Nhóm giao hàng chọn An, phụ trách điều phối. Thay TenBot bằng tên bot thật. |
+| `/giao Tổng hợp thu chi tuần này` | Nhóm cá nhân chọn Hà. Tên trùng ở dự án khác không được xét. |
+| `/giao Linh: Trả lời khách hỏi giá` | Tìm đúng người trong dự án. Tên lạ hoặc thiếu dấu trùng nhiều người thì yêu cầu gửi lại. |
+
+Chỉ nhận lệnh của tài khoản đã ghép. Để bot nhận đúng lệnh khi nhóm có nhiều bot hoặc bật chế độ riêng tư, ưu tiên dùng `/giao@TenBot`. Không nhận tệp, lệnh chuyển tiếp, tin sửa, nút duyệt từ chat riêng hay tin cũ quá 10 phút. Mỗi việc vào **Hộp việc → Cần làm**, bấm **Làm mới** nếu đang mở. Nếu chưa ghi tên, Z xét từ khóa trong vai trò và kỹ năng. Chỉ khi đúng một người khớp thì Z phân công. Các trường hợp còn lại để trống người phụ trách. Người dùng có thể chỉnh lại trên PC.
+
+Nội dung và tên người nhận việc có thể được mọi thành viên nhóm xem trên Telegram. Bot chỉ trả thông báo ngắn trong đúng nhóm và chủ đề. Không tự soạn bài, chạy AI, mở liên kết, dùng MCP, gửi ghi chú, ngữ cảnh dự án, công việc tạo ở PC hay bản nháp riêng. Chat riêng vẫn có luồng báo cáo với nút xác nhận. Không thêm cổng mạng. Tiến trình nền chủ động kết nối Telegram qua HTTPS và vẫn chạy sau khi đóng cửa sổ.
+
+### Dừng và khôi phục
+
+- **Ngắt nhóm** giữ việc cũ, dừng nhận tin mới. Gỡ bot khỏi nhóm trong Telegram nếu cần. Khi nhận sự kiện bot bị gỡ hoặc nhóm đổi ID, Z bỏ liên kết cũ. Ghép và xác nhận lại để dùng tiếp.
+- **Ngắt Telegram** hoặc tắt **Trợ lý** gỡ mọi liên kết nhóm. **Tắt nhận lệnh** chỉ dừng tiến trình nền. Ngắt không xóa tin đã có trên Telegram.
+- Liên kết nằm trong sổ trợ lý được bảo vệ trên Windows. Việc vẫn dùng sổ văn phòng v1. Nếu thiếu phản hồi, kiểm tra Hộp việc trước khi gửi lại. Cùng một tin không tạo việc lần hai. Một tin mới có mã mới.
+- Sau sự cố tắt máy giữa lúc ghi, nếu báo khóa liên tục, hãy tắt nhận lệnh, đóng mọi cửa sổ Z Desk, bảo đảm các tiến trình đã dừng rồi đổi tên riêng tệp khóa `office.v1.lock` bên cạnh sổ. Giữ nguyên tệp dữ liệu.
+- Muốn quay lại bản trước, ngắt nhóm, tắt nhận lệnh và đóng ứng dụng. Khôi phục bản chương trình đã sao lưu, giữ đường dẫn cấu hình và sổ cũ.
+
+### Nghiệm thu nhóm với dữ liệu giả
+
+- [x] **TG1** · Mã ghép, đối chiếu PC, từ chối sai tài khoản, sai mã, liên kết trùng, hủy và hết hạn.
+- [x] **TG2** · Phân công theo tên và kỹ năng, trùng tên khác dự án, tin cũ, tin lặp, chuyển tiếp, lỗi lưu, lỗi gửi phản hồi, cùng một vòng nhận tin nhóm và riêng.
+- [x] **TG3** · Cửa sổ PC, ngắt từng nhóm và ngắt bot, giữ sổ khi mở lại. [Kiểm thử tự động](test/telegram-groups.test.ts) cùng bộ desktop trên Linux đạt 165 ca, 3 ca Windows bỏ qua. Chromium với bot giả đã thử từ 320 tới 1240 px.
+- [ ] Máy Windows thật và Telegram thật. Xác minh DPAPI, quyền riêng tư bot, QR, hai nhóm và việc đến đúng dự án trước khi dùng dữ liệu thật. Chờ Owner nghiệm thu.
 
 ## Dữ liệu và quay lại
 
@@ -22,7 +62,7 @@ Trên Windows, tệp `%LOCALAPPDATA%\PetServe\ZDesk\<mã đường dẫn cấu h
 
 Muốn quay lại, thoát cửa sổ thử rồi mở bản cũ ở thư mục cũ. Không cần đổi cấu hình hay chuyển dữ liệu. Sổ văn phòng vẫn nằm trên máy.
 
-## Kiểm tra trên Linux, Node 24.22.3
+## Kiểm tra riêng khung văn phòng trước khi thêm nhóm trên Linux, Node 24.22.3
 
 - [x] `npm test` trong desktop đạt 159 ca, 3 ca Windows bỏ qua. Sáu ca mới tại [office.test.ts](test/office.test.ts) kiểm tra phạm vi, mã lạ, trùng tên, cập nhật kỹ năng, đổi tên dự án, mở lại, dữ liệu lỗi, ghi đồng thời và API cửa sổ PC.
 - [x] Chromium với dữ liệu mô phỏng. Thử các chiều rộng 320, 400, 768, 810, 960, 1080, 1440 px, sáng và tối. Thêm việc, đổi trạng thái, lưu ghi chú, sửa lời dặn, tạo dự án, gắn kỹ năng, mở lại và trở về màn hình cũ.

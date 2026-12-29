@@ -114,10 +114,10 @@ function checked<T>(schema: z.ZodType<T>, value: unknown) {
 }
 
 // Dùng cùng một luật cho tạo và sửa. Mọi tham chiếu riêng phải thuộc dự án được gửi.
-export function updateOffice(data: Office, input: unknown) {
+export function updateOffice(data: Office, input: unknown, newId?: string) {
   const change = checked(command, input);
   if (change.revision !== data.revision) throw new OfficeError('Dữ liệu đã thay đổi. Làm mới trước khi lưu lại.');
-  const key = change.id ?? crypto.randomUUID();
+  const key = change.id ?? (newId ? checked(id, newId) : crypto.randomUUID());
   function save<T extends { id: string }>(items: T[], value: T) {
     if (change.id) Object.assign(find(items, key), value);
     else items.push(value);

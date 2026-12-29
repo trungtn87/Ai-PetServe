@@ -1,15 +1,21 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
+import { mkdir, open, readFile, rename, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { dispatch, type IncomingTask } from './dispatch.js';
 import { defaultProtector, type Protector } from '../agent/secrets.js';
 import { serializeFile } from '../serialize.js';
-import { newOffice, officeSchema, officeView, updateOffice, type Office } from './model.js';
+import { OfficeError, newOffice, officeSchema, officeView, updateOffice, type Office } from './model.js';
 
 export function officeFile(config: string) {
   if (process.platform !== 'win32') return path.resolve(config) + '.office';
   if (!process.env.LOCALAPPDATA) throw new Error('Thiếu thư mục dữ liệu Windows.');
   const hash = createHash('sha256').update(path.resolve(config).toLowerCase()).digest('hex');
   return path.join(process.env.LOCALAPPDATA, 'PetServe', 'ZDesk', hash, 'office.v1');
+}
+
+export function officeFor(config: string) {
+  return new OfficeStore(officeFile(config), undefined, path.join(path.dirname(config), 'zdesk.office-names.json'));
 }
 
 async function optionalFile(file: string) {
@@ -27,9 +33,30 @@ export class OfficeStore {
     private readonly namesFile?: string,
   ) {}
 
-  private async read() {
+  // ui và serve là hai tiến trình riêng. Giữ khóa từ trước lúc đọc
+  // đến sau khi đổi tên tệp, cả lúc khởi tạo sổ lần đầu.
+  private async exclusive<T>(run: () => Promise<T>) {
+    const lock = this.file + '.lock';
+    await mkdir(path.dirname(this.file), { recursive: true, mode: 0o700 });
+    const deadline = Date.now() + 8_000;
+    for (;;) {
+      let handle;
+      try { handle = await open(lock, 'wx', 0o600); }
+      catch (e) {
+        if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
+        if (Date.now() > deadline) throw new OfficeError('Sổ đang được ghi. Thử lại sau hoặc kiểm tra tệp khóa .lock nếu PC đã dừng đột ngột.');
+        await sleep(50);
+        continue;
+      }
+      try { return await run(); }
+      finally { await handle.close(); await unlink(lock); }
+    }
+  }
+
+  private async read(locked = false): Promise<Office> {
     const raw = await optionalFile(this.file);
     if (raw === undefined) {
+      if (!locked) return this.exclusive((): Promise<Office> => this.read(true));
       const starter = this.namesFile ? await optionalFile(this.namesFile) : undefined;
       const data = newOffice(starter === undefined ? undefined : JSON.parse(starter));
       await this.write(data);
@@ -63,11 +90,20 @@ export class OfficeStore {
   }
 
   save(command: unknown) {
-    return serializeFile(this.file, async () => {
-      const data = await this.read();
-      const receipt = updateOffice(data, command);
-      await this.write(data);
+    return this.change(data => updateOffice(data, command));
+  }
+
+  receive(input: IncomingTask) {
+    return this.change(data => dispatch(data, input));
+  }
+
+  private change<T>(run: (data: Office) => T) {
+    return serializeFile(this.file, () => this.exclusive(async () => {
+      const data = await this.read(true);
+      const before = data.revision;
+      const receipt = run(data);
+      if (before !== data.revision) await this.write(data);
       return receipt;
-    });
+    }));
   }
 }

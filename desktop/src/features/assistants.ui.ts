@@ -1,6 +1,6 @@
 // Nhúng trong panel Việc. Toàn bộ nội dung do người dùng/AI cung cấp đi qua kit.h (text node).
 export const assistantScript = String.raw`
-async function mountAssistants(el, kit, STATE) {
+async function mountAssistants(el, kit, STATE, openConnections) {
   const { h, button, message, badge } = kit;
   const api = (op, params) => kit.call('assistants', Object.assign({}, params, {op}));
   const settings = () => api('settings');
@@ -54,7 +54,7 @@ async function mountAssistants(el, kit, STATE) {
       message('Áp dụng cho PC, Máy tính và Telegram. Không tự chuyển AI hoặc dùng khóa API. Đổi cài đặt sẽ dừng các lượt soạn đang chạy và đang chờ.'),
       message('Đăng nhập trước bằng agy login hoặc codex login trong môi trường Windows đã kiểm định.'),
       row(button('Lưu cài đặt',async () => {
-        if (config.enabled && !enable.checked && !confirm('Tắt Trợ lý, ngắt Telegram và dừng các lượt soạn?')) return;
+        if (config.enabled && !enable.checked && !confirm('Tắt Trợ lý, ngắt mọi nhóm Telegram và dừng các lượt soạn?')) return;
         await api('configure',{enabled:enable.checked,provider:provider.value,model:model.value,revision:config.revision,
           allowed:[agy.checked?'antigravity':null,codex.checked?'codex':null].filter(Boolean)});
         await show('Kết nối');
@@ -66,7 +66,7 @@ async function mountAssistants(el, kit, STATE) {
       })),status);
     if (!config.enabled) return;
     const b=config.bot;
-    const bot = card('Telegram riêng',message('Chỉ nhắn bot riêng đã ghép. Tin nhắn đi qua Telegram ngay khi bạn nhắn cho bot.'));
+    const bot = card('Telegram riêng',message('Ghép tài khoản riêng trước. Để nhận việc từ nhóm, mở dự án → Kết nối. Tin nhắn đi qua Telegram.'));
     if (b.status) bot.append(message(b.status,'warn'));
     if (b.name) bot.append(badge('@'+b.name+(b.paired?' · '+b.paired:''),b.paired?'good':''));
     if (!b.paired) {
@@ -81,7 +81,7 @@ async function mountAssistants(el, kit, STATE) {
       }
     }
     if (b.saved) bot.append(row(button('Ngắt Telegram',async () => {
-      if (!confirm('Ngắt liên kết và dừng việc Telegram?')) return;
+      if (!confirm('Ngắt bot riêng, ngắt tất cả nhóm dự án và dừng việc Telegram?')) return;
       await api('bot.disconnect',{remove:confirm('Xóa luôn token đã lưu trên PC?')}); await show(page);
     },'danger')));
   }
@@ -260,6 +260,6 @@ async function mountAssistants(el, kit, STATE) {
       await api('draft.delete',params); await show('Hộp việc');
     },'danger')));
   }
-  await show(config.enabled?'Hộp việc':'Việc có công cụ');
+  await show(openConnections?'Kết nối':config.enabled?'Hộp việc':'Việc có công cụ');
 }
 `;

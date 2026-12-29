@@ -14,6 +14,7 @@ import 'art.dart';
 import 'boss_intro.dart';
 import 'board_fx.dart';
 import 'board_painter.dart';
+import 'fx_kit.dart';
 import 'palette.dart';
 import 'command_view.dart';
 import 'pieces.dart';
@@ -76,6 +77,7 @@ class _AreaScreenState extends State<AreaScreen>
     WidgetsBinding.instance.addObserver(this);
     _open(widget.initial.$1, widget.initial.$2);
     if (game.fighting) _play();
+    FrameMeter.watch();
   }
 
   void _open(AreaRun next, AreaMarks goals) {
@@ -94,6 +96,7 @@ class _AreaScreenState extends State<AreaScreen>
     WidgetsBinding.instance.removeObserver(this);
     _stopTimer?.cancel();
     _ticker.dispose();
+    FrameMeter.leave();
     ZArt.release(this);
     super.dispose();
   }
@@ -133,7 +136,10 @@ class _AreaScreenState extends State<AreaScreen>
       return;
     }
     units += delta * hz * _speed;
-    if (units < 1000000) return;
+    if (units < 1000000) {
+      fx.pace.value = units / 1000000;
+      return;
+    }
     final before = passed, turn = game;
     for (
       var i = 0;
@@ -141,6 +147,7 @@ class _AreaScreenState extends State<AreaScreen>
       i++
     ) {
       units -= 1000000;
+      fx.remember(game);
       run.step();
     }
     // Máy vừa hết chậm chỉ được bù tối đa một nhịp.
@@ -175,8 +182,9 @@ class _AreaScreenState extends State<AreaScreen>
       }
       fx = BoardFx();
       ZArt.focus(this, sheetsFor(game));
-    } else if (!game.progress.reduced) {
-      fx.observe(game);
+    } else {
+      if (!game.progress.reduced) fx.observe(game);
+      fx.pace.value = min(1, units / 1000000);
     }
     setState(() {});
   }
@@ -478,20 +486,28 @@ class _AreaScreenState extends State<AreaScreen>
   }
 
   Widget _board(Tower? range) => _listener(
-    CustomPaint(
-      key: _grid,
-      size: Size.infinite,
-      painter: BoardPainter(
-        game,
-        confirm ?? (finger == null ? slot : hover),
-        source?.type ?? run.next,
-        Theme.of(context).textTheme.bodyMedium!,
-        fx: fx,
-        rangePreview: range,
-        dragging: finger == null ? null : source,
-        hover: hover == null ? null : game.at(hover!),
-        finger: finger,
-      ),
+    Stack(
+      fit: StackFit.expand,
+      children: [
+        RepaintBoundary(
+          child: CustomPaint(
+            key: _grid,
+            size: Size.infinite,
+            painter: BoardPainter(
+              game,
+              confirm ?? (finger == null ? slot : hover),
+              source?.type ?? run.next,
+              Theme.of(context).textTheme.bodyMedium!,
+              fx: fx,
+              rangePreview: range,
+              dragging: finger == null ? null : source,
+              hover: hover == null ? null : game.at(hover!),
+              finger: finger,
+            ),
+          ),
+        ),
+        const Align(alignment: Alignment(-1, -.88), child: FrameTag()),
+      ],
     ),
   );
 

@@ -34,6 +34,9 @@ class ZArt {
   /// Tấm luôn giữ khi còn ở trong Z def: tháp cấp thấp, lõi Z, khối và rãnh.
   static const base = 'base';
 
+  /// Lửa, khói, sét, băng của mọi đòn đánh. Trận nào cũng cần nên luôn giữ.
+  static const effects = 'fx';
+
   static final _current = _Current();
   static ValueListenable<ZArt?> get current => _current;
   static int _users = 0;
@@ -100,7 +103,7 @@ class ZArt {
   void _keep(Set<String> sheets) {
     if (_pinned) return;
     for (final name in [..._images.keys]) {
-      if (name != base && !sheets.contains(name)) {
+      if (name != base && name != effects && !sheets.contains(name)) {
         _images.remove(name)!.dispose();
       }
     }
@@ -151,7 +154,7 @@ class ZArt {
     }
     final art = ZArt._(bundle, frames, _glow(), all);
     await Future.wait([
-      for (final name in all ? names : {base}) art._fetch(name),
+      for (final name in all ? names : {base, effects}) art._fetch(name),
     ]);
     return art;
   }
@@ -244,6 +247,137 @@ class ZArt {
       (origin + f.offset * k) & (f.source.size * k),
       paint ?? _plain,
     );
+    return true;
+  }
+
+  Paint _ink(Color? tint, bool plus, double alpha) {
+    final paint = Paint()..filterQuality = FilterQuality.medium;
+    if (plus) paint.blendMode = BlendMode.plus;
+    if (tint == null) {
+      paint.color = Color.fromRGBO(255, 255, 255, alpha.clamp(0, 1));
+    } else {
+      paint.colorFilter = ColorFilter.mode(
+        tint.withValues(alpha: (tint.a * alpha).clamp(0, 1)),
+        BlendMode.modulate,
+      );
+    }
+    return paint;
+  }
+
+  /// Dán một hình hiệu ứng, xoay [turn] và nhuộm [tint]. [plus] cộng sáng vào
+  /// phần đã vẽ. [flat] nhỏ hơn 1 thì hình nằm bẹp xuống sàn.
+  bool sprite(
+    Canvas canvas,
+    String name,
+    Offset center,
+    double width, {
+    double turn = 0,
+    double flat = 1,
+    double alpha = 1,
+    bool plus = false,
+    Color? tint,
+  }) {
+    final f = _frames[name];
+    final sheet = f == null ? null : picture(f.sheet);
+    if (f == null || sheet == null) return false;
+    if (alpha <= 0 || width <= 0) return true;
+    final k = width / f.size.width;
+    final box =
+        (Offset(f.size.width, f.size.height) * (-k / 2) + f.offset * k) &
+        (f.source.size * k);
+    final paint = _ink(tint, plus, alpha);
+    if (turn == 0 && flat == 1) {
+      canvas.drawImageRect(sheet, f.source, box.shift(center), paint);
+      return true;
+    }
+    canvas
+      ..save()
+      ..transform(_turned(center, turn, flat))
+      ..drawImageRect(sheet, f.source, box, paint)
+      ..restore();
+    return true;
+  }
+
+  static Float64List _turned(Offset at, double turn, [double flat = 1]) {
+    final c = math.cos(turn), s = math.sin(turn);
+    return Float64List(16)
+      ..[0] = c
+      ..[1] = s * flat
+      ..[4] = -s
+      ..[5] = c * flat
+      ..[10] = 1
+      ..[12] = at.dx
+      ..[13] = at.dy
+      ..[15] = 1;
+  }
+
+  /// Vẽ một lượt nhiều bản của cùng một dải hình, cùng cỡ và màu. Mỗi chỗ là
+  /// đầu bên phải của dải và hướng của nó.
+  bool swarm(
+    Canvas canvas,
+    String name,
+    Iterable<(Offset, double)> heads,
+    double length,
+    Color tint,
+  ) {
+    final f = _frames[name];
+    final sheet = f == null ? null : picture(f.sheet);
+    if (f == null || sheet == null) return false;
+    final places = [
+      for (final (p, way) in heads)
+        RSTransform.fromComponents(
+          rotation: way,
+          scale: length / f.size.width,
+          anchorX: f.size.width - f.offset.dx,
+          anchorY: f.size.height / 2 - f.offset.dy,
+          translateX: p.dx,
+          translateY: p.dy,
+        ),
+    ];
+    if (places.isEmpty) return true;
+    canvas.drawAtlas(
+      sheet,
+      places,
+      List.filled(places.length, f.source),
+      null,
+      null,
+      null,
+      _ink(tint, true, 1),
+    );
+    return true;
+  }
+
+  /// Kéo một dải hình từ [from] tới [to], dày [width], luôn cộng sáng.
+  bool strip(
+    Canvas canvas,
+    String name,
+    Offset from,
+    Offset to,
+    double width,
+    Color tint, {
+    double alpha = 1,
+  }) {
+    final f = _frames[name];
+    final sheet = f == null ? null : picture(f.sheet);
+    if (f == null || sheet == null) return false;
+    final way = to - from, length = way.distance;
+    if (alpha <= 0 || length < 1) return true;
+    final kx = length / f.size.width, ky = width / f.size.height;
+    canvas
+      ..save()
+      ..transform(_turned(from, way.direction))
+      ..drawImageRect(
+        sheet,
+        f.source,
+        Rect.fromLTWH(
+          f.offset.dx * kx,
+          f.offset.dy * ky - width / 2,
+          f.source.width * kx,
+          f.source.height * ky,
+        ),
+        _ink(tint, true, alpha),
+      )
+      ..restore();
     return true;
   }
 

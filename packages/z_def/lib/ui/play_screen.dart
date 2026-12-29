@@ -13,6 +13,7 @@ import '../core/game.dart';
 import 'art.dart';
 import 'board_fx.dart';
 import 'board_painter.dart';
+import 'fx_kit.dart';
 import 'boss_intro.dart';
 import 'palette.dart';
 import 'command_view.dart';
@@ -116,6 +117,7 @@ class PlayScreenState extends State<PlayScreen>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _ticker = createTicker(_frame);
+    FrameMeter.watch();
     _reset();
   }
 
@@ -200,6 +202,7 @@ class PlayScreenState extends State<PlayScreen>
     WidgetsBinding.instance.removeObserver(this);
     _cardTimer?.cancel();
     _ticker.dispose();
+    FrameMeter.leave();
     ZArt.release(this);
     super.dispose();
   }
@@ -293,6 +296,7 @@ class PlayScreenState extends State<PlayScreen>
   int _lastBlock = -1, _lastAttack = -1;
   void _step() {
     final lost = game.mission?.lost;
+    _fx.remember(game);
     game.step();
     if (game.mission?.lost != lost) game.progress.buzzSoft();
     if (game.mother case final m?) {
@@ -326,7 +330,10 @@ class PlayScreenState extends State<PlayScreen>
       return;
     }
     _units += micros * hz * speed;
-    if (_units < 1000000) return;
+    if (_units < 1000000) {
+      _fx.pace.value = _units / 1000000;
+      return;
+    }
     final before = game.phase;
     while (_units >= 1000000 && !game.over && game.phase != Phase.choice) {
       _units -= 1000000;
@@ -339,6 +346,10 @@ class PlayScreenState extends State<PlayScreen>
       game.progress.buzzHard();
     }
     _onPhaseChange(before);
+    // Trận dừng ở đây thì vẽ đúng nhịp cuối.
+    _fx.pace.value = game.over || game.phase == Phase.choice
+        ? 1
+        : _units / 1000000;
     setState(() {});
   }
 
@@ -877,23 +888,30 @@ class PlayScreenState extends State<PlayScreen>
                       duration: const Duration(milliseconds: 150),
                       child: board,
                     ),
-                    child: CustomPaint(
-                      size: size,
-                      painter: BoardPainter(
-                        game,
-                        selected,
-                        preview,
-                        DefaultTextStyle.of(context).style,
-                        fusion: fusion,
-                        dragging: _drag.source,
-                        hover: _drag.target,
-                        finger: _drag.finger,
-                        fx: _fx,
+                    child: RepaintBoundary(
+                      child: CustomPaint(
+                        size: size,
+                        painter: BoardPainter(
+                          game,
+                          selected,
+                          preview,
+                          DefaultTextStyle.of(context).style,
+                          fusion: fusion,
+                          dragging: _drag.source,
+                          hover: _drag.target,
+                          finger: _drag.finger,
+                          fx: _fx,
+                        ),
                       ),
                     ),
                   ),
                 ),
               ),
+            ),
+            Positioned(
+              left: side,
+              top: top + size.height * .06,
+              child: const FrameTag(),
             ),
             if (_cards.firstOrNull case final h? when _drag.source == null)
               Positioned(

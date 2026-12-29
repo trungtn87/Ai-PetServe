@@ -1,14 +1,39 @@
-# Z def · Sửa giao diện và dáng quái · 2.45.0+4087
+# Z def · Mượt và có lực · 2.46.0+4088
 
 [Lộ trình](../ROADMAP.md) · [Quyết định](DECISIONS.md) · [Nghiệm thu](VALIDATION.md) · [Phiếu và số đo giai đoạn 1–7](https://github.com/trungtn87/Ai-PetServe/blob/1f39136df6ae326182b262dd9f7e98bf6013516e/docs/owner/Z-DEF.md)
 
-[Giai đoạn 8](https://github.com/trungtn87/ai-petserve/blob/c0b66f494d526415b9e5cefed03d4c31fba6428e/docs/owner/Z-DEF.md) · [Sửa giao diện và dáng quái](#sửa-giao-diện-và-dáng-quái) · [Bài có việc khác](#bài-có-việc-khác) · [Lắp lõi vào tháp](#lắp-lõi-vào-tháp) · [Đánh tiếp và gọi máy](#đánh-tiếp-và-gọi-máy) · [Bộ thẻ và ngã rẽ](#bộ-thẻ-và-ngã-rẽ) · [Món ghép và chạy tiếp](#món-ghép-và-chạy-tiếp) · [Ghép tháp bằng lõi](#ghép-tháp-bằng-lõi) · [Bốn máy, mỗi tầng một luật](#bốn-máy-mỗi-tầng-một-luật) · [Đợt cuối có chuyện](#đợt-cuối-có-chuyện) · [Trùm theo khu và ba tháp](#trùm-theo-khu-và-ba-tháp) · [Sửa lỗi 2.16.1](#sửa-lỗi-2161) · [Quà chờ](#quà-chờ) · [Ba trùm mới](#ba-trùm-mới) · [Sinh tồn](#sinh-tồn) · [Lái máy](#lái-máy) · [Căn cứ và các màn mới](#căn-cứ-và-các-màn-mới) · [Bản đồ nhiều đường](#bản-đồ-nhiều-đường) · [Hình ảnh 12B](#hình-ảnh-12b) · [Hình ảnh 12A](#hình-ảnh-12a) · [Bản đồ](#bản-đồ-theo-chương) · [Bảng bot](#bảng-bot) · [42 đặc tính](#42-đặc-tính)
+[Giai đoạn 8](https://github.com/trungtn87/ai-petserve/blob/c0b66f494d526415b9e5cefed03d4c31fba6428e/docs/owner/Z-DEF.md) · [Mượt và có lực](#mượt-và-có-lực) · [Sửa giao diện và dáng quái](#sửa-giao-diện-và-dáng-quái) · [Bài có việc khác](#bài-có-việc-khác) · [Lắp lõi vào tháp](#lắp-lõi-vào-tháp) · [Đánh tiếp và gọi máy](#đánh-tiếp-và-gọi-máy) · [Bộ thẻ và ngã rẽ](#bộ-thẻ-và-ngã-rẽ) · [Món ghép và chạy tiếp](#món-ghép-và-chạy-tiếp) · [Ghép tháp bằng lõi](#ghép-tháp-bằng-lõi) · [Bốn máy, mỗi tầng một luật](#bốn-máy-mỗi-tầng-một-luật) · [Đợt cuối có chuyện](#đợt-cuối-có-chuyện) · [Trùm theo khu và ba tháp](#trùm-theo-khu-và-ba-tháp) · [Sửa lỗi 2.16.1](#sửa-lỗi-2161) · [Quà chờ](#quà-chờ) · [Ba trùm mới](#ba-trùm-mới) · [Sinh tồn](#sinh-tồn) · [Lái máy](#lái-máy) · [Căn cứ và các màn mới](#căn-cứ-và-các-màn-mới) · [Bản đồ nhiều đường](#bản-đồ-nhiều-đường) · [Hình ảnh 12B](#hình-ảnh-12b) · [Hình ảnh 12A](#hình-ảnh-12a) · [Bản đồ](#bản-đồ-theo-chương) · [Bảng bot](#bảng-bot) · [42 đặc tính](#42-đặc-tính)
 
 Owner duyệt giai đoạn 11 lúc 00:01 ngày 24/12/2026 và giao Claude viết. Bản 4046 đã đo trên Linux, chờ thử máy. [Bảng theo bản đồ](#giai-đoạn-11--4046) · [Nghiệm thu và quay lại](#nghiệm-thu-4046) · [Bản 4043](https://github.com/trungtn87/ai-petserve/blob/1785bb5/docs/owner/Z-DEF.md)
 
+## Mượt và có lực
+
+**2.46.0+4088 · Chờ thử điện thoại và duyệt.** [Trận trước và sau](z-def-ban-8/truoc-sau.jpg) · [Lái máy trước và sau](z-def-ban-8/lai-may.jpg)
+
+Chỉ thay phần vẽ trong `packages/z_def`. Giữ nguyên luật, chỉ số, bản lưu v10, phát lại và cách chơi.
+
+| Phần | Trước | Sau |
+|---|---|---|
+| Chuyển động | Quái và đạn nhảy theo 30 nhịp luật mỗi giây | Vẽ theo tốc độ màn hình, trượt đều giữa hai nhịp. Quái chui đất hoặc bị ném xa hơn một ô thì tới thẳng chỗ mới. Đổi lại hình chậm hơn luật tối đa một nhịp, 1/30 giây |
+| Đòn đánh | Nét vẽ và chấm tròn | Lửa đầu nòng, vệt đạn, cầu lửa, khói, mảnh thép, sét, băng, axit và vết cháy. Dùng chung cho Chiến dịch, Sinh tồn và Lái máy |
+| Ánh sáng | Nhiều đòn chụm một chỗ thì cháy trắng | Đòn sau mờ dần. Đòn trúng hắt sáng xuống sàn, dưới chân quái |
+| Số sát thương | Mỗi đòn một số, chồng lên nhau | Mỗi quái một số gộp, hiện tối đa năm số lớn nhất, không đè nhau |
+| Thanh máu | Con nào mất máu cũng hiện | Từ 14 quái trở lên chỉ hiện ở quái to, quái lì, đầu đàn, trùm, quái của nhiệm vụ và con đang được ưu tiên bắn |
+| Chữ trên sân | Tên bản đồ, thời tiết và "Hạ liền" che quái | Sau 4 giây đầu đợt chỉ còn biểu tượng. "Hạ liền" lên mép trên, ẩn khi có trùm hoặc nhiệm vụ |
+
+- **Đồng hồ khung hình:** Cài đặt của Z def có công tắc mới. Khi bật, góc trận ghi thời gian vẽ trung bình và lâu nhất của một khung. Tắt lại khi đóng ứng dụng. Dưới 16 ms là theo kịp màn hình 60 Hz.
+- **Tự bớt hiệu ứng:** ba lượt đo liền, mỗi lượt 60 khung, đều quá 15 ms thì trận đó bỏ mảnh văng, tia lửa và ánh sáng sàn. Đồng hồ ghi thêm chữ "gọn".
+- **Giảm rung và nhấp nháy** vẫn tắt chớp nòng, ánh sáng sàn, chữ "Hạ liền" và xác nổ. Mỗi đòn chỉ còn một hình đứng yên mờ dần.
+- Tranh thêm một tấm 85 hình, 260.346 byte, luôn nạp sẵn. Cả bộ 6.107.191 byte, giới hạn 6,2 MB. Giải nén 109,3 MB nếu nạp hết, giới hạn 110 MB.
+- 160 quái thêm ba đội tháp đang bắn: 570, 801 và 759 lệnh vẽ, bản cũ 728, 948 và 954. Năm máy của khu tối đa 789, năm bầy quái 509, Lái máy 451. Giới hạn 900. Các số này đo trên Linux, chưa phải tốc độ trên điện thoại.
+- Test mới: [smooth_test](../../packages/z_def/test/smooth_test.dart) kiểm chuyển động giữa hai nhịp, kết quả trận không đổi khi vẽ dày hơn, số không đè nhau, hình đứng yên khi giảm rung. Ảnh chuẩn trên Linux có 84 tấm đổi, đã xem từng tấm.
+- [ ] Thử trên điện thoại: bật đồng hồ, đánh một bài đông ở ×1 và ×2, một ván Sinh tồn ×3, một tầng Lái máy có máy lửa. Ghi lại số trung bình và lâu nhất. Xem số sát thương có dễ đọc không, lửa có che quái không.
+
+**Quay lại** bằng cách hoàn tác bản này. Không cần đổi hay xóa tiến trình.
+
 ## Sửa giao diện và dáng quái
 
-**2.45.0+4087 · Chờ thử điện thoại và duyệt.** [Phiếu](z-def-giao-dien/cau-lenh.md) · [Ảnh lỗi trước khi sửa](z-def-giao-dien/loi-giao-dien.jpg) · [Ảnh ghép các dáng](z-def-giao-dien/dang-moi.jpg)
+**2.45.0+4087 · Đã vào main ngày 29/12 (#139). Chờ thử điện thoại.** [Phiếu](z-def-giao-dien/cau-lenh.md) · [Ảnh lỗi trước khi sửa](z-def-giao-dien/loi-giao-dien.jpg) · [Ảnh ghép các dáng](z-def-giao-dien/dang-moi.jpg)
 
 Chỉ thay phần hiển thị và tranh trong `packages/z_def`. Giữ nguyên luật, chỉ số, bản lưu v10, phát lại và bố cục Cây tiến hóa.
 

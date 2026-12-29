@@ -1,4 +1,6 @@
 import type { Feature } from '../features/types.js';
+import { officeCss } from '../office/styles.js';
+import { VERSION } from '../version.js';
 
 /**
  * Trang giao diện Z Desk: một tệp HTML, một tệp CSS và một tệp JS dựng từ phần lõi cộng phần
@@ -34,6 +36,7 @@ export function renderAppJs(features: readonly Feature[]): string {
     .map((f) => ({ id: f.id, label: f.ui!.label, title: f.title }));
   const parts = [
     "'use strict';",
+    `const ZDESK_VERSION = ${JSON.stringify(VERSION)};`,
     `const ZDESK_FEATURES = ${JSON.stringify(list)};`,
     CORE_JS,
     ...features.filter((f) => f.ui).map((f) => `// ---- ${f.id} ----\n(function () {\n${f.ui!.script}\n})();`),
@@ -46,6 +49,8 @@ const CORE_JS = String.raw`
 const ZDesk = (function () {
   const renderers = {};
   let current = 'app';
+  let locationState;
+  let generation = 0;
   let alive = true;
 
   async function call(path, body) {
@@ -144,17 +149,27 @@ const ZDesk = (function () {
 
   function panel(id, render) { renderers[id] = render; }
 
-  function kitFor(id) {
+  function kitFor(id, epoch) {
     return {
       call: function (action, body) { return call(id + '/' + action, body); },
       h: h, button: button, badge: badge, card: card, message: message, toast: toast, qr: qr, when: when,
-      refresh: function () { return show(id); },
+      open: show,
+      isCurrent: function () { return epoch === generation; },
+      refresh: function () { if (epoch === generation) return show(id, locationState); },
     };
   }
 
-  async function show(id) {
+  async function show(id, state) {
+    const epoch = ++generation;
     current = id;
-    document.querySelectorAll('.nav button').forEach(function (b) { b.classList.toggle('active', b.dataset.id === id); });
+    locationState = state;
+    document.querySelector('.main').scrollTop = 0;
+    document.querySelector('.side').classList.remove('expanded');
+    document.getElementById('toggle-nav').setAttribute('aria-expanded', 'false');
+    document.querySelectorAll('.nav button').forEach(function (b) {
+      b.classList.toggle('active', b.dataset.id === id);
+      b.removeAttribute('aria-current');
+    });
     const meta = ZDESK_FEATURES.find(function (f) { return f.id === id; });
     const title = document.getElementById('page-title');
     title.textContent = meta ? meta.title : 'Tổng quan';
@@ -162,10 +177,10 @@ const ZDesk = (function () {
     content.replaceChildren(h('p', { class: 'loading' }, 'Đang tải…'));
     const box = h('div', { class: 'panel' });
     try {
-      await renderers[id](box, kitFor(id));
-      if (current === id) content.replaceChildren(box);
+      await renderers[id](box, kitFor(id, epoch), state);
+      if (generation === epoch) content.replaceChildren(box);
     } catch (e) {
-      if (current === id) content.replaceChildren(message(e.message, 'bad'));
+      if (generation === epoch) content.replaceChildren(message(e.message, 'bad'));
     }
   }
 
@@ -176,9 +191,13 @@ const ZDesk = (function () {
   }
 
   function start() {
+    const office = ZDESK_FEATURES.some(f => f.id === 'office');
     const nav = h('nav', { class: 'nav' },
+      office && h('div', { id: 'office-nav' },
+        h('button', { type: 'button', 'data-id': 'office', onclick: () => show('office') }, 'Văn phòng AI')),
+      office && h('div', { class: 'nav-caption' }, 'Hệ thống'),
       h('button', { type: 'button', 'data-id': 'app', onclick: function () { show('app'); } }, 'Tổng quan'),
-      ZDESK_FEATURES.map(function (f) {
+      ZDESK_FEATURES.filter(f => f.id !== 'office').map(function (f) {
         return h('button', { type: 'button', 'data-id': f.id, onclick: function () { show(f.id); } }, f.label);
       }));
     const quit = button('Thoát Z Desk', async function () {
@@ -187,13 +206,16 @@ const ZDesk = (function () {
       gone();
     }, 'ghost');
     const side = h('aside', { class: 'side' },
-      h('div', { class: 'brand' }, h('img', { src: '/favicon.svg', alt: '' }), h('div', null, h('strong', null, 'Z Desk'), h('small', { id: 'version' }, ''))),
+      h('div', { class: 'brand' }, h('img', { src: '/favicon.svg', alt: '' }), h('div', null, h('strong', null, 'Z Desk'), h('small', { id: 'version' }, 'phiên bản ' + ZDESK_VERSION)),
+        h('button', { id:'toggle-nav', type:'button', class:'btn', 'aria-expanded':'false', onclick: function(){
+          this.setAttribute('aria-expanded', String(side.classList.toggle('expanded')));
+        } }, 'Menu')),
       nav, h('div', { class: 'side-foot' }, quit));
     const main = h('main', { class: 'main' },
-      h('header', { class: 'top' }, h('h2', { id: 'page-title' }, ''), button('Làm mới', function () { return show(current); }, 'ghost')),
+      h('header', { class: 'top' }, h('h2', { id: 'page-title' }, ''), button('Làm mới', function () { return show(current, locationState); }, 'ghost')),
       h('div', { id: 'content' }));
     document.getElementById('app').replaceChildren(side, main);
-    show('app');
+    show(office ? 'office' : 'app');
     setInterval(function () { if (alive) call('app/ping').catch(function () {}); }, 5000);
   }
 
@@ -226,7 +248,7 @@ const ZDesk = (function () {
 `;
 
 export function renderCss(): string {
-  return CSS;
+  return CSS + officeCss;
 }
 
 const CSS = `

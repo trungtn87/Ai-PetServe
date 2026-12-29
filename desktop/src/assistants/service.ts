@@ -248,6 +248,7 @@ export class Assistants {
           await this.store.update((b) => {
             if (p.revision !== b.settings.revision) return stale();
             b.settings = { provider, allowed: list, enabled: p.enabled === true, model, revision: b.settings.revision + 1 };
+            for (const link of b.bot.groups ?? []) if (link.state === 'linked') delete link.auto;
             if (!p.enabled) {
               b.bot = { token: b.bot.token, buttons: [] };
               b.proposals = [];

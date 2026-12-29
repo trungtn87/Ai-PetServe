@@ -72,5 +72,5 @@ export function dispatch(data: Office, input: IncomingTask) {
     kind: 'task', projectId: project.id, title, detail: body, revision: data.revision,
     memberId: member?.id ?? null, status: 'todo',
   }, id);
-  return { created: true, member: member?.name };
+  return { created: true, id, member: member?.name, task: project.tasks.at(-1)! };
 }

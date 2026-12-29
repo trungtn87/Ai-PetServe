@@ -94,7 +94,27 @@ export const officeCss = `
 .of-leader { display:flex; gap:9px; align-items:center; background:var(--accent-soft); border-radius:10px; padding:10px; }
 .of-leader img { width:54px; }
 .office button.of-person,.office button.of-task { display:flex; align-items:center; gap:12px; width:100%; }
-.office button.of-task { padding:16px 0; border-top:1px solid var(--line); flex-wrap:wrap; }
+.of-work-row { display:flex; align-items:center; gap:12px; flex-wrap:wrap; padding:14px 0; border-top:1px solid var(--line); }
+.office button.of-task { flex:1; min-width:min(235px,100%); flex-wrap:wrap; }
+.office .of-compose { display:flex; align-items:center; justify-content:center; gap:6px; font-size:13px; min-height:34px; padding:6px 10px; background:var(--accent-soft); color:var(--accent); border:1px solid transparent; }
+.office .of-compose:hover { border-color:var(--accent); }
+.office .of-compose.failed { color:var(--bad); }
+.office .of-compose.ready { color:white; background:#5148db; }
+.office .of-compose .of-icon { width:15px; height:15px; }
+.of-dialog.of-work { width:min(650px,94vw); max-height:90dvh; }
+.of-work > .of-between { border-bottom:1px solid var(--line); padding:18px 22px; flex-wrap:nowrap; }
+.of-work > .of-between .of-row { flex:1; min-width:0; }
+.of-work-body,.of-auto { display:flex; flex-direction:column; gap:15px; padding:20px 22px; }
+.of-auto { border:1px solid var(--line); padding:15px; border-radius:12px; gap:10px; }
+.of-auto .btn { align-self:flex-start; }
+.of-work-body fieldset { min-width:0; border:1px solid var(--line); border-radius:10px; margin:0; }
+.of-note-options { display:grid; gap:7px; max-height:160px; overflow:auto; }
+.of-note-options label { display:flex; align-items:center; gap:7px; }
+.of-note-options input { accent-color:var(--accent); }
+.of-work-body summary { color:var(--accent); cursor:pointer; margin-bottom:6px; }
+.of-work-body .of-draft { font:inherit; font-size:14px; line-height:1.65; background:var(--bg); color:var(--text); border:1px solid var(--line); border-radius:11px; max-height:42dvh; overflow:auto; padding:16px; white-space:pre-wrap; overflow-wrap:anywhere; margin:0; }
+.of-work-body .field { resize:vertical; min-width:0; }
+.of-work-body .of-end { gap:8px; }
 .of-task .of-grow { min-width:90px; }
 .of-task .of-icon,.of-person .of-icon { color:var(--muted); width:16px; }
 .office button.of-task:hover,.office button.of-person:hover { color:var(--accent); }

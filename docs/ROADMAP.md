@@ -1,6 +1,8 @@
 # PetServe Z · Lộ trình trợ lý cá nhân
 
-[Z Desk · Nhóm Telegram cho từng dự án](../desktop/VAN-PHONG.md#nhóm-telegram) · Đã viết TG1–TG3 trên nhánh riêng. Ghép qua tài khoản chủ máy và xác nhận trên PC. Phân công cục bộ theo nội dung, không tự gọi AI. Đã thử bot giả trên Linux, chờ Windows và Telegram thật.
+[Z Desk · Nhân viên AI soạn nháp](../desktop/VAN-PHONG.md#nhân-viên-ai-soạn-nháp) · AI1–AI3 trên nhánh riêng. Xem trước ở PC hoặc bật tự soạn cho từng nhóm. Bản nháp chỉ duyệt ở PC. Đã thử bằng dữ liệu giả, chờ Windows, CLI cách ly và Telegram thật.
+
+[Z Desk · Nhóm Telegram cho từng dự án](../desktop/VAN-PHONG.md#nhóm-telegram) · Đã gộp TG1–TG3 vào main, kiểm thử và đóng gói Windows trên GitHub Actions đạt. Ghép qua tài khoản chủ máy và xác nhận trên PC. Phân công cục bộ theo nội dung, mặc định không tự gọi AI. Đã thử bot giả trên Linux, chờ Windows và Telegram thật.
 
 [Z Desk · Khung văn phòng đa dự án](../desktop/VAN-PHONG.md) · Đã gộp vào main giao diện PC, thư viện kỹ năng và sổ cục bộ tách nội dung theo dự án. Đã kiểm tra trên Linux với dữ liệu giả. Chờ thử trên Windows và Owner nghiệm thu.
 

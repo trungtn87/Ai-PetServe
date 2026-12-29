@@ -35,7 +35,7 @@ Bản thử trên nền 0.6, một tài khoản chủ máy, một bot và nhiề
 
 Chỉ nhận lệnh của tài khoản đã ghép. Để bot nhận đúng lệnh khi nhóm có nhiều bot hoặc bật chế độ riêng tư, ưu tiên dùng `/giao@TenBot`. Không nhận tệp, lệnh chuyển tiếp, tin sửa, nút duyệt từ chat riêng hay tin cũ quá 10 phút. Mỗi việc vào **Hộp việc → Cần làm**, bấm **Làm mới** nếu đang mở. Nếu chưa ghi tên, Z xét từ khóa trong vai trò và kỹ năng. Chỉ khi đúng một người khớp thì Z phân công. Các trường hợp còn lại để trống người phụ trách. Người dùng có thể chỉnh lại trên PC.
 
-Nội dung và tên người nhận việc có thể được mọi thành viên nhóm xem trên Telegram. Bot chỉ trả thông báo ngắn trong đúng nhóm và chủ đề. Không tự soạn bài, chạy AI, mở liên kết, dùng MCP, gửi ghi chú, ngữ cảnh dự án, công việc tạo ở PC hay bản nháp riêng. Chat riêng vẫn có luồng báo cáo với nút xác nhận. Không thêm cổng mạng. Tiến trình nền chủ động kết nối Telegram qua HTTPS và vẫn chạy sau khi đóng cửa sổ.
+Nội dung và tên người nhận việc có thể được mọi thành viên nhóm xem trên Telegram. Bot chỉ trả thông báo ngắn trong đúng nhóm và chủ đề. Mặc định nhóm chỉ tạo việc. Bạn có thể bật riêng tính năng soạn nháp bên dưới. Bot không mở liên kết, dùng MCP hoặc chuyển ngữ cảnh, việc trên PC và bản nháp sang Telegram. Chat riêng vẫn có luồng báo cáo với nút xác nhận. Không thêm cổng mạng. Tiến trình nền chủ động kết nối Telegram qua HTTPS và vẫn chạy sau khi đóng cửa sổ.
 
 ### Dừng và khôi phục
 
@@ -51,6 +51,38 @@ Nội dung và tên người nhận việc có thể được mọi thành viên
 - [x] **TG2** · Phân công theo tên và kỹ năng, trùng tên khác dự án, tin cũ, tin lặp, chuyển tiếp, lỗi lưu, lỗi gửi phản hồi, cùng một vòng nhận tin nhóm và riêng.
 - [x] **TG3** · Cửa sổ PC, ngắt từng nhóm và ngắt bot, giữ sổ khi mở lại. [Kiểm thử tự động](test/telegram-groups.test.ts) cùng bộ desktop trên Linux đạt 165 ca, 3 ca Windows bỏ qua. Chromium với bot giả đã thử từ 320 tới 1240 px.
 - [ ] Máy Windows thật và Telegram thật. Xác minh DPAPI, quyền riêng tư bot, QR, hai nhóm và việc đến đúng dự án trước khi dùng dữ liệu thật. Chờ Owner nghiệm thu.
+
+## Nhân viên AI soạn nháp
+
+Bản thử nối Hộp việc với hàng đợi soạn văn bản của Z Desk 0.6. Nhân viên có thể viết bài, soạn phản hồi, lập kế hoạch hoặc tóm tắt thông tin bạn cung cấp. Với yêu cầu cần thao tác thật, kết quả vẫn là văn bản. Nhân viên không tự đăng bài, liên hệ khách hàng, điều phối xe, gửi lệnh hệ thống, mở liên kết hoặc dùng công cụ.
+
+### AI1 · Giao từ PC
+
+1. Dùng [hướng dẫn kiểm định và cài đặt AI trên Windows](TRO-LY.md). Mở **Điều khiển từ xa → Bật nhận lệnh**. Trong **Việc → Kết nối**, bật Trợ lý, chọn nhà cung cấp mặc định được phép, thử kết nối và lưu. Với Antigravity cần chọn mô hình Gemini. Không cần Telegram cho việc tạo tại PC.
+2. Trong **Hộp việc**, thêm việc hoặc chọn một việc chưa xong. Lưu người phụ trách. Bấm **AI soạn → Chuẩn bị bản nháp**. Chọn tối đa 8 ghi chú trong chính dự án nếu cần. Bấm **Xem trước yêu cầu**.
+3. Kiểm tra dữ liệu và nhà cung cấp. **Gửi AI soạn** sử dụng tài khoản đã cấu hình và có thể dùng hạn mức. Xem trước hoặc sao chép chỉ xử lý tại máy. Z gửi nội dung đã xem, gồm tên và ngữ cảnh dự án, yêu cầu, vai trò, lời dặn, phương pháp của kỹ năng đã gắn và các ghi chú đã chọn. Chỉ khi sửa mới kèm bản trước và góp ý. Tránh nhập bí mật vào dữ liệu này.
+4. Khi người phụ trách, yêu cầu, hồ sơ, kỹ năng, ghi chú đã chọn hoặc cấu hình thay đổi, hãy mở lại để kiểm tra. Nếu có MCP riêng tư, chưa đăng nhập hoặc CLI Windows chưa kiểm định, Z chặn việc gửi. Không chuyển qua dịch vụ khác.
+
+### AI2 · Tự soạn từ nhóm
+
+- Mặc định tắt, kể cả nhóm đã ghép từ bản cũ. Sau khi ghép, mở **Dự án → Kết nối → Bật tự soạn**, xem mô hình và phạm vi dữ liệu rồi xác nhận. Chỉ áp dụng cho liên kết nhóm hiện tại, từ giây tiếp theo. Lệnh `/giao` được tiếp nhận từ chủ máy có người phụ trách sẽ xếp hàng soạn luôn. Chế độ này không lấy ghi chú từ Bộ nhớ. Không dùng cho tin cũ trước khi bật, việc tạo thủ công hoặc việc chưa có người nhận.
+- Ví dụ, gửi `/giao Viết bài giới thiệu món mới`. Bot xác nhận trong nhóm. Mở **Hộp việc** trên PC, bấm **Làm mới** nếu đã mở từ trước. Nếu chưa xác định được người nhận, chọn người rồi soạn từ PC.
+- Bấm **Tắt tự soạn** để dừng lượt tự động của nhóm, vẫn nhận việc mới. Ngắt liên kết nhóm sẽ hủy quyền tự soạn của nhóm đó. Lưu cài đặt AI sẽ dừng lượt hiện tại và tắt tự soạn trên mọi nhóm, cần bật lại nếu muốn. Không thể thu hồi dữ liệu đã chuyển tới nhà cung cấp.
+
+### AI3 · Duyệt và sửa
+
+- Mỗi việc chạy một lượt tại một thời điểm. Tối đa 12 lượt văn phòng đang chờ hoặc chạy. Một lượt đang chạy giới hạn 5 phút. Có thể **Dừng soạn**. Không tự chạy lại việc bị gián đoạn. Nếu mất phản hồi, mở lại Hộp việc để xem trước khi gửi lại.
+- Khi xong, việc chuyển sang **Chờ duyệt**. Chọn **Xem nháp** để sao chép, **Yêu cầu sửa** kèm góp ý hoặc **Duyệt và hoàn thành**. Duyệt chỉ chốt bản trong dự án và chuyển việc thành **Đã xong**. Không tự gửi nháp sang Telegram hoặc điện thoại. Nếu lượt sửa gặp lỗi, có thể duyệt bản thành công gần nhất. Khi đổi yêu cầu hay người phụ trách, bản cũ chỉ dùng tham khảo.
+- Nội dung bài được giữ trong sổ trợ lý trên máy, tách khỏi danh sách báo cáo và gắn riêng với mã dự án, mã việc. Tối đa 5 kết quả gần nhất mỗi việc. Bật nhận lệnh để xem nháp. Sổ văn phòng giữ nguyên định dạng v1. Để quay lại, tắt tự soạn, dừng lượt chờ, tắt nhận lệnh, đóng cửa sổ rồi khôi phục chương trình cũ trong cùng thư mục. Bản cũ không hiển thị các nháp mới.
+
+### Kiểm thử nhân viên AI
+
+- [x] Linux, Node 24.22.3. Bộ desktop đạt 173 ca, 3 ca Windows bỏ qua. Thử đổi riêng thư mục runtime từ gói nhóm cũ sang gói AI, giữ ghi chú và kiểm tra bản xem trước không chứa ghi chú chưa chọn.
+- [x] Với ba yêu cầu không chỉ định người trong bảng mẫu, chọn đúng 3 người, gọi trình soạn giả 3 lần với tổng 3.113 ký tự. Một lượt đo gồm đọc sổ, tạo việc, xem trước, soạn giả và đọc kết quả của ba việc mất 376 ms tại máy thử. Không dùng số này để ước tính tốc độ AI thật.
+
+- [x] [Kiểm thử bằng bot và AI giả](test/office-writer.test.ts). Kiểm tra yêu cầu gửi khớp bản xem trước, tách ghi chú, dự án và kênh, không lộ token bot, không chạy lại khi gửi lặp. Kiểm tra thu hồi, dừng, sửa, lỗi và duyệt đúng phiên bản.
+- [x] Chromium với dữ liệu giả. Tạo việc, chọn ghi chú, xem yêu cầu, nhận việc Telegram, sửa, duyệt, đổi dự án và tắt tự soạn. Kiểm tra sáng tối từ 320 đến 1240 px.
+- [ ] Windows, DPAPI, CLI đã kiểm định và Telegram thật. Chờ Owner thử. Chưa phát hành.
 
 ## Dữ liệu và quay lại
 

@@ -1,3 +1,4 @@
+import { workScript } from './office.ai.ui.js';
 import { art } from '../office/art.js';
 
 export const officeScript = String.raw`
@@ -9,6 +10,7 @@ const paths = {
   people:'M15 21v-2a6 6 0 0 0-12 0v2M9 4a4 4 0 1 0 .01 8A4 4 0 0 0 9 4M16 4a4 4 0 0 1 0 8m1 3q5 0 5 6',
   book:'M5 20a2 2 0 0 1 2-2h12V3H7a2 2 0 0 0-2 2v15q0 2 2 2h12M9 8h6m-6 4h4',
   task:'M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm2 9 3 3 7-7',
+  spark:'m10 3 2.5 6.5L19 12l-6.5 2.5L10 21l-2.5-6.5L1 12l6.5-2.5Z M19 2v5m-2.5-2.5h5',
   plane:'M3 11 21 3l-4 18-7-6-4 2 1-4 9-6-6 8',
   link:'m10 14 4-4M9 7l2-2a5 5 0 1 1 8 8l-2 2m-2 2-2 2a5 5 0 1 1-8-8l2-2',
   lock:'M5 10h14v11H5ZM8 10V7a4 4 0 0 1 8 0v3m-4 5v2',
@@ -125,6 +127,7 @@ ZDesk.panel('office',async function(el,kit,route={}){
     modal.showModal();
   }
 
+  ${workScript}
   const nav=document.getElementById('office-nav');
   const navItem=(s,ico,fn,active=false)=>{
     const b=button(s,fn,active?'active':'',ico,text('',s));
@@ -191,16 +194,40 @@ ZDesk.panel('office',async function(el,kit,route={}){
     if(!p.tasks.length)tasks.append(empty('Chưa có việc nào','Thêm việc và chọn người phụ trách trong '+p.name+'.','task'));
     else{
       const list=div('of-tasks');
+      const report=await requestAI('list').catch(()=>null);
+      if(!kit.isCurrent())return;
+      const items=new Map((report?.items||[]).map(r=>[r.taskId,r]));
+      if(report?.items.some(busy)){
+        // Chỉ tải lại bảng khi lượt soạn đổi trạng thái, giữ bộ lọc hiện tại.
+        const poll=async()=>{
+          if(!kit.isCurrent())return;
+          if(!document.querySelector('dialog[open]')){
+            const current=await requestAI('list').catch(()=>null);
+            if(!kit.isCurrent()||!current)return;
+            if(!document.querySelector('dialog[open]')&&report.items.some(r=>busy(r)&&!current.items.some(v=>v.id===r.id&&busy(v))))
+              return go({...route,filter:filter.value});
+          }
+          setTimeout(poll,4000);
+        };
+        setTimeout(poll,4000);
+      }
       function draw(status){
         const rows=p.tasks.filter(t=>!status||status===t.status).reverse();
-        list.replaceChildren(...rows.map(t=>button('Mở việc '+t.title,()=>edit('task',t),'of-task',
-          div('of-grow',h('strong',null,t.title),div('of-muted',employee(t.memberId)?.name||'Chưa phân công')),
-          text('of-state '+t.status,states[t.status]),icon('edit'))));
+        list.replaceChildren(...rows.map(t=>{
+          const latest=items.get(t.id);
+          const label=latest?aiLabel[latest.state]:'AI soạn';
+          return div('of-work-row',button('Mở việc '+t.title,()=>edit('task',t),'of-task',
+            div('of-grow',h('strong',null,t.title),div('of-muted',employee(t.memberId)?.name||'Chưa phân công')),
+            text('of-state '+t.status,states[t.status]),icon('edit')),
+            (latest||(t.memberId&&t.status!=='done'))&&button(label+' · '+t.title,()=>openWork(t),
+              'btn of-compose '+(latest?.state||''),icon('spark'),label));
+        }));
         if(!rows.length)list.append(div('of-muted','Không có việc ở trạng thái này.'));
       }
       const filter=h('select',{class:'field','aria-label':'Lọc trạng thái',onchange:e=>draw(e.target.value)},
         h('option',{value:''},'Tất cả trạng thái'),Object.entries(states).map(([id,s])=>h('option',{value:id},s)));
-      draw('');
+      filter.value=route.filter||'';
+      draw(filter.value);
       tasks.append(div('of-between of-filter',filter,text('of-muted',summary.done+' đã xong')),list);
     }
     const team=div('of-tile of-block',heading('Nhân viên',p.members.length),
@@ -227,10 +254,10 @@ ZDesk.panel('office',async function(el,kit,route={}){
     const guide=div('of-tile of-block',title('Giao việc trong nhóm'),
       div('of-copy','Z chọn người theo vai trò và kỹ năng của dự án.'),code('/giao '+sample),
       member?[div('of-copy','Hoặc ghi rõ tên nhân viên.'),code('/giao '+member.name+': '+sample)]:div('of-copy','Thêm nhân viên để Z có thể phân công.'),
-      div('of-muted','Khi chưa rõ người nhận, Z lưu việc chưa phân công để bạn chọn trên PC. Không tự gọi AI hay chạy công cụ.'),
+      div('of-muted','Khi chưa rõ người nhận, Z lưu việc chưa phân công để bạn chọn trên PC. Tự soạn chỉ áp dụng khi đã bật riêng cho nhóm.'),
       action('Xem Hộp việc','task',()=>go({projectId:p.id})));
     el.append(div('of-split',panel,guide),
-      div('of-row of-muted',icon('lock'),text('of-grow','Chỉ nhận lệnh từ tài khoản đã ghép. Thành viên nhóm thấy tin nhắn và tên người nhận việc. Bộ nhớ và lời dặn ở lại trên PC.')));
+      div('of-row of-muted',icon('lock'),text('of-grow','Chỉ nhận lệnh từ tài khoản đã ghép. Thành viên nhóm thấy tin nhắn và tên người nhận việc. Bot không gửi bản nháp hay lời dặn vào nhóm.')));
     const request=(action,params={})=>call('group',{projectId:p.id,action,...params});
     let seq=0,timer,waiting;
     const run=(label,fn,primary=false)=>kit.button(label,fn,primary?'primary':'');
@@ -287,6 +314,14 @@ ZDesk.panel('office',async function(el,kit,route={}){
         const group=link.group||link.candidate;
         panel.append(div('of-group-name',h('strong',null,group.title),div('of-muted','ID nhóm '+group.chat)));
         if(linked)panel.append(div('of-copy','Gửi /giao trong nhóm để tạo việc tại '+p.name+'. Nếu nhóm có nhiều bot, dùng /giao@'+info.name+'.'),div('of-hint','Mở Hộp việc để xem kết quả. Nếu đã mở sẵn, bấm Làm mới.'),
+          info.writer&&div('of-auto',div('of-between',h('strong',null,'Tự soạn sau /giao'),
+            text('of-state '+(link.auto?'done':''),link.auto?'Đang bật':'Đang tắt')),
+            div('of-muted',modelName(info.writer)+' · Bản nháp chờ duyệt trên PC. Không tự đọc Bộ nhớ.'),
+            link.auto?run('Tắt tự soạn',()=>change('auto',{id:link.id,autoId:link.auto.id,enabled:false})):
+              info.writer.enabled?run('Bật tự soạn',()=>{
+                if(confirm('Bật tự soạn cho '+p.name+'? Với mỗi lệnh /giao mới có người nhận, Z sẽ gửi nội dung việc, ngữ cảnh dự án, hồ sơ và kỹ năng của người nhận tới '+modelName(info.writer)+'. Có thể dùng hạn mức tài khoản. Chỉ xem nháp trên PC.'))
+                  return change('auto',{id:link.id,revision:info.writer.revision,enabled:true});
+              },true):run('Cài đặt AI',setup)),
           div('of-row',cancel,refresh()));
         else panel.append(div('of-copy','Đối chiếu tên và ID với tin bot vừa trả trong nhóm. Chỉ xác nhận nếu đúng nhóm của '+p.name+'.'),
           div('of-row',run('Xác nhận liên kết',()=>change('confirm',{id:link.id,chat:group.chat}),true),cancel));

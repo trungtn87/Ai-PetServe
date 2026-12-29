@@ -1,3 +1,4 @@
+import { OfficeWriter } from '../office/writer.js';
 import type { OfficeStore } from '../office/store.js';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
@@ -5,6 +6,7 @@ import type { PairedDevice, StateStore } from '../remote/state.js';
 import { BookStore } from './book.js';
 import { Assistants, type Options } from './service.js';
 import { Telegram } from './telegram.js';
+import { RemoteError } from '../remote/errors.js';
 import { fail } from './report.js';
 
 export const phoneOwner = (device: PairedDevice) =>
@@ -23,6 +25,7 @@ export function bookPath(stateFile: string) {
 export class AssistantRuntime {
   readonly desk: Assistants;
   readonly bot: Telegram;
+  readonly work?: OfficeWriter;
   private timer?: NodeJS.Timeout;
   constructor(
     private state: StateStore,
@@ -34,10 +37,12 @@ export class AssistantRuntime {
       store: new BookStore(bookPath(state.file)),
       paired: async (owner) => (await state.load()).devices.some((d) => phoneOwner(d) === owner),
     });
-    this.bot = new Telegram(this.desk, undefined, office);
+    if (office) this.work = new OfficeWriter(this.desk, office, options);
+    this.bot = new Telegram(this.desk, undefined, office, this.work);
   }
   async start() {
     await this.desk.start();
+    await this.work?.revoke('restart');
     await this.bot.start();
     this.timer = setInterval(() => void this.desk.revoke().catch(() => {}), 2000);
     this.timer.unref();
@@ -54,13 +59,21 @@ export class AssistantRuntime {
         return { sent: true };
       });
     }
+    if (op.startsWith('ai.')) {
+      if (!this.work) return fail('Chưa có sổ văn phòng.');
+      try { return await this.work.control(op,p); }
+      catch (e) {
+        if (e instanceof RemoteError) throw e;
+        return fail('Không thao tác được với bản nháp. Kiểm tra sổ văn phòng trên PC.');
+      }
+    }
     if (op.startsWith('group.')) {
       const result = await this.bot.control(op, p);
       return { ...result, status: this.bot.status };
     }
     if (op.startsWith('bot.')) return this.bot.control(op, p);
     const r = await this.desk.request('pc', op, p);
-    if (op === 'configure') await this.bot.start();
+    if (op === 'configure') { await this.work?.revoke(); await this.bot.start(); }
     if (op === 'settings') {
       r.bot.status = this.bot.status;
       r.devices = (await this.state.load()).devices.map((d) => ({ name: d.name, target: phoneOwner(d) }));
@@ -70,6 +83,7 @@ export class AssistantRuntime {
   async close() {
     clearInterval(this.timer);
     await this.bot.close();
+    await this.work?.revoke('close');
     await this.desk.close();
   }
 }

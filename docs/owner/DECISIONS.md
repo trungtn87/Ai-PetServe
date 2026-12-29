@@ -4,9 +4,13 @@
 
 Chỉ ghi quyết định về sản phẩm có thể công khai. Cấu hình thực tế, câu nói riêng, mức chi, tên thiết bị và bằng chứng có dữ liệu cá nhân ở lại cuộc trao đổi riêng hoặc trên máy. Có thể ghi “đã chốt trong phiên làm việc” kèm phạm vi và tác động đã lược thông tin riêng.
 
+## Z Desk · Nhân viên AI trên nền 0.6
+
+Owner yêu cầu gộp nhóm Telegram vào main rồi thực hiện bước nhân viên AI làm việc được giao. [AI1–AI3](../../desktop/VAN-PHONG.md#nhân-viên-ai-soạn-nháp) triển khai soạn nội dung theo từng dự án. Chủ máy xem trước rồi gửi trên PC hoặc bật tự soạn riêng cho từng nhóm đã ghép. Chỉ dùng nhà cung cấp đã chọn và CLI đã kiểm định. Chỉ gắn ghi chú khi chọn trên PC. Duyệt và sửa trên PC. Giữ nguyên chat riêng, Android và trạng thái tắt của AI có công cụ. Dùng dữ liệu mô phỏng để thử, chưa gộp phần AI mới, cài máy hoặc phát hành.
+
 ## Z Desk · Nhóm Telegram trên nền 0.6
 
-Owner yêu cầu gộp khung văn phòng vào main, sau đó triển khai nhóm Telegram cho dự án và tự phân công theo nội dung. Phần khung đã vào main. [TG1–TG3](../../desktop/VAN-PHONG.md#nhóm-telegram) bổ sung ghép một nhóm cho một dự án, nhận lệnh của chủ máy, chọn người trong dự án theo tên hoặc kỹ năng và ngắt liên kết. Dùng bot và dữ liệu giả để thử. Không dùng tài khoản thật, không tự gọi AI, không đổi Android. Phần nhóm trên nhánh riêng, chưa gộp hoặc phát hành.
+Owner yêu cầu gộp khung văn phòng vào main, sau đó triển khai nhóm Telegram cho dự án và tự phân công theo nội dung. Phần khung đã vào main. [TG1–TG3](../../desktop/VAN-PHONG.md#nhóm-telegram) bổ sung ghép một nhóm cho một dự án, nhận lệnh của chủ máy, chọn người trong dự án theo tên hoặc kỹ năng và ngắt liên kết. Dùng bot và dữ liệu giả để thử. Không dùng tài khoản thật, không tự gọi AI, không đổi Android. Theo yêu cầu tiếp theo của Owner, phần nhóm đã gộp vào main. Chưa phát hành.
 
 ## Z Desk · Khung văn phòng đa dự án trên PC
 

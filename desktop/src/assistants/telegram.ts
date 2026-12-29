@@ -1,3 +1,4 @@
+import type { OfficeWriter } from '../office/writer.js';
 import { TelegramGroups } from './groups.js';
 import type { OfficeStore } from '../office/store.js';
 import { randomInt } from 'node:crypto';
@@ -37,8 +38,9 @@ export class Telegram {
     private desk: Assistants,
     private call: Api = api,
     office?: OfficeStore,
+    private work?: OfficeWriter,
   ) {
-    if (office) this.groups = new TelegramGroups(desk, office);
+    if (office) this.groups = new TelegramGroups(desk, office, work);
   }
 
   private async stop() {
@@ -76,6 +78,7 @@ export class Telegram {
           b.bot = { buttons: [], token: p.remove === true ? undefined : b.bot.token };
           b.proposals = b.proposals.filter((a) => !a.owner.startsWith('tg:'));
         });
+        await this.work?.revoke();
         await this.desk.revoke();
         this.status = '';
         return { disconnected: true };

@@ -51,7 +51,7 @@ async function mountAssistants(el, kit, STATE, openConnections) {
     model.setAttribute('list','ztModels');
     card('Cài đặt AI cho trợ lý',row(label('Bật Trợ lý ',enable),label('Cho phép Antigravity ',agy),label('Cho phép Codex ',codex)),
       label('AI mặc định trên PC',provider),label('Mô hình Gemini của Antigravity',model),models,
-      message('Áp dụng cho PC, Máy tính và Telegram. Không tự chuyển AI hoặc dùng khóa API. Đổi cài đặt sẽ dừng các lượt soạn đang chạy và đang chờ.'),
+      message('Áp dụng cho PC, Máy tính và Telegram. Không tự chuyển AI hoặc dùng khóa API. Lưu cài đặt sẽ dừng các lượt đang soạn, hủy lượt chờ và tắt tự soạn ở mọi nhóm Telegram.'),
       message('Đăng nhập trước bằng agy login hoặc codex login trong môi trường Windows đã kiểm định.'),
       row(button('Lưu cài đặt',async () => {
         if (config.enabled && !enable.checked && !confirm('Tắt Trợ lý, ngắt mọi nhóm Telegram và dừng các lượt soạn?')) return;

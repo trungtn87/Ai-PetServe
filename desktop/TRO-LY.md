@@ -2,6 +2,12 @@
 
 **Antigravity là AI mặc định của trợ lý.** Z Desk dùng Gemini qua tài khoản Google trong Antigravity CLI. Bạn có thể chọn Codex qua tài khoản ChatGPT. Chỉ cấu hình trên PC được đổi AI. Z Desk không tự đổi AI khi hết lượt, khi thiếu đăng nhập hoặc khi có lỗi.
 
+## Nhân viên văn phòng
+
+Trên bản thử bổ sung nhân viên AI, dùng cùng CLI và cùng điều kiện kiểm định như báo cáo. Sau khi lưu cấu hình AI, mở **Văn phòng AI → dự án → Hộp việc**. Chọn một việc đã có người phụ trách, bấm **AI soạn → Chuẩn bị bản nháp → Xem trước yêu cầu**. Kiểm tra mô hình và nội dung trước khi gửi. Nếu chưa đủ điều kiện chạy, có thể sao chép yêu cầu đã xem.
+
+**Kết nối → Bật tự soạn** chỉ áp dụng cho nhóm đã ghép của dự án đang mở. Khi bật, lệnh `/giao` mới từ chủ máy có người nhận sẽ gửi yêu cầu, ngữ cảnh dự án, lời dặn và kỹ năng của người nhận đến AI đã chọn. Có thể tiêu hao hạn mức. Không tự chọn ghi chú. Bản nháp chỉ hiện trong Hộp việc trên PC. **Tắt tự soạn** ngừng lượt chờ và lượt đang làm từ nhóm đó. Lưu lại cài đặt AI sẽ tắt tự soạn của mọi nhóm. Không tự chuyển sang nhà cung cấp khác.
+
 ## Bắt đầu
 
 1. Dừng dịch vụ nhận lệnh của bản cũ. Giữ riêng thư mục và dữ liệu của bản cũ.

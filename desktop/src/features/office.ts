@@ -23,13 +23,22 @@ export const officeFeature: Feature = {
       return {
         view: body => local(() => store().view(body.projectId)),
         save: body => local(() => store().save(body)),
-        group: async ({ action, projectId, id, chat }) => {
-          if (typeof action !== 'string' || !['status','begin','confirm','unlink'].includes(action))
+        ai: async ({ action, projectId, taskId, id, baseId, feedback, noteIds, signature }) => {
+          if (typeof action !== 'string' || !['list','detail','preview','start','stop','approve'].includes(action))
+            throw new UsageError('Thao tác soạn không hợp lệ.');
+          const remote = (await config()).remote;
+          if (!remote) throw new UsageError('Bật nhận lệnh trong Điều khiển từ xa để dùng AI.');
+          return callJobs(remote.stateFile,'assistants',{
+            op: 'ai.' + action, projectId, taskId, id, baseId, feedback, noteIds, signature,
+          });
+        },
+        group: async ({ action, projectId, id, chat, enabled, revision, autoId }) => {
+          if (typeof action !== 'string' || !['status','begin','confirm','unlink','auto'].includes(action))
             throw new UsageError('Thao tác nhóm không hợp lệ.');
           const remote = (await config()).remote;
           if (!remote) return { offline: true };
           try {
-            return await callJobs(remote.stateFile, 'assistants', { op: 'group.' + action, projectId, id, chat });
+            return await callJobs(remote.stateFile, 'assistants', { op: 'group.' + action, projectId, id, chat, enabled, revision, autoId });
           } catch (error) {
             if (error instanceof ControlUnavailable && action === 'status')
               return { offline: true, reason: error.message };

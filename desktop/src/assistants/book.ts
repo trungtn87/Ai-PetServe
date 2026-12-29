@@ -70,7 +70,7 @@ export interface GroupChat {
 }
 export type GroupLink = { id: string; projectId: string; since: number } & (
   | { state: 'waiting'; code: string; expires: number; candidate?: GroupChat }
-  | { state: 'linked'; group: GroupChat }
+  | { state: 'linked'; group: GroupChat; auto?: { id: string; revision: number; since: number } }
 );
 export interface Bot {
   groups?: GroupLink[];
@@ -88,7 +88,25 @@ export interface Bot {
   buttons: Button[];
   awaiting?: Button;
 }
+// Bản nháp văn phòng chỉ đọc từ PC, không tham gia danh sách báo cáo từ xa.
+export interface OfficeRun {
+  id: string;
+  projectId: string;
+  taskId: string;
+  taskHash: string;
+  previousStatus: 'todo' | 'doing' | 'review';
+  name: string;
+  created: number;
+  provider: Provider;
+  model: string;
+  revision: number;
+  autoId?: string;
+  state: 'queued' | 'running' | 'ready' | 'approved' | 'cancelled' | 'failed' | 'interrupted';
+  result?: string;
+  error?: string;
+}
 export interface Book {
+  officeRuns?: OfficeRun[];
   v: 1;
   seq: number;
   settings: Settings;

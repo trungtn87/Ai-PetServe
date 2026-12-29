@@ -3,6 +3,7 @@ import { type GroupLink, uid } from './book.js';
 import { fail } from './report.js';
 import type { Assistants } from './service.js';
 import type { OfficeStore } from '../office/store.js';
+import { writerConfig, type OfficeWriter } from '../office/writer.js';
 import { qrMatrix } from '../ui/qr.js';
 import { serializeFile } from '../serialize.js';
 
@@ -14,7 +15,7 @@ const stale = () => fail('Liên kết đã thay đổi hoặc hết hạn. Bấm
 // Một bot, một vòng getUpdates. Kênh nhóm chỉ ghi Hộp việc của văn phòng.
 // Không truyền tin nhắn nhóm vào luồng báo cáo, nút duyệt hay giao việc có công cụ.
 export class TelegramGroups {
-  constructor(private desk: Assistants, private office: OfficeStore) {}
+  constructor(private desk: Assistants, private office: OfficeStore, private work?: OfficeWriter) {}
 
   // Xếp lần lượt cả lệnh ngắt từ PC và lần ghi sổ từ getUpdates.
   private ordered<T>(run: () => Promise<T>) {
@@ -28,6 +29,7 @@ export class TelegramGroups {
       const now = this.desk.now();
       if (op === 'group.status') {
         const status = await this.desk.store.read(({ settings, bot }) => ({
+          writer: this.work ? writerConfig(settings) : undefined,
           enabled: settings.enabled, protected: this.desk.store.protected,
           paired: !!bot.pair, name: bot.name, canJoin: bot.canJoinGroups !== false,
           link: bot.groups?.find(l => l.projectId === projectId && active(l, now)),
@@ -42,7 +44,7 @@ export class TelegramGroups {
         const office = await this.office.view().catch(() => fail('Không mở được sổ văn phòng.'));
         if (!office.projects.some(v => v.id === projectId)) return fail('Kiểm tra cấu hình đang chạy nền và dự án đã chọn.');
       }
-      return this.desk.store.update(({ settings, bot }) => {
+      const result = await this.desk.store.update(({ settings, bot }) => {
         if (!settings.enabled || !this.desk.store.protected || !bot.pair || !bot.token || !bot.name)
           return fail('Ghép bot Telegram riêng trên PC trước.');
         const at = this.desk.now();
@@ -57,6 +59,16 @@ export class TelegramGroups {
           if (!current || current.id !== p.id) return stale();
           if (op === 'group.unlink') {
             bot.groups = links.filter(l => l !== current);
+          } else if (op === 'group.auto') {
+            if (current.state !== 'linked' || !this.work || typeof p.enabled !== 'boolean') return stale();
+            if (p.enabled) {
+              if (p.revision !== settings.revision || current.auto) return stale();
+              if (!writerConfig(settings).enabled) return fail('Chọn mô hình trong Việc → Kết nối trước.');
+              current.auto = { id: uid(), revision: settings.revision, since: Math.floor(at / 1000) + 1 };
+            } else {
+              if (current.auto?.id !== p.autoId) return stale();
+              delete current.auto;
+            }
           } else if (op === 'group.confirm') {
             if (current.state !== 'waiting' || !current.candidate || current.candidate.chat !== p.chat) return stale();
             const group = current.candidate;
@@ -67,6 +79,8 @@ export class TelegramGroups {
         }
         return { saved: true };
       });
+      if (op === 'group.unlink' || op === 'group.auto') await this.work?.revoke();
+      return result;
     });
   }
 
@@ -77,6 +91,7 @@ export class TelegramGroups {
         await this.desk.store.update(({ bot }) => {
           if (bot.botId === botId) bot.groups = bot.groups?.filter(l => !bound(l, chat));
         });
+      await this.work?.revoke();
     });
   }
 
@@ -112,12 +127,20 @@ export class TelegramGroups {
       }
 
       const link = links.find(l => l.state === 'linked' && l.group.chat === chat);
-      if (!link || msg.date < link.since) return;
+      if (!link || link.state !== 'linked' || msg.date < link.since) return;
       if (now - msg.date * 1000 > 600_000) return reply('Tin đã quá 10 phút. Gửi lại /giao nếu bạn vẫn cần.');
       const result = await this.office.receive({ botId, projectId: link.projectId, chat, message: msg.message_id, body })
         .catch(() => fail('Chưa ghi được việc vào sổ văn phòng. Kiểm tra tệp dữ liệu trên PC. Z sẽ thử lại.'));
       if (result.duplicate) return;
       if (result.error) return reply(result.error);
+      if (result.member && link.auto && this.work && msg.date >= link.auto.since) {
+        const queued = await this.work.fromGroup(link.projectId, result.id!, {
+          autoId: link.auto.id, hash: result.hash!,
+        }).catch(() => undefined);
+        return reply('Đã giao cho ' + result.member + (queued
+          ? '. Đã xếp hàng soạn nháp. Xem và duyệt trên PC.'
+          : '. Chưa tự soạn được. Mở Hộp việc trên PC để kiểm tra.'));
+      }
       await reply(result.member ? 'Đã giao cho ' + result.member + '.' : 'Đã lưu vào Hộp việc. Chọn người phụ trách trên PC.');
     });
   }

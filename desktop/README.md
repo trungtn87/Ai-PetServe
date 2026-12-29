@@ -1,6 +1,6 @@
 # Z Desk · trợ lý PetServe Z trên máy tính
 
-Trong nhánh này, cửa sổ mở ở [Văn phòng AI](VAN-PHONG.md). Có thể tạo dự án, phân công thủ công, ghi nhớ riêng và dùng chung kỹ năng khi chưa bật nhận lệnh. Trong **Kết nối** của dự án có thể [ghép nhóm Telegram và dùng /giao](VAN-PHONG.md#nhóm-telegram). Các mục của bản 0.6 vẫn ở nhóm **Hệ thống**.
+Trong nhánh này, cửa sổ mở ở [Văn phòng AI](VAN-PHONG.md). Có thể tạo dự án, phân công thủ công, ghi nhớ riêng và dùng chung kỹ năng khi chưa bật nhận lệnh. Trong **Kết nối** của dự án có thể [ghép nhóm Telegram và dùng /giao](VAN-PHONG.md#nhóm-telegram). Trong **Hộp việc**, chọn [AI soạn](VAN-PHONG.md#nhân-viên-ai-soạn-nháp) để xem trước, soạn và duyệt bản nháp. Có thể bật tự soạn riêng cho từng nhóm. Các mục của bản 0.6 vẫn ở nhóm **Hệ thống**.
 
 Z Desk là phần của Z chạy trên máy tính. Mốc D1: chạy MCP server của bạn qua stdio, liệt kê và gọi công cụ từ dòng lệnh. Mốc R1: nhận lệnh có chữ ký từ điện thoại qua Tailscale để tắt máy, khởi động lại, cho máy ngủ và mở UltraViewer. D2 và D4 dùng MCP. Từ bản thử 0.6 có thêm trợ lý soạn chữ. Xem [lộ trình](../docs/ROADMAP.md) và [phiếu chốt](../docs/owner/DECISIONS.md).
 

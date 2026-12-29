@@ -14,6 +14,12 @@ export function officeFile(config: string) {
   return path.join(process.env.LOCALAPPDATA, 'PetServe', 'ZDesk', hash, 'office.v1');
 }
 
+type Task = Office['projects'][number]['tasks'][number];
+
+export function taskHash(task: Task) {
+  return createHash('sha256').update(JSON.stringify([task.id, task.title, task.detail, task.memberId])).digest('hex');
+}
+
 export function officeFor(config: string) {
   return new OfficeStore(officeFile(config), undefined, path.join(path.dirname(config), 'zdesk.office-names.json'));
 }
@@ -94,7 +100,21 @@ export class OfficeStore {
   }
 
   receive(input: IncomingTask) {
-    return this.change(data => dispatch(data, input));
+    return this.change(data => {
+      const { task, ...receipt } = dispatch(data, input);
+      return { ...receipt, hash: task ? taskHash(task) : undefined };
+    });
+  }
+
+  // Không ghi đè việc người dùng vừa sửa trong cửa sổ khác.
+  transition(run: { projectId: string; taskId: string; taskHash: string }, from: Task['status'], to: Task['status']) {
+    return this.change(data => {
+      const project = data.projects.find(p => p.id === run.projectId);
+      const item = project?.tasks.find(t => t.id === run.taskId);
+      if (!item || item.status !== from || taskHash(item) !== run.taskHash) return false;
+      if (from !== to) { item.status = to; data.revision++; }
+      return true;
+    });
   }
 
   private change<T>(run: (data: Office) => T) {

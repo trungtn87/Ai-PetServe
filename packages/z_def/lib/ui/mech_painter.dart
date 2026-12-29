@@ -7,6 +7,7 @@ import '../core/bosses.dart';
 import '../core/pilot.dart';
 import 'art.dart';
 import 'boss_look.dart';
+import 'fx_kit.dart';
 import 'palette.dart';
 import 'zones.dart';
 
@@ -156,11 +157,13 @@ class MechPainter extends CustomPainter {
       math.min(size.width / pilotWidth, size.height / 15);
 
   ZArt? get _art => ZArt.current.value;
+  late FxKit _kit;
   static final _smooth = Paint()..filterQuality = FilterQuality.medium;
 
   @override
   void paint(Canvas canvas, Size size) {
     final cell = cellOf(size);
+    _kit = FxKit(_art, cell);
     canvas
       ..save()
       ..clipRect(Offset.zero & size)
@@ -189,8 +192,9 @@ class MechPainter extends CustomPainter {
     for (final b in run.bombs) {
       _bomb(canvas, b, cell);
     }
+    _bullets(canvas, cell);
     for (final s in run.shots) {
-      s.rocket ? _rocket(canvas, s, cell) : _bullet(canvas, s, cell);
+      if (s.rocket) _rocket(canvas, s, cell);
     }
     // Tên món nằm trên quái và đạn của mình để luôn đọc được lúc chọn cổng.
     for (final g in run.gates) {
@@ -480,8 +484,8 @@ class MechPainter extends CustomPainter {
     labels.draw(
       canvas,
       'Hạ liền ${run.combo ~/ 5 * 5}!',
-      Offset(cell * pilotWidth / 2, cell * pilotHeight - size.height + 118),
-      cell * .5,
+      Offset(cell * pilotWidth / 2, cell * pilotHeight - size.height + 112),
+      cell * .36,
       // Độ mờ chia nấc để không phải dàn lại chữ mỗi khung hình.
       color: GcColors.energy.withValues(alpha: (fade * 5).ceil() / 5),
     );
@@ -641,32 +645,24 @@ class MechPainter extends CustomPainter {
     );
   }
 
-  /// Ba luồng lửa: đốm sáng bay lên, vàng gần máy, đỏ mờ dần ở xa.
+  /// Ba luồng lửa cuộn lên, vàng gần máy, đỏ mờ dần ở xa.
   void _flame(Canvas canvas, double cell) {
     const reach = mechRow - PilotRun.flameTop;
-    final from = Offset(run.x, mechRow - .7) * cell;
-    for (final side in const [-1, 0, 1]) {
-      for (var i = 0; i < 13; i++) {
-        final u = still
-            ? (i + .5) / 13
-            : (i / 13 + run.tick * .02 + (side + 1) * .03) % 1;
-        final sway = still ? 0 : math.sin(i * 2.4 + run.tick * .2) * .14;
-        final p =
-            from +
-            Offset(
-              (side * run.flameHalf(u) * .72 + sway) * cell,
-              -u * (reach - .7) * cell,
-            );
-        _glow(
-          canvas,
-          p,
-          cell * (.3 + u * .95),
-          Color.lerp(const Color(0xffffe08a), const Color(0xffff3a12), u)!,
-          (1 - u * .75) * .9,
-          // Lửa phủ lên sàn chứ không cộng sáng, để sàn xanh vẫn ra màu lửa.
-          BlendMode.srcOver,
-        );
-      }
+    final from = Offset(run.x, mechRow - .75) * cell;
+    for (final side in const [-1, 1, 0]) {
+      _kit.jet(
+        canvas,
+        (u, i) => (
+          from +
+              Offset(
+                side * run.flameHalf(u) * .7 * cell,
+                -u * u.clamp(.55, 1) * (reach - .8) * cell,
+              ),
+          cell * (1 + u * 1.7),
+        ),
+        13,
+        still ? .05 : run.tick * .02 + (side + 1) * .04,
+      );
     }
   }
 
@@ -891,27 +887,29 @@ class MechPainter extends CustomPainter {
     }
   }
 
-  void _bullet(Canvas canvas, PilotShot s, double cell) {
-    final p = Offset(s.x, s.y) * cell;
-    final tail = Offset(s.vx, s.vy) * (cell / 51);
-    final hot = run.surge > 0;
-    canvas
-      ..drawLine(
+  /// Mọi viên đạn thường, vẽ một lượt nên nhiều nòng vẫn nhẹ.
+  void _bullets(Canvas canvas, double cell) {
+    final heads = [
+      for (final s in run.shots)
+        if (!s.rocket) (Offset(s.x, s.y) * cell, math.atan2(s.vy, s.vx)),
+    ];
+    // Đạn dày đặc thì vệt ngắn và nhạt lại, không cháy trắng cả cột.
+    final many = heads.length > 40;
+    final long = cell * (many ? 1 : 1.4);
+    final color = Color(run.surge > 0 ? 0xffff8a3a : 0xffffc85a)
+        .withValues(alpha: many ? .7 : 1);
+    if (_art?.swarm(canvas, 'fx_tracer', heads, long, color) == true) {
+      return;
+    }
+    for (final (p, way) in heads) {
+      _kit.tracer(
+        canvas,
+        p - Offset.fromDirection(way, cell * .4),
         p,
-        p - tail,
-        Paint()
-          ..strokeWidth = cell * .09
-          ..strokeCap = StrokeCap.round
-          ..color = Color(hot ? 0xccff8a2a : 0xbfffb52a),
-      )
-      ..drawLine(
-        p,
-        p - tail * .55,
-        Paint()
-          ..strokeWidth = cell * .045
-          ..strokeCap = StrokeCap.round
-          ..color = const Color(0xfffff6d0),
+        cell * .3,
+        color,
       );
+    }
   }
 
   void _rocket(Canvas canvas, PilotShot s, double cell) {
@@ -919,10 +917,14 @@ class MechPainter extends CustomPainter {
     final back = Offset(-math.cos(a), -math.sin(a)) * cell;
     _glow(canvas, p + back * .24, cell * .34, const Color(0xffff7a1a));
     for (var i = 1; i < 5; i++) {
-      canvas.drawCircle(
-        p + back * (.2 + i * .15),
-        cell * (.034 + i * .027),
-        Paint()..color = Color.fromRGBO(190, 196, 204, .34 - i * .06),
+      _kit.put(
+        canvas,
+        'smoke',
+        .4,
+        p + back * (.2 + i * .2),
+        cell * (.2 + i * .1),
+        turn: i * 1.3,
+        alpha: .8 - i * .15,
       );
     }
     canvas
@@ -993,11 +995,12 @@ class MechPainter extends CustomPainter {
     canvas.restore();
     if (gun && firing && !still) {
       for (final side in const [-1, 1]) {
-        _glow(
+        _kit.muzzle(
           canvas,
           p + Offset(side * cell * .64, -cell * .6),
-          cell * .4,
-          const Color(0xffffd98a),
+          -math.pi / 2,
+          cell * 1.05,
+          run.firedAt + side,
         );
       }
     }
@@ -1019,6 +1022,17 @@ class MechPainter extends CustomPainter {
             PilotRun.droneAt(i) * cell,
             cell * ((i < 2 ? -.4 : .05) + math.sin(run.tick / 14 + i) * .08),
           );
+      final beat = still ? 0 : run.tick ~/ 3 % 2;
+      if (_art?.sprite(
+            canvas,
+            'fx_drone_$beat',
+            o,
+            cell * .95,
+            tint: const Color(0xffb4c8d8),
+          ) ==
+          true) {
+        continue;
+      }
       _glow(canvas, o, cell * .4, const Color(0xff61f2dd), .6);
       _bar(
         canvas,
@@ -1044,29 +1058,50 @@ class MechPainter extends CustomPainter {
     final p = Offset(s.x, s.y) * cell, r = s.radius * cell;
     switch (s.kind) {
       case SparkKind.blast:
-        _glow(canvas, p, r * (.7 + a), const Color(0xffff8a2a), 1 - a);
-        _glow(canvas, p, r * .5, const Color(0xfffff2c0), 1 - a * 1.4);
-        canvas.drawCircle(
+        _kit.boom(
+          canvas,
           p,
-          r * (.3 + a * .7),
-          Paint()
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 3 * (1 - a)
-            ..color = Color.fromRGBO(255, 236, 180, 1 - a),
+          r * 1.1,
+          a,
+          s.tick,
+          dim: _kit.dim(p),
+          still: still,
+        );
+        _glow(
+          canvas,
+          p,
+          r * 1.5,
+          const Color(0xffff9a3a),
+          still ? 0 : (1 - a * 2) * .5,
         );
       case SparkKind.splat:
-        for (var i = 0; i < 8; i++) {
-          canvas.drawCircle(
-            p + Offset.fromDirection(i * .785 + s.x * 3, r * (.4 + a * 1.5)),
-            r * .22 * (1 - a),
-            Paint()
-              ..color = (i.isEven ? GcColors.pulse : const Color(0xff6fb52a))
-                  .withValues(alpha: 1 - a),
+        _kit.put(
+          canvas,
+          'acid',
+          still ? .4 : a,
+          p,
+          r * 3.4,
+          turn: s.x * 3,
+          alpha: still ? 1 - a : 1,
+        );
+      case SparkKind.bolt:
+        if (a < .5) {
+          final to = Offset(s.toX, s.toY) * cell, dim = _kit.dim(to);
+          const violet = Color(0xffa070ff);
+          // Giảm nhấp nháy thì tia đứng yên một hình.
+          final frame = s.tick + s.x.round() + (still ? 0 : run.tick ~/ 4);
+          _kit.arc(canvas, p, to, cell * 1.1, frame, violet, (1 - a * 2) * dim);
+          _kit.put(
+            canvas,
+            'zap',
+            still ? .3 : a * 2,
+            to,
+            cell * 1.4,
+            turn: s.x * 2,
+            plus: true,
+            alpha: (1 - a * 2) * dim,
           );
         }
-        _glow(canvas, p, r * 1.6, GcColors.pulse, (1 - a) * .7);
-      case SparkKind.bolt:
-        if (a < .5) _bolt(canvas, s, cell, 1 - a * 2);
       case SparkKind.struck:
         if (!still) {
           _glow(canvas, p, cell * (1 + a), const Color(0xffc04aff), 1 - a);
@@ -1125,42 +1160,15 @@ class MechPainter extends CustomPainter {
     }
     final u = (a - .25) / .75;
     _glow(canvas, p, cell * (.6 + u * .4), cold, 1 - u);
-    for (var i = 0; i < 6; i++) {
-      canvas.drawCircle(
-        p + Offset.fromDirection(i * 1.047 + .4, cell * (.2 + u * .5)),
-        cell * .07 * (1 - u),
-        Paint()..color = const Color(0xffe6f8ff),
-      );
-    }
-  }
-
-  void _bolt(Canvas canvas, Spark s, double cell, double alpha) {
-    final from = Offset(s.x, s.y) * cell, to = Offset(s.toX, s.toY) * cell;
-    // Giảm nhấp nháy thì tia đứng yên một hình.
-    final rng = math.Random(s.tick + (still ? 0 : run.tick ~/ 4) + s.x.round());
-    final path = Path()..moveTo(from.dx, from.dy);
-    for (var i = 1; i < 7; i++) {
-      final q = Offset.lerp(from, to, i / 7)!;
-      path.lineTo(
-        q.dx + (rng.nextDouble() - .5) * cell * .37,
-        q.dy + (rng.nextDouble() - .5) * cell * .37,
-      );
-    }
-    path.lineTo(to.dx, to.dy);
-    for (final (width, color, a) in const [
-      (9.0, Color(0xffa070ff), .4),
-      (4.0, Color(0xffc8a8ff), 1.0),
-      (1.6, Colors.white, 1.0),
-    ]) {
-      canvas.drawPath(
-        path,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = width
-          ..color = color.withValues(alpha: a * alpha),
-      );
-    }
-    _glow(canvas, to, cell * .5, const Color(0xffb48cff), alpha);
+    _kit.put(
+      canvas,
+      'ice',
+      still ? .45 : u,
+      p,
+      cell * 1.8,
+      turn: p.dx,
+      alpha: still ? 1 - u : 1,
+    );
   }
 
   @override

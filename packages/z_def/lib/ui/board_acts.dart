@@ -2,7 +2,7 @@ part of 'board_painter.dart';
 
 extension _BossDisplay on BoardPainter {
   void _acts(Canvas canvas, Size size, Mother m, Offset p, double cell) {
-    final age = game.tick - m.attackAt;
+    final age = _time - m.attackAt;
     if (age >= 0 && age < 21 && !game.progress.reduced) {
       _impact(canvas, m, p, cell, age / 21);
     }

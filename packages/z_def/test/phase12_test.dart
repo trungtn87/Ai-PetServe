@@ -104,6 +104,22 @@ void main() {
       expect(index[zone.chiefFrame], contains(zone.chiefFrame));
     }
     expect(frames, {
+      // Bản 8: lửa, khói, sét, băng, axit dùng chung ba chế độ.
+      for (final (name, count) in const [
+        ('fire', 12),
+        ('smoke', 10),
+        ('spark', 8),
+        ('steel', 7),
+        ('ice', 8),
+        ('acid', 8),
+        ('zap', 8),
+        ('arc', 8),
+        ('muzzle', 3),
+        ('flame', 6),
+        ('drone', 2),
+      ])
+        for (var i = 0; i < count; i++) 'fx_${name}_$i',
+      ...['fx_ring', 'fx_goo', 'fx_scorch', 'fx_beam', 'fx_tracer'],
       for (final s in ['truck', 'truckl', 'truckr'])
         for (var i = 0; i < 2; i++) '${s}_$i',
       for (final s in ['driller', 'hive'])
@@ -205,7 +221,12 @@ void main() {
     expect(mad, lessThanOrEqualTo(180000));
     final missions = File('${art.path}/missions.webp').lengthSync();
     expect(missions, lessThanOrEqualTo(130000));
-    expect(bytes - machines - mad - missions, lessThan(5 * 1024 * 1024));
+    final effects = File('${art.path}/fx.webp').lengthSync();
+    expect(effects, lessThanOrEqualTo(280000));
+    expect(
+      bytes - machines - mad - missions - effects,
+      lessThan(5 * 1024 * 1024),
+    );
   });
 
   test('Quái, trùm và máy có dáng đi, dáng đánh thật; tranh dưới 6,2 MB', () {

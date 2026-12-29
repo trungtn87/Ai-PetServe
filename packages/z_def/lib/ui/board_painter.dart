@@ -13,6 +13,7 @@ import 'art.dart';
 import 'board_fx.dart';
 import 'boss_look.dart';
 import 'evolution_view.dart';
+import 'fx_kit.dart';
 import 'mech_painter.dart' show RigLook;
 import 'palette.dart';
 import 'zones.dart';
@@ -23,6 +24,7 @@ part 'board_core.dart';
 part 'board_machine.dart';
 part 'board_acts.dart';
 part 'board_missions.dart';
+part 'board_shots.dart';
 
 /// Tất cả tọa độ chạm và vẽ dùng chung hình chữ nhật 7 × 14. Tranh sàn và
 /// quái được tràn ra ngoài hình này, nơi đặt bảng tự cắt mép.
@@ -38,7 +40,12 @@ class BoardPainter extends CustomPainter {
     this.dragging,
     this.hover,
     this.finger,
-  }) : super(repaint: ZArt.current);
+  }) : super(
+         repaint: fx == null
+             ? ZArt.current
+             : Listenable.merge([ZArt.current, fx.pace]),
+       );
+
   final Fusion? fusion;
   final Game game;
   final int? selected;
@@ -65,7 +72,24 @@ class BoardPainter extends CustomPainter {
   int get _calm => game.progress.reduced ? 0 : game.tick;
 
   // Nhịp của các vụ nổ, chạy tiếp một lúc sau khi trận ngã ngũ.
-  int get _now => game.tick + (fx?.after.round() ?? 0);
+  double get _now => _time + (fx?.after ?? 0);
+
+  double get _part => fx?.pace.value ?? 1;
+
+  // Thời điểm đang vẽ, chậm hơn luật chưa tới một nhịp.
+  double get _time => game.tick - 1 + _part;
+
+  /// Chỗ đang vẽ của [who], nằm giữa nhịp trước và nhịp này.
+  Offset _glide(Object who, Offset now, double w, double h) {
+    final from = _part == 1 ? null : fx?.was[who];
+    if (from == null) return now;
+    final before = Offset(from.dx * w, from.dy * h);
+    // Nhảy quá một ô là chui đất, bị ném hoặc sang đường khác.
+    if ((before - now).distanceSquared > w * w) return now;
+    return Offset.lerp(before, now, _part)!;
+  }
+
+  late FxKit _kit;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -73,6 +97,7 @@ class BoardPainter extends CustomPainter {
     _width = w;
     _height = h;
     final cell = math.min(w, h);
+    _kit = FxKit(_art, cell);
     Offset center(int c, int r) => Offset((c - .5) * w, (r - .5) * h);
     _floor(canvas, size, w, h);
     _map(canvas, w, h, cell);
@@ -87,6 +112,7 @@ class BoardPainter extends CustomPainter {
     }
     _splats(canvas, w, h, cell);
     _zones(canvas, w, h, cell);
+    _lamps(canvas, w, h, cell);
     if (game.machine case final machine?) _machine(canvas, machine, w, h);
     final slot = selected;
     if (slot != null) {
@@ -143,14 +169,13 @@ class BoardPainter extends CustomPainter {
     }
     _deaths(canvas, size, w, h, cell);
 
-    for (final (i, e) in game.shots.indexed) {
+    for (final e in game.shots) {
       _attack(
         canvas,
         cell,
         e,
         center(slotColumn(e.from), slotRow(e.from)) - Offset(0, cell * .5),
         Offset((e.x - .5) * w, e.y.clamp(.35, _reach) * h),
-        i < 6,
       );
     }
     _clouds(canvas, w, h, cell);
@@ -250,7 +275,7 @@ class BoardPainter extends CustomPainter {
     _bossMoves(canvas, w, h, cell);
     _numbers(canvas, size, cell);
     _skill(canvas, size, cell);
-    _combo(canvas, size, cell);
+    _combo(canvas, size);
     if (game.mission case final m?) _missionArt(canvas, m, size, cell);
     if (chapterOf(game.level) >= 12 &&
         !(game is AreaGame && (game as AreaGame).run.area.region == 1)) {
@@ -683,13 +708,13 @@ class BoardPainter extends CustomPainter {
     bool alive(int column) =>
         m.pods.any((pod) => pod.column == column && pod.hp > 0);
     if (m.mad && !game.progress.reduced) {
-      if (m.casting) p += Offset(cell * .04 * math.sin(game.tick), 0);
-      final age = game.tick - m.attackAt;
+      if (m.casting) p += Offset(cell * .04 * math.sin(_time), 0);
+      final age = _time - m.attackAt;
       if (age >= 0 && age < 21) {
         p += Offset(0, (_height * 13 - p.dy) * math.sin(math.pi * age / 21));
       }
     }
-    final age = game.tick - m.castAt;
+    final age = _time - m.castAt;
     final art = _art;
     final drawn =
         art != null &&
@@ -881,7 +906,7 @@ class BoardPainter extends CustomPainter {
       return;
     }
     if (boss && r.core && game.bossActs) return;
-    if (boss || r.hp < r.maxHp) {
+    if (boss || r.hp < r.maxHp && _showsHealth(r)) {
       final width = cell * (boss ? (r.core ? 1.7 : .8) : .5 + .16 * k);
       final top = p.dy - cell * (boss && r.core ? .95 : .62 * k + .04);
       _bar(
@@ -1237,32 +1262,6 @@ class BoardPainter extends CustomPainter {
     frame: _calm ~/ 5 + tower.slot,
   );
 
-  void _numbers(Canvas canvas, Size size, double cell) {
-    for (final n in game.numbers) {
-      final age = game.tick - n.tick;
-      final point =
-          _movingCenter(n.target, size) - Offset(0, cell * (.72 + age * .03));
-      final label = n.amount < 1000
-          ? (n.amount / 1000).toStringAsFixed(1)
-          : '${(n.amount / 1000).round()}';
-      final big = n.amount >= 50000;
-      _text(
-        canvas,
-        label,
-        point,
-        cell * (big ? .46 : .36),
-        n.modifier > 0
-            ? GcColors.energy
-            : n.modifier < 0
-            ? const Color(0xffc3cbd3)
-            : Colors.white,
-        bold: true,
-        outline: true,
-        opacity: ((20 - age) / 7).clamp(0, 1),
-      );
-    }
-  }
-
   void _badge(
     Canvas canvas,
     Size size,
@@ -1270,6 +1269,8 @@ class BoardPainter extends CustomPainter {
     String label, {
     bool right = false,
   }) {
+    // Vào đợt vài giây thì chỉ còn biểu tượng, nhường chỗ cho quái.
+    final short = game.fighting && game.waveTick > 4 * hz;
     final painter = TextPainter(
       text: TextSpan(
         children: [
@@ -1282,7 +1283,7 @@ class BoardPainter extends CustomPainter {
             ),
           ),
           TextSpan(
-            text: ' $label',
+            text: short ? '' : ' $label',
             style: textStyle.copyWith(
               fontSize: 12,
               color: GcColors.text,

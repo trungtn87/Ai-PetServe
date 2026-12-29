@@ -30,41 +30,6 @@ extension _Effects on BoardPainter {
     );
   }
 
-  void _puff(Canvas canvas, Offset c, double radius, Color color, double a) {
-    canvas.drawCircle(c, radius, Paint()..color = color.withValues(alpha: a));
-    canvas.drawCircle(
-      c - Offset(radius * .2, radius * .25),
-      radius * .5,
-      Paint()..color = Colors.white.withValues(alpha: a * .3),
-    );
-  }
-
-  void _flame(Canvas canvas, Offset base, double tall, [double alpha = 1]) {
-    for (final (k, color) in const [
-      (1.0, Color(0xffff6a1c)),
-      (.6, Color(0xffffd24a)),
-    ]) {
-      final t = tall * k;
-      canvas.drawPath(
-        Path()
-          ..moveTo(base.dx, base.dy - t)
-          ..quadraticBezierTo(
-            base.dx + t * .55,
-            base.dy - t * .2,
-            base.dx,
-            base.dy + t * .12,
-          )
-          ..quadraticBezierTo(
-            base.dx - t * .55,
-            base.dy - t * .2,
-            base.dx,
-            base.dy - t,
-          ),
-        Paint()..color = color.withValues(alpha: .92 * alpha),
-      );
-    }
-  }
-
   void _flake(Canvas canvas, Offset c, double r, [double alpha = 1]) {
     final paint = Paint()
       ..color = const Color(0xffe6faff).withValues(alpha: alpha)
@@ -200,122 +165,6 @@ extension _Effects on BoardPainter {
     }
   }
 
-  /// Bãi nhầy trên sàn của quái đã chết, mờ dần.
-  void _splats(Canvas canvas, double w, double h, double cell) {
-    for (final d in fx?.deaths ?? const <Death>[]) {
-      final age = (_now - d.tick) / BoardFx.splatTicks;
-      if (age < 0 || age > 1) continue;
-      final c = _spot(d, w, h) + Offset(0, cell * .2);
-      final spread = math.min(1.0, .5 + age * 4) * d.size * cell;
-      final paint = Paint()
-        ..color = const Color(0xff7fcf2e).withValues(alpha: (1 - age) * .6);
-      canvas.drawOval(
-        Rect.fromCenter(center: c, width: spread * .8, height: spread * .42),
-        paint,
-      );
-      for (var i = 0; i < 5; i++) {
-        final a = d.id * 1.7 + i * 1.3;
-        final p = c + Offset(math.cos(a) * .52, math.sin(a) * .28) * spread;
-        canvas.drawOval(
-          Rect.fromCenter(
-            center: p,
-            width: spread * (.12 + .05 * (i % 3)),
-            height: spread * (.08 + .03 * (i % 3)),
-          ),
-          paint,
-        );
-      }
-    }
-  }
-
-  static Offset _spot(Death d, double w, double h) =>
-      Offset((d.column - .5) * w, d.y.clamp(.35, BoardPainter._reach) * h);
-
-  /// Quái nổ thành khói nhầy, tia năng lượng bay về ô năng lượng phía trên.
-  void _deaths(Canvas canvas, Size size, double w, double h, double cell) {
-    if (game.progress.reduced) return;
-    final all = fx?.deaths ?? const <Death>[];
-    for (final (i, d) in all.indexed) {
-      final age = _now - d.tick;
-      final c = _spot(d, w, h);
-      // Đông quá thì chỉ những vụ mới nhất có tia, để không giật.
-      if (age < 11 && i >= all.length - 12) _shatter(canvas, c, d, age, cell);
-      if (age < 14) {
-        final u = age / 14, reach = cell * d.size * (.2 + u * .55);
-        for (var i = 0; i < 7; i++) {
-          final a = d.id + i * .9;
-          _puff(
-            canvas,
-            c + Offset(math.cos(a), math.sin(a) * .8 - u * .4) * reach,
-            cell * d.size * (.2 - .12 * u),
-            i.isEven ? const Color(0xff8fe03a) : const Color(0xff9fb06a),
-            (1 - u) * .85,
-          );
-        }
-      }
-      if (game is! AreaGame && age >= 4 && age < 24 && d.size > .5) {
-        final u = (age - 4) / 20;
-        final goal = Offset(size.width * .74, -h * .7);
-        final p =
-            Offset.lerp(c, goal, u * u)! -
-            Offset(0, math.sin(u * math.pi) * cell * .8);
-        _glow(canvas, p, cell * .34, GcColors.energy, .7 * (1 - u * .4));
-        _bolt(canvas, p, cell * .24, 1 - u * .4);
-      }
-    }
-  }
-
-  /// Vụ nổ theo màu của tháp hạ quái: lóe, vòng loang và các tia bắn ra.
-  void _shatter(Canvas canvas, Offset c, Death d, int age, double cell) {
-    final u = age / 11, size = cell * d.size;
-    final color = d.by == null ? GcColors.energy : GcColors.tower(d.by!);
-    final light = Color.lerp(color, Colors.white, .55)!;
-    _glow(canvas, c, size * (.7 + u * .5), color, 1 - u);
-    canvas.drawCircle(
-      c,
-      size * (.25 + u * .65),
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = size * .12 * (1 - u)
-        ..color = light.withValues(alpha: 1 - u),
-    );
-    final ray = Paint()
-      ..strokeCap = StrokeCap.round
-      ..strokeWidth = size * .09 * (1 - u * .7);
-    for (var i = 0; i < 9; i++) {
-      final a = d.id * 1.3 + i * .698;
-      final reach = size * (i.isEven ? .95 : .7) * math.sqrt(u);
-      final dir = Offset.fromDirection(a);
-      ray.color = (i.isEven ? light : color).withValues(alpha: 1 - u);
-      canvas.drawLine(
-        c + dir * (reach * .55),
-        c + dir * (reach + size * .12),
-        ray,
-      );
-    }
-  }
-
-  /// Chữ đếm số quái vừa hạ liền nhau.
-  void _combo(Canvas canvas, Size size, double cell) {
-    final f = fx;
-    if (f == null || f.combo < BoardFx.comboFrom || game.progress.reduced) {
-      return;
-    }
-    final age = _now - f.comboAt;
-    if (age < 0 || age > BoardFx.comboGap) return;
-    final pop = 1 + math.max(0.0, .25 - age * .06);
-    final alpha = (2 - age * 2 / BoardFx.comboGap).clamp(0.0, 1.0);
-    _text(
-      canvas,
-      'Hạ liền ${f.combo}!',
-      Offset(size.width / 2, size.height * .15),
-      cell * .52 * pop,
-      GcColors.energy.withValues(alpha: alpha),
-      bold: true,
-      outline: true,
-    );
-  }
-
   /// Chiêu của ba trùm mới.
   void _bossMoves(Canvas canvas, double w, double h, double cell) {
     final m = game.mother;
@@ -323,7 +172,7 @@ extension _Effects on BoardPainter {
     final still = game.progress.reduced;
     Offset at(double column, double y) => Offset((column - .5) * w, y * h);
     final mouth = at(4, m.core.y + .6);
-    final burst = game.tick - m.burstAt;
+    final burst = _time - m.burstAt;
     if (burst >= 0 && burst < 16 && !still) {
       final u = burst / 16;
       final c = m.kind == BossKind.giant
@@ -339,7 +188,7 @@ extension _Effects on BoardPainter {
           ..color = m.kind.color.withValues(alpha: 1 - u),
       );
     }
-    final age = game.tick - m.castAt;
+    final age = _time - m.castAt;
     if (age < 0 || age >= 18) return;
     final u = age / 18;
     for (final target in m.targets) {
@@ -492,7 +341,7 @@ extension _Effects on BoardPainter {
       );
       final fly = game.progress.reduced
           ? 1.0
-          : ((game.tick - j.born) / Gadgets.fuse).clamp(0.0, 1.0);
+          : ((_time - j.born) / Gadgets.fuse).clamp(0.0, 1.0);
       final from = Offset(
         (j.source.column - .5) * w,
         (slotRow(j.source.slot) - 1) * h,
@@ -514,9 +363,11 @@ extension _Effects on BoardPainter {
   /// Chó máy đang ở ngoài chuồng.
   void _dogs(Canvas canvas, double w, double h, double cell) {
     for (final d in game.dogs) {
-      final p = Offset(
-        (d.x - .5) * w,
-        d.y.clamp(.35, BoardPainter._reach + .6) * h,
+      final p = _glide(
+        d,
+        Offset((d.x - .5) * w, d.y.clamp(.35, BoardPainter._reach + .6) * h),
+        w,
+        h,
       );
       final biting = d.state == DogState.bite;
       final color = GcColors.tower(TowerType.kennel);
@@ -530,7 +381,7 @@ extension _Effects on BoardPainter {
       );
       if (d.fierce) _glow(canvas, p, cell * .8, color, .8);
       final lunge = biting && !game.progress.reduced
-          ? math.sin(game.tick * .8) * cell * .06
+          ? math.sin(_time * .8) * cell * .06
           : 0.0;
       final frame = biting ? 0 : _calm ~/ 2 % 6;
       final name = d.state == DogState.back ? 'dogb_$frame' : 'dog_$frame';
@@ -577,53 +428,10 @@ extension _Effects on BoardPainter {
     }
   }
 
-  void _toxic(Canvas canvas, Offset p, double cell, double alpha) {
-    for (var i = 0; i < 8; i++) {
-      final a = i * 2.4 + _calm * .03;
-      final d = cell * (.06 + .055 * i);
-      _glow(
-        canvas,
-        p + Offset(math.cos(a) * d * 1.1, math.sin(a) * d * .7),
-        cell * .36,
-        i % 3 == 0 ? const Color(0xffd0f05a) : const Color(0xffb45cf0),
-        alpha * .7,
-      );
-    }
-  }
-
-  /// Bom nổ lần lượt dọc hàng được gọi Không kích.
-  void _strike(Canvas canvas, Size size, double w, double h, double cell) {
-    final rows = [game.strikeRow, game.secondRow].nonNulls;
-    for (final row in rows) {
-      canvas.drawRect(
-        Rect.fromLTWH(0, (row - 1) * h, size.width, h),
-        Paint()..color = GcColors.enemyFast.withValues(alpha: .28),
-      );
-    }
-    final f = fx;
-    if (f == null) return;
-    final age = game.tick - f.strikeAt;
-    if (age < 0 || age > 24) return;
-    for (final row in [f.strikeRow, f.strikeSecond].nonNulls) {
-      for (var c = 1; c <= columns; c++) {
-        final u = (age - (c - 1) * 1.3) / 15;
-        if (u < 0 || u > 1) continue;
-        _blast(
-          canvas,
-          Offset((c - .5) * w, (row - .5) * h),
-          cell * .8,
-          u,
-          const Color(0xffffa030),
-          particles: c.isOdd,
-        );
-      }
-    }
-  }
-
   /// Vá tường sáng dọc tường, Xung điện lan từ tường lên hết sàn.
   void _skill(Canvas canvas, Size size, double cell) {
     final f = fx;
-    final age = f == null ? 99 : game.tick - f.skillAt;
+    final age = f == null ? 99 : _time - f.skillAt;
     if (age < 0 || age > 20) return;
     final u = age / 20;
     final wall = size.height * 13 / wallRow;
@@ -667,469 +475,6 @@ extension _Effects on BoardPainter {
     }
   }
 
-  void _blast(
-    Canvas canvas,
-    Offset c,
-    double radius,
-    double u,
-    Color color, {
-    bool particles = true,
-  }) {
-    final ease = 1 - math.pow(1 - u, 3).toDouble();
-    _glow(canvas, c, radius * (.5 + ease * .7), color, 1 - u);
-    _glow(canvas, c, radius * (.3 + ease * .3), const Color(0xfffff6c8), 1 - u);
-    canvas.drawOval(
-      Rect.fromCenter(
-        center: c,
-        width: radius * 2 * (.3 + ease * .7),
-        height: radius * 1.5 * (.3 + ease * .7),
-      ),
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1 + radius * .1 * (1 - u)
-        ..color = const Color(0xfffff0b8).withValues(alpha: 1 - u),
-    );
-    if (!particles || game.progress.reduced) return;
-    for (var i = 0; i < 6; i++) {
-      final d = Offset.fromDirection(i * math.pi / 3 + .4, radius * ease);
-      final p = c + Offset(d.dx, d.dy * .75 - radius * .2 * ease);
-      _puff(
-        canvas,
-        p,
-        radius * .16 * (1.2 - u),
-        const Color(0xff8a939c),
-        (1 - u) * .7,
-      );
-      canvas.drawCircle(
-        c + d * .7,
-        radius * .06 * (1 - u) + 1,
-        Paint()..color = color.withValues(alpha: 1 - u),
-      );
-    }
-  }
-
-  void _attack(
-    Canvas canvas,
-    double cell,
-    Shot e,
-    Offset start,
-    Offset end,
-    bool particles,
-  ) {
-    final age = (game.tick - e.tick) / 15;
-    final color = GcColors.tower(e.type);
-    final opacity = ((1 - age) * 2).clamp(0.0, 1.0);
-    final progress = math.min(1.0, age * 1.6);
-    final after = ((age - .625) / .375).clamp(0.0, 1.0);
-    final landed = progress == 1;
-    final shell = e.type == TowerType.cannon || e.type == TowerType.mortar;
-    Offset at(double u) =>
-        Offset.lerp(start, end, u)! -
-        Offset(0, shell ? cell * 6 * u * (1 - u) : 0);
-    final head = at(progress);
-    final angle = progress < .04
-        ? (end - start).direction
-        : (head - at(progress - .04)).direction;
-
-    void line(List<Offset> points, double width, Color tint, double alpha) {
-      final path = Path()..moveTo(points.first.dx, points.first.dy);
-      for (final p in points.skip(1)) {
-        path.lineTo(p.dx, p.dy);
-      }
-      canvas.drawPath(
-        path,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeCap = StrokeCap.round
-          ..strokeJoin = StrokeJoin.round
-          ..strokeWidth = cell * width
-          ..color = tint.withValues(alpha: (alpha * opacity).clamp(0, 1)),
-      );
-    }
-
-    void star(double size) => canvas.drawPath(
-      _burst(end, cell * size * (.5 + after), 6, e.tick * 1.0),
-      Paint()..color = const Color(0xfffffbd0).withValues(alpha: 1 - after),
-    );
-
-    switch (e.type) {
-      case TowerType.gun:
-        if (landed) {
-          star(.34);
-          break;
-        }
-        for (final back in [0.0, .16]) {
-          final u = progress - back;
-          if (u < 0) continue;
-          final p = at(u);
-          final tail = Offset.fromDirection(angle, cell * .75);
-          final side = Offset.fromDirection(angle + math.pi / 2, cell * .07);
-          canvas.drawPath(
-            Path()
-              ..moveTo(p.dx - tail.dx, p.dy - tail.dy)
-              ..lineTo(p.dx + side.dx, p.dy + side.dy)
-              ..lineTo(p.dx - side.dx, p.dy - side.dy)
-              ..close(),
-            Paint()..color = const Color(0xb3ffe98a),
-          );
-          canvas.save();
-          canvas.translate(p.dx, p.dy);
-          canvas.rotate(angle);
-          canvas.scale(cell / 52);
-          final slug = Path()
-            ..moveTo(14, 0)
-            ..lineTo(3, -5)
-            ..lineTo(-8, -5)
-            ..lineTo(-8, 5)
-            ..lineTo(3, 5)
-            ..close();
-          canvas.drawPath(slug, Paint()..color = const Color(0xfffff0a0));
-          canvas.drawPath(
-            slug,
-            Paint()
-              ..style = PaintingStyle.stroke
-              ..strokeWidth = 1.6
-              ..color = const Color(0xffb8780a),
-          );
-          canvas.restore();
-        }
-      case TowerType.cannon || TowerType.mortar:
-        final fire = e.type == TowerType.mortar;
-        if (landed) {
-          _blast(
-            canvas,
-            end,
-            cell * math.max(.8, e.radius),
-            after,
-            fire ? const Color(0xffff7a1c) : const Color(0xffffb13a),
-            particles: particles,
-          );
-          break;
-        }
-        for (var i = 1; i <= 4; i++) {
-          final u = progress - i * .06;
-          if (u < 0) break;
-          if (fire) {
-            _glow(
-              canvas,
-              at(u),
-              cell * (.34 - i * .05),
-              const Color(0xffff8a2a),
-              .8 - i * .15,
-            );
-          } else {
-            _puff(
-              canvas,
-              at(u),
-              cell * (.1 + .03 * i),
-              const Color(0xffa3adb7),
-              .5 - i * .1,
-            );
-          }
-        }
-        if (fire) _glow(canvas, head, cell * .5, const Color(0xffffab3a));
-        canvas.drawCircle(
-          head,
-          cell * (fire ? .19 : .2),
-          Paint()
-            ..color = fire ? const Color(0xff7a2f1a) : const Color(0xff2a313b),
-        );
-        canvas.drawCircle(
-          head - Offset(cell * .05, cell * .06),
-          cell * (fire ? .11 : .07),
-          Paint()
-            ..color = fire ? const Color(0xffffcf4a) : const Color(0xffaebac6),
-        );
-      case TowerType.ice:
-        final dir = Offset.fromDirection((end - start).direction + math.pi / 2);
-        canvas.drawPath(
-          Path()
-            ..moveTo(start.dx, start.dy)
-            ..lineTo((end + dir * cell * .34).dx, (end + dir * cell * .34).dy)
-            ..lineTo((end - dir * cell * .34).dx, (end - dir * cell * .34).dy)
-            ..close(),
-          Paint()
-            ..color = const Color(0xffbdf3ff).withValues(alpha: .3 * opacity),
-        );
-        line([start, end], .06, const Color(0xffeafcff), .7);
-        for (var i = 0; i < 6; i++) {
-          final u = (i / 6 + _calm * .035) % 1;
-          final p =
-              Offset.lerp(start, end, u)! +
-              dir * cell * .3 * u * math.sin(i * 2.3);
-          _flake(canvas, p, cell * (.06 + .07 * u), opacity);
-        }
-        _glow(canvas, end, cell * .5, const Color(0xffa8ecff), .8 * opacity);
-      case TowerType.antiAir:
-        for (var i = 0; i < 3; i++) {
-          final u = progress - i * .1;
-          if (u < 0) break;
-          final p = at(u);
-          final r = cell * (.42 - i * .09) * (landed ? 1 + after : 1);
-          canvas.save();
-          canvas.translate(p.dx, p.dy);
-          canvas.rotate(game.tick * .9 + i);
-          final paint = Paint()
-            ..style = PaintingStyle.stroke
-            ..strokeCap = StrokeCap.round
-            ..strokeWidth = cell * (.09 - i * .02)
-            ..color = (i == 0 ? Colors.white : color).withValues(
-              alpha: opacity * (1 - i * .25),
-            );
-          for (var arm = 0; arm < 3; arm++) {
-            canvas.rotate(math.pi * 2 / 3);
-            canvas.drawArc(
-              Rect.fromCircle(center: Offset.zero, radius: r),
-              0,
-              1.3,
-              false,
-              paint,
-            );
-          }
-          canvas.restore();
-        }
-      case TowerType.beam:
-        final k = .08 + .1 * e.intensity;
-        line([start, end], k * 2.6, color, .35);
-        line([start, end], k, color, 1);
-        line([start, end], k * .4, Colors.white, .95);
-        _glow(canvas, start, cell * .34, color, opacity);
-        _glow(canvas, end, cell * (.45 + .3 * e.intensity), color, opacity);
-        _glow(canvas, end, cell * .24, Colors.white, opacity);
-      case TowerType.coil:
-        final cross = Offset.fromDirection(
-          (end - start).direction + math.pi / 2,
-          cell,
-        );
-        for (final strand in [0, 1]) {
-          final points = [
-            start,
-            for (var i = 1; i < 9; i++)
-              Offset.lerp(start, end, i / 9)! +
-                  cross *
-                      (.24 *
-                          math.sin(
-                            i * 12.9 +
-                                strand * 5 +
-                                (game.progress.reduced ? 0 : game.tick ~/ 2) *
-                                    4.1 +
-                                e.tick,
-                          )),
-            end,
-          ];
-          if (strand == 0) line(points, .2, color, .35);
-          line(points, strand == 0 ? .075 : .035, color, .95);
-          if (strand == 0) line(points, .03, Colors.white, 1);
-        }
-        _glow(canvas, end, cell * .7, color, opacity * .9);
-        if (!game.progress.reduced) {
-          _glow(canvas, end, cell * .34, Colors.white, opacity);
-        }
-      case TowerType.spore:
-        _toxic(canvas, head, cell * (landed ? 1 + after * .5 : .7), opacity);
-        if (!landed) {
-          canvas.drawCircle(
-            head,
-            cell * .13,
-            Paint()..color = const Color(0xff8a35c9),
-          );
-          canvas.drawCircle(
-            head - Offset(cell * .04, cell * .04),
-            cell * .05,
-            Paint()..color = const Color(0xffeaff9a),
-          );
-        }
-      case TowerType.vine:
-        // Móc bay tới rồi giữ dây căng cho tới khi mờ hẳn.
-        line([start, head], .1, GcColors.edge, 1);
-        line([start, head], .055, const Color(0xffb9c5d1), 1);
-        canvas.save();
-        canvas.translate(head.dx, head.dy);
-        canvas.rotate(angle);
-        canvas.scale(cell / 52);
-        final hook = Path()
-          ..moveTo(-6, 0)
-          ..lineTo(6, 0)
-          ..moveTo(12, -9)
-          ..quadraticBezierTo(16, 0, 4, 0)
-          ..moveTo(12, 9)
-          ..quadraticBezierTo(16, 0, 4, 0);
-        for (final (width, tint) in const [
-          (7.0, GcColors.edge),
-          (4.0, Color(0xffffc21f)),
-        ]) {
-          canvas.drawPath(
-            hook,
-            Paint()
-              ..style = PaintingStyle.stroke
-              ..strokeCap = StrokeCap.round
-              ..strokeWidth = width
-              ..color = tint.withValues(alpha: opacity),
-          );
-        }
-        canvas.restore();
-      case TowerType.seer:
-        line([start, end], .16, _sight, .3);
-        line([start, end], .05, const Color(0xffffc4e2), .9);
-        _glow(canvas, start, cell * .4, _sight, opacity);
-        _glow(canvas, end, cell * .5, _sight, opacity * .9);
-      case TowerType.jar:
-        _blast(
-          canvas,
-          end,
-          cell * e.radius,
-          age.clamp(0, 1),
-          const Color(0xff9be23a),
-          particles: particles,
-        );
-        _toxic(canvas, end, cell * e.radius * (.7 + age * .4), opacity * .8);
-      case TowerType.kennel:
-        // Hai hàm răng khép lại ở chỗ cắn.
-        final shut = (1 - (age * 4).clamp(0.0, 1.0)) * cell * .3;
-        for (final side in const [-1.0, 1.0]) {
-          final jaw = Path();
-          for (var i = 0; i < 4; i++) {
-            final x = end.dx + (i - 1.5) * cell * .17;
-            final y = end.dy + side * (shut + cell * .1);
-            jaw
-              ..moveTo(x - cell * .08, y + side * cell * .1)
-              ..lineTo(x, y - side * cell * .1)
-              ..lineTo(x + cell * .08, y + side * cell * .1)
-              ..close();
-          }
-          canvas.drawPath(
-            jaw,
-            Paint()..color = Colors.white.withValues(alpha: opacity),
-          );
-          canvas.drawPath(
-            jaw,
-            Paint()
-              ..style = PaintingStyle.stroke
-              ..strokeWidth = 1.6
-              ..color = color.withValues(alpha: opacity),
-          );
-        }
-        _glow(canvas, end, cell * .5, color, opacity * .7);
-      case TowerType.swamp:
-        canvas.drawOval(
-          Rect.fromCenter(
-            center: end + Offset(0, cell * .2),
-            width: cell * (.4 + age),
-            height: cell * (.2 + age * .5),
-          ),
-          Paint()
-            ..color = const Color(0xffe4f46a).withValues(alpha: opacity)
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 2.5,
-        );
-        for (var i = 0; i < 4; i++) {
-          final x = (i - 1.5) * cell * .22;
-          canvas.drawCircle(
-            end + Offset(x, cell * (.2 - math.sin(age * math.pi) * .4)),
-            cell * .06,
-            Paint()..color = const Color(0xffd2f03a).withValues(alpha: opacity),
-          );
-        }
-    }
-    if (e.fusion case final f?) {
-      _fused(canvas, cell, f, start, head, end, opacity, line);
-    }
-  }
-
-  /// Dấu của hệ thứ hai thêm vào đạn tháp ghép.
-  void _fused(
-    Canvas canvas,
-    double cell,
-    Fusion f,
-    Offset start,
-    Offset head,
-    Offset end,
-    double opacity,
-    void Function(List<Offset>, double, Color, double) line,
-  ) {
-    final second = GcColors.tower(f.other);
-    switch (f) {
-      case Fusion.toxicSwamp || Fusion.toxicCloud || Fusion.thornPoison:
-        _toxic(canvas, head, cell * .6, opacity);
-      case Fusion.rain:
-        for (var i = -1; i <= 1; i++) {
-          final p = end + Offset(i * cell * .28, 0);
-          line([p, p + Offset(-.08 * cell, .42 * cell)], .06, second, 1);
-        }
-      case Fusion.light:
-        for (final sign in [-1, 1]) {
-          final d = Offset(sign * cell * .14, 0);
-          line([start + d, end + d], .045, second, .9);
-        }
-      case Fusion.twister:
-        for (var i = 0; i < 4; i++) {
-          _flame(
-            canvas,
-            head + Offset.fromDirection(game.tick * .5 + i * 1.57, cell * .3),
-            cell * .3,
-            opacity,
-          );
-        }
-      case Fusion.snow:
-        for (var i = 0; i < 6; i++) {
-          _flake(
-            canvas,
-            head + Offset.fromDirection(i * math.pi / 3, cell * .42),
-            cell * .11,
-            opacity,
-          );
-        }
-      case Fusion.grove:
-        for (var i = -1; i <= 1; i++) {
-          canvas.drawPath(
-            _polygon(
-              head + Offset(i * cell * .24, 0),
-              cell * .15,
-              3,
-              -math.pi / 2,
-            ),
-            Paint()..color = const Color(0xffd5dee7).withValues(alpha: opacity),
-          );
-        }
-      case Fusion.stormEye:
-        // Tia sét gấp khúc, đứng yên một hình khi bật Giảm rung.
-        final rng = math.Random(
-          end.dx.round() + (game.progress.reduced ? 0 : game.tick ~/ 3),
-        );
-        final bolt = [
-          start,
-          for (var i = 1; i < 8; i++)
-            Offset.lerp(start, end, i / 8)! +
-                Offset(rng.nextDouble() - .5, rng.nextDouble() - .5) *
-                    cell *
-                    .45,
-          end,
-        ];
-        line(bolt, .07, second, .9);
-        line(bolt, .03, Colors.white, .9);
-        _glow(canvas, end, cell * .7, second, opacity);
-      case Fusion.venomPack:
-        _toxic(canvas, end, cell * .5, opacity);
-      case Fusion.fireMine || Fusion.lava:
-        _flame(canvas, head + Offset(0, cell * .2), cell * .55, opacity);
-        _glow(canvas, head, cell * .6, second, opacity * .7);
-    }
-  }
-
-  static Path _burst(Offset c, double r, int points, double turn) {
-    final path = Path();
-    for (var i = 0; i < points * 2; i++) {
-      final p =
-          c +
-          Offset.fromDirection(
-            turn + i * math.pi / points,
-            i.isOdd ? r * .38 : r,
-          );
-      i == 0 ? path.moveTo(p.dx, p.dy) : path.lineTo(p.dx, p.dy);
-    }
-    return path..close();
-  }
-
   void _wrap(Canvas canvas, Offset p, double cell) {
     for (var i = -1; i <= 1; i++) {
       final rect = Rect.fromCenter(
@@ -1164,7 +509,7 @@ extension _Effects on BoardPainter {
   void _weather(Canvas canvas, Size size, double cell) {
     if (game.progress.reduced) return;
     final rect = Offset.zero & size;
-    final time = game.tick;
+    final time = _time;
     double at(int i, int step, double length) => (i * step) % length;
     switch (game.scenario.weather) {
       case Weather.clear:

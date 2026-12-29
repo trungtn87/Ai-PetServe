@@ -1,6 +1,10 @@
+import 'package:flutter/foundation.dart' show ValueNotifier;
+import 'package:flutter/painting.dart' show Offset, Size;
+
 import '../core/config.dart';
 import '../core/game.dart';
 import '../core/progress.dart';
+import 'board_painter.dart' show BoardPainter;
 
 typedef Death = ({
   int tick,
@@ -32,6 +36,28 @@ class BoardFx {
   int? _calls;
   int skillAt = -1000, strikeAt = -1000, strikeRow = 0;
   int? strikeSecond;
+
+  /// Luật chạy 30 nhịp mỗi giây, màn hình vẽ dày hơn. Số này đi từ 0 tới 1
+  /// giữa hai nhịp để quái và đạn trượt đều. Đứng yên thì bằng 1.
+  final pace = ValueNotifier(1.0);
+
+  /// Chỗ đứng ở nhịp trước, tính theo ô. Ghi ngay trước mỗi nhịp luật.
+  final was = Map<Object, Offset>.identity();
+  void remember(Game game) {
+    was.clear();
+    for (final r in game.robots) {
+      was[r] = BoardPainter.robotCenter(r, _unit, game.tick);
+    }
+    for (final d in game.dogs) {
+      was[d] = Offset(d.x - .5, d.y);
+    }
+    if (game.mission case final m? when m.maxHealth > 0) {
+      was[m] = Offset(m.x - .5, m.y);
+    }
+  }
+
+  // Bàn mà mỗi ô rộng cao đúng 1.
+  static const _unit = Size(columns * 1.0, wallRow * 1.0);
 
   static const splatTicks = 40;
   static const _most = 40;

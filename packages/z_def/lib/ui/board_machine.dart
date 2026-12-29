@@ -3,20 +3,25 @@ part of 'board_painter.dart';
 extension _MachineBoard on BoardPainter {
   Offset _movingCenter(Robot r, Size size) {
     final target = BoardPainter.robotCenter(r, size, game.tick);
+    final w = size.width / columns, h = size.height / wallRow;
     final m = game.machine;
     if (m == null ||
         m.slides.isEmpty ||
         m.elapsed >= 9 ||
         game.progress.reduced) {
-      return target;
+      return _glide(r, target, w, h);
     }
     final from = m.slides[r];
-    if (from == null) return target;
+    if (from == null) return _glide(r, target, w, h);
     final start = Offset(
-      (from.x - .5) * size.width / columns,
-      from.y.clamp(.35, BoardPainter._reach) * size.height / wallRow,
+      (from.x - .5) * w,
+      from.y.clamp(.35, BoardPainter._reach) * h,
     );
-    return Offset.lerp(start, target, Curves.easeOut.transform(m.elapsed / 9))!;
+    return Offset.lerp(
+      start,
+      target,
+      Curves.easeOut.transform(((m.elapsed - 1 + _part) / 9).clamp(0, 1)),
+    )!;
   }
 
   void _pressPlate(Canvas canvas, MachineState m, double w, double h) {

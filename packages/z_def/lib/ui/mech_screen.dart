@@ -11,6 +11,7 @@ import '../core/storage.dart';
 import 'art.dart';
 import 'boss_intro.dart';
 import 'boss_look.dart';
+import 'fx_kit.dart';
 import 'mech_painter.dart';
 import 'palette.dart';
 import 'command_view.dart';
@@ -141,6 +142,7 @@ class MechScreenState extends State<MechScreen>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _ticker = createTicker(_frame);
+    FrameMeter.watch();
     _focus();
   }
 
@@ -166,6 +168,7 @@ class MechScreenState extends State<MechScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _ticker.dispose();
+    FrameMeter.leave();
     _board.dispose();
     _hud.dispose();
     _labels?.dispose();
@@ -970,6 +973,7 @@ class MechScreenState extends State<MechScreen>
                 builder: (_, _, _) => _status(run),
               ),
             ),
+            const Align(alignment: Alignment(-1, -.62), child: FrameTag()),
             if (_intro > 0)
               BossIntro(
                 run.bossKind,

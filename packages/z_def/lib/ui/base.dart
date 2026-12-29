@@ -23,6 +23,7 @@ import '../core/storage.dart';
 import 'palette.dart';
 import 'command_view.dart';
 import 'art.dart';
+import 'fx_kit.dart';
 import 'boss_look.dart';
 import 'boss_intro.dart';
 import 'campaign_view.dart';
@@ -208,6 +209,12 @@ class _BaseState extends State<Base> {
                   title: const Text('Rung máy khi gặp trùm và khi thắng'),
                   value: p.buzz && !p.reduced,
                   onChanged: p.reduced ? null : (v) => update(() => p.buzz = v),
+                ),
+                SwitchListTile(
+                  title: const Text('Hiện đồng hồ khung hình'),
+                  subtitle: const Text('Xem máy vẽ một khung mất bao lâu'),
+                  value: FrameMeter.show.value,
+                  onChanged: (v) => refresh(() => FrameMeter.show.value = v),
                 ),
               ],
             ),

@@ -11,7 +11,12 @@ extension _MissionArt on BoardPainter {
     if (m.maxHealth > 0) {
       final truck = m.kind == MissionKind.truck;
       if (truck && game.wave < 2) return;
-      final p = Offset((m.x - .5) * _width, m.y.clamp(.35, 12.3) * _height);
+      final p = _glide(
+        m,
+        Offset((m.x - .5) * _width, m.y.clamp(.35, 12.3) * _height),
+        _width,
+        _height,
+      );
       final moving = game.fighting && game.waveTick < Mission.leg;
       final name = !truck
           ? 'driller'
@@ -44,7 +49,7 @@ extension _MissionArt on BoardPainter {
     }
     final r = m.target;
     if (r == null) return;
-    final p = BoardPainter.robotCenter(r, size);
+    final p = _movingCenter(r, size);
     final hive = r.role == MissionRole.hive;
     final carrying = r.role == MissionRole.carrier;
     if (hive) {

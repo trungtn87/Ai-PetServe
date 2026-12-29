@@ -8,7 +8,7 @@ extension _WallMechArt on BoardPainter {
   double _rise(WallMech m) => game.progress.reduced
       ? 1
       : math.min(
-          ((game.tick - m.calledAt) / 10).clamp(0.0, 1.0),
+          ((_time - m.calledAt) / 10).clamp(0.0, 1.0),
           (m.left / 8).clamp(0.0, 1.0),
         );
 
@@ -43,34 +43,43 @@ extension _WallMechArt on BoardPainter {
           );
         }
       case Rig.fire:
-        for (final side in const [-1, 0, 1]) {
-          for (var i = 0; i < 10; i++) {
-            final u = game.progress.reduced
-                ? (i + .5) / 10
-                : (i / 10 + _calm * .02 + (side + 1) * .03) % 1;
-            _glow(
-              canvas,
-              Offset(x + side * (.6 + u * 1.1) * w * .8, y - u * 6.4 * h),
-              cell * (.3 + u * .9),
-              Color.lerp(const Color(0xffffe08a), const Color(0xffff3a12), u)!,
-              (1 - u * .75) * .85,
-            );
-          }
+        for (final side in const [-1, 1, 0]) {
+          _kit.jet(
+            canvas,
+            (u, i) => (
+              Offset(
+                x + side * (.35 + u * 1.2) * w * .8,
+                y - u * u.clamp(.55, 1) * 6.2 * h,
+              ),
+              cell * (1 + u * 1.6),
+            ),
+            8,
+            _still ? .06 : _time * .022 + (side + 1) * .04,
+          );
         }
       case Rig.gun:
-        final dash = Paint()
-          ..color = const Color(0xffffe9a8)
-          ..strokeWidth = cell * .09
-          ..strokeCap = StrokeCap.round;
-        final shift = game.progress.reduced ? 0.0 : _calm % 6 / 6;
+        final shift = _still ? 0.0 : _time % 6 / 6;
         for (final side in const [-.42, 0.0, .42]) {
           for (var i = 0; i < 7; i++) {
             final top = y - (i + shift + (side == 0 ? .5 : 0)) * 1.7 * h;
             if (top < 0) continue;
-            canvas.drawLine(
+            _kit.tracer(
+              canvas,
+              Offset(x + side * w, top + 1.1 * h),
               Offset(x + side * w, top),
-              Offset(x + side * w, top + .6 * h),
-              dash,
+              cell * .5,
+              const Color(0xffffc85a),
+            );
+          }
+        }
+        if (!_still) {
+          for (final side in const [-.42, .42]) {
+            _kit.muzzle(
+              canvas,
+              Offset(x + side * w, y),
+              -math.pi / 2,
+              cell * .9,
+              game.tick,
             );
           }
         }
@@ -83,13 +92,22 @@ extension _WallMechArt on BoardPainter {
     if (m == null) return;
     for (final b in m.bombs) {
       final to = Offset((b.x - .5) * w, b.y * h);
-      final age = game.tick - b.at;
+      final age = _time - b.at;
       if (age >= 0) {
-        final fade = 1 - age / 9;
-        _glow(canvas, to, cell * (1.1 + age * .06), Rig.mortar.color, fade);
+        final t = (age / 9).clamp(0.0, .999);
+        _kit.boom(canvas, to, cell * 1.5, t, b.at, still: _still);
+        _kit.put(
+          canvas,
+          'acid',
+          _still ? .4 : t,
+          to,
+          cell * 2.6,
+          turn: b.at * 1.0,
+          alpha: _still ? 1 - t : 1,
+        );
         continue;
       }
-      final t = ((game.tick - b.from) / (b.at - b.from)).clamp(0.0, 1.0);
+      final t = ((_time - b.from) / (b.at - b.from)).clamp(0.0, 1.0);
       final from = Offset((b.startX - .5) * w, (_row - .7) * h);
       final p =
           Offset.lerp(from, to, t)! -

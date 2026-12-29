@@ -14,8 +14,12 @@ import java.io.DataOutputStream
 import java.io.File
 
 /** Only the final three feature sequences reach disk. No shared storage or backup. */
-internal class WakeStore(context: Context) {
-    private val file = AtomicFile(File(context.noBackupFilesDir, "wake-pattern-v1"))
+internal class WakeStore(context: Context, cue: String = "wake") {
+    private val file = AtomicFile(File(context.noBackupFilesDir, when (cue) {
+        "wake" -> "wake-pattern-v1"
+        in CONTROLS -> "reading-$cue-v1"
+        else -> error("Unknown cue")
+    }))
 
     fun read(): WakeProfile? = runCatching {
         DataInputStream(file.openRead().buffered()).use { input ->
@@ -45,7 +49,10 @@ internal class WakeStore(context: Context) {
         check(!file.baseFile.exists())
     }
 
-    private companion object { const val MAGIC = 0x5A4F4901 }
+    companion object {
+        private const val MAGIC = 0x5A4F4901
+        val CONTROLS = listOf("stop", "repeat", "short")
+    }
 }
 
 /** A single, revocable reader shared by enrolment, local testing and the service.
@@ -56,11 +63,19 @@ internal object WakeAudio {
     val active get() = current != null
 
     @SuppressLint("MissingPermission")
-    fun start(accept: (WakePattern) -> Boolean, done: (WakePattern?) -> Unit) {
+    fun start(
+        accept: (WakePattern) -> Boolean,
+        segment: WakeSegmenter = WakeSegmenter(),
+        duringSpeech: Boolean = false,
+        done: (WakePattern?) -> Unit
+    ) {
         check(!active)
         val min = AudioRecord.getMinBufferSize(16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
         require(min > 0)
-        val record = AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, 16000,
+        // VOICE_COMMUNICATION requests the handset's echo cancellation when available.
+        val source = if (duringSpeech) MediaRecorder.AudioSource.VOICE_COMMUNICATION
+            else MediaRecorder.AudioSource.VOICE_RECOGNITION
+        val record = AudioRecord(source, 16000,
             AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(min, 6400))
         current = record
         try {
@@ -68,12 +83,13 @@ internal object WakeAudio {
             record.startRecording()
             check(record.recordingState == AudioRecord.RECORDSTATE_RECORDING)
             Thread({
-                val result = runCatching { capture(record, accept) }.getOrNull()
+                val segments = if (duringSpeech) WakeSegmenter.reading() else listOf(segment)
+                val result = runCatching { capture(record, accept, segments) }.getOrNull()
                 main.post {
                     if (current === record) {
                         stop()
                         done(result)
-                    }
+                    } else segment.takeCommand()?.fill(0)
                 }
             }, "Z-wake").start()
         } catch (e: Exception) {
@@ -82,9 +98,8 @@ internal object WakeAudio {
         }
     }
 
-    private fun capture(record: AudioRecord, accept: (WakePattern) -> Boolean): WakePattern? {
+    private fun capture(record: AudioRecord, accept: (WakePattern) -> Boolean, segments: List<WakeSegmenter>): WakePattern? {
         val frame = ShortArray(WakeSegmenter.FRAME)
-        val segment = WakeSegmenter()
         var offset = 0
         var good = SystemClock.elapsedRealtime()
         while (true) {
@@ -96,8 +111,10 @@ internal object WakeAudio {
             offset += count
             if (offset == frame.size) {
                 if (frame.any { it.toInt() != 0 }) good = SystemClock.elapsedRealtime()
-                val pattern = segment.add(frame)
-                if (pattern != null && accept(pattern)) return pattern
+                for (segment in segments) {
+                    val pattern = segment.add(frame)
+                    if (pattern != null && accept(pattern)) return pattern
+                }
                 offset = 0
             } else {
                 SystemClock.sleep(12)

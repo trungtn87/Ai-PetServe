@@ -4,6 +4,8 @@
 
 [V3 “Z ơi”](owner/VOICE-WAKE.md) · Đã ghép vào main trên 2.42.0+4084. Mặc định tắt. Mở Cài đặt → Z nổi → Gọi “Z ơi” để học ba mẫu và bật một phiên cả khi dùng app khác. Chờ thử nhận giọng, độ trễ và pin trên điện thoại thật.
 
+[V4 · Nói liền, ngắt lời và dời việc](owner/VOICE-V4.md) · Bản thử trên nhánh riêng `feature/voice-v4` từ [749e293](https://github.com/trungtn87/Ai-PetServe/commit/749e2936c60dbae2eef18945a4c8b933dc16a14e). Giữ 2.42.0+4084. Nói liền cần Android 13 trở lên. Ngắt lời cần học mẫu. Cả hai đều tắt đầu phiên. Chờ thử máy và nghiệm thu, chưa ghép V4.
+
 [Sức khỏe trên Drive · 2.42.0+4084](owner/SUC-KHOE.md#trên-drive) · Xem 12 tháng trên máy, tự lưu số và đường đi khi đăng nhập Google, chép lại phần thiếu khi đổi máy. Đã viết, chờ Owner thử máy.
 
 [Z def · Làm mới giao diện · 2.41.0+4082](owner/Z-DEF.md#làm-mới-giao-diện) · Căn cứ gọn trên máy nhỏ, tranh quái và tháp mới, bộ lọc nâng cấp, cảnh báo trùm, so sánh bản lưu. Giữ nguyên luật chơi và bản lưu v10. Chờ thử điện thoại và Owner duyệt.

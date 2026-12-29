@@ -19,6 +19,18 @@ class _WakeSettingsState extends State<WakeSettings>
   String? _busy, _message;
   Timer? _timer;
   bool _expanded = false;
+  bool _inline = false, _controls = false;
+  String _cue = 'stop';
+  static const _phrases = {
+    'stop': 'Dừng',
+    'repeat': 'Nói lại',
+    'short': 'Nói ngắn thôi',
+  };
+  int _count(String cue) => (_status?['controls'] as Map?)?[cue] as int? ?? 0;
+  bool get _canInterrupt => _phrases.keys.any((key) => _count(key) == 3);
+  bool get _useInline => _inline && _status?['inlineSupported'] == true;
+  bool get _useControls => _controls && _canInterrupt;
+
   int _revision = 0;
 
   bool get _recording => _busy == 'learn' || _busy == 'test';
@@ -53,7 +65,15 @@ class _WakeSettingsState extends State<WakeSettings>
     try {
       final status = await _channel.invokeMapMethod<String, dynamic>('status');
       if (mounted && revision == _revision) {
-        setState(() => _status = status);
+        setState(() {
+          final wasRunning = _running;
+          _status = status;
+          if (wasRunning && !_running) {
+            _inline = false;
+            _controls = false;
+          }
+          if (!_canInterrupt) _controls = false;
+        });
       }
     } catch (_) {
       if (mounted && revision == _revision) {
@@ -80,7 +100,7 @@ class _WakeSettingsState extends State<WakeSettings>
     super.dispose();
   }
 
-  Future<void> _act(String method) async {
+  Future<void> _act(String method, {String? cue}) async {
     if (_busy != null) return;
     if (method == 'arm' || method == 'delete') {
       final arm = method == 'arm';
@@ -88,12 +108,28 @@ class _WakeSettingsState extends State<WakeSettings>
         context: context,
         builder: (ctx) => AlertDialog(
           scrollable: true,
-          title: Text(arm ? 'Nghe khi dùng ứng dụng khác?' : 'Xóa mẫu gọi Z?'),
+          title: Text(
+            arm
+                ? 'Nghe khi dùng ứng dụng khác?'
+                : cue == null
+                ? 'Xóa tất cả mẫu giọng?'
+                : 'Xóa mẫu “${_phrases[cue]}”?',
+          ),
           content: Text(
             arm
-                ? 'Mic sẽ nghe “Z ơi” trên máy khi màn hình mở khóa. Sau tín hiệu, Google có thể dùng mạng để nhận lệnh. Z đọc kết quả thành tiếng.\n\n'
-                      'Giọng người khác hoặc tivi cũng có thể kích hoạt Z. Để tắt mic, bấm Dừng trên thông báo.'
-                : 'Z sẽ quên cả ba mẫu. Muốn bật lại, bạn cần đọc lại từ đầu.',
+                ? [
+                    'Mic nghe “Z ơi” khi màn hình mở khóa. Z đọc kết quả thành tiếng.',
+                    if (_useInline)
+                      'Nói liền đang bật. Google có thể nhận phần lệnh thu trước khi rung và dùng mạng. Khi tách sai, âm gần từ khóa có thể đi kèm. Nếu máy bỏ qua đoạn âm, Google có thể mở mic trực tiếp.'
+                    else
+                      'Sau tín hiệu, Google có thể dùng mạng để nhận lệnh.',
+                    if (_useControls)
+                      'Khi Z đọc, mic chỉ so khớp câu ngắt lời trên máy.',
+                    'Người khác hoặc tivi có thể kích hoạt Z. Để tắt mic, bấm Dừng trên thông báo.',
+                  ].join('\n\n')
+                : cue == null
+                ? 'Xóa cả mẫu gọi Z và mẫu ngắt lời. Muốn bật lại, bạn cần học từ đầu.'
+                : 'Chỉ xóa mẫu của câu này.',
           ),
           actions: [
             TextButton(
@@ -114,15 +150,23 @@ class _WakeSettingsState extends State<WakeSettings>
       _message = null;
     });
     try {
-      final result = await _channel.invokeMethod<Object?>(
-        method,
-        method == 'permission' ? {'notify': _status?['count'] == 3} : null,
-      );
+      final result = await _channel.invokeMethod<Object?>(method, {
+        if (method == 'permission') 'notify': _status?['count'] == 3,
+        'cue': ?cue,
+        if (method == 'arm') ...{
+          'inline': _useInline,
+          'controls': _useControls,
+        },
+      });
       if (method == 'test') {
         _message = result == true
             ? 'Đã nhận đúng. Lượt thử này không chạy lệnh.'
             : 'Chưa khớp. Hãy thử lại với cùng cách đọc.';
       } else if (method == 'delete') {
+        if (cue == null) {
+          _inline = false;
+          _controls = false;
+        }
         _message = 'Đã xóa mẫu.';
       } else if (method == 'permission') {
         await _refresh();
@@ -141,6 +185,69 @@ class _WakeSettingsState extends State<WakeSettings>
     }
   }
 
+  Widget _readingOptions() {
+    final count = _count(_cue);
+    return ExpansionTile(
+      key: const PageStorageKey('reading-controls'),
+      tilePadding: EdgeInsets.zero,
+      title: const Text('Ngắt lời khi Z đọc'),
+      subtitle: Text(
+        _useControls ? 'Đã chọn cho phiên này' : 'Học câu điều khiển trên máy',
+      ),
+      expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Text(
+          'Chọn một câu rồi đọc 3 lần, mỗi lần bấm Thu một lần. Chỉ lưu đặc trưng giọng. Thử ở nơi yên tĩnh.',
+        ),
+        Wrap(
+          spacing: 6,
+          children: [
+            for (final entry in _phrases.entries)
+              ChoiceChip(
+                label: Text('${entry.value} · ${_count(entry.key)}/3'),
+                selected: _cue == entry.key,
+                onSelected: _busy == null
+                    ? (_) => setState(() {
+                        _cue = entry.key;
+                        _message = null;
+                      })
+                    : null,
+              ),
+          ],
+        ),
+        OutlinedButton.icon(
+          icon: Icon(count < 3 ? Icons.mic_none : Icons.hearing),
+          onPressed: _busy == null
+              ? () => _act(count < 3 ? 'learn' : 'test', cue: _cue)
+              : null,
+          label: Text(
+            count < 3
+                ? 'Thu “${_phrases[_cue]}” ${count + 1}/3'
+                : 'Thử “${_phrases[_cue]}”',
+          ),
+        ),
+        if (count > 0)
+          TextButton(
+            onPressed: _busy == null ? () => _act('delete', cue: _cue) : null,
+            child: Text('Xóa mẫu “${_phrases[_cue]}”'),
+          ),
+        if (_canInterrupt)
+          SwitchListTile(
+            key: const Key('wake-interrupt'),
+            contentPadding: EdgeInsets.zero,
+            value: _useControls,
+            title: const Text('Cho phép ngắt lời'),
+            subtitle: const Text(
+              'Khi bật mic, Z chỉ nghe các câu đã học trong lúc đọc. “Dừng” tắt phiên gọi Z.',
+            ),
+            onChanged: _busy == null
+                ? (v) => setState(() => _controls = v)
+                : null,
+          ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -148,6 +255,7 @@ class _WakeSettingsState extends State<WakeSettings>
     final trained = count == 3;
     final mic = _status?['microphone'] == true;
     final notifications = _status?['notifications'] == true;
+    final inline = _running ? (_status?['inlineActive'] == true) : _useInline;
     final message = _message ?? _status?['notice'] as String?;
     Widget button(String action, String text, IconData icon) =>
         FilledButton.icon(
@@ -212,9 +320,15 @@ class _WakeSettingsState extends State<WakeSettings>
                 style: theme.textTheme.bodySmall,
               ),
             ] else ...[
-              const Text(
-                'Gọi “Z ơi”, chờ rung hoặc màn hình nghe rồi nói lệnh. Nếu mic chưa mở, chạm thông báo Gọi Z.',
+              Text(
+                inline
+                    ? 'Nói liền “Zét ơi đếm ngược một phút”. Nếu Z yêu cầu nói lại, hãy chờ rung rồi nói lệnh.'
+                    : 'Gọi “Z ơi”, chờ rung hoặc màn hình nghe rồi nói lệnh. Nếu mic chưa mở, chạm thông báo Gọi Z.',
               ),
+              if (_running && _status?['controlsActive'] == true)
+                Text(
+                  'Khi Z đọc, có thể nói ${_phrases.entries.where((e) => _count(e.key) == 3).map((e) => "“${e.value}”").join(", ")}.',
+                ),
               const SizedBox(height: 8),
               Text(
                 _running
@@ -242,6 +356,28 @@ class _WakeSettingsState extends State<WakeSettings>
                 icon: const Icon(Icons.hearing),
                 label: const Text('Thử nhận giọng'),
               ),
+              if (_status?['controls'] != null) ...[
+                const SizedBox(height: 8),
+                if (_status?['inlineSupported'] == true)
+                  SwitchListTile(
+                    key: const Key('wake-inline'),
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Nói liền sau “Z ơi”'),
+                    subtitle: const Text(
+                      'Chỉ phiên này. Google có thể nhận phần lệnh thu trước khi rung.',
+                    ),
+                    value: _inline,
+                    onChanged: _busy == null
+                        ? (v) => setState(() => _inline = v)
+                        : null,
+                  )
+                else
+                  const Text(
+                    'Nói liền cần Android 13 trở lên. Hãy chờ rung trước khi nói lệnh.',
+                  ),
+                _readingOptions(),
+                const SizedBox(height: 10),
+              ],
               if (notifications)
                 button('arm', 'Bật nghe “Z ơi”', Icons.mic_none)
               else

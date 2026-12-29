@@ -47,9 +47,16 @@ void main() {
             }
           case 'learn':
             if (pending != null) return pending!.future;
-            state['count']++;
+            final cue = call.arguments['cue'];
+            if (cue != null) {
+              state['controls'][cue]++;
+            } else {
+              state['count']++;
+            }
           case 'arm':
             state['running'] = true;
+            state['inlineActive'] = call.arguments['inline'];
+            state['controlsActive'] = call.arguments['controls'];
           case 'stop':
             state['running'] = false;
           case 'delete':
@@ -128,6 +135,67 @@ void main() {
         await t.pumpWidget(const SizedBox());
       },
     );
+    testWidgets(
+      'V4 controls require training, explicit consent, reset on stop',
+      (t) async {
+        state.addAll({
+          'microphone': true,
+          'notifications': true,
+          'count': 3,
+          'inlineSupported': true,
+          'controls': {'stop': 0, 'repeat': 0, 'short': 0},
+        });
+        await open(t);
+        await capture(t, '05-V4');
+        expect(
+          t.widget<SwitchListTile>(find.byKey(const Key('wake-inline'))).value,
+          false,
+        );
+        await tap(t, 'Nói liền sau “Z ơi”');
+        await tap(t, 'Ngắt lời khi Z đọc');
+        expect(find.text('Cho phép ngắt lời'), findsNothing);
+        for (var i = 1; i <= 3; i++) {
+          await tap(t, 'Thu “Dừng” $i/3');
+        }
+        expect(state['count'], 3);
+        expect(calls, isNot(contains('arm')));
+        await tap(t, 'Cho phép ngắt lời');
+        await capture(t, '06-ngat-loi');
+        await tap(t, 'Bật nghe “Z ơi”');
+        expect(find.textContaining('Khi tách sai'), findsOneWidget);
+        await capture(t, '07-quyen-V4');
+        await tap(t, 'Bật mic');
+        expect(state['inlineActive'], true);
+        expect(state['controlsActive'], true);
+        await capture(t, '08-nghe-lien');
+        await tap(t, 'Dừng');
+        expect(
+          t.widget<SwitchListTile>(find.byKey(const Key('wake-inline'))).value,
+          false,
+        );
+        await t.pumpWidget(const SizedBox());
+      },
+    );
+    testWidgets('Android 12 retains V3 and never arms inline capture', (
+      t,
+    ) async {
+      state.addAll({
+        'microphone': true,
+        'notifications': true,
+        'count': 3,
+        'inlineSupported': false,
+        'controls': {'stop': 0, 'repeat': 0, 'short': 0},
+      });
+      await open(t);
+      expect(find.byKey(const Key('wake-inline')), findsNothing);
+      expect(find.textContaining('cần Android 13'), findsOneWidget);
+      await tap(t, 'Bật nghe “Z ơi”');
+      await tap(t, 'Bật mic');
+      expect(state['inlineActive'], false);
+      expect(state['controlsActive'], false);
+      await t.pumpWidget(const SizedBox());
+    });
+
     testWidgets('Leaving during training cancels the sample', (t) async {
       state['microphone'] = true;
       pending = Completer<bool>();
@@ -166,9 +234,11 @@ void main() {
     late int starts;
     late bool valid;
     Completer<String?>? held;
+    late List<Object> readControls;
     setUp(() {
       SharedPreferences.setMockInitialValues({});
       starts = 0;
+      readControls = [];
       valid = true;
       held = null;
       calls = [];
@@ -190,7 +260,7 @@ void main() {
             return words.isEmpty ? null : words.removeAt(0);
           case 'speak':
             speech.add(call.arguments['text'] as String);
-            return true;
+            return readControls.isEmpty ? true : readControls.removeAt(0);
           default:
             return null;
         }
@@ -224,6 +294,26 @@ void main() {
       return reply;
     }
 
+    test(
+      'Replay and shorten never execute the original command twice',
+      () async {
+        words = ['Đếm ngược 1 phút'];
+        readControls = ['repeat', 'short', true];
+        expect(await detect(), 'ok');
+        expect(starts, 1);
+        expect(speech, hasLength(3));
+        expect(speech[1], speech[0]);
+        expect(calls.where((name) => name == 'listen'), hasLength(1));
+      },
+    );
+    test('Stop during speech prevents the next turn', () async {
+      await VoiceSettings.setMenuConversation(true);
+      words = ['Đếm ngược 1 phút', 'Đếm ngược 2 phút'];
+      readControls = ['stop'];
+      await detect();
+      expect(starts, 1);
+      expect(words, hasLength(1));
+    });
     test(
       'Only a final command can start the timer, one turn by default',
       () async {

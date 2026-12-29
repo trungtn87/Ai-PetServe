@@ -19,6 +19,8 @@ class WakeService : Service() {
         private var requested: String? = null
         private var active: WakeService? = null
         val running get() = requested != null || active != null
+        val inlineActive get() = active?.inline == true
+        val controlsActive get() = active?.controls?.isNotEmpty() == true
         var notice: String? = null
             private set
         fun micAllowed(c: Context) =
@@ -35,13 +37,14 @@ class WakeService : Service() {
             c.getSystemService(AudioManager::class.java).mode == AudioManager.MODE_NORMAL &&
             VoiceBridge.available(c) && !RingService.ringing
 
-        fun arm(activity: Activity) {
+        fun arm(activity: Activity, inline: Boolean = false, controls: Boolean = false) {
             check(!running)
             val id = UUID.randomUUID().toString()
             requested = id
             notice = null
             try {
-                activity.startForegroundService(Intent(activity, WakeService::class.java).putExtra("start", id))
+                activity.startForegroundService(Intent(activity, WakeService::class.java)
+                    .putExtra("start", id).putExtra("inline", inline).putExtra("controls", controls))
             } catch (e: RuntimeException) {
                 requested = null
                 throw e
@@ -59,6 +62,25 @@ class WakeService : Service() {
                 WakeAudio.stop()
                 it.resumeAfter = SystemClock.elapsedRealtime() + 1200
             }
+        }
+
+        fun takeCommand(id: String): ByteArray? {
+            val owner = active ?: return null
+            if (!valid(id)) return null
+            return owner.command.also { owner.command = null }
+        }
+
+        // Controls only affect the current read, never an action or its approval.
+        fun monitorReading(done: (String) -> Unit) {
+            val owner = active ?: return
+            if (owner.controls.isEmpty() || WakeAudio.active || !safe(owner)) return
+            fun control(pattern: WakePattern) =
+                owner.controls.entries.singleOrNull { it.value.matches(pattern) }?.key
+            runCatching {
+                WakeAudio.start({ control(it) != null }, duringSpeech = true) { pattern ->
+                    if (active === owner && pattern != null && safe(owner)) control(pattern)?.let(done)
+                }
+            }.onFailure { owner.display("Chưa ngắt lời được. Bạn vẫn có thể bấm Dừng.") }
         }
 
         fun claim(id: String): Boolean {
@@ -84,6 +106,14 @@ class WakeService : Service() {
     private val notifications get() = getSystemService(NotificationManager::class.java)
     private val session = UUID.randomUUID().toString()
     private lateinit var profile: WakeProfile
+    private var inline = false
+    private var command: ByteArray? = null
+    private var controls = emptyMap<String, WakeProfile>()
+
+    private fun discardCommand() {
+        command?.fill(0)
+        command = null
+    }
     private var resumeAfter = 0L
     private var ticket: String? = null
     private var claimed = false
@@ -102,7 +132,7 @@ class WakeService : Service() {
             return START_NOT_STICKY
         }
         if (active === this) return START_NOT_STICKY
-        if (requested == null || intent?.getStringExtra("start") != requested) {
+        if (requested == null || intent == null || intent.getStringExtra("start") != requested) {
             stopSelf(startId)
             return START_NOT_STICKY
         }
@@ -115,6 +145,9 @@ class WakeService : Service() {
             startForeground(NOTIFICATION, notification("Đang chuẩn bị mic"))
             check(safe(this) && canNotify(this) && WakeBridge.current != null)
             profile = checkNotNull(WakeStore(this).read())
+            inline = Build.VERSION.SDK_INT >= 33 && intent.getBooleanExtra("inline", false)
+            controls = if (intent.getBooleanExtra("controls", false)) WakeStore.CONTROLS
+                .mapNotNull { cue -> WakeStore(this, cue).read()?.let { cue to it } }.toMap() else emptyMap()
             val filter = IntentFilter(Intent.ACTION_SCREEN_OFF)
             if (Build.VERSION.SDK_INT >= 33) registerReceiver(screenOff, filter, RECEIVER_NOT_EXPORTED)
             else registerReceiver(screenOff, filter)
@@ -146,10 +179,18 @@ class WakeService : Service() {
                     resumeAfter = now + 1200
                 } else if (!WakeAudio.active && now >= resumeAfter) {
                     display("Đang nghe “Z ơi” trên máy")
-                    WakeAudio.start(profile::matches) { phrase ->
-                        if (active !== this@WakeService) return@start
-                        if (phrase == null) stop("Mic không còn khả dụng. Hãy kiểm tra quyền.")
-                        else if (safe(this@WakeService) && VoiceBridge.idle) matched()
+                    val segment = WakeSegmenter(if (inline) profile else null)
+                    WakeAudio.start(profile::matches, segment) { phrase ->
+                        val audio = segment.takeCommand()
+                        if (active === this@WakeService && phrase != null &&
+                            safe(this@WakeService) && VoiceBridge.idle) {
+                            command = audio
+                            matched()
+                        } else {
+                            audio?.fill(0)
+                            if (active === this@WakeService && phrase == null)
+                                stop("Mic không còn khả dụng. Hãy kiểm tra quyền.")
+                        }
                     }
                 }
                 main.postDelayed(this, if (Build.VERSION.SDK_INT < 31) 300 else 700)
@@ -164,15 +205,22 @@ class WakeService : Service() {
         val id = UUID.randomUUID().toString()
         ticket = id
         claimed = false
-        display("Đã nghe “Z ơi” · Chờ rung rồi nói")
+        display(if (command == null) "Đã nghe “Z ơi” · Chờ rung rồi nói" else "Đã nghe · Đang nhận lệnh")
         if (active !== this) return
         val timeout = Runnable {
             if (active === this && ticket == id) stop("Phiên nói hết hạn. Hãy bật lại nếu cần.")
         }
+        // A blocked activity or an unresponsive Flutter engine must not keep
+        // the utterance for the lifetime of a conversation. Allow the normal
+        // 12 s notification hand-off, then revoke any unclaimed audio.
+        if (command != null) main.postDelayed({
+            if (active === this && ticket == id && command != null) timeout.run()
+        }, 15000)
         main.postDelayed(timeout, 180000)
         bridge.detected(id) { result ->
             main.removeCallbacks(timeout)
             if (active !== this || ticket != id) return@detected
+            discardCommand()
             ticket = null
             claimed = false
             resumeAfter = SystemClock.elapsedRealtime() + 1200
@@ -232,6 +280,7 @@ class WakeService : Service() {
         runCatching { removeListener?.invoke() }
         removeListener = null
         WakeAudio.stop()
+        discardCommand()
         ticket?.let { VoiceBridge.stopWake(it) }
         ticket = null
     }

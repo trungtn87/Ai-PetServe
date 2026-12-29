@@ -21,6 +21,9 @@ class VoiceActivity : Activity(), RecognitionListener {
     // Separate from the engine timeout so retries cannot reset the silence limit.
     private val silence = Runnable { end() }
     private var armed = false
+    private var source: VoiceCommandInput? = null
+    private val sourceTimeout = Runnable { fallbackToLive() }
+
     private var began = false
     private val timeout = Runnable {
         when {
@@ -63,7 +66,16 @@ class VoiceActivity : Activity(), RecognitionListener {
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         if (!VoiceBridge.attach(id, this)) { closeMic(); return }
+        if (wake && Build.VERSION.SDK_INT >= 33) {
+            VoiceBridge.takeCommand(id, this)?.let { audio ->
+                source = try { VoiceCommandInput(audio) } catch (_: Exception) {
+                    audio.fill(0)
+                    null
+                }
+            }
+        }
         title = when {
+            source != null -> "Z đã nghe · Đang nhận lệnh"
             wake -> "Z đã nghe · Nói lệnh sau khi rung"
             followUp -> "Z đang nghe tiếp · 8 giây"
             commandMode -> "Ra lệnh cho Z"
@@ -151,7 +163,34 @@ class VoiceActivity : Activity(), RecognitionListener {
         if (!nextEngine()) end(error = failMessage("Thiếu bộ nhận giọng Google."))
     }
 
+    private fun closeSource() {
+        main.removeCallbacks(sourceTimeout)
+        source?.close()
+        source = null
+    }
+
+    // Fall back once. A late callback from the discarded recognizer cannot
+    // execute the command or race the new live turn.
+    private fun fallbackToLive() {
+        if (closing || source == null) return
+        closeSource()
+        if (stopped || !VoiceBridge.attach(id, this)) { end(); return }
+        val previous = speech
+        speech = null
+        runCatching { previous?.cancel() }
+        runCatching { previous?.destroy() }
+        main.removeCallbacks(timeout)
+        main.removeCallbacks(silence)
+        armed = false
+        began = false
+        lastPartial = ""
+        title = "Chưa nhận được câu liền · Nói lại sau khi rung"
+        status.text = "Đang chuyển sang nghe trực tiếp…"
+        main.postDelayed({ if (!closing) listen() }, 350)
+    }
+
     private fun retry(reason: String) {
+        if (source != null) { fallbackToLive(); return }
         trail += "$current: $reason"
         if (!nextEngine()) end(error = failMessage())
     }
@@ -277,14 +316,17 @@ class VoiceActivity : Activity(), RecognitionListener {
                     getSystemService(Vibrator::class.java)?.vibrate(
                         VibrationEffect.createOneShot(70, VibrationEffect.DEFAULT_AMPLITUDE))
                 }
-                main.postDelayed(silence, 8000)
+                if (source != null) main.postDelayed(sourceTimeout, 10000)
+                else main.postDelayed(silence, 8000)
             }
             engine.startListening(recognizeIntent().apply {
-                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, source == null)
+                source?.attach(this)
             })
             val again = if (wrongLanguageSeen) "Bộ trước không ra $languageName, hãy nói lại. " else ""
-            status.text = "${again}Đang nghe · $languageName · $current"
-            done.isEnabled = true
+            status.text = if (source == null) "${again}Đang nghe · $languageName · $current"
+                else "Đang nhận phần lệnh sau tiếng gọi · $current"
+            done.isEnabled = source == null
             main.postDelayed(timeout, 40000)
         } catch (e: SecurityException) {
             if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED)
@@ -296,7 +338,7 @@ class VoiceActivity : Activity(), RecognitionListener {
     }
 
     override fun onPartialResults(data: Bundle?) {
-        if (closing) return
+        if (closing || source != null) return
         data?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.let {
             if (VoiceEngines.wrongScript(it, language)) {
                 lastPartial = ""
@@ -313,6 +355,7 @@ class VoiceActivity : Activity(), RecognitionListener {
     }
     /** Không chèn bản chép sai hệ chữ (ví dụ chữ Trung khi đang nghe tiếng Việt); thử bộ khác nếu còn. */
     private fun accept(text: String) {
+        if (source?.consumed() == false) { fallbackToLive(); return }
         if (!VoiceEngines.wrongScript(text, language)) { end(text); return }
         wrongLanguageSeen = true
         retry("ra chữ khác $languageName")
@@ -324,6 +367,7 @@ class VoiceActivity : Activity(), RecognitionListener {
         return if (trail.isEmpty()) help else "$help Đã thử: ${trail.joinToString("; ")}."
     }
     override fun onError(code: Int) {
+        if (source != null) { fallbackToLive(); return }
         if (stopped && !commandMode && lastPartial.isNotBlank()) { accept(lastPartial); return }
         if (followUp && !stopped && !began && lastPartial.isBlank() &&
             (code == SpeechRecognizer.ERROR_SPEECH_TIMEOUT || code == SpeechRecognizer.ERROR_NO_MATCH)) {
@@ -353,6 +397,7 @@ class VoiceActivity : Activity(), RecognitionListener {
     fun closeMic() {
         if (closing) return
         closing = true
+        closeSource()
         main.removeCallbacksAndMessages(null)
         releaseFocus()
         if (awaitingUi) {

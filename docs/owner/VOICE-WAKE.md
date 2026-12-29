@@ -2,6 +2,8 @@
 
 **2.42.0+4084 · Chờ thử trên điện thoại.** V1 và V2 đã ghép vào main ở `8d77e3e`. Đã ghép V3 từ nhánh `feature/wake-z-oi` vào main sau khi Owner duyệt. Mặc định tắt. Cử chỉ chạm, chạm đúp, giữ Z → Nói để soạn chữ và giữ Z → Ra lệnh để nói trực tiếp vẫn như cũ.
 
+[Thử V4 trên main](VOICE-V4.md) · Tùy chọn nói liền và ngắt lời cần bật riêng. Khi tắt, tiếp tục chờ tín hiệu như hướng dẫn V3 bên dưới.
+
 ## Thử nhanh
 
 1. Vào **Cài đặt → Z nổi → Gọi “Z ơi”**. Cho phép dùng mic. Tìm nơi yên tĩnh, giữ máy ở khoảng cách thường dùng. Bấm **Thu mẫu** rồi đọc rõ **“Zét ơi”** một lần và ngưng. Làm đủ ba lần. Đọc cùng cách và nhịp. Âm “di ơi” dễ nhầm với “dì ơi”.

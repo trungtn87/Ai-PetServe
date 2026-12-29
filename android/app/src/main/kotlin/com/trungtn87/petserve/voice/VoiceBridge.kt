@@ -181,6 +181,11 @@ object VoiceBridge {
         return true
     }
 
+    internal fun takeCommand(id: String, activity: VoiceActivity): ByteArray? {
+        if (session?.id != id || recorder !== activity) return null
+        return wakeId?.let(WakeService::takeCommand)
+    }
+
     fun finish(id: String, text: String?, error: String? = null) {
         val request = session ?: return
         if (request.id != id) return
@@ -259,7 +264,17 @@ object VoiceBridge {
         }
         engine.setSpeechRate(rate.coerceIn(0.6f, 1.5f))
         engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-            override fun onStart(id: String) {}
+            override fun onStart(id: String) {
+                main.post {
+                    if (reading !== active || !commandRead || id != active.id) return@post
+                    WakeService.monitorReading { cue ->
+                        if (reading === active) {
+                            stopReading(control = cue)
+                            if (cue == "stop") WakeService.stop()
+                        }
+                    }
+                }
+            }
             override fun onDone(id: String) { main.post { if (reading === active) stopReading(completed = true) } }
             @Deprecated("Android callback") override fun onError(id: String) {
                 main.post { if (reading === active) stopReading("Chưa đọc được câu trả lời.") }
@@ -270,9 +285,10 @@ object VoiceBridge {
             stopReading("Không đọc được đoạn này. Hãy yêu cầu Z rút ngắn câu trả lời.")
     }
 
-    private fun stopReading(error: String? = null, completed: Boolean = false) {
+    private fun stopReading(error: String? = null, completed: Boolean = false, control: String? = null) {
         val active = reading ?: return
         reading = null
+        if (commandRead) WakeService.pauseAudio()
         active.cancelTimeout()
         runCatching { reader?.stop() }
         runCatching { reader?.shutdown() }
@@ -282,7 +298,7 @@ object VoiceBridge {
         @Suppress("DEPRECATION")
         runCatching { audio?.abandonAudioFocus(focusListener) }
         audio = null
-        val answer = if (commandRead) completed else null
+        val answer = if (commandRead) control ?: completed else null
         commandRead = false
         if (error == null) active.result.success(answer) else active.result.error("VOICE", error, null)
     }

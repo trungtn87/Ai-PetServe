@@ -208,3 +208,11 @@ Owner duyệt cả giai đoạn sau #83 và #84. Một dịch vụ Android chuy�
 ### 2.5.1 · Trang chủ gọn · 23/12/2026
 
 Owner duyệt cả phiếu và giao Claude viết. Trang chủ từ 10 ô còn 7 ô, cộng ô Sức khỏe vào main trước đó là 8 ô. Gộp Nói vào Chat: chạm để mở chat, giữ để nói luôn. Chuyển tệp thành một thẻ trong Máy tính. Bỏ ô Lịch sử chat ở Trang chủ, giữ màn này trong Cài đặt → Google Drive và bộ nhớ. Nhãn ô game rút thành Z def. Giữ nguyên dữ liệu chat và đồng bộ Drive, thông báo và chia sẻ tệp, khung chat, menu giữ Z, quyền Android và Z Desk trên PC. Cho phép code, test bằng dữ liệu giả và PR nháp, merge chờ Owner nói. Xem [cách thử và quay lại](V1.4.md#trang-chủ-gọn--2514045).
+
+### 29/12/2026 · [Thử V4 sau khi ghép V3](VOICE-V4.md)
+
+Owner giao triển khai V4, thay quyết định hoãn trước đó. Nền `749e293` trên main, giữ 2.42.0+4084. Cho phép Google nhận phần lệnh sau từ khóa, kể cả âm nói trước tín hiệu khi bật nói liền trên Android 13 trở lên. Âm tạm nằm trong RAM. Có thể dùng mạng và điểm cắt có thể lệch. Khi không hỗ trợ, quay về chờ rung. Ba câu ngắt lời dùng mẫu riêng trên máy, không gửi âm lúc Z đọc. Hai lựa chọn mặc định tắt. Ngữ cảnh chỉ trong phiên, dời đúng một việc sau xác nhận. Không thêm quyền, dịch vụ trả phí hoặc bản ghi âm. Thử bằng dữ liệu giả và bàn giao APK debug trên nhánh riêng. Chưa cài, phát hành, đẩy nhánh hay ghép V4.
+
+### 29/12/2026 · [Ghép V4 vào main](VOICE-V4.md)
+
+Owner giao ghép các phần đã hoàn thành nếu đủ điều kiện. V4 đã qua kiểm tra kỹ thuật trên nền main có Z Desk 0.6 và đếm bước trên Android 13 trở xuống. Giữ phiên bản 2.43.0+4085 của main, hai lựa chọn nói liền và ngắt lời mặc định tắt. Chưa cài máy, phát hành hoặc nghiệm thu trên điện thoại. Cần thử độ chính xác khi có tiếng vọng và khả năng nhận âm thanh có sẵn của Google trên thiết bị.

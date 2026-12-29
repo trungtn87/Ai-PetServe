@@ -25,11 +25,62 @@ internal fun phrase(samples: Int = 38, gain: Double = 1.0, reverse: Boolean = fa
     }
 }
 
-internal fun wakeProfile() = WakeProfile(listOf(35, 38, 42).map { size ->
-    phrase(size).mapNotNull(WakeSegmenter()::add).single()
+internal fun wakeProfile(shortWord: Boolean = false) = WakeProfile(listOf(35, 38, 42).map { size ->
+    phrase(size).mapNotNull(WakeSegmenter(shortWord = shortWord)::add).single()
 })
 
+internal fun joined() = phrase().dropLast(19) + phrase(50, reverse = true).drop(9)
+
 class WakePatternTest {
+    @Test fun controlsCanEndDuringResidualSpeakerOutput() {
+        val profile = wakeProfile(shortWord = true)
+        fun detect(frames: List<ShortArray>): Boolean {
+            val segments = WakeSegmenter.reading()
+            return frames.any { frame ->
+                segments.any { it.add(frame)?.let(profile::matches) == true }
+            }
+        }
+        // An uninterrupted low-level tone keeps the quiet gate open. It
+        // cannot trigger a control itself or prevent a louder cue from ending.
+        fun mix(frames: List<ShortArray>) = frames.map { samples ->
+            ShortArray(320) { i -> (samples[i] + 340 * sin(2 * PI * 440 * i / 16000)).toInt().toShort() }
+        }
+        assertTrue(detect(mix(phrase())))
+        assertFalse(detect(mix(phrase(reverse = true))))
+        assertFalse(detect(mix(List(90) { ShortArray(320) })))
+    }
+
+    @Test fun splitAtTheWakeBoundaryAndTakeOnlyTheTailOnce() {
+        val profile = wakeProfile()
+        val combined = joined()
+        val segment = WakeSegmenter(profile)
+        val start = combined.mapNotNull(segment::add).single()
+        assertTrue(profile.matches(start))
+        val audio = segment.takeCommand()!!
+        assertNull(segment.takeCommand())
+        // Same raw suffix, no samples preceding the detected word.
+        val samples = java.nio.ByteBuffer.wrap(audio).order(java.nio.ByteOrder.LITTLE_ENDIAN).asShortBuffer()
+        val frameCount = samples.remaining() / 320
+        assertTrue("frames=$frameCount", frameCount in 47..54)
+        for (frame in combined.dropLast(18).takeLast(frameCount)) {
+            val actual = ShortArray(320)
+            samples.get(actual)
+            assertArrayEquals(frame, actual)
+        }
+    }
+
+    @Test fun standaloneWakeNegativeAndOverlongSpeechCannotProvideACommand() {
+        val profile = wakeProfile()
+        for (frames in listOf(phrase(), phrase(reverse = true), phrase().dropLast(19) + phrase(490).drop(9))) {
+            val segment = WakeSegmenter(profile)
+            frames.forEach { segment.add(it) }
+            assertNull(segment.takeCommand())
+        }
+        val v3 = WakeSegmenter()
+        joined().forEach { v3.add(it) }
+        assertNull(v3.takeCommand())
+    }
+
     @Test fun matchesAnUnseenSpeedGainAndNoiseButRejectsReversedSyllables() {
         val profile = wakeProfile()
         assertTrue(profile.matches(phrase(40, .72, noise = 28).mapNotNull(WakeSegmenter()::add).single()))

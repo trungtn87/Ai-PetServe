@@ -2,6 +2,14 @@ package com.trungtn87.petserve.voice
 
 import android.Manifest
 import android.app.*
+import android.content.ComponentName
+import android.content.IntentFilter
+import android.os.Bundle
+import android.os.ParcelFileDescriptor
+import android.speech.RecognitionService
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import org.robolectric.shadows.ShadowSpeechRecognizer
 import android.content.Intent
 import android.media.AudioManager
 import android.os.Looper
@@ -98,9 +106,9 @@ class WakeServiceTest {
         fail("Missing audio callback")
     }
 
-    private fun arm() {
+    private fun arm(options: Map<String,Any> = emptyMap()) {
         store.save(wakeProfile())
-        call("arm")
+        call("arm",options)
         assertNull(replies.last())
         val intent = shadowOf(app).nextStartedService
         assertNotNull(intent)
@@ -268,5 +276,140 @@ class WakeServiceTest {
         call("commandReady", mapOf("command" to command), "voice")
         assertEquals(false,replies.last())
         assertFalse(WakeAudio.active)
+    }
+
+    @Test fun controlsHaveSeparateLocalTemplatesAndAreOffByDefault() {
+        repeat(3) {
+            input(phrase())
+            call("learn",mapOf("cue" to "stop"))
+            await { !bridge.sampling }
+            assertEquals(true,replies.last())
+        }
+        assertNull(store.read())
+        assertNotNull(WakeStore(app,"stop").read())
+        arm()
+        assertFalse(WakeService.controlsActive)
+        assertFalse(WakeService.inlineActive)
+        call("stop")
+        call("delete",mapOf("cue" to "stop"))
+        assertNull(WakeStore(app,"stop").read())
+        assertNotNull(store.read())
+    }
+
+    @Test fun controlDuringPlaybackCanOnlyReturnItsNameAndDoesNotLaunchSpeech() {
+        WakeStore(app,"short").save(wakeProfile(shortWord = true))
+        arm(mapOf("controls" to true))
+        call("beginCommands",channel="voice")
+        input(phrase())
+        var control: String? = null
+        WakeService.monitorReading { control = it }
+        await { control != null }
+        assertEquals("short",control)
+        assertNull(detected)
+        assertNull(shadowOf(app).nextStartedActivity)
+        call("stop")
+        call("delete")
+        assertNull(WakeStore(app,"short").read())
+    }
+
+    @Test fun revokedTicketDestroysBufferedCommand() {
+        input(joined())
+        arm(mapOf("inline" to true))
+        await { detected != null }
+        val ticket = detected!!
+        assertNull(WakeService.takeCommand(ticket))
+        assertTrue(WakeService.claim(ticket))
+        assertNull(WakeService.takeCommand("wrong"))
+        call("stop")
+        assertNull(WakeService.takeCommand(ticket))
+    }
+
+    @Test fun unclaimedAudioExpiresWhenFlutterDoesNotRespond() {
+        input(joined())
+        arm(mapOf("inline" to true))
+        await { detected != null }
+        main.idleFor(Duration.ofSeconds(16))
+        assertFalse(WakeService.running)
+        assertFalse(WakeService.claim(detected!!))
+        assertNull(WakeService.takeCommand(detected!!))
+    }
+
+    private fun inlineActivity(): VoiceActivity {
+        val component = ComponentName(VoiceEngines.GOOGLE_TTS, "fake.Recognizer")
+        val packages = shadowOf(app.packageManager)
+        packages.addServiceIfNotPresent(component).exported = true
+        packages.addIntentFilterForService(component, IntentFilter(RecognitionService.SERVICE_INTERFACE))
+        input(joined())
+        arm(mapOf("inline" to true))
+        await { detected != null }
+        call("beginCommands",mapOf("wakeId" to detected!!),"voice")
+        val owner = replies.last() as String
+        call("listen",mapOf("command" to owner),"voice")
+        val request = shadowOf(app).nextStartedActivity
+        assertTrue(request.extras!!.keySet().none { request.extras!!.get(it) is ByteArray })
+        val activity = Robolectric.buildActivity(VoiceActivity::class.java,request).create().start().resume().get()
+        assertNull(WakeService.takeCommand(detected!!))
+        main.idle()
+        return activity
+    }
+
+    private fun words(text: String) = Bundle().apply {
+        putStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION, arrayListOf(text))
+    }
+
+    @Test fun inlineSuppliesPcmToRecognizerAndReturnsOnlyOneFinalResult() {
+        val activity = inlineActivity()
+        val engine = shadowOf(ShadowSpeechRecognizer.getLatestSpeechRecognizer())
+        val intent = engine.lastRecognizerIntent
+        assertEquals(16000,intent.getIntExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_SAMPLING_RATE,0))
+        assertEquals(1,intent.getIntExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_CHANNEL_COUNT,0))
+        assertFalse(intent.getBooleanExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS,true))
+        val read = intent.getParcelableExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE, ParcelFileDescriptor::class.java)!!
+        // Robolectric implements dup() by opening another file with its own
+        // cursor. Use the actual intent descriptor to simulate the pipe reader.
+        val stream = ParcelFileDescriptor.AutoCloseInputStream(read)
+        await { stream.available() >= 47 * 640 }
+        val data = stream.readBytes()
+        assertTrue("bytes=${data.size}",data.size in (47*640)..(54*640))
+        engine.triggerOnPartialResults(words("tạm"))
+        assertFalse(activity.isFinishing)
+        engine.triggerOnResults(words("Đếm ngược 1 phút"))
+        main.idle()
+        assertEquals("Đếm ngược 1 phút",replies.last())
+        assertTrue(activity.isFinishing)
+    }
+
+    @Test fun aFinalResultFromAnIgnoredPipeCannotExecute() {
+        val activity = inlineActivity()
+        val engine = shadowOf(ShadowSpeechRecognizer.getLatestSpeechRecognizer())
+        val pipe = engine.lastRecognizerIntent.getParcelableExtra(
+            RecognizerIntent.EXTRA_AUDIO_SOURCE, ParcelFileDescriptor::class.java)!!
+        val unread = ParcelFileDescriptor.AutoCloseInputStream(pipe)
+        await { unread.available() >= 47 * 640 }
+        val count = replies.size
+        engine.triggerOnResults(words("Đếm ngược 1 phút"))
+        main.idleFor(Duration.ofMillis(500))
+        assertEquals(count, replies.size)
+        assertFalse(activity.isFinishing)
+        val next = shadowOf(ShadowSpeechRecognizer.getLatestSpeechRecognizer())
+        assertNotSame(engine,next)
+        assertFalse(next.lastRecognizerIntent.hasExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE))
+        call("stop")
+        assertTrue(activity.isFinishing)
+    }
+
+    @Test fun ignoredSourceGoesBackToV3OnceWithoutExecutingStaleWords() {
+        val activity = inlineActivity()
+        val engine = shadowOf(ShadowSpeechRecognizer.getLatestSpeechRecognizer())
+        engine.triggerOnError(SpeechRecognizer.ERROR_NO_MATCH)
+        main.idleFor(Duration.ofMillis(500))
+        val next = shadowOf(ShadowSpeechRecognizer.getLatestSpeechRecognizer())
+        assertNotSame(engine,next)
+        assertFalse(next.lastRecognizerIntent.hasExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE))
+        assertFalse(activity.isFinishing)
+        next.triggerOnResults(words("Còn bao lâu"))
+        main.idle()
+        assertEquals("Còn bao lâu",replies.last())
+        assertTrue(activity.isFinishing)
     }
 }

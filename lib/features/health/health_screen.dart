@@ -113,7 +113,7 @@ class _HealthScreenState extends State<HealthScreen>
   Future<void> _loadSteps() async {
     StepsResult result;
     try {
-      result = await widget.steps.read();
+      result = await drive.readSteps(phone: widget.steps.read());
     } catch (_) {
       result = const StepsResult('error');
     }
@@ -378,7 +378,7 @@ class _HealthScreenState extends State<HealthScreen>
             MaterialPageRoute(
               builder: (_) => MonthsScreen(
                 now: widget.now(),
-                steps: widget.steps,
+                steps: drive.readSteps(phone: widget.steps.read()),
                 sleep: widget.sleep,
                 rides: widget.rides,
               ),

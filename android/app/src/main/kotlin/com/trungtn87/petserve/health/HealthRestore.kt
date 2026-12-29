@@ -10,10 +10,6 @@ internal class HealthRestore(private val context: Context) : MethodChannel.Metho
         try {
             fun number(key: String) = requireNotNull(call.argument<Number>(key))
             when (call.method) {
-                "steps" -> {
-                    HealthDays.get(context).record(requireNotNull(call.argument("days")))
-                    result.success(null)
-                }
                 "sleep" -> result.success(SleepDatabase.getInstance(context).restore(
                     number("start").toLong(), number("end").toLong(), number("offset").toInt(),
                     requireNotNull(call.argument("manual")), requireNotNull(call.argument("partial")),

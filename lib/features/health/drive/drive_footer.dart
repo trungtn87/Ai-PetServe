@@ -47,7 +47,7 @@ class DriveFooter extends StatelessWidget {
               const Text('Bỏ qua 0 dòng hỏng'),
             const SizedBox(height: 12),
             const Text(
-              'Mỗi ngày Z giữ số bước cao hơn. '
+              'Z đọc bước chân từ Google Sheets. '
               'Với giấc ngủ và chuyến đạp, Z chỉ chép phần còn thiếu.',
             ),
           ],

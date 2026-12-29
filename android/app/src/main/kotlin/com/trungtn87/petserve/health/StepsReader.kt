@@ -39,11 +39,7 @@ internal class StepsReader(private val activity: Activity) {
     fun method(call: MethodCall, reply: MethodChannel.Result) {
         when (call.method) {
             "read" -> StepData.read(activity, reply)
-            "history" -> try {
-                reply.success(HealthDays.get(activity).history())
-            } catch (_: RuntimeException) {
-                reply.error("history", "Chưa đọc được lịch sử bước chân.", null)
-            }
+            "legacyDays" -> StepData.legacy(activity.applicationContext, reply)
             "request" -> request(reply)
             "settings" -> {
                 val intent = if (Recording.local) {
@@ -95,6 +91,16 @@ internal class StepsReader(private val activity: Activity) {
 internal object StepData {
     private val io = Executors.newCachedThreadPool()
 
+    fun legacy(app: Context, reply: MethodChannel.Result) {
+        io.execute {
+            val rows = runCatching { legacyStepDays(app) }.getOrNull()
+            Handler(Looper.getMainLooper()).post {
+                if (rows != null) reply.success(rows)
+                else reply.error("history", "Chưa đọc được số bước của bản cũ.", null)
+            }
+        }
+    }
+
     fun read(context: Context, reply: MethodChannel.Result, days: Int = StepsReader.DAYS) {
         val app = context.applicationContext
         val today = LocalDate.now()
@@ -127,17 +133,14 @@ internal object StepData {
         try {
             CompletableFuture.allOf(*listOfNotNull(google, health).toTypedArray()).get(timeoutMs, TimeUnit.MILLISECONDS)
         } catch (_: TimeoutException) {
-            // Dùng nguồn đã xong và số trong kho. Không đợi thêm nguồn nào.
+            // Dùng nguồn đã xong và số của phiên này. Không đợi thêm nguồn nào.
         }
         val hc = health.getNow(error)
-        if (google == null && hc["state"] !in listOf("ok", "error")) return hc
+        if (google == null && hc["state"] !in listOf("ok", "error", "foreground")) return hc
         @Suppress("UNCHECKED_CAST")
         val rows = hc["days"] as? List<Map<String, Any>> ?: emptyList()
-        val saved = runCatching {
-            val db = HealthDays.get(app)
-            db.record(rows)
-            db.range(today.minusDays(days - 1L), today)
-        }.getOrDefault(rows)
+        StepSession.record(rows)
+        val saved = StepSession.range(today.minusDays(days - 1L), today)
         if (google == null) {
             if (saved.isEmpty()) return hc
             return mapOf("state" to "ok", "days" to saved)
@@ -148,7 +151,7 @@ internal object StepData {
             put("firstDay", local.firstDay)
             put("state", if (saved.isEmpty()) local.state else "ok")
             put("days", saved)
-            if (local.state in listOf("activity", "blocked", "playServices") && rows.isEmpty()) {
+            if (local.state in listOf("activity", "blocked", "playServices")) {
                 put("action", local.state)
             }
         }

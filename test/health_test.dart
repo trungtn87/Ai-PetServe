@@ -250,6 +250,23 @@ void main() {
     }
   }
 
+  testWidgets('12 tháng báo khi chưa xem được Sheets, không xin đăng nhập', (
+    tester,
+  ) async {
+    phone
+      ..local = true
+      ..days = {'2026-12-23': 4210};
+    await prepare(tester, scale: 1.4);
+    await open(tester, size: const Size(375, 667), scale: 1.4);
+    await tester.tap(find.text('12 tháng'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Google Sheets'), findsOneWidget);
+    expect(phone.calls.where((e) => e.startsWith('steps ')), isEmpty);
+    expect(tester.takeException(), isNull);
+    await capture(tester, 'steps-offline');
+    await close(tester);
+  });
+
   test('định dạng số kiểu Việt Nam', () {
     expect(formatDistance(850), '850 m');
     expect(formatDistance(14230), '14,2 km');

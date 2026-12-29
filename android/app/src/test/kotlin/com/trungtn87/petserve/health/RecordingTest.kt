@@ -4,7 +4,6 @@ import android.Manifest
 import android.app.Activity
 import android.app.Application
 import android.content.Context
-import android.database.sqlite.SQLiteDatabase
 import android.provider.Settings
 import androidx.health.connect.client.HealthConnectClient
 import io.flutter.plugin.common.MethodCall
@@ -28,7 +27,6 @@ import java.util.concurrent.TimeUnit
 @Config(sdk = [33], application = Application::class)
 class RecordingTest {
     private val app: Context get() = RuntimeEnvironment.getApplication()
-    private val db by lazy { HealthDays.get(app) }
     private val day = LocalDate.of(2026, 12, 28)
     private val zone = ZoneOffset.UTC
     private val midnight = day.atStartOfDay(zone).toInstant().toEpochMilli()
@@ -48,7 +46,7 @@ class RecordingTest {
             return samples
         }
         override fun subscribe(context: Context) {
-            calls.add("subscribe after " + db.history()[day.toString()])
+            calls.add("subscribe after " + StepSession.history()[day.toString()])
         }
     }
 
@@ -65,7 +63,7 @@ class RecordingTest {
         else mapOf("state" to hc, "days" to listOf(row(day, steps)))
     }
 
-    @After fun close() = HealthDays.resetForTests()
+    @After fun close() = StepSession.clear()
 
     @Test @Config(sdk = [28])
     fun beforeRuntimePermission() {
@@ -103,30 +101,24 @@ class RecordingTest {
         sync(renew = true)
         assertEquals(listOf("read", "subscribe after null"), calls)
         assertFalse(load("error").toString().contains("91234"))
-        db.record(listOf(row(day, 8200)))
+        StepSession.record(listOf(row(day, 8200)))
         assertEquals(listOf(row(day, 8200)), load("ok", 11)["days"])
     }
 
-    @Test fun failedCommitDefersRenewalUntilHoursAndDayAreDurable() {
+    @Test fun renewalNeedsNoWritableDatabase() {
+        val file = app.getDatabasePath("health_days.db")
+        file.parentFile!!.mkdirs()
+        file.writeText("unreadable legacy file")
         samples = listOf(StepHour(midnight + hour, 1000))
         sync()
         calls.clear()
-        // Hỏng sau khi đã ghi giờ nhưng trước khi cập nhật tổng ngày.
-        db.writableDatabase.execSQL("""CREATE TRIGGER fail_day BEFORE INSERT ON days
-            BEGIN SELECT RAISE(ABORT, 'stop'); END""")
         samples = listOf(StepHour(midnight + 7 * hour, 2000))
-        val result = sync(renew = true)
-        assertEquals(listOf("read"), calls)
-        assertEquals("error", result.state)
-        assertEquals(1000L, db.history()[day.toString()])
-        assertEquals(1L, db.readableDatabase.compileStatement("SELECT COUNT(*) FROM hours").simpleQueryForLong())
-        db.writableDatabase.execSQL("DROP TRIGGER fail_day")
-        calls.clear()
-        sync()
+        sync(renew = true)
         assertEquals(listOf("read", "subscribe after 3000"), calls)
         samples = listOf(StepHour(midnight + 16 * hour, 2000))
         sync()
-        assertEquals(5000L, db.history()[day.toString()])
+        assertEquals(5000L, StepSession.history()[day.toString()])
+        assertEquals("unreadable legacy file", file.readText())
     }
 
     @Test fun sameWalkAcrossFractionalZonesAndNewStepsInAdjacentHours() {
@@ -144,20 +136,35 @@ class RecordingTest {
         }
         read("Asia/Ho_Chi_Minh")
         read("Asia/Kolkata")
-        assertEquals(mapOf(day.toString() to 1000L), db.history())
+        assertEquals(mapOf(day.toString() to 1000L), StepSession.history())
         events.add(walk + 5 * 60000L to 200L)
         events.add(walk + 30 * 60000L to 300L)
         read("Asia/Kathmandu")
         read("Asia/Ho_Chi_Minh")
-        assertEquals(mapOf(day.toString() to 1500L), db.history())
+        assertEquals(mapOf(day.toString() to 1500L), StepSession.history())
     }
 
     @Test fun shiftedOverlappingBucketsNeverIncreaseAnExistingTotal() {
         val start = midnight + 4 * hour
-        db.recordHours(listOf(StepHour(start, 1000)), now, zone)
-        db.recordHours(listOf(StepHour(start - hour / 2, 400), StepHour(start + hour / 2, 600)),
+        StepSession.recordHours(listOf(StepHour(start, 1000)), now, zone)
+        StepSession.recordHours(listOf(StepHour(start - hour / 2, 400), StepHour(start + hour / 2, 600)),
             now, ZoneId.of("Asia/Kolkata"))
-        assertEquals(mapOf(day.toString() to 1000L), db.history())
+        assertEquals(mapOf(day.toString() to 1000L), StepSession.history())
+    }
+
+    @Test fun phoneAndOverlayNeverCreateStepDatabase() {
+        samples = listOf(StepHour(midnight + hour, 1000))
+        assertEquals(listOf(row(day, 1000)), load("install")["days"])
+        assertEquals(listOf(row(day, 1200)), load("ok", 1200)["days"])
+        assertFalse(app.getDatabasePath("health_days.db").exists())
+    }
+
+    @Test fun permissionActionSurvivesOlderConnectRows() {
+        val result = StepData.load(app, 30, day, 5000, { sync(allowed = false) }) {
+            mapOf("state" to "ok", "days" to listOf(row(day.minusDays(1), 1200)))
+        }
+        assertEquals("activity", result["action"])
+        assertEquals(listOf(row(day.minusDays(1), 1200)), result["days"])
     }
 
     @Test fun opensBootUpdateAndPermissionReturn() {
@@ -182,25 +189,23 @@ class RecordingTest {
         sync(renew = true)
         samples = listOf(StepHour(midnight + 16 * hour, 2000))
         sync()
-        assertEquals(5000L, db.history()[day.toString()])
+        assertEquals(5000L, StepSession.history()[day.toString()])
         sync(renew = true)
         samples = listOf(StepHour(midnight + 16 * hour, 500))
         sync()
-        assertEquals(5000L, db.history()[day.toString()])
+        assertEquals(5000L, StepSession.history()[day.toString()])
         now += 16 * 24 * hour
         samples = emptyList()
         sync()
-        assertEquals(5000L, db.history()[day.toString()])
-        assertEquals(0L, db.readableDatabase.compileStatement("SELECT count(*) FROM hours").simpleQueryForLong())
+        assertEquals(5000L, StepSession.history()[day.toString()])
+        assertEquals(midnight + hour / 2, StepSession.recordingStart(midnight + hour / 2, now))
     }
 
     @Test fun emptyInvalidLostSubscriptionAndStaleData() {
-        // Nạp SQLite của Robolectric trước khi tính 5 giây. Kho của Z vẫn mở lần đầu trong load.
-        SQLiteDatabase.create(null).close()
         assertEquals("counting", load("install")["state"])
         samples = listOf(StepHour(midnight, -1), StepHour(midnight + hour, 30001))
         sync()
-        assertTrue(db.history().isEmpty())
+        assertTrue(StepSession.history().isEmpty())
         calls.clear()
         failure = IllegalStateException("sample 91234")
         assertEquals("error", load("error")["state"])
@@ -241,29 +246,25 @@ class RecordingTest {
     }
 
     @Test @Config(sdk = [34])
-    fun android14DoesNotTouchRecordingAndKeepsDriveAndOlderDays() {
+    fun android14UsesOnlyConnectAndSession() {
         assertEquals(mapOf("state" to "denied"), load("denied"))
         assertEquals(mapOf("state" to "ok", "days" to listOf(row(day, 10))), load("ok", 10))
-        db.record((1L..365L).map { row(day.minusDays(it), 8000) })
+        StepSession.record((1L..365L).map { row(day.minusDays(it), 8000) })
         val expected = (29L downTo 1L).map { row(day.minusDays(it), 8000) } + row(day, 10)
         assertEquals(expected, load("ok", 5)["days"])
         assertEquals("denied", load("denied")["state"])
-        assertEquals(366, db.history().size)
+        assertEquals(366, StepSession.history().size)
         assertTrue(calls.isEmpty())
     }
 
-    @Test fun upgradeAndTenDayWindow() {
-        app.openOrCreateDatabase("health_days.db", 0, null).use {
-            it.execSQL("CREATE TABLE days (day TEXT PRIMARY KEY, steps INTEGER NOT NULL, read_at INTEGER NOT NULL)")
-            it.execSQL("INSERT INTO days VALUES (?,?,?)", arrayOf<Any>(day.minusDays(9).toString(), 8000, 100))
-            it.version = 1
-        }
-        db.record((1L..365L).map { row(day.minusDays(it), 1000) })
+    @Test fun sessionIsLostOnRestartAndRecentDaysComeBackFromGoogle() {
         samples = listOf(StepHour(midnight - 9 * 24 * hour, 100), StepHour(midnight, 200))
-        assertEquals(30, (load("install")["days"] as List<*>).size)
-        assertEquals(2, db.readableDatabase.version)
-        assertEquals(8000L, db.history()[day.minusDays(9).toString()])
-        assertEquals(366, db.history().size)
+        val expected = listOf(row(day.minusDays(9), 100), row(day, 200))
+        assertEquals(expected, load("install")["days"])
+        StepSession.clear()
+        assertTrue(StepSession.history().isEmpty())
+        assertEquals(expected, load("install")["days"])
+        assertFalse(app.getDatabasePath("health_days.db").exists())
     }
 
     @Test fun midnightZoneChangesAndBothClockChanges() {
@@ -272,10 +273,10 @@ class RecordingTest {
             val first = date.atStartOfDay(berlin).toInstant().toEpochMilli()
             val end = date.plusDays(1).atStartOfDay(berlin).toInstant().toEpochMilli()
             val hours = (first - hour until end step hour).map { StepHour(it, 100) }
-            db.recordHours(hours, end, berlin)
-            db.recordHours(hours, end, ZoneId.of("Pacific/Honolulu"))
-            assertEquals(length * 100L, db.history()[date.toString()])
-            assertEquals(100L, db.history()[date.minusDays(1).toString()])
+            StepSession.recordHours(hours, end, berlin)
+            StepSession.recordHours(hours, end, ZoneId.of("Pacific/Honolulu"))
+            assertEquals(length * 100L, StepSession.history()[date.toString()])
+            assertEquals(100L, StepSession.history()[date.minusDays(1).toString()])
         }
     }
 }

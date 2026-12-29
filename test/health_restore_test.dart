@@ -33,11 +33,7 @@ void main() {
       writes++;
       switch (call.method) {
         case 'steps':
-          for (final d in a['days']) {
-            final date = DateTime.parse(d['day']);
-            final steps = d['steps'] as int;
-            if (steps > (f.steps.days[date] ?? -1)) f.steps.days[date] = steps;
-          }
+          fail('Chép về không được ghi lại bước vào máy.');
         case 'sleep':
           final s = Sleep.fromMap({
             'id': writes,
@@ -97,7 +93,7 @@ void main() {
       for (var i = 0; i < 2; i++) {
         expect(await f.drive.restore(preview), true);
       }
-      expect(f.steps.days[day], 1234);
+      expect((await f.drive.readSteps()).days[day], 1234);
       expect(f.sleep.data.length, 2);
       expect(
         sleepCells(groupNights(f.sleep.data)[day]!),
@@ -148,10 +144,11 @@ void main() {
     f.sleep.data.removeLast();
     final preview = (await f.drive.preview())!;
     expect(await f.drive.restore(preview), true);
-    expect(f.steps.days[day], 1234);
+    expect(f.steps.days[day], 13);
+    expect((await f.drive.readSteps()).days[day], 1234);
     f.steps.days[day] = 2345;
     expect(await f.drive.restore(preview), true);
-    expect(f.steps.days[day], 2345);
+    expect((await f.drive.readSteps()).days[day], 2345);
     expect(f.sleep.data.first, night);
     expect(f.sleep.data.length, 2);
   });
@@ -165,7 +162,8 @@ void main() {
       final plan = (await f.drive.preview())!;
       expect(plan.skipped, 1);
       expect(await f.drive.restore(plan), isTrue);
-      expect(f.steps.days.containsKey(day), broken != 1);
+      expect((await f.drive.readSteps()).days.containsKey(day), broken != 1);
+      expect(f.steps.days, isEmpty);
       expect(f.sleep.data.length, broken == 6 ? 0 : 2);
     });
   }
@@ -265,7 +263,7 @@ void main() {
       await tester.tap(button);
       await tester.pumpAndSettle();
       expect(find.text('Chép về'), findsOneWidget);
-      expect(find.textContaining('số bước cao hơn'), findsOneWidget);
+      expect(find.textContaining('Google Sheets'), findsOneWidget);
       await capture(tester, dark ? 'restore-dark' : 'restore');
       await tester.tap(find.text('Để sau'));
       await tester.pumpAndSettle();

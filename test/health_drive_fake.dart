@@ -46,10 +46,18 @@ final nap = Sleep(
 
 class FakeSteps extends StepsStore {
   final days = {day: 1234};
+  final old = <DateTime, int>{};
+  int legacyReads = 0;
+  bool failLegacy = false;
   @override
-  Future<Map<DateTime, int>> history() async => days;
+  Future<Map<DateTime, int>> legacyDays() async {
+    legacyReads++;
+    if (failLegacy) throw Exception("legacy");
+    return old;
+  }
+
   @override
-  Future<StepsResult> read() async => const StepsResult('denied');
+  Future<StepsResult> read() async => StepsResult('ok', {...days});
 }
 
 class FakeSleep extends SleepStore {

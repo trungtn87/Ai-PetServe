@@ -66,13 +66,13 @@ Insight stepInsight(Period period, StepsResult data, int? goal) {
     period: period,
     value: count == 0 ? 'Chưa có bản ghi' : '${steps(_average(recent))}/ngày',
     summary: count == 0
-        ? (data.local ? 'Z chưa có số liệu trong kỳ.' : 'Health Connect chưa có số liệu trong kỳ.')
+        ? (data.local || data.sheetAvailable ? 'Z chưa có số liệu trong kỳ.' : 'Health Connect chưa có số liệu trong kỳ.')
         : target == null
         ? 'Bạn chưa đặt mục tiêu bước chân.'
         : 'Đạt mục tiêu ${steps(target)} trong $hits/$count ngày có dữ liệu (${percent(hits / count * 100)}).',
     sample:
         '$count/7 ngày có số liệu${count == 7 ? '' : ' · ${7 - count} ngày còn thiếu'}',
-    explanation: 'Trung bình chỉ tính ngày có số liệu${data.local ? '' : ' trong Health Connect'}, kể cả ngày ghi nhận 0 bước. Ngày thiếu dữ liệu ngắt chuỗi đã xác nhận. Chỉ so trung bình khi cả hai kỳ có đủ 7 ngày.',
+    explanation: 'Trung bình chỉ tính ngày có số liệu${data.local || data.sheetAvailable ? '' : ' trong Health Connect'}, kể cả ngày ghi nhận 0 bước. Ngày thiếu dữ liệu ngắt chuỗi đã xác nhận. Chỉ so trung bình khi cả hai kỳ có đủ 7 ngày.',
     details: [
       if (target != null && count > 0)
         'Chuỗi đạt mục tiêu dài nhất trong kỳ là $longest ngày.',

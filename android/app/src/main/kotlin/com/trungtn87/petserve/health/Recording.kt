@@ -109,7 +109,7 @@ internal object Recording {
         }
     }
 
-    /** Đọc và lưu xong mới được đăng ký lại, kể cả khi hai engine cùng mở. */
+    /** Gộp số vào phiên trước khi đăng ký lại, kể cả khi hai engine cùng mở. */
     @Synchronized
     fun sync(
         app: Context,
@@ -130,12 +130,7 @@ internal object Recording {
         val registered = prefs.getLong("registered", 0)
         var latest = prefs.getLong("latest", 0)
         var missing = false
-        val db = HealthDays.get(app)
-        val from = try {
-            db.recordingStart(midnight, now)
-        } catch (_: Exception) {
-            return RecordingState("error")
-        }
+        val from = StepSession.recordingStart(midnight, now)
         val rows = try {
             source.read(app, from, now)
         } catch (_: NoStepSubscription) {
@@ -145,12 +140,7 @@ internal object Recording {
             null
         }
         if (rows != null) {
-            val changed = try {
-                db.recordHours(rows, now, zone)
-            } catch (_: Exception) {
-                // Đã đọc được nhưng chưa lưu xong. Giữ lượt đăng ký cũ để đọc lại.
-                return RecordingState("error")
-            }
+            val changed = StepSession.recordHours(rows, now, zone)
             if (changed != null) {
                 latest = maxOf(latest, minOf(now, changed + TimeUnit.HOURS.toMillis(1)))
                 prefs.edit().putLong("latest", latest).apply()

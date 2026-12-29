@@ -780,7 +780,7 @@ class MechPainter extends CustomPainter {
           still ? .7 : .7 + .14 * math.sin(run.tick * .12),
         );
       }
-      if (e.boss && run.bossKind != BossKind.queen) {
+      if (e.boss) {
         final art = _art, age = run.tick - (roar ?? -100);
 
         if (art != null &&
@@ -788,14 +788,20 @@ class MechPainter extends CustomPainter {
               canvas,
               art,
               p,
-              (e.kind.span + .7) * cell,
+              (run.bossKind == BossKind.queen ? e.span : e.kind.span + .7) *
+                  cell,
               beat: run.tick ~/ 8,
+              cracks: e.hp * 20 <= e.maxHp * 7
+                  ? 2
+                  : e.hp * 10 <= e.maxHp * 7
+                  ? 1
+                  : 0,
               paint: paint,
 
               split: run.raging,
               left: !run.armed || run.podAlive(-1),
               right: !run.armed || run.podAlive(1),
-              roar: age < 32 ? (age + 1) / 33 : 0,
+              roar: age >= 0 && age < 32 ? (age + 1) / 33 : 0,
             )) {
           continue;
         }
@@ -815,8 +821,6 @@ class MechPainter extends CustomPainter {
       final frame =
           prop?.$1 ??
           switch (e.kind.type) {
-            null when roar != null && run.tick - roar < 32 =>
-              'queen_c${(run.tick - roar) ~/ 8}',
             null => 'queen_${run.tick ~/ 8 % 8}',
             final t when e.kind.flies =>
               '${t.name}_${(run.tick ~/ 4 + e.id) % 8}',

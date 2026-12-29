@@ -59,6 +59,11 @@ class BoardFx {
   // Bàn mà mỗi ô rộng cao đúng 1.
   static const _unit = Size(columns * 1.0, wallRow * 1.0);
 
+  /// Nhịp trùm gục. Vụ nổ dây chuyền dài [fallTicks] nhịp.
+  int? fellAt;
+  Mother? _felled;
+  static const fallTicks = 54;
+
   static const splatTicks = 40;
   static const _most = 40;
 
@@ -122,6 +127,10 @@ class BoardFx {
       _chuteTick = game.tick;
     }
     _moves(game);
+    if (game.mother case final m? when m.core.hp <= 0 && _felled != m) {
+      _felled = m;
+      fellAt = game.tick;
+    }
     if (game.strikeRow case final row? when game.tick - strikeAt > hz) {
       strikeAt = game.tick;
       strikeRow = row;
@@ -148,6 +157,8 @@ class BoardFx {
       if (r.role == MissionRole.carrier && r.travel == 0) continue;
       combo = game.tick - comboAt <= comboGap ? combo + 1 : 1;
       comboAt = game.tick;
+      // Trùm có cảnh nổ riêng.
+      if (r is BossPart && r.core) continue;
       if (deaths.length >= _most) deaths.removeAt(0);
       deaths.add((
         tick: game.tick,

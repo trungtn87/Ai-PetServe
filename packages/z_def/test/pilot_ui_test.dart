@@ -201,7 +201,7 @@ void main() {
         r.step();
       }
       state.advance(0);
-      state.advance(1600000);
+      state.advance(2200000);
       await tester.pump();
       await shot('rage$suffix');
     });

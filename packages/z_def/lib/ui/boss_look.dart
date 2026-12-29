@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/bosses.dart';
 import 'art.dart';
+import 'boss_cracks.dart';
 import 'palette.dart';
 
 extension BossLook on BossKind {
@@ -32,13 +33,15 @@ extension BossLook on BossKind {
     bool left = true,
     bool right = true,
     double roar = 0,
+    int cracks = 0,
+    double pulse = 1,
   }) {
     final k = 1 + .07 * math.sin(roar * math.pi);
     final bare = !left && !right;
     final frame = switch (this) {
       BossKind.queen when mad => '${exposed ? "madx" : "mad"}_${beat % 8}',
       BossKind.queen when roar > 0 =>
-        'queen_c${(roar * 4).floor().clamp(0, 3)}',
+        '${exposed ? "queenx" : "queen"}_c${(roar * 4).floor().clamp(0, 3)}',
       BossKind.queen => '${exposed ? "queenx" : "queen"}_${beat % 8}',
       // Mắt nhỏ đã tách ra thì thân không còn cuống mắt, cả lúc mở lẫn nhắm.
       BossKind.eye when shut =>
@@ -50,7 +53,29 @@ extension BossLook on BossKind {
       BossKind.hound when roar > 0 => 'houndf_${roar < .35 ? 0 : 1}',
       BossKind.hound => 'hound_${beat % 8}',
     };
-    if (!art.draw(canvas, frame, c, width * k, paint: paint)) return false;
+    if (cracks < 1) {
+      if (!art.draw(canvas, frame, c, width * k, paint: paint)) return false;
+    } else {
+      canvas.saveLayer(
+        Rect.fromCenter(center: c, width: width * 1.1, height: width * 1.1),
+        Paint(),
+      );
+      final drawn = art.draw(canvas, frame, c, width * k, paint: paint);
+      if (drawn) {
+        BossCracks.paint(
+          canvas,
+          this,
+          c,
+          width * k,
+          cracks,
+          tone(mad),
+          mad: mad,
+          pulse: pulse,
+        );
+      }
+      canvas.restore();
+      if (!drawn) return false;
+    }
     // Một bên hỏng trước. Đánh dấu trực tiếp trên bình, đầu hoặc động cơ
     // tương ứng, không ghép hai nửa tranh có kích thước khác nhau.
     if ((mad || this == BossKind.giant || this == BossKind.hound) &&

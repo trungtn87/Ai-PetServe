@@ -62,7 +62,7 @@ void main() {
       }
       await tap(tester, 'Bắt đầu');
       state.advance(1000);
-      state.advance(1600000);
+      state.advance(2200000);
       final m = g.mother!, r = m.core;
       if (m.mad) expect(sheetsFor(g), contains('mob_mad'));
       for (final part in [r, ...m.pods]) {

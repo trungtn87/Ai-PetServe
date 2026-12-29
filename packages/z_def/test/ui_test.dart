@@ -152,7 +152,7 @@ Future<void> branch(WidgetTester tester, String id) async {
 
 /// Mở phần đọc kỹ của màn chuẩn bị.
 Future<void> details(WidgetTester tester) async {
-  final more = find.text('Xem kỹ quái và luật của bài');
+  final more = find.byKey(const Key('scout-more'));
   await Scrollable.ensureVisible(tester.element(more), alignment: .5);
   await tester.pumpAndSettle();
   await tester.tap(more);
@@ -450,8 +450,10 @@ void main() {
     expect(find.text(MapLayout.twoGates.label), findsWidgets);
     await stage(tester, (chapter - 1) * 5 + 1);
     await tester.pumpAndSettle();
-    expect(find.text(MapLayout.twoGates.intro), findsOneWidget);
-    expect(find.text(' · Bản đồ mới'), findsOneWidget);
+    expect(
+      find.text('${MapLayout.twoGates.label} · Bản đồ mới'),
+      findsOneWidget,
+    );
     expect(find.byType(MapThumb), findsOneWidget);
     if (Platform.isLinux) {
       await expectLater(
@@ -459,6 +461,8 @@ void main() {
         matchesGoldenFile(_golden('scout_map')),
       );
     }
+    await details(tester);
+    expect(find.text(MapLayout.twoGates.intro), findsOneWidget);
   });
   for (final type in RobotType.values.where((r) => r.gardenPest)) {
     testWidgets('Trinh sát bản đồ nhiều đường và lối thoát khi kẹt', (
@@ -494,7 +498,6 @@ void main() {
         findsOneWidget,
       );
       await stage(tester, 66);
-      expect(find.text(s.lanes!.intro), findsOneWidget);
       if (Platform.isLinux) {
         await expectLater(
           find.byType(ZDefHome),
@@ -502,6 +505,8 @@ void main() {
         );
       }
       expect(find.text('Đã thua 6 lượt'), findsOneWidget);
+      await details(tester);
+      expect(find.text(s.lanes!.intro), findsOneWidget);
       // Kéo nút vào giữa màn để không nằm dưới thanh vào trận.
       final redraw = find.widgetWithText(OutlinedButton, 'Đổi bản đồ');
       await Scrollable.ensureVisible(tester.element(redraw), alignment: .5);
@@ -510,6 +515,7 @@ void main() {
       await tester.pumpAndSettle();
       final swapped = Progress.decode(save.value).battle(66)!;
       expect(swapped.lanes!.kind, isNot(s.lanes!.kind));
+      await details(tester);
       expect(find.text(swapped.lanes!.intro), findsOneWidget);
       expect(find.widgetWithText(OutlinedButton, 'Đổi bản đồ'), findsNothing);
       expect(find.textContaining('Thua thêm 4 lượt'), findsOneWidget);
@@ -1216,7 +1222,7 @@ void main() {
     expect(find.text(s.limit!.label), findsOneWidget);
     await stage(tester, 53);
     await tester.pumpAndSettle();
-    expect(find.textContaining('Luồng dò'), findsOneWidget);
+    expect(find.byTooltip(RegExp('Luồng dò')), findsOneWidget);
     for (final t in p.opened) {
       final card = find.byKey(ValueKey('pick-${t.name}'));
       expect(
@@ -1628,7 +1634,7 @@ void main() {
     expect(find.text('Chuẩn bị · Bài 2'), findsNothing);
     await stage(tester, 1);
     await tester.pumpAndSettle();
-    expect(find.text('Cấp 2 · Đòn 1'), findsOneWidget);
+    expect(find.byTooltip('Súng liên thanh · Cấp 2 · Đòn 1'), findsOneWidget);
     expect(find.bySemanticsLabel(RegExp('50 năng lượng')), findsWidgets);
     if (Platform.isLinux) {
       await expectLater(

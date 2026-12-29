@@ -100,7 +100,7 @@ void main() {
       await tap(tester, 'Xong');
       await tester.pumpAndSettle();
       expect(p.command.doctrines, {Doctrine.mechanic, Doctrine.elite});
-      expect(find.textContaining('Đội '), findsWidgets);
+      expect(find.text('Thợ máy · Ít mà tinh'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   }

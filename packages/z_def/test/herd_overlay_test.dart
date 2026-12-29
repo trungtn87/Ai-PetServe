@@ -108,6 +108,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Trinh sát'));
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('scout-more')));
+    await tester.pumpAndSettle();
     expect(
       tester.widget<RobotTile>(find.byType(RobotTile)).type,
       RobotType.soldier,

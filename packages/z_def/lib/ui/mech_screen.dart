@@ -185,6 +185,7 @@ class MechScreenState extends State<MechScreen>
       useMaterial3: true,
       fontFamily: family,
       colorSchemeSeed: GcColors.core,
+      outlinedButtonTheme: steelOutlined,
     );
     if (_labels?.family != family || _labels == null) {
       _labels?.dispose();
@@ -1002,7 +1003,7 @@ class MechScreenState extends State<MechScreen>
         style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
       ),
       const SizedBox(height: 16),
-      FilledButton(
+      SteelButton(
         onPressed: () => setState(_resume),
         child: const Text('Chơi tiếp'),
       ),

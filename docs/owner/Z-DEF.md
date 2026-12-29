@@ -1,14 +1,39 @@
-# Z def · Mỗi khu một chiến trường · 2.48.0+4090
+# Z def · Ngoài trận cũng sống · 2.49.0+4091
 
 [Lộ trình](../ROADMAP.md) · [Quyết định](DECISIONS.md) · [Nghiệm thu](VALIDATION.md) · [Phiếu và số đo giai đoạn 1–7](https://github.com/trungtn87/Ai-PetServe/blob/1f39136df6ae326182b262dd9f7e98bf6013516e/docs/owner/Z-DEF.md)
 
-[Giai đoạn 8](https://github.com/trungtn87/ai-petserve/blob/c0b66f494d526415b9e5cefed03d4c31fba6428e/docs/owner/Z-DEF.md) · [Mỗi khu một chiến trường](#mỗi-khu-một-chiến-trường) · [Trùm ra trùm](#trùm-ra-trùm) · [Mượt và có lực](#mượt-và-có-lực) · [Sửa giao diện và dáng quái](#sửa-giao-diện-và-dáng-quái) · [Bài có việc khác](#bài-có-việc-khác) · [Lắp lõi vào tháp](#lắp-lõi-vào-tháp) · [Đánh tiếp và gọi máy](#đánh-tiếp-và-gọi-máy) · [Bộ thẻ và ngã rẽ](#bộ-thẻ-và-ngã-rẽ) · [Món ghép và chạy tiếp](#món-ghép-và-chạy-tiếp) · [Ghép tháp bằng lõi](#ghép-tháp-bằng-lõi) · [Bốn máy, mỗi tầng một luật](#bốn-máy-mỗi-tầng-một-luật) · [Đợt cuối có chuyện](#đợt-cuối-có-chuyện) · [Trùm theo khu và ba tháp](#trùm-theo-khu-và-ba-tháp) · [Sửa lỗi 2.16.1](#sửa-lỗi-2161) · [Quà chờ](#quà-chờ) · [Ba trùm mới](#ba-trùm-mới) · [Sinh tồn](#sinh-tồn) · [Lái máy](#lái-máy) · [Căn cứ và các màn mới](#căn-cứ-và-các-màn-mới) · [Bản đồ nhiều đường](#bản-đồ-nhiều-đường) · [Hình ảnh 12B](#hình-ảnh-12b) · [Hình ảnh 12A](#hình-ảnh-12a) · [Bản đồ](#bản-đồ-theo-chương) · [Bảng bot](#bảng-bot) · [42 đặc tính](#42-đặc-tính)
+[Giai đoạn 8](https://github.com/trungtn87/ai-petserve/blob/c0b66f494d526415b9e5cefed03d4c31fba6428e/docs/owner/Z-DEF.md) · [Ngoài trận cũng sống](#ngoài-trận-cũng-sống) · [Mỗi khu một chiến trường](#mỗi-khu-một-chiến-trường) · [Trùm ra trùm](#trùm-ra-trùm) · [Mượt và có lực](#mượt-và-có-lực) · [Sửa giao diện và dáng quái](#sửa-giao-diện-và-dáng-quái) · [Bài có việc khác](#bài-có-việc-khác) · [Lắp lõi vào tháp](#lắp-lõi-vào-tháp) · [Đánh tiếp và gọi máy](#đánh-tiếp-và-gọi-máy) · [Bộ thẻ và ngã rẽ](#bộ-thẻ-và-ngã-rẽ) · [Món ghép và chạy tiếp](#món-ghép-và-chạy-tiếp) · [Ghép tháp bằng lõi](#ghép-tháp-bằng-lõi) · [Bốn máy, mỗi tầng một luật](#bốn-máy-mỗi-tầng-một-luật) · [Đợt cuối có chuyện](#đợt-cuối-có-chuyện) · [Trùm theo khu và ba tháp](#trùm-theo-khu-và-ba-tháp) · [Sửa lỗi 2.16.1](#sửa-lỗi-2161) · [Quà chờ](#quà-chờ) · [Ba trùm mới](#ba-trùm-mới) · [Sinh tồn](#sinh-tồn) · [Lái máy](#lái-máy) · [Căn cứ và các màn mới](#căn-cứ-và-các-màn-mới) · [Bản đồ nhiều đường](#bản-đồ-nhiều-đường) · [Hình ảnh 12B](#hình-ảnh-12b) · [Hình ảnh 12A](#hình-ảnh-12a) · [Bản đồ](#bản-đồ-theo-chương) · [Bảng bot](#bảng-bot) · [42 đặc tính](#42-đặc-tính)
 
 Owner duyệt giai đoạn 11 lúc 00:01 ngày 24/12/2026 và giao Claude viết. Bản 4046 đã đo trên Linux, chờ thử máy. [Bảng theo bản đồ](#giai-đoạn-11--4046) · [Nghiệm thu và quay lại](#nghiệm-thu-4046) · [Bản 4043](https://github.com/trungtn87/ai-petserve/blob/1785bb5/docs/owner/Z-DEF.md)
 
+## Ngoài trận cũng sống
+
+**2.49.0+4091 · Chờ thử điện thoại và duyệt.** Bản cuối của đợt nâng cấp. [Căn cứ và Chuẩn bị](z-def-ban-11/can-cu-chuan-bi.jpg) · [Nâng tháp, Mệnh lệnh, Quái tiến hóa](z-def-ban-11/nang-cap-menh-lenh.jpg)
+
+Chỉ thay giao diện và thêm một tấm tranh trong `packages/z_def`. Giữ nguyên luật, giá, cây tiến hóa vòng tròn, bản lưu v10 và phát lại.
+
+| Chỗ | Trước | Sau |
+|---|---|---|
+| Căn cứ | Tranh đứng im | Ba robot chở linh kiện, khói, đèn, tia hàn, tia điện, bánh răng quay, sáng chạy từ lõi Z. Bốn tháp cấp cao nhất đứng gác tường, đúng hình và sơn đang có |
+| Nút | Bấm không có gì đổi | Lún xuống rồi nảy lên. Chạm rất nhanh vẫn thấy |
+| Nâng cấp | Số đổi, hết | Tháp nảy, vòng sáng, linh kiện và sát thương chạy số, máy rung nhẹ. Tháp đổi hình thì có thêm luồng sáng |
+| Chuẩn bị | Hơn ba màn cuộn, ô chọn tháp nằm sau thẻ quái | Vừa một màn: tóm tắt bài, đội tháp, kỹ năng, học thuyết, rồi quái và thứ chúng sợ |
+| Mệnh lệnh, Quái tiến hóa | Ô phẳng trên nền đen | Thẻ thép. Mệnh lệnh nổi trên bàn trận, Quái tiến hóa hiện đúng loài vừa đột biến |
+
+- Lời dài của Chuẩn bị nằm trong **Xem kỹ** ở dải quái: luật bản đồ, thời tiết, chi tiết trùm, học thuyết được và mất, cặp module. Giữ ngón tay trên một tháp để xem cấp, đòn chính và đỉnh.
+- Dòng "Thắng mở" chỉ hiện khi bài mở tháp hoặc kỹ năng mới, không nhắc khi chỉ mở bài hay chương kế.
+- Từ Căn cứ tới trận vẫn hai lần chạm: Đánh tiếp, Vào trận.
+- Căn cứ chạy 30 hình mỗi giây, dừng hẳn khi bị màn khác che hoặc khi ra khỏi ứng dụng. Màn thấp dùng lưới gọn thì không có cảnh này.
+- **Giảm rung và nhấp nháy:** Căn cứ đứng yên, tháp không nảy, số đổi ngay. Nút vẫn lún.
+- Tranh robot 29.852 byte. Cả bộ 6.472.106 byte, giới hạn vẫn 6,6 MB.
+- Test mới: [hub_life_test](../../packages/z_def/test/hub_life_test.dart) đo nhịp 30 hình, dừng khi bị che và khi ra nền, đường robot, nút lún, tháp nảy, và Chuẩn bị không phải cuộn ở 412 × 915 qua 60 bài từ Chương 1 tới 100. Khi thua nhiều lượt có thêm thẻ cứu thua thì vẫn phải cuộn. Ảnh chuẩn trên Linux có 46 tấm đổi, đã xem.
+- [ ] Thử trên điện thoại: để Căn cứ mở một phút xem có mượt và có nóng máy không, nâng vài cấp tháp, chuẩn bị một bài trùm từ Chương 20 xem chữ có quá nhỏ không.
+
+**Quay lại** bằng cách hoàn tác bản này. Không cần đổi hay xóa tiến trình.
+
 ## Mỗi khu một chiến trường
 
-**2.48.0+4090 · Chờ thử điện thoại và duyệt.** [Năm khu](z-def-ban-10/nam-khu.jpg) · [Kho lạnh trước và sau](z-def-ban-10/kho-lanh.jpg) · [Bộ máy](z-def-ban-10/may-moc.jpg)
+**2.48.0+4090 · Đã vào main ngày 30/12 (#142). Chờ thử điện thoại.** [Năm khu](z-def-ban-10/nam-khu.jpg) · [Kho lạnh trước và sau](z-def-ban-10/kho-lanh.jpg) · [Bộ máy](z-def-ban-10/may-moc.jpg)
 
 Chỉ thay phần vẽ và tranh trong `packages/z_def`. Giữ nguyên luật, đường đi, ô tháp, bản lưu v10 và phát lại.
 

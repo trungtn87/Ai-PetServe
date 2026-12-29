@@ -223,6 +223,7 @@ class PlayScreenState extends State<PlayScreen>
       useMaterial3: true,
       fontFamily: Theme.of(context).textTheme.bodyMedium?.fontFamily,
       colorSchemeSeed: GcColors.core,
+      outlinedButtonTheme: steelOutlined,
     );
     // AlarmHost có thể đẩy màn chuông trong cùng Activity.
     if (ModalRoute.isCurrentOf(context) == false && !_done) _pause();
@@ -678,7 +679,7 @@ class PlayScreenState extends State<PlayScreen>
       : paused
       ? _covered(_paused())
       : game.phase == Phase.choice
-      ? _orders()
+      ? _covered(_orders())
       : _forecastOpen
       ? _forecast()
       : _play();
@@ -708,7 +709,7 @@ class PlayScreenState extends State<PlayScreen>
           textAlign: TextAlign.center,
         ),
       const SizedBox(height: 16),
-      FilledButton(
+      SteelButton(
         onPressed: () => setState(_run),
         child: const Text('Chơi tiếp'),
       ),
@@ -725,49 +726,104 @@ class PlayScreenState extends State<PlayScreen>
     ],
   );
 
+  /// Ba thẻ lệnh nổi trên bàn trận mờ, chạm một thẻ là vào đợt 3.
   Widget _orders() => ListView(
     shrinkWrap: true,
-    padding: const EdgeInsets.all(20),
+    padding: const EdgeInsets.all(16),
     children: [
-      const Icon(Icons.bolt, size: 42, color: GcColors.energy),
+      const Center(child: ArtIcon('core_0', size: 92, plain: GcColors.core)),
       const Text(
         'Z · Mệnh lệnh chiến thuật',
         textAlign: TextAlign.center,
-        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 21),
+        style: TextStyle(
+          fontWeight: FontWeight.w800,
+          fontSize: 22,
+          shadows: lifted,
+        ),
       ),
       const SizedBox(height: 8),
-      Text(
-        'Đã xong đợt 2 · Tường thép ${game.wall}/${game.maxWall} · ${_number(game.energy)} năng lượng',
-        textAlign: TextAlign.center,
+      Wrap(
+        alignment: WrapAlignment.center,
+        spacing: 8,
+        runSpacing: 6,
+        children: [
+          const Tag('Đã xong đợt 2', GcColors.pulse),
+          Tag(
+            'Tường ${game.wall}/${game.maxWall}',
+            GcColors.core,
+            icon: Icons.shield,
+          ),
+          Tag(
+            '${_number(game.energy)} năng lượng',
+            GcColors.energy,
+            icon: Icons.bolt,
+          ),
+        ],
       ),
+      const SizedBox(height: 10),
       const Text(
         'Chọn một lệnh cho trận này',
         textAlign: TextAlign.center,
         style: TextStyle(color: GcColors.textMuted),
       ),
-      const SizedBox(height: 16),
+      const SizedBox(height: 10),
       for (final t in game.choices)
-        Card(
-          child: ListTile(
-            contentPadding: const EdgeInsets.all(14),
-            title: Text(
-              t.label,
-              style: const TextStyle(
-                fontWeight: FontWeight.bold,
-                color: GcColors.pulse,
-              ),
-            ),
-            subtitle: Text(game.explain(t)),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => setState(() {
-              if (!game.choose(t)) return;
-              _forecastOpen = t == Tactic.scout;
-              _run();
-            }),
-          ),
-        ),
+        Padding(padding: const EdgeInsets.only(bottom: 10), child: _order(t)),
     ],
   );
+
+  Widget _order(Tactic t) {
+    final (icon, color) = switch (t) {
+      Tactic.energy => (Icons.bolt, GcColors.energy),
+      Tactic.barrier => (Icons.shield, GcColors.slow),
+      Tactic.mend => (Icons.build, GcColors.core),
+      Tactic.focus => (Icons.gps_fixed, GcColors.enemy),
+      Tactic.power => (Icons.speed, GcColors.amberTop),
+      Tactic.discharge => (Icons.flash_on, GcColors.mutation),
+      Tactic.refresh => (Icons.refresh, GcColors.pulse),
+      Tactic.scout => (Icons.radar, GcColors.cannon),
+    };
+    return SteelTap(
+      key: ValueKey('order-${t.name}'),
+      radius: 16,
+      outline: color.withValues(alpha: .7),
+      padding: const EdgeInsets.all(12),
+      onTap: () => setState(() {
+        if (!game.choose(t)) return;
+        _forecastOpen = t == Tactic.scout;
+        _run();
+      }),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(11),
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: .17),
+              borderRadius: BorderRadius.circular(13),
+            ),
+            child: Icon(icon, color: color, size: 28),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  t.label,
+                  style: TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 16.5,
+                    color: color,
+                  ),
+                ),
+                Text(game.explain(t)),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 
   Widget _forecast() {
     final groups = <(int, String), List<int>>{};
@@ -805,7 +861,7 @@ class PlayScreenState extends State<PlayScreen>
               },
             ),
           ),
-          FilledButton(
+          SteelButton(
             onPressed: () => setState(() {
               _forecastOpen = false;
               _run();

@@ -7,8 +7,10 @@ import '../core/config.dart' hide Element;
 import '../core/evolution.dart';
 import '../core/progress.dart';
 import 'art.dart';
+import 'hub_life.dart';
 import 'palette.dart';
 import 'pieces.dart';
+import 'zones.dart' show towerTier;
 
 /// Năm công trình của căn cứ. [spot] là tâm bệ trên tranh nền, tính theo phần
 /// của bề rộng và chiều cao tranh.
@@ -134,7 +136,29 @@ class HubView extends StatelessWidget {
   final Widget? footer, command;
 
   static const sheet = 'hub', parts = 'hub_parts', aspect = 2 / 3;
-  static const sheets = {sheet, parts};
+  static const sheets = {sheet, parts, HubLife.life};
+
+  /// Bốn tháp cấp cao nhất đứng gác tường.
+  static List<Guard> guards(Progress p) {
+    final own = [
+      for (final t in TowerType.values)
+        if (p.owns(t)) t,
+    ];
+    final order = {for (final (i, t) in own.indexed) t: i};
+    own.sort((a, b) {
+      final by = p.level(b).compareTo(p.level(a));
+      return by != 0 ? by : order[a]!.compareTo(order[b]!);
+    });
+    return [
+      for (final t in own.take(LifePainter.posts.length))
+        (
+          type: t,
+          tier: towerTier(p.level(t)),
+          apex: p.apex[t],
+          coating: p.command.paint(t),
+        ),
+    ];
+  }
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
@@ -315,10 +339,19 @@ class HubView extends StatelessWidget {
       clipBehavior: Clip.none,
       children: [
         Positioned.fill(
-          child: CustomPaint(
-            painter: _ScenePainter({
-              for (final f in Facility.values) f: f.tier(progress, items),
-            }),
+          child: RepaintBoundary(
+            child: CustomPaint(
+              painter: _ScenePainter({
+                for (final f in Facility.values) f: f.tier(progress, items),
+              }),
+            ),
+          ),
+        ),
+        Positioned.fill(
+          child: HubLife(
+            sheet: sheet,
+            guards: guards(progress),
+            still: progress.reduced,
           ),
         ),
         for (final f in Facility.values) ...[

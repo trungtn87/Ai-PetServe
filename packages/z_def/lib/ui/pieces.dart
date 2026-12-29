@@ -16,8 +16,9 @@ String dailyAllowance(int left) => left > 0
     ? 'Hôm nay còn $left ván thưởng đủ'
     : 'Hết ván thưởng đủ hôm nay, mỗi ván nhận một phần ba';
 
-/// Tấm thép bấm được. Nhận [child] bất kỳ, giữ vùng chạm ít nhất 44 điểm.
-class SteelTap extends StatelessWidget {
+/// Tấm thép bấm được, chạm vào thì lún xuống. Nhận [child] bất kỳ, giữ vùng
+/// chạm ít nhất 44 điểm.
+class SteelTap extends StatefulWidget {
   const SteelTap({
     super.key,
     required this.child,
@@ -39,34 +40,143 @@ class SteelTap extends StatelessWidget {
   final bool? selected;
 
   @override
+  State<SteelTap> createState() => _SteelTapState();
+}
+
+class _SteelTapState extends State<SteelTap>
+    with SingleTickerProviderStateMixin {
+  late final _sink = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 60),
+    reverseDuration: const Duration(milliseconds: 130),
+  );
+  bool _held = false;
+
+  /// Chạm rất nhanh thì vẫn lún hết rồi mới nảy lên, để mắt kịp thấy.
+  void _press(bool down) {
+    _held = down;
+    if (down) {
+      _sink.forward().whenCompleteOrCancel(() {
+        if (mounted && !_held) _sink.reverse();
+      });
+    } else if (_sink.isCompleted) {
+      _sink.reverse();
+    }
+  }
+
+  @override
+  void dispose() {
+    _sink.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final on = widget.onTap != null;
+    final face = Material(
+      type: MaterialType.transparency,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(widget.radius),
+        onTap: widget.onTap,
+        onTapDown: on ? (_) => _press(true) : null,
+        onTapUp: on ? (_) => _press(false) : null,
+        onTapCancel: on ? () => _press(false) : null,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 44, minWidth: 44),
+          child: Padding(padding: widget.padding, child: widget.child),
+        ),
+      ),
+    );
     final body = Semantics(
       button: true,
-      enabled: onTap != null,
-      selected: selected,
+      enabled: on,
+      selected: widget.selected,
       child: Opacity(
-        opacity: onTap == null ? .5 : 1,
-        child: SteelPlate(
-          colors: colors,
-          radius: radius,
-          outline: outline,
-          child: Material(
-            type: MaterialType.transparency,
-            child: InkWell(
-              borderRadius: BorderRadius.circular(radius),
-              onTap: onTap,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 44, minWidth: 44),
-                child: Padding(padding: padding, child: child),
-              ),
-            ),
+        opacity: on ? 1 : .5,
+        child: AnimatedBuilder(
+          animation: _sink,
+          child: face,
+          builder: (_, child) => SteelPlate(
+            colors: widget.colors,
+            radius: widget.radius,
+            outline: widget.outline,
+            press: _sink.value,
+            child: child!,
           ),
         ),
       ),
     );
-    return tooltip == null ? body : Tooltip(message: tooltip, child: body);
+    return widget.tooltip == null
+        ? body
+        : Tooltip(message: widget.tooltip, child: body);
   }
 }
+
+/// Nút thép vừa chữ dùng trong thẻ, cùng kiểu lún với nút chính.
+class SteelButton extends StatelessWidget {
+  const SteelButton({
+    super.key,
+    required this.onPressed,
+    required this.child,
+    this.colors = GcColors.amber,
+    this.padding = const EdgeInsets.symmetric(horizontal: 18, vertical: 6),
+  });
+  final VoidCallback? onPressed;
+  final Widget child;
+  final List<Color> colors;
+  final EdgeInsets padding;
+
+  @override
+  Widget build(BuildContext context) => SteelTap(
+    onTap: onPressed,
+    colors: colors,
+    radius: 12,
+    padding: padding,
+    child: Center(
+      widthFactor: 1,
+      heightFactor: 1,
+      child: DefaultTextStyle.merge(
+        textAlign: TextAlign.center,
+        style: TextStyle(
+          fontSize: 14.5,
+          fontWeight: FontWeight.w800,
+          color: colors.first == GcColors.amberTop
+              ? GcColors.ink
+              : GcColors.text,
+        ),
+        child: child,
+      ),
+    ),
+  );
+}
+
+/// Nút phụ có viền thành tấm thép, cũng lún khi giữ.
+final steelOutlined = OutlinedButtonThemeData(
+  style: ButtonStyle(
+    foregroundColor: WidgetStateProperty.resolveWith(
+      (states) => states.contains(WidgetState.disabled)
+          ? GcColors.textMuted
+          : GcColors.text,
+    ),
+    side: const WidgetStatePropertyAll(BorderSide.none),
+    minimumSize: const WidgetStatePropertyAll(Size(64, 44)),
+    padding: const WidgetStatePropertyAll(
+      EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+    ),
+    shape: WidgetStatePropertyAll(
+      RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+    ),
+    backgroundBuilder: (_, states, child) => Opacity(
+      opacity: states.contains(WidgetState.disabled) ? .5 : 1,
+      child: SteelPlate(
+        radius: 12,
+        colors: GcColors.steel,
+        press: states.contains(WidgetState.pressed) ? 1 : 0,
+        child: child ?? const SizedBox(),
+      ),
+    ),
+  ),
+);
 
 /// Nút chính cuối màn. Chữ dài thì thu lại chứ không tràn.
 class MainButton extends StatelessWidget {

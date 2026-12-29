@@ -167,6 +167,31 @@ class SleepTest {
 
     @Test @Config(sdk = [28]) fun oldAndroidIsUnsupported() = assertEquals("unsupported", bridge().state())
 
+    @Test fun healthChatReadsBothEnginesAndStopsReturningRowsWhenPermissionChanges() {
+        val engines = List(2) { HealthChatRegistrationTest.Engine() }
+        engines.forEach { it.plugin.onAttachedToEngine(it.binding) }
+        fun checkBoth(state: String, count: Int) {
+            for (engine in engines) {
+                val data = engine.read("sleep") as Map<*, *>
+                assertEquals(state, data["state"])
+                assertEquals(count, (data["sleeps"] as List<*>).size)
+            }
+        }
+        try {
+            checkBoth("off", 0)
+            turnOn()
+            SleepWatcher.record(app, listOf(guess(2, 7)), now)
+            checkBoth("on", 1)
+            shadowOf(app).denyPermissions(Manifest.permission.ACTIVITY_RECOGNITION)
+            checkBoth("denied", 0)
+            source.available = false
+            checkBoth("unsupported", 0)
+            assertEquals(1, db.sleeps().size)
+        } finally {
+            engines.forEach { it.plugin.onDetachedFromEngine(it.binding) }
+        }
+    }
+
     @Test fun turningOffStopsRecordingAndKeepsNights() {
         turnOn()
         SleepWatcher.record(app, listOf(guess(2, 7)), now)

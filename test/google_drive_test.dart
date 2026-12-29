@@ -103,6 +103,51 @@ void main() {
       );
     }
 
+    test('Hai engine và đổi tài khoản chỉ đẩy phần thường của phiên', () async {
+      Future<void> addPrivate(int i) async {
+        await repo.insertMessage(
+          ChatMessage(
+            role: ChatRole.model,
+            content: 'riêng $i',
+            private: true,
+            sentNote: 'số giả',
+            createdAt: DateTime(2026, 12, 15, 8).millisecondsSinceEpoch + i,
+          ),
+        );
+      }
+
+      final requests = s.drive.requests.length;
+      await addPrivate(0);
+      await app.syncNow();
+      await repo.deleteSession((await repo.sessions()).single.id);
+      await overlay.syncNow();
+      expect(s.drive.requests, hasLength(requests));
+
+      await insert(1);
+      await addPrivate(2);
+      await repo.close();
+      await s.backend.signOut();
+      s.drive.email = 'other@example.com';
+      await s.backend.signIn();
+      await overlay.syncNow();
+      await addPrivate(3);
+      await insert(4);
+      await app.syncNow();
+      await overlay.syncNow();
+      final file = s.drive.nodes.values.singleWhere(
+        (node) => node.name.endsWith('.jsonl'),
+      );
+      expect(_lines(file.content).map((line) => line['text']), ['tin 1', 'tin 4']);
+      expect(file.content, isNot(contains('số giả')));
+      final session = (await repo.sessions()).single;
+      expect(session.count, 4);
+      expect(session.pending, 0);
+      await repo.deleteSession(session.id);
+      await overlay.syncNow();
+      expect(file.trashed, isTrue);
+      expect(await repo.countMessages(), 0);
+    });
+
     // Hold a specific HTTP request until the other engine has run. A fixed
     // sleep alone would not guarantee that we hit the intended race.
     Future<void> overlap(

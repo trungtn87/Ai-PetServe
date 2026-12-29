@@ -281,7 +281,7 @@ class MechPainter extends CustomPainter {
         );
       }
     }
-    canvas.drawRect(room, Paint()..color = const Color(0x33000814));
+    canvas.drawRect(room, Paint()..color = const Color(0x5707162a));
   }
 
   void _gate(Canvas canvas, GiftGate g, double cell) {
@@ -308,8 +308,8 @@ class MechPainter extends CustomPainter {
         RRect.fromRectAndRadius(box, Radius.circular(cell * .16)),
         Paint()
           ..shader = ui.Gradient.linear(box.topCenter, box.bottomCenter, [
-            gift.color.withValues(alpha: .14),
-            gift.color.withValues(alpha: .62),
+            const Color(0xd909182b),
+            Color.lerp(GcColors.ink, gift.color, .28)!,
           ]),
       );
       final post = Size(cell * .24, box.height + cell * .26);
@@ -317,7 +317,7 @@ class MechPainter extends CustomPainter {
         _bar(
           canvas,
           Offset(x, box.top - cell * .13) & post,
-          const Color(0xff4a5866),
+          Color.lerp(GcColors.deck, gift.color, .72)!,
         );
       }
       _bar(
@@ -777,6 +777,7 @@ class MechPainter extends CustomPainter {
         }
       }
       final prop = switch (e.kind) {
+        Prey.heavy when e.elite => (zoneOf(run.arena).chiefFrame, e.span),
         Prey.egg => ('hatch_h${run.tick ~/ 7 % 4}', 1.9),
         Prey.crate => ('road_crate', 2.2),
         Prey.drum => ('road_drum_${run.tick ~/ 15 % 2}', 1.9),

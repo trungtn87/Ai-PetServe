@@ -346,7 +346,7 @@ class _AreaMapState extends State<AreaMap> {
         ? 'Kỷ lục'
         : 'Qua khu';
     final border = picked
-        ? GcColors.energy
+        ? GcColors.core
         : e == null
         ? const Color(0xff435164)
         : boss
@@ -357,7 +357,7 @@ class _AreaMapState extends State<AreaMap> {
     final color = e == null
         ? const Color(0xe9161e2a)
         : picked
-        ? const Color(0xf05b3a13)
+        ? GcColors.selected.first.withValues(alpha: .95)
         : boss
         ? const Color(0xfa702d34)
         : e.passed

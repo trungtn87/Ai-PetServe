@@ -10,6 +10,7 @@ class PetQuickMenu extends StatelessWidget {
     super.key,
     required this.onChat,
     required this.onVoice,
+    required this.onCommand,
     required this.onDesk,
     required this.onMusic,
     required this.onClose,
@@ -28,6 +29,7 @@ class PetQuickMenu extends StatelessWidget {
 
   final VoidCallback onChat;
   final VoidCallback onVoice;
+  final VoidCallback onCommand;
   final VoidCallback onDesk;
 
   /// Nhận 'previous', 'play', 'pause', 'next' hoặc 'random'.
@@ -60,7 +62,15 @@ class PetQuickMenu extends StatelessWidget {
       key: const Key('pet-menu-voice'),
       icon: item.icon,
       label: item.label,
+      tooltip: 'Nói để nhập chữ vào Chat',
       onTap: onVoice,
+    ),
+    PetMenuItem.command => _MenuButton(
+      key: const Key('pet-menu-command'),
+      icon: item.icon,
+      label: item.label,
+      tooltip: 'Ra lệnh bằng giọng nói',
+      onTap: onCommand,
     ),
     PetMenuItem.desk => _MenuButton(
       key: const Key('pet-menu-desk'),
@@ -298,6 +308,65 @@ class _MenuButton extends StatelessWidget {
       child: tooltip == null
           ? button
           : Tooltip(message: tooltip!, child: button),
+    );
+  }
+}
+
+/// A voice response in the same space as the shortcuts. No text input.
+class PetCommandResult extends StatelessWidget {
+  const PetCommandResult({
+    super.key,
+    required this.text,
+    required this.active,
+    required this.onClose,
+    this.onReview,
+  });
+
+  final String text;
+  final bool active;
+  final VoidCallback onClose;
+  final VoidCallback? onReview;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Material(
+      key: const Key('pet-command-result'),
+      color: theme.colorScheme.surface,
+      elevation: 6,
+      borderRadius: BorderRadius.circular(20),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 6, 8, 14),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.graphic_eq, color: theme.colorScheme.primary),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text('Ra lệnh', style: theme.textTheme.titleSmall),
+                ),
+                IconButton(
+                  tooltip: active ? 'Dừng phiên nói' : 'Đóng',
+                  onPressed: onClose,
+                  icon: Icon(active ? Icons.stop_circle_outlined : Icons.close),
+                ),
+              ],
+            ),
+            Padding(
+              padding: const EdgeInsets.only(right: 6),
+              child: Text(text, maxLines: 5, overflow: TextOverflow.ellipsis),
+            ),
+            if (onReview != null)
+              TextButton(
+                onPressed: onReview,
+                child: const Text('Xem thẻ trong Chat'),
+              ),
+          ],
+        ),
+      ),
     );
   }
 }

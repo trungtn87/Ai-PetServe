@@ -1,3 +1,4 @@
+import { AssistantRuntime, unavailable } from '../assistants/runtime.js';
 import { redact } from '../agent/driveMemory.js';
 import qrcode from 'qrcode-terminal';
 import type { RemoteConfig, ZDeskConfig } from '../config.js';
@@ -59,6 +60,7 @@ export interface RunningRemote {
   deviceCount: number;
   /** Hàng việc AI (D2), có khi cấu hình được đưa vào. */
   jobs?: AgentService;
+  assistants?: AssistantRuntime;
   close: () => Promise<void>;
 }
 
@@ -126,7 +128,16 @@ export async function startRemote(remote: RemoteConfig, io: RemoteIo, extras: Re
     if ((error as NodeJS.ErrnoException).code !== 'EADDRINUSE') throw error;
     io.err(`Cổng thông báo ${noticePortOf(remote)} đang bận, zdesk notify tạm không dùng được. Đổi remote.noticePort nếu cần.`);
   }
-  const agent = new RemoteAgent({ store, power, access, jobs, notices, transfers: new Transfers(remote.stateFile+'.files'), log: io.out });
+  const assistants = jobs && extras.config ? new AssistantRuntime(store, {
+    jobs, now:extras.now, privateMcp:async () => [...(await extras.config!()).servers.values()].some(s => s.private),
+    notify:remote.noticeAuto === false ? undefined : async () => {
+      await notices.add({ nguon:'z-desk', muc:'thuong', tieuDe:'Z Desk', noiDung:'Mở Máy tính để xem tiến độ báo cáo.' },[]);
+    },
+  }) : undefined;
+  const endpoints: ConstructorParameters<typeof RemoteAgent>[0] = {
+    store, power, access, jobs, notices, transfers: new Transfers(remote.stateFile+'.files'), log: io.out,
+  };
+  const agent = new RemoteAgent(endpoints);
   let server: import('node:http').Server;
   try {
     ({ server } = await startServer(agent, host, remote.port));
@@ -136,6 +147,12 @@ export async function startRemote(remote: RemoteConfig, io: RemoteIo, extras: Re
     }
     throw error;
   }
+  // Chỉ khởi động bot sau khi đã giữ được cổng. Không để sổ mới hỏng chặn D2.
+  let ready = false;
+  if (assistants) {
+    try { await assistants.start(); endpoints.assistants = assistants; ready = true; }
+    catch { io.err('Không mở được sổ trợ lý. Kiểm tra tài khoản Windows.'); }
+  }
   const address = server.address() as import('node:net').AddressInfo;
   const shown = address.family === 'IPv6' ? `[${address.address}]` : address.address;
   let closed = false;
@@ -143,12 +160,13 @@ export async function startRemote(remote: RemoteConfig, io: RemoteIo, extras: Re
     url: `http://${shown}:${address.port}`,
     deskName: state.deskName,
     deviceCount: state.devices.length,
-    jobs,
+    jobs, assistants:ready ? assistants : undefined,
     close: async () => {
       if (closed) return;
       closed = true;
       unwatch?.();
       await noticeServer?.close();
+      if (ready) await assistants?.close();
       await jobs?.close();
       await new Promise<void>((resolve) => server.close(() => resolve()));
       server.closeAllConnections();
@@ -229,7 +247,10 @@ export async function serve(remote: RemoteConfig, io: RemoteIo, options: ServeOp
   const stoppedByControl = new Promise<void>((resolve) => {
     stopFromControl = resolve;
   });
-  const control = await startControl(remote.stateFile, () => stopFromControl(), running.jobs ? jobRoutes(running.jobs) : {});
+  const control = await startControl(remote.stateFile, () => stopFromControl(), running.jobs ? {
+    ...jobRoutes(running.jobs),
+    assistants: async p => running.assistants ? running.assistants.control(p) : unavailable(),
+  } : {});
   let detach: (() => Promise<void> | void) | undefined;
   try {
     detach = await options.attach?.(running, () => stopFromControl());

@@ -265,11 +265,16 @@ void main() {
       MaterialApp(home: AlarmListScreen(platform: native)),
     );
     await tester.pumpAndSettle();
+    // The countdown entry puts the first schedule below the fold on short screens.
+    await tester.scrollUntilVisible(find.byType(Switch), 120);
+    await tester.pumpAndSettle();
     // Another editor updates the schedule after the list has been drawn.
     native.alarms[0] = {...alarm, 'revision': 8, 'enabled': false};
     await tester.tap(find.byType(Switch));
     await tester.pumpAndSettle();
     expect(native.arguments['cancelAlarm']?['expectedRevision'], 7);
+    await tester.scrollUntilVisible(find.byType(Switch), 120);
+    await tester.pumpAndSettle();
     native.alarms[0] = {...alarm, 'revision': 9};
     await tester.tap(find.byType(Switch));
     await tester.pumpAndSettle();

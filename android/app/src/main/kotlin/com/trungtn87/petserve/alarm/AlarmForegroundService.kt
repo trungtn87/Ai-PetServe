@@ -151,7 +151,8 @@ class AlarmForegroundService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
-        com.trungtn87.petserve.voice.VoiceBridge.interrupt()
+        RingService.yieldToAlarm(this)
+        com.trungtn87.petserve.voice.VoiceBridge.interruptForAlarm()
         runCatching { OverlayService.setAlarmActive(true) }
         getSystemService(NotificationManager::class.java).notify(NOTIFICATION, notification())
         handler.removeCallbacks(tick); handler.post(tick)

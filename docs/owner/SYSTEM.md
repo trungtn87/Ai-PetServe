@@ -11,11 +11,11 @@
 | [App](../../lib/main.dart) và [overlay](../../lib/features/pet_overlay/overlay_entry.dart) | Hai Flutter engine, mỗi bên tạo dịch vụ riêng | Tạo cùng cách điều phối cho cả hai, không giả định biến trong RAM được chia sẻ. |
 | [OverlayBridge](../../lib/core/bridge/overlay_bridge.dart) và [OverlayMessage](../../lib/core/bridge/overlay_message.dart) | Sự kiện kiểu, payload JSON, thời điểm | Thông báo dữ liệu đổi theo phiên bản, đọc lại từ kho lưu khi mất sự kiện. |
 | [AiBrainProvider](../../lib/features/ai_brain/ai_brain_provider.dart) và [Gemini](../../lib/features/ai_brain/gemini_ai_brain_provider.dart) | Gemini trả lời; chuỗi dự phòng Gemini chính, Gemini dự phòng, rồi Claude nếu Owner bật (C1, xem DECISIONS.md); hiện thực thi công cụ trực tiếp | Tách khâu đề nghị hành động khỏi khâu kiểm tra và thi hành. Duy trì chat thường. |
-| [SQLite chat](../../lib/features/memory/sqlite_memory_repository.dart) | `petserve.db` v2, `conversation_state.session` và lịch sử | Giữ phiên khi thêm xác nhận, nhớ dài hạn và việc cá nhân. |
+| [SQLite chat](../../lib/features/memory/sqlite_memory_repository.dart) | `petserve.db` v5, `conversation_state.session` và lịch sử | Giữ phiên khi thêm xác nhận, nhớ dài hạn và việc cá nhân. |
 | [Cầu Android](../../packages/petserve_android/android/src/main/java/com/trungtn87/petserve_android/PetserveAndroidPlugin.java) và [báo thức](../../android/app/src/main/kotlin/com/trungtn87/petserve/alarm/) | Lịch, phiên, hàng chờ, hạn và chuông do Android nắm giữ | Cùng một đường gọi từ cả hai engine. Chức năng mới không được phụ thuộc vào giao diện Flutter đang mở. |
 | [Kho học](../../lib/features/alarm/data/alarm_storage.dart) và [bản tin](../../lib/features/alarm/data/briefing_repository.dart) | `z_alarm.db` v1 chứa từ đã học, phiên học, cache bản tin | Tách nguồn dữ liệu công việc. Không dùng cache làm nguồn duy nhất cho việc cá nhân. |
 | [DriveHubService](../../lib/features/drive_hub/drive_hub_service.dart) và [Apps Script](../../apps_script/Code.gs) | Đọc cấu hình, nhớ chung, việc ưu tiên và ghi hàng đợi | Hub là kết nối tùy chọn. Việc có trong Sheet chưa chứng minh AI khác đã làm xong. |
-| [Sức khỏe](../../lib/features/health/health_screen.dart) và [phần Android](../../android/app/src/main/kotlin/com/trungtn87/petserve/health/) | `rides.db` v1 và `sleep.db` v1 do Android nắm giữ. Bước chân chỉ đọc từ Health Connect. [Chi tiết](SUC-KHOE.md) | Dữ liệu không vào ngữ cảnh AI, Drive hay nhật ký. Muốn đổi phải hỏi Owner. |
+| [Sức khỏe](../../lib/features/health/health_screen.dart) và [phần Android](../../android/app/src/main/kotlin/com/trungtn87/petserve/health/) | `rides.db` v1 và `sleep.db` v1 do Android nắm giữ. Cả hai engine giữ kết quả StepData trong `health_days.db` v1. Chỉ Activity chính có kênh chép về `petserve/health_restore`. [Chi tiết](SUC-KHOE.md) | Cả hai engine dùng kênh chỉ đọc `petserve/health_chat`. Chat nhận câu rõ ý xem số cá nhân hoặc có tiền tố `Sức khỏe:` trước MoneyFlow. Dart tính số tổng và trung bình cho Gemini miễn phí, dự phòng Claude theo C1. Tin riêng và biên nhận chỉ ở máy, không vào Drive, ngữ cảnh thường hay nhật ký lỗi. |
 
 ## 2. Một đường xử lý cho mọi cách gọi Z
 
@@ -66,6 +66,7 @@ Một xác nhận chỉ có hiệu lực cho đúng hành động, đối tượ
 | Dữ liệu | Nguồn quyết định | Nguyên tắc |
 |---|---|---|
 | Lịch báo thức, phiên đang reo | Android, `z_alarm` và AlarmManager | Đối chiếu lịch đã lưu với lần hẹn hệ thống. Flutter hiển thị bản chụp trạng thái. Không có bản sao lịch có quyền ghi độc lập trong SQLite. |
+| Sức khỏe | SQLite trên Android, bảng và GPX riêng trong PetServe Z/Sức khỏe | App chính dùng DriveApiClient với drive.file, ghim tài khoản và mã thư mục, bảng. Nhận ngày theo ngày lịch và chuyến theo mili giây bắt đầu. Chỉ xác nhận dấu sau ghi thành công. Giữ lệnh xóa khi mất mạng. Chép về sau xác nhận, ưu tiên máy. |
 | Phiên chat, tin nhắn | `petserve.db` | Xóa chat tăng phiên trong transaction. Không tự xóa điều Owner lưu riêng hoặc lịch. Giải thích ranh giới trước khi xóa. |
 | Tiến độ học | `z_alarm.db` | Tính một lần theo UUID phiên. Tắt khẩn cấp không cộng điểm. |
 | Cấu hình, khóa | Tùy chọn cục bộ và kho khóa bảo mật hiện có | Tách giá trị do Owner nhập với giá trị đồng bộ. Thay Hub tăng phiên bản, vô hiệu hóa dữ liệu cũ ở cả hai engine. |

@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:petserve/features/pet_overlay/edge_settings.dart';
+import 'package:petserve/features/pet_overlay/voice_input.dart';
+import 'package:petserve/features/pet_overlay/voice_mode.dart';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_overlay_window/flutter_overlay_window.dart';
@@ -305,7 +307,14 @@ void main() {
     await _hold(tester);
 
     expect(find.byKey(const Key('pet-quick-menu')), findsOneWidget);
-    for (final label in ['Chat', 'Nói', 'Máy tính', 'MoneyFlow', 'Z def']) {
+    for (final label in [
+      'Chat',
+      'Nói',
+      'Ra lệnh',
+      'Máy tính',
+      'MoneyFlow',
+      'Z def',
+    ]) {
       expect(find.text(label), findsOneWidget);
     }
     // Đang tạm dừng nhạc: hai hàng nút chính và hàng nhạc.
@@ -362,6 +371,7 @@ void main() {
     await _hold(tester);
 
     expect(find.text('Nói'), findsNothing);
+    expect(find.text('Ra lệnh'), findsNothing);
     final app = tester.getCenter(find.byKey(const Key('pet-menu-app')));
     final chat = tester.getCenter(find.byKey(const Key('pet-menu-chat')));
     final row = tester.getRect(find.byKey(const Key('pet-menu-music')));
@@ -595,6 +605,183 @@ void main() {
     expect(h.moves.last.y, -300);
   });
 
+  group('Ra lệnh ngay trên Z nổi', () {
+    const alarm = MethodChannel('com.petserve/alarm');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    late List<bool> turns;
+    late List<String> spoken;
+    late List<String?> answers;
+    late int started, ended, dictated;
+    Completer<String?>? delayed;
+    Completer<bool>? reading;
+
+    setUp(() {
+      SharedPreferences.setMockInitialValues({});
+      answers = ['Đếm ngược một phút'];
+      turns = [];
+      spoken = [];
+      started = ended = dictated = 0;
+      delayed = null;
+      reading = null;
+      messenger.setMockMethodCallHandler(VoiceInput.channel, (call) async {
+        switch (call.method) {
+          case 'beginCommands':
+            return 'menu-token';
+          case 'commandReady':
+            return true;
+          case 'endCommands':
+            ended++;
+            return null;
+          case 'listen':
+            if (call.arguments['command'] == null) {
+              dictated++;
+              return 'Đếm ngược một phút';
+            }
+            expect(call.arguments['command'], 'menu-token');
+            turns.add(call.arguments['followUp']);
+            if (delayed != null) return delayed!.future;
+            return answers.isEmpty ? null : answers.removeAt(0);
+          case 'speak':
+            spoken.add(call.arguments['text']);
+            if (reading != null) return reading!.future;
+            return true;
+          default:
+            return null;
+        }
+      });
+      messenger.setMockMethodCallHandler(alarm, (call) async {
+        if (call.method == 'startCountdown') started++;
+        return null;
+      });
+    });
+    tearDown(() {
+      messenger.setMockMethodCallHandler(VoiceInput.channel, null);
+      messenger.setMockMethodCallHandler(alarm, null);
+      SharedPreferences.setMockInitialValues({});
+    });
+    Future<void> command(WidgetTester tester) async {
+      await _hold(tester);
+      expect(turns, isEmpty);
+      expect(dictated, 0);
+      await tester.tap(find.byKey(const Key('pet-menu-command')));
+      await tester.pumpAndSettle();
+      expect(find.byType(MiniChatPanel), findsNothing);
+      expect(find.byType(TextField), findsNothing);
+      expect(tester.testTextInput.isVisible, isFalse);
+    }
+
+    testWidgets('chạy thẳng một lệnh, đọc kết quả rồi trả Z về chỗ cũ', (
+      tester,
+    ) async {
+      final flags = <OverlayFlag>[];
+      final h = await _pump(
+        tester,
+        flagUpdater: (flag) async => flags.add(flag),
+      );
+      await command(tester);
+      expect(turns, [false]);
+      expect(flags, [OverlayFlag.clickThrough, OverlayFlag.defaultFlag]);
+      expect(started, 1);
+      expect(spoken.single, contains('Đã bắt đầu'));
+      expect(find.text(spoken.single), findsOneWidget);
+      expect(ended, 1);
+      await tester.pump(OverlayConstants.petMenuIdle);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('pet-command-result')), findsNothing);
+      expect(h.moves.last.x, 170);
+      expect(h.moves.last.y, -300);
+    });
+
+    testWidgets('hội thoại, nhắc lại và dừng không cần mở Chat', (
+      tester,
+    ) async {
+      await VoiceSettings.setMenuConversation(true);
+      answers.addAll(['Nói lại', 'Dừng nghe']);
+      await _pump(tester);
+      await command(tester);
+      expect(turns, [false, true, true]);
+      expect(spoken[1], spoken[0]);
+      expect(started, 1);
+      expect(ended, 1);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('Nói luôn nhập chữ, Ra lệnh không ghi đè nháp dù chưa hiểu', (
+      tester,
+    ) async {
+      SharedPreferences.setMockInitialValues({
+        VoiceSettings.key: 'conversation.tap',
+      });
+      await _pump(tester);
+      await _hold(tester);
+      await tester.tap(find.text('Nói'));
+      await tester.pumpAndSettle();
+      expect(dictated, 1);
+      expect(turns, isEmpty);
+      expect(started, 0);
+      expect(find.text('Đếm ngược một phút'), findsOneWidget);
+      await tester.tap(find.byTooltip('Thu gọn khung chat'));
+      await tester.pumpAndSettle();
+      dictated = 0;
+      answers = ['Câu thử chưa biết'];
+      await command(tester);
+      expect(spoken.single, contains('chưa hiểu'));
+      expect(started, 0);
+      await tester.tap(find.byTooltip('Đóng'));
+      await tester.pumpAndSettle();
+      await _hold(tester);
+      await tester.tap(find.text('Chat'));
+      await tester.pumpAndSettle();
+      expect(find.text('Đếm ngược một phút'), findsOneWidget);
+      expect(find.textContaining('Câu thử chưa biết'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('không tự mở chat để duyệt thẻ nhắc việc', (tester) async {
+      answers = ['Mai bốn giờ chiều nhắc anh gọi điện'];
+      await _pump(tester);
+      await command(tester);
+      expect(spoken.single, contains('thẻ'));
+      await tester.tap(find.text('Xem thẻ trong Chat'));
+      await tester.pumpAndSettle();
+      expect(find.byType(MiniChatPanel), findsOneWidget);
+      expect(turns, [false]);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('đóng khi đang đọc chặn mở mic tiếp', (tester) async {
+      await VoiceSettings.setMenuConversation(true);
+      reading = Completer<bool>();
+      await _pump(tester);
+      await command(tester);
+      await tester.tap(find.byTooltip('Dừng phiên nói'));
+      await tester.pumpAndSettle();
+      reading!.complete(true);
+      await tester.pumpAndSettle();
+      expect(turns, [false]);
+      expect(ended, 1);
+      expect(find.byKey(const Key('pet-command-result')), findsNothing);
+    });
+
+    testWidgets('kết quả đến trễ sau khi đóng overlay không chạy lệnh', (
+      tester,
+    ) async {
+      delayed = Completer<String?>();
+      final flags = <OverlayFlag>[];
+      await _pump(tester, flagUpdater: (flag) async => flags.add(flag));
+      await command(tester);
+      await tester.pump(OverlayConstants.petMenuIdle);
+      expect(ended, 0);
+      await tester.pumpWidget(const SizedBox());
+      delayed!.complete('Đếm ngược một phút');
+      await tester.pumpAndSettle();
+      expect(started, 0);
+      expect(ended, 1);
+      expect(flags.last, OverlayFlag.defaultFlag);
+    });
+  });
+
   testWidgets('Nói mở chat với mic, Máy tính mở chat bật giao việc', (
     tester,
   ) async {
@@ -637,23 +824,30 @@ void main() {
   });
 
   group('Menu giữ Z trong Cài đặt', () {
-    test('mặc định có Chat, Nói, Máy tính, MoneyFlow, Z def và Nhạc', () {
-      final setup = PetMenuSetup.decode(null);
-      expect(setup.items, PetMenuSetup.defaultShown);
-      expect(setup.isStandard, isTrue);
-    });
+    test(
+      'mặc định có Chat, Nói, Ra lệnh, Máy tính, MoneyFlow, Z def và Nhạc',
+      () {
+        final setup = PetMenuSetup.decode(null);
+        expect(setup.items, PetMenuSetup.defaultShown);
+        expect(setup.isStandard, isTrue);
+      },
+    );
 
     test('Z def sau MoneyFlow, thêm cuối cấu hình cũ và nhớ khi tắt', () async {
       expect(PetMenuSetup.decode(null).items.map((item) => item.id), [
         'chat',
         'voice',
+        'command',
         'desk',
         'money',
         'zdef',
         'music',
       ]);
       final old = PetMenuSetup.decode('chat,voice,-app');
-      expect(old.encode(), 'chat,voice,-app,-desk,money,-music,-ride,zdef');
+      expect(
+        old.encode(),
+        'chat,voice,command,-app,-desk,money,-music,-ride,zdef',
+      );
       SharedPreferences.setMockInitialValues({});
       const store = PetMenuStore();
       final off = old.toggle(PetMenuItem.zDef, false)!;
@@ -661,11 +855,12 @@ void main() {
       final restored = await store.load(reload: true);
       expect(
         restored.encode(),
-        'chat,voice,-app,-desk,money,-music,-ride,-zdef',
+        'chat,voice,command,-app,-desk,money,-music,-ride,-zdef',
       );
       expect(restored.items, [
         PetMenuItem.chat,
         PetMenuItem.voice,
+        PetMenuItem.command,
         PetMenuItem.money,
       ]);
     });
@@ -678,6 +873,7 @@ void main() {
       expect(old.items, [
         PetMenuItem.chat,
         PetMenuItem.voice,
+        PetMenuItem.command,
         PetMenuItem.desk,
         PetMenuItem.music,
         PetMenuItem.money,
@@ -686,6 +882,7 @@ void main() {
       final off = PetMenuSetup.decode('chat,-previous,-play,-next,-random');
       expect(off.items, [
         PetMenuItem.chat,
+        PetMenuItem.command,
         PetMenuItem.money,
         PetMenuItem.zDef,
       ]);
@@ -693,6 +890,7 @@ void main() {
       expect(first.items, [
         PetMenuItem.music,
         PetMenuItem.chat,
+        PetMenuItem.command,
         PetMenuItem.zDef,
       ]);
       expect(first.order.length, PetMenuItem.values.length);
@@ -706,6 +904,7 @@ void main() {
       expect(visibleMenuItems(PetMenuSetup.defaultShown, false), [
         PetMenuItem.chat,
         PetMenuItem.voice,
+        PetMenuItem.command,
         PetMenuItem.desk,
         PetMenuItem.money,
         PetMenuItem.zDef,
@@ -721,11 +920,42 @@ void main() {
       expect(old.items, [
         PetMenuItem.openApp,
         PetMenuItem.chat,
+        PetMenuItem.command,
         PetMenuItem.desk,
         PetMenuItem.money,
         PetMenuItem.zDef,
       ]);
-      expect(old.order.sublist(6), [PetMenuItem.ride, PetMenuItem.zDef]);
+      expect(old.order.sublist(7), [PetMenuItem.ride, PetMenuItem.zDef]);
+    });
+
+    test('menu cũ thêm Ra lệnh cạnh Nói và nhớ khi tắt riêng', () {
+      final old = PetMenuSetup.decode(
+        'money,voice,chat,-desk,-zdef,-app,-ride,-music',
+      );
+      expect(old.items, [
+        PetMenuItem.money,
+        PetMenuItem.voice,
+        PetMenuItem.command,
+        PetMenuItem.chat,
+      ]);
+      final hidden = old.toggle(PetMenuItem.command, false)!;
+      expect(PetMenuSetup.decode(hidden.encode()).items, [
+        PetMenuItem.money,
+        PetMenuItem.voice,
+        PetMenuItem.chat,
+      ]);
+    });
+
+    test('giữ tùy chọn hội thoại cũ khi đổi chế độ mic trong Chat', () async {
+      SharedPreferences.setMockInitialValues({
+        VoiceSettings.key: 'conversation.tap',
+      });
+      expect(await VoiceSettings.menuConversation(), isTrue);
+      await const VoiceSettings().save();
+      expect(await VoiceSettings.menuConversation(), isTrue);
+      await VoiceSettings.setMenuConversation(false);
+      await const VoiceSettings(VoiceMode.conversation).save();
+      expect(await VoiceSettings.menuConversation(), isFalse);
     });
 
     test('phải giữ ít nhất một mục, lưu và đọc lại thứ tự', () {
@@ -744,6 +974,7 @@ void main() {
         PetMenuItem.openApp,
         PetMenuItem.chat,
         PetMenuItem.voice,
+        PetMenuItem.command,
         PetMenuItem.money,
         PetMenuItem.zDef,
         PetMenuItem.music,
@@ -763,24 +994,33 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Đang bật 6/8 mục'), findsOneWidget);
+      expect(find.text('Đang bật 7/9 mục'), findsOneWidget);
       await tester.tap(find.text('Menu giữ Z'));
       await tester.pumpAndSettle();
       expect(find.text('Nhạc (hiện khi đang mở nhạc)'), findsOneWidget);
 
+      await tester.ensureVisible(find.text('Máy tính'));
       await tester.tap(find.text('Máy tính'));
       await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Mở app PetServe Z'));
       await tester.tap(find.text('Mở app PetServe Z'));
       await tester.pumpAndSettle();
       var saved = await const PetMenuStore().load();
       expect(saved.items, contains(PetMenuItem.openApp));
       expect(saved.items, isNot(contains(PetMenuItem.desk)));
 
+      final follow = find.byKey(const Key('pet-menu-follow-up'));
+      await tester.ensureVisible(follow);
+      await tester.pumpAndSettle();
+      await tester.tap(follow);
+      await tester.pumpAndSettle();
+      expect(await VoiceSettings.menuConversation(), isTrue);
       await tester.ensureVisible(find.byKey(const Key('pet-menu-reset')));
       await tester.tap(find.byKey(const Key('pet-menu-reset')));
       await tester.pumpAndSettle();
       saved = await const PetMenuStore().load();
       expect(saved.isStandard, isTrue);
+      expect(await VoiceSettings.menuConversation(), isFalse);
       final prefs = await SharedPreferences.getInstance();
       expect(prefs.containsKey(PetMenuStore.key), isFalse);
     });

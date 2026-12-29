@@ -9,7 +9,7 @@ import android.database.sqlite.SQLiteOpenHelper
 internal data class SleepGuess(val start: Long, val end: Long, val partial: Boolean = false)
 
 /**
- * Giờ ngủ, chỉ nằm trên máy. Không đồng bộ, không ghi vào nhật ký.
+ * Giờ ngủ trên máy. App chính sao lưu lên Drive khi đăng nhập Google. Không ghi nhật ký.
  *
  * guess_start và guess_end giữ khoảng máy đã đoán, để giấc Owner đã sửa hoặc xóa không bị ghi lại
  * khi Google gửi lần nữa. Giấc đã xóa chỉ giữ [KEEP_DELETED] rồi bỏ hẳn.
@@ -94,6 +94,19 @@ internal class SleepDatabase private constructor(context: Context) : SQLiteOpenH
         }
         if (id == null) db.insertOrThrow("sleeps", null, values) >= 0
         else db.update("sleeps", values, "id = ? AND deleted = 0", arrayOf("$id")) == 1
+    }
+
+    /** Chỉ điền khoảng trống. Giữ nguồn để máy vẫn có thể gộp một giấc ước đoán. */
+    fun restore(start: Long, end: Long, offset: Int, manual: Boolean, partial: Boolean) = change { db ->
+        val overlaps = db.rawQuery("SELECT 1 FROM sleeps WHERE deleted = 0 AND start_at < ? AND end_at > ? LIMIT 1",
+            arrayOf("$end", "$start")).use { it.moveToFirst() }
+        if (overlaps) return@change false
+        db.insertOrThrow("sleeps", null, ContentValues().apply {
+            put("start_at", start); put("end_at", end); put("zone_offset", offset)
+            put("manual", manual); put("partial", partial)
+            if (!manual) { put("guess_start", start); put("guess_end", end) }
+        })
+        true
     }
 
     fun delete(id: Long) = change<Unit> { db ->

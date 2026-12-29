@@ -114,14 +114,32 @@ class _HomeState extends State<ZDefHome> {
         );
       }
       return Scaffold(
-        appBar: AppBar(title: const Text('Z def')),
+        backgroundColor: GcColors.background,
+        appBar: AppBar(
+          title: const Text('Z def'),
+          backgroundColor: GcColors.panel,
+          foregroundColor: GcColors.text,
+        ),
         body: Center(
-          child: snapshot.hasError
-              ? TextButton(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const ArtIcon(
+                'core_0',
+                size: 144,
+                zoom: 1.4,
+                plain: GcColors.core,
+              ),
+              const SizedBox(height: 24),
+              if (snapshot.hasError)
+                TextButton(
                   onPressed: () => setState(() => _campaign = _open()),
                   child: const Text('Không mở được Z def · Thử lại'),
-                )
-              : const CircularProgressIndicator(),
+                ),
+              if (!snapshot.hasError)
+                const CircularProgressIndicator(color: GcColors.core),
+            ],
+          ),
         ),
       );
     },
@@ -251,8 +269,35 @@ class _BaseState extends State<Base> {
         builder: (dialog) => AlertDialog(
           scrollable: true,
           title: const Text('Lấy tiến trình từ Drive?'),
-          content: Text(
-            'Chương ${remote.chapter} · Bài ${remote.stage}\n${remote.parts} linh kiện\nNgày lưu ${copy.savedAt.toLocal().toString().substring(0, 16)}\n\nZ def sẽ giữ bản trên thiết bị trong before-restore.json trên Drive trước khi thay thế.',
+          backgroundColor: GcColors.background,
+          titleTextStyle: Theme.of(dialog).textTheme.titleLarge!.copyWith(
+            color: GcColors.text,
+            fontSize: 21,
+            fontWeight: FontWeight.bold,
+          ),
+          contentTextStyle: Theme.of(dialog).textTheme.bodyMedium!
+              .copyWith(color: GcColors.textMuted, fontSize: 14),
+          insetPadding: const EdgeInsets.symmetric(
+            horizontal: 16,
+            vertical: 20,
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _saveCard(p, local: true),
+              const SizedBox(height: 8),
+              _saveCard(remote, local: false),
+              const SizedBox(height: 12),
+              Text(
+                'Ngày lưu ${copy.savedAt.toLocal().toString().substring(0, 16)}',
+                style: const TextStyle(color: GcColors.core),
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'Z def sẽ giữ bản trên thiết bị trong before-restore.json trên Drive trước khi thay thế.',
+              ),
+            ],
           ),
           actions: [
             TextButton(
@@ -260,6 +305,10 @@ class _BaseState extends State<Base> {
               child: const Text('Hủy'),
             ),
             FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: GcColors.energy,
+                foregroundColor: GcColors.ink,
+              ),
               onPressed: () => Navigator.pop(dialog, true),
               child: const Text('Lấy lại'),
             ),
@@ -602,6 +651,17 @@ class _BaseState extends State<Base> {
           brightness: Brightness.dark,
           useMaterial3: true,
           colorSchemeSeed: GcColors.core,
+          filledButtonTheme: FilledButtonThemeData(
+            style: FilledButton.styleFrom(
+              backgroundColor: GcColors.energy,
+              foregroundColor: GcColors.ink,
+              textStyle: Theme.of(context).textTheme.labelLarge!
+                  .copyWith(fontWeight: FontWeight.w800),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+          ),
           fontFamily: Theme.of(context).textTheme.bodyMedium?.fontFamily,
         ),
         child: Scaffold(
@@ -657,6 +717,13 @@ class _BaseState extends State<Base> {
         progress: p,
         items: widget.items,
         stars: _chapterStars,
+        command: CommandBadge(
+          p.command,
+          onTap: () => showCommand(context, p, () {
+            setState(() {});
+            unawaited(save());
+          }),
+        ),
         onOpen: (f) => setState(() => facility = f),
         footer: backup == null ? null : _drive(backup!),
       );
@@ -828,6 +895,7 @@ class _BaseState extends State<Base> {
         ...ModeDoor.mechSheets,
         GiftBar.sheet,
       } else if (level case final n?) ...{
+        if (scenario(n).leader > 0) 'mob_heavy',
         if (scenario(n).herdShare > 0)
           for (final h in _herds(n)) 'herd_${h.name}',
         for (final r in _enemies(n)) 'mob_${r.name}',
@@ -894,6 +962,41 @@ class _BaseState extends State<Base> {
     if (all.contains(RobotType.nest)) all.add(RobotType.larva);
     return all;
   }
+
+  Widget _saveCard(Progress data, {required bool local}) => SteelPlate(
+    radius: 12,
+    padding: const EdgeInsets.all(12),
+    colors: local ? GcColors.steel : GcColors.selected,
+    child: Row(
+      children: [
+        Icon(
+          local ? Icons.phone_android : Icons.cloud_download_outlined,
+          color: local ? GcColors.textMuted : GcColors.core,
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                local ? 'Trên máy' : 'Trên Drive',
+                style: const TextStyle(
+                  color: GcColors.text,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              if (local && widget.campaign.empty)
+                const Text('Chưa có tiến trình')
+              else
+                Text(
+                  'Chương ${data.chapter} · Bài ${data.stage}\n${data.parts} linh kiện',
+                ),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
 
   Widget _drive(ZDefBackup drive) => Padding(
     padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -1410,6 +1513,8 @@ class _BaseState extends State<Base> {
           }),
           const SizedBox(height: 10),
         ],
+        SquadCheck(enemies, towers, null, progress: p),
+        const SizedBox(height: 8),
         if (scenario.boss) _boss(n, scenario),
         if (scenario.leader > 0) _leader(n, scenario),
         TileGrid(
@@ -1433,7 +1538,6 @@ class _BaseState extends State<Base> {
               children: [for (final h in herds) HerdTile(h)],
             ),
           ),
-        SquadCheck(enemies, towers, null),
         if (rule != null)
           Padding(
             padding: const EdgeInsets.only(top: 8),
@@ -1540,7 +1644,7 @@ class _BaseState extends State<Base> {
     Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        ArtIcon.robot(RobotType.heavy, size: 76),
+        ArtIcon(Zone.of(chapterOf(n)).chiefFrame, size: 76, zoom: 1.3),
         const SizedBox(width: 16),
         Expanded(
           child: Column(
@@ -1692,6 +1796,12 @@ class _BaseState extends State<Base> {
   Widget _chip<T>(T key, String label, Set<T> set, int cap) => FilterChip(
     label: Text(label),
     selected: set.contains(key),
+    backgroundColor: GcColors.panel,
+    selectedColor: GcColors.selected.first,
+    checkmarkColor: GcColors.core,
+    side: BorderSide(
+      color: set.contains(key) ? GcColors.core : GcColors.panelBorder,
+    ),
     onSelected: set.length >= cap && !set.contains(key)
         ? null
         : (checked) => setState(() {

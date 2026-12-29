@@ -1506,7 +1506,12 @@ class PlayScreenState extends State<PlayScreen>
         game.mech != null &&
         fill != null &&
         sub == null;
-    final color = fill != null ? Colors.white : accent ?? GcColors.text;
+    final amber = fill == _amber && shade == 0;
+    final color = amber
+        ? GcColors.ink
+        : fill != null
+        ? Colors.white
+        : accent ?? GcColors.text;
     return Expanded(
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 3),
@@ -1547,7 +1552,11 @@ class PlayScreenState extends State<PlayScreen>
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               if (icon != null && !compactSkill) ...[
-                                Icon(icon, size: 20, shadows: _lift),
+                                Icon(
+                                  icon,
+                                  size: 20,
+                                  shadows: amber ? null : _lift,
+                                ),
                                 const SizedBox(width: 6),
                               ],
                               Text(
@@ -1556,7 +1565,7 @@ class PlayScreenState extends State<PlayScreen>
                                 style: TextStyle(
                                   fontSize: fill == null ? null : 16,
                                   fontWeight: FontWeight.w700,
-                                  shadows: fill == null ? null : _lift,
+                                  shadows: fill == null || amber ? null : _lift,
                                 ),
                               ),
                             ],
@@ -1624,15 +1633,15 @@ class PlayScreenState extends State<PlayScreen>
         child: Opacity(
           opacity: locked || game.energy < cost ? .55 : 1,
           child: SteelPlate(
-            colors: const [GcColors.cardTop, GcColors.cardBottom],
+            colors: active ? GcColors.selected : GcColors.steel,
             radius: 10,
-            outline: active ? GcColors.energy : null,
+            outline: active ? GcColors.core : null,
             child: SizedBox.expand(
               child: TextButton(
                 key: Key('card-${fused?.name ?? type.name}'),
                 style: TextButton.styleFrom(
-                  foregroundColor: GcColors.ink,
-                  disabledForegroundColor: GcColors.ink,
+                  foregroundColor: GcColors.text,
+                  disabledForegroundColor: GcColors.text,
                   padding: const EdgeInsets.fromLTRB(3, 2, 3, 3),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(10),
@@ -1688,6 +1697,7 @@ class PlayScreenState extends State<PlayScreen>
                               Text(
                                 '$cost',
                                 style: gcNumbers.copyWith(
+                                  color: GcColors.energy,
                                   fontSize: 16,
                                   height: 1.1,
                                   fontWeight: FontWeight.w800,
@@ -1897,6 +1907,7 @@ class PlayScreenState extends State<PlayScreen>
           )
         else
           _button('Dời / đổi', canMove ? () => _mode = _Mode.move : null),
+        const SizedBox(width: 6),
         _button(
           'Bán',
           () {
@@ -1970,6 +1981,15 @@ class PlayScreenState extends State<PlayScreen>
     ],
   );
 
+  String _reliefHint(Relief r) {
+    final hint = r.left > 0
+        ? 'Về Căn cứ, vào lại bài để bỏ một luật khó hoặc đổi bản đồ.'
+        : 'Thua thêm ${r.next} lượt thì được bỏ một luật khó hoặc đổi bản đồ.';
+    final message = 'Đã thua ${r.losses} lượt. $hint';
+    if (r.losses < Relief.every || game.mission == null) return message;
+    return '$message Ở Trinh sát, bạn có thể chọn “Về bài giữ tường” ngay mà không tốn lượt.';
+  }
+
   Widget _result() {
     final won = _won;
     final campaign = widget.campaign.progress;
@@ -2016,9 +2036,7 @@ class PlayScreenState extends State<PlayScreen>
                   Padding(
                     padding: const EdgeInsets.only(top: 10),
                     child: Text(
-                      r.left > 0
-                          ? 'Đã thua ${r.losses} lượt. Về Căn cứ, vào lại bài để bỏ một luật khó hoặc đổi bản đồ.'
-                          : 'Đã thua ${r.losses} lượt. Thua thêm ${r.next} lượt thì được bỏ một luật khó hoặc đổi bản đồ.',
+                      _reliefHint(r),
                       textAlign: TextAlign.center,
                       style: const TextStyle(color: GcColors.energy),
                     ),

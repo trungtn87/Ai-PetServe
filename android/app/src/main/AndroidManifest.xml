@@ -3,6 +3,7 @@
     <uses-permission android:name="android.permission.USE_BIOMETRIC" tools:node="remove" />
     <uses-permission android:name="android.permission.USE_FINGERPRINT" tools:node="remove" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
@@ -128,6 +129,8 @@
                 <action android:name="com.htc.intent.action.QUICKBOOT_POWERON" />
             </intent-filter>
         </receiver>
+        <service android:name=".voice.WakeService" android:exported="false"
+            android:foregroundServiceType="microphone" />
         <activity android:name=".voice.VoiceActivity" android:exported="false"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|keyboard|uiMode"
             android:taskAffinity="com.trungtn87.petserve.voice" android:excludeFromRecents="true"
@@ -155,6 +158,13 @@
                 <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
             </intent-filter>
         </receiver>
+        <service android:name=".alarm.RingService" android:directBootAware="true"
+            android:exported="false" android:stopWithTask="false" android:foregroundServiceType="mediaPlayback" />
+        <activity android:name=".alarm.RingActivity" android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar"
+            android:taskAffinity="com.trungtn87.petserve.ring" android:launchMode="singleTask"
+            android:directBootAware="true" android:excludeFromRecents="true"
+            android:showWhenLocked="true" android:turnScreenOn="true" />
         <receiver android:name=".alarm.CountdownReceiver" android:directBootAware="true" android:exported="false" />
         <receiver android:name=".alarm.BootReceiver" android:directBootAware="true" android:exported="false">
             <intent-filter>

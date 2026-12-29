@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../actions/plan.dart';
+import '../alarm/data/alarm_platform.dart';
+import '../alarm/presentation/countdown_screen.dart';
 import 'task_schedule.dart';
 import 'lunar.dart';
 
@@ -15,6 +17,7 @@ Future<bool> editTaskDraft(BuildContext context, StepDraft draft) async {
       data['wallDate'] == null &&
       (storedAt == null || storedAt == data['at']);
   var title = data['newTitle'] as String? ?? draft.label;
+  var ring = data['ring'] == true || data['ring'] == 1;
   var note = data['note'] as String? ?? '';
   var rule = data['rule'] as String? ?? 'once';
   final savedDate =
@@ -166,6 +169,7 @@ Future<bool> editTaskDraft(BuildContext context, StepDraft draft) async {
               draft.setTime(retained ? initial : next);
               data['localTime'] = enteredClock;
               data['note'] = note;
+              data['ring'] = ring;
               if (retained) {
                 data['keepSchedule'] = true;
               } else {
@@ -328,6 +332,29 @@ Future<bool> editTaskDraft(BuildContext context, StepDraft draft) async {
                       ],
                     ),
                   ],
+                  const SizedBox(height: 12),
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: ring
+                            ? Theme.of(context).colorScheme.primary
+                            : Theme.of(context).dividerColor,
+                      ),
+                    ),
+                    child: SwitchListTile(
+                      title: const Text('Reo chuông'),
+                      subtitle: const Text(
+                        'Reo tới khi bạn bấm Xong hoặc Hoãn',
+                      ),
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                      ),
+                      value: ring,
+                      onChanged: (v) => refresh(() => ring = v),
+                    ),
+                  ),
+                  if (ring) RingPermissions(platform: AlarmPlatform.instance),
                   if (data['zoneId'] case final String zone) Text(zone),
                   if (error != null) Text(error!),
                 ],

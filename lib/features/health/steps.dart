@@ -11,7 +11,7 @@ class StepsResult {
   final Map<DateTime, int> days;
 }
 
-/// Đọc bước chân từ Health Connect. Z không chép số liệu này ra nơi khác.
+/// Đọc bước chân từ Health Connect. Lịch sử theo ngày do Android giữ.
 class StepsStore {
   const StepsStore();
   static const _channel = MethodChannel('petserve/steps');
@@ -26,6 +26,11 @@ class StepsStore {
       days[DateTime.parse(item['day']! as String)] = item['steps']! as int;
     }
     return StepsResult(map['state']! as String, days);
+  }
+
+  Future<Map<DateTime, int>> history() async {
+    final days = await _channel.invokeMapMethod<String, int>('history');
+    return {for (final e in days!.entries) DateTime.parse(e.key): e.value};
   }
 
   Future<void> request() => _channel.invokeMethod<void>('request');
@@ -47,10 +52,8 @@ class StepsStore {
   }
 }
 
-String formatSteps(int value) => value.toString().replaceAllMapped(
-  RegExp(r'\B(?=(\d{3})+$)'),
-  (_) => '.',
-);
+String formatSteps(int value) =>
+    value.toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+$)'), (_) => '.');
 
 /// Các ngày cần hiện, cũ nhất trước. Dựng bằng ngày lịch để không lệch giờ.
 List<DateTime> lastDays(DateTime now, int count) => [

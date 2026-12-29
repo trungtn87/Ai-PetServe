@@ -28,6 +28,8 @@ export const ACTIONS = [
   'power.cancel',
   'remote.open',
   'file.create','file.list','file.music','file.read','file.write','file.finish','file.cancel','file.ack',
+  'assistant.capabilities', 'assistant.list', 'assistant.propose', 'assistant.confirm',
+  'draft.submit', 'draft.list', 'draft.get', 'draft.revise', 'draft.review', 'draft.cancel',
   'job.submit',
   'job.status',
   'job.decide',

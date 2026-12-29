@@ -44,8 +44,16 @@ class EvolutionTree extends StatefulWidget {
   State<EvolutionTree> createState() => _TreeState();
 }
 
-class _TreeState extends State<EvolutionTree>
-    with SingleTickerProviderStateMixin {
+enum _Filter {
+  all('Tất cả'),
+  owned('Đã mở'),
+  ready('Có thể nâng');
+
+  const _Filter(this.label);
+  final String label;
+}
+
+class _TreeState extends State<EvolutionTree> {
   Progress get p => widget.progress;
   late final labels = [
     for (final t in TowerType.values) t.label,
@@ -73,11 +81,7 @@ class _TreeState extends State<EvolutionTree>
     Icons.biotech,
     Icons.hub,
   ];
-  late final tabs = TabController(
-    length: labels.length,
-    vsync: this,
-    initialIndex: initialTab(),
-  );
+  _Filter filter = _Filter.all;
   int get garden => TowerType.values.length;
   int tabOf(Upgrade u) =>
       u.tower?.index ??
@@ -102,12 +106,6 @@ class _TreeState extends State<EvolutionTree>
     return labels.indexed.map((e) => e.$1).where(ready).firstOrNull ?? 0;
   }
 
-  @override
-  void dispose() {
-    tabs.dispose();
-    super.dispose();
-  }
-
   void change() {
     setState(() {});
     widget.onChanged();
@@ -124,24 +122,93 @@ class _TreeState extends State<EvolutionTree>
   final picked = <int, String>{};
 
   @override
-  Widget build(BuildContext context) => Column(
-    children: [
-      TabBar(
-        controller: tabs,
-        isScrollable: true,
-        tabAlignment: TabAlignment.start,
-        indicatorColor: GcColors.pulse,
-        labelPadding: const EdgeInsets.symmetric(horizontal: 5),
-        tabs: [for (final (i, label) in labels.indexed) _tab(i, label)],
-      ),
-      Expanded(
-        child: TabBarView(
-          controller: tabs,
-          children: [for (int i = 0; i < labels.length; i++) page(i)],
+  Widget build(BuildContext context) {
+    final visible = [
+      for (var i = 0; i < labels.length; i++)
+        if (switch (filter) {
+          _Filter.all => true,
+          _Filter.owned => i >= garden || p.owns(TowerType.values[i]),
+          _Filter.ready => ready(i),
+        })
+          i,
+    ];
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(8, 3, 8, 2),
+          child: Row(
+            children: [
+              for (final choice in _Filter.values)
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 2),
+                    child: SteelTap(
+                      key: ValueKey('tree-filter-${choice.name}'),
+                      selected: filter == choice,
+                      onTap: () => setState(() => filter = choice),
+                      outline: filter == choice ? GcColors.core : null,
+                      colors: filter == choice
+                          ? GcColors.selected
+                          : GcColors.steel,
+                      radius: 10,
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                      child: Center(
+                        heightFactor: 1,
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            choice.label,
+                            style: TextStyle(
+                              color: filter == choice
+                                  ? GcColors.core
+                                  : GcColors.text,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
         ),
-      ),
-    ],
-  );
+        Expanded(
+          child: visible.isEmpty
+              ? const Center(child: Text('Chưa có nhánh nào có thể nâng.'))
+              : DefaultTabController(
+                  // Không đổi chỉ số thật của nhánh khi thu gọn danh sách.
+                  key: ValueKey((filter, visible.join(','))),
+                  length: visible.length,
+                  initialIndex: math.max(0, visible.indexOf(initialTab())),
+                  child: Builder(
+                    builder: (ctx) => Column(
+                      children: [
+                        TabBar(
+                          controller: DefaultTabController.of(ctx),
+                          isScrollable: true,
+                          tabAlignment: TabAlignment.start,
+                          indicatorColor: GcColors.core,
+                          labelPadding: const EdgeInsets.symmetric(
+                            horizontal: 5,
+                          ),
+                          tabs: [for (final i in visible) _tab(i, labels[i])],
+                        ),
+                        Expanded(
+                          child: TabBarView(
+                            controller: DefaultTabController.of(ctx),
+                            children: [for (final i in visible) page(i)],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+        ),
+      ],
+    );
+  }
 
   Widget _tab(int i, String label) {
     final t = TowerType.values.elementAtOrNull(i);

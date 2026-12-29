@@ -23,6 +23,7 @@ class MainActivity : AudioServiceActivity() {
     private val musicFolder by lazy { MusicFolder(this) }
     private val transfers by lazy { TransferFiles(this) }
     private val privateShares by lazy { MemoryShares(this, transfers) }
+    private val wake by lazy { com.trungtn87.petserve.voice.WakeBridge(this) }
     private val health by lazy { HealthBridge(this) }
     private var transferChannel: io.flutter.plugin.common.MethodChannel? = null
     private var flutterHandlesBack = false
@@ -40,6 +41,7 @@ class MainActivity : AudioServiceActivity() {
     private fun receiveTasksRoute(intent: android.content.Intent?) {
         if (intent?.action == TransferService.OPEN) { tasksRoute = "transfers"; return }
         if (intent?.action == "com.trungtn87.petserve.Z_DEF") { tasksRoute = "z_def"; return }
+        if (intent?.action == Countdown.OPEN) { tasksRoute = "countdown"; return }
         if (intent?.action == RideService.OPEN) { tasksRoute = "health"; return }
         if (intent?.action == DeskNotices.OPEN) { tasksRoute = "notices"; return }
         if (intent?.action != TaskReminders.OPEN_TASKS) return
@@ -62,6 +64,7 @@ class MainActivity : AudioServiceActivity() {
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         health.permissionResult(requestCode)
+        wake.permissionResult(requestCode)
     }
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
         super.onCreate(savedInstanceState)
@@ -84,6 +87,7 @@ class MainActivity : AudioServiceActivity() {
         io.flutter.plugin.common.MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "petserve/music-card")
             .setMethodCallHandler(musicCard::method)
         StationBridge.register(flutterEngine.dartExecutor.binaryMessenger, this)
+        wake.attach(flutterEngine.dartExecutor.binaryMessenger)
         health.register(flutterEngine.dartExecutor.binaryMessenger)
         io.flutter.plugin.common.MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "petserve/transfers")
             .also { transferChannel = it; TransferService.ui = java.lang.ref.WeakReference(it) }
@@ -92,6 +96,7 @@ class MainActivity : AudioServiceActivity() {
 
     override fun onResume() {
         super.onResume()
+        wake.resume()
         // Khi được đưa lên trên MoneyFlow, Trang chủ cũng cần nhận cử chỉ Quay lại.
         setFrameworkHandlesBack(flutterHandlesBack)
         PetserveAndroidPlugin.setAppResumed(true)
@@ -105,6 +110,7 @@ class MainActivity : AudioServiceActivity() {
     override fun onPause() {
         PetserveAndroidPlugin.setAppResumed(false)
         AlarmForegroundService.activityVisible = false
+        wake.pause()
         super.onPause()
     }
 
@@ -165,6 +171,7 @@ class MainActivity : AudioServiceActivity() {
         alarmBack.consumes(event) || super.dispatchKeyEvent(event)
 
     override fun onDestroy() {
+        wake.dispose()
         privateShares.dispose()
         alarmBack.update(false)
         super.onDestroy()

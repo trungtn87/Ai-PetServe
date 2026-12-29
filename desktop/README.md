@@ -1,6 +1,10 @@
 # Z Desk · trợ lý PetServe Z trên máy tính
 
-Z Desk là phần của Z chạy trên máy tính. Mốc D1: chạy MCP server của bạn qua stdio, liệt kê và gọi công cụ từ dòng lệnh. Mốc R1: nhận lệnh có chữ ký từ điện thoại qua Tailscale để tắt máy, khởi động lại, cho máy ngủ và mở UltraViewer. Chưa có AI. Xem [lộ trình](../docs/ROADMAP.md) và [phiếu chốt](../docs/owner/DECISIONS.md).
+Z Desk là phần của Z chạy trên máy tính. Mốc D1: chạy MCP server của bạn qua stdio, liệt kê và gọi công cụ từ dòng lệnh. Mốc R1: nhận lệnh có chữ ký từ điện thoại qua Tailscale để tắt máy, khởi động lại, cho máy ngủ và mở UltraViewer. D2 và D4 dùng MCP. Từ bản thử 0.6 có thêm trợ lý soạn chữ. Xem [lộ trình](../docs/ROADMAP.md) và [phiếu chốt](../docs/owner/DECISIONS.md).
+
+## Trợ lý soạn báo cáo · 0.6.0
+
+Mở **Điều khiển từ xa → Bật nhận lệnh**, rồi **Việc → Kết nối → Cài đặt AI cho trợ lý**. Công tắc ban đầu tắt. AI mặc định là Antigravity với Gemini. Có thể chọn Codex qua ChatGPT, cho phép từng AI và đặt riêng cho một trợ lý. Chỉ áp dụng cho việc soạn chữ. Xem [cách thử, chính sách Windows và cách tắt](TRO-LY.md). Bản cũ trên Actions chưa có phần này.
 
 ## Cài bằng Z Desk.exe (Windows, không cần Node.js)
 

@@ -1,3 +1,4 @@
+import { phoneOwner, type AssistantRuntime } from '../assistants/runtime.js';
 import { timingSafeEqual } from 'node:crypto';
 import { seal } from './crypto.js';
 import { Transfers, shaBytes } from './transfers.js';
@@ -18,7 +19,7 @@ import {
 import type { RemoteAccess } from './remoteAccess.js';
 import { MAX_JOB_TEXT, viewJob, type AgentService } from '../agent/service.js';
 import type { NoticeStore } from '../notices/store.js';
-import { MAX_DEVICES, type RemoteState, type StateStore } from './state.js';
+import { MAX_DEVICES, type PairedDevice, type RemoteState, type StateStore } from './state.js';
 
 export interface AgentReply {
   status: number;
@@ -32,6 +33,7 @@ export interface AgentOptions {
   access: RemoteAccess;
   /** Hàng việc D2. Không có thì lệnh job.* báo chưa bật. */
   jobs?: AgentService;
+  assistants?: AssistantRuntime;
   transfers?: Transfers;
   /** Hàng thông báo từ máy tính. Không có thì notice.* báo chưa bật. */
   notices?: NoticeStore;
@@ -128,8 +130,13 @@ export class RemoteAgent {
     }
   }
 
-  private async run(command: CommandRequest, device: { id: string; name: string }): Promise<unknown> {
+  private async run(command: CommandRequest, device: PairedDevice): Promise<unknown> {
     const { power, access } = this.options;
+    if (command.action.startsWith('assistant.') || command.action.startsWith('draft.')) {
+      const runtime = this.options.assistants;
+      if (!runtime) throw new RemoteError('JOBS_OFF', 'Trợ lý Z Desk chưa bật trên PC.', 501);
+      return runtime.desk.request(phoneOwner(device),command.action,command.params);
+    }
     if (command.action.startsWith('job.')) return this.runJob(command, device);
     if (command.action.startsWith('notice.')) return this.runNotice(command);
     switch (command.action) {

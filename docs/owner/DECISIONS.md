@@ -4,6 +4,10 @@
 
 Chỉ ghi quyết định về sản phẩm có thể công khai. Cấu hình thực tế, câu nói riêng, mức chi, tên thiết bị và bằng chứng có dữ liệu cá nhân ở lại cuộc trao đổi riêng hoặc trên máy. Có thể ghi “đã chốt trong phiên làm việc” kèm phạm vi và tác động đã lược thông tin riêng.
 
+## Z Desk 0.6 · ZT-1 đến ZT-6
+
+Owner giao triển khai [thiết kế trợ lý](Z-DESK-TRO-LY.md) và kiểm thử bằng dữ liệu giả. **Antigravity là lựa chọn mặc định**. Trên PC chọn AI được phép và AI mặc định. Chat Android và Z nổi vẫn xử lý việc điện thoại. Chỉ vào Máy tính hoặc nhắn bot Telegram riêng mới giao cho trợ lý PC từ xa. Giữ nguyên D2, D4, quyền Android, khóa ký và sổ cũ. Owner đã duyệt gộp Z Desk 0.6 vào `main`. Chưa duyệt cài máy, dùng tài khoản thật hoặc phát hành.
+
 ## Điều Owner đã xác định
 
 | Mã | Quyết định | Hệ quả khi thực hiện |
@@ -61,6 +65,9 @@ Dùng một dòng cho mỗi thay đổi đã được duyệt. Ghi ngày, mã vi
 
 | Ngày | Mã | Đã chốt | Quyền thực hiện | Cách đối chiếu |
 |---|---|---|---|---|
+| 26/12/2026 09:34, cập nhật 27/12 | Sức khỏe trên Drive · 2.42.0+4084 | Thay phần “không Drive” của quyết định 23/12/2026 23:45 và 24/12/2026 20:24 và phần “bước chân chỉ đọc, không chép lại”. Giữ bước theo ngày, xem 12 tháng, tự lưu số và cả đường đi khi đã đăng nhập Google, lấy lại khi chọn. | Không công tắc, không hỏi trước khi lưu. Giữ quyền drive.file, Chat sức khỏe chỉ trên máy. Ba commit, PR nháp, không tự merge. | [Thử máy, xóa và lấy lại](SUC-KHOE.md#trên-drive) |
+| 27/12/2026 20:10 | Hỏi Z về sức khỏe trong Chat · PR #126 | Owner chốt “Bỏ công tắc”. Hỏi trực tiếp trong app và Z nổi. Chỉ nhận câu rõ ý xem số của mình, câu nối cùng chủ đề hoặc câu mở đầu bằng “Sức khỏe:”. Giữ nguyên C1 và tùy chọn Claude. | Sửa tiếp PR #126. Không thêm quyền hay nơi nhận. Tin riêng chỉ lưu trên điện thoại. | [Thử câu thường, MoneyFlow, câu có dấu và không dấu, hỏi nối và đổi phiên](SUC-KHOE.md#hỏi-z-trong-chat) |
+| 26/12/2026 09:21 và 09:27 | Hỏi Z về sức khỏe trong Chat · 2.40.0+4081 | Owner duyệt cả giai đoạn. Thay phần “không gửi AI” ngày 23/12/2026 23:45 và 24/12/2026 20:24 bằng gửi số tổng và trung bình cho Gemini miễn phí khi hỏi trong Chat. Giữ nguyên C1 và áp dụng cả cho sức khỏe, kể cả dự phòng Claude khi Gemini lỗi. Thay “không lời khuyên” bằng “gợi ý thường ngày chỉ khi hỏi”. Giữ nguyên D2 + D4 của Z Desk. | Hai commit trên nhánh riêng, một PR nháp, không tự merge. Theo cập nhật 27/12, hỏi trực tiếp trong Chat. Tin riêng chỉ trên máy, không thêm quyền. | [Thử chữ, giọng, hai engine, dòng Đã gửi và Drive giả](SUC-KHOE.md#hỏi-z-trong-chat) |
 | 12/12/2026 | O1–O5 | Nguyên tắc và mục đích phía trên | Chỉ tài liệu | Có lộ trình, thiết kế, checklist và quy tắc trên GitHub |
 | 12/12/2026 | O6–O7 | Giữ thứ tự, ưu tiên giọng nói sau ổn định, duyệt một lần mỗi giai đoạn | Chốt cách làm, chưa duyệt code | Đối chiếu quy tắc AI và lộ trình |
 | 13/12/2026 | V1.1 · 11-A–11-F | Owner duyệt toàn bộ phiếu V1.1. Sửa lịch giữ công tắc; giờ theo máy; một lần trễ tối đa 10 phút reo một lần. Direct Boot dùng chuông đóng gói, làm nhiệm vụ sau mở khóa. | Code, test bằng dữ liệu mẫu, PR nháp và APK local ký tương thích. Owner tự cài. | T1–T4, đo trước/sau, thử cài đè và kiểm chứng riêng trên điện thoại. |
@@ -73,7 +80,8 @@ Dùng một dòng cho mỗi thay đổi đã được duyệt. Ghi ngày, mã vi
 | 16/12/2026 | R2 | Owner duyệt R2: trạm điều khiển app tự gửi SMS bằng Trợ năng. Điện thoại chính xem ảnh màn hình, chạm lên ảnh, bấm nút theo tên, Làm mới, Mở app; không buộc dừng app. Chỉ trên app đang theo dõi, chỉ theo lệnh có chữ ký từ điện thoại đã ghép, không gọi từ AI, không gõ chữ. Ảnh chỉ qua Tailscale, không lưu, không lên Drive, không gửi AI. Mỗi lần chạm ghi trên trạm. Owner chọn chụp màn hình thay vì sửa app SMS. | Quyền mới: Trợ năng cho PetServe Z trên trạm (Android 13+ bật "Cho phép cài đặt bị hạn chế"). Trạm không khóa bằng mã. Không sửa mã app SMS. | Thấy đúng màn hình app; chạm trên ảnh làm app đổi; app khác ở trên thì không chụp, không chạm; khóa mã thì báo; mỗi lần chạm có trong danh sách trên trạm. |
 | 20/12/2026 | Giữ Cổng v0.1 | Owner duyệt cả giai đoạn v0.1 theo 7 đề xuất trong phiếu: lõi mô phỏng thuần Dart, 3 map vẽ tay, bot đo cân bằng 5 bước, giao diện theo màn mẫu, ô thứ 10 trên Trang chủ; chưa gọi Gemini. Robot nhanh 1 điểm, giáp chặn 6 sát thương mỗi phát, Pháo 80 điện, 30 sát thương mỗi 1,4 giây; gỡ tháp vừa đặt được hoàn đủ tiền. Sau khi bot đo, Owner chọn tăng máu cả ba loại robot lên 3 lần (105/66/285). | Code, test bằng dữ liệu giả, PR nháp. Được chỉnh số liệu và ô map trong khoảng 20%, ghi trong PR. Không thêm quyền Android, không gọi mạng. | Bot đo đạt cả 5 bước trong `packages/giu_cong`; Giai đoạn này được thay bằng [Z def](Z-DEF.md). |
 | 21/12/2026 | Z def · Giai đoạn 1 | Owner duyệt trọn bài thử một trận thay Giữ Cổng. Bàn 7 × 14, ba tháp cấp 1, bốn robot, bốn đợt, quản lý điện, quá tải, ưu tiên, Không kích, ×1 và ×2, tự dừng và kết quả. Chỉ lưu kỷ lục mới trên máy, giữ nguyên dữ liệu cũ. Các phần sau hoãn theo [phiếu thử máy](Z-DEF.md). | Code, test, tăng build, nhánh riêng và PR nháp. Được chỉnh số liệu trong ±20% và ghi ở PR. Không thêm quyền Android, gọi mạng, gửi AI, lên Drive hay tự merge. | Sáu tiêu chí bot, luật, tính tất định, ảnh chuẩn và [thử trên điện thoại](Z-DEF.md). |
-| 28/12/2026 | Z def · Bài có việc khác · 2.39.0+4080 | [Phiếu](z-def-viec-khac/cau-lenh.md) thêm bốn việc cho bài 2 và 4 từ Chương 6. Thua đủ năm lượt có thể về giữ tường. | Giữ sao cũ và schema 10. Thưởng làm tốt một lần mỗi bài. Sinh tồn chưa qua đợt nào nhận 0 kinh nghiệm. Giữ nguyên tháp, máy khu, trùm và Lái máy. | [Cách thử, đo và quay lại](Z-DEF.md#bài-có-việc-khác). Chỉ PR nháp, chưa thử máy. |
+| 28/12/2026 | Z def · Bài có việc khác · 2.44.0+4086 | [Phiếu](z-def-viec-khac/cau-lenh.md) thêm bốn việc cho bài 2 và 4 từ Chương 6. [Sửa #134](https://github.com/trungtn87/Ai-PetServe/blob/e869c404a63d6259a71c4f86227e3baba75145e8/docs/owner/z-def-viec-khac/sua-134.md) đưa máu kẻ trộm về ×2 từ Chương 61. Sau năm lượt thua, kết quả nhắc Về bài giữ tường nếu bài còn việc. | Giữ sao cũ và schema 10. Thưởng làm tốt một lần mỗi bài. Sinh tồn chưa qua đợt nào nhận 0 kinh nghiệm. Giữ nguyên tháp, máy khu, trùm và Lái máy. | [Cách thử, đo và quay lại](Z-DEF.md#bài-có-việc-khác). Chỉ PR nháp, chưa thử máy. |
+| 28/12/2026 | Đếm ngược và nhắc việc · 2.39.0+4080 | Owner duyệt [màn đếm và chuông](dem-nguoc/cau-lenh.md), [nhiều lượt](dem-nguoc/lap-lai.md) và [chuông riêng từng việc](dem-nguoc/nhac-viec.md). Số lần là tổng số lượt. Việc cũ và việc mới mặc định tắt chuông. | Một PR nháp vào main. Giữ một bộ đếm, báo thức ưu tiên, không thêm quyền hay đổi chữ ký. Không tự gộp. | Chờ thử máy. Khóa màn hình, kiểm tra chuyển lượt, Xong, Hoãn và báo thức xen vào. |
 | 28/12/2026 | Z def · Gộp bốn phần · 2.38.0+4079 | Owner yêu cầu một PR nháp #132 vào main, gồm #129, #130, #131 và Cấp chỉ huy. | Máy tia ×1,36. Tính cả lõi sao và lõi Săn trùm. Mỗi trùm săn được cho 60 kinh nghiệm khi chốt ván. | [Đo lại và thử bản chung](Z-DEF.md#bản-chung-4079). Chưa thử điện thoại. |
 | 28/12/2026 | Z def · Cấp chỉ huy · 2.38.0+4079 | [Phiếu phần 5](z-def-them-viec/cap-chi-huy/cau-lenh.md). Tính kinh nghiệm cả ba chế độ, 8 học thuyết chiến dịch, 14 màu sơn. | Cùng Trùm ba hồi trong #132. Giữ schema 10, tính bù một lần, giữ giá và cây. | [Kiểm tra cấp, màu và phát lại](Z-DEF.md#cấp-chỉ-huy). Chờ Owner. |
 | 28/12/2026 | Z def · Trùm ba hồi · 2.37.0+4078 | [Phiếu phần 4](z-def-them-viec/trum-ba-hoi/cau-lenh.md). Chiến dịch và Máy đánh giúp, giữ loại lõi, bản lưu v10, Sinh tồn và Lái máy. | Trong #132 sau #128. Chỉnh ngưỡng 18–28% trước khi chỉnh máu ×1,4–1,8. | [Thử hai mốc, năm đòn và phát lại](Z-DEF.md#trùm-ba-hồi). Chờ Owner. |
@@ -123,6 +131,22 @@ Dùng một dòng cho mỗi thay đổi đã được duyệt. Ghi ngày, mã vi
 Owner giao ghép bốn nhóm cục bộ trên mốc 2.31.0+4072. Giữ lưới Trang chủ, thêm Hôm nay ở Tổng quan, cho mở Trí nhớ và Phân tích trong app khi đã mở khóa. Lệnh riêng đi trước lịch sử, AI và PC. Chỉ lưu vào sổ SQLite riêng khi xác nhận, không tự sao lưu. Đọc chữ tiếng Việt bằng Tesseract4Android 4.9.0 với tessdata_fast 4.1.0 đóng gói sẵn. Phân tích khi bấm xem, ẩn tiền mặc định, dự báo từ bảy ngày đủ dữ liệu. Khoản cao vượt ba lần trung vị của ít nhất năm khoản cùng loại trong 90 ngày trước. Kiểm thử trên dữ liệu giả và build debug. Giữ nguyên quyền, khóa ký phát hành và phiên bản. Chưa cài máy, đưa lên GitHub hoặc phát hành.
 
 Owner đã duyệt gộp cả bốn nhóm vào main. Giữ phiên bản hiện có 2.38.0+4079, bao gồm Z def và tùy chọn nhiệm vụ tiếng Anh theo từng lịch báo thức. Dùng quy trình kiểm tra và tạo APK sẵn có của kho. Chưa cài thiết bị hoặc công bố bản phát hành.
+
+### 28/12/2026 · [Lệnh thoại V1 và V2](VOICE-COMMANDS.md)
+
+Owner giao triển khai V1, V2 và chỉ nghiên cứu [V3 “Z ơi”](VOICE-WAKE.md). Giữ Soạn tin làm mặc định. Khi chọn Một lệnh hoặc Hội thoại, mic có thể thực hiện lệnh đơn giản trực tiếp. Hội thoại nghe tiếp trong tám giây sau khi trả lời và cho xác nhận từng yêu cầu đủ dữ liệu. Tùy chọn chạm Z một lần, giữ nguyên chạm đúp và menu giữ Z. Tái sử dụng quyền mic, dịch vụ giọng nói, thẻ hành động và nơi lưu sẵn có. Câu chưa rõ giữ ở bản nháp. Giữ phiên bản 2.42.0+4084, thử cục bộ với dữ liệu giả. Chưa triển khai mic nền, cài máy, phát hành hoặc ghép main cho thay đổi này.
+
+### 28/12/2026 · [Tách Ra lệnh và Nói trên menu giữ Z](VOICE-COMMANDS.md)
+
+Theo yêu cầu mới, thay tùy chọn mở mic bằng một chạm ở bản thử V1 và V2. Chạm một lần giữ hành vi gốc. Giữ Z mở menu, Nói nhập chữ vào Chat, Ra lệnh mở màn nghe trực tiếp và trả lời cạnh Z. Chỉ mở thẻ trong Chat nếu người dùng bấm xem. Giữ chạm đúp, nháp và cách sắp xếp các mục có sẵn. Cài đặt menu cho phép ẩn và sắp xếp Ra lệnh, bật hoặc tắt Hội thoại. Kiểm tra bằng dữ liệu giả, không đổi phiên bản, thêm quyền hay mở mic nền. Chưa cài máy hoặc ghép main.
+
+### 28/12/2026 · [Ghép V1–V2 và thử gọi “Z ơi”](VOICE-WAKE.md)
+
+Owner yêu cầu ghép V1 và V2 vào main, đã ghép ở `8d77e3e`. Quyết định mới thay phạm vi chỉ nghiên cứu V3. Giữ 2.42.0+4084. Owner duyệt một phiên mic cả trong Z và khi dùng ứng dụng khác, thêm `FOREGROUND_SERVICE_MICROPHONE`, có thông báo Dừng. Chỉ bật chủ động khi mở khóa, dừng khi tắt màn hình, có cuộc gọi hoặc báo thức. Dạy bằng ba mẫu, chỉ lưu đặc trưng trên máy, cho xóa. Khi khớp, báo hiệu rồi nhận lệnh theo V1–V2, Google có thể dùng mạng ở bước này. Dùng dữ liệu giả, bàn giao APK thử riêng, chưa cài máy, phát hành hoặc ghép V3.
+
+### 28/12/2026 · [Ghép V3 vào main](VOICE-WAKE.md)
+
+Owner duyệt ghép V3 vào main trên nền `8d77e3e`, giữ 2.42.0+4084. Mic chờ tiếng gọi mặc định tắt. Các bài thử kỹ thuật dùng dữ liệu giả đã đạt. Việc ghép mã không thay cho nghiệm thu trên điện thoại. V4 để sau.
 
 ## Trước khi bắt đầu một giai đoạn
 

@@ -18,6 +18,9 @@ import '../ai_brain/mock_ai_brain_provider.dart';
 import '../memory/memory_repository.dart';
 import 'edge_settings.dart';
 import 'pet_menu_items.dart';
+import '../actions/coordinator.dart';
+import 'voice_mode.dart';
+import 'voice_session.dart';
 import 'renderer/animated_pet_renderer.dart';
 import 'renderer/pet_avatar_renderer.dart';
 import 'renderer/pet_speech_bubble.dart';
@@ -357,6 +360,11 @@ class _PetOverlayViewState extends State<PetOverlayView> {
   PetMenuPlacement? _menuPlacement;
   Offset _menuPetCenter = Offset.zero;
   Timer? _menuIdle;
+  bool get _commandOpen => _menuSession != null || _menuAnswer != null;
+  VoiceSession? _menuSession;
+  bool _menuListening = false;
+  bool _menuReview = false;
+  String? _menuAnswer;
   int _menuRevision = 0;
 
   void _touchMenu({bool pauseMenu = false}) {
@@ -497,14 +505,94 @@ class _PetOverlayViewState extends State<PetOverlayView> {
     });
   }
 
+  // Keep the command on the existing overlay, without a text controller,
+  // chat route, desktop connection or keyboard. Only the Android listening
+  // activity takes focus. The user can explicitly open a pending card.
+  Future<void> _commandFromMenu() async {
+    if (!_isMenuOpen || _commandOpen) return;
+    _menuIdle?.cancel();
+    final session = VoiceSession();
+    bool current() => mounted && _isMenuOpen && _menuSession == session;
+    setState(() {
+      _menuSession = session;
+      _menuAnswer = null;
+      _menuReview = false;
+    });
+    try {
+      final continuous = await VoiceSettings.menuConversation();
+      final revision = await _memoryRepository.revision();
+      if (!current()) return;
+      await session.run(
+        runner: ActionRunner(ActionSlot(_memoryRepository)),
+        revision: revision,
+        continuous: continuous,
+        active: current,
+        foreground: () => _controller.state.isVisible,
+        microphone: (listening, again) async {
+          setState(() => _menuListening = listening);
+          await widget.flagUpdater(
+            listening ? OverlayFlag.clickThrough : OverlayFlag.defaultFlag,
+          );
+        },
+        show: (plan, temporary) {
+          _menuReview =
+              !temporary &&
+              plan != null &&
+              plan.steps.any((step) => step.editable);
+        },
+        present: (reply) {
+          final result = reply.handsFree;
+          setState(() => _menuAnswer = result.text);
+          return result;
+        },
+      );
+    } on PlatformException catch (e) {
+      if (current()) {
+        // A missing TTS voice must not hide an already completed action.
+        final error = e.message ?? 'Chưa dùng được mic.';
+        setState(
+          () => _menuAnswer = _menuAnswer == null
+              ? error
+              : '$_menuAnswer\n$error',
+        );
+      }
+    } catch (_) {
+      if (current()) {
+        setState(
+          () => _menuAnswer = 'Đã dừng. Kiểm tra kết quả trước khi thử lại.',
+        );
+      }
+    } finally {
+      if (current()) {
+        final noAnswer = _menuAnswer == null;
+        setState(() => _menuSession = null);
+        if (noAnswer) {
+          await _closeMenu();
+        } else {
+          _touchMenu();
+        }
+      }
+    }
+  }
+
   Future<void> _closeMenu({bool restore = true}) async {
     if (!_isMenuOpen) return;
     _menuIdle?.cancel();
     _menuIdle = null;
+    _menuSession?.cancel();
+    _menuSession = null;
+    final hidden = _menuListening;
     setState(() {
+      _menuAnswer = null;
+      _menuListening = false;
       _isMenuOpen = false;
       _menuRevision++;
     });
+    if (hidden) {
+      await widget
+          .flagUpdater(OverlayFlag.defaultFlag)
+          .catchError((Object _) {});
+    }
     if (!restore) return;
     await _restorePet(_savedPetPosition);
   }
@@ -746,6 +834,9 @@ class _PetOverlayViewState extends State<PetOverlayView> {
     switch (message.type) {
       case OverlayMessageType.setPetState:
         _controller.applyExternalState(PetState.fromJson(message.payload));
+        if (!_controller.state.isVisible && _commandOpen) {
+          unawaited(_closeMenu());
+        }
       case OverlayMessageType.ping:
         _send(OverlayMessageType.pong, <String, dynamic>{
           'mood': _controller.state.mood.name,
@@ -758,12 +849,13 @@ class _PetOverlayViewState extends State<PetOverlayView> {
         });
       case OverlayMessageType.configUpdated:
         unawaited(_reloadQuickChips());
+      case OverlayMessageType.hideOverlay:
+        if (_commandOpen) unawaited(_closeMenu());
       case OverlayMessageType.pong:
       case OverlayMessageType.petTapped:
       case OverlayMessageType.moodChanged:
       case OverlayMessageType.userPrompt:
       case OverlayMessageType.aiReply:
-      case OverlayMessageType.hideOverlay:
       case OverlayMessageType.themeChanged:
         break;
       case OverlayMessageType.chatUpdated:
@@ -775,6 +867,12 @@ class _PetOverlayViewState extends State<PetOverlayView> {
 
   @override
   void dispose() {
+    _menuSession?.cancel();
+    if (_menuListening) {
+      unawaited(
+        widget.flagUpdater(OverlayFlag.defaultFlag).catchError((Object _) {}),
+      );
+    }
     _chatDraft.dispose();
     _heartbeat?.cancel();
     _menuIdle?.cancel();
@@ -853,6 +951,7 @@ class _PetOverlayViewState extends State<PetOverlayView> {
     }
 
     if (_isMenuOpen) {
+      if (_menuListening) return const SizedBox.shrink();
       final placement = _menuPlacement!;
       const band = OverlayConstants.defaultHeight;
       final panelHeight = (placement.height - band).toDouble();
@@ -885,34 +984,46 @@ class _PetOverlayViewState extends State<PetOverlayView> {
                       : Alignment.topCenter,
                   child: SizedBox(
                     width: OverlayConstants.petMenuWidth - 8,
-                    child: PetQuickMenu(
-                      items: _menuItems,
-                      onPauseMenu: (opened) {
-                        if (mounted && _isMenuOpen) {
-                          _touchMenu(pauseMenu: opened);
-                        }
-                      },
-                      onPause: (minutes) async {
-                        if (!_isMenuOpen) return;
-                        await _closeMenu();
-                        await PetEdge.send('pause', minutes);
-                      },
-                      playing: _musicPlaying,
-                      musicBusy: _musicBusy,
-                      note: _menuNote,
-                      onChat: () => unawaited(_menuToChat()),
-                      onVoice: () => unawaited(_menuToChat(mic: true)),
-                      onDesk: () => unawaited(_menuToChat(desk: true)),
-                      onMusic: (action) => unawaited(_music(action)),
-                      onOpenApp: () => unawaited(_menuOpen(_openApp)),
-                      onMoney: () => unawaited(_menuOpen(widget.moneyOpener)),
-                      onRide: () => unawaited(_menuOpen(widget.healthOpener)),
-                      onZDef: () => unawaited(_menuOpen(openZDef)),
-                      onToday: _todayEnabled
-                          ? () => unawaited(_menuToToday())
-                          : null,
-                      onClose: () => unawaited(_closeMenu()),
-                    ),
+                    child: _commandOpen
+                        ? PetCommandResult(
+                            text: _menuAnswer ?? 'Đang chuẩn bị mic…',
+                            active: _menuSession != null,
+                            onClose: () => unawaited(_closeMenu()),
+                            onReview: _menuReview && _menuSession == null
+                                ? () => unawaited(_menuToChat())
+                                : null,
+                          )
+                        : PetQuickMenu(
+                            items: _menuItems,
+                            onPauseMenu: (opened) {
+                              if (mounted && _isMenuOpen) {
+                                _touchMenu(pauseMenu: opened);
+                              }
+                            },
+                            onPause: (minutes) async {
+                              if (!_isMenuOpen) return;
+                              await _closeMenu();
+                              await PetEdge.send('pause', minutes);
+                            },
+                            playing: _musicPlaying,
+                            musicBusy: _musicBusy,
+                            note: _menuNote,
+                            onChat: () => unawaited(_menuToChat()),
+                            onVoice: () => unawaited(_menuToChat(mic: true)),
+                            onCommand: () => unawaited(_commandFromMenu()),
+                            onDesk: () => unawaited(_menuToChat(desk: true)),
+                            onMusic: (action) => unawaited(_music(action)),
+                            onOpenApp: () => unawaited(_menuOpen(_openApp)),
+                            onMoney: () =>
+                                unawaited(_menuOpen(widget.moneyOpener)),
+                            onRide: () =>
+                                unawaited(_menuOpen(widget.healthOpener)),
+                            onZDef: () => unawaited(_menuOpen(openZDef)),
+                            onToday: _todayEnabled
+                                ? () => unawaited(_menuToToday())
+                                : null,
+                            onClose: () => unawaited(_closeMenu()),
+                          ),
                   ),
                 ),
               ),

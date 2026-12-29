@@ -6,6 +6,11 @@ import android.content.Context
 import android.content.Intent
 import android.database.sqlite.SQLiteDatabase
 import com.trungtn87.petserve.alarm.PersonalReminderReceiver
+import com.trungtn87.petserve.alarm.RingService
+import com.trungtn87.petserve.alarm.Countdown
+import org.robolectric.shadows.ShadowAlarmManager
+import org.robolectric.shadows.ShadowSystemClock
+import java.time.Duration
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.*
@@ -538,6 +543,109 @@ class TaskRemindersTest {
         assertTrue(occurrenceRows().isEmpty())
     }
 
+    @Test fun ringIsOptInAndPreservedWhenRescheduledOrSnoozed() {
+        val at = now + 60_000
+        tasks.put(schedule("ring", at).put("ring", true))
+        tasks.put(schedule("ring", at + 1000).put("version", tasks.list().single()["version"]))
+        assertEquals(1L, tasks.list().single()["ring"])
+        now = at + 1000
+        tick()
+        val first = RingService.items(context).single()
+        assertEquals("ring", first.id)
+        assertEquals(300_000L, first.until - android.os.SystemClock.elapsedRealtime())
+        assertTrue(notifications.activeNotifications.isEmpty())
+        assertNotNull(shadowOf(context).nextStartedService)
+        tick()
+        assertNull(shadowOf(context).nextStartedService)
+        tasks.notification("snooze", first.id, first.occurrence, first.version)
+        assertTrue(RingService.items(context).isEmpty())
+        val before = tasks.list().single()
+        tasks.put(schedule("ring", at).put("version", before["version"]).put("keepSchedule", true).put("ring", true))
+        assertEquals(before["at"], tasks.list().single()["at"])
+        now += 900_000
+        tick()
+        assertEquals(1, RingService.items(context).size)
+        tasks.notification("done", first.id, first.occurrence, first.version)
+        assertEquals("posted", occurrenceRows().single()["status"])
+        tasks.change(JSONObject().put("id", first.id).put("version", tasks.list().single()["version"]), "done")
+        assertTrue(RingService.items(context).isEmpty())
+    }
+
+    @Test fun queuedReconciliationCannotRestartSilencedTask() = silenceAfterReconciliation(false)
+    @Test fun queuedReconciliationKeepsOtherTaskRinging() = silenceAfterReconciliation(true)
+
+    private fun silenceAfterReconciliation(withOther: Boolean) {
+        val at = now + 60_000
+        tasks.put(schedule("a", at).put("ring", true))
+        if (withOther) tasks.put(schedule("b", at).put("ring", true))
+        now = at
+        tick()
+        val item = RingService.items(context).single { it.id == "a" }
+        // Hold the worker until taskAction has removed the item and queued finishRing.
+        val gate = java.util.concurrent.CountDownLatch(1)
+        val pending = TaskReminders.worker.submit {
+            check(gate.await(5, TimeUnit.SECONDS))
+            tasks.reconcileRinging()
+            assertTrue(item in RingService.items(context))
+        }
+        try {
+            item.handle(context, "silence")
+            assertFalse(item in RingService.items(context))
+        } finally {
+            gate.countDown()
+        }
+        pending.get(5, TimeUnit.SECONDS)
+        TaskReminders.worker.submit {}.get(5, TimeUnit.SECONDS)
+        assertEquals(if (withOther) listOf("b") else emptyList<String>(), RingService.items(context).map { it.id })
+        val notice = notifications.activeNotifications.single()
+        assertEquals("task:a:$at", notice.tag)
+        assertEquals("z_tasks_missed", notice.notification.channelId)
+        val channel = notifications.getNotificationChannel(notice.notification.channelId)
+        assertNull(channel.sound)
+        assertFalse(channel.shouldVibrate())
+    }
+
+    @Test fun deadlineRestoreAndLateCutoff() {
+        val at = now + 60_000
+        tasks.put(schedule("normal", at))
+        tasks.put(schedule("nine", at + 120_000).put("ring", true))
+        tasks.put(schedule("eleven", at).put("ring", true))
+        now = at + 660_000
+        tick()
+        assertEquals("nine", RingService.items(context).single().id)
+        assertEquals(2, notifications.activeNotifications.size)
+        ShadowSystemClock.advanceBy(Duration.ofMinutes(5))
+        tick()
+        assertTrue(RingService.items(context).isEmpty())
+        assertEquals(3, notifications.activeNotifications.size)
+        assertEquals(3, tasks.list().size)
+        notifications.cancelAll()
+        tasks.prepare(restore = true)
+        assertTrue(RingService.items(context).isEmpty())
+        assertEquals(3, notifications.activeNotifications.size)
+    }
+
+    @Test fun simultaneousTasksAndTimerYieldToAlarm() {
+        ShadowAlarmManager.setCanScheduleExactAlarms(true)
+        val at = now + 60_000
+        for (id in listOf("a","b")) tasks.put(schedule(id, at).put("ring", true))
+        val timer = Countdown(context)
+        val id = timer.start(60)["id"] as String
+        now = at
+        tick()
+        ShadowSystemClock.advanceBy(Duration.ofMinutes(1))
+        timer.finish(id)
+        assertEquals(3, RingService.items(context).size)
+        tasks.put(schedule("a", at).put("version", tasks.list().first { it["id"] == "a" }["version"])
+            .put("keepSchedule", true).put("ring", false))
+        assertEquals(2, RingService.items(context).size)
+        RingService.yieldToAlarm(context)
+        assertTrue(RingService.items(context).isEmpty())
+        TaskReminders.worker.submit {}.get(5, TimeUnit.SECONDS)
+        assertEquals(2, tasks.list().size)
+    }
+
+    @Test fun upgradeFromV3PreservesAllRows() = checkUpgrade(3)
     @Test fun upgradeFromV1KeepsAllTasksRemindersAndOccurrenceStates() = checkUpgrade(1)
     @Test fun upgradeFromV2PreservesAllThreeTablesWithoutEnablingAdvance() = checkUpgrade(2)
 
@@ -570,7 +678,7 @@ class TaskRemindersTest {
             for ((i, status) in states.withIndex()) {
                 db.execSQL("INSERT INTO occurrences VALUES ('a',?,?,?,?)", arrayOf<Any>(i, i + 20, status, i + 2))
             }
-            if (oldVersion == 2) {
+            if (oldVersion >= 2) {
                 db.execSQL("ALTER TABLE occurrences RENAME TO old_occurrences")
                 db.execSQL("DROP INDEX occurrences_fire")
                 db.execSQL("""CREATE TABLE occurrences (
@@ -584,13 +692,20 @@ class TaskRemindersTest {
                 db.execSQL("CREATE INDEX occurrences_fire ON occurrences(status, fire_at)")
                 db.execSQL("UPDATE reminders SET rule='yearly'")
             }
+            if (oldVersion == 3) {
+                db.execSQL("ALTER TABLE reminders ADD COLUMN calendar TEXT NOT NULL DEFAULT 'solar'")
+                db.execSQL("ALTER TABLE reminders ADD COLUMN advance_days TEXT")
+                db.execSQL("ALTER TABLE reminders ADD COLUMN advance_from INTEGER")
+                db.execSQL("ALTER TABLE reminders ADD COLUMN advance_sent TEXT NOT NULL DEFAULT ''")
+            }
             db.version = oldVersion
             snapshot(db)
         }
         helper.use {
             val db = it.writableDatabase
-            assertEquals(3, db.version)
+            assertEquals(4, db.version)
             val row = db.rows("SELECT * FROM reminders").single()
+            assertEquals(0L, row["ring"])
             assertEquals("solar", row["calendar"])
             assertNull(row["advance_days"])
             if (oldVersion == 2) assertEquals((1L..7L).toList(), db.rows("SELECT id FROM occurrences ORDER BY id").map { it["id"] })
@@ -655,6 +770,21 @@ class TaskRemindersTest {
             TaskReminders.worker.submit {}.get(5, TimeUnit.SECONDS)
         }
         assertTrue(context.getDatabasePath("z_tasks.db").exists())
+    }
+
+    @Test fun advanceStaysSilentEvenWhenTheDueTimeWillRing() {
+        val due = millis("2027-04-16T01:00:00Z")
+        now = due - 8 * 86_400_000L
+        tasks.put(schedule("sample", due, "yearly").put("ring", true))
+        now = due - 7 * 86_400_000L
+        tick()
+        assertEquals("z_tasks_advance", notifications.activeNotifications.single().notification.channelId)
+        assertTrue(RingService.items(context).isEmpty())
+        assertNull(shadowOf(context).nextStartedService)
+        now = due
+        tick()
+        assertEquals("sample", RingService.items(context).single().id)
+        assertEquals(RingService::class.java.name, shadowOf(context).nextStartedService.component!!.className)
     }
 
     @Test fun advanceNoticesSurviveRebootAndZoneChangeWithoutOccurrencesOrDuplicates() {

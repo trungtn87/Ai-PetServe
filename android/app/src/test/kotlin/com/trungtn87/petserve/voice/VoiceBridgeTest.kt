@@ -9,7 +9,9 @@ import android.content.IntentFilter
 import android.media.AudioManager
 import android.os.Looper
 import android.os.SystemClock
+import android.os.Bundle
 import android.speech.RecognitionService
+import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.speech.tts.Voice
 import com.trungtn87.petserve.alarm.AlarmScheduler
@@ -76,9 +78,9 @@ class VoiceBridgeTest {
         VoiceBridge.unregister(channel)
     }
 
-    private fun send(method: String) {
+    private fun send(method: String, args: Map<String, Any> = mapOf("text" to "Xin chào")) {
         val codec = StandardMethodCodec.INSTANCE
-        val call = codec.encodeMethodCall(MethodCall(method, mapOf("text" to "Xin chào")))
+        val call = codec.encodeMethodCall(MethodCall(method, args))
         call.flip()
         messenger.handler.onMessage(call) { buffer ->
             buffer!!.flip()
@@ -230,5 +232,97 @@ class VoiceBridgeTest {
         main.idleFor(Duration.ofMinutes(2))
         assertEquals(1, replies.size)
         assertNull(engine.lastSpokenText)
+    }
+
+    private fun command(): String {
+        send("beginCommands")
+        val token = replies.single() as String
+        replies.clear()
+        return token
+    }
+
+    @Test fun staleTurnCannotResumeOrCloseNewConversation() {
+        val old = mapOf("command" to command())
+        send("beginCommands")
+        assertEquals("BUSY", (replies.single() as FlutterException).code)
+        replies.clear()
+        VoiceBridge.interrupt()
+        val fresh = command()
+        send("listen", old)
+        assertEquals("STALE", (replies.single() as FlutterException).code)
+        assertNull(shadowOf(app).nextStartedActivity)
+        replies.clear()
+        send("endCommands", old)
+        send("commandReady", mapOf("command" to fresh))
+        assertEquals(listOf(null, true), replies)
+    }
+
+    @Test fun interruptedCommandSpeechCannotRequestAnotherTurn() {
+        ShadowTextToSpeech.addVoice(voice("offline", "vi-VN"))
+        val args = mapOf("command" to command(), "text" to "Đã đặt")
+        send("speak", args)
+        val engine = shadowOf(ShadowTextToSpeech.getLastTextToSpeechInstance())
+        engine.onInitListener.onInit(TextToSpeech.SUCCESS)
+        main.runOneTask()
+        VoiceBridge.interrupt()
+        main.idle()
+        send("commandReady", args)
+        assertEquals(listOf(false, false), replies)
+    }
+
+    private fun openFollowUp(): android.content.Intent {
+        shadowOf(app).grantPermissions(Manifest.permission.RECORD_AUDIO)
+        val service = ComponentName(VoiceEngines.GOOGLE_TTS, "sample.Recognizer")
+        shadowOf(app.packageManager).apply {
+            addServiceIfNotPresent(service).exported = true
+            addIntentFilterForService(service, IntentFilter(RecognitionService.SERVICE_INTERFACE))
+        }
+        send("listen", mapOf("command" to command(), "followUp" to true))
+        return shadowOf(app).nextStartedActivity
+    }
+
+    @Test fun pausesDuringRetryDoNotReopenMicrophone() {
+        val intent = openFollowUp()
+        Robolectric.buildActivity(VoiceActivity::class.java, intent).use { controller ->
+            val activity = controller.create().start().resume().get()
+            activity.onError(SpeechRecognizer.ERROR_NO_MATCH)
+            controller.pause()
+            main.idleFor(Duration.ofSeconds(1))
+            assertTrue(activity.isFinishing)
+            assertNull(VoiceBridge.recorder)
+            assertNull(replies.single())
+        }
+    }
+
+    @Test fun interruptedApprovalNeverUsesPartialWords() {
+        val intent = openFollowUp()
+        Robolectric.buildActivity(VoiceActivity::class.java, intent).use { controller ->
+            val activity = controller.create().start().resume().get()
+            activity.onPartialResults(Bundle().apply {
+                putStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION, arrayListOf("Đồng ý"))
+            })
+            val buttons = ArrayList<android.view.View>()
+            activity.window.decorView.findViewsWithText(buttons, "Nói xong", android.view.View.FIND_VIEWS_WITH_TEXT)
+            assertTrue(buttons.single().performClick())
+            main.idleFor(Duration.ofMillis(2500))
+            assertTrue(activity.isFinishing)
+            assertNull(replies.single())
+        }
+    }
+
+    @Test fun silenceEndsVisibleFollowUpAndIgnoresLateSpeech() {
+        val intent = openFollowUp()
+        Robolectric.buildActivity(VoiceActivity::class.java, intent).use { controller ->
+            val activity = controller.create().start().resume().get()
+            assertSame(activity, VoiceBridge.recorder)
+            main.idleFor(Duration.ofMillis(4000))
+            activity.onError(SpeechRecognizer.ERROR_SPEECH_TIMEOUT)
+            main.idleFor(Duration.ofMillis(3999))
+            assertTrue("unexpected response before silence deadline: $replies", replies.isEmpty())
+            main.idleFor(Duration.ofMillis(1))
+            assertTrue(activity.isFinishing)
+            VoiceBridge.finish(intent.getStringExtra("id")!!, "Đồng ý")
+            assertNull(replies.single())
+        }
     }
 }

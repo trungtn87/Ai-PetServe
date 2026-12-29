@@ -113,7 +113,9 @@ class _ResultHeaderState extends State<ResultHeader>
             fontSize: 36,
             height: 1.15,
             fontWeight: FontWeight.w800,
-            color: widget.won || widget.title != null
+            color: widget.won
+                ? GcColors.energy
+                : widget.title != null
                 ? GcColors.text
                 : GcColors.enemy,
             shadows: const [
@@ -170,7 +172,8 @@ class _ResultHeaderState extends State<ResultHeader>
         ? r.text
         : '+${(count * Curves.easeOut.transform(_part(.6, 1))).round()} ${r.text}';
     return SteelPlate(
-      radius: 14,
+      radius: 12,
+      outline: r.color.withValues(alpha: .53),
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
       child: Column(
         mainAxisSize: MainAxisSize.min,

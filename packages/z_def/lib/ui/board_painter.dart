@@ -331,6 +331,10 @@ class BoardPainter extends CustomPainter {
         ),
         Paint()..filterQuality = FilterQuality.medium,
       );
+      canvas.drawRect(
+        Offset.zero & size,
+        Paint()..color = const Color(0x5107162a),
+      );
       return;
     }
     canvas.drawRect(Offset.zero & size, Paint()..color = GcColors.floor);
@@ -486,6 +490,7 @@ class BoardPainter extends CustomPainter {
           : 'queen';
       return '${base}_${(_calm + r.id * 3) ~/ 5 % 8}';
     }
+    if (r.leader) return zone.chiefFrame;
     final name = r.submerged
         ? 'digsub'
         : r.type == RobotType.worm && !r.head
@@ -612,7 +617,7 @@ class BoardPainter extends CustomPainter {
       _dust(canvas, p, cell, r);
     }
     final art = _art;
-    final action = _action(r);
+    final action = r.leader ? null : _action(r);
     final hatch = switch (fx?.hatched[r.id]) {
       final at? when game.tick - at < BoardFx.hatchTicks =>
         (game.tick - at) / BoardFx.hatchTicks,
@@ -663,7 +668,7 @@ class BoardPainter extends CustomPainter {
     }
   }
 
-  /// Ba trùm mới gồm nhiều tranh rời; đầu bên và bình vẽ cùng thân.
+  /// Thân và dấu hỏng từng bộ phận dùng chung nhịp vẽ.
   void _boss(
     Canvas canvas,
     Offset p,
@@ -1429,19 +1434,19 @@ void drawTower(
       Paint()..color = GcColors.stone.withValues(alpha: alpha),
     );
   }
-  if (!drawn && second != null) {
+  if (second != null) {
     final gem = c + Offset(-cell * .36, -cell * .3);
     canvas.drawCircle(gem, cell * .12, Paint()..color = GcColors.edge);
     canvas.drawCircle(gem, cell * .085, Paint()..color = second);
   }
-  if (drawn) {
-    if (apex != null && fusion == null) _apexMark(canvas, c, cell, apex);
+  if (apex != null && fusion == null) {
+    _apexMark(canvas, c, cell, apex);
     return;
   }
   for (var i = 0; i < tier; i++) {
     final star = c + Offset((i - (tier - 1) / 2) * cell * .17, cell * .42);
-    canvas.drawCircle(star, cell * .068, Paint()..color = GcColors.edge);
-    canvas.drawCircle(star, cell * .045, Paint()..color = GcColors.text);
+    canvas.drawCircle(star, cell * .084, Paint()..color = GcColors.edge);
+    canvas.drawCircle(star, cell * .051, Paint()..color = GcColors.energy);
   }
 }
 

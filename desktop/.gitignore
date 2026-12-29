@@ -11,3 +11,9 @@ build/
 zdesk.secrets.json
 zdesk.jobs.json
 *.broken
+
+# Sổ riêng của trợ lý và tệp kiểm định trên Windows.
+*.assistants
+*.assistants.*.tmp
+assistants.v1
+verified-cli.json

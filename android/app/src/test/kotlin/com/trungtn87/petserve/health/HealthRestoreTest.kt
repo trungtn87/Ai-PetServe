@@ -1,0 +1,49 @@
+package com.trungtn87.petserve.health
+
+import android.app.Application
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+class HealthRestoreTest {
+    private val app get() = RuntimeEnvironment.getApplication()
+
+    @After fun clean() {
+        SleepDatabase.resetForTests()
+        RideDatabase.resetForTests()
+    }
+
+    @Test fun overlapAndGuessedSource() {
+        val sleep = SleepDatabase.getInstance(app)
+        val now = System.currentTimeMillis()
+        assertTrue(sleep.restore(now - 5000, now - 1000, 0, false, true))
+        assertFalse(sleep.restore(now - 2000, now, 0, true, false))
+        sleep.record(SleepGuess(now - 2000, now), 0, now)
+        val row = sleep.sleeps().single()
+        assertEquals(false, row["manual"])
+        assertEquals(true, row["partial"])
+        assertEquals(now, row["endedAt"])
+    }
+
+    @Test fun noDuplicateAndAtomicPoints() {
+        val rides = RideDatabase.getInstance(app)
+        val ride = RideDatabase.Ride(0, 1000, 5000, 0, 3000, 15.0, 2, "done")
+        val points = listOf(RidePoint(1.0, 2.0, 0), RidePoint(2.0, 3.0, 1))
+        rides.writableDatabase.execSQL("""CREATE TRIGGER fail_point BEFORE INSERT ON points
+            WHEN NEW.seq = 1 BEGIN SELECT RAISE(ABORT, 'stop'); END""")
+        assertTrue(runCatching { rides.restore(ride, points) }.isFailure)
+        assertTrue(rides.rides("done").isEmpty() && rides.rides("active").isEmpty())
+        rides.writableDatabase.execSQL("DROP TRIGGER fail_point")
+        assertTrue(rides.restore(ride, points))
+        assertFalse(rides.restore(ride, points))
+        val id = rides.rides("done").single().id
+        assertEquals(ride.copy(id = id), rides.rides("done").single())
+        assertArrayEquals(intArrayOf(0, 1), rides.points(id)["segment"] as IntArray)
+    }
+}

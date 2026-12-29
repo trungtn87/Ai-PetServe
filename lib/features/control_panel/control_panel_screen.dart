@@ -1,6 +1,7 @@
 import '../actions/action_settings.dart';
 import '../pet_overlay/edge_settings.dart';
 import '../pet_overlay/pet_menu_settings.dart';
+import '../pet_overlay/wake_settings.dart';
 import '../money.dart';
 import '../tasks/tasks_screen.dart';
 import '../tasks/lunar.dart';
@@ -30,6 +31,7 @@ import '../ai_brain/ai_brain_provider.dart';
 import '../ai_brain/ai_config.dart';
 import '../drive_hub/drive_hub_service.dart';
 import '../health/health_screen.dart';
+import '../health/drive/health_drive.dart';
 import '../memory/memory_repository.dart';
 import '../music/local_music_screen.dart';
 import '../memory/conversation_events.dart';
@@ -127,6 +129,10 @@ class ControlPanelScreenState extends State<ControlPanelScreen>
   @override
   void initState() {
     super.initState();
+    widget.routes.healthSignIn = () {
+      if (mounted) _openSection(_SettingsSection.drive);
+    };
+    unawaited(HealthDrive.shared.resume());
     _refreshDate();
     WidgetsBinding.instance.addObserver(this);
     _chatChanges = ConversationEvents.changes.listen(
@@ -347,7 +353,9 @@ class ControlPanelScreenState extends State<ControlPanelScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    HealthDrive.shared.foreground = state == AppLifecycleState.resumed;
     if (state == AppLifecycleState.resumed) {
+      unawaited(HealthDrive.shared.resume());
       setState(_refreshDate);
       unawaited(_refreshStatus());
       unawaited(_refreshChatCount());
@@ -544,6 +552,7 @@ class ControlPanelScreenState extends State<ControlPanelScreen>
 
   @override
   void dispose() {
+    widget.routes.healthSignIn = null;
     _midnight?.cancel();
     _chatDraft.dispose();
     WidgetsBinding.instance.removeObserver(this);
@@ -1023,6 +1032,7 @@ class ControlPanelScreenState extends State<ControlPanelScreen>
           _SettingsSection.pet => <Widget>[
             const EdgeSettings(),
             const PetMenuSettings(),
+            const WakeSettings(),
             _moodCard(tokens),
           ],
           _SettingsSection.ai => <Widget>[_aiCard()],
@@ -1178,6 +1188,7 @@ class ControlPanelScreenState extends State<ControlPanelScreen>
           backend: widget.driveHubService.google!,
           driveHubService: widget.driveHubService,
           onChanged: () async {
+            unawaited(HealthDrive.shared.sync());
             // Đổi tài khoản thì đổi luôn bộ đệm cấu hình và việc.
             final config = await widget.configStore.load(reload: true);
             if (mounted) {

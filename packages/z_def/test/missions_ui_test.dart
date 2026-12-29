@@ -37,6 +37,13 @@ Scenario sample(int n) => Scenario(
   }, n),
 ).campaign(n);
 
+void breakWall(PlayScreenState state) {
+  for (int i = 0; i < 12; i++) {
+    state.game.robots.add(Robot(900 + i, RobotType.breaker, 1)..distance = end);
+  }
+  state.advance(100000);
+}
+
 void main() {
   loadVisualFixture();
   for (final n in [57, 59, 62, 64]) {
@@ -124,10 +131,7 @@ void main() {
       await tester.pump();
       await shot('mission_${kind.name}');
       if (kind == MissionKind.hive) {
-        for (int i = 0; i < 12; i++) {
-          g.robots.add(Robot(900 + i, RobotType.breaker, 1)..distance = end);
-        }
-        state.advance(100000);
+        breakWall(state);
         await tester.pumpAndSettle();
         expect(g.wall, 0);
         expect(g.phase, Phase.lost);
@@ -201,6 +205,44 @@ void main() {
       expect(calls, lessThanOrEqualTo(900));
     });
   }
+  testWidgets(
+    'Kết quả chỉ nhắc Về bài giữ tường khi còn việc và thua đủ 5 lượt',
+    (tester) async {
+      phone(tester);
+      Future<void> lose(Relief relief) async {
+        final p = setup(57)..relief[57] = relief;
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpWidget(
+          testApp(
+            PlayScreen(
+              campaign: Campaign(MemorySave(), p),
+              scenario: p.battle(57)!,
+              level: 57,
+              loadout: Loadout(towers: [TowerType.cannon], skills: []),
+            ),
+          ),
+        );
+        await tap(tester, 'Bắt đầu');
+        final state = tester.state<PlayScreenState>(find.byType(PlayScreen));
+        breakWall(state);
+        await tester.pumpAndSettle();
+        expect(state.game.phase, Phase.lost);
+      }
+
+      final hint = find.textContaining('Về bài giữ tường');
+      await lose(Relief(losses: 3));
+      expect(hint, findsNothing);
+      await lose(Relief(losses: 4));
+      expect(find.textContaining('Đã thua 5 lượt'), findsOneWidget);
+      expect(hint, findsOneWidget);
+      await lose(Relief(losses: 5, rolls: 1));
+      expect(find.textContaining('Thua thêm 4 lượt'), findsOneWidget);
+      expect(hint, findsOneWidget);
+      await lose(Relief(losses: 5, eased: ['mission']));
+      expect(hint, findsNothing);
+    },
+  );
+
   testWidgets('Đủ 5 lượt được trở về bài giữ tường dù đã đổi bản đồ', (
     tester,
   ) async {

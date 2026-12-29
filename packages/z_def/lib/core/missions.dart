@@ -144,7 +144,7 @@ class Mission {
     final factor = hive
         ? 5.5
         : chapterOf(g.level) >= 61
-        ? 2.8
+        ? 2
         : 4;
     final r = Robot(
       g._robotId++,

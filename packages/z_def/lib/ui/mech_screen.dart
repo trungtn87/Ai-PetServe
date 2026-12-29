@@ -33,7 +33,7 @@ class ModeDoor extends StatelessWidget {
     : title = 'Lái máy',
       sub = 'Tầng ${hangar.floor}',
       frame = hangar.rig.frame(stage: hangar.floor > 1 ? 3 : 1),
-      colors = const [Color(0xff7a4a12), Color(0xff3a2208)],
+      colors = GcColors.steel,
       outline = GcColors.amberTop,
       super(key: const Key('mech-door'));
   ModeDoor.siege(Progress p, {required this.onTap})
@@ -44,7 +44,7 @@ class ModeDoor extends StatelessWidget {
           ? 'Đi mở từng khu'
           : 'Vùng ${p.areas.region} · Đã qua ${p.areas.cleared} khu',
       frame = 'queen_face',
-      colors = const [Color(0xff54307a), Color(0xff26123f)],
+      colors = GcColors.steel,
       outline = const Color(0xffb48cff),
       super(key: const Key('siege-door'));
   final String title, sub, frame;
@@ -672,10 +672,8 @@ class MechScreenState extends State<MechScreen>
       key: Key('rig-${r.name}'),
       radius: 12,
       selected: picked,
-      outline: picked ? r.color : null,
-      colors: picked
-          ? [r.color.withValues(alpha: .34), r.color.withValues(alpha: .1)]
-          : GcColors.steel,
+      outline: picked ? GcColors.core : null,
+      colors: picked ? GcColors.selected : GcColors.steel,
       padding: const EdgeInsets.fromLTRB(2, 4, 2, 6),
       onTap: () {
         setState(() {
@@ -743,10 +741,8 @@ class MechScreenState extends State<MechScreen>
     final active = hunting == hunt, locked = hunt && !hangar.canHunt;
     return SteelTap(
       selected: active,
-      colors: active
-          ? const [Color(0xff704510), Color(0xff382005)]
-          : GcColors.steel,
-      outline: active ? GcColors.energy : null,
+      colors: active ? GcColors.selected : GcColors.steel,
+      outline: active ? GcColors.core : null,
       onTap: locked
           ? null
           : () => setState(() {

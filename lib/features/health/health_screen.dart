@@ -6,6 +6,10 @@ import 'package:flutter_map/flutter_map.dart' show TileProvider;
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_theme.dart';
+import 'health_chat_widgets.dart';
+import 'drive/health_drive.dart';
+import 'drive/drive_footer.dart';
+import 'months.dart';
 import 'ride_map.dart';
 import 'ride_screen.dart';
 import 'rides.dart';
@@ -22,13 +26,18 @@ class HealthScreen extends StatefulWidget {
     this.sleep = const SleepStore(),
     this.now = DateTime.now,
     this.tiles,
+    this.signIn,
+    this.drive,
   });
 
   static const routeName = 'health';
 
-  static Route<void> route() => MaterialPageRoute<void>(
+  final VoidCallback? signIn;
+  final HealthDrive? drive;
+
+  static Route<void> route([VoidCallback? signIn]) => MaterialPageRoute<void>(
     settings: const RouteSettings(name: routeName),
-    builder: (_) => const HealthScreen(),
+    builder: (_) => HealthScreen(signIn: signIn),
   );
 
   final RideStore rides;
@@ -43,6 +52,7 @@ class HealthScreen extends StatefulWidget {
 
 class _HealthScreenState extends State<HealthScreen>
     with WidgetsBindingObserver {
+  HealthDrive get drive => widget.drive ?? HealthDrive.shared;
   RideStatus? _status;
   List<Ride>? _rides;
   bool _ridesFailed = false;
@@ -153,33 +163,42 @@ class _HealthScreenState extends State<HealthScreen>
   });
 
   Future<void> _clearSleep() async {
+    final linked = drive.signedIn;
     final sure = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Xóa hết giờ ngủ?'),
-        content: const Text(
-          'Mọi đêm đã ghi và đã sửa đều bị xóa, không lấy lại được.',
+        title: Text(linked ? 'Xóa cả trên Drive?' : 'Xóa hết giờ ngủ?'),
+        content: Text(
+          linked
+              ? 'Xóa hết giờ ngủ đã ghi và đã sửa trên máy này.'
+              : 'Mọi đêm đã ghi và đã sửa đều bị xóa.',
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Giữ lại'),
+            child: Text(linked ? 'Chỉ trên máy' : 'Giữ lại'),
           ),
           TextButton(
             key: const Key('sleep-clear-confirm'),
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Xóa hết'),
+            child: Text(linked ? 'Xóa cả hai' : 'Xóa hết'),
           ),
         ],
       ),
     );
-    if (sure == true) await _sleepRun(widget.sleep.clear);
+    if (sure == true) {
+      await _sleepRun(() => drive.change('all', widget.sleep.clear));
+    }
+    if (linked && sure == false) {
+      await _sleepRun(() => drive.clearLocal(widget.sleep.clear));
+    }
   }
 
   Future<void> _openSleep() async {
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
-        builder: (_) => SleepScreen(store: widget.sleep, now: widget.now),
+        builder: (_) =>
+            SleepScreen(drive: drive, store: widget.sleep, now: widget.now),
       ),
     );
     if (mounted) await _loadSleep();
@@ -214,6 +233,7 @@ class _HealthScreenState extends State<HealthScreen>
             setState(() => _status = next);
           } else {
             await _loadRides();
+            unawaited(drive.sync());
           }
         } catch (_) {
           // Lần sau thử lại.
@@ -254,6 +274,7 @@ class _HealthScreenState extends State<HealthScreen>
       await _run(
         () => keep ? widget.rides.keep(ride.id) : widget.rides.delete(ride.id),
       );
+      if (keep) unawaited(drive.sync());
     }
     _askingShort = false;
   }
@@ -312,8 +333,12 @@ class _HealthScreenState extends State<HealthScreen>
   Future<void> _openRide(Ride ride) async {
     final deleted = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
-        builder: (_) =>
-            RideScreen(ride: ride, store: widget.rides, tiles: widget.tiles),
+        builder: (_) => RideScreen(
+          drive: drive,
+          ride: ride,
+          store: widget.rides,
+          tiles: widget.tiles,
+        ),
       ),
     );
     if (deleted == true) await _loadRides();
@@ -348,6 +373,19 @@ class _HealthScreenState extends State<HealthScreen>
     appBar: AppBar(
       title: const Text('Sức khỏe'),
       actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).push<void>(
+            MaterialPageRoute(
+              builder: (_) => MonthsScreen(
+                now: widget.now(),
+                steps: widget.steps,
+                sleep: widget.sleep,
+                rides: widget.rides,
+              ),
+            ),
+          ),
+          child: const Text('12 tháng'),
+        ),
         PopupMenuButton<String>(
           key: const Key('health-menu'),
           onSelected: (value) async {
@@ -395,6 +433,19 @@ class _HealthScreenState extends State<HealthScreen>
           _rideCard(),
           const SizedBox(height: PetServeSpace.sm),
           ..._rideList(),
+          const SizedBox(height: PetServeSpace.md),
+          Text(
+            'Hỏi Z về bước chân, giờ ngủ hay chuyến đạp ngay trong Chat. Z gửi số tổng cho Gemini, hoặc Claude khi Gemini lỗi, để viết câu trả lời.',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+          DriveFooter(
+            drive: drive,
+            onRefresh: _refresh,
+            signIn: () {
+              Navigator.of(context).popUntil((route) => route.isFirst);
+              widget.signIn?.call();
+            },
+          ),
         ],
       ),
     ),
@@ -459,23 +510,21 @@ class _HealthScreenState extends State<HealthScreen>
           'Cần cài hoặc cập nhật Health Connect để xem bước chân.',
           'Mở Play Store',
           () async {
-            if (!await widget.steps.install()) _say('Không mở được Play Store.');
+            if (!await widget.steps.install()) {
+              _say('Không mở được Play Store.');
+            }
           },
         );
       case 'denied' when _askedSteps:
         // Android không hỏi lại sau khi đã từ chối.
-        return ask(
-          'Z chưa có quyền đọc bước chân. Bật cho PetServe trong Health Connect.',
-          'Mở Health Connect',
-          () async {
-            if (!await widget.steps.openSettings()) {
-              _say('Không mở được Health Connect.');
-            }
-          },
-        );
+        return ask('Z chưa có quyền đọc bước chân. Bật cho PetServe trong Health Connect.', 'Mở Health Connect', () async {
+          if (!await widget.steps.openSettings()) {
+            _say('Không mở được Health Connect.');
+          }
+        });
       case 'denied':
         return ask(
-          'Cho Z đọc số bước từ Health Connect. Số liệu chỉ hiện trên máy này.',
+          'Cho Z đọc số bước từ Health Connect. $healthPrivacy',
           'Cho phép',
           _allowSteps,
         );
@@ -484,6 +533,7 @@ class _HealthScreenState extends State<HealthScreen>
           _title('Bước chân'),
           _note('Máy này không dùng được Health Connect.'),
         ]);
+      case 'foreground':
       case 'error':
         return ask('Chưa đọc được bước chân.', 'Thử lại', _loadSteps);
     }
@@ -535,7 +585,7 @@ class _HealthScreenState extends State<HealthScreen>
         'denied' => 'Đang bật nhưng Z không còn quyền Hoạt động thể chất, nên chưa ghi được.',
         _ =>
           'Z đoán giờ ngủ và giờ dậy từ ánh sáng và chuyển động của điện thoại. '
-              'Đây là ước đoán, bạn sửa được. Số liệu chỉ nằm trên máy này.',
+              'Đây là ước đoán, bạn sửa được. $healthPrivacy',
       };
       return _card([
         _title('Giờ ngủ'),
@@ -641,7 +691,14 @@ class _HealthScreenState extends State<HealthScreen>
     }
     final finish = FilledButton.icon(
       key: const Key('ride-finish'),
-      onPressed: _busy ? null : () => unawaited(_run(widget.rides.finish)),
+      onPressed: _busy
+          ? null
+          : () => unawaited(
+              _run(() async {
+                await widget.rides.finish();
+                unawaited(drive.sync());
+              }),
+            ),
       icon: const Icon(Icons.stop_rounded),
       label: const Text('Kết thúc'),
     );

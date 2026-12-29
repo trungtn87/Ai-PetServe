@@ -1,4 +1,4 @@
-# Z def · Bài có việc khác · 2.39.0+4080
+# Z def · Bài có việc khác · 2.44.0+4086
 
 [Lộ trình](../ROADMAP.md) · [Quyết định](DECISIONS.md) · [Nghiệm thu](VALIDATION.md) · [Phiếu và số đo giai đoạn 1–7](https://github.com/trungtn87/Ai-PetServe/blob/1f39136df6ae326182b262dd9f7e98bf6013516e/docs/owner/Z-DEF.md)
 
@@ -8,7 +8,7 @@ Owner duyệt giai đoạn 11 lúc 00:01 ngày 24/12/2026 và giao Claude viết
 
 ## Bài có việc khác
 
-**2.39.0+4080 · Chờ thử điện thoại và duyệt.** [Phiếu](z-def-viec-khac/cau-lenh.md) · [Mẫu](z-def-viec-khac/mau-viec-khac.jpg) · [Bản đồ](../../packages/z_def/test/goldens/linux/mission_map.png)
+**2.44.0+4086 · Chờ thử điện thoại và duyệt.** [Phiếu](z-def-viec-khac/cau-lenh.md) · [Sửa PR #134](https://github.com/trungtn87/Ai-PetServe/blob/e869c404a63d6259a71c4f86227e3baba75145e8/docs/owner/z-def-viec-khac/sua-134.md) · [Mẫu](z-def-viec-khac/mau-viec-khac.jpg) · [Bản đồ](../../packages/z_def/test/goldens/linux/mission_map.png)
 
 Từ Chương 6, mở bài 2 hoặc 4 có đường đi để xem việc ở Trinh sát. Chạm vào bài đã thắng vẫn thấy việc và giữ kỷ lục sao. Vẫn đặt, nâng, ghép tháp và dùng máy của khu như cũ. Quái thường còn 90% máu. Đầu đàn giữ máu cũ. Đánh tiếp chỉ giữ tường.
 
@@ -19,80 +19,117 @@ Từ Chương 6, mở bài 2 hoặc 4 có đường đi để xem việc ở Tri
 | 7 · 2 · Chặn kẻ trộm | Hạ kẻ đang ôm lõi trước khi nó chạy khỏi sân. Mất ba lõi thì thua. | Không mất lõi | [Trinh sát](../../packages/z_def/test/goldens/linux/mission_thief_scout.png) · [Trận](../../packages/z_def/test/goldens/linux/mission_thief.png) · [Thua](../../packages/z_def/test/goldens/linux/mission_thief_lost.png) |
 | 7 · 4 · Giữ máy khoan | Đặt tháp che vị trí được đánh dấu ở hàng 8. Máy hỏng thì thua. | Máy còn ít nhất nửa máu | [Trinh sát](../../packages/z_def/test/goldens/linux/mission_drill_scout.png) · [Trận](../../packages/z_def/test/goldens/linux/mission_drill.png) · [Thua](../../packages/z_def/test/goldens/linux/mission_drill_lost.png) |
 
-- Xe có 50% máu tường. Máy khoan có 25%, từ Chương 61 có 34%. Ổ có máu gấp 5,5 lần Gã khổng lồ, kẻ trộm gấp 4 lần, từ Chương 61 gấp 2,8 lần.
+- Xe có 50% máu tường. Máy khoan có 25%, từ Chương 61 có 34%. Ổ có máu gấp 5,5 lần Gã khổng lồ, kẻ trộm gấp 4 lần, từ Chương 61 gấp 2 lần.
 - Thưởng một lần mỗi bài khi thắng đủ điều kiện, kể cả bài đã thắng trước cập nhật. Tự đánh và Máy đánh giúp dùng chung danh sách. Chơi lại, đóng rồi mở game để kiểm tra.
-- Thua năm lượt thì vào Trinh sát, chọn **Về bài giữ tường**. Không tốn lượt đổi bản đồ hay bỏ luật. Bài trở về máu thường, tối đa hai sao trong lần chơi này. Thắng xong mở lại để lấy đủ ba sao.
+- Từ lần thua thứ năm, nếu bài còn việc, màn kết quả nhắc **Về bài giữ tường**. Vào Trinh sát và thử chọn ngay cả khi đã đổi bản đồ. Không tốn lượt đổi bản đồ hay bỏ luật. Bài trở về máu thường, tối đa hai sao trong lần chơi này. Thắng xong mở lại để lấy đủ ba sao.
 - Bật Giảm hiệu ứng rồi thử khi xe gần hỏng hoặc mất lõi. Chữ, vạch và vòng đếm vẫn hiện. Trong Sinh tồn, chốt trước khi qua đợt đầu tiên được 0 kinh nghiệm chỉ huy.
-- Giữ khóa lưu và schema 10. Hai mục tùy chọn là danh sách `missionRewards` và mã `mission` trong `eased`. Bản ghi có việc dùng luật 17, luật 9–16 giữ cách đánh cũ. Sao lưu trước khi quay lại bản 4079 vì bản cũ có thể bỏ danh sách thưởng, không đọc bản ghi mới hoặc bỏ trợ giúp đang dùng. Khôi phục bản sao sẽ mất phần tiến trình sau lúc sao lưu.
+- Giữ khóa lưu và schema 10. Hai mục tùy chọn là danh sách `missionRewards` và mã `mission` trong `eased`. Bản ghi có việc dùng luật 17, luật 9–16 giữ cách đánh cũ. Sao lưu trước khi quay lại bản 4084 vì bản cũ có thể bỏ danh sách thưởng, không đọc bản ghi mới hoặc bỏ trợ giúp đang dùng. Khôi phục bản sao sẽ mất phần tiến trình sau lúc sao lưu.
 
 ### Đo chiến dịch có việc
 
 Từ `packages/z_def`, chạy `MISSION=on,normal,1 flutter test --no-pub -r expanded test/mission_measure.dart`. Thay `on` bằng `off` để đối chứng, `nofocus` để tắt ưu tiên ngắm. Dùng `normal`, `skilled`, `fixed` với từng hạt 1–3. Chạy xuyên tới bài 600 theo `fusion_measure.dart`, ghép theo sát thương, không mở rương, không Đánh tiếp. So số thắng ngay lượt đầu trên cùng bộ bài. Cộng linh kiện thực nhận qua mọi lần chốt, kể cả đánh lại và thưởng làm tốt. Kẹt nghĩa là chưa thắng lần nào sau 40 lượt.
 
-Đối chứng với main `55b4e71`. Đo bằng Dart AOT trên Linux, cùng vòng chiến dịch `fusion_measure.dart`, hạt 1, 2, 3 cho từng nhóm trên cả hai bản. Ghép theo sát thương, không mở rương, không Đánh tiếp, không bấm Về bài giữ tường. So cùng bài và hạt. Mỗi nhóm có 1.755 lượt đầu, gồm 690 có việc và 1.065 giữ tường. Tỷ lệ thắng lượt đầu theo % từ main → PR, trong ngoặc là chênh lệch điểm phần trăm tính trước khi làm tròn. Linh kiện gồm cả các lần đánh lại và thưởng làm tốt. Kẹt là chưa thắng lần nào sau 40 lượt.
+Đo trên Linux bằng Dart 3.14.0 AOT, đối chiếu với main `653734d`. Cả hai bản dùng vòng chiến dịch của `fusion_measure.dart` với hạt 1, 2, 3 cho từng nhóm. Trên main chỉ thêm phần ghi số sau mỗi trận. Ghép theo sát thương, không mở rương, không Đánh tiếp và không chọn Về bài giữ tường. Ghép cặp theo nhóm, bài và hạt, phân loại theo việc trên PR. Mỗi nhóm có 1.755 lượt đầu từ Chương 4 đến 120, gồm 690 lượt có việc và 1.065 lượt giữ tường.
+
+Các bảng ghi tỷ lệ thắng ngay lần đầu (%) trên main → PR. Trong ngoặc là chênh lệch điểm phần trăm tính trước khi làm tròn. Linh kiện tính cả lượt đánh lại và thưởng làm tốt.
 
 | Chương 4–60 | Mẫu mỗi nhóm | Bot thường | Bot giỏi | Đội cố định |
-| --- | ---: | ---: | ---: | ---: |
-| Hộ tống xe | 84 | 64,29 → 65,48 (+1,19) | 85,71 → 82,14 (-3,57) | 76,19 → 75,00 (-1,19) |
-| Giữ máy khoan | 81 | 82,72 → 81,48 (-1,23) | 90,12 → 87,65 (-2,47) | 86,42 → 77,78 (-8,64) |
-| Phá ổ | 84 | 75,00 → 75,00 (+0,00) | 90,48 → 88,10 (-2,38) | 94,05 → 90,48 (-3,57) |
-| Chặn kẻ trộm | 81 | 69,14 → 66,67 (-2,47) | 96,30 → 90,12 (-6,17) | 85,19 → 82,72 (-2,47) |
-| Gộp bốn việc | 330 | 72,73 → 72,12 (-0,61) | 90,61 → 86,97 (-3,64) | 85,45 → 81,52 (-3,94) |
+|---|---:|---:|---:|---:|
+| Hộ tống xe | 84 | 64,29 → 65,48 (+1,19) | 85,71 → 82,14 (−3,57) | 76,19 → 75,00 (−1,19) |
+| Giữ máy khoan | 81 | 82,72 → 81,48 (−1,23) | 90,12 → 87,65 (−2,47) | 86,42 → 77,78 (−8,64) |
+| Phá ổ | 84 | 75,00 → 75,00 (+0,00) | 90,48 → 88,10 (−2,38) | 94,05 → 90,48 (−3,57) |
+| Chặn kẻ trộm | 81 | 69,14 → 66,67 (−2,47) | 96,30 → 90,12 (−6,17) | 85,19 → 82,72 (−2,47) |
+| Gộp bốn việc | 330 | 72,73 → 72,12 (−0,61) | 90,61 → 86,97 (−3,64) | 85,45 → 81,52 (−3,94) |
 | Bài không có việc | 525 | 70,86 → 72,57 (+1,71) | 87,62 → 87,81 (+0,19) | 89,33 → 90,10 (+0,76) |
 
 | Chương 61–120 | Mẫu mỗi nhóm | Bot thường | Bot giỏi | Đội cố định |
-| --- | ---: | ---: | ---: | ---: |
-| Hộ tống xe | 90 | 51,11 → 54,44 (+3,33) | 71,11 → 71,11 (+0,00) | 64,44 → 65,56 (+1,11) |
-| Giữ máy khoan | 90 | 67,78 → 65,56 (-2,22) | 83,33 → 80,00 (-3,33) | 82,22 → 78,89 (-3,33) |
-| Phá ổ | 90 | 55,56 → 53,33 (-2,22) | 71,11 → 73,33 (+2,22) | 65,56 → 67,78 (+2,22) |
-| Chặn kẻ trộm | 90 | 55,56 → 57,78 (+2,22) | 74,44 → 56,67 (-17,78) | 64,44 → 53,33 (-11,11) |
-| Gộp bốn việc | 360 | 57,50 → 57,78 (+0,28) | 75,00 → 70,28 (-4,72) | 69,17 → 66,39 (-2,78) |
-| Bài không có việc | 540 | 56,85 → 56,30 (-0,56) | 69,07 → 70,19 (+1,11) | 73,89 → 75,93 (+2,04) |
+|---|---:|---:|---:|---:|
+| Hộ tống xe | 90 | 51,11 → 53,33 (+2,22) | 71,11 → 70,00 (−1,11) | 64,44 → 66,67 (+2,22) |
+| Giữ máy khoan | 90 | 67,78 → 62,22 (−5,56) | 83,33 → 82,22 (−1,11) | 82,22 → 78,89 (−3,33) |
+| Phá ổ | 90 | 55,56 → 53,33 (−2,22) | 71,11 → 72,22 (+1,11) | 65,56 → 70,00 (+4,44) |
+| Chặn kẻ trộm | 90 | 55,56 → 61,11 (+5,56) | 74,44 → 64,44 (−10,00) | 64,44 → 56,67 (−7,78) |
+| Gộp bốn việc | 360 | 57,50 → 57,50 (+0,00) | 75,00 → 72,22 (−2,78) | 69,17 → 68,06 (−1,11) |
+| Bài không có việc | 540 | 56,85 → 55,93 (−0,93) | 69,07 → 70,93 (+1,85) | 73,89 → 76,48 (+2,59) |
 
 | Chương 4–120 | Mẫu mỗi nhóm | Bot thường | Bot giỏi | Đội cố định |
-| --- | ---: | ---: | ---: | ---: |
-| Hộ tống xe | 174 | 57,47 → 59,77 (+2,30) | 78,16 → 76,44 (-1,72) | 70,11 → 70,11 (+0,00) |
-| Giữ máy khoan | 171 | 74,85 → 73,10 (-1,75) | 86,55 → 83,63 (-2,92) | 84,21 → 78,36 (-5,85) |
-| Phá ổ | 174 | 64,94 → 63,79 (-1,15) | 80,46 → 80,46 (+0,00) | 79,31 → 78,74 (-0,57) |
-| Chặn kẻ trộm | 171 | 61,99 → 61,99 (+0,00) | 84,80 → 72,51 (-12,28) | 74,27 → 67,25 (-7,02) |
-| Gộp bốn việc | 690 | 64,78 → 64,64 (-0,14) | 82,46 → 78,26 (-4,20) | 76,96 → 73,62 (-3,33) |
-| Bài không có việc | 1065 | 63,76 → 64,32 (+0,56) | 78,22 → 78,87 (+0,66) | 81,50 → 82,91 (+1,41) |
+|---|---:|---:|---:|---:|
+| Hộ tống xe | 174 | 57,47 → 59,20 (+1,72) | 78,16 → 75,86 (−2,30) | 70,11 → 70,69 (+0,57) |
+| Giữ máy khoan | 171 | 74,85 → 71,35 (−3,51) | 86,55 → 84,80 (−1,75) | 84,21 → 78,36 (−5,85) |
+| Phá ổ | 174 | 64,94 → 63,79 (−1,15) | 80,46 → 79,89 (−0,57) | 79,31 → 79,89 (+0,57) |
+| Chặn kẻ trộm | 171 | 61,99 → 63,74 (+1,75) | 84,80 → 76,61 (−8,19) | 74,27 → 69,01 (−5,26) |
+| Gộp bốn việc | 690 | 64,78 → 64,49 (−0,29) | 82,46 → 79,28 (−3,19) | 76,96 → 74,49 (−2,46) |
+| Bài không có việc | 1.065 | 63,76 → 64,13 (+0,38) | 78,22 → 79,25 (+1,03) | 81,50 → 83,19 (+1,69) |
 
-| Bot thường · Chương 4–120 | Thua vì việc / lượt đầu | Làm tốt / thắng lượt đầu | Ổ nở / lượt đầu |
-| --- | ---: | ---: | ---: |
-| Hộ tống xe | 3/174 (1,72%) | 94/104 (90,38%) | — |
-| Giữ máy khoan | 11/171 (6,43%) | 115/125 (92,00%) | — |
-| Phá ổ | — | 52/111 (46,85%) | 0,61 / 3 |
-| Chặn kẻ trộm | 13/171 (7,60%) | 82/106 (77,36%) | — |
+| Bot thường | Thua vì việc / lượt đầu 4–60 | Thua vì việc / lượt đầu 61–120 | Thua vì việc / lượt đầu 4–120 | Làm tốt / thắng lượt đầu 4–120 |
+|---|---:|---:|---:|---:|
+| Hộ tống xe | 0/84 (0,00%) | 2/90 (2,22%) | 2/174 (1,15%) | 94/103 (91,26%) |
+| Giữ máy khoan | 5/81 (6,17%) | 6/90 (6,67%) | 11/171 (6,43%) | 113/122 (92,62%) |
+| Phá ổ | — | — | — | 53/111 (47,75%) |
+| Chặn kẻ trộm | 9/81 (11,11%) | 0/90 (0,00%) | 9/171 (5,26%) | 90/109 (82,57%) |
 
-| Chương 4–120 | Trận main → PR | Linh kiện main → PR | Chênh lệch | Lượt nhiều nhất mới thắng main → PR | Kẹt trên PR |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| Bot thường | 4.023 → 3.983 | 3.802.906 → 3.905.090 | +2,69% | 38 → 32 (bài 469, hạt 3) | 0 |
-| Bot giỏi | 3.895 → 4.010 | 4.019.687 → 4.236.533 | +5,39% | 36 → 36 (bài 469, hạt 2) | 0 |
-| Đội cố định | 4.778 → 4.892 | 4.548.228 → 4.787.596 | +5,26% | 37 → 37 (bài 152, hạt 3) | 0 |
+Số ổ nở trung bình trên 3 ổ mỗi lượt đầu của bot thường là 0,45 ở Chương 4–60, 0,73 ở Chương 61–120, 0,60 ở Chương 4–120.
 
-### Cân chỉnh theo phiếu
+| Chương 4–120 | Trận main → PR | Linh kiện main → PR | Tăng | Lượt nhiều nhất mới thắng main → PR | Kẹt main → PR |
+|---|---:|---:|---:|---:|---:|
+| Bot thường | 4.023 → 3.972 | 3.802.906 → 3.923.932 | +3,18% | 38 → 36 (bài 469, hạt 2) | 0 → 0 |
+| Bot giỏi | 3.895 → 3.994 | 4.019.687 → 4.224.281 | +5,09% | 36 → 36 (bài 469, hạt 1) | 0 → 0 |
+| Đội cố định | 4.778 → 4.759 | 4.548.228 → 4.703.875 | +3,42% | 37 → 37 (bài 152, hạt 3) | 0 → 0 |
 
-- Giữ xe 50%, ổ ×5,5 và hệ số máu quái thường 0,9. Máy khoan 25% và kẻ trộm ×4 tới hết Chương 60. Từ Chương 61, máy khoan 25% → 34%, kẻ trộm ×2 → ×2,8. Với số ban đầu, riêng Chương 61–120 bot thường lệch −6,67 điểm ở Giữ máy khoan và +7,78 điểm ở Chặn kẻ trộm.
-- Giảm thưởng làm tốt 20% → 10%. Số ban đầu khiến linh kiện cả chiến dịch của bot giỏi tăng 7,31%.
-- Tách Chương 4–60 và 61–120, tỷ lệ thua do xe lần lượt là 0/84 và 3/90, do máy khoan là 6,17% và 6,67%, do mất lõi là 11,11% và 4,44%. Ổ nở trung bình 0,45 và 0,76 trên 3. Ngưỡng thua 1–12% đạt khi tính trọn chiến dịch. Nếu áp riêng từng giai đoạn, xe ở Chương 4–60 dưới 1%.
+Tất cả 12.696 trận trên main và 12.725 trận trên PR đều kết thúc. Không bài nào kẹt sau 40 lượt.
 
 ### Đối chiếu mục “Phải đạt”
 
-Tính từ Chương 4 đến 120, cả ba nhóm nằm trong các giới hạn. Tỷ lệ thắng gộp lệch tối đa 4,20 điểm trên mức cho phép 6 điểm, riêng bot thường lệch 0,14 điểm trên 3 điểm. Từng việc của bot thường lệch tối đa 2,30 điểm trên 6 điểm. Bài giữ tường lệch tối đa 1,41 điểm trên 2 điểm. Linh kiện tăng tối đa 5,39% trên 6%. Tất cả 12.885 trận kết thúc, không có bài kẹt.
+**Chương 4–120 đạt tất cả các ngưỡng với hạt 1–3.** Mức lệch khi gộp bốn việc lớn nhất là 3,19 điểm (giới hạn 6). Bot thường lệch 0,29 điểm khi gộp (giới hạn 3) và tối đa 3,51 điểm cho từng việc (giới hạn 6). Các bài giữ tường lệch tối đa 1,69 điểm (giới hạn 2). Bot thường thua vì việc từ 1,15% đến 6,43% số lượt đầu, trong khoảng 1–12% cho ba việc có thể làm thua. Linh kiện tăng tối đa 5,09% (giới hạn 6%).
 
-Nếu áp từng ngưỡng riêng cho hai khoảng chương, ngoài tỷ lệ xe hỏng ở Chương 4–60, bài giữ tường của đội cố định ở Chương 61–120 tăng 11 lượt thắng trên 540, tương đương 2,04 điểm. Cần chú ý Chặn kẻ trộm ở chương xa khi thử máy. Bot giỏi giảm 17,78 điểm và đội cố định giảm 11,11 điểm. Phiếu đặt ngưỡng từng việc cho bot thường.
+**Khi tách theo giai đoạn**, có ba kết quả ngoài ngưỡng nếu áp riêng cho từng khoảng chương.
+
+- Chương 4–60, bot thường không thua vì hỏng xe trong 84 lượt đầu.
+- Chương 61–120, bot thường không thua vì mất hết lõi trong 90 lượt đầu.
+- Chương 61–120, đội cố định thắng ngay 413/540 bài giữ tường so với 399/540 trên main, tăng 2,59 điểm.
+
+Riêng Chặn kẻ trộm ở Chương 61–120, bot giỏi giảm 10,00 điểm và đội cố định giảm 7,78 điểm so với main. Phiếu giới hạn từng việc cho bot thường. Bảng tham khảo trong `sua-134.md` dùng sáu hạt cho bot thường và bot giỏi, còn lần đo này dùng ba hạt cho cả ba nhóm.
+
+### Thông số của PR #134
+
+So với `06ab10b`, chỉ đổi máu kẻ trộm từ ×2,8 về ×2 từ Chương 61. Đến hết Chương 60 vẫn là ×4. Giữ máu máy khoan 25% rồi 34% từ Chương 61, xe 50%, ổ ×5,5, máu quái thường ×0,9 và thưởng làm tốt 10%. Không chỉnh thêm theo số đo từng giai đoạn.
 
 ### Hiệu năng trên Linux
 
 | 160 quái | ms/nhịp, trung bình 500 nhịp | Lệnh vẽ sân |
 |---|---:|---:|
-| Hộ tống xe | 0,0955 | 473 |
-| Giữ máy khoan | 0,0352 | 486 |
-| Phá ổ | 0,0466 | 479 |
-| Chặn kẻ trộm | 0,0216 | 468 |
+| Hộ tống xe | 0,0393 | 474 |
+| Giữ máy khoan | 0,0311 | 487 |
+| Phá ổ | 0,0202 | 480 |
+| Chặn kẻ trộm | 0,0757 | 469 |
 
-Cả bốn dưới 1 ms và không quá 900 lệnh. Chạy nóng trên sân riêng trước khi đo. Chưa thử điện thoại.
+Đo bằng `missions_ui_test.dart` trên Linux với Flutter 3.50.1. Chạy nóng trên sân riêng trước khi đo. Cả bốn dưới 1 ms và không quá 900 lệnh. Chưa thử điện thoại.
+
+## Làm mới giao diện
+
+Bản chơi thử PetServe Z 2.41.0+4082 tích hợp thay đổi giao diện trên nền 2.40.0+4081. Cài cập nhật bằng APK PetServe Z từ GitHub Actions để giữ dữ liệu hiện có.
+
+**Đã kiểm tra giao diện trên Linux với nền 2.39.0+4080, mốc `bd29af8`. Chờ thử điện thoại và Owner duyệt.** Chỉ thay phần hiển thị và tranh trong `packages/z_def`. Giữ nguyên cách chơi, nhịp mô phỏng, vùng chạm trên sân, điều kiện mở khóa, chỉ số, phần thưởng, bản lưu v10 và cách đồng bộ Drive.
+
+### Đối chiếu giao diện
+
+- [x] [Căn cứ](../../packages/z_def/test/goldens/linux/base.png) đưa Chỉ huy, chương và sao lên đầu, giữ các nút chơi dưới cùng. [Màn nhỏ](../../packages/z_def/test/goldens/linux/base_320.png) xếp năm công trình thành lưới. Vạch trên bệ cho biết bậc công trình.
+- [x] [Chiến dịch](../../packages/z_def/test/goldens/linux/chapter_open.png) phân biệt bài hiện tại và bài đang chọn. [Chuẩn bị](../../packages/z_def/test/goldens/linux/loadout.png) hiện hệ còn thiếu cùng chi phí tháp trong đội. [Cây tiến hóa](../../packages/z_def/test/goldens/linux/tree_mid.png) lọc theo nhánh đã mở hoặc có thể nâng. Bộ lọc chỉ dùng trong lần mở hiện tại.
+- [x] [Giao chiến](../../packages/z_def/test/goldens/linux/battle.png) dùng nền tối hơn, viền xanh cho lựa chọn và nút vàng cho thao tác chính. [Kéo ghép](../../packages/z_def/test/goldens/linux/fusion_drag.png) ghi tháp tiêu hao và tháp giữ lại. [Trùm](../../packages/z_def/test/goldens/linux/boss_cast_1.png) hiện thời gian và sát thương cần thêm dưới thanh máu.
+- [x] [Sinh tồn](../../packages/z_def/test/goldens/linux/area_360_setup.png), [Lái máy](../../packages/z_def/test/goldens/linux/mech_garage.png), [kết quả](../../packages/z_def/test/goldens/linux/result.png), [sơn tháp](../../packages/z_def/test/goldens/linux/command_paints.png) và [Sổ quan sát](../../packages/z_def/test/goldens/linux/archive.png) dùng chung bảng màu và bộ tranh.
+- [x] [Lấy lại từ Drive](../../packages/z_def/test/goldens/linux/drive_compare.png) cho xem cả tiến trình trên máy và trên Drive trước khi xác nhận. Ca thử dùng dữ liệu giả và kiểm tra cả nhánh Hủy.
+
+### Tranh và kiểm thử
+
+Ảnh WebP nằm trong `assets/art` và `assets/herds` của gói, tổng 3.684.316 byte so với 6.107.184 byte ở mốc cũ. Mỗi mục trong `index.json` ghi vùng ảnh nguồn và vị trí trong khung vẽ. Nhiều nhịp dùng cùng một hình với vị trí hoặc cỡ khác nhau. Chuyển động đi và ra đòn vì vậy đơn giản hơn ở một số loài. Hiệu ứng trên sân vẫn chạy theo đồng hồ của trận. Năm quái đầu đàn có năm hình riêng trong `mob_heavy`. Các sàn và một số chi tiết phụ dùng lại tranh cũ.
+
+- [x] [Đối chiếu khi vẽ và khi chỉ chạy mô phỏng](../../packages/z_def/test/render_parity_test.dart) với cùng đầu vào cho năm trùm, một đợt Sinh tồn và bốn loại máy. Kiểm tra nhịp, sát thương, giáp, điểm, vật phẩm và trạng thái lưu tương ứng.
+- [x] [Kiểm tra bộ tranh](../../packages/z_def/test/phase12_test.dart) giữ nguyên trần dung lượng và yêu cầu năm hình đầu đàn khác nhau. [Kiểm tra màn nhỏ](../../packages/z_def/test/ui_test.dart) thử chạm các công trình và xác minh đổi bộ lọc không ghi tiến trình.
+- [x] Trong `packages/z_def`, `flutter analyze --no-pub` không báo lỗi. 268 ca kiểm tra màn hình và luồng sử dụng cùng 142 ca thuộc nhóm ảnh chuẩn và đối chiếu khi vẽ đã qua với `flutter test --no-pub`. Bộ ảnh gồm 180 trạng thái cập nhật và hai ảnh mới cho Căn cứ nhỏ và hộp so sánh bản lưu. Lượt đối chiếu cuối dùng ảnh chuẩn cố định, không ghi lại ảnh.
+- [x] Thử 160 quái trên năm máy của khu bằng [kiểm thử máy](../../packages/z_def/test/zone_machine_ui_test.dart). Lượt cuối trên Linux ghi nhận tối đa 789 lệnh vẽ và 364 µs mỗi nhịp luật sau khi làm tròn lên. Giới hạn là 900 lệnh vẽ và dưới 1.000 µs. Đây là số đo trong kiểm thử, tốc độ khung hình trên điện thoại cần đo riêng.
+- [ ] Thử trên điện thoại với dữ liệu thử. Mở đủ năm công trình, kiểm tra chữ lớn, kéo ghép hai chiều, chạm chỉ định khi đông quái, mở lại trận Sinh tồn và thử cổng Lái máy. Theo dõi độ mượt, độ rõ của đòn đánh và các dấu hỏng bộ phận trùm.
+- [ ] Owner xác nhận giao diện sau khi thử máy.
+
+**Quay lại** bằng cách hoàn tác commit giao diện cùng tranh, mục lục và ảnh chuẩn. Giữ nguyên dữ liệu trên thiết bị. Không cần chuyển đổi hay xóa tiến trình.
 
 ## Bản chung 4079
 

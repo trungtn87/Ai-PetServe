@@ -186,6 +186,17 @@ void main() {
     expect(g.mission!.hatched, 0);
   });
 
+  test('Máu kẻ trộm gấp 4 lần trước Chương 61, từ Chương 61 gấp 2 lần', () {
+    for (final (level, factor) in [(292, 4), (304, 2)]) {
+      final g = start(level)..steps(8 * hz);
+      expect(g.mission!.kind, MissionKind.thief);
+      expect(
+        g.mission!.target!.hp,
+        (RobotType.heavy.hp * g.waveHealth / 100 * factor).round(),
+      );
+    }
+  });
+
   test(
     'Kẻ trộm quay đầu, bị hạ trả lõi. Thoát ba lần thua khi tường nguyên',
     () {

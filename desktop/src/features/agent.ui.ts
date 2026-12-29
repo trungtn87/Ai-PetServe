@@ -1,3 +1,4 @@
+import { assistantScript } from './assistants.ui.js';
 import { setAgentSettings, setMemorySetting, setServerPrivate, type ZDeskConfig } from '../config.js';
 import { DriveFolderError, loadDeskRules, MAX_RULE_CHARS, resolveDriveFolder } from '../agent/driveMemory.js';
 import { runProcess } from '../remote/runner.js';
@@ -109,6 +110,7 @@ export const agentUi: FeatureUi = {
         await setServerPrivate((await ctx.config()).file, body.server, body.private);
         return { saved: true };
       },
+      assistants: async body => jobsOf(await ctx.config(), 'assistants', body),
       list: async () => jobsOf(await ctx.config(), 'list'),
       get: async (body) => jobsOf(await ctx.config(), 'get', { jobId: body.jobId }),
       submit: async (body) => jobsOf(await ctx.config(), 'submit', { text: body.text }),
@@ -137,7 +139,7 @@ export const agentUi: FeatureUi = {
       memoryClear: async () => memoryState(await setMemorySetting((await ctx.config()).file, 'driveFolder', undefined)),
     };
   },
-  script: String.raw`
+  script: assistantScript + String.raw`
 ZDesk.panel('agent', async function (el, kit) {
   const s = await kit.call('info');
   const STATE = { queued: ['Đang chờ', ''], running: ['Đang làm', 'good'], waiting: ['Chờ bạn duyệt', 'warn'], done: ['Xong', 'good'], failed: ['Không xong', 'bad'], cancelled: ['Đã dừng', ''], interrupted: ['Bị dừng', 'warn'] };
@@ -323,6 +325,11 @@ ZDesk.panel('agent', async function (el, kit) {
   })));
   el.append(priv.el);
 
+  if (!s.listening) el.prepend(kit.message('Để chọn AI cho Trợ lý, bật nhận lệnh ở Điều khiển từ xa rồi mở Việc → Kết nối.'));
+  if (s.listening) {
+    try { await mountAssistants(el, kit, STATE); }
+    catch (e) { el.prepend(kit.message(e.message,'warn')); }
+  }
   await drawJobs();
   const timer = setInterval(function () {
     if (!document.body.contains(jobsBox)) { clearInterval(timer); return; }

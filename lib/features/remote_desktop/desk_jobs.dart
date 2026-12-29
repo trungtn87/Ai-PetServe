@@ -208,6 +208,7 @@ class DeskJobController extends ChangeNotifier {
 
   /// Có máy tính đã ghép cặp, nên hiện nút "Máy tính".
   bool get available => _desk != null;
+  PairedPeer? get peer => _desk;
   String? get deskName => _desk?.name;
 
   /// Nút "Máy tính" đang bật: tin nhắn gửi sang máy tính thay vì AI trên điện thoại.

@@ -4,32 +4,33 @@ import '../core/config.dart' as config show Element;
 import '../core/config.dart' hide Element;
 
 abstract final class GcColors {
-  static const background = Color(0xff141a22);
-  static const panel = Color(0xff26303c);
-  static const panelBorder = Color(0xff4b5a6a);
-  static const deck = Color(0xff39434f);
-  static const floor = Color(0xff5a6b7d);
+  static const background = Color(0xff0b1422);
+  static const panel = Color(0xff182b40);
+  static const panelBorder = Color(0xff324d65);
+  static const deck = Color(0xff203650);
+  static const floor = Color(0xff344e68);
   static const stone = Color(0xff8b98a6);
-  static const text = Color(0xfff4f8fc);
-  static const textMuted = Color(0xffb6c3d0);
+  static const text = Color(0xffeff7ff);
+  static const textMuted = Color(0xffb8cbde);
   static const pulse = Color(0xffa8ec4a);
   static const mutation = Color(0xffe3a6ff);
   static const slow = Color(0xff74d2ff);
   static const cannon = Color(0xfff5ab66);
   static const enemy = Color(0xffff7a66);
-  static const enemyFast = Color(0xffffa67f);
+  static const enemyFast = Color(0xffff967f);
   static const enemyArmored = Color(0xff5f8a3a);
-  static const core = Color(0xff55e6cb);
-  static const energy = Color(0xffffd23f);
+  static const core = Color(0xff60e9ce);
+  static const energy = Color(0xffffc45c);
 
   // Thép của nút, thẻ và thanh trên trong trận.
-  static const steelTop = Color(0xff3a4653), steelBottom = Color(0xff202833);
+  static const steelTop = Color(0xff23394f), steelBottom = Color(0xff142538);
+  static const selected = [Color(0xff204b53), Color(0xff133339)];
   static const cardTop = Color(0xffeef3f8), cardBottom = Color(0xffc3ced9);
-  static const ink = Color(0xff1f2933), edge = Color(0xff10151b);
-  static const amberTop = Color(0xffffb51f), amberBottom = Color(0xffd96f0e);
+  static const ink = Color(0xff0b1929), edge = Color(0xff071321);
+  static const amberTop = Color(0xffffda81), amberBottom = Color(0xffffba4b);
   static const amber = [amberTop, amberBottom], steel = [steelTop, steelBottom];
   static const card = [cardTop, cardBottom];
-  static const tealTop = Color(0xff2fd0c0), tealBottom = Color(0xff117f80);
+  static const tealTop = Color(0xff1b827e), tealBottom = Color(0xff10545b);
 
   static Color tower(TowerType type) => element(type.element);
 

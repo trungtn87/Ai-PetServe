@@ -80,6 +80,7 @@ Set<String> mechSheets(int floor) => {
   if (BossKind.at(floor - 1) == BossKind.queen) 'mob_larva',
   BossKind.at(floor - 1).sheet,
   zoneOf(floor).board,
+  zoneOf(floor).chiefFrame,
   for (final p in Prey.values)
     if (p.type case final t?) 'mob_${t.name}',
 };
@@ -777,7 +778,10 @@ class MechPainter extends CustomPainter {
         }
       }
       final prop = switch (e.kind) {
-        Prey.heavy when e.elite => (zoneOf(run.arena).chiefFrame, e.span),
+        Prey.heavy when e.elite => (
+          '${zoneOf(run.arena).chiefFrame}_${((e.y * 14).floor() + e.id) % 8}',
+          e.span,
+        ),
         Prey.egg => ('hatch_h${run.tick ~/ 7 % 4}', 1.9),
         Prey.crate => ('road_crate', 2.2),
         Prey.drum => ('road_drum_${run.tick ~/ 15 % 2}', 1.9),
@@ -930,9 +934,8 @@ class MechPainter extends CustomPainter {
     }
     final firing = run.tick - run.firedAt < 4;
     final gun = run.rig == Rig.gun;
-    final frame = gun && firing && !still
-        ? 'mech${run.stage}_s0'
-        : run.rig.frame(stage: run.stage, beat: run.tick ~/ 6 % 8);
+    // Chân vẫn bước khi bắn. Lửa đầu nòng được vẽ thêm bên dưới.
+    final frame = run.rig.frame(stage: run.stage, beat: run.tick ~/ 6 % 8);
     canvas
       ..save()
       ..translate(p.dx, p.dy)

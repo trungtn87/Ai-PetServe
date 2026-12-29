@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data' show Endian;
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -43,6 +44,24 @@ final _old = RegExp(
   unicode: true,
 );
 
+/// Cỡ ảnh đọc từ đầu tệp WebP, đủ ba kiểu gói.
+(int, int) _webpSize(Uint8List b) {
+  final d = ByteData.sublistView(b);
+  int u24(int at) => d.getUint16(at, Endian.little) | b[at + 2] << 16;
+  switch (String.fromCharCodes(b.sublist(12, 16))) {
+    case 'VP8X':
+      return (u24(24) + 1, u24(27) + 1);
+    case 'VP8L':
+      final v = d.getUint32(21, Endian.little);
+      return ((v & 0x3fff) + 1, (v >> 14 & 0x3fff) + 1);
+    default:
+      return (
+        d.getUint16(26, Endian.little) & 0x3fff,
+        d.getUint16(28, Endian.little) & 0x3fff,
+      );
+  }
+}
+
 Game _crowd() {
   final g = Game(
     singleSoldierWaves(),
@@ -80,16 +99,10 @@ void main() {
     for (final z in Zone.values) {
       expect(File('${art.path}/${z.board}.webp').existsSync(), isTrue);
     }
-    final heavy = index['mob_heavy'] as Map<String, dynamic>;
-    final leaders = {
-      for (final zone in Zone.values)
-        (heavy[zone.chiefFrame] as List).take(4).join(','),
-    };
-    expect(leaders, hasLength(Zone.values.length));
-    expect(
-      leaders,
-      isNot(contains((heavy['heavy_0'] as List).take(4).join(','))),
-    );
+    // Mỗi quái đầu đàn có tấm riêng để trận chỉ nạp con của khu mình.
+    for (final zone in Zone.values) {
+      expect(index[zone.chiefFrame], contains(zone.chiefFrame));
+    }
     expect(frames, {
       for (final s in ['truck', 'truckl', 'truckr'])
         for (var i = 0; i < 2; i++) '${s}_$i',
@@ -98,10 +111,13 @@ void main() {
       for (final s in ['thief', 'thiefc'])
         for (var i = 0; i < 8; i++) '${s}_$i',
       'truck_x', 'driller_x', 'hive_x',
-      for (final zone in Zone.values) zone.chiefFrame,
+      for (final zone in Zone.values) ...[
+        zone.chiefFrame,
+        for (var i = 0; i < 8; i++) '${zone.chiefFrame}_$i',
+        for (var i = 0; i < 4; i++) '${zone.chiefFrame}_a$i',
+      ],
       // Căn cứ: hình công trình cỡ hai, cỡ ba và chân dung Nữ chúa.
       'queen_face',
-      'engl', 'engr', 'engl_x', 'engr_x',
       for (var i = 0; i < 8; i++) ...['mad_$i', 'madx_$i'],
       for (final f in Facility.values) ...['hub_${f.name}2', 'hub_${f.name}3'],
       for (final name in [
@@ -162,20 +178,17 @@ void main() {
       for (final machine in ['press', 'vent', 'acid', 'chute', 'cocoon'])
         for (final i in [0, 1]) 'zm_${machine}_$i',
       'block_0',
-      // Ba trùm của 16A gồm nhiều tranh rời.
       ...['crate', 'giftbox', 'medal1', 'medal2', 'medal3'],
-      for (var i = 0; i < 8; i++) ...['eye_$i', 'giant_$i', 'hound_$i'],
-      for (var i = 0; i < 3; i++) 'eyeshut_$i',
-      for (var i = 0; i < 4; i++) ...[
-        'eyestalk_$i',
-        for (final side in ['l', 'r', 'm']) 'hound${side}_$i',
+      // Ba trùm của 16A. Đuôi x là lúc hai bên đã hỏng, solo là lúc mắt nhỏ
+      // đã tách ra. Tranh rời của bộ cũ đã bỏ vì không nơi nào vẽ nữa.
+      for (var i = 0; i < 8; i++) ...[
+        'eye_$i',
+        for (final n in ['giant', 'giantx', 'hound', 'houndx']) '${n}_$i',
       ],
-      for (final side in ['l', 'r', 'm']) 'hound${side}_f',
-      for (final side in ['l', 'r']) ...[
-        'hound${side}_x',
-        'tank$side',
-        'tank${side}_x',
-      ],
+      for (var i = 0; i < 3; i++) ...['eyeshut_$i', 'eyesolo_$i'],
+      for (var i = 0; i < 4; i++) 'eyestalk_$i',
+      'houndf_0',
+      'houndf_1',
     });
     final bytes = art.listSync().whereType<File>().fold(
       0,
@@ -193,6 +206,86 @@ void main() {
     final missions = File('${art.path}/missions.webp').lengthSync();
     expect(missions, lessThanOrEqualTo(130000));
     expect(bytes - machines - mad - missions, lessThan(5 * 1024 * 1024));
+  });
+
+  test('Quái, trùm và máy có dáng đi, dáng đánh thật; tranh dưới 6,2 MB', () {
+    final herds = Directory('${packageRoot()}/assets/herds');
+    final region = <String, String>{};
+    var size = 0, decoded = 0;
+    for (final folder in [art, herds]) {
+      final index = jsonDecode(
+        File('${folder.path}/index.json').readAsStringSync(),
+      ) as Map<String, dynamic>;
+      for (final sheet in index.entries) {
+        for (final e in (sheet.value as Map<String, dynamic>).entries) {
+          region[e.key] = '${sheet.key} ${(e.value as List).take(4).join(' ')}';
+        }
+      }
+      for (final f in folder.listSync().whereType<File>()) {
+        size += f.lengthSync();
+        if (!f.path.endsWith('.webp')) continue;
+        final (w, h) = _webpSize(f.readAsBytesSync());
+        decoded += w * h * 4;
+      }
+    }
+    // Đếm vùng ảnh khác nhau, không đếm tên khung.
+    Set<String> poses(String name, int count) => {
+      for (var i = 0; i < count; i++) region['$name$i']!,
+    };
+    final fighters = [
+      for (final t in [
+        RobotType.soldier,
+        RobotType.runner,
+        RobotType.heavy,
+        RobotType.breaker,
+        RobotType.shielder,
+        RobotType.engineer,
+      ])
+        t.name,
+      for (final h in Herd.values) h.name,
+      'crabx',
+      'chainb',
+      for (final z in Zone.values) z.chiefFrame,
+    ];
+    for (final name in fighters) {
+      final walk = poses('${name}_', 8), hit = poses('${name}_a', 4);
+      expect(walk, hasLength(greaterThanOrEqualTo(4)), reason: name);
+      expect(
+        hit.difference(walk),
+        hasLength(greaterThanOrEqualTo(2)),
+        reason: name,
+      );
+    }
+    for (final name in [
+      'swarm', 'flying', 'digger', 'larva', 'moth', //
+      'queen', 'queenx', 'eye', 'giant', 'giantx', 'hound', 'houndx',
+      'mad', 'madx', 'mech1', 'mech2', 'mech3',
+      'rig_ray', 'rig_mortar', 'rig_fire',
+    ]) {
+      expect(
+        poses('${name}_', 8),
+        hasLength(greaterThanOrEqualTo(4)),
+        reason: name,
+      );
+    }
+    for (final (name, count, least) in [
+      ('digger_e', 4, 4),
+      ('road_thief_', 4, 4),
+      ('eyestalk_', 4, 4),
+      ('eyeshut_', 3, 3),
+      ('eyesolo_', 3, 3),
+      ('queen_c', 4, 3),
+      ('queenx_c', 4, 3),
+      ('houndf_', 2, 2),
+    ]) {
+      expect(
+        poses(name, count),
+        hasLength(greaterThanOrEqualTo(least)),
+        reason: name,
+      );
+    }
+    expect(size, lessThan(6200000));
+    expect(decoded, lessThan(110 * 1000 * 1000));
   });
 
   testWidgets('Tranh hỏng thì vẽ hình thay thế, trận không dừng', (

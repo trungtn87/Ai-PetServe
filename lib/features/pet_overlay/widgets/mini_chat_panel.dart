@@ -33,6 +33,7 @@ import '../../ai_brain/ai_brain_provider.dart';
 import '../../ai_brain/ai_config.dart';
 import '../../memory/memory_repository.dart';
 import '../../memory/models/chat_message.dart';
+import '../../remote_desktop/desk_assistants.dart';
 import '../../remote_desktop/desk_job_card.dart';
 import '../../remote_desktop/desk_jobs.dart';
 import '../renderer/animated_pet_renderer.dart';
@@ -123,6 +124,8 @@ class _MiniChatPanelState extends State<MiniChatPanel>
   int _voiceRequest = 0, _readingRequest = 0;
   String _voiceNotice = '';
   DeskJobController? _desk;
+  bool _assistants = false;
+  final _reportDraft = DeskDraft();
 
   bool get _deskOn => _desk?.enabled ?? false;
 
@@ -1238,7 +1241,20 @@ class _MiniChatPanelState extends State<MiniChatPanel>
                       ? _actionCard((_plan ?? _transient)!)
                       : _confirmation == null
                       ? (_deskOn
-                            ? DeskJobPane(controller: _desk!)
+                            ? _assistants
+                                ? DeskAssistants(
+                                    draft: _reportDraft,
+                                    call: assistantCall(_desk!.api.client, _desk!.peer!),
+                                    onBack: () => setState(() => _assistants = false),
+                                  )
+                                : DeskJobPane(
+                                    controller: _desk!,
+                                    onAssistants: () {
+                                      if (_listening || _commands || _isSending) return;
+                                      FocusScope.of(context).unfocus();
+                                      setState(() => _assistants = true);
+                                    },
+                                  )
                             : _buildMessagesList(palette, tokens, reduceMotion))
                       : ListView(
                           padding: const EdgeInsets.all(12),
@@ -1294,7 +1310,7 @@ class _MiniChatPanelState extends State<MiniChatPanel>
                       ),
                     ),
                   ),
-                _buildInputBar(palette),
+                if (!_deskOn || !_assistants) _buildInputBar(palette),
               ],
             ),
           ),
@@ -1440,6 +1456,7 @@ class _MiniChatPanelState extends State<MiniChatPanel>
               iconColor: _deskOn ? Colors.white : palette.textPrimary,
               onPressed: () {
                 if (_commands) setState(_cancelVoice);
+                _assistants = false;
                 unawaited(_desk!.setEnabled(!_deskOn));
               },
             ),

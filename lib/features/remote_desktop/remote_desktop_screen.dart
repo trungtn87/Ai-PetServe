@@ -13,6 +13,7 @@ import 'transfer_screen.dart';
 import 'wake_on_lan.dart';
 import 'watch_monitor.dart';
 import 'watch_widgets.dart';
+import 'desk_assistants.dart';
 import 'zdesk_client.dart';
 import 'zdesk_protocol.dart';
 
@@ -33,6 +34,7 @@ class _RemoteDesktopScreenState extends State<RemoteDesktopScreen> {
   late final ZDeskClient _client = ZDeskClient(store: _store);
   late final WatchMonitor _monitor = widget.monitor ?? WatchMonitor.instance;
   RemoteDesktopState? _state;
+  DeskDraft _reportDraft = DeskDraft();
   bool? _deskOnline;
   bool _wasStation = false;
   String? _busy;
@@ -134,6 +136,7 @@ class _RemoteDesktopScreenState extends State<RemoteDesktopScreen> {
     if (!ok) return;
     final state = await _store.load();
     if (desk) {
+      _reportDraft = DeskDraft();
       state.desk = null;
       state.forgetRemoteId();
     } else {
@@ -431,6 +434,17 @@ class _RemoteDesktopScreenState extends State<RemoteDesktopScreen> {
         ),
       ),
       const SizedBox(height: 12),
+      if (desk != null) Card(child: ListTile(
+        leading: const Icon(Icons.assignment_ind_outlined),
+        title: const Text('Giao việc cho Z Desk'),
+        subtitle: const Text('Trợ lý và báo cáo từ ghi chú'),
+        onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
+          builder: (_) => Scaffold(
+            appBar: AppBar(title: const Text('Máy tính · Trợ lý')),
+            body: SafeArea(child: DeskAssistants(call: assistantCall(_client, desk), draft: _reportDraft)),
+          ),
+        )),
+      )),
       ..._filesCard(),
       if (station != null) ...<Widget>[
         WatchStatusCard(

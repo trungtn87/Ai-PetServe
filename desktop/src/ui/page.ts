@@ -256,6 +256,7 @@ body { font: 14px/1.5 "Segoe UI", system-ui, -apple-system, sans-serif; backgrou
 #content { padding: 8px 28px 28px; }
 .panel { display: flex; flex-direction: column; gap: 16px; max-width: 860px; }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
+.card-body pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
 .card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 18px 0; }
 .card-head h3 { margin: 0; font-size: 15px; }
 .card-body { padding: 10px 18px 16px; }

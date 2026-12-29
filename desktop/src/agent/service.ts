@@ -81,6 +81,25 @@ function defaultClient(fetchFn?: FetchLike) {
 export class AgentService {
   private readonly now: () => number;
   private readonly queue: string[] = [];
+  // Chung thứ tự chạy với D2, không đưa nguồn và nháp vào sổ việc v1.
+  private readonly drafts = new Map<string, (signal: AbortSignal) => Promise<void>>();
+
+  enqueueDraft(id: string, task: (signal: AbortSignal) => Promise<void>): void {
+    if (this.closed) throw new RemoteError('JOBS_OFF', 'Z Desk đang dừng nhận việc.', 503);
+    this.drafts.set(id, task);
+    this.queue.push(id);
+    this.pump();
+  }
+
+  stopDraft(id: string) {
+    if (!this.drafts.has(id)) return;
+    if (this.running?.id === id) this.running.abort.abort();
+    else {
+      const index = this.queue.indexOf(id);
+      if (index >= 0) this.queue.splice(index, 1);
+      this.drafts.delete(id);
+    }
+  }
   private readonly listeners = new Set<Listener>();
   private readonly waiters = new Map<string, Waiter>();
   private readonly pause: GeminiPause = new Map();
@@ -211,7 +230,9 @@ export class AgentService {
   /** Dừng việc đang chạy và không nhận việc mới. */
   async close(): Promise<void> {
     this.closed = true;
-    for (const id of this.queue.splice(0)) await this.finish(id, { state: 'cancelled' }, 'Z Desk dừng nhận lệnh trước khi chạy việc này.');
+    for (const id of this.queue.splice(0)) {
+      if (!this.drafts.delete(id)) await this.finish(id, { state: 'cancelled' }, 'Z Desk dừng nhận lệnh trước khi chạy việc này.');
+    }
     if (this.running) {
       this.running.abort.abort();
       this.waiters.get(this.running.id)?.resolve('cancelled');
@@ -224,9 +245,12 @@ export class AgentService {
     const id = this.queue.shift();
     if (!id) return;
     const abort = new AbortController();
-    const done = this.run(id, abort.signal)
+    const draft = this.drafts.get(id);
+    const work = draft ? draft(abort.signal).catch(() => this.log('Không ghi được trạng thái bản nháp.')) : this.run(id, abort.signal);
+    const done = work
       .catch((error) => this.finish(id, { state: 'failed', error: `Z Desk gặp lỗi không mong đợi: ${(error as Error).message}` }))
       .finally(() => {
+        this.drafts.delete(id);
         this.running = undefined;
         this.pump();
       });

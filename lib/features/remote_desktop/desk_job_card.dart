@@ -7,9 +7,10 @@ import 'desk_jobs.dart';
 
 /// Phần "Máy tính" trong Mini Chat: việc gần nhất, bước đang chờ duyệt, kết quả và nút dừng.
 class DeskJobPane extends StatelessWidget {
-  const DeskJobPane({super.key, required this.controller});
+  const DeskJobPane({super.key, required this.controller, this.onAssistants});
 
   final DeskJobController controller;
+  final VoidCallback? onAssistants;
 
   @override
   Widget build(BuildContext context) {
@@ -17,7 +18,12 @@ class DeskJobPane extends StatelessWidget {
     final tokens = PetServeTokens.of(context);
     final job = controller.job;
     final notice = controller.notice;
-    final children = <Widget>[];
+    final children = <Widget>[
+      if (onAssistants != null)
+        Align(alignment: Alignment.centerLeft, child: TextButton(
+          onPressed: onAssistants, child: const Text('Trợ lý Z Desk · Báo cáo'),
+        )),
+    ];
 
     if (notice != null) {
       children.add(_Note(text: notice, color: tokens.danger, key: const Key('desk_job_notice')));

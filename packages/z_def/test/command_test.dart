@@ -108,6 +108,20 @@ void main() {
     c.hunt(3);
     expect(c.xp, 500);
   });
+  test('Chốt khi chưa qua đợt nào không cho kinh nghiệm chỉ huy', () {
+    final p = Progress(), b = p.areas;
+    for (int n = 1; n <= 15; n++) {
+      p.stars[n] = 2;
+    }
+    b.enter(p, (i) => 100 + i);
+    for (final e in b.entries.values) {
+      e.complete(
+        AreaMarks(e.seed, 1000, 450, 10, 1, region: e.region, boss: e.boss),
+      );
+    }
+    b.settle(p, now, run: b.start(1, p));
+    expect(p.command.xp, 0);
+  });
   test('Chốt khu một lần, tính theo điểm của ván', () {
     final p = Progress(), b = p.areas;
     for (int n = 1; n <= 15; n++) {
@@ -119,13 +133,13 @@ void main() {
         AreaMarks(e.seed, 1000, 450, 10, 1, region: e.region, boss: e.boss),
       );
     }
-    final r = b.start(1, p);
+    final r = b.start(1, p)..wave = 2;
     r.score.above = 2000;
     b.pass(r, p, (i) => 100 + i);
     b.settle(p, now, run: r);
     expect(b.settle(p, now, run: r), isNull);
     expect(p.command.xp, 100);
-    b.settle(p, now, run: b.start(1, p));
+    b.settle(p, now, run: b.start(1, p)..wave = 2);
     expect(p.command.xp, 140);
     final data = jsonDecode(p.encode()) as Map..remove('command');
     expect(Progress.decode(jsonEncode(data)).command.xp, 1600);

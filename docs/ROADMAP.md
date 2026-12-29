@@ -20,6 +20,8 @@
 
 [Z đếm bước trên Android 13 trở xuống · 2.43.0+4085](owner/SUC-KHOE.md#bước-chân) · Lịch sử bước chỉ lưu ở Google Sheets. Chưa đăng nhập hoặc mất mạng thì xem được số gần đây mà điện thoại cung cấp. Chờ đối chiếu với số bước đếm tay trên máy thật.
 
+[Z def · Bài có việc khác · 2.44.0+4086](owner/Z-DEF.md#bài-có-việc-khác) · Bài 2 và 4 từ Chương 6 có hộ tống xe, giữ máy khoan, phá ổ hoặc chặn kẻ trộm. Từ lần thua thứ năm, màn kết quả nhắc cách về giữ tường. [PR nháp #134](https://github.com/trungtn87/Ai-PetServe/pull/134) chờ thử điện thoại và duyệt.
+
 [Z def · Làm mới giao diện · 2.41.0+4082](owner/Z-DEF.md#làm-mới-giao-diện) · Căn cứ gọn trên máy nhỏ, tranh quái và tháp mới, bộ lọc nâng cấp, cảnh báo trùm, so sánh bản lưu. Giữ nguyên luật chơi và bản lưu v10. Chờ thử điện thoại và Owner duyệt.
 
 [Hỏi Z về sức khỏe trong Chat · 2.40.0+4081](owner/SUC-KHOE.md#hỏi-z-trong-chat) · [PR #126](https://github.com/trungtn87/Ai-PetServe/pull/126). Hỏi trực tiếp bằng chữ hoặc giọng. Ở bản 2.40, điện thoại tính số tổng và trung bình cho Gemini, Claude dự phòng theo C1. Từ Đợt 02, Z hiển thị số tại máy và dừng cả hai đường gọi. Tin riêng chỉ lưu trên máy. Chờ Owner thử trong app và Z nổi.

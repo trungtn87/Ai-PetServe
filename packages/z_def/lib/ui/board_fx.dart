@@ -119,6 +119,7 @@ class BoardFx {
     for (final e in _alive.entries) {
       if (now.containsKey(e.key)) continue;
       final (r, size) = e.value;
+      if (r.role == MissionRole.carrier && r.travel == 0) continue;
       combo = game.tick - comboAt <= comboGap ? combo + 1 : 1;
       comboAt = game.tick;
       if (deaths.length >= _most) deaths.removeAt(0);

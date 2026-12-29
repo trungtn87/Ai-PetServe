@@ -140,6 +140,7 @@ class PlayScreenState extends State<PlayScreen>
     freeFusion: true,
     doctrines: widget.campaign.progress.command.doctrines,
     zoneMachines: true,
+    missions: true,
     bossActs: widget.scenario.boss,
     loadout: Loadout(
       towers: widget.loadout.towers,
@@ -291,7 +292,9 @@ class PlayScreenState extends State<PlayScreen>
 
   int _lastBlock = -1, _lastAttack = -1;
   void _step() {
+    final lost = game.mission?.lost;
     game.step();
+    if (game.mission?.lost != lost) game.progress.buzzSoft();
     if (game.mother case final m?) {
       if (m.blockAt > _lastBlock) {
         _lastBlock = m.blockAt;
@@ -354,6 +357,8 @@ class PlayScreenState extends State<PlayScreen>
           widget.campaign.progress.felled(game.bossKind);
         }
         _celebrate();
+      } else if (game.mission?.failed == true && !game.progress.reduced) {
+        _ending = _finale;
       }
       if (_ending == 0) _ticker.stop();
       if (game.extra == 0) {
@@ -894,7 +899,7 @@ class PlayScreenState extends State<PlayScreen>
               Positioned(
                 left: side + 8,
                 right: side + 8,
-                top: top + size.height * .22,
+                top: top + size.height * (game.mission == null ? .22 : .26),
                 child: IgnorePointer(
                   child: ColoredBox(
                     color: const Color(0xe6222f3c),
@@ -1959,6 +1964,32 @@ class PlayScreenState extends State<PlayScreen>
     );
   }
 
+  Widget _missionResult(Mission m, bool won, int bonus) => Column(
+    children: [
+      Text(
+        m.result(won),
+        style: TextStyle(
+          color: won ? GcColors.core : GcColors.enemy,
+          fontWeight: FontWeight.bold,
+        ),
+      ),
+      if (bonus > 0)
+        const Text(
+          'Làm tốt, thêm ${Progress.missionPercent}% linh kiện',
+          style: TextStyle(color: GcColors.energy),
+        ),
+    ],
+  );
+
+  String _reliefHint(Relief r) {
+    final hint = r.left > 0
+        ? 'Về Căn cứ, vào lại bài để bỏ một luật khó hoặc đổi bản đồ.'
+        : 'Thua thêm ${r.next} lượt thì được bỏ một luật khó hoặc đổi bản đồ.';
+    final message = 'Đã thua ${r.losses} lượt. $hint';
+    if (r.losses < Relief.every || game.mission == null) return message;
+    return '$message Ở Trinh sát, bạn có thể chọn “Về bài giữ tường” ngay mà không tốn lượt.';
+  }
+
   Widget _result() {
     final won = _won;
     final campaign = widget.campaign.progress;
@@ -1981,6 +2012,8 @@ class PlayScreenState extends State<PlayScreen>
                       : 'Chương ${chapterOf(widget.level)} · Bài ${stageOf(widget.level)}',
                   rewards: _rewards(),
                 ),
+                if (game.objective case final m?)
+                  _missionResult(m, won, payout?.missionBonus ?? 0),
                 CommandResult(campaign, _xpBefore, _save),
                 const SizedBox(height: 12),
                 if (game.extra > 0) ...[
@@ -2003,9 +2036,7 @@ class PlayScreenState extends State<PlayScreen>
                   Padding(
                     padding: const EdgeInsets.only(top: 10),
                     child: Text(
-                      r.left > 0
-                          ? 'Đã thua ${r.losses} lượt. Về Căn cứ, vào lại bài để bỏ một luật khó hoặc đổi bản đồ.'
-                          : 'Đã thua ${r.losses} lượt. Thua thêm ${r.next} lượt thì được bỏ một luật khó hoặc đổi bản đồ.',
+                      _reliefHint(r),
                       textAlign: TextAlign.center,
                       style: const TextStyle(color: GcColors.energy),
                     ),
@@ -2201,6 +2232,8 @@ class PlayScreenState extends State<PlayScreen>
         Text(
           'Năng lượng đã dùng ${_number(game.spent)}  ·  Dư ${_number(game.energy)}',
         ),
+        if (game.objective case final m?)
+          Text('${m.kind.label} · ${m.result(_won)}'),
         Text('Bùng sức ${game.overloads} lần'),
         if (game.bossActs)
           Text('Chặn được ${game.mother?.blocked ?? 0}/2 đòn lớn'),

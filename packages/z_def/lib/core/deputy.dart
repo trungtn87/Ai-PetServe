@@ -59,6 +59,8 @@ class Deputy {
     if (ZoneMachine.at(chapterOf(level)) != null) {
       for (final towers in [
         {TowerType.gun, TowerType.cannon, TowerType.antiAir},
+        if (scenario.missionFor(level) == MissionKind.drill)
+          {TowerType.spore, TowerType.ice},
         if (scenario.boss) {TowerType.gun, TowerType.ice},
         if (scenario.boss) {TowerType.gun, TowerType.coil},
         {TowerType.gun, TowerType.antiAir, TowerType.seer},
@@ -90,6 +92,7 @@ class Deputy {
     freeFusion: true,
     doctrines: progress.command.doctrines,
     zoneMachines: true,
+    missions: scenario.missionFor(level) != null,
     bossActs: scenario.boss,
     level: level,
     effects: effects,

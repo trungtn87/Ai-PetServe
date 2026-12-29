@@ -181,7 +181,7 @@ class Gifts {
 
 class DeputyRuns with DailyRuns {}
 
-typedef DeputyPay = ({int parts, bool full, int left});
+typedef DeputyPay = ({int missionBonus, int parts, bool full, int left});
 
 extension GiftRules on Progress {
   /// Linh kiện của một trận thắng lại ở bài [s], không tính sao mới.
@@ -285,6 +285,7 @@ extension GiftRules on Progress {
     required int killsReward,
     required int waves,
     required bool won,
+    bool missionGood = false,
     required DateTime now,
   }) {
     if (!stars.containsKey(level)) {
@@ -300,7 +301,17 @@ extension GiftRules on Progress {
       played,
     );
     final reward = full ? whole : whole ~/ 3;
-    parts += reward;
-    return (parts: reward, full: full, left: gifts.deputy.left(now));
+    if (played?.missionFor(level) != null ||
+        played?.eased.contains('mission') == true) {
+      _countLoss(level, won ? 1 : 0);
+    }
+    final bonus = _missionBonus(level, reward, won && missionGood);
+    parts += reward + bonus;
+    return (
+      missionBonus: bonus,
+      parts: reward + bonus,
+      full: full,
+      left: gifts.deputy.left(now),
+    );
   }
 }

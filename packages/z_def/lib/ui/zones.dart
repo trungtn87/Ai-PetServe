@@ -67,6 +67,8 @@ Set<String> sheetsFor(Game game) {
   final loadout = game.loadout;
   return {
     Zone.forGame(game).board,
+    if (game.mission != null) 'missions',
+    if (game.mission?.kind == MissionKind.hive) ...{'mob_heavy', 'mob_swarm'},
     if (game.machine != null) 'zone_machines',
     if (game.scenario.herdShare > 0) ...{
       'mob_soldier',

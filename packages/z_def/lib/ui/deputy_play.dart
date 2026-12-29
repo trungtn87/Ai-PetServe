@@ -73,6 +73,7 @@ class DeputyPlayState extends PlayScreenState {
       killsReward: game.partsFromKills,
       waves: game.durations.length,
       won: game.phase == Phase.won,
+      missionGood: game.mission?.good == true,
       now: _now,
     );
     p.tally(_now, {
@@ -141,6 +142,8 @@ class DeputyPlayState extends PlayScreenState {
                     ),
                   ],
                 ),
+                if (game.objective case final m?)
+                  _missionResult(m, won, pay.missionBonus),
                 CommandResult(widget.campaign.progress, _xpBefore, _save),
                 if (game.bossActs)
                   Text('Chặn được ${game.mother?.blocked ?? 0}/2 đòn lớn'),

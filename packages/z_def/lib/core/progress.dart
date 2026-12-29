@@ -4,7 +4,7 @@ import 'dart:math';
 import 'catalog.dart' show Module;
 import 'config.dart';
 import 'command.dart';
-import 'game.dart' show Area, AreaRun;
+import 'game.dart' show Area, AreaRun, CampaignMission;
 import 'chapters.dart';
 import 'evolution.dart';
 
@@ -69,7 +69,9 @@ class Payout {
     this.firstWin,
     this.newStars, [
     this.discovery,
+    this.missionBonus = 0,
   ]);
+  final int missionBonus;
   final Discovery? discovery;
   final int parts, stars, newStars;
   final bool firstWin;
@@ -146,6 +148,7 @@ class Progress {
   final skills = <Skill, int>{};
   final passives = <Passive, int>{};
   final stars = <int, int>{};
+  final missionRewards = <int>{};
   final chests = <int, int>{};
 
   Iterable<Module> researched(TowerType type) =>
@@ -284,6 +287,11 @@ class Progress {
         : afterWeather * 110 ~/ 100;
   }
 
+  static const missionPercent = 10;
+  // Máy đánh giúp và tự chơi cùng nhận một lần cho mỗi bài.
+  int _missionBonus(int level, int reward, bool good) =>
+      good && missionRewards.add(level) ? reward * missionPercent ~/ 100 : 0;
+
   Payout finish({
     required int level,
     required int earnedStars,
@@ -316,7 +324,12 @@ class Progress {
         (earnedStars > 0 ? 50 : 0) +
         30 * gained;
     final reward = payFor(level, base, played);
-    parts += reward;
+    final bonus = _missionBonus(
+      level,
+      reward,
+      earnedStars > 0 && stats?.missionGood == true,
+    );
+    parts += reward + bonus;
     if (stats != null) {
       for (final e in stats.samples.entries) {
         samples[e.key] = (samples[e.key] ?? 0) + e.value;
@@ -335,11 +348,12 @@ class Progress {
     }
     command.battle(earnedStars > 0);
     return Payout(
-      reward,
+      reward + bonus,
       earnedStars,
       first,
       gained,
       stats == null ? null : evolution.observe(this, level, stats, first, now),
+      bonus,
     );
   }
 
@@ -403,6 +417,8 @@ class Progress {
           'lastModules': {
             for (final e in lastModules.entries) e.key.name: e.value.name,
           },
+        if (missionRewards.isNotEmpty && !legacyReplay)
+          'missionRewards': missionRewards.toList(),
         if (chests.isNotEmpty)
           'chests': {for (final e in chests.entries) e.key.toString(): e.value},
         'stars': {for (final e in stars.entries) e.key.toString(): e.value},
@@ -461,6 +477,11 @@ class Progress {
         !won.toSet().containsAll(p.stars.keys) ||
         !p.stars.keys.every(p.available)) {
       throw const FormatException('Sai bài đã thắng');
+    }
+    if (data['missionRewards'] case final List saved) {
+      p.missionRewards.addAll(
+        saved.whereType<int>().where(p.stars.containsKey),
+      );
     }
     p._readChests(data['chests']);
     // 4038 và cũ hơn mở tháp chỉ theo bài thắng. Chốt một lần,
@@ -530,7 +551,10 @@ class Progress {
     }
     for (final e in (data['relief'] as Map<String, dynamic>? ?? {}).entries) {
       final n = int.parse(e.key);
-      if (!p.generated.containsKey(n) || p.stars.containsKey(n)) continue;
+      if (!p.generated.containsKey(n) ||
+          p.stars.containsKey(n) && p.generated[n]?.missionFor(n) == null) {
+        continue;
+      }
       p.relief[n] = Relief.read(e.value as Map<String, dynamic>);
     }
     if (data['mech'] case final Map<String, dynamic> mech) {

@@ -7,7 +7,16 @@ import '../core/backup.dart';
 import '../core/chapters.dart';
 import '../core/config.dart';
 import '../core/game.dart'
-    show ZoneMachine, Herd, scoutWaves, BattlePlan, Combo, Deputy, surgeCost;
+    show
+        CampaignMission,
+        MissionKind,
+        ZoneMachine,
+        Herd,
+        scoutWaves,
+        BattlePlan,
+        Combo,
+        Deputy,
+        surgeCost;
 import '../core/catalog.dart';
 import '../core/progress.dart';
 import '../core/storage.dart';
@@ -1323,6 +1332,10 @@ class _BaseState extends State<Base> {
             zone: Zone.of(p.chapter),
             picked: n,
             current: p.stars.containsKey(upcoming) ? null : upcoming,
+            missions: {
+              for (var i = p.first; i < p.first + widget.levels.length; i++)
+                i: ?scenario(i).missionFor(i),
+            },
             stages: [
               for (var i = p.first; i < p.first + widget.levels.length; i++)
                 (
@@ -1378,6 +1391,7 @@ class _BaseState extends State<Base> {
               StarRow(p.stars[n] ?? 0, size: 20),
             ],
           ),
+          if (s.missionFor(n) case final kind?) MissionLabel(kind),
           Text(
             p.available(n)
                 ? '${s.waves.length} đợt${s.boss ? " · ${s.bossKind.title(s.bossKind.isMad(chapterOf(n)))}" : ""}${changes.isEmpty ? "" : " · ${changes.map((m) => m.label).join(" · ")}"}'
@@ -1436,6 +1450,8 @@ class _BaseState extends State<Base> {
                 padding: const EdgeInsets.all(7),
                 child: MapThumb(
                   scenario.map,
+                  mission: scenario.missionFor(n),
+                  level: n,
                   slots: scenario.lanes?.slots.take(scenario.fourSlots ? 4 : 6),
                 ),
               ),
@@ -1453,6 +1469,10 @@ class _BaseState extends State<Base> {
                       fontSize: 16,
                     ),
                   ),
+                  if (scenario.missionFor(n) case final kind?) ...[
+                    MissionLabel(kind),
+                    Text(kind.hint),
+                  ],
                   if (scenario.map != MapLayout.straight) ...[
                     _map(scenario.map),
                     Text(scenario.map.intro),
@@ -1724,10 +1744,17 @@ class _BaseState extends State<Base> {
         ),
         if (now.eased.isNotEmpty)
           Text(
-            'Đã bỏ · ${[for (final c in now.eased) full.hardships[c]].join(' · ')}',
+            'Đã bỏ · ${[for (final c in now.eased) c == 'mission' ? full.missionFor(n)?.label : full.hardships[c]].join(' · ')}',
             style: const TextStyle(color: GcColors.energy),
           ),
         const SizedBox(height: 6),
+        if (r.losses >= Relief.every && now.missionFor(n) != null) ...[
+          const Text('Bỏ việc không tốn lượt bỏ luật. Bài tối đa 2 sao.'),
+          OutlinedButton(
+            onPressed: () => apply(p.easeMission(n)),
+            child: const Text('Về bài giữ tường'),
+          ),
+        ],
         if (r.left > 0) ...[
           const Text(
             'Chọn một cách để đi tiếp. Bỏ luật thì bài tối đa 2 sao, thắng rồi chơi lại đủ luật vẫn lấy được 3 sao.',
@@ -1811,20 +1838,30 @@ class _BaseState extends State<Base> {
 
 /// Hình thu nhỏ của bản đồ: khối thép, rãnh, đường đi, ô tháp và các cổng.
 class MapThumb extends StatelessWidget {
-  const MapThumb(this.layout, {this.slots, super.key});
+  const MapThumb(
+    this.layout, {
+    this.slots,
+    this.mission,
+    this.level = 0,
+    super.key,
+  });
   final BattleMap layout;
+  final MissionKind? mission;
+  final int level;
   final Iterable<int>? slots;
 
   @override
   Widget build(BuildContext context) => CustomPaint(
     size: layout is LaneMap ? const Size(84, 160) : const Size(42, 84),
-    painter: _MapThumbPainter(layout, slots),
+    painter: _MapThumbPainter(layout, mission, level, slots),
   );
 }
 
 class _MapThumbPainter extends CustomPainter {
-  _MapThumbPainter(this.layout, [this.slots]);
+  _MapThumbPainter(this.layout, this.mission, this.level, this.slots);
   final BattleMap layout;
+  final MissionKind? mission;
+  final int level;
   final Iterable<int>? slots;
 
   @override
@@ -1855,6 +1892,8 @@ class _MapThumbPainter extends CustomPainter {
     }
     if (layout case final LaneMap map) {
       for (final (i, lane) in map.lanes.indexed) {
+        final selected = i == level % map.lanes.length;
+        final truck = selected && mission == MissionKind.truck;
         final shift = (i - (map.lanes.length - 1) / 2) * 1.6;
         final path = Path()..moveTo((lane.first.column - .5) * w + shift, 0);
         for (final c in lane) {
@@ -1864,12 +1903,20 @@ class _MapThumbPainter extends CustomPainter {
         canvas.drawPath(
           path,
           Paint()
-            ..color = laneColors[i]
+            ..color = truck ? GcColors.core : laneColors[i]
             ..style = PaintingStyle.stroke
-            ..strokeWidth = 1.8
+            ..strokeWidth = truck ? 4 : 1.8
             ..strokeJoin = StrokeJoin.round,
         );
       }
+    }
+    if (layout case final LaneMap map when mission == MissionKind.drill) {
+      final c = map.lanes[level % map.lanes.length].lastWhere(
+        (c) => c.row == 8,
+      );
+      final p = Offset((c.column - .5) * w, 7.5 * h);
+      canvas.drawCircle(p, 7, Paint()..color = GcColors.edge);
+      canvas.drawCircle(p, 5, Paint()..color = GcColors.core);
     }
     for (final g in layout.gates) {
       canvas.drawRect(
@@ -1897,5 +1944,6 @@ class _MapThumbPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_MapThumbPainter old) => old.layout != layout;
+  bool shouldRepaint(_MapThumbPainter old) =>
+      old.layout != layout || old.mission != mission || old.level != level;
 }

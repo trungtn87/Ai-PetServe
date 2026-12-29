@@ -12,6 +12,7 @@ import 'progress.dart';
 
 part 'element_combat.dart';
 part 'garden.dart';
+part 'missions.dart';
 part 'fusion.dart';
 part 'herd_battle.dart';
 part 'gadgets.dart';
@@ -236,6 +237,8 @@ class Robot {
   // Đường đi trên bản đồ nhiều đường. [travel] cùng đơn vị với [distance],
   // còn hàng và cột suy ra từ quãng đã đi. Quái bay và bản đồ rộng để null.
   List<Cell>? path;
+  MissionRole? role;
+  int biteTicks = 0;
   int travel = 0;
   // Vị trí ngang để vẽ, null khi quái đi theo cột.
   double? side;
@@ -259,6 +262,7 @@ class Robot {
       path == null ? end - distance : path!.length * units - travel;
 
   void follow(int value) {
+    if (role == MissionRole.hive) return;
     final cells = path!;
     travel = min(cells.length * units, value);
     if (travel < units ~/ 2) {
@@ -646,6 +650,7 @@ class Game {
     this.legacyRules = false,
     this.freeFusion = false,
     this.zoneMachines = false,
+    this.missions = false,
     this.bossActs = false,
     Set<Doctrine> doctrines = const {},
     this.battleModules = false,
@@ -696,6 +701,7 @@ class Game {
       battleModules = true,
       freeFusion = true,
       zoneMachines = false,
+      missions = false,
       bossActs = false,
       doctrines = const {},
       synergies = true,
@@ -710,6 +716,22 @@ class Game {
   final int level;
   final Set<Doctrine> doctrines;
   final bool legacyRules, battleModules, freeFusion, zoneMachines, bossActs;
+  final bool missions;
+  // Giữ kết quả để xem sau Đánh tiếp, chỉ chạy luật ở các đợt chính.
+  late final Mission? objective = () {
+    if (!missions || legacyRules) return null;
+    final kind = scenario.missionFor(level);
+    if (kind == null) return null;
+    final lanes = scenario.lanes!.lanes;
+    return Mission(
+      kind,
+      lanes[level % lanes.length],
+      scenario.waves.length,
+      maxWall,
+      chapterOf(level),
+    );
+  }();
+  Mission? get mission => extra == 0 ? objective : null;
   late final MachineState? machine = zoneMachines && chapterOf(level) >= 6
       ? MachineState(this, ZoneMachine.at(chapterOf(level))!)
       : null;
@@ -762,7 +784,10 @@ class Game {
   }
 
   int get waveHealth =>
-      (scenario.robotHp * (extra > 0 ? extraHealth : scenario.wavePower(wave)))
+      (scenario.robotHp *
+              (extra > 0
+                  ? extraHealth
+                  : scenario.wavePower(wave) * (mission == null ? 1 : .9)))
           .round();
 
   void _hurtWall(int damage, [Robot? r]) {
@@ -782,6 +807,7 @@ class Game {
 
   MatchStats get matchStats {
     final result = MatchStats(
+      missionGood: mission?.good == true,
       rewardScale: scenario.rewardScale,
       slowTicks: history.fold<int>(0, (sum, t) => sum + t.slowTicks),
       overloads: overloads,
@@ -974,6 +1000,7 @@ class Game {
       : ((t.damage + t.damageFraction / 1000) * 100 / totalDamage).round();
 
   String get lossHint {
+    if (mission case final m? when m.failed) return m.kind.hint;
     final suggestPierce =
         contacts.containsKey(RobotType.heavy) &&
         (!battleModules ||
@@ -1451,6 +1478,9 @@ class Game {
       _prepareWave(wave);
     }
     wave++;
+    if (mission?.kind == MissionKind.hive && wave.isEven && wave <= 6) {
+      mission!._spawn(this);
+    }
     _leading = scenario.leader > 0 && wave == scenario.waves.length;
     if (scenario.boss && wave == scenario.waves.length) _deploy();
   }
@@ -1670,6 +1700,8 @@ class Game {
       return;
     }
     final rushing = _unstoppable;
+    final task = mission;
+    task?._move(this);
     _factoryStep();
     _support();
     while (_next < _pending.length &&
@@ -1771,6 +1803,7 @@ class Game {
       r.wet = false;
       r.slowed = !rushing && smoke > 0;
       r.vulnerability = 0;
+      final biting = task?._bite(r) ?? false;
       if (!rushing && (r.frozen > 0 || r.bound > 0)) {
         if (r.bound > 0) r.bound--;
         if (r.frozen > 0 || r.slowed) r.rolling = 0;
@@ -1778,6 +1811,7 @@ class Game {
         continue;
       }
       final chill = rushing ? 0 : _chill(r);
+      if (biting || r.role == MissionRole.hive) continue;
       if (r.distance == end) {
         _touchWall(r);
         if (r.herd == Herd.bomb) continue;
@@ -1793,6 +1827,10 @@ class Game {
           : strength * 2;
       final speed = r is BossPart
           ? (mother!.phase == BossPhase.exposed ? 5.0 : 2.5)
+          : r.role == MissionRole.thief
+          ? 12
+          : r.role == MissionRole.carrier
+          ? 8
           : r.type.speedTenths * (r.leader ? leaderPace : 1);
       final moat =
           layout.moatRow(r.row) &&
@@ -1813,6 +1851,10 @@ class Game {
               .round() +
           r.movementRemainder;
       r.movementRemainder = movement % 2000;
+      if (r.role != null) {
+        task!._run(r, movement ~/ 2000);
+        continue;
+      }
       if (r.path != null) {
         var to = r.travel + movement ~/ 2000;
         if (r.ahead case final previous?) {
@@ -1845,7 +1887,7 @@ class Game {
     if (mech case final m?) _mechStep(m);
     tick++;
     waveTick++;
-    if (wall == 0) {
+    if (wall == 0 || task?.failed == true) {
       phase = Phase.lost;
       return;
     }
@@ -1882,6 +1924,7 @@ class Game {
       if (t.cooldown > 0) t.cooldown--;
       if (t.boost > 0) t.boost--;
     }
+    task?._afterTick(this);
     _resolveDefeats();
   }
 
@@ -2432,6 +2475,7 @@ class Game {
     List<Robot>? children;
     robots.removeWhere((r) {
       if (r.hp > 0 || r.prone) return false;
+      if (r.role != null) mission?._fallen(r, tick);
       if (effects && !progress.reduced && traces.length < 24) {
         traces.add((tick: tick, column: r.column, y: r.y));
       }
@@ -2469,7 +2513,9 @@ class Game {
       }
     }
     // Một lệnh giữa hai nhịp cũng có thể hạ robot cuối cùng.
-    if (_next == _pending.length && robots.isEmpty) {
+    if (_next == _pending.length &&
+        robots.isEmpty &&
+        !(mission?._waiting(this) ?? false)) {
       shots.clear();
       numbers.clear();
       traces.clear();

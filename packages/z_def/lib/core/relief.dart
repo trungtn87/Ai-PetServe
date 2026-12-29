@@ -8,7 +8,8 @@ class Relief {
   static const every = 5;
   int losses, rolls;
   final List<String> eased;
-  int get left => losses ~/ every - rolls - eased.length;
+  int get left =>
+      losses ~/ every - rolls - eased.where((c) => c != 'mission').length;
   int get next => every - losses % every;
 
   Map<String, dynamic> toJson() => {
@@ -34,6 +35,17 @@ extension Rescue on Progress {
   Scenario? battle(int level) =>
       generated[level]?.ease(relief[level]?.eased ?? const []).campaign(level);
 
+  bool easeMission(int level) {
+    final r = relief[level];
+    if (r == null ||
+        r.losses < Relief.every ||
+        battle(level)?.missionFor(level) == null) {
+      return false;
+    }
+    r.eased.add('mission');
+    return true;
+  }
+
   bool easeRule(int level, String code) {
     final r = relief[level], s = battle(level);
     if (r == null || r.left <= 0 || s == null) return false;
@@ -55,7 +67,9 @@ extension Rescue on Progress {
   void _countLoss(int level, int earned) {
     if (earned > 0) {
       relief.remove(level);
-    } else if (generated.containsKey(level) && !stars.containsKey(level)) {
+    } else if (generated.containsKey(level) &&
+        (!stars.containsKey(level) ||
+            battle(level)?.missionFor(level) != null)) {
       relief.putIfAbsent(level, Relief.new).losses++;
     }
   }

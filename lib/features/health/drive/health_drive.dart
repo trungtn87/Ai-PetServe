@@ -179,7 +179,7 @@ class HealthDrive extends ChangeNotifier {
 
   Future<bool> restore(RestorePlan plan) async =>
       await run((a) async {
-        await plan.copy(a);
+        await _editing.run(() => plan.copy(a));
         suggest = false;
         status = _previous(a);
         return true;

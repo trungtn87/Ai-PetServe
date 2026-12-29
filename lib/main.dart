@@ -51,6 +51,8 @@ import 'features/chat_log/app_secrets.dart';
 import 'features/chat_log/chat_log_store.dart';
 import 'features/chat_log/chat_log_sync.dart';
 import 'features/tasks/tasks_screen.dart';
+import 'features/z_memory/controller.dart';
+import 'features/z_memory/local.dart';
 
 @pragma('vm:entry-point')
 Future<void> moneyReminderMain({MoneyStore? ledger, DateTime? instant}) async {
@@ -162,6 +164,8 @@ class _PetserveAppState extends State<PetserveApp> {
   late final bool _ownsDriveHubService;
   late final bool _ownsMemoryRepo;
   ChatLogSync? _chatLogSync;
+  ZMemory? _zMemory;
+  DeviceMemory? _deviceMemory;
 
   ThemeMode _themeMode = ThemeMode.system;
   static const _tasksRoute = MethodChannel('petserve/tasks-route');
@@ -223,6 +227,13 @@ class _PetserveAppState extends State<PetserveApp> {
     );
     _briefing = BriefingRepository(_alarmStorage, _driveHubService);
     _aiBrain = widget.aiBrain ?? const DisabledAiBrain();
+    final google = _driveHubService.google;
+    if (google != null &&
+        widget.driveHubService == null &&
+        AlarmPlatform.instance.supported) {
+      final device = _deviceMemory = DeviceMemory(_alarmStorage);
+      _zMemory = ZMemory(device, google.storage, google.api);
+    }
     final repo = _memoryRepository;
     if (repo is ChatLogStore && widget.driveHubService == null) {
       _chatLogSync = ChatLogSync(
@@ -273,6 +284,8 @@ class _PetserveAppState extends State<PetserveApp> {
       _tasksRoute.setMethodCallHandler(null);
     }
     _alarmController.dispose();
+    _zMemory?.dispose();
+    unawaited(_deviceMemory?.notes.close());
     _chatLogSync?.dispose();
     unawaited(_alarmStorage.close());
     if (_ownsDriveHubService) {
@@ -312,6 +325,7 @@ class _PetserveAppState extends State<PetserveApp> {
         aiBrain: _aiBrain,
         memoryRepository: _memoryRepository,
         chatLogSync: _chatLogSync,
+        zMemory: _zMemory,
         themeMode: _themeMode,
         onThemeModeChanged: _onThemeModeChanged,
       ),

@@ -40,6 +40,7 @@ class AlarmMethodHandler {
                     }
                     when (call.method) {
                         "taskZone" -> result.success(java.time.ZoneId.systemDefault().id)
+                        "readMemoryTasks", "restoreMemoryTasks", "readMemoryAlarms", "restoreMemoryAlarms",
                         "putReminder", "cancelReminder", "listReminders", "prepareTasks",
                         "loadTasksSnapshot", "changeTask", "skipAllMissedTasks" -> {
                             val input = args()
@@ -47,6 +48,19 @@ class AlarmMethodHandler {
                                 val outcome = runCatching {
                                     val tasks = TaskReminders(context.applicationContext)
                                     when (call.method) {
+                                        "readMemoryAlarms" -> scheduler.portableAlarms().map { jsonMap(it) }
+                                        "restoreMemoryAlarms" -> {
+                                            scheduler.importDisabled(input.getJSONArray("alarms"))
+                                            "disabled"
+                                        }
+                                        "readMemoryTasks" -> {
+                                            check(scheduler.unlocked)
+                                            tasks.memorySnapshot()
+                                        }
+                                        "restoreMemoryTasks" -> {
+                                            check(scheduler.unlocked)
+                                            tasks.restoreMemory(requireNotNull(call.argument<Map<*, *>>("data")))
+                                        }
                                         "putReminder" -> tasks.put(input)
                                         "cancelReminder" -> tasks.change(input, "stop")
                                         "changeTask" -> tasks.change(input, input.getString("action"))

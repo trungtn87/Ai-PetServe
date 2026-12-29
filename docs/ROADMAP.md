@@ -4,7 +4,9 @@
 
 [V3 “Z ơi”](owner/VOICE-WAKE.md) · Đã ghép vào main trên 2.42.0+4084. Mặc định tắt. Mở Cài đặt → Z nổi → Gọi “Z ơi” để học ba mẫu và bật một phiên cả khi dùng app khác. Chờ thử nhận giọng, độ trễ và pin trên điện thoại thật.
 
-[Xử lý trên máy · Đợt 02, kế hoạch 1.2](owner/XU-LY-TAI-MAY-02.md) · Z nhận lệnh tại máy trong app và Z nổi. Tạm tắt gọi AI trong chat, sức khỏe, MoneyFlow, báo thức, cấu hình và Z Desk. Giữ khóa, lịch sử và các thao tác trực tiếp. Đã viết trên nền Đợt 01 và thử bằng dữ liệu giả. Chờ thử Android, Windows và Owner nghiệm thu. Đợt 03 hoãn, chưa bắt đầu Đợt 04.
+[Bộ nhớ của Z · Đợt 04](owner/BO-NHO-THONG-NHAT-04.md) · [Kế hoạch 1.3](owner/KE-HOACH-1.3.md) trên nhánh `feat/z-memory-1-3`. Z lưu tại máy, tự gửi các thay đổi lên Drive khi đang dùng app. Ghi chú riêng chỉ gửi bản mã khi bật. Có thể xem và chép từng nhóm, giữ bản game khi xung đột và bổ sung đường GPS còn thiếu. Đã thử với dữ liệu giả, chờ build APK, thử thiết bị và Owner nghiệm thu. Dừng trước 05.
+
+[Xử lý trên máy · Đợt 02, kế hoạch 1.2](owner/XU-LY-TAI-MAY-02.md) · Z nhận lệnh tại máy trong app và Z nổi. Tạm tắt gọi AI trong chat, sức khỏe, MoneyFlow, báo thức, cấu hình và Z Desk. Giữ khóa, lịch sử và các thao tác trực tiếp. Đã viết trên nền Đợt 01 và thử bằng dữ liệu giả. Chờ thử Android, Windows và Owner nghiệm thu. Hoãn Đợt 03 vì ít dùng dịch và rút gọn.
 
 [Ổn định dữ liệu · Đợt 01, kế hoạch 1.2](owner/ON-DINH-DU-LIEU-01.md) · T1–T3 trên nền 2.42.0+4084. Bảo toàn tệp chat và hàng chờ, giữ nháp đến khi lưu, hẹn lại MoneyFlow khi Drive trả 429. Đã viết và kiểm tra bằng dữ liệu giả. Chờ kiểm tra APK, thử điện thoại và Owner nghiệm thu.
 

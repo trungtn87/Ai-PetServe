@@ -6,6 +6,10 @@
 
 Owner duyệt giai đoạn 11 lúc 00:01 ngày 24/12/2026 và giao Claude viết. Bản 4046 đã đo trên Linux, chờ thử máy. [Bảng theo bản đồ](#giai-đoạn-11--4046) · [Nghiệm thu và quay lại](#nghiệm-thu-4046) · [Bản 4043](https://github.com/trungtn87/ai-petserve/blob/1785bb5/docs/owner/Z-DEF.md)
 
+## Giữ tiến trình khi đổi máy
+
+Trên nhánh [Đợt 04](BO-NHO-THONG-NHAT-04.md), nếu máy và Drive có hai tiến trình khác nhau mà Z chưa xác nhận được lần lưu trước, Z dừng ghi cả bản ngày, bản tháng và bản hiện tại. Mở **Lấy lại từ Drive** để so sánh. Hủy sẽ giữ cả hai. Khi bạn chọn thay, Z đọc lại bản đã chọn và giữ bản trên máy trong `before-restore.json` trước khi thay. Máy cũ nên dừng chơi sau khi đổi máy.
+
 ## Làm mới giao diện
 
 Bản chơi thử PetServe Z 2.41.0+4082 tích hợp thay đổi giao diện trên nền 2.40.0+4081. Cài cập nhật bằng APK PetServe Z từ GitHub Actions để giữ dữ liệu hiện có.

@@ -69,9 +69,7 @@ class DriveFooter extends StatelessWidget {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          success
-              ? 'Đã chép phần còn thiếu về máy.'
-              : 'Chép chưa xong. Bạn có thể thử lại.',
+          success ? plan.result : 'Chép chưa xong. Bạn có thể thử lại.',
         ),
       ),
     );

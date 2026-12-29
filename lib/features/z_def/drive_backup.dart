@@ -1,4 +1,7 @@
 import 'dart:async';
+import 'dart:convert';
+
+import 'package:crypto/crypto.dart';
 
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:z_def/z_def.dart';
@@ -18,6 +21,13 @@ class ZDefDrive extends ZDefBackup {
   final Future<ZDefArchive> Function() connect;
   final DateTime Function() clock;
   final ZDefStorage local;
+  static const _verified = 'z_def.drive.verified';
+  static const conflict =
+      'Hai bản Z def khác nhau. Đã giữ cả hai. Chọn Lấy lại từ Drive để so sánh.';
+  // Compare the progress payload, excluding the archive timestamp.
+  static String _stamp(String raw) =>
+      sha256.convert(utf8.encode(jsonEncode(jsonDecode(raw)))).toString();
+
   static const _dirty = 'z_def.drive.pending',
       _last = 'z_def.drive.last',
       _protect = 'z_def.drive.protect';
@@ -91,8 +101,34 @@ class ZDefDrive extends ZDefBackup {
       Progress.decode(raw);
       await _run((archive) async {
         archive.cancelled = () => generation != _generation;
-        await archive.open(write: true);
-        await archive.publish(raw, now, protectDay: prefs.getString(_protect));
+        final known = prefs.getString(_verified);
+        final stamp = _stamp(raw);
+        final exists = await archive.open(write: false);
+        final remote = exists ? await archive.current() : null;
+        final other = remote == null ? null : _stamp(remote.raw);
+        if (other != stamp) {
+          if (other != known || (remote == null && last != null)) {
+            throw const _Conflict();
+          }
+          await archive.open(write: true);
+          // A new installation must not claim an existing archive.
+          final check = await archive.current();
+          if ((check == null ? null : _stamp(check.raw)) != other) {
+            throw const _Conflict();
+          }
+          if (check == null && !await archive.canResumeInitial(raw)) {
+            throw const _Conflict();
+          }
+          await archive.publish(
+            raw,
+            now,
+            protectDay: prefs.getString(_protect),
+          );
+        }
+        await archive.check();
+        if (!await prefs.setString(_verified, stamp)) {
+          throw StateError('Chưa lưu mốc Z def');
+        }
       });
       if (generation != _generation) return;
       await prefs.setString(_last, now.toIso8601String());
@@ -102,6 +138,8 @@ class ZDefDrive extends ZDefBackup {
       } else {
         _timer = Timer(interval, resume);
       }
+    } on _Conflict {
+      _show(conflict);
     } on DriveChanged {
       _show(DriveChanged.message);
     } catch (_) {
@@ -151,8 +189,11 @@ class ZDefDrive extends ZDefBackup {
             throw const FormatException('Tiến trình Z def vừa thay đổi');
           }
           await replace();
+          final prefs = archive.prefs;
+          if (!await prefs.setString(_verified, _stamp(selected.raw))) {
+            throw StateError('Chưa lưu mốc khôi phục');
+          }
           _timer?.cancel();
-          final prefs = await SharedPreferences.getInstance();
           await prefs.remove(_dirty);
           await prefs.setString(_last, selected.savedAt.toIso8601String());
           _saved(selected.savedAt);
@@ -164,4 +205,8 @@ class ZDefDrive extends ZDefBackup {
     _timer?.cancel();
     super.dispose();
   }
+}
+
+class _Conflict implements Exception {
+  const _Conflict();
 }

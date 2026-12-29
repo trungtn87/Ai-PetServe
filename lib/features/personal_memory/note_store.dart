@@ -153,6 +153,60 @@ class NoteStore {
     await db.close();
   }
 
+  // The encrypted archive omits redundant search keys. Rebuild them on import.
+  Future<List<Map<String, Object?>>> archiveRows() async => (await _db).query(
+    'notes',
+    columns: const [
+      'id',
+      'revision',
+      'created',
+      'modified',
+      'title',
+      'body',
+      'tags',
+      'kind',
+      'source',
+      'day',
+      'expiry',
+      'odometer',
+    ],
+    orderBy: 'id',
+  );
+
+  Future<void> restoreEmpty(List<dynamic> rows) async {
+    await (await _db).transaction((txn) async {
+      if ((await txn.query('notes', limit: 1)).isNotEmpty) {
+        throw const NoteChanged();
+      }
+      for (final row in rows) {
+        final note = PersonalNote._(Map<String, Object?>.from(row as Map));
+        final fields = note.fields;
+        if (note.id.isEmpty ||
+            note.revision < 1 ||
+            fields.title.trim().isEmpty ||
+            fields.title.length > 200 ||
+            fields.body.trim().isEmpty ||
+            fields.body.length > 50000 ||
+            fields.tags.length > 300 ||
+            (fields.odometer ?? 0) < 0 ||
+            [
+              fields.day,
+              fields.expiry,
+            ].nonNulls.any((d) => DateTime.tryParse(d) == null)) {
+          throw const FormatException();
+        }
+        await txn.insert('notes', {
+          ...fields.row,
+          'id': note.id,
+          'source': note.source.name,
+          'created': note.created.millisecondsSinceEpoch,
+          'modified': note.modified.millisecondsSinceEpoch,
+          'revision': note.revision,
+        });
+      }
+    });
+  }
+
   Future<int> dataVersion() async =>
       Sqflite.firstIntValue(await (await _db).rawQuery('PRAGMA data_version'))!;
 

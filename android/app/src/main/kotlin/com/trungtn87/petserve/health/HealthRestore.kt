@@ -27,7 +27,10 @@ internal class HealthRestore(private val context: Context) : MethodChannel.Metho
                     val points = segments.indices.map { i ->
                         RidePoint(place[i * 2], place[i * 2 + 1], segments[i])
                     }
-                    result.success(RideDatabase.getInstance(context).restore(ride, points))
+                    val prefs = context.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
+                    result.success(RideDatabase.getInstance(context).restoreTrip(ride, points) {
+                        prefs.contains("flutter.health.drive.pending.z-${ride.startedAt}")
+                    })
                 }
                 else -> result.notImplemented()
             }

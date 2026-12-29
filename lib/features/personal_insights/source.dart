@@ -1,3 +1,4 @@
+import '../health/drive/health_drive.dart';
 import '../health/rides.dart';
 import '../health/sleep.dart';
 import '../health/steps.dart';
@@ -20,7 +21,7 @@ class InsightsSource {
       switch (rule) {
         case InsightRule.steps:
           const steps = StepsStore();
-          final data = await steps.read();
+          final data = await HealthDrive.shared.readSteps();
           return stepInsight(
             week,
             data,

@@ -23,12 +23,47 @@ Mở từ ô **Sức khỏe** ở Trang chủ, hoặc bật mục **Đạp xe** 
 
 ## Bước chân
 
-- Đọc từ Health Connect mỗi lần mở màn: hôm nay, 7 ngày, 30 ngày. Nhiều app cùng đếm thì Health Connect tự gộp.
-- Android 13 trở xuống cần cài app Health Connect. Từ Android 14 có sẵn trong máy.
-- Chưa có số liệu thì ghi rõ, không hiện số 0.
-- Mở Z ít nhất một lần mỗi 30 ngày để đọc và giữ số bước. Không xin quyền đọc nền.
-- Chọn **12 tháng** để xem cả ba biểu đồ trên máy, kể cả khi mất mạng. Chạm một cột để xem giá trị và số ngày có dữ liệu. Bước và giấc đêm tính trung bình, đạp xe cộng quãng đường theo ngày bắt đầu.
-- Mục tiêu bước đặt trong menu ba chấm, để trống là không dùng.
+- **Android 13 trở xuống** · Chạm **Bật đếm bước** và cho quyền **Hoạt động thể chất**. Đã có quyền thì Z tự đăng ký khi mở app. Android 8 và 9 không hỏi quyền này. Giờ ngủ vẫn có công tắc riêng.
+- Google Play services đếm trên máy từ lúc bật. Không cần đăng nhập để đếm. Google chỉ giữ tối đa 10 ngày khi còn đăng ký. Z đọc từ đầu ngày cách đây 9 ngày. **Nên mở Z có mạng mỗi ngày** vì đợi đủ 10 ngày có thể bỏ sót phần cuối của ngày đầu.
+- **Từ Android 14** · Cho Z đọc bước trong Health Connect. Khi đổi máy, đăng nhập cùng tài khoản Google để xem các ngày đã đồng bộ.
+- **Lịch sử bước chỉ ở Google Sheets** · Mở **Sức khỏe → Mở bảng → Theo ngày** để xem cột **Bước**. Sau khi đăng nhập, app chính chuyển số theo ngày của bản cũ lên bảng khi đồng bộ thành công. Z giữ nguyên tệp cũ. Không cần bấm **Chép về** cho bước chân.
+- **Khi mất mạng, chưa đăng nhập hoặc chưa liên kết được bảng** · Màn Sức khỏe, Chat, Z nổi và Phân tích chỉ có số điện thoại còn cung cấp. Biểu đồ **12 tháng** có thể thiếu ngày. Giấc ngủ và chuyến đạp trên máy vẫn xem được.
+- Mỗi ngày, Z lấy số cao nhất giữa điện thoại và bảng để tránh cộng trùng. Nếu hai máy đếm hai đoạn khác nhau trong ngày đổi máy, tổng có thể thiếu. Ngày chưa có số liệu để trống. Mục tiêu bước đặt trong menu ba chấm.
+
+### Khi đăng ký lại
+
+Z đọc trước khi đăng ký lại lúc khởi động máy, cập nhật app, được cấp lại quyền, mất đăng ký hoặc 24 giờ không có số mới. Google có thể chỉ trả số từ lần đăng ký gần nhất. Z không hủy đăng ký.
+
+Trong cùng phiên, Z giữ tạm số theo giờ trong RAM, lấy số cao hơn khi đọc lại cùng giờ. Khi tiến trình kết thúc, phần chưa lên Sheets có thể mất nếu Google không trả lại. Một khoảng vắt qua nửa đêm khi đổi múi giờ có thể được tính sang ngày khác. Xem **Đã lưu lúc** trước khi đổi máy.
+
+### Kiểm tra bằng số giả
+
+`RecordingTest` dùng nguồn giả để thử đăng ký, mở lại phiên, chuyển ngày, cùng một lượt đi ở Việt Nam, Ấn Độ và Nepal, giới hạn 10 ngày, hai engine và chuyển sang Android 14. Để chụp lại thẻ ở 375 × 667, đặt `HEALTH_PREVIEW` trỏ tới thư mục trống có sẵn rồi chạy `flutter test test/health_test.dart`.
+
+| Thẻ Bước chân | Sáng | Tối, chữ 160% |
+|---|---|---|
+| Trước thay đổi · a3c16bd | [Sáng](tu-dem-buoc/steps-denied.png) | [Tối](tu-dem-buoc/steps-denied-dark.png) |
+| Chưa cấp quyền | [Sáng](tu-dem-buoc/steps-activity.png) | [Tối](tu-dem-buoc/steps-activity-dark.png) |
+| Android không hỏi nữa | [Sáng](tu-dem-buoc/steps-blocked.png) | [Tối](tu-dem-buoc/steps-blocked-dark.png) |
+| Cần cập nhật | [Sáng](tu-dem-buoc/steps-playServices.png) | [Tối](tu-dem-buoc/steps-playServices-dark.png) |
+| Vừa bật | [Sáng](tu-dem-buoc/steps-counting.png) | [Tối](tu-dem-buoc/steps-counting-dark.png) |
+| Ngày đầu có số | [Sáng](tu-dem-buoc/steps-ok.png) | [Tối](tu-dem-buoc/steps-ok-dark.png) |
+
+[Màn 12 tháng khi chưa đọc được Google Sheets](tu-dem-buoc/steps-offline.png)
+
+Thư viện 21.2.0 có đúng tên lớp và hằng đã chọn, nhưng không công bố mã lỗi riêng cho mất đăng ký. Z nhận biết thông báo chưa đăng ký trong lỗi của Google và có thêm mốc 24 giờ không có số mới. Cần thử trên điện thoại để biết hành vi thực của Google Play services sau khi khởi động lại.
+
+### Thử đếm bước trên điện thoại
+
+Chưa xác nhận độ chính xác trên điện thoại. Kiểm tra nguồn đếm trước, rồi mới đối chiếu với bảng.
+
+- [ ] Cài đè, bấm **Bật đếm bước** nếu chưa có quyền. Tạm ngắt mạng để chỉ xem số điện thoại. Ghi số đầu, đi đúng 100 bước đếm tay, chờ số ổn định rồi mở lại. Lấy số cuối trừ số đầu. Thử ba lượt.
+- [ ] Đứng yên và mở lại hai lần. Kiểm tra số đã ổn định có tự tăng không.
+- [ ] Khóa máy, bỏ túi, đi 10 phút rồi xem.
+- [ ] Khởi động lại máy, đi thêm, xem số có tiếp tục tăng không.
+- [ ] Bật lại mạng và đăng nhập Google. Sau khi đồng bộ, so số trên thẻ, cột **Bước** và câu trả lời “hôm nay mình đi bao nhiêu bước” trong Chat và Z nổi.
+
+**Quay lại** · Hoàn nguyên PR và dựng bản có số build cao hơn. Tệp cũ giữ nguyên phiên bản. Nếu từng cài bản nháp tạo kho v2, bản quay lại phải có `onDowngrade` giữ bảng `days`. Không xóa dữ liệu hay bảng trên Drive.
 
 ## Giờ ngủ (2.14.0)
 
@@ -45,33 +80,36 @@ Mở từ ô **Sức khỏe** ở Trang chủ, hoặc bật mục **Đạp xe** 
 | Dữ liệu | Ở đâu |
 |---|---|
 | Chuyến đạp và đường đi | `rides.db` trên máy. Drive giữ thông số chuyến trong bảng và đường đi trong tệp GPX riêng |
-| Bước chân | Android giữ kết quả đọc từ Health Connect trong `health_days.db`, app lưu số theo ngày trên Drive |
-| Mục tiêu bước | Cài đặt của app trên máy |
+| Bước chân | Chỉ Google Sheets giữ lịch sử theo ngày. Z không tạo hoặc ghi thêm vào `health_days.db` |
+| Mục tiêu bước | Cài đặt của app trên máy. Khi bật tự lưu các nhóm mới, mục tiêu nằm trong bản cài đặt của Bộ nhớ của Z |
 | Giờ ngủ | `sleep.db` trên máy. Drive giữ cả giấc phụ, nguồn và dấu thiếu đoạn. Đêm đã xóa được giữ ẩn 7 ngày để máy không ghi lại, rồi bỏ hẳn |
 
-Quyền: `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`, `FOREGROUND_SERVICE_LOCATION`, `health.READ_STEPS`, `ACTIVITY_RECOGNITION`. Thư viện: `flutter_map`, `latlong2`, `connect-client`, `play-services-location`. Android tối thiểu tăng từ 7 lên 8.
+Quyền: `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`, `FOREGROUND_SERVICE_LOCATION`, `health.READ_STEPS`, `ACTIVITY_RECOGNITION`. Thư viện: `flutter_map`, `latlong2`, `connect-client`, `play-services-location`, `play-services-fitness:21.2.0` (Recording API trên máy). Android tối thiểu tăng từ 7 lên 8.
 
 ## Trên Drive
 
 Từ 2.42.0+4084, đăng nhập Google trong Z là tự lưu. Chưa đăng nhập thì chạm **Trên Drive** cuối màn để tới phần đăng nhập. Không có yêu cầu về sức khỏe tới Drive khi đăng xuất. Tin Chat sức khỏe vẫn chỉ ở máy. Z không ghi số hay tọa độ vào nhật ký lỗi.
 
-- App chính lưu khi mở hoặc trở lại sau 3 giờ, sau khi sửa, xóa hoặc kết thúc chuyến. Nếu kết thúc bằng thông báo lúc app đóng, mở lại để lưu. Z nổi có thể bổ sung lịch sử bước trên máy. Không đồng bộ nền. Kiểm tra dòng **Đã lưu lúc** trước khi đổi máy.
+- App chính lưu khi mở hoặc trở lại sau 3 giờ, sau khi sửa, xóa hoặc kết thúc chuyến. Nếu kết thúc bằng thông báo lúc app đóng, mở lại để lưu. Z nổi chỉ đọc số bước. Không đồng bộ nền. Kiểm tra dòng **Đã lưu lúc** trước khi đổi máy.
 - **Mở bảng** hoặc vào **PetServe Z → Sức khỏe → PetServe Z sức khỏe** trên máy tính. Hai trang **Theo ngày** và **Chuyến đạp** dùng ngày và giờ địa phương lúc thức dậy hoặc bắt đầu chuyến. Có thể thêm cột, đổi thứ tự và vẽ biểu đồ. Giữ nguyên tên các cột Z, cả cột ẩn. Ô trống là chưa có số. Từ chuyến đầu tiên, ngày có hoạt động nhưng không ghi chuyến có 0 km và 0 chuyến.
 - Thư mục **Đường đi** giữ GPX 1.1 theo giờ bắt đầu. Mỗi đoạn có tín hiệu là một đoạn riêng, không thêm giờ từng điểm. Chuyến đang ghi hoặc đang chờ chọn lưu chưa lên Drive.
-- Máy thiếu số không làm mất bản trên Drive. Trước lần ghi đầu của máy này, Z lấy số bước lớn hơn và giữ giờ ngủ, chuyến đạp đã có trên Drive. Nếu đổi tài khoản, trùng tên, đổi tên, thiếu cột hay mất bảng hoặc thư mục, khôi phục đúng mục, tên và tài khoản rồi **Thử lại**.
+- Máy thiếu số không làm mất bản trên Drive. Mỗi lần lưu, Z chỉ ghi số bước nếu cao hơn số đã đọc trên bảng. Lần đầu trên máy mới vẫn giữ giờ ngủ và chuyến đạp đã có trên Drive. Nếu đổi tài khoản, trùng tên, đổi tên, thiếu cột hay mất bảng hoặc thư mục, khôi phục đúng mục, tên và tài khoản rồi **Thử lại**.
 
 ### Xóa và lấy lại
 
 Xóa chuyến sẽ bỏ dòng chuyến, tính lại tổng ngày và đưa đúng tệp GPX của Z vào thùng rác. Xóa giờ ngủ sẽ cập nhật các giấc còn lại hoặc xóa phần ngủ trong ngày. **Xóa hết giờ ngủ** khi đã đăng nhập cho chọn **Chỉ trên máy** hoặc **Xóa cả hai**. Bản chỉ giữ trên Drive không tự hiện lại. Giấc mới do máy đoán hoặc gửi lại không thay đêm đã giữ trên Drive. Bạn vẫn có thể sửa hay xóa đêm đó trong Z. Khi mất mạng hoặc đăng xuất, Z giữ lệnh xóa trên máy để làm nốt khi kết nối đúng tài khoản cũ. Không gỡ app khi còn lệnh chưa gửi.
 
-Trên máy mới, đăng nhập cùng tài khoản rồi chọn **Lấy lại từ Drive**. Có thể bỏ qua gợi ý. Xem khoảng ngày, số ngày, chuyến, đường đi và dòng hỏng trước khi bấm **Chép về**. Z giữ bước đã có, bỏ qua giấc chồng giờ và chuyến trùng giờ bắt đầu. Đường đi hỏng hoặc mất vẫn giữ được chuyến. Dòng có lỗi hiện tên trang và số dòng. Nếu chỉ hỏng phần ngủ, Z vẫn lấy bước chân và ngược lại. Khi nhiều giấc trên Drive chồng giờ, Z chép giấc bạn đã sửa trước rồi ưu tiên giấc dài hơn. Nếu gián đoạn, chạy lại để chép phần thiếu.
-
-Để quay lại, hoàn nguyên PR rồi dựng bản có số cao hơn. Bản cũ bỏ qua dữ liệu trên Drive và `health_days.db`, cả hai vẫn còn.
+Để lấy lại giấc ngủ và chuyến đạp trên máy mới, đăng nhập cùng tài khoản rồi chọn **Lấy lại từ Drive**. Có thể bỏ qua gợi ý. Xem khoảng ngày, số ngày, chuyến, đường đi và dòng hỏng trước khi bấm **Chép về**. Bước chân đọc trực tiếp từ Sheets. Z bỏ qua giấc chồng giờ. Đường đi hỏng hoặc mất vẫn giữ được chuyến. Từ [Đợt 04](BO-NHO-THONG-NHAT-04.md), lần chép sau có thể bổ sung GPS nếu chuyến đã kết thúc, khớp thông số, chưa có điểm và không chờ xóa. Z giữ nguyên quãng đường, không nhân đôi chuyến hoặc nối vào đường dở. Dòng có lỗi hiện tên trang và số dòng. Nếu chỉ hỏng phần ngủ, Z vẫn lấy bước chân và ngược lại. Khi nhiều giấc trên Drive chồng giờ, Z chép giấc bạn đã sửa trước rồi ưu tiên giấc dài hơn. Nếu gián đoạn, chạy lại để chép phần thiếu.
 
 ### Kiểm tra với dữ liệu giả
 
-- `health_drive_test.dart` dùng HTTP giả cho Drive và Sheets, thử cả khi mất từng phản hồi. `health_restore_test.dart` kiểm tra chép lại, giữ số trên máy, GPX hỏng và xem trước. Đặt `HEALTH_PREVIEW` trỏ tới thư mục trống có sẵn rồi chạy `flutter test test/health_restore_test.dart` để xuất ảnh, dữ liệu hai trang và GPX giả.
-- `HealthDaysTest` thử mở lại kho ngày. `HealthRestoreTest` thử giấc chồng giờ, máy đoán lại và lỗi giữa lúc ghi điểm. Các test Android dùng Robolectric.
+- `health_drive_test.dart` dùng HTTP giả cho Drive và Sheets, thử cả khi mất từng phản hồi. `health_restore_test.dart` kiểm tra chép lại giấc ngủ và chuyến đạp, GPX hỏng và xem trước. Đặt `HEALTH_PREVIEW` trỏ tới thư mục trống có sẵn rồi chạy `flutter test test/health_restore_test.dart` để xuất ảnh, dữ liệu hai trang và GPX giả.
+- `HealthDaysTest` đối chiếu từng byte tệp cũ trước và sau khi đọc. `HealthRestoreTest` kiểm tra kênh chép về không ghi bước, giấc chồng giờ, máy đoán lại và lỗi giữa lúc ghi điểm. Các test Android dùng Robolectric.
+
+| Hộp thoại Chép về | Sáng | Tối, chữ 140% |
+|---|---|---|
+| Trước khi sửa | [Sáng](tu-dem-buoc/restore-before.png) | [Tối](tu-dem-buoc/restore-before-dark.png) |
+| Sau khi sửa | [Sáng](tu-dem-buoc/restore.png) | [Tối](tu-dem-buoc/restore-dark.png) |
 
 ### Thử Drive trên điện thoại
 
@@ -86,9 +124,10 @@ Trên máy mới, đăng nhập cùng tài khoản rồi chọn **Lấy lại t�
 Gõ hoặc nói “tuần này mình ngủ thế nào” trong Chat của app hoặc Z nổi. Z chỉ nhận câu hỏi rõ về số của mình. Muốn chắc chắn, hãy bắt đầu bằng `Sức khỏe:`. Trong app, chạm gợi ý này ở đầu hàng rồi nhập câu hỏi. Z nổi không có hàng gợi ý. Có thể hỏi nối “tuần trước thì sao” trong 10 phút. Nếu Z nổi không đọc được bước chân, mở app Z và hỏi lại.
 
 - Điện thoại tính sẵn số tổng, trung bình và mức độ đầy đủ cho 7 ngày, 7 ngày trước đó và 30 ngày. Bước hôm nay chưa hết ngày nên đứng riêng. Đêm qua tính theo ngày thức dậy. Giờ ngủ là ước đoán. Thiếu số thì Z nói rõ. Không có số ở phần nào thì trả lời ngay trên máy.
-- Khi có số, Z gửi câu hỏi và số của phần được hỏi cho Gemini miễn phí. Nếu Gemini lỗi, C1 có thể chuyển đúng nội dung cho Claude khi đã bật dự phòng, có khóa và còn lượt. Khi Gemini đang nghỉ, có thể chỉ gửi Claude. Câu nối kèm tối đa 3 cặp tin riêng trong 10 phút. Không gửi bản đồ, vị trí, các mốc giờ, danh sách từng ngày, bộ nhớ chung hay tin thường.
-- Chạm **Đã gửi** để xem nguyên văn số đã gửi. Máy chủ trả lỗi vẫn có thể đã nhận dữ liệu. Không thu hồi được số đã gửi. Câu hỏi, trả lời và lỗi được đánh dấu **Chỉ trên máy**, tìm và xóa trong Lịch sử chat. Xóa phiên cũng xóa tin thường của phiên trên Drive nếu có.
-- Câu chưa rõ ý xem số vẫn đi theo Chat thường hoặc MoneyFlow. Ví dụ “mình đi ngủ đây” là tin thường, “hôm nay mua gối ngủ 300k” mở MoneyFlow. Khi đổi phiên từ nơi khác, Z tải lại lịch sử và giữ chữ đang gõ để bạn gửi lại.
+- Từ [Đợt 02](XU-LY-TAI-MAY-02.md), Z trả kết quả tại máy. Không gửi câu hỏi hay số tổng cho Gemini hoặc Claude. Câu hỏi và câu trả lời sức khỏe vẫn là tin riêng trên máy. Đồng bộ bảng sức khỏe và tệp GPX là luồng riêng khi đã kết nối Drive.
+- “Hôm nay mua gối ngủ 300k” vẫn mở MoneyFlow. Với câu chưa nhận diện được, Z giữ chữ để bạn sửa. Đổi phiên từ nơi khác sẽ tải lại lịch sử và giữ nội dung đang gõ.
+
+### Tư liệu bản cũ trước Đợt 02
 
 Ảnh trước khi sửa trên `f0c2238` gồm [Sức khỏe](health-chat/before-health.png), [Chat sáng](health-chat/before-sent.png) và [Chat tối](health-chat/before-dark.png). Ảnh sau khi sửa ở 375 × 667 với số giả gồm [dòng hướng dẫn](health-chat/health.png), [Đã gửi](health-chat/sent.png) và [nền tối, chữ lớn](health-chat/sent-dark.png). Đối chiếu hai yêu cầu trên máy chủ giả khi cả hai model Gemini trả 429 trong [Gemini](health-chat/gemini.json) và [Claude](health-chat/claude.json).
 
@@ -120,7 +159,7 @@ Cân nặng, giấc ngủ từ Health Connect, nhịp tim, huyết áp, calo, nh
 ## Thử trên điện thoại
 
 - [ ] Cài đè, mở Trang chủ và ô Sức khỏe.
-- [ ] Cho quyền bước chân, so số hôm nay với Health Connect.
+- [ ] Từ Android 14, cho quyền bước chân, so số hôm nay với Health Connect.
 - [ ] Bắt đầu chuyến, cho quyền vị trí, chờ thông báo hiện km.
 - [ ] Đạp một đoạn đã biết độ dài, khóa màn hình giữa chừng, mở app khác vài phút. So km và đường vẽ trên bản đồ.
 - [ ] Bật chế độ máy bay, mở lại chuyến: vẫn thấy đường đi, km và thời gian.

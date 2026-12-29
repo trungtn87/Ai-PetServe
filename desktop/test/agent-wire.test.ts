@@ -6,6 +6,8 @@ import { test } from 'node:test';
 import { ClaudeClient, claudeId } from '../src/agent/claude.js';
 import { GeminiClient, SKIP_SIGNATURE } from '../src/agent/gemini.js';
 import { ModelError, type FetchLike, type Turn } from '../src/agent/types.js';
+import { AgentService } from '../src/agent/service.js';
+import { JobStore } from '../src/agent/jobs.js';
 import { jobRoutes } from '../src/remote/commands.js';
 import { callJobs, ControlUnavailable, startControl } from '../src/remote/control.js';
 import { agentRig, answer, call, finished, waiting, waitJob } from './agent-fakes.js';
@@ -106,7 +108,30 @@ async function paired(rig: Rig): Promise<{ phone: FakePhone; deskKey: string }> 
   return { phone, deskKey: state.desk.publicKey };
 }
 
-test('điện thoại giao việc, xem, duyệt và dừng qua lệnh có chữ ký; lệnh lạ, giả và gửi lại bị từ chối', async () => {
+test('02D signed phone requests stop before loading keys, MCP or model HTTP', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'zdesk-paused-'));
+  const seen: string[] = [];
+  const jobs = new AgentService({
+    deskName: 'PC', store: new JobStore(path.join(dir, 'history.json')),
+    load: async () => { seen.push('load'); throw Error('unexpected setup'); },
+    builtins: () => { seen.push('tools'); return []; },
+    fetchFn: async url => { seen.push(url); throw Error('unexpected HTTP'); },
+  });
+  await jobs.start();
+  const rig = await makeRig({ jobs });
+  rig.clock.now = Date.now();
+  const { phone, deskKey } = await paired(rig);
+  const send = async (envelope: unknown) => readReply((await rig.agent.command(envelope)).body, deskKey);
+  const envelope = phone.command('job.submit', { params: { text: 'Mẫu', requestId: 'req-phone-0001' } });
+  assert.equal((await send(envelope)).error?.code, 'JOBS_OFF');
+  assert.equal((await send(envelope)).error?.code, 'REPLAY');
+  assert.equal((await send(phone.command('job.decide', { params: { jobId:'job_1', approvalId:'ap_1', approve:true } }))).error?.code, 'JOBS_OFF');
+  assert.deepEqual(await jobs.list(), []);
+  assert.deepEqual(seen, []);
+  await jobs.close();
+});
+
+test('hàng giả cô lập, điện thoại giao việc, xem, duyệt và dừng qua lệnh có chữ ký; lệnh lạ, giả và gửi lại bị từ chối', async () => {
   const jobs = await agentRig({ gemini: [call('desk_power_shutdown'), answer('Đã hẹn tắt máy.'), call('desk_power_sleep')] });
   const rig = await makeRig({ jobs: jobs.service });
   rig.clock.now = Date.now();

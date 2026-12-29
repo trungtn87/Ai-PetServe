@@ -33,6 +33,27 @@ class _Brain implements AiBrainProvider {
   }
 }
 
+class _SlowStorage extends InMemoryChatRepository {
+  final write = Completer<void>();
+  Completer<void>? reply;
+  int replies = 0;
+  int attempts = 0;
+
+  @override
+  Future<ChatMessage?> insertMessageIfSession(
+    ChatMessage message,
+    int session,
+  ) async {
+    if (message.role == ChatRole.user) {
+      attempts++;
+      await write.future;
+    } else if (replies++ == 0) {
+      await reply?.future;
+    }
+    return super.insertMessageIfSession(message, session);
+  }
+}
+
 class _Bridge implements OverlayBridge {
   final incoming = StreamController<OverlayMessage>.broadcast();
   @override
@@ -74,23 +95,166 @@ MiniChatPanel panel(
 );
 
 void main() {
-  for (final code in ['CLAUDE_TIMEOUT', 'CLAUDE_HTTP_529']) {
-    testWidgets('$code remains visible for a normal AI turn', (tester) async {
+  for (final overlay in [false, true]) {
+    const original = '  Bật giữ pet để nói  ';
+    Widget chat(_SlowStorage repo, _Brain brain, TextEditingController draft) =>
+        host(
+          SizedBox(
+            width: 332,
+            height: 430,
+            child: panel(
+              repo,
+              brain: brain,
+              draft: draft,
+              open: overlay ? () async => true : null,
+            ),
+          ),
+        );
+
+    Future<void> submit(WidgetTester tester) async {
+      await tester.enterText(find.byType(TextField), original);
+      await tester.testTextInput.receiveAction(TextInputAction.send);
+      await tester.pump();
+    }
+
+    testWidgets(
+      '01E local commit during collapse clears only the saved text, overlay=$overlay',
+      (tester) async {
+        final repo = _SlowStorage();
+        final brain = _Brain();
+        final draft = TextEditingController();
+        addTearDown(draft.dispose);
+        await tester.pumpWidget(chat(repo, brain, draft));
+        await tester.pumpAndSettle();
+        await submit(tester);
+        expect(draft.text, original);
+        await tester.pumpWidget(const SizedBox());
+        repo.write.complete();
+        await tester.pump();
+        await tester.pumpWidget(chat(repo, brain, draft));
+        await tester.pumpAndSettle();
+        expect(draft.text, isEmpty);
+        expect(repo.attempts, 1);
+        expect((await repo.getAllMessages()).first.content, original.trim());
+        expect(brain.pending, isEmpty);
+        await tester.pumpAndSettle();
+        expect(await repo.countMessages(), 2);
+      },
+    );
+
+    testWidgets('01E storage failure preserves exact draft, overlay=$overlay', (
+      tester,
+    ) async {
+      final repo = _SlowStorage();
+      final brain = _Brain();
+      final draft = TextEditingController();
+      addTearDown(draft.dispose);
+      await tester.pumpWidget(chat(repo, brain, draft));
+      await tester.pumpAndSettle();
+      await submit(tester);
+      expect(repo.attempts, 1);
+      expect(draft.text, original);
+      repo.write.completeError(StateError('test'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Chưa lưu được tin'), findsOneWidget);
+      expect(draft.text, original);
+      expect(brain.pending, isEmpty);
+      expect(await repo.countMessages(), 0);
+    });
+
+    testWidgets(
+      '01E/01F keep newer draft and never retry after local reply failure, overlay=$overlay',
+      (tester) async {
+        final repo = _SlowStorage();
+        final brain = _Brain();
+        final draft = TextEditingController();
+        addTearDown(draft.dispose);
+        await tester.pumpWidget(chat(repo, brain, draft));
+        await tester.pumpAndSettle();
+        await submit(tester);
+        repo.reply = Completer<void>();
+        await tester.enterText(find.byType(TextField), 'nháp B');
+        await tester.testTextInput.receiveAction(TextInputAction.send);
+        await tester.pump();
+        repo.write.complete();
+        await tester.pump();
+        expect(brain.pending, isEmpty);
+        expect(repo.replies, 1);
+        expect(draft.text, 'nháp B');
+        repo.reply!.completeError(StateError('fake'));
+        await tester.pumpAndSettle();
+        expect(find.textContaining('Tin đã lưu trên máy'), findsOneWidget);
+        expect(draft.text, 'nháp B');
+        expect(repo.attempts, 1);
+        expect((await repo.getAllMessages()).single.content, original.trim());
+      },
+    );
+
+    testWidgets(
+      '01E session changes while saving, keep separate across collapse, overlay=$overlay',
+      (tester) async {
+        final repo = _SlowStorage();
+        final brain = _Brain();
+        final draft = TextEditingController();
+        addTearDown(draft.dispose);
+        await tester.pumpWidget(chat(repo, brain, draft));
+        await tester.pumpAndSettle();
+        await submit(tester);
+        await ConversationEvents.clear(repo);
+        await tester.pump();
+        repo.write.complete();
+        await tester.pumpAndSettle();
+        await tester.pumpWidget(const SizedBox());
+        await tester.pumpWidget(chat(repo, brain, draft));
+        await tester.pumpAndSettle();
+        expect(draft.text, isEmpty);
+        expect(brain.pending, isEmpty);
+        expect(await repo.countMessages(), 0);
+        expect(find.byTooltip('Sao chép nháp'), findsOneWidget);
+        final messenger = tester.binding.defaultBinaryMessenger;
+        String? copied;
+        messenger.setMockMethodCallHandler(SystemChannels.platform, (
+          call,
+        ) async {
+          if (call.method == 'Clipboard.setData') {
+            copied = call.arguments['text'] as String;
+          }
+          return null;
+        });
+        addTearDown(
+          () =>
+              messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+        );
+        await tester.tap(find.byTooltip('Sao chép nháp'));
+        await tester.pumpAndSettle();
+        expect(copied, original);
+        await tester.tap(find.byTooltip('Bỏ nháp'));
+        await tester.pumpAndSettle();
+        expect(find.byTooltip('Sao chép nháp'), findsNothing);
+      },
+    );
+  }
+
+  for (final prompt in [
+    'Kể một câu chuyện về âm nhạc',
+    'Phân tích chuyên sâu tài liệu',
+  ]) {
+    testWidgets('preserve an unsupported draft locally · $prompt', (
+      tester,
+    ) async {
       final repo = InMemoryChatRepository();
       final brain = _Brain();
       await tester.pumpWidget(host(panel(repo, brain: brain)));
       await tester.pumpAndSettle();
-      const prompt = 'Kể một câu chuyện về âm nhạc';
       await tester.enterText(find.byType(TextField), prompt);
       await tester.testTextInput.receiveAction(TextInputAction.send);
-      await tester.pump();
-      brain.pending[prompt]!.complete(
-        AiResponse(text: 'AI error', errorCode: code, isError: true),
-      );
       await tester.pumpAndSettle();
-      final reply = (await repo.readConversation()).messages.last;
-      expect(brain.pending.keys, [prompt]);
-      expect(reply.content, 'AI error');
+      expect(brain.pending, isEmpty);
+      expect(await repo.countMessages(), 0);
+      expect(
+        tester.widget<TextField>(find.byType(TextField)).controller!.text,
+        prompt,
+      );
     });
   }
 
@@ -297,12 +461,9 @@ void main() {
         await tester.enterText(find.byType(TextField), 'lúc bảy giờ chiều');
         await tester.tap(find.byIcon(Icons.arrow_upward_rounded));
         await tester.pump();
-        expect(brain.pending.keys, ['lúc bảy giờ chiều']);
-        brain.pending.values.single.complete(
-          const AiResponse(text: 'Đã nhận.'),
-        );
-        await tester.pumpAndSettle();
-        expect(await repo.countMessages(), 2);
+        expect(brain.pending, isEmpty);
+        expect(draft.text, 'lúc bảy giờ chiều');
+        expect(await repo.countMessages(), 0);
         await tester.pumpWidget(const SizedBox());
         messenger.setMockMethodCallHandler(VoiceInput.channel, null);
         draft.dispose();
@@ -361,7 +522,7 @@ void main() {
     );
   }
 
-  testWidgets('only interpreter mode can change the microphone language', (
+  testWidgets('old interpreter cannot change the microphone language', (
     tester,
   ) async {
     SharedPreferences.setMockInitialValues({});
@@ -390,15 +551,22 @@ void main() {
       await tester.pumpAndSettle();
     }
 
+    await repo.insertMessage(
+      ChatMessage.now(role: ChatRole.user, content: 'Bật phiên dịch'),
+    );
+    await (await SharedPreferences.getInstance()).setString(
+      'voice.language',
+      'ja-JP',
+    );
     await send('Nghe tiếng Trung');
-    expect(await VoiceInput.language(), 'vi-VN');
+    expect(await VoiceInput.language(), 'ja-JP');
     await listen();
     await send('Bật phiên dịch');
     await send('Z, nghe tiếng Nhật');
     await listen();
     await send('Dừng phiên dịch');
     await listen();
-    expect(languages, ['vi-VN', 'ja-JP', 'vi-VN']);
+    expect(languages, ['vi-VN', 'vi-VN', 'vi-VN']);
   });
 
   testWidgets('denying microphone access keeps the draft editable', (
@@ -479,7 +647,7 @@ void main() {
   );
 
   testWidgets(
-    '332dp input Gemini button opens externally while yellow send still sends to Z',
+    '332dp input Gemini button opens externally only on direct tap, send preserves the draft',
     (tester) async {
       final repo = InMemoryChatRepository();
       final brain = _Brain();
@@ -510,17 +678,14 @@ void main() {
       await tester.tap(find.byIcon(Icons.arrow_upward_rounded));
       await tester.pump();
       await tester.pump();
-      expect(brain.pending.containsKey('send this to Z'), isTrue);
+      expect(brain.pending, isEmpty);
       expect(externalLaunches, 1);
       await tester.tap(button);
       await tester.pump();
       expect(externalLaunches, 2);
-      expect(brain.pending.length, 1);
-      brain.pending['send this to Z']!.complete(
-        const AiResponse(text: 'reply from Z'),
-      );
-      await tester.pumpAndSettle();
-      expect(find.text('reply from Z'), findsOneWidget);
+      expect(brain.pending, isEmpty);
+      expect(find.text('send this to Z'), findsOneWidget);
+      expect(await repo.countMessages(), 0);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
     },
@@ -631,7 +796,8 @@ void main() {
   testWidgets(
     'send A in overlay, clear in app, send B, late A cannot restore UI or memory',
     (tester) async {
-      final repo = InMemoryChatRepository();
+      final repo = _SlowStorage()..write.complete();
+      repo.reply = Completer<void>();
       final bridge = _Bridge();
       final brain = _Brain();
       final overlay = find.byKey(const Key('overlay'));
@@ -671,13 +837,14 @@ void main() {
         await tester.pump();
       }
 
-      await send('A');
-      expect(brain.pending.containsKey('A'), isTrue);
+      const a = 'Bật giữ pet để nói';
+      const b = 'Đọc lại';
+      const replyB = 'Chưa có câu trả lời để đọc.';
+      await send(a);
+      expect(repo.replies, 1);
+      expect(brain.pending, isEmpty);
       await tester.pump(const Duration(milliseconds: 500));
-      expect(
-        find.descendant(of: app, matching: find.text('A')),
-        findsOneWidget,
-      );
+      expect(find.descendant(of: app, matching: find.text(a)), findsOneWidget);
       await tester.tap(
         find.descendant(
           of: app,
@@ -688,24 +855,19 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
       await tester.tap(find.text('Bắt đầu hội thoại mới'));
       await tester.pump(const Duration(milliseconds: 300));
-      expect(find.text('A'), findsNothing);
-      await send('B');
-      expect(brain.contexts['B'], isEmpty);
-      brain.pending['B']!.complete(const AiResponse(text: 'reply B'));
-      await tester.pump();
-      await tester.pump();
-      brain.pending['A']!.complete(const AiResponse(text: 'late reply A'));
+      expect(find.text(a), findsNothing);
+      await send(b);
+      expect(brain.contexts, isEmpty);
+      expect(repo.replies, 2);
+      repo.reply!.complete();
       await tester.pump(const Duration(milliseconds: 500));
-      expect((await repo.getAllMessages()).map((m) => m.content), [
-        'B',
-        'reply B',
-      ]);
-      expect(find.text('A'), findsNothing);
-      expect(find.text('late reply A'), findsNothing);
-      expect(find.text('reply B'), findsNWidgets(2));
+      expect((await repo.getAllMessages()).map((m) => m.content), [b, replyB]);
+      expect(find.text(a), findsNothing);
+      expect(find.textContaining('Giữ Z giờ mở menu'), findsNothing);
+      expect(find.text(replyB), findsNWidgets(2));
       await ConversationEvents.clear(repo, bridge: bridge);
       await tester.pump();
-      expect(find.text('reply B'), findsNothing);
+      expect(find.text(replyB), findsNothing);
       await tester.pumpWidget(const SizedBox());
       await bridge.dispose();
     },

@@ -156,6 +156,9 @@ test('giao diện: mở cửa sổ, chặn trang lạ, gọi các chức năng, 
     assert.equal((await api('app/info', {}, { origin: 'http://evil.example' })).status, 403, 'trang lạ');
     assert.equal(hostHeader, `127.0.0.1:${launch.port}`);
 
+    for (const action of ['models', 'submit', 'decide']) {
+      assert.match((await api('agent/' + action, { vendor: 'gemini', text: 'Mẫu' })).error!, /tạm tắt/);
+    }
     assert.match((await api('agent/setKey', { name: 'gemini', value: 'x' })).error!, /Khóa không đúng dạng/);
     const info = await api('app/info');
     assert.equal(info.ok, true, info.error);

@@ -152,7 +152,8 @@ test('lệnh notice.* bị từ chối khi điện thoại lạ, chưa ghép c�
 test('cổng zdesk notify: chỉ nghe 127.0.0.1, cần mã cục bộ, máy khác không vào được', async () => {
   const folder = await dir();
   const state = new StateStore(path.join(folder, 'state.json'));
-  const store = new NoticeStore(path.join(folder, 'n.json'));
+  // Thử xác thực cổng vào ban ngày, kể cả khi CI chạy trong giờ yên lặng.
+  const store = new NoticeStore(path.join(folder, 'n.json'), () => at(10));
   const srv = await startNoticeServer({ store, state, port: 0 });
   try {
     const port = (srv.server.address() as import('node:net').AddressInfo).port;

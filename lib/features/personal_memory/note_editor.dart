@@ -322,7 +322,7 @@ class _NoteEditorState extends State<NoteEditor> {
             padding: const EdgeInsets.all(16),
             children: [
               Text(
-                '${(note?.source ?? widget.source).label} · Chỉ trên máy',
+                '${(note?.source ?? widget.source).label} · Ghi chú riêng',
                 style: Theme.of(context).textTheme.labelLarge,
               ),
               const SizedBox(height: 16),

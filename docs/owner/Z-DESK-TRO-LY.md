@@ -1,5 +1,8 @@
 # Z Desk · Tuyển, dạy và giao việc cho trợ lý
 
+**Cập nhật khi tích hợp Đợt 02 và 04.** Chat và giọng nói thông thường xử lý trên máy. Việc AI có công cụ tạm dừng, giữ lịch sử và nút dừng. Trợ lý 0.6 vẫn dùng được khi bạn bật. Mở, xem danh sách và xem trước không gọi AI. Chỉ dùng AI khi bạn chủ động bấm gợi ý, giao báo cáo hoặc xác nhận sửa hay giao lại. Telegram đã ghép vẫn cần bấm nút giao. Không tự chạy lại báo cáo bị gián đoạn.
+
+
 **Z Desk 0.6 · Đã duyệt triển khai, chờ thử thiết bị.** [Hướng dẫn bản thử](../../desktop/TRO-LY.md). Đối chiếu nhánh [main tại 749e293](https://github.com/trungtn87/Ai-PetServe/tree/749e2936c60dbae2eef18945a4c8b933dc16a14e), Z Desk 0.5.0. Tình huống dưới đây dùng dữ liệu giả. Tên lệnh, tệp và giới hạn mới là đề xuất.
 
 [Quyết định đã chốt](DECISIONS.md) · [Z Desk hiện tại](../../desktop/README.md) · [Lộ trình](../ROADMAP.md) · [Mini Chat](UX.md) · [Nghiệm thu](VALIDATION.md)
@@ -186,7 +189,7 @@ Các nhóm sau là hợp đồng thiết kế cho nhánh triển khai.
 - [ ] Thử trên Windows với hồ sơ cách ly đã được kiểm định, tài khoản được phép, DPAPI, tiến trình con và mạng thật. Thử nhận trên Android khi khóa máy, có chuông, app và Z nổi đồng thời. Xác minh Telegram thật khi được giao.
 - [ ] Owner nghiệm thu. Chưa cài thiết bị, chưa phát hành.
 
-**Bằng chứng kỹ thuật.** Node 24.22.3, múi giờ Việt Nam, 151 ca đạt và ba ca dành riêng Windows bỏ qua. Lần chạy UTC trong giờ yên lặng gặp ca thông báo cũ đòi hiện ngay. Giữ nguyên giờ yên lặng và bài kiểm tra. Flutter 3.50.1 phân tích sạch, toàn bộ 945 ca đạt và một ca chụp ảnh tùy chọn. Chạy lại 78 ca liên quan sau phần giữ nháp, có bật ca chụp ảnh. Hai tệp kiểm thử Apps Script đạt. Đã dựng gói Flutter, chưa ký APK. Trình duyệt cục bộ thử tuyển, giao, duyệt và đổi AI với dữ liệu giả.
+**Bằng chứng kỹ thuật.** Node 24.22.3 trên Linux, cả giờ UTC và giờ Việt Nam đều đạt 151 ca, bỏ qua ba ca dành riêng cho Windows. [Ca xác thực cổng thông báo](../../desktop/test/notices.test.ts) dùng đồng hồ giả lúc 10 giờ để chạy được cả ban đêm. Ca riêng vẫn kiểm tra tin thường chờ đến 7 giờ sáng và tin gấp đi ngay. Flutter 3.50.1 phân tích sạch, toàn bộ 945 ca đạt và một ca chụp ảnh tùy chọn. Chạy lại 78 ca liên quan sau phần giữ nháp, có bật ca chụp ảnh. Hai tệp kiểm thử Apps Script đạt. Đã dựng gói Flutter, chưa ký APK. Trình duyệt cục bộ thử tuyển, giao, duyệt và đổi AI với dữ liệu giả.
 
 **Giới hạn bản thử.** Tài khoản thử nghiệm Windows và chính sách cách ly chưa được cấp. Máy chưa kiểm định chỉ dùng được hồ sơ thủ công và sao chép yêu cầu khi AI bị chặn. Mục Máy tính dùng ô nhập riêng, có thể dùng mic bàn phím. Tin báo N1 chỉ nhắc mở Máy tính, chưa mở thẳng mã báo cáo. Nháp chưa gửi lưu trong RAM của từng cửa sổ. Đóng hẳn cửa sổ sẽ mất phần chưa gửi. Danh sách và việc đã giao được đọc lại từ PC.
 

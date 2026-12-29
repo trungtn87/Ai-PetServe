@@ -18,12 +18,14 @@ class DriveHubResult {
     this.message,
     this.error,
     this.statusCode,
+    this.chatIssue,
   });
 
   final bool ok;
   final String? message;
   final String? error;
   final int? statusCode;
+  final ChatFileProblem? chatIssue;
 
   Map<String, dynamic> toJson() {
     return <String, dynamic>{
@@ -187,6 +189,8 @@ class DriveHubService {
         ok: false,
         error: 'Lỗi kết nối HTTP (${e.message}).',
       );
+    } on ChatFileProblem catch (e) {
+      return DriveHubResult(ok: false, error: e.message, chatIssue: e);
     } on FormatException catch (e) {
       return DriveHubResult(ok: false, error: e.message);
     } catch (e) {
@@ -327,10 +331,30 @@ class DriveHubService {
     return _googleResult(operation);
   }
 
-  /// Ghi một lô tin chat (tối đa 50) vào `PetServe Z/chats` (M2).
-  ///
-  /// Apps Script bỏ qua những tin có `id` đã ghi, nên gửi lại an toàn.
+  /// Unlike ordinary requests, a chat pass must not fall back to a different
+  /// destination on a failed account read.
+  Future<DriveHubConfig> chatConnection() async {
+    final scope = (await google?.storage.read())?.cacheScope;
+    return scope == null ? configLoader() : DriveHubConfig.google(scope);
+  }
+
+  Future<DriveHubResult> _chatOnGoogle(
+    DriveHubConfig config,
+    Future<String> Function(GoogleDriveBackend) operation,
+  ) => _googleResult(() async {
+    final backend = google;
+    final account = await backend?.storage.read();
+    if (backend == null ||
+        account == null ||
+        account.cacheScope != config.cacheScope) {
+      throw const GoogleAuthRequired('Tài khoản đồng bộ chat đã thay đổi.');
+    }
+    return backend.api.forChatAccount(account.email!, () => operation(backend));
+  });
+
+  /// Ghi một lô tin chat (tối đa 50) vào PetServe Z/chats.
   Future<DriveHubResult> appendChat({
+    DriveHubConfig? connection,
     required List<Map<String, dynamic>> entries,
     Future<bool> Function(String session)? canWrite,
     String? requestId,
@@ -341,9 +365,10 @@ class DriveHubService {
         error: 'Mỗi lần gửi từ 1 đến 50 tin.',
       );
     }
-    if (await usesGoogle()) {
-      return _googleResult(() async {
-        final result = await google!.appendChat(entries, canWrite: canWrite);
+    final config = connection ?? await chatConnection();
+    if (config.google) {
+      return _chatOnGoogle(config, (backend) async {
+        final result = await backend.appendChat(entries, canWrite: canWrite);
         return 'Đã lưu ${result.stored} tin lên Google Drive.';
       });
     }
@@ -354,13 +379,14 @@ class DriveHubService {
         'device': 'phone',
         'entries': entries,
       },
-      await configLoader(),
+      config,
       null,
     );
   }
 
   /// Xóa mọi dòng của một phiên chat trong các ngày [days] trên Drive (M2).
   Future<DriveHubResult> deleteChatSession({
+    DriveHubConfig? connection,
     required String session,
     required List<String> days,
     Future<void> Function()? beforeTrash,
@@ -372,9 +398,10 @@ class DriveHubService {
         message: 'Không có ngày nào cần xóa.',
       );
     }
-    if (await usesGoogle()) {
-      return _googleResult(() async {
-        final removed = await google!.deleteChatSession(
+    final config = connection ?? await chatConnection();
+    if (config.google) {
+      return _chatOnGoogle(config, (backend) async {
+        final removed = await backend.deleteChatSession(
           session,
           days: days,
           beforeTrash: beforeTrash,
@@ -390,7 +417,7 @@ class DriveHubService {
         'session': session,
         'days': days,
       },
-      await configLoader(),
+      config,
       null,
     );
   }

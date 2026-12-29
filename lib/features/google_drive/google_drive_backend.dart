@@ -1,11 +1,18 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show mapEquals;
+
 import '../../core/storage/google_drive_storage.dart';
 import '../rules/owner_rules.dart';
 import 'drive_api_client.dart';
 import 'google_auth.dart';
 import 'google_sheets_store.dart';
+
+/// Safe to show in Chat history. Never include file contents or parser output.
+class ChatFileProblem extends FormatException {
+  const ChatFileProblem(super.message);
+}
 
 enum _WorkspacePart { sheet, rules, chats, all }
 
@@ -293,17 +300,41 @@ class GoogleDriveBackend {
       final months = folders[month] ??= await _months(account.chatsId!, month);
       final files = await _sessionFiles(session, months);
       final lines = <Map<String, dynamic>>[];
-      final seen = <String>{};
+      final seen = <String, (int, Map<String, dynamic>)>{};
+      bool include(
+        Map<String, dynamic> entry,
+        int line, {
+        bool incoming = false,
+      }) {
+        final id = entry['id'] as String;
+        final previous = seen[id]?.$2;
+        if (previous != null) {
+          // Legacy rows can omit the derived day. Keep all other fields,
+          // including extensions, and stop on any ambiguous collision.
+          if (!mapEquals(
+            {...previous, 'day': previous['day'] ?? entry['day']},
+            {...entry, 'day': entry['day'] ?? previous['day']},
+          )) {
+            final conflict = incoming ? seen[id]!.$1 : line;
+            throw ChatFileProblem(
+              'Phiên $session, dòng $conflict trùng mã nhưng khác nội dung. Đã giữ bản gốc.',
+            );
+          }
+          return false;
+        }
+        seen[id] = (line, entry);
+        lines.add(entry);
+        return true;
+      }
+
       for (final file in files) {
-        for (final line in await _readSession(file, session)) {
-          final id = line['id']?.toString();
-          if (id == null || seen.add(id)) lines.add(line);
+        for (final (line, entry) in await _readSession(file, session)) {
+          include(entry, line);
         }
       }
       var added = 0;
-      for (final entry in fresh) {
-        if (seen.add(entry['id'] as String)) {
-          lines.add(entry);
+      for (final (index, entry) in fresh.indexed) {
+        if (include(entry, index + 1, incoming: true)) {
           added++;
         } else {
           skipped++;
@@ -384,22 +415,54 @@ class GoogleDriveBackend {
     return matches..sort((a, b) => a.id.compareTo(b.id));
   }
 
-  Future<List<Map<String, dynamic>>> _readSession(
+  Future<List<(int, Map<String, dynamic>)>> _readSession(
     DriveFile file,
     String session,
   ) async {
-    final text = await api.downloadText(file.id);
-    if (file.appProperties[_sessionKey] == session) return parseChatLines(text);
-    // A matching name alone must not cause unrelated data to be overwritten
-    // or trashed. Only adopt untagged copies containing this session.
-    final lines = <Map<String, dynamic>>[];
-    for (final line in const LineSplitter().convert(text)) {
-      if (line.trim().isEmpty) continue;
-      final entry = jsonDecode(line);
-      if (entry is! Map<String, dynamic> || entry['session'] != session) {
-        throw const FormatException('Tệp trùng tên không khớp với phiên chat.');
+    var number = 0;
+    final lines = <(int, Map<String, dynamic>)>[];
+    try {
+      final text = await api.downloadText(file.id, strict: true);
+      for (final line in const LineSplitter().convert(text)) {
+        number++;
+        if (line.trim().isEmpty) continue;
+        final entry = jsonDecode(line);
+        if (entry is! Map<String, dynamic> ||
+            entry['session'] != session ||
+            entry['id'] is! String ||
+            entry['at'] is! int ||
+            (entry['model'] != null && entry['model'] is! String) ||
+            (entry.containsKey('day') && entry['day'] is! String) ||
+            cleanChatEntry(entry) == null) {
+          throw const FormatException();
+        }
+        final day = entry['day'] as String?;
+        if (day != null &&
+            !DateTime.parse(day).toIso8601String().startsWith(day)) {
+          throw const FormatException();
+        }
+        lines.add((number, entry));
       }
-      lines.add(entry);
+      if (lines.isEmpty && file.appProperties[_sessionKey] != session) {
+        throw const FormatException();
+      }
+    } on Object catch (e) {
+      if (e is! FormatException && e is! RangeError) rethrow;
+      if (number == 0 &&
+          e is FormatException &&
+          e.source is List<int> &&
+          e.offset != null) {
+        number =
+            1 +
+            (e.source as List<int>)
+                .take(e.offset!)
+                .where((b) => b == 10)
+                .length;
+      }
+      final where = number > 0 ? 'dòng $number' : 'tệp trống hoặc lỗi UTF-8';
+      throw ChatFileProblem(
+        'Phiên $session, $where không hợp lệ. Đã giữ bản gốc.',
+      );
     }
     return lines;
   }
@@ -423,7 +486,9 @@ class GoogleDriveBackend {
       for (final file in named) {
         final tag = file.appProperties[_sessionKey];
         if (tag != null && tag != session) {
-          throw const FormatException('Tệp trùng tên thuộc phiên chat khác.');
+          throw const ChatFileProblem(
+            'Tệp trùng tên thuộc phiên chat khác. Đã giữ bản gốc.',
+          );
         }
         files[file.id] = file;
       }

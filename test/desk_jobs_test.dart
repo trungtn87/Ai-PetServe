@@ -102,6 +102,7 @@ class _FakeDesk {
       });
 
   void waitFor(String jobId, String title) {
+    jobs[jobId] ??= {'id': jobId, 'text': title, 'updatedAt': 1, 'steps': []};
     jobs[jobId]!
       ..['state'] = 'waiting'
       ..['approval'] = <String, Object?>{'id': 'ap_1', 'title': title, 'detail': 'Máy sẽ chờ một phút', 'kind': 'power', 'expiresAt': 9};
@@ -134,9 +135,36 @@ Future<(DeskJobController, _FakeDesk)> _rig({Duration poll = const Duration(mill
   return (controller, fake);
 }
 
+class _ReportsClient extends ZDeskClient {
+  _ReportsClient() : super(store: InMemoryRemoteDesktopStore());
+  final actions = <String>[];
+
+  @override
+  Future<RemoteResult> command(
+    PairedPeer peer,
+    String action, {
+    Map<String, Object?> extra = const {},
+  }) async {
+    actions.add(action);
+    return switch (action) {
+      'assistant.capabilities' => const RemoteResult.ok({'enabled': true, 'version': 1}),
+      'assistant.list' => const RemoteResult.ok({
+        'profiles': [
+          {'id': 'a', 'name': 'Mẫu', 'available': true, 'version': 1,
+           'instructions': 'Gọn', 'provider': 'codex', 'model': 'ChatGPT'},
+        ],
+        'proposals': [],
+        'revision': 1,
+      }),
+      'draft.list' => const RemoteResult.ok({'drafts': []}),
+      _ => throw StateError('Không được gửi $action'),
+    };
+  }
+}
+
 /// Lệnh giả để thử giao diện mà không cần mạng hay mã hóa.
 class _ScriptedApi extends DeskJobsApi {
-  _ScriptedApi() : super(ZDeskClient(store: InMemoryRemoteDesktopStore()));
+  _ScriptedApi() : super(_ReportsClient());
 
   final List<String> calls = <String>[];
   DeskJob? current;
@@ -195,7 +223,7 @@ class _Brain implements AiBrainProvider {
 
 void main() {
   group('Lệnh việc có chữ ký', () {
-    test('giao việc, xem việc mới nhất khi mở lại, duyệt bước tắt máy', () async {
+    test('chỉ xem việc chờ khi mở lại, chặn gửi và duyệt', () async {
       final (controller, fake) = await _rig();
       await controller.attach();
       expect(controller.available, isTrue);
@@ -205,23 +233,17 @@ void main() {
       expect(fake.commands.single['action'], 'job.status');
       expect(controller.job, isNull);
 
-      expect(await controller.submit('  Tắt máy giúp mình  '), isTrue);
-      final submit = fake.commands.last;
-      expect(submit['action'], 'job.submit');
-      expect(submit['params'], <String, Object?>{'text': 'Tắt máy giúp mình', 'requestId': 'req-test-1'});
-      expect(controller.job!.state, 'running');
-
+      expect(await controller.submit('  Tắt máy giúp mình  '), isFalse);
+      expect(fake.commands.single['action'], 'job.status');
       fake.waitFor('job_1', 'Tắt máy');
       await controller.refresh();
       expect(controller.job!.isWaiting, isTrue);
       expect(controller.job!.approval!.title, 'Tắt máy');
 
       await controller.decide(approve: true);
-      final decide = fake.commands.last;
-      expect(decide['action'], 'job.decide');
-      expect(decide['params'], <String, Object?>{'jobId': 'job_1', 'approvalId': 'ap_1', 'approve': true});
-      expect(controller.job!.state, 'done');
-      expect(controller.job!.result, 'Đã hẹn tắt máy sau 60 giây.');
+      expect(fake.commands.every((e) => e['action'] == 'job.status'), isTrue);
+      expect(controller.job!.state, 'waiting');
+      expect(controller.notice, contains('tạm tắt'));
       controller.dispose();
 
       // Mở lại khung chat: hỏi việc mới nhất, không cần nhớ mã việc.
@@ -236,28 +258,30 @@ void main() {
       again.dispose();
     });
 
-    test('mất mạng khi giao việc thì gửi lại cùng mã yêu cầu, máy không tạo việc thứ hai', () async {
+    test('không thử gửi hay gửi lại việc AI khi mất mạng', () async {
       final (controller, fake) = await _rig();
       await controller.attach();
       await controller.setEnabled(true);
       fake.dropNextReply = true;
-      expect(await controller.submit('Xem ghi chú'), isTrue);
-      final submits = fake.commands.where((c) => c['action'] == 'job.submit').toList();
-      expect(submits, hasLength(2));
-      expect(submits.map((c) => (c['params']! as Map)['requestId']).toSet(), <Object?>{'req-test-1'});
-      expect(submits[0]['id'], isNot(submits[1]['id']), reason: 'mỗi lần gửi là một lệnh mới, chống gửi lại vẫn đúng');
-      expect(fake.jobs, hasLength(1));
+      expect(await controller.submit('Xem ghi chú'), isFalse);
+      expect(fake.commands.single['action'], 'job.status');
+      expect(fake.jobs, isEmpty);
       controller.dispose();
     });
 
-    test('dừng việc, và hỏi máy 2 giây một lần chỉ khi khung chat mở', () async {
-      final (controller, fake) = await _rig();
-      await controller.attach();
-      await controller.setEnabled(true);
-      await controller.submit('Cho máy ngủ');
-      await Future<void>.delayed(const Duration(milliseconds: 70));
-      final polled = fake.commands.where((c) => c['action'] == 'job.status').length;
-      expect(polled, greaterThan(1));
+    test(
+      'dừng việc, và hỏi máy 2 giây một lần chỉ khi khung chat mở',
+      () async {
+        final (controller, fake) = await _rig();
+        await controller.attach();
+        await controller.setEnabled(true);
+        fake.waitFor('job_1', 'Cho máy ngủ');
+        await controller.refresh();
+        await Future<void>.delayed(const Duration(milliseconds: 70));
+        final polled = fake.commands
+            .where((c) => c['action'] == 'job.status')
+            .length;
+        expect(polled, greaterThan(1));
 
       controller.detach();
       final before = fake.commands.length;
@@ -343,6 +367,38 @@ void main() {
       return (repo, brain, api);
     }
 
+    testWidgets('Z Desk 0.6 · mở báo cáo và xem trước giữ nháp riêng, không tự gửi AI', (tester) async {
+      final (repo, brain, api) = await pump(tester);
+      final reports = api.client as _ReportsClient;
+      await tester.enterText(find.byType(TextField), 'Nháp Chat');
+      await tester.tap(find.byKey(const Key('mini_chat_desk_toggle')));
+      await tester.pump();
+      expect(reports.actions, isEmpty);
+      for (var i = 0; i < 2; i++) {
+        await tester.tap(find.text('Trợ lý Z Desk · Báo cáo'));
+        await tester.pumpAndSettle();
+        expect(find.text('Nháp Chat'), findsNothing);
+        if (i == 0) {
+          await tester.enterText(find.byType(TextField), 'Nháp báo cáo');
+          await tester.ensureVisible(find.text('Xem trước'));
+          await tester.tap(find.text('Xem trước'));
+          await tester.pumpAndSettle();
+          expect(find.text('Giao việc'), findsOneWidget);
+        } else {
+          expect(find.text('Nháp báo cáo'), findsOneWidget);
+        }
+        await tester.tap(find.text('‹ Việc có công cụ'));
+        await tester.pumpAndSettle();
+        expect(find.text('Nháp Chat'), findsOneWidget);
+      }
+      const reads = ['assistant.capabilities', 'assistant.list', 'draft.list'];
+      expect(reports.actions, [...reads, ...reads]);
+      expect(api.calls, ['status:-']);
+      expect(brain.prompts, isEmpty);
+      expect(await repo.countMessages(), 0);
+      await tester.pumpWidget(const SizedBox());
+    });
+
     testWidgets('Máy tính đang bật thì không kèm số sức khỏe', (tester) async {
       final (repo, brain, api) = await pump(tester);
       final reads = <MethodCall>[];
@@ -358,37 +414,44 @@ void main() {
       await tester.enterText(find.byType(TextField), text);
       await tester.testTextInput.receiveAction(TextInputAction.send);
       await tester.pump();
-      expect(api.calls.last, 'submit:$text');
+      expect(api.calls, ['status:-']);
+      expect(find.text(text), findsOneWidget);
       expect(reads, isEmpty);
       expect(brain.prompts, isEmpty);
       expect(await repo.countMessages(), 0);
       await tester.pumpWidget(const SizedBox());
     });
 
-    testWidgets('bật Máy tính, giao việc, bấm Cho chạy; tin nhắn không sang AI điện thoại', (tester) async {
+    testWidgets('bật Máy tính chỉ xem việc cũ, không gửi hoặc duyệt', (
+      tester,
+    ) async {
       final (repo, brain, api) = await pump(tester);
+      api.current = api._job(
+        'waiting',
+        approval: const DeskJobApproval(
+          id: 'old',
+          title: 'Tắt máy',
+          detail: 'Đợi',
+          kind: 'power',
+          expiresAt: 9,
+        ),
+      );
       expect(find.byKey(const Key('mini_chat_desk_toggle')), findsOneWidget);
 
       await tester.tap(find.byKey(const Key('mini_chat_desk_toggle')));
       await tester.pump();
-      expect(find.text('Giao việc cho May-thu'), findsOneWidget);
+      expect(find.text('Lịch sử Z Desk'), findsOneWidget);
       expect(api.calls, <String>['status:-']);
 
       await tester.enterText(find.byType(TextField), 'Tắt máy giúp mình');
       await tester.testTextInput.receiveAction(TextInputAction.send);
       await tester.pump();
-      expect(api.calls.last, 'submit:Tắt máy giúp mình');
+      expect(api.calls, ['status:-']);
       expect(brain.prompts, isEmpty);
       expect(find.text('Máy muốn: Tắt máy'), findsOneWidget);
-      expect(find.text('Chờ bạn duyệt · gemini-3.6-flash'), findsOneWidget);
-
-      await tester.tap(find.byKey(const Key('desk_job_approve')));
-      await tester.pump();
-      expect(api.calls.last, 'decide:true');
-      expect(find.text('Đã hẹn tắt máy sau 60 giây.'), findsOneWidget);
-      expect(find.byKey(const Key('desk_job_approval')), findsNothing);
-      expect(find.byKey(const Key('desk_job_cancel')), findsNothing);
-
+      expect(find.byKey(const Key('desk_job_approval')), findsOneWidget);
+      expect(find.byKey(const Key('desk_job_approve')), findsNothing);
+      expect(find.byKey(const Key('desk_job_deny')), findsNothing);
       final history = await tester.runAsync(() => repo.readConversation());
       expect(history!.messages, isEmpty, reason: 'việc cho máy tính không vào bộ nhớ chat');
 
@@ -398,21 +461,15 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
 
-    testWidgets('Từ chối và Dừng việc', (tester) async {
+    testWidgets('Dừng việc cũ vẫn dùng được', (tester) async {
       final (_, _, api) = await pump(tester);
+      api.current = api._job('running');
       await tester.tap(find.byKey(const Key('mini_chat_desk_toggle')));
       await tester.pump();
       await tester.enterText(find.byType(TextField), 'Khởi động lại máy');
       await tester.testTextInput.receiveAction(TextInputAction.send);
       await tester.pump();
-      await tester.tap(find.byKey(const Key('desk_job_deny')));
-      await tester.pump();
-      expect(api.calls.last, 'decide:false');
-      expect(find.text('Không làm được · gemini-3.6-flash'), findsOneWidget);
-
-      await tester.enterText(find.byType(TextField), 'Cho máy ngủ');
-      await tester.testTextInput.receiveAction(TextInputAction.send);
-      await tester.pump();
+      expect(api.calls, ['status:-']);
       await tester.tap(find.byKey(const Key('desk_job_cancel')));
       await tester.pump();
       expect(api.calls.last, 'cancel');

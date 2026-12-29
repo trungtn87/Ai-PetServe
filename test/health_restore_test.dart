@@ -21,11 +21,13 @@ void main() {
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
   const channel = MethodChannel('petserve/health_restore');
   late FakeDrive f;
+  final copied = <int>{};
   var writes = 0;
   var stop = false;
   setUp(() {
     SharedPreferences.setMockInitialValues({});
     f = FakeDrive();
+    copied.clear();
     writes = 0;
     stop = false;
     messenger.setMockMethodCallHandler(channel, (call) async {
@@ -33,12 +35,7 @@ void main() {
       writes++;
       switch (call.method) {
         case 'steps':
-          for (final d in a['days']) {
-            f.steps.days.putIfAbsent(
-              DateTime.parse(d['day']),
-              () => d['steps'],
-            );
-          }
+          fail('Chép về không được ghi lại bước vào máy.');
         case 'sleep':
           final s = Sleep.fromMap({
             'id': writes,
@@ -54,7 +51,10 @@ void main() {
           f.sleep.data.add(s);
         case 'ride':
           if (stop) throw PlatformException(code: 'stop');
-          if (f.rides.data.any((r) => r.startMs == a['start'])) return false;
+          final hasPoints = (a['place'] as List).isNotEmpty;
+          if (f.rides.data.any((r) => r.startMs == a['start'])) {
+            return hasPoints && copied.add(a['start']) ? 'filled' : 'existing';
+          }
           final ride = Ride.fromMap({
             'id': writes,
             'startedAt': a['start'],
@@ -63,8 +63,11 @@ void main() {
             'segments': a['count'],
           });
           f.rides.data.add(ride);
+          if (!hasPoints) return 'inserted';
+          copied.add(a['start']);
           expect(a['place'], [0.123, 0.321, 0.1, 0.32, 0.12, 0.3]);
           expect(a['segments'], [0, 0, 1]);
+          return 'inserted';
       }
       return true;
     });
@@ -98,7 +101,7 @@ void main() {
       for (var i = 0; i < 2; i++) {
         expect(await f.drive.restore(preview), true);
       }
-      expect(f.steps.days[day], 1234);
+      expect((await f.drive.readSteps()).days[day], 1234);
       expect(f.sleep.data.length, 2);
       expect(
         sleepCells(groupNights(f.sleep.data)[day]!),
@@ -115,6 +118,32 @@ void main() {
       );
     },
   );
+
+  test('04B thiếu GPX, bổ sung một lần, không ghi ngược', () async {
+    await f.drive.sync();
+    final total = f.writes;
+    final id = f.media.keys.single, xml = f.media[id]!;
+    f.rides.data.clear();
+    f.media[id] = 'broken';
+    final initial = (await f.drive.preview())!;
+    expect(await f.drive.restore(initial), true);
+    expect([initial.added, initial.missing], [1, 1]);
+    f.media[id] = xml;
+    final next = (await f.drive.preview())!;
+    expect(await f.drive.restore(next), true);
+    expect([next.added, next.filled, next.missing], [0, 1, 0]);
+    expect(await f.drive.restore(next), true);
+    expect([next.filled, next.existing], [0, 1]);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(
+      '$pendingPrefix${tripKey(trip(40).startMs)}',
+      'delete',
+    );
+    expect(await f.drive.restore(next), true);
+    expect(next.blocked, 1);
+    expect(f.rides.data.length, 1);
+    expect(f.writes, total);
+  });
 
   test('dòng hỏng và GPX lỗi vẫn lấy được chuyến, không theo thực thể hay liên kết', () async {
     await f.drive.sync();
@@ -140,22 +169,23 @@ void main() {
     f.files.remove(file);
     expect((await f.drive.preview())!.rides.length, 1);
   });
-  test(
-    'đứt mạng trước khi xem, không ghi. Giữ bước và giấc chồng giờ trên máy',
-    () async {
-      await f.drive.sync();
-      f.lose = f.calls + 4;
-      expect(await f.drive.preview(), isNull);
-      expect(writes, 0);
-      f.steps.days[day] = 13;
-      f.sleep.data.removeLast();
-      final preview = (await f.drive.preview())!;
-      expect(await f.drive.restore(preview), true);
-      expect(f.steps.days[day], 13);
-      expect(f.sleep.data.first, night);
-      expect(f.sleep.data.length, 2);
-    },
-  );
+  test('đứt mạng trước khi xem, không ghi. Giữ số bước cao hơn và giấc chồng giờ trên máy', () async {
+    await f.drive.sync();
+    f.lose = f.calls + 4;
+    expect(await f.drive.preview(), isNull);
+    expect(writes, 0);
+    f.steps.days[day] = 13;
+    f.sleep.data.removeLast();
+    final preview = (await f.drive.preview())!;
+    expect(await f.drive.restore(preview), true);
+    expect(f.steps.days[day], 13);
+    expect((await f.drive.readSteps()).days[day], 1234);
+    f.steps.days[day] = 2345;
+    expect(await f.drive.restore(preview), true);
+    expect((await f.drive.readSteps()).days[day], 2345);
+    expect(f.sleep.data.first, night);
+    expect(f.sleep.data.length, 2);
+  });
 
   for (final broken in [1, 6, 7]) {
     test('khôi phục từng phần của dòng ngày hỏng cột $broken', () async {
@@ -166,7 +196,8 @@ void main() {
       final plan = (await f.drive.preview())!;
       expect(plan.skipped, 1);
       expect(await f.drive.restore(plan), isTrue);
-      expect(f.steps.days.containsKey(day), broken != 1);
+      expect((await f.drive.readSteps()).days.containsKey(day), broken != 1);
+      expect(f.steps.days, isEmpty);
       expect(f.sleep.data.length, broken == 6 ? 0 : 2);
     });
   }
@@ -266,6 +297,7 @@ void main() {
       await tester.tap(button);
       await tester.pumpAndSettle();
       expect(find.text('Chép về'), findsOneWidget);
+      expect(find.textContaining('Google Sheets'), findsOneWidget);
       await capture(tester, dark ? 'restore-dark' : 'restore');
       await tester.tap(find.text('Để sau'));
       await tester.pumpAndSettle();

@@ -418,6 +418,7 @@ void main() {
       now,
     );
     expect(result.text, contains('7 ngày qua: 2 chuyến, 13.00 km, 50 phút'));
+    expect(result.text, contains('trung bình 6.50 km/chuyến'));
     expect(result.text, contains('7 ngày trước đó: 1 chuyến, 23.00 km'));
     final empty = summarizeHealth(
       const HealthData(

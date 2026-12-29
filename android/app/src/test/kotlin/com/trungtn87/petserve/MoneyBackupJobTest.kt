@@ -26,12 +26,20 @@ class MoneyBackupJobTest {
 
         MoneyBackupJob.schedule(app, true)
         val job = scheduler.allPendingJobs.single { it.service == component }
+        assertEquals(30_000L, job.minLatencyMillis)
         assertTrue(job.isPersisted)
         assertNotNull(job.requiredNetwork)
         val controller = Robolectric.buildService(MoneyBackupJob::class.java).create()
         assertNotNull(controller.get().onBind(Intent().setComponent(job.service)))
         controller.destroy()
 
+        for (delay in listOf(60_000L, 120_000L, 240_000L, 480_000L)) {
+            MoneyBackupJob.schedule(app, true, delay)
+            val retry = scheduler.getPendingJob(job.id)!!
+            assertEquals(delay, retry.minLatencyMillis)
+            assertTrue(retry.isPersisted)
+            assertNotNull(retry.requiredNetwork)
+        }
         MoneyBackupJob.schedule(app, false)
         assertNull(scheduler.getPendingJob(job.id))
     }

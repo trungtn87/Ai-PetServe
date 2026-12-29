@@ -102,14 +102,27 @@ class VoiceSession {
         if (!live()) return;
         final reply = present(outcome);
         if (reply.note != null || !await ready()) return;
-        final spoken = VoiceInput.channel.invokeMethod<bool>('speak', {
-          ...args,
-          'text': reply.text,
-          'rate': prefs.getDouble('voice.rate') ?? 1.0,
-        });
-        if (reply.draft != null) draft?.call(reply.draft!);
-        final completed = await spoken;
-        if (!live() || completed != true || reply.finish || !continuous) return;
+        var text = reply.text;
+        // Voice controls replay only the answer. Never re-enter hear() or
+        // resubmit a draft. Bound retries in case of repeated speaker echo.
+        for (var replay = 0; ; replay++) {
+          final spoken = VoiceInput.channel.invokeMethod<Object?>('speak', {
+            ...args,
+            'text': text,
+            'rate': prefs.getDouble('voice.rate') ?? 1.0,
+          });
+          if (replay == 0 && reply.draft != null) draft?.call(reply.draft!);
+          final result = await spoken;
+          if (!live()) return;
+          if (result == true) break;
+          if (replay >= 3 ||
+              (result != 'repeat' && result != 'short') ||
+              !await ready()) {
+            return;
+          }
+          text = result == 'short' ? reply.concise : reply.text;
+        }
+        if (reply.finish || !continuous) return;
         again = true;
       }
     } finally {

@@ -23,13 +23,13 @@ Từ Chương 6, mở bài 2 hoặc 4 có đường đi để xem việc ở Tri
 - Thưởng một lần mỗi bài khi thắng đủ điều kiện, kể cả bài đã thắng trước cập nhật. Tự đánh và Máy đánh giúp dùng chung danh sách. Chơi lại, đóng rồi mở game để kiểm tra.
 - Từ lần thua thứ năm, nếu bài còn việc, màn kết quả nhắc **Về bài giữ tường**. Vào Trinh sát và thử chọn ngay cả khi đã đổi bản đồ. Không tốn lượt đổi bản đồ hay bỏ luật. Bài trở về máu thường, tối đa hai sao trong lần chơi này. Thắng xong mở lại để lấy đủ ba sao.
 - Bật Giảm hiệu ứng rồi thử khi xe gần hỏng hoặc mất lõi. Chữ, vạch và vòng đếm vẫn hiện. Trong Sinh tồn, chốt trước khi qua đợt đầu tiên được 0 kinh nghiệm chỉ huy.
-- Giữ khóa lưu và schema 10. Hai mục tùy chọn là danh sách `missionRewards` và mã `mission` trong `eased`. Bản ghi có việc dùng luật 17, luật 9–16 giữ cách đánh cũ. Sao lưu trước khi quay lại bản 4084 vì bản cũ có thể bỏ danh sách thưởng, không đọc bản ghi mới hoặc bỏ trợ giúp đang dùng. Khôi phục bản sao sẽ mất phần tiến trình sau lúc sao lưu.
+- Giữ khóa lưu và schema 10. Hai mục tùy chọn là danh sách `missionRewards` và mã `mission` trong `eased`. Bản ghi có việc dùng luật 17, luật 9–16 giữ cách đánh cũ. Sao lưu trước khi quay lại bản 4085 vì bản cũ có thể bỏ danh sách thưởng, không đọc bản ghi mới hoặc bỏ trợ giúp đang dùng. Khôi phục bản sao sẽ mất phần tiến trình sau lúc sao lưu.
 
 ### Đo chiến dịch có việc
 
 Từ `packages/z_def`, chạy `MISSION=on,normal,1 flutter test --no-pub -r expanded test/mission_measure.dart`. Thay `on` bằng `off` để đối chứng, `nofocus` để tắt ưu tiên ngắm. Dùng `normal`, `skilled`, `fixed` với từng hạt 1–3. Chạy xuyên tới bài 600 theo `fusion_measure.dart`, ghép theo sát thương, không mở rương, không Đánh tiếp. So số thắng ngay lượt đầu trên cùng bộ bài. Cộng linh kiện thực nhận qua mọi lần chốt, kể cả đánh lại và thưởng làm tốt. Kẹt nghĩa là chưa thắng lần nào sau 40 lượt.
 
-Đo trên Linux bằng Dart 3.14.0 AOT, đối chiếu với main `653734d`. Cả hai bản dùng vòng chiến dịch của `fusion_measure.dart` với hạt 1, 2, 3 cho từng nhóm. Trên main chỉ thêm phần ghi số sau mỗi trận. Ghép theo sát thương, không mở rương, không Đánh tiếp và không chọn Về bài giữ tường. Ghép cặp theo nhóm, bài và hạt, phân loại theo việc trên PR. Mỗi nhóm có 1.755 lượt đầu từ Chương 4 đến 120, gồm 690 lượt có việc và 1.065 lượt giữ tường.
+Đo trên Linux bằng Dart 3.14.0 AOT, đối chiếu với main `653734d`. Toàn bộ `packages/z_def` trên main `1454cd6` giống hệt mốc đo. Cả hai bản dùng vòng chiến dịch của `fusion_measure.dart` với hạt 1, 2, 3 cho từng nhóm. Trên main chỉ thêm phần ghi số sau mỗi trận. Ghép theo sát thương, không mở rương, không Đánh tiếp và không chọn Về bài giữ tường. Ghép cặp theo nhóm, bài và hạt, phân loại theo việc trên PR. Mỗi nhóm có 1.755 lượt đầu từ Chương 4 đến 120, gồm 690 lượt có việc và 1.065 lượt giữ tường.
 
 Các bảng ghi tỷ lệ thắng ngay lần đầu (%) trên main → PR. Trong ngoặc là chênh lệch điểm phần trăm tính trước khi làm tròn. Linh kiện tính cả lượt đánh lại và thưởng làm tốt.
 
@@ -103,6 +103,10 @@ So với `06ab10b`, chỉ đổi máu kẻ trộm từ ×2,8 về ×2 từ Chư�
 | Chặn kẻ trộm | 0,0757 | 469 |
 
 Đo bằng `missions_ui_test.dart` trên Linux với Flutter 3.50.1. Chạy nóng trên sân riêng trước khi đo. Cả bốn dưới 1 ms và không quá 900 lệnh. Chưa thử điện thoại.
+
+## Giữ tiến trình khi đổi máy
+
+Trên nhánh [Đợt 04](BO-NHO-THONG-NHAT-04.md), nếu máy và Drive có hai tiến trình khác nhau mà Z chưa xác nhận được lần lưu trước, Z dừng ghi cả bản ngày, bản tháng và bản hiện tại. Mở **Lấy lại từ Drive** để so sánh. Hủy sẽ giữ cả hai. Khi bạn chọn thay, Z đọc lại bản đã chọn và giữ bản trên máy trong `before-restore.json` trước khi thay. Máy cũ nên dừng chơi sau khi đổi máy.
 
 ## Làm mới giao diện
 

@@ -10,10 +10,6 @@ internal class HealthRestore(private val context: Context) : MethodChannel.Metho
         try {
             fun number(key: String) = requireNotNull(call.argument<Number>(key))
             when (call.method) {
-                "steps" -> {
-                    HealthDays.get(context).record(requireNotNull(call.argument("days")), restore = true)
-                    result.success(null)
-                }
                 "sleep" -> result.success(SleepDatabase.getInstance(context).restore(
                     number("start").toLong(), number("end").toLong(), number("offset").toInt(),
                     requireNotNull(call.argument("manual")), requireNotNull(call.argument("partial")),
@@ -27,7 +23,10 @@ internal class HealthRestore(private val context: Context) : MethodChannel.Metho
                     val points = segments.indices.map { i ->
                         RidePoint(place[i * 2], place[i * 2 + 1], segments[i])
                     }
-                    result.success(RideDatabase.getInstance(context).restore(ride, points))
+                    val prefs = context.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
+                    result.success(RideDatabase.getInstance(context).restoreTrip(ride, points) {
+                        prefs.contains("flutter.health.drive.pending.z-${ride.startedAt}")
+                    })
                 }
                 else -> result.notImplemented()
             }

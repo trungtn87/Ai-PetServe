@@ -17,7 +17,7 @@ import 'sleep.dart';
 import 'sleep_screen.dart';
 import 'steps.dart';
 
-/// Màn Sức khỏe: bước chân từ Health Connect, giờ ngủ máy đoán và chuyến đạp Z tự ghi.
+/// Màn Sức khỏe: bước chân, giờ ngủ máy đoán và chuyến đạp Z tự ghi.
 class HealthScreen extends StatefulWidget {
   const HealthScreen({
     super.key,
@@ -113,7 +113,7 @@ class _HealthScreenState extends State<HealthScreen>
   Future<void> _loadSteps() async {
     StepsResult result;
     try {
-      result = await widget.steps.read();
+      result = await drive.readSteps(phone: widget.steps.read());
     } catch (_) {
       result = const StepsResult('error');
     }
@@ -378,7 +378,7 @@ class _HealthScreenState extends State<HealthScreen>
             MaterialPageRoute(
               builder: (_) => MonthsScreen(
                 now: widget.now(),
-                steps: widget.steps,
+                steps: drive.readSteps(phone: widget.steps.read()),
                 sleep: widget.sleep,
                 rides: widget.rides,
               ),
@@ -435,7 +435,7 @@ class _HealthScreenState extends State<HealthScreen>
           ..._rideList(),
           const SizedBox(height: PetServeSpace.md),
           Text(
-            'Hỏi Z về bước chân, giờ ngủ hay chuyến đạp ngay trong Chat. Z gửi số tổng cho Gemini, hoặc Claude khi Gemini lỗi, để viết câu trả lời.',
+            'Hỏi Z về bước chân, giờ ngủ hay chuyến đạp ngay trong Chat. Z tính và trả lời ngay trên máy. Tin sức khỏe trong Chat được giữ riêng.',
             style: Theme.of(context).textTheme.bodySmall,
           ),
           DriveFooter(
@@ -504,7 +504,39 @@ class _HealthScreenState extends State<HealthScreen>
             child: Text(label),
           ),
         ]);
-    switch (steps.state) {
+    switch (steps.action ?? steps.state) {
+      case 'activity':
+        return ask(
+          'Cho Z đếm bước chân trên máy này.',
+          'Bật đếm bước',
+          _allowSteps,
+        );
+      case 'blocked':
+        return ask(
+          'Z chưa có quyền Hoạt động thể chất nên chưa đếm được.',
+          'Mở cài đặt',
+          () async {
+            if (!await widget.steps.openSettings()) {
+              _say('Không mở được cài đặt.');
+            }
+          },
+        );
+      case 'playServices':
+        return ask(
+          'Cần cập nhật Google Play services để đếm bước.',
+          'Cập nhật',
+          () async {
+            if (!await widget.steps.install()) {
+              _say('Không mở được Play Store.');
+            }
+          },
+        );
+      case 'counting':
+        return _card([
+          _title('Bước chân'),
+          const SizedBox(height: PetServeSpace.sm),
+          _note('Đang đếm. Đi vài bước rồi mở lại.'),
+        ]);
       case 'install':
         return ask(
           'Cần cài hoặc cập nhật Health Connect để xem bước chân.',
@@ -552,6 +584,8 @@ class _HealthScreenState extends State<HealthScreen>
               : '${formatSteps(today)} / ${formatSteps(goal)}',
           key: const Key('steps-today'),
         ),
+      if (today != null && steps.firstDay)
+        _note('Z đếm từ hôm nay nên số có thể thiếu.'),
       if (today != null && goal != null) ...[
         const SizedBox(height: PetServeSpace.sm),
         LinearProgressIndicator(value: min(1, today / goal)),

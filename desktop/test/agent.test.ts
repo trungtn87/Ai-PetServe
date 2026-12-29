@@ -23,12 +23,19 @@ function toolResults(request: { turns: { role: string }[] }): { name: string; ou
   return last.role === 'tool' ? last.results ?? [] : [];
 }
 
-test('zdesk serve áp dụng model mới và cờ riêng tư cho việc tiếp theo mà không cần khởi động lại', async (t) => {
+test('02D zdesk serve giữ lịch sử, chặn việc mới cả trước và sau khi bật MCP riêng tư', async (t) => {
   const stateFile = await tempStateFile();
   const file = path.join(path.dirname(stateFile), 'zdesk.config.json');
   const remote = { listen: '127.0.0.1', port: 20_000 + Math.floor(Math.random() * 30_000), stateFile };
   await writeFile(file, JSON.stringify({ remote, servers: { notes: fakeServer() }, agent: { primaryModel: 'gemini-old' } }));
 
+  const historyFile = path.join(path.dirname(stateFile), 'zdesk.jobs.json');
+  const jobs = ['queued', 'waiting', 'running', 'done'].map((state, i) => ({
+    id: 'job_' + i, text: 'Mẫu', source: 'desk', createdAt: i, updatedAt: i, state, steps: [], ownerNotes: [], models: [], private: false,
+    ...(state === 'waiting' ? { approval: { id: 'a', title: 'Tắt máy', kind: 'power', detail: '', askedAt: 1, expiresAt: 2 } } : {}),
+  }));
+  const original = JSON.stringify({ v: 1, jobs });
+  await writeFile(historyFile, original);
   const gemini = new ScriptedModel('gemini', 'gemini-new', [answer('Chào bạn.')]);
   const claude = new ScriptedModel('claude', 'claude-test', [call('notes__list_notes'), answer('Có 2 ghi chú.')]);
   t.mock.method(SecretStore.prototype, 'get', async (name: string) => name === 'gemini' ? GEMINI_KEY : CLAUDE_KEY);
@@ -40,32 +47,21 @@ test('zdesk serve áp dụng model mới và cờ riêng tư cho việc tiếp t
   const serving = main(['serve', '--config', file], {
     out: () => {}, err: (line) => errors.push(line), env: { ZDESK_NO_TRAY: '1' }, signal: controller.signal,
   });
-  async function submitAndWait(text: string): Promise<JobView> {
-    let { job } = await callJobs(stateFile, 'submit', { text }) as { job: JobView };
-    const deadline = Date.now() + 8000;
-    while (['queued', 'running'].includes(job.state) && Date.now() < deadline) {
-      await delay(20);
-      ({ job } = await callJobs(stateFile, 'get', { jobId: job.id }) as { job: JobView });
-    }
-    assert.equal(job.state, 'done', job.error ?? undefined);
-    return job;
-  }
   try {
     for (let i = 0; i < 200 && !(await readControl(stateFile)); i++) await delay(20);
     assert.ok(await readControl(stateFile), errors.join('\n'));
     await setAgentSettings(file, { primaryModel: 'gemini-new' });
-    const first = await submitAndWait('Chào');
-    assert.equal(first.private, false);
-    const client = send.mock.calls[0]?.this;
-    assert.ok(client instanceof GeminiClient);
-    assert.equal(client.model, 'gemini-new');
-    assert.equal(gemini.requests.length, 1);
-
-    await setServerPrivate(file, 'notes', true);
-    const job = await submitAndWait('Xem ghi chú');
-    assert.equal(job.private, true);
-    assert.equal(gemini.requests.length, 1, 'không hỏi lại Gemini sau khi bật riêng tư');
-    assert.equal(toolResults(claude.requests[1]!)[0]!.output, 'ghi chú mẫu 1\nghi chú mẫu 2');
+    for (const sensitive of [false, true]) {
+      await setServerPrivate(file, 'notes', sensitive);
+      await assert.rejects(callJobs(stateFile, 'submit', { text: 'Xem ghi chú' }), /tạm tắt/);
+      await assert.rejects(callJobs(stateFile, 'decide', { jobId:'job_1', approvalId:'a', approve:true }), /tạm tắt/);
+      const listed = await callJobs(stateFile, 'list') as { jobs: JobView[] };
+      assert.deepEqual(listed.jobs.map(j => j.state), ['done', 'running', 'waiting', 'queued']);
+      assert.equal(listed.jobs[2]?.approval?.id, 'a');
+      assert.equal(await readText(historyFile), original);
+      assert.equal(send.mock.calls.length, 0);
+      assert.equal(claude.requests.length, 0);
+    }
   } finally {
     controller.abort();
     const code = await serving;

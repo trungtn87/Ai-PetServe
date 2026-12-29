@@ -16,7 +16,7 @@ class MoneyBackupJob : JobService() {
         private const val ID = 40170
         private var running: Int? = null
 
-        fun schedule(context: Context, enabled: Boolean) {
+        fun schedule(context: Context, enabled: Boolean, delayMillis: Long = 30_000L) {
             val jobs = context.getSystemService(JobScheduler::class.java)
             if (!enabled) {
                 jobs.cancel(ID)
@@ -26,7 +26,7 @@ class MoneyBackupJob : JobService() {
             // A write during an upload must queue another pass, not stop the current one.
             val id = if (running == ID) ID + 1 else ID
             val job = JobInfo.Builder(id, ComponentName(context, MoneyBackupJob::class.java))
-                .setMinimumLatency(30_000)
+                .setMinimumLatency(delayMillis)
                 .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
                 .setPersisted(true)
                 .setBackoffCriteria(60_000, JobInfo.BACKOFF_POLICY_EXPONENTIAL)
@@ -49,8 +49,19 @@ class MoneyBackupJob : JobService() {
             MethodChannel(worker.dartExecutor.binaryMessenger, "petserve/money-job")
                 .setMethodCallHandler { call, result ->
                     if (call.method == "done" && engine === worker) {
+                        val delay = (call.arguments as? Number)?.toLong()
+                        // Queue the alternate ID before finishing. If Android
+                        // refuses, its own backoff wakes us to recheck SQLite.
+                        val retry = if (delay != null && delay > 0L) {
+                            try {
+                                schedule(applicationContext, true, delay)
+                                false
+                            } catch (_: RuntimeException) {
+                                true
+                            }
+                        } else call.arguments == true
                         result.success(null)
-                        jobFinished(params, call.arguments == true)
+                        jobFinished(params, retry)
                         release()
                     } else result.notImplemented()
                 }

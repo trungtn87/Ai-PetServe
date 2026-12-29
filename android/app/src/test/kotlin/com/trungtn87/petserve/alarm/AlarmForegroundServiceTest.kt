@@ -118,6 +118,49 @@ class AlarmForegroundServiceTest {
         assertTrue(RecordingOverlay.calls.isEmpty())
     }
 
+    @Test fun missionStartsOfflineKeepsPauseAndRingsAgainAtDeadline() {
+        AlarmForegroundService.activityVisible = true
+        prefs.edit().putString("queue", """[{"id":"demo","englishMission":true}]""").commit()
+        service.onStartCommand(null, 0, 1)
+        val session = AlarmForegroundService.snapshot(service)?.get("sessionId")
+        assertFalse(service.acceptsOfflineAnswer())
+        service.pause(90)
+        val start = AlarmForegroundService.snapshot(service)!!
+        assertEquals("OFFLINE_FALLBACK", start["stage"])
+        assertTrue(start["remainingMillis"] as Long in 59000L..60000L)
+        assertTrue(service.acceptsOfflineAnswer())
+        assertThrows(IllegalStateException::class.java) { service.beginEvaluation() }
+        service.setAnswerPaused(true)
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(61))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(service.acceptsOfflineAnswer())
+        service.setAnswerPaused(false)
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(61))
+        assertFalse(service.acceptsOfflineAnswer())
+        shadowOf(Looper.getMainLooper()).idle()
+        val expired = AlarmForegroundService.snapshot(service)!!
+        assertEquals("RINGING", expired["stage"])
+        assertEquals(session, expired["sessionId"])
+        service.pause(60)
+        assertTrue(service.acceptsOfflineAnswer())
+    }
+
+    @Test fun recoversLegacyMissionWithoutPassingItOrResettingGrace() {
+        AlarmForegroundService.activityVisible = true
+        prefs.edit().putString("active", """{"id":"demo","sessionId":"s1","englishMission":true}""")
+            .putString("stage", "EVALUATING").putLong("deadline", Long.MAX_VALUE)
+            .putLong("evaluationRemaining", 12345L).commit()
+        service.onStartCommand(null, 0, 1)
+        shadowOf(Looper.getMainLooper()).idle()
+        val restored = AlarmForegroundService.snapshot(service)!!
+        assertEquals("OFFLINE_FALLBACK", restored["stage"])
+        assertEquals("s1", restored["sessionId"])
+        assertTrue(restored["remainingMillis"] as Long in 12000L..12345L)
+        assertFalse(service.finishEvaluation(true, false))
+        prefs.edit().putString("stage", "GRACE_MUTE").commit()
+        assertTrue(service.acceptsOfflineAnswer())
+    }
+
     @Test fun directDismissOnlyAppliesToThePlainOccurrence() {
         prefs.edit().putString("queue", """[{"id":"first","englishMission":false},{"id":"second"}]""").commit()
         service.onStartCommand(null, 0, 1)

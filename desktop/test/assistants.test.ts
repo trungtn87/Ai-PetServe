@@ -24,8 +24,8 @@ const waitFor = async (f: () => Promise<boolean>) => {
   }
   assert.fail('Chờ quá lâu');
 };
-async function rig() {
-  const old = await agentRig({ gemini: [answer('xong')] });
+async function rig(historyOnly = false) {
+  const old = await agentRig({ historyOnly, gemini: [answer('xong')] });
   const flags = { private: false, paired: true, now: Date.now(), write: async (_signal: AbortSignal) => report };
   const calls: { provider: Provider; input: string }[] = [];
   const store = new BookStore(await tempStateFile(), { ...plainProtector, kind: 'dpapi' });
@@ -66,6 +66,29 @@ async function rig() {
   };
   return { service, flags, old, params, calls, pc, store, read };
 }
+
+test('02D + ZT · chỉ giao báo cáo sau xác nhận, không tự chạy việc cũ hoặc gọi API dự phòng', async (t) => {
+  const r = await rig(true);
+  t.after(async () => {
+    await r.service.close();
+    await r.old.service.close();
+  });
+  await r.service.start();
+  await r.pc('settings');
+  await r.pc('assistant.list');
+  await r.pc('draft.list');
+  await assert.rejects(r.old.service.submit({ source: 'desk', text: source }), /tạm tắt/);
+  assert.equal(r.calls.length, 0);
+
+  const { draft } = await r.pc('draft.submit', r.params);
+  assert.equal((await r.read(draft.id)).state, 'done');
+  await r.pc('draft.submit', r.params);
+  await r.service.start();
+  await r.pc('draft.get', { id: draft.id });
+  assert.equal(r.calls.length, 1);
+  assert.deepEqual(await r.old.service.list(), []);
+  for (const client of [r.old.gemini, r.old.lite, r.old.claude]) assert.equal(client.requests.length, 0);
+});
 
 test('ZT-1 · chọn AI ở PC, lưu lại qua lần mở mới, không tự chuyển qua API', async () => {
   const r = await rig();

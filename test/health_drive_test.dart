@@ -28,6 +28,74 @@ void main() {
       expect(f.calls, 0);
     },
   );
+  test('máy đã từng ghi không hạ số bước lớn hơn của máy khác', () async {
+    f.steps.days[day] = 1200;
+    await f.drive.sync();
+    f.days[1][1] = 8000;
+    f.steps.days[day] = 1500;
+    await f.drive.sync();
+    expect(f.drive.lastError, isEmpty);
+    expect(f.days[1][1], 8000);
+    expect(
+      marks(await SharedPreferences.getInstance()),
+      isNot(contains('s${serial(day)}')),
+    );
+  });
+
+  test(
+    'lịch sử chỉ ở Sheets, mất mạng hoặc đổi tài khoản chỉ còn số điện thoại',
+    () async {
+      final old = DateTime(2025, 2, 1);
+      f.steps.days[old] = 889;
+      await f.drive.sync();
+      f.steps.days
+        ..clear()
+        ..[day] = 12;
+      final writes = f.writes;
+      expect((await f.drive.readSteps()).days, {old: 889, day: 1234});
+      f.steps.days[day] = 1800;
+      expect((await f.drive.readSteps()).days[day], 1800);
+      f.offline = true;
+      expect((await f.drive.readSteps()).days, {day: 1800});
+      f.offline = false;
+      f.email = 'other@example.invalid';
+      expect((await f.drive.readSteps()).days, {day: 1800});
+      await f.storage.clear();
+      final calls = f.calls;
+      expect((await f.drive.readSteps()).days, {day: 1800});
+      expect(f.calls, calls);
+      expect(f.writes, writes);
+    },
+  );
+
+  test('tệp cũ hỏng không chặn lưu mới, vẫn thử lại ở lần tiếp', () async {
+    f.steps.failLegacy = true;
+    await f.drive.sync();
+    expect(f.days[1][1], 1234);
+    expect(f.drive.lastError, contains('bản cũ'));
+    f.steps.failLegacy = false;
+    f.steps.old[day] = 8000;
+    await f.drive.sync();
+    expect(f.drive.lastError, isEmpty);
+    expect(f.days[1][1], 8000);
+  });
+
+  test('gửi lại lịch sử cũ sau khi lỗi, chỉ đánh dấu sau thành công', () async {
+    final older = DateTime(2025, 1, 1);
+    f.steps.old.addAll({older: 501, day: 8000});
+    f.beforeBatch = () async => throw Exception('interrupted');
+    await f.drive.sync();
+    expect(f.drive.lastError, isNotEmpty);
+    f.beforeBatch = null;
+    await f.drive.sync();
+    expect(f.drive.lastError, isEmpty);
+    expect((await f.drive.readSteps()).days, {older: 501, day: 8000});
+    final count = f.steps.legacyReads;
+    await f.drive.sync();
+    expect(f.steps.legacyReads, count);
+    expect(f.steps.old[day], 8000);
+  });
+
   test('lần đầu lưu cả đường đi, không lặp, kết thúc khi app đóng', () async {
     await f.drive.resume();
     expect(f.drive.lastError, isEmpty);
@@ -150,9 +218,9 @@ void main() {
         row.insert(0, row.removeAt(1));
         row.insert(1, 'Owner');
       }
-      f.steps.days[day] = 222;
+      f.steps.days[day] = 2222;
       await f.drive.sync();
-      expect(f.days[1].take(2), [222, 'Owner']);
+      expect(f.days[1].take(2), [2222, 'Owner']);
       f.days[0][0] = 'x';
       await f.drive.sync();
       expect(f.drive.status, contains('Bước'));
@@ -289,7 +357,7 @@ void main() {
       final waiting = Completer<void>(), release = Completer<void>();
       Future<void>? inFlight;
       if (mode == 'đang lưu') {
-        f.steps.days[day] = 42;
+        f.steps.days[day] = 4242;
         f.beforeBatch = () async {
           f.beforeBatch = null;
           waiting.complete();
@@ -329,7 +397,7 @@ void main() {
   test('hai chuyến cùng phút, mất phản hồi GPX', () async {
     await f.drive.sync();
     f.rides.data.add(trip(40, second: 21));
-    f.steps.days[day] = 42;
+    f.steps.days[day] = 4242;
     f.loseUpload = true;
     await f.drive.sync();
     expect(f.drive.lastError, isNotEmpty);
@@ -337,7 +405,7 @@ void main() {
     expect(f.drive.lastError, isEmpty);
     expect(f.media, hasLength(2));
     expect(f.trips, hasLength(3));
-    expect(f.days[1][1], 42);
+    expect(f.days[1][1], 4242);
     expect(f.files[f.media.keys.last]!['name'], endsWith('234021.gpx'));
     expect(
       f.queries
@@ -381,15 +449,15 @@ void main() {
   test('xuống nền giữ lần lưu cũ và tiếp tục khi quay lại', () async {
     await f.drive.sync();
     final saved = f.drive.status;
-    f.steps.days[day] = 42;
+    f.steps.days[day] = 4242;
     f.afterRead = () => f.drive.foreground = false;
     await f.drive.sync();
     expect(f.drive.status, saved);
     expect(f.drive.lastError, isEmpty);
-    expect(f.days[1][1], isNot(42));
+    expect(f.days[1][1], isNot(4242));
     f.afterRead = null;
     await f.drive.resume();
-    expect(f.days[1][1], 42);
+    expect(f.days[1][1], 4242);
   });
 
   for (final tab in [dayTitle, tripTitle]) {

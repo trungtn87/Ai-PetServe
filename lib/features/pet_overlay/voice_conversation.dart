@@ -6,6 +6,7 @@ import '../actions/plan.dart';
 import '../memory/interpreter_mode.dart';
 import '../personal_memory/personal_memory_screen.dart';
 import '../remote_desktop/desk_jobs.dart';
+import 'voice_agenda.dart';
 
 /// Only a final recognition result enters this class. No chat, AI or Drive
 /// fallback. A review is returned to the caller as an unsent draft.
@@ -14,12 +15,24 @@ class VoiceReply {
     this.text, {
     this.finish = false,
     this.stopWake = false,
+    this.keepDetails = false,
     this.draft,
     this.note,
   });
   final String text;
   final String? draft, note;
-  final bool finish, stopWake;
+  final bool finish, stopWake, keepDetails;
+
+  // A shortened confirmation must never hide the amount, source, date
+  // or destination. Keep the entire question in that case.
+  String get concise {
+    if (keepDetails || text.length <= 70) return text;
+    final first = text.split(RegExp(r'\n|(?<=[.!?])\s+')).first.trim();
+    if (first.length <= 110) return first;
+    final boundary = first.lastIndexOf(' ', 90);
+    if (boundary < 1) return 'Câu trả lời dài. Hãy xem chi tiết trên thẻ.';
+    return '${first.substring(0, boundary)}…';
+  }
 
   VoiceReply get handsFree {
     if (draft != null) {
@@ -58,7 +71,7 @@ class VoiceConversation {
   Plan? transient;
   ActionSlot get _slot => runner.slot;
   Plan? _pending;
-  String? _recipient;
+  VoiceAgenda? _agenda;
   List<Json> _sources = [];
   String _last = '';
   bool _canApprove = false;
@@ -116,7 +129,17 @@ class VoiceConversation {
       );
     }
     if (_repeat.contains(command)) {
-      return VoiceReply(_last.isEmpty ? 'Chưa có câu trả lời.' : _last);
+      return VoiceReply(
+        _last.isEmpty ? 'Chưa có câu trả lời.' : _last,
+        keepDetails: pending != null,
+      );
+    }
+    if (command == 'nói ngắn thôi' || command == 'nói ngắn gọn') {
+      final reply = VoiceReply(
+        _last.isEmpty ? 'Chưa có câu trả lời.' : _last,
+        keepDetails: pending != null,
+      );
+      return VoiceReply(reply.concise, keepDetails: pending != null);
     }
     if (pending != null) {
       // The normalizer also strips question marks and the pronoun "bạn".
@@ -150,13 +173,46 @@ class VoiceConversation {
         finish: true,
       );
     }
-    if (InterpreterMode.oneTurn(words) ||
+    if (Planner.localNotice(words) != null ||
+        InterpreterMode.oneTurn(words) ||
         InterpreterMode.after(null, words) != null ||
         RegExp(r'^(?:đừng|không|chớ|nếu|ví dụ|giả sử|giải thích)(?:[\s,:]|$)')
             .hasMatch(command)) {
       return _draft(words);
     }
     final now = DateTime.now();
+    final previous = _agenda;
+    _agenda = null;
+    final day = VoiceAgenda.query.firstMatch(command)?[1];
+    // Keep the original "Hôm nay còn việc gì" card, including MoneyFlow.
+    if (day != null &&
+        (day != 'hôm nay' || command.contains(RegExp(r' (?:mình|anh|tôi) ')))) {
+      final tomorrow = day != 'hôm nay';
+      try {
+        final agenda = await VoiceAgenda.read(
+          runner,
+          DateTime(now.year, now.month, now.day + (tomorrow ? 1 : 0)),
+        );
+        if (!await current()) return _changed;
+        if (continuous && enabled) _agenda = agenda;
+        return _say(agenda.describe(tomorrow ? 'Ngày mai' : 'Hôm nay'));
+      } catch (_) {
+        return const VoiceReply(
+          'Z chưa đọc được lịch. Hãy mở mục Việc.',
+          finish: true,
+        );
+      }
+    }
+    final move = VoiceAgenda.move.firstMatch(command);
+    if (move != null) {
+      if (!continuous || !enabled || previous == null || !previous.movable) {
+        return const VoiceReply(
+          'Cần đúng một việc không lặp vừa được đọc. Hãy chọn việc trong mục Việc.',
+          finish: true,
+        );
+      }
+      return _proposeMove(previous, move[1]!, before);
+    }
     final plan = _parse(input, command, now, enabled);
     if (plan == null) return _draft(words);
     if (plan.immediate) {
@@ -198,7 +254,8 @@ class VoiceConversation {
         step.repeating ||
         step.data['calendar'] == 'lunar' ||
         step.kind == Kind.taskEdit ||
-        step.separate && (step.kind != Kind.desk || _recipient == null) ||
+        step.separate ||
+        step.kind == Kind.desk ||
         step.financial && _sources.isEmpty ||
         step.taskChange &&
             (!step.ready || step.data['target']['rule'] != 'once')) {
@@ -215,28 +272,11 @@ class VoiceConversation {
   );
 
   Plan? _parse(String input, String line, DateTime now, bool enabled) {
-    // Only a deliberate, explicit Desktop request can be forwarded by voice.
-    final pc = RegExp(
-      r'^(?:giao cho máy tính|máy tính|z desk)[,: ]+(.+)$',
+    if (RegExp(
+      r'^(?:giao cho máy tính|máy tính|z desk)[,: ]',
       caseSensitive: false,
-    ).firstMatch(input);
-    if (pc != null) {
-      final job = pc[1]!.trim();
-      if (!enabled ||
-          desk?.enabled != true ||
-          desk?.available != true ||
-          desk?.busy == true ||
-          job.isEmpty ||
-          job.length > 160 ||
-          Planner.sensitive(line) ||
-          privateNoteCommand(job) != null ||
-          InterpreterMode.oneTurn(job)) {
-        return null;
-      }
-      _recipient = desk!.deskName;
-      return Plan(revision.$1, [
-        StepDraft(Kind.desk, job)..checked = false,
-      ], now);
+    ).hasMatch(input)) {
+      return null;
     }
     // MoneyFlow expects digits. Use the same spoken-number normalization as
     // the check below before the planner decides whether to return a card.
@@ -295,8 +335,57 @@ class VoiceConversation {
     ], now);
   }
 
+  Future<VoiceReply> _proposeMove(
+    VoiceAgenda agenda,
+    String clock,
+    Plan? before,
+  ) async {
+    final correcting = _pending != null;
+    if (!await _sameAgenda(agenda)) return _discardMove();
+    final step = agenda.reschedule(runner, clock.trim());
+    if (step == null) {
+      // A rejected correction also revokes the previous time. A later
+      // confirmation must never apply the time the user just rejected.
+      if (correcting && !await _clearMove()) return _changed;
+      _agenda = agenda;
+      return _say('Hãy chọn giờ khác trong ngày đó. Ví dụ, dời sang 16 giờ.');
+    }
+    final edit = Plan(revision.$1, [step], DateTime.now());
+    if (!await current() || !await _slot.swap(before, edit)) return _changed;
+    _agenda = agenda;
+    _pending = edit;
+    show(edit, false);
+    return _prompt(step);
+  }
+
+  Future<bool> _clearMove() async {
+    final plan = _pending;
+    _canApprove = false;
+    _pending = null;
+    _agenda = null;
+    if (plan == null) return true;
+    if (!await _slot.swap(plan, null)) return false;
+    show(null, false);
+    return true;
+  }
+
+  Future<VoiceReply> _discardMove() async {
+    await _clearMove();
+    return _changed;
+  }
+
+  Future<bool> _sameAgenda(VoiceAgenda agenda) async {
+    try {
+      return await current() &&
+          await agenda.unchanged(runner) &&
+          await current();
+    } catch (_) {
+      return false;
+    }
+  }
+
   VoiceReply _prompt(StepDraft s) {
-    _canApprove = s.ready || s.kind == Kind.desk;
+    _canApprove = s.ready;
     if (s.financial && s.data['source'] == null) {
       if (_sources.length > 5) return _manual;
       final options = [
@@ -317,10 +406,12 @@ class VoiceConversation {
         'Nhắc ${s.label} ${d['delayMs'] != null ? 'sau ${(d['delayMs'] as int) ~/ 1000} giây' : 'lúc ${stamp(s.at!)}'}${d['ring'] == true ? ', có chuông' : ''}',
       Kind.expense || Kind.income =>
         '${s.kind == Kind.expense ? 'Chi' : 'Thu'} ${dong(d['amount'])}, ${s.label}, ${d['sourceLabel']}, ngày ${d['date']}',
+      Kind.taskEdit =>
+        'Dời ${s.label} từ ${stamp(DateTime.fromMillisecondsSinceEpoch(d['target']['at']))} sang ${stamp(s.at!)}',
       Kind.taskStop => 'Hủy lịch nhắc ${s.label}',
       Kind.taskDone => 'Đánh dấu xong việc ${s.label}',
       Kind.taskSnooze => 'Hoãn ${s.label} ${d['minutes']} phút',
-      Kind.desk => 'Gửi tới ${_recipient ?? 'máy tính'}, ${s.label}',
+      Kind.desk => 'Giao việc AI cho Z Desk đang tạm tắt.',
       _ => '',
     };
     if (detail.isEmpty || detail.length > 260) return _manual;
@@ -329,11 +420,20 @@ class VoiceConversation {
 
   Future<VoiceReply> _review(Plan plan, String command) async {
     final step = plan.steps.single;
+    if (step.kind == Kind.taskEdit) {
+      final agenda = _agenda;
+      if (agenda == null) return _discardMove();
+      final move = VoiceAgenda.move.firstMatch(command);
+      if (move != null) return _proposeMove(agenda, move[1]!, plan);
+      if (!_yes.contains(command) || !_canApprove) return _prompt(step);
+      if (!await _sameAgenda(agenda)) return _discardMove();
+      _agenda = null;
+    }
     if (_yes.contains(command) && _canApprove) {
       _pending = null;
       _canApprove = false;
       _last = '';
-      if (step.kind == Kind.desk) return _sendToDesk(plan);
+      if (step.kind == Kind.desk) return _manual;
       return _execute(plan);
     }
     final correction = command.replaceFirst(
@@ -367,44 +467,6 @@ class VoiceConversation {
     return _prompt(s);
   }
 
-  Future<VoiceReply> _sendToDesk(Plan plan) async {
-    if (!await current() ||
-        !await _slot.current(plan) ||
-        desk?.enabled != true ||
-        desk!.busy ||
-        desk!.deskName != _recipient) {
-      return _changed;
-    }
-    final claim = plan.copy();
-    final step = claim.steps.single;
-    step.stage = Stage.running;
-    step.data['started'] = DateTime.now().millisecondsSinceEpoch;
-    if (!await _slot.swap(plan, claim)) return _changed;
-    final result = claim.copy();
-    final output = result.steps.single;
-    final send =
-        await _slot.current(claim) &&
-        await current() &&
-        desk!.enabled &&
-        desk!.deskName == _recipient;
-    var ok = false;
-    if (send) {
-      try {
-        ok = await desk!.submit(step.label);
-      } catch (_) {
-        // A dropped reply may still mean the PC received the request.
-        // Leave a reviewable result and never repeat it on a second "yes".
-      }
-    }
-    output.stage = ok ? Stage.done : Stage.uncertain;
-    output.result = ok
-        ? 'Đã gửi tới máy tính.'
-        : 'Hãy kiểm tra Z Desk trước khi gửi lại.';
-    if (!await _slot.swap(claim, result)) return _changed;
-    show(result, false);
-    return _answer(output);
-  }
-
   Future<VoiceReply> _execute(Plan plan) async {
     if (!await current()) return _changed;
     Plan? latest;
@@ -432,6 +494,6 @@ class VoiceConversation {
 
   VoiceReply _say(String text) {
     _last = text;
-    return VoiceReply(text);
+    return VoiceReply(text, keepDetails: _pending != null);
   }
 }

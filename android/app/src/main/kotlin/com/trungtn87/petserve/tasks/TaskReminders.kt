@@ -159,6 +159,19 @@ internal class TaskReminders(private val context: Context, private val clock: ()
         }
     }
 
+    // The regular startup migration owns older reminders. Until it finishes,
+    // the database alone is neither a complete snapshot nor an empty target.
+    fun memorySnapshot(): Map<String, List<Map<String, Any?>>> {
+        check(legacy.all.isEmpty())
+        return TaskArchive.read(db)
+    }
+
+    fun restoreMemory(data: Map<*, *>): String {
+        check(legacy.all.isEmpty())
+        TaskArchive.restore(db, data)
+        return runCatching { prepare(restore = true) }.getOrDefault("blocked")
+    }
+
     fun prepare(restore: Boolean = false): String {
         channels(notices)
         migrate()

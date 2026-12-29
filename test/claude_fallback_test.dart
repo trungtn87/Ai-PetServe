@@ -13,7 +13,6 @@ import 'package:petserve/features/ai_brain/ai_config.dart';
 import 'package:petserve/features/ai_brain/claude_fallback_store.dart';
 import 'package:petserve/features/ai_brain/claude_transport.dart';
 import 'package:petserve/features/ai_brain/gemini_ai_brain_provider.dart';
-import 'package:petserve/features/ai_brain/mock_ai_brain_provider.dart';
 import 'package:petserve/features/ai_brain/model_catalog.dart';
 import 'package:petserve/features/control_panel/widgets/ai_settings_card.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -167,26 +166,36 @@ void main() {
     },
   );
 
-  testWidgets('Gemini key and model changes clear the pause in Settings', (
-    tester,
-  ) async {
-    FlutterSecureStorage.setMockInitialValues({});
-    SharedPreferences.setMockInitialValues({
-      'ai_model_catalog_gemini': '{"models":[{"id":"gemini-test"}]}',
-    });
-    const store = ClaudeFallbackStore();
-    const config = AiConfigStore();
-    await tester.binding.setSurfaceSize(const Size(800, 1200));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-    await tester.pumpWidget(
-      MaterialApp(
+  testWidgets(
+    '02.3 saved keys survive settings reload and lifecycle, probes stay disabled',
+    (tester) async {
+      FlutterSecureStorage.setMockInitialValues({});
+      await const FlutterSecureKeyStorage().saveApiKey(_geminiKey);
+      await const FlutterClaudeKeyStorage().saveClaudeKey(_claudeKey);
+      final fake = _Fake(
+        gemini: (_) => http.Response('', 429),
+        claude: (_) => http.Response('', 500),
+      );
+      final catalog = ModelCatalog(httpClient: fake.client);
+      addTearDown(catalog.dispose);
+      SharedPreferences.setMockInitialValues({
+        'claude_fallback_enabled': true,
+        'ai_model_catalog_gemini': '{"models":[{"id":"gemini-test"}]}',
+      });
+      const store = ClaudeFallbackStore();
+      const config = AiConfigStore();
+      await tester.binding.setSurfaceSize(const Size(800, 1200));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      Widget settings(int revision) => MaterialApp(
         theme: AppTheme.light(),
         home: Scaffold(
           body: SingleChildScrollView(
             child: AiSettingsCard(
               keyStorage: const FlutterSecureKeyStorage(),
               configStore: config,
-              aiBrain: const MockAiBrainProvider(),
+              aiBrain: _provider(fake),
+              modelCatalog: catalog,
+              configRevision: revision,
               onOpenQuickChat: () {},
               onClearChatHistory: () async {},
               onLog: (_) {},
@@ -194,33 +203,74 @@ void main() {
             ),
           ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    await store.startGeminiCooldown();
-    await tester.enterText(find.byType(TextField).first, _geminiKey);
-    await tester.tap(find.text('Lưu Key').first);
-    await tester.pumpAndSettle();
-    expect(await store.geminiCoolingDown(), isFalse);
+      );
+      for (final revision in [0, 1, 2]) {
+        if (revision == 2) await tester.pumpWidget(const SizedBox());
+        await tester.pumpWidget(settings(revision));
+        await tester.pumpAndSettle();
+        for (final state in [
+          AppLifecycleState.inactive,
+          AppLifecycleState.hidden,
+          AppLifecycleState.paused,
+          AppLifecycleState.hidden,
+          AppLifecycleState.inactive,
+          AppLifecycleState.resumed,
+        ]) {
+          tester.binding.handleAppLifecycleStateChanged(state);
+        }
+        await tester.pumpAndSettle();
+        final button = find.ancestor(
+          of: find.text('Test kết nối AI'),
+          matching: find.byWidgetPredicate((e) => e is FilledButton),
+        );
+        expect(tester.widget<FilledButton>(button).onPressed, isNull);
+        final disabled = tester
+            .widgetList<TextField>(find.byType(TextField))
+            .where((e) => e.enabled == false);
+        expect(
+          disabled.map((e) => e.decoration?.labelText),
+          containsAll(['Model chính', 'Model dự phòng', 'Model Claude']),
+        );
+        expect(find.textContaining('AI đang tạm tắt'), findsOneWidget);
+        expect(await const FlutterSecureKeyStorage().readApiKey(), _geminiKey);
+        expect(
+          await const FlutterClaudeKeyStorage().readClaudeKey(),
+          _claudeKey,
+        );
+        expect((await store.load()).enabled, isTrue);
+        expect(fake.geminiCalls, isEmpty);
+        expect(fake.claudeRequests, isEmpty);
+      }
+      await store.startGeminiCooldown();
+      await tester.enterText(find.byType(TextField).first, _geminiKey);
+      await tester.tap(find.text('Lưu Key').first);
+      await tester.pumpAndSettle();
+      expect(await store.geminiCoolingDown(), isFalse);
 
-    await store.startGeminiCooldown();
-    await tester.tap(find.text('Lưu cấu hình'));
-    await tester.pumpAndSettle();
-    expect(await store.geminiCoolingDown(), isTrue);
-    await tester.tap(find.text(AiConfig.defaultFallbackModel));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('gemini-test'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Lưu cấu hình'));
-    await tester.pumpAndSettle();
-    expect((await config.load()).fallbackModel, 'gemini-test');
-    expect(await store.geminiCoolingDown(), isFalse);
-
-    await store.startGeminiCooldown();
-    await tester.tap(find.byTooltip('Xóa API Key'));
-    await tester.pumpAndSettle();
-    expect(await store.geminiCoolingDown(), isFalse);
-  });
+      await store.startGeminiCooldown();
+      await tester.tap(find.text('Lưu cấu hình'));
+      await tester.pumpAndSettle();
+      expect(await store.geminiCoolingDown(), isTrue);
+      final fallback = find.text(AiConfig.defaultFallbackModel);
+      await tester.ensureVisible(fallback);
+      await tester.pumpAndSettle();
+      expect(fallback.hitTestable(), findsNothing);
+      // Tap the physical location to catch any active parent handler.
+      await tester.tapAt(tester.getCenter(fallback));
+      await tester.pumpAndSettle();
+      expect(find.text('gemini-test'), findsNothing);
+      expect(
+        (await config.load()).fallbackModel,
+        AiConfig.defaultFallbackModel,
+      );
+      expect(await store.geminiCoolingDown(), isTrue);
+      expect(fake.geminiCalls, isEmpty);
+      expect(fake.claudeRequests, isEmpty);
+      await tester.tap(find.byTooltip('Xóa API Key'));
+      await tester.pumpAndSettle();
+      expect(await store.geminiCoolingDown(), isFalse);
+    },
+  );
 
   test('Gemini pause ends after 10 minutes', () async {
     var now = DateTime(2026, 12, 13, 9);

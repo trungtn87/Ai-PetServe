@@ -117,18 +117,41 @@ class ZDefArchive {
   Future<Map<String, DriveFile>> _files(String folder) async {
     final files = <String, DriveFile>{};
     for (final f in await api.children(folder, folders: false)) {
-      if (f.appProperties['petserveZDef'] != '1') continue;
+      if (f.appProperties['petserveZDef'] != '1') {
+        if (folder == root && f.name == 'current.json') {
+          throw const DriveChanged();
+        }
+        continue;
+      }
       if (files.containsKey(f.name)) throw const DriveChanged();
       files[f.name] = f;
     }
     return files;
   }
 
+  // A missing current.json can mean a lost file or an interrupted first
+  // upload. Only resume when all surviving history matches this exact save.
+  Future<bool> canResumeInitial(String raw) async {
+    if (history == null) return true;
+    final progress = jsonEncode(jsonDecode(raw));
+    for (final file in (await _files(history!)).values) {
+      final data = jsonDecode(
+        await api.downloadText(file.id, timeout: _timeout, strict: true),
+      ) as Map;
+      if (data['version'] != 1 || jsonEncode(data['progress']) != progress) {
+        return false;
+      }
+    }
+    await check();
+    return true;
+  }
+
   Future<DriveCopy?> current() async {
     final file = (await _files(root!))['current.json'];
     if (file == null) return null;
-    final data =
-        jsonDecode(await api.downloadText(file.id, timeout: _timeout)) as Map;
+    final data = jsonDecode(
+      await api.downloadText(file.id, timeout: _timeout, strict: true),
+    ) as Map;
     await check();
     if (data['version'] != 1 || data['progress'] is! Map) {
       throw const FormatException();
@@ -169,7 +192,8 @@ class ZDefArchive {
             timeout: _timeout,
           );
     files[name] = file;
-    if (await api.downloadText(file.id, timeout: _timeout) != content) {
+    if (await api.downloadText(file.id, timeout: _timeout, strict: true) !=
+        content) {
       throw const FormatException('Bản sao không khớp');
     }
   }

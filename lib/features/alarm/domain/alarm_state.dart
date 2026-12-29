@@ -5,11 +5,9 @@ import 'package:flutter/foundation.dart';
 
 import '../data/alarm_platform.dart';
 import '../data/vocab_repository.dart';
-import 'z_vocab_grader.dart';
 
 enum AlarmStage {
   ringing,
-  graceMute,
   evaluating,
   offlineFallback,
   emergencyEscape,
@@ -17,14 +15,9 @@ enum AlarmStage {
 }
 
 class AlarmSessionController extends ChangeNotifier {
-  AlarmSessionController({
-    required this.platform,
-    required this.vocabulary,
-    required this.grader,
-  });
+  AlarmSessionController({required this.platform, required this.vocabulary});
   final AlarmPlatform platform;
   final VocabRepository vocabulary;
-  final ZVocabGrader grader;
   static const emergencyPhrase =
       'TOI XAC NHAN TAT BAO THUC VA TU CHIU TRACH NHIEM';
   String? sessionId, alarmId;
@@ -33,13 +26,10 @@ class AlarmSessionController extends ChangeNotifier {
   Vocab? word;
   AlarmStage stage = AlarmStage.ringing;
   bool answerPaused = false;
-  String sentenceDraft = '',
-      spellingDraft = '',
-      firstDraft = '',
-      secondDraft = '';
+  String spellingDraft = '', firstDraft = '', secondDraft = '';
 
   Future<void> updateAnswerPause(bool paused) async {
-    if (stage != AlarmStage.graceMute && stage != AlarmStage.offlineFallback) {
+    if (stage != AlarmStage.offlineFallback) {
       return;
     }
     try {
@@ -67,7 +57,7 @@ class AlarmSessionController extends ChangeNotifier {
       sessionId = next;
       alarmId = snapshot['alarmId'] as String;
       label = snapshot['label'] as String? ?? '';
-      sentenceDraft = spellingDraft = firstDraft = secondDraft = '';
+      spellingDraft = firstDraft = secondDraft = '';
       englishMission = snapshot['englishMission'] != false;
       word = null;
       feedback = '';
@@ -91,9 +81,9 @@ class AlarmSessionController extends ChangeNotifier {
       }
     }
     stage = switch (snapshot['stage']) {
-      'GRACE_MUTE' => AlarmStage.graceMute,
+      // Older sessions keep their remaining grace time and original word.
+      'GRACE_MUTE' || 'OFFLINE_FALLBACK' => AlarmStage.offlineFallback,
       'EVALUATING' => AlarmStage.evaluating,
-      'OFFLINE_FALLBACK' => AlarmStage.offlineFallback,
       'EMERGENCY_ESCAPE' => AlarmStage.emergencyEscape,
       _ => AlarmStage.ringing,
     };
@@ -174,45 +164,23 @@ class AlarmSessionController extends ChangeNotifier {
     }
   }
 
-  Future<void> submit(String input) => _guard(() async {
-    if (word == null || stage != AlarmStage.graceMute) return;
-    final session = sessionId;
-    sentence = input.trim();
-    feedback = '';
-    await platform.invoke<Map>('beginEvaluation', {'sessionId': session});
-    await refresh();
-    VocabGrade? result;
-    try {
-      result = await grader.grade(word!, sentence);
-    } catch (_) {}
-    if (session != sessionId || _disposed) return;
-    final accepted =
-        await platform.invoke<bool>('finishEvaluation', {
-          'sessionId': session,
-          'passed': result?.passed ?? false,
-          'fallback': result == null,
-        }) ??
-        false;
-    if (session != sessionId || _disposed) return;
-    if (!accepted) {
-      await refresh();
-      return;
-    }
-    if (result?.passed == true) {
-      corrected = result!.corrected;
-      await _dismiss(learned: true);
-    } else {
-      feedback = result == null
-          ? 'Không thể chấm trực tuyến. Gõ từ tiếng Anh và giải hai phép tính để hoàn thành.'
-          : result.feedbackVi;
-      await refresh();
-    }
-  });
   Future<void> submitOffline(String spelling, String first, String second) =>
       _guard(() async {
+        final session = sessionId;
+        if (session == null ||
+            !englishMission ||
+            stage != AlarmStage.offlineFallback) {
+          return;
+        }
         await updateAnswerPause(false);
         await refresh();
-        if (stage != AlarmStage.offlineFallback || word == null) return;
+        if (_disposed ||
+            session != sessionId ||
+            stage != AlarmStage.offlineFallback ||
+            word == null ||
+            math.length != 2) {
+          return;
+        }
         if (spelling.trim().toLowerCase() != word!.word.toLowerCase() ||
             int.tryParse(first.trim()) != math[0].$2 ||
             int.tryParse(second.trim()) != math[1].$2) {
@@ -224,6 +192,11 @@ class AlarmSessionController extends ChangeNotifier {
             }) !=
             true) {
           await refresh();
+          return;
+        }
+        if (_disposed ||
+            session != sessionId ||
+            stage != AlarmStage.offlineFallback) {
           return;
         }
         sentence = spelling.trim();

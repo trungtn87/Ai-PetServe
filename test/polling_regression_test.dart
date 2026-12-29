@@ -7,11 +7,10 @@ import 'package:petserve/features/alarm/data/alarm_storage.dart';
 import 'package:petserve/features/alarm/data/briefing_repository.dart';
 import 'package:petserve/features/alarm/data/vocab_repository.dart';
 import 'package:petserve/features/alarm/domain/alarm_state.dart';
-import 'package:petserve/features/alarm/domain/z_vocab_grader.dart';
 import 'package:petserve/features/drive_hub/drive_hub_service.dart';
 import 'package:petserve/core/storage/drive_hub_storage.dart';
 
-import 'alarm_test.dart' show FakeNative, Keys;
+import 'alarm_test.dart' show FakeNative;
 import 'mini_chat_regressions_test.dart' show host, panel;
 
 class _Memory extends InMemoryChatRepository {
@@ -50,7 +49,6 @@ void main() {
       final controller = AlarmSessionController(
         platform: native,
         vocabulary: VocabRepository(storage),
-        grader: ZVocabGrader(keyStorage: Keys()),
       );
       await tester.pumpWidget(
         host(

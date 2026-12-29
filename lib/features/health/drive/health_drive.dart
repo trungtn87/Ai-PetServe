@@ -18,7 +18,7 @@ import 'grid.dart';
 import 'rows.dart';
 import 'restore.dart';
 
-/// Chỉ ControlPanel của app chính kích hoạt. Không đăng ký trong engine Z nổi.
+/// Chỉ app chính đồng bộ. Z nổi chỉ xem bước từ bảng đã liên kết.
 class HealthDrive extends ChangeNotifier {
   HealthDrive({
     this.storage = const FlutterGoogleDriveStorage(),
@@ -42,7 +42,18 @@ class HealthDrive extends ChangeNotifier {
   String status = 'Chưa lưu', lastError = '';
   String? sheet;
   final _editing = _Queue(), _network = _Queue();
+  static const _imported = 'health.drive.legacyStepsImported';
   static const _last = 'health.drive.last', _latestRide = 'health.drive.latest';
+
+  Archive _archive(GoogleDriveAccount account, SharedPreferences prefs) =>
+      Archive(
+        account,
+        prefs,
+        storage,
+        () => foreground,
+        tokens ?? GoogleSignInTokenSource(),
+        httpClient(),
+      );
 
   Future<T?> run<T>(
     Future<T> Function(Archive) action, {
@@ -72,6 +83,7 @@ class HealthDrive extends ChangeNotifier {
             !_retryOnResume &&
             lastError.isEmpty &&
             last != null &&
+            prefs.getBool(_imported) == true &&
             commands(prefs).isEmpty &&
             clock().difference(DateTime.fromMillisecondsSinceEpoch(last)) <
                 const Duration(hours: 3) &&
@@ -85,14 +97,7 @@ class HealthDrive extends ChangeNotifier {
         lastError = '';
         status = create ? 'Đang lưu…' : 'Đang kiểm tra…';
         notifyListeners();
-        drive = Archive(
-          account,
-          prefs,
-          storage,
-          () => foreground,
-          tokens ?? GoogleSignInTokenSource(),
-          httpClient(),
-        );
+        drive = _archive(account, prefs);
         await drive.open(create: create);
         if (!foreground) throw const HealthPaused();
         sheet = drive.sheet;
@@ -133,12 +138,83 @@ class HealthDrive extends ChangeNotifier {
 
   Future<void> resume() async {
     foreground = true;
-    try {
-      await steps.read();
-    } catch (_) {
-      /* Vẫn dùng lịch sử đã lưu. */
-    }
     await sync(force: false);
+  }
+
+  /// Chỉ đọc bảng đã ghim. Không tạo bảng, bật đăng nhập hay tải tệp GPX.
+  Future<Map<DateTime, int>?> _sheetSteps() async {
+    final prefs = await SharedPreferences.getInstance();
+    final id = prefs.getString('health.drive.sheet');
+    if (id == null || !validId(id)) return null;
+    final account = await storage.read();
+    if (!account.signedIn ||
+        !validId(account.folderId) ||
+        prefs.getString(ownerKey) != owner(account)) {
+      return null;
+    }
+    final a = _archive(account, prefs);
+    try {
+      final book = await a.metadata(id);
+      final folder = prefs.getString('health.drive.folder');
+      if (book['trashed'] != false ||
+          book['name'] != 'PetServe Z sức khỏe' ||
+          book['mimeType'] != DriveApiClient.sheetMime ||
+          book['appProperties']?[Archive.tag] != 'sheet' ||
+          !validId(folder) ||
+          !(book['parents'] as List).contains(folder)) {
+        return null;
+      }
+      final tab = await a.api.getValues(id, ["'$dayTitle'"]);
+      await a.check();
+      final rows = Grid(0, 0, const ['Ngày', 'Bước'], tab.single).rows;
+      final days = <DateTime, int>{};
+      for (final row in rows.values) {
+        if (row[1] == null) continue;
+        try {
+          final d = fromSerial(dayKey(row[0]));
+          final date = DateTime(d.year, d.month, d.day);
+          final n = integer(row[1], 0, 1000000);
+          if (n > (days[date] ?? -1)) days[date] = n;
+        } on FormatException {
+          // Một ô hỏng không được che ngày khác hay số trên điện thoại.
+        }
+      }
+      return days;
+    } finally {
+      a.client.close();
+    }
+  }
+
+  Future<StepsResult> readSteps({Future<StepsResult>? phone}) async {
+    final remote = _sheetSteps()
+        .timeout(const Duration(seconds: 4))
+        .catchError((Object _) => null);
+    final data = await (phone ?? steps.read()).catchError(
+      (Object _) => const StepsResult('error'),
+    );
+    final days = await remote;
+    if (days == null) return data;
+    data.mergeInto(days);
+    final action =
+        data.action ??
+        (const {
+              'activity',
+              'blocked',
+              'playServices',
+              'install',
+              'denied',
+              'unsupported',
+            }.contains(data.state)
+            ? data.state
+            : null);
+    return StepsResult(
+      days.isEmpty ? data.state : 'ok',
+      days,
+      data.local,
+      data.firstDay,
+      action,
+      true,
+    );
   }
 
   Future<void> sync({bool force = true}) async {
@@ -149,14 +225,31 @@ class HealthDrive extends ChangeNotifier {
       bool current() => epoch == _sleepEpoch;
       final pending = commands(prefs);
       final done = await rides.list();
-      final data = HealthSnapshot(
-        await steps.history(),
-        (await sleep.read()).sleeps,
-        done,
+      // Tệp của bản cũ chỉ đọc, không sửa và không xóa khi chuyển sang Sheets.
+      final migrate = prefs.getBool(_imported) != true;
+      final days = <DateTime, int>{};
+      var legacyFailed = false;
+      if (migrate) {
+        try {
+          days.addAll(await steps.legacyDays());
+        } catch (_) {
+          legacyFailed = true;
+        }
+      }
+      final phone = await steps.read().catchError(
+        (Object _) => const StepsResult('error'),
       );
+      phone.mergeInto(days);
+      final data = HealthSnapshot(days, (await sleep.read()).sleeps, done);
       final backup = Backup(drive, data, pending, rides, current);
       await backup.save();
       if (!current()) return;
+      if (legacyFailed) {
+        throw const HealthProblem(
+          'Đã lưu số mới. Chưa chuyển được bước từ bản cũ.',
+        );
+      }
+      if (migrate) await prefs.setBool(_imported, true);
       final now = clock().millisecondsSinceEpoch;
       suggest = backup.suggest;
       await prefs.setBool('health.drive.suggest', suggest);
@@ -179,7 +272,7 @@ class HealthDrive extends ChangeNotifier {
 
   Future<bool> restore(RestorePlan plan) async =>
       await run((a) async {
-        await plan.copy(a);
+        await _editing.run(() => plan.copy(a));
         suggest = false;
         status = _previous(a);
         return true;

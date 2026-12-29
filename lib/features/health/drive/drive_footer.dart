@@ -46,7 +46,10 @@ class DriveFooter extends StatelessWidget {
             ] else
               const Text('Bỏ qua 0 dòng hỏng'),
             const SizedBox(height: 12),
-            const Text('Z giữ số trên máy, chỉ chép phần còn thiếu.'),
+            const Text(
+              'Z đọc bước chân từ Google Sheets. '
+              'Với giấc ngủ và chuyến đạp, Z chỉ chép phần còn thiếu.',
+            ),
           ],
         ),
         actions: [
@@ -69,9 +72,7 @@ class DriveFooter extends StatelessWidget {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          success
-              ? 'Đã chép phần còn thiếu về máy.'
-              : 'Chép chưa xong. Bạn có thể thử lại.',
+          success ? plan.result : 'Chép chưa xong. Bạn có thể thử lại.',
         ),
       ),
     );

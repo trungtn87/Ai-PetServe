@@ -20,7 +20,9 @@
 
 [Z đếm bước trên Android 13 trở xuống · 2.43.0+4085](owner/SUC-KHOE.md#bước-chân) · Lịch sử bước chỉ lưu ở Google Sheets. Chưa đăng nhập hoặc mất mạng thì xem được số gần đây mà điện thoại cung cấp. Chờ đối chiếu với số bước đếm tay trên máy thật.
 
-[Z def · Mượt và có lực · 2.46.0+4088](owner/Z-DEF.md#mượt-và-có-lực) · Quái và đạn đi mượt theo màn hình. Lửa, khói, sét, băng mới cho cả ba chế độ. Gộp số sát thương, dọn chữ khỏi sân, có đồng hồ khung hình. PR nháp, chờ thử điện thoại và duyệt.
+[Z def · Trùm ra trùm · 2.47.0+4089](owner/Z-DEF.md#trùm-ra-trùm) · Trùm to gấp rưỡi, nứt dần theo ba hồi, phá cửa vào sân và nổ dây chuyền lúc gục. Đòn lớn dùng lửa, sét, axit. Vùng trúng đòn giữ nguyên. PR nháp, chờ thử điện thoại và duyệt.
+
+[Z def · Mượt và có lực · 2.46.0+4088](owner/Z-DEF.md#mượt-và-có-lực) · Quái và đạn đi mượt theo màn hình. Lửa, khói, sét, băng mới cho cả ba chế độ. Gộp số sát thương, dọn chữ khỏi sân, có đồng hồ khung hình. [#140](https://github.com/trungtn87/Ai-PetServe/pull/140) đã vào main ngày 29/12. Chờ thử điện thoại.
 
 [Z def · Sửa giao diện và dáng quái · 2.45.0+4087](owner/Z-DEF.md#sửa-giao-diện-và-dáng-quái) · Quái, trùm, đầu đàn và máy có dáng đi, dáng đánh thật. Sửa bộ lọc Cây tiến hóa, Mắt chúa lúc giận, chữ trên cổng và mũi tên kéo ghép. [#139](https://github.com/trungtn87/Ai-PetServe/pull/139) đã vào main ngày 29/12. Chờ thử điện thoại.
 

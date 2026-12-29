@@ -23,6 +23,7 @@ part 'board_mech.dart';
 part 'board_core.dart';
 part 'board_machine.dart';
 part 'board_acts.dart';
+part 'board_boss.dart';
 part 'board_missions.dart';
 part 'board_shots.dart';
 
@@ -140,7 +141,9 @@ class BoardPainter extends CustomPainter {
 
     final robots = [...game.robots]..sort((a, b) => a.y.compareTo(b.y));
     final boss = game.bossActs ? game.mother : null;
-    if (boss != null && robots.remove(boss.core)) robots.add(boss.core);
+    // Trùm to nên vẽ trước, để thấy và chạm được quái nhỏ quanh nó.
+    final giant = game.mother?.core;
+    if (giant != null && robots.remove(giant)) robots.insert(0, giant);
     final spots = {for (final r in robots) r.id: _movingCenter(r, size)};
     _mechFire(canvas, w, h, cell);
     for (final r in robots) {
@@ -148,6 +151,7 @@ class BoardPainter extends CustomPainter {
       if (r.herd != null) _herdGround(canvas, spots, r, cell);
       if (!r.airborne) _shadow(canvas, spots[r.id]!, r, cell);
     }
+    _fallenBody(canvas, size, cell);
     for (final r in robots) {
       if (r.role == null) _robot(canvas, cell, spots[r.id]!, r);
     }
@@ -167,7 +171,9 @@ class BoardPainter extends CustomPainter {
       final p = focus == null ? null : spots[focus];
       if (p != null) _aim(canvas, p, cell);
     }
+    _breach(canvas, w, h, cell);
     _deaths(canvas, size, w, h, cell);
+    _fallenBlast(canvas, size, cell);
 
     for (final e in game.shots) {
       _attack(
@@ -413,7 +419,7 @@ class BoardPainter extends CustomPainter {
     if (r.submerged || _art == null) return;
     if (r is BossPart && !r.core && r.kind != BossKind.queen) return;
     final k = r is BossPart
-        ? (r.core ? 1.7 : .8)
+        ? (r.core ? 2.5 : .8)
         : switch (r.type) {
             RobotType.heavy => r.leader ? 2.3 : 1.25,
             RobotType.swarm => .42,
@@ -433,9 +439,9 @@ class BoardPainter extends CustomPainter {
   // Bề rộng ô vẽ của từng loài, tính theo ô bàn cờ.
   static double _span(Robot r) => r is BossPart
       ? (r.kind != BossKind.queen
-            ? (r.core ? 3.5 : 1.2)
+            ? (r.core ? 5.25 : 1.2)
             : r.core
-            ? 2.9
+            ? 5.0
             : 1.45)
       : switch (r.type) {
           // Quái đầu đàn to gấp đôi.
@@ -506,14 +512,7 @@ class BoardPainter extends CustomPainter {
 
   String _frame(Robot r) {
     if (r is BossPart) {
-      final base = r.submerged
-          ? 'digsub'
-          : !r.core
-          ? 'pod'
-          : game.mother!.phase == BossPhase.exposed
-          ? 'queenx'
-          : 'queen';
-      return '${base}_${(_calm + r.id * 3) ~/ 5 % 8}';
+      return '${r.submerged ? 'digsub' : 'pod'}_${(_calm + r.id * 3) ~/ 5 % 8}';
     }
     final name = r.leader
         ? zone.chiefFrame
@@ -553,13 +552,7 @@ class BoardPainter extends CustomPainter {
       return age < 0 || age >= length ? null : age * 4 ~/ length;
     }
 
-    if (r is BossPart) {
-      if (!r.core || r.submerged) return null;
-      final i = step(fx?.calledAt, BoardFx.callTicks);
-      if (i == null) return null;
-      final name = game.mother!.phase == BossPhase.exposed ? 'queenx' : 'queen';
-      return '${name}_c$i';
-    }
+    if (r is BossPart) return null;
     if (r.type == RobotType.digger) {
       final up = step(fx?.emerged[r.id], BoardFx.digTicks);
       if (up != null) return 'digger_e$up';
@@ -605,10 +598,12 @@ class BoardPainter extends CustomPainter {
       _film(canvas, c - Offset(0, lift), cell * _span(r) / 1.5);
     }
     final hit = r.flashUntil > game.tick;
+    // Trùm ăn đòn liên tục nên chỉ hắt sáng nhẹ, để còn thấy mặt và vết nứt.
+    final core = r is BossPart && r.core;
     final tint = hit
-        ? const Color(0xa6ffffff)
+        ? Color(core ? 0x2effffff : 0xa6ffffff)
         : r.frozen > 0
-        ? const Color(0x9995e8ff)
+        ? Color(core ? 0x6695e8ff : 0x9995e8ff)
         : r.slowed
         ? const Color(0x5c7fdcff)
         : r.burnTicks > 0
@@ -644,6 +639,12 @@ class BoardPainter extends CustomPainter {
       _dust(canvas, p, cell, r);
     }
     final art = _art;
+    if (r is BossPart &&
+        !r.submerged &&
+        (r.core || r.kind != BossKind.queen || game.mad)) {
+      if (r.core) _boss(canvas, p, cell, r, paint, tint);
+      return;
+    }
     final action = _action(r);
     final hatch = switch (fx?.hatched[r.id]) {
       final at? when game.tick - at < BoardFx.hatchTicks =>
@@ -655,10 +656,6 @@ class BoardPainter extends CustomPainter {
     final acted =
         action != null &&
         art?.draw(canvas, action, p, width, paint: paint) == true;
-    if (r is BossPart && (r.kind != BossKind.queen || game.mad)) {
-      if (r.core) _boss(canvas, p, cell, r, paint, tint);
-      return;
-    }
     if (!acted) {
       // Loài không có tranh đánh riêng thì chồm nhẹ vào tường.
       if (_atWall(r) && r.frozen == 0 && r.bound == 0) {
@@ -693,49 +690,6 @@ class BoardPainter extends CustomPainter {
         _glow(canvas, p + d, cell * .16, GcColors.mutation, .8);
       }
     }
-  }
-
-  /// Thân và dấu hỏng từng bộ phận dùng chung nhịp vẽ.
-  void _boss(
-    Canvas canvas,
-    Offset p,
-    double cell,
-    BossPart r,
-    Paint paint,
-    Color? tint,
-  ) {
-    final m = game.mother!;
-    bool alive(int column) =>
-        m.pods.any((pod) => pod.column == column && pod.hp > 0);
-    if (m.mad && !game.progress.reduced) {
-      if (m.casting) p += Offset(cell * .04 * math.sin(_time), 0);
-      final age = _time - m.attackAt;
-      if (age >= 0 && age < 21) {
-        p += Offset(0, (_height * 13 - p.dy) * math.sin(math.pi * age / 21));
-      }
-    }
-    final age = _time - m.castAt;
-    final art = _art;
-    final drawn =
-        art != null &&
-        m.kind.paint(
-          canvas,
-          art,
-          p,
-          cell * (m.mad ? 3.7 : _span(r)),
-          mad: m.mad,
-          exposed: m.act == 3,
-          beat: _calm ~/ 4,
-          paint: paint,
-          shut: m.shut,
-          split: m.split,
-          left: alive(3),
-          right: alive(5),
-          roar: age >= 0 && age < 16 && !game.progress.reduced
-              ? (age + 1) / 17
-              : 0,
-        );
-    if (!drawn) _plainRobot(canvas, p, cell, r, tint);
   }
 
   /// Màng nhầy là vòng quanh chân và vành mảnh sau lưng, vẽ trước con quái để
@@ -908,7 +862,7 @@ class BoardPainter extends CustomPainter {
     if (boss && r.core && game.bossActs) return;
     if (boss || r.hp < r.maxHp && _showsHealth(r)) {
       final width = cell * (boss ? (r.core ? 1.7 : .8) : .5 + .16 * k);
-      final top = p.dy - cell * (boss && r.core ? .95 : .62 * k + .04);
+      final top = p.dy - cell * (boss && r.core ? 1.6 : .62 * k + .04);
       _bar(
         canvas,
         Offset(p.dx, top),

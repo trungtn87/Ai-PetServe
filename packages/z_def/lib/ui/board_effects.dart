@@ -179,14 +179,17 @@ extension _Effects on BoardPainter {
           ? at(m.burstColumn.toDouble(), m.core.y - .4)
           : at(4, m.core.y);
       _glow(canvas, c, cell * (1.2 + u * 1.6), m.kind.color, 1 - u);
-      canvas.drawCircle(
-        c,
-        cell * (.5 + u * 2.2),
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = cell * .2 * (1 - u)
-          ..color = m.kind.color.withValues(alpha: 1 - u),
-      );
+      _kit
+        ..put(
+          canvas,
+          m.kind == BossKind.giant ? 'acid' : 'zap',
+          u,
+          c,
+          cell * 4.4,
+          turn: 1.3,
+          plus: m.kind != BossKind.giant,
+        )
+        ..ring(canvas, c, cell * (1 + 4 * u), m.kind.color, 1 - u);
     }
     final age = _time - m.castAt;
     if (age < 0 || age >= 18) return;
@@ -200,29 +203,38 @@ extension _Effects on BoardPainter {
         final p =
             Offset.lerp(mouth, to, u)! -
             Offset(0, math.sin(u * math.pi) * cell * 1.6);
+        _toxic(canvas, p, cell * .8, 1);
         _glow(canvas, p, cell * .7, m.kind.color, .9);
-        canvas.drawCircle(p, cell * .24, Paint()..color = m.kind.color);
+        if (_art?.sprite(
+              canvas,
+              'fx_goo',
+              p,
+              cell * .8,
+              turn: u * 5,
+              tint: m.kind.color,
+            ) !=
+            true) {
+          canvas.drawCircle(p, cell * .24, Paint()..color = m.kind.color);
+        }
       } else {
         // Luồng lửa từ miệng xuống tường, loe dần.
-        final x = target.toDouble(), top = m.core.y + .7, bottom = 13.0;
-        final head = at(x, math.min(bottom, top + (bottom - top) * u * 2));
-        final from = at(x, top);
+        final x = target.toDouble(), top = m.core.y + 1, bottom = 13.0;
+        final reach = (bottom - top) * math.min(1, u * 2);
         final fade = (2 - u * 2).clamp(0.0, 1.0);
-        for (final (k, color) in const [
-          (.5, Color(0x99ff5a1a)),
-          (.3, Color(0xccffa030)),
-          (.13, Color(0xfffff0b0)),
-        ]) {
-          canvas.drawPath(
-            Path()
-              ..moveTo(from.dx - cell * k * .4, from.dy)
-              ..lineTo(head.dx - cell * k, head.dy)
-              ..lineTo(head.dx + cell * k, head.dy)
-              ..lineTo(from.dx + cell * k * .4, from.dy)
-              ..close(),
-            Paint()..color = color.withValues(alpha: color.a * fade),
-          );
+        if (still) {
+          _glow(canvas, at(x, bottom), cell, const Color(0xffff7a1a), fade);
+          continue;
         }
+        _kit.jet(
+          canvas,
+          (v, i) => (
+            at(x + math.sin(i * 2.4) * .16 * v, top + reach * v),
+            cell * (.7 + v * 1.1) * (.4 + .6 * fade),
+          ),
+          7,
+          _time * .06,
+        );
+        final head = at(x, top + reach);
         _glow(canvas, head, cell, const Color(0xffff7a1a), fade);
       }
     }

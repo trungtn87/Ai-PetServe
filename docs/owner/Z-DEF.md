@@ -1,14 +1,37 @@
-# Z def · Mượt và có lực · 2.46.0+4088
+# Z def · Trùm ra trùm · 2.47.0+4089
 
 [Lộ trình](../ROADMAP.md) · [Quyết định](DECISIONS.md) · [Nghiệm thu](VALIDATION.md) · [Phiếu và số đo giai đoạn 1–7](https://github.com/trungtn87/Ai-PetServe/blob/1f39136df6ae326182b262dd9f7e98bf6013516e/docs/owner/Z-DEF.md)
 
-[Giai đoạn 8](https://github.com/trungtn87/ai-petserve/blob/c0b66f494d526415b9e5cefed03d4c31fba6428e/docs/owner/Z-DEF.md) · [Mượt và có lực](#mượt-và-có-lực) · [Sửa giao diện và dáng quái](#sửa-giao-diện-và-dáng-quái) · [Bài có việc khác](#bài-có-việc-khác) · [Lắp lõi vào tháp](#lắp-lõi-vào-tháp) · [Đánh tiếp và gọi máy](#đánh-tiếp-và-gọi-máy) · [Bộ thẻ và ngã rẽ](#bộ-thẻ-và-ngã-rẽ) · [Món ghép và chạy tiếp](#món-ghép-và-chạy-tiếp) · [Ghép tháp bằng lõi](#ghép-tháp-bằng-lõi) · [Bốn máy, mỗi tầng một luật](#bốn-máy-mỗi-tầng-một-luật) · [Đợt cuối có chuyện](#đợt-cuối-có-chuyện) · [Trùm theo khu và ba tháp](#trùm-theo-khu-và-ba-tháp) · [Sửa lỗi 2.16.1](#sửa-lỗi-2161) · [Quà chờ](#quà-chờ) · [Ba trùm mới](#ba-trùm-mới) · [Sinh tồn](#sinh-tồn) · [Lái máy](#lái-máy) · [Căn cứ và các màn mới](#căn-cứ-và-các-màn-mới) · [Bản đồ nhiều đường](#bản-đồ-nhiều-đường) · [Hình ảnh 12B](#hình-ảnh-12b) · [Hình ảnh 12A](#hình-ảnh-12a) · [Bản đồ](#bản-đồ-theo-chương) · [Bảng bot](#bảng-bot) · [42 đặc tính](#42-đặc-tính)
+[Giai đoạn 8](https://github.com/trungtn87/ai-petserve/blob/c0b66f494d526415b9e5cefed03d4c31fba6428e/docs/owner/Z-DEF.md) · [Trùm ra trùm](#trùm-ra-trùm) · [Mượt và có lực](#mượt-và-có-lực) · [Sửa giao diện và dáng quái](#sửa-giao-diện-và-dáng-quái) · [Bài có việc khác](#bài-có-việc-khác) · [Lắp lõi vào tháp](#lắp-lõi-vào-tháp) · [Đánh tiếp và gọi máy](#đánh-tiếp-và-gọi-máy) · [Bộ thẻ và ngã rẽ](#bộ-thẻ-và-ngã-rẽ) · [Món ghép và chạy tiếp](#món-ghép-và-chạy-tiếp) · [Ghép tháp bằng lõi](#ghép-tháp-bằng-lõi) · [Bốn máy, mỗi tầng một luật](#bốn-máy-mỗi-tầng-một-luật) · [Đợt cuối có chuyện](#đợt-cuối-có-chuyện) · [Trùm theo khu và ba tháp](#trùm-theo-khu-và-ba-tháp) · [Sửa lỗi 2.16.1](#sửa-lỗi-2161) · [Quà chờ](#quà-chờ) · [Ba trùm mới](#ba-trùm-mới) · [Sinh tồn](#sinh-tồn) · [Lái máy](#lái-máy) · [Căn cứ và các màn mới](#căn-cứ-và-các-màn-mới) · [Bản đồ nhiều đường](#bản-đồ-nhiều-đường) · [Hình ảnh 12B](#hình-ảnh-12b) · [Hình ảnh 12A](#hình-ảnh-12a) · [Bản đồ](#bản-đồ-theo-chương) · [Bảng bot](#bảng-bot) · [42 đặc tính](#42-đặc-tính)
 
 Owner duyệt giai đoạn 11 lúc 00:01 ngày 24/12/2026 và giao Claude viết. Bản 4046 đã đo trên Linux, chờ thử máy. [Bảng theo bản đồ](#giai-đoạn-11--4046) · [Nghiệm thu và quay lại](#nghiệm-thu-4046) · [Bản 4043](https://github.com/trungtn87/ai-petserve/blob/1785bb5/docs/owner/Z-DEF.md)
 
+## Trùm ra trùm
+
+**2.47.0+4089 · Chờ thử điện thoại và duyệt.** [Trước và sau](z-def-ban-9/truoc-sau.jpg) · [Cảnh phá cửa](z-def-ban-9/pha-cua.jpg)
+
+Chỉ thay phần vẽ trong `packages/z_def`. Giữ nguyên luật, chỉ số, bản lưu v10, phát lại và vùng trúng đòn: thân ở cột 4, hai cụm ở cột 3 và 5.
+
+| Phần | Trước | Sau |
+|---|---|---|
+| Cỡ trùm | Rộng khoảng 3 ô | Gấp rưỡi. Vẽ trước, quái nhỏ và số đè lên trên nên vẫn thấy và chạm được |
+| Ba hồi | Chỉ đổi thanh máu | Hồi 2 nứt một lớp, hồi 3 nứt hai lớp và bốc khói. Ánh sáng trong khe theo màu trùm |
+| Khi trúng đòn | Cả thân trắng xóa vì bị bắn liên tục | Chỉ hắt sáng nhẹ, vẫn thấy mặt và vết nứt |
+| Đòn lớn | Nét thẳng và vòng tròn | Tia khóa tháp có sét, mưa độc có axit, biển lửa phun lửa, húc tường nổ ở chân tường |
+| Vào sân | Trùm hiện ra trên nền tia sáng | Cửa thép bị đập ba lần rồi bật tung, trùm lao ra. Dài 2,1 giây, chạm là qua. Dùng cho cả ba chế độ |
+| Gục | Vệt màu trên sàn | Nổ lặt vặt một giây rồi nổ lớn. Nếu trận kết thúc ngay lúc đó thì diễn thêm 1,9 giây, chạm là qua |
+
+- Trong Lái máy, trùm giữ nguyên cỡ vì va chạm tính theo thân. Trùm nứt khi còn 70% và 35% máu.
+- **Giảm rung và nhấp nháy:** cảnh phá cửa đứng yên, trùm gục thì mờ đi, không nổ, không rung.
+- Không thêm tranh. Vết nứt và cửa thép vẽ bằng nét, hiệu ứng dùng tấm của bản 2.46. Cả bộ vẫn 6.107.191 byte. Tranh trùm phóng to hơn trước nên viền có thể mềm đi một chút trên màn hình nét cao.
+- Test mới: [boss_scene_test](../../packages/z_def/test/boss_scene_test.dart) kiểm thứ tự vẽ, vùng trúng đòn, vết nứt không lem ra ngoài thân, kết quả trận không đổi khi có vẽ, tối đa 900 lệnh vẽ khi 160 quái vây trùm hồi 3, chạm để qua cảnh cuối và Giảm rung.
+- [ ] Thử trên điện thoại: đánh một bài trùm có ba hồi. Xem quái quanh trùm có dễ thấy không, chữ trên thanh máu có bị trùm che lúc mới vào không, cảnh vào và cảnh nổ có dài quá không. Bật đồng hồ khung hình khi trùm ở hồi 3.
+
+**Quay lại** bằng cách hoàn tác bản này. Không cần đổi hay xóa tiến trình.
+
 ## Mượt và có lực
 
-**2.46.0+4088 · Chờ thử điện thoại và duyệt.** [Trận trước và sau](z-def-ban-8/truoc-sau.jpg) · [Lái máy trước và sau](z-def-ban-8/lai-may.jpg)
+**2.46.0+4088 · Đã vào main ngày 29/12 (#140). Chờ thử điện thoại.** [Trận trước và sau](z-def-ban-8/truoc-sau.jpg) · [Lái máy trước và sau](z-def-ban-8/lai-may.jpg)
 
 Chỉ thay phần vẽ trong `packages/z_def`. Giữ nguyên luật, chỉ số, bản lưu v10, phát lại và cách chơi.
 

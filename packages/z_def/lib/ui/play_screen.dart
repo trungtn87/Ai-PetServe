@@ -83,7 +83,10 @@ class PlayScreenState extends State<PlayScreen>
   /// tính bằng phần triệu giây. [_met] là trùm của đợt này đã ra mắt.
   int _intro = 0, _ending = 0;
   bool _met = false;
-  static const _finale = 900000;
+  static const _finale = 900000, _bossFinale = 1900000;
+
+  /// Trùm vừa gục ở nhịp cuối nên cảnh nổ dây chuyền diễn trọn, chạm để qua.
+  bool _toppled = false;
   int _xpBefore = 0, _paidThrough = -1;
   Payout? payout;
   Discovery? discovery;
@@ -182,7 +185,7 @@ class PlayScreenState extends State<PlayScreen>
     _fx = BoardFx();
     _units = _intro = _ending = 0;
     _led = false;
-    _met = false;
+    _met = _toppled = false;
     _forecastOpen = false;
     speed = 1;
     paused = false;
@@ -272,11 +275,16 @@ class PlayScreenState extends State<PlayScreen>
   bool _linger(int micros) {
     if (_ending <= 0) return false;
     _ending = _ending > micros ? _ending - micros : 0;
-    _fx.after += micros * hz / 2000000;
+    _fx.after += micros * hz / (_toppled ? 1050000 : 2000000);
     if (_ending == 0 && _done) _ticker.stop();
     setState(() {});
     return true;
   }
+
+  void _skipFinale() => setState(() {
+    _ending = 0;
+    if (_done) _ticker.stop();
+  });
 
   /// Thắng thì diễn đoạn cuối rồi mới sang màn sau.
   void _celebrate() {
@@ -287,7 +295,8 @@ class PlayScreenState extends State<PlayScreen>
       p.buzzSoft();
     }
     if (p.reduced) return;
-    _ending = _finale;
+    _toppled = game.tick - (_fx.fellAt ?? -hz) < hz ~/ 2;
+    _ending = _toppled ? _bossFinale : _finale;
     if (_ticker.isActive) return;
     _last = Duration.zero;
     _ticker.start();
@@ -951,6 +960,18 @@ class PlayScreenState extends State<PlayScreen>
                 right: 24,
                 top: top + size.height * .22,
                 child: _banner(),
+              ),
+            if (_ending > 0 && _toppled)
+              Positioned.fill(
+                child: GestureDetector(
+                  key: const Key('boss-finale'),
+                  behavior: HitTestBehavior.opaque,
+                  onTap: _skipFinale,
+                  child: const Align(
+                    alignment: Alignment(0, .5),
+                    child: SkipHint(),
+                  ),
+                ),
               ),
             if (_intro > 0)
               Positioned.fill(

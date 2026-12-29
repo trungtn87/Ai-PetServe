@@ -250,6 +250,71 @@ class ZArt {
     return true;
   }
 
+  /// Vẽ một hình mà phần trên [pivot] xô ngang theo [lean] và nén còn [press],
+  /// phần dưới đứng yên. Dùng cho tháp nghiêng về mục tiêu trên bệ cố định.
+  bool leaning(
+    Canvas canvas,
+    String name,
+    Offset center,
+    double width, {
+    required double lean,
+    double press = 1,
+    double pivot = .64,
+    Paint? paint,
+  }) {
+    final f = _frames[name];
+    if (f == null) return false;
+    final sheet = picture(f.sheet);
+    if (sheet == null) return false;
+    final k = width / f.size.width;
+    final to =
+            (center -
+                Offset(f.size.width, f.size.height) * (k / 2) +
+                f.offset * k) &
+            (f.source.size * k),
+        ink = paint ?? _plain;
+    final cut = (f.size.height * pivot - f.offset.dy).clamp(
+      1.0,
+      f.source.height - 1,
+    );
+    final y = to.top + cut * k;
+    canvas.drawImageRect(
+      sheet,
+      Rect.fromLTRB(
+        f.source.left,
+        f.source.top + cut,
+        f.source.right,
+        f.source.bottom,
+      ),
+      Rect.fromLTRB(to.left, y, to.right, to.bottom),
+      ink,
+    );
+    canvas
+      ..save()
+      ..transform(
+        (Matrix4.identity()
+              ..setEntry(0, 1, -lean)
+              ..setEntry(0, 3, lean * y)
+              ..setEntry(1, 1, press)
+              ..setEntry(1, 3, y - press * y))
+            .storage,
+      )
+      // Lấn xuống một điểm ảnh để chỗ nối không hở.
+      ..drawImageRect(
+        sheet,
+        Rect.fromLTRB(
+          f.source.left,
+          f.source.top,
+          f.source.right,
+          f.source.top + cut + 1,
+        ),
+        Rect.fromLTRB(to.left, to.top, to.right, y + k),
+        ink,
+      )
+      ..restore();
+    return true;
+  }
+
   Paint _ink(Color? tint, bool plus, double alpha) {
     final paint = Paint()..filterQuality = FilterQuality.medium;
     if (plus) paint.blendMode = BlendMode.plus;

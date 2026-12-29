@@ -1,6 +1,6 @@
 part of 'board_painter.dart';
 
-(LaneMap, double, double, Zone, bool, int)? _laneKey;
+(BattleMap, double, double, Zone, bool, int)? _laneKey;
 ui.Picture? _lanePicture;
 
 /// Bản đồ, vùng hiệu ứng, đạn và thời tiết của trận.
@@ -70,6 +70,10 @@ extension _Effects on BoardPainter {
         );
       }
     }
+    if (_yardReady) {
+      _once(canvas, layout, w, h, (c) => _yard(c, layout.rock, w, h));
+      return;
+    }
     for (var row = 1; row < wallRow; row++) {
       for (var c = 1; c <= columns; c++) {
         if (!layout.rock(c, row)) continue;
@@ -95,11 +99,22 @@ extension _Effects on BoardPainter {
   /// Đường đi và khối thép của bản đồ nhiều đường. Không đổi trong trận nên
   /// chỉ dựng một lần rồi dùng lại.
   void _lanes(Canvas canvas, LaneMap map, double w, double h, double cell) {
-    final ready = _art?.picture('base') != null;
+    _once(canvas, map, w, h, (c) => _drawLanes(c, map, w, h, cell));
+  }
+
+  /// Phần đứng yên của bản đồ, ghi một lần rồi dán lại.
+  void _once(
+    Canvas canvas,
+    BattleMap map,
+    double w,
+    double h,
+    void Function(Canvas canvas) draw,
+  ) {
+    final ready = _yardReady || _art?.picture('base') != null;
     final key = (map, w, h, zone, ready, game.positions.length);
     if (_laneKey != key) {
       final recorder = ui.PictureRecorder();
-      _drawLanes(Canvas(recorder), map, w, h, cell);
+      draw(Canvas(recorder));
       _lanePicture?.dispose();
       _lanePicture = recorder.endRecording();
       _laneKey = key;
@@ -137,6 +152,10 @@ extension _Effects on BoardPainter {
           canvas.drawPath(m.extractPath(at, at + cell * .22), paint);
         }
       }
+    }
+    if (_yardReady) {
+      _yard(canvas, map.rock, w, h);
+      return;
     }
     final block = Paint()
       ..filterQuality = FilterQuality.medium

@@ -29,6 +29,11 @@ object VoiceEngines {
         else -> true
     }
 
+    /** The service lost its connection or the mic for a moment. Opening it once more may be enough. */
+    fun mayReopen(code: Int): Boolean = code in setOf(SpeechRecognizer.ERROR_AUDIO, SpeechRecognizer.ERROR_CLIENT,
+        SpeechRecognizer.ERROR_RECOGNIZER_BUSY, SpeechRecognizer.ERROR_TOO_MANY_REQUESTS,
+        SpeechRecognizer.ERROR_SERVER_DISCONNECTED)
+
     /** Tên ngắn của mã lỗi SpeechRecognizer, để báo lỗi dễ hiểu. */
     fun errorLabel(code: Int): String = "lỗi $code" + when (code) {
         1, 2 -> " (mạng)"

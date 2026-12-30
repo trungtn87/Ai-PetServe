@@ -986,6 +986,35 @@ void main() {
       );
     });
 
+    testWidgets('cài đặt cho biết vì sao mở màn nghe của Google', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final calls = <String>[];
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(VoiceInput.channel, (call) async {
+        calls.add(call.method);
+        return call.method == 'route' ? 'Google Speech Services: lỗi 13' : null;
+      });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(VoiceInput.channel, null),
+      );
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(body: SingleChildScrollView(child: PetMenuSettings())),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Menu giữ Z'));
+      await tester.pumpAndSettle();
+      final row = find.byKey(const Key('pet-menu-voice-route'));
+      await tester.ensureVisible(row);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('lỗi 13'), findsOneWidget);
+      await tester.tap(row);
+      await tester.pumpAndSettle();
+      expect(calls, ['route', 'forgetRoute']);
+      expect(row, findsNothing);
+    });
+
     testWidgets('trang cài đặt bật tắt mục và về mặc định', (tester) async {
       SharedPreferences.setMockInitialValues({});
       await tester.pumpWidget(

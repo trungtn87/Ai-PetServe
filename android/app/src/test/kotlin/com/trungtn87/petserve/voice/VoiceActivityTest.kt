@@ -163,6 +163,93 @@ class VoiceActivityTest {
         assertEquals(1, replies.size)
     }
 
+    private fun engine() = shadowOf(ShadowSpeechRecognizer.getLatestSpeechRecognizer())
+
+    private fun speak(activity: VoiceActivity, words: String): String? {
+        val screen = shadowOf(activity)
+        val request = screen.nextStartedActivityForResult
+        screen.receiveResult(request.intent, Activity.RESULT_OK,
+            Intent().putStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS, arrayListOf(words)))
+        return request.intent.`package`
+    }
+
+    @Test fun aBrokenServiceIsStartedOnceMoreThenTheNextTurnOpensOnlyGooglesScreen() {
+        service(VoiceEngines.GOOGLE_TTS)
+        ui(VoiceEngines.GOOGLE_TTS)
+        val first = listen()
+        main.idle()
+        val broken = engine()
+        broken.triggerOnError(SpeechRecognizer.ERROR_SERVER_DISCONNECTED)
+        main.idle()
+        assertNull(shadowOf(first).nextStartedActivityForResult)
+        main.idleFor(Duration.ofMillis(300))
+        val again = engine()
+        assertNotSame(broken, again)
+        again.triggerOnError(SpeechRecognizer.ERROR_SERVER_DISCONNECTED)
+        main.idle()
+        assertEquals(VoiceEngines.GOOGLE_TTS, speak(first, "xin chào"))
+        assertEquals(listOf<Any?>("xin chào"), replies)
+        assertTrue(VoiceRoute.reason(app, "vi-VN")!!.contains("lỗi 11"))
+        assertFalse(VoiceRoute.reason(app, "vi-VN")!!.contains("xin chào"))
+
+        val latest = ShadowSpeechRecognizer.getLatestSpeechRecognizer()
+        val second = listen()
+        main.idle()
+        assertSame("The service must be skipped", latest, ShadowSpeechRecognizer.getLatestSpeechRecognizer())
+        speak(second, "lần hai")
+        assertEquals("lần hai", replies.last())
+        assertTrue(second.isFinishing)
+
+        VoiceRoute.forget(app, "vi-VN")
+        listen()
+        assertNotSame(latest, ShadowSpeechRecognizer.getLatestSpeechRecognizer())
+    }
+
+    @Test fun aServiceWhichRecoversKeepsTheSingleWindowOfZ() {
+        service(VoiceEngines.GOOGLE_TTS)
+        ui(VoiceEngines.GOOGLE_TTS)
+        val activity = listen()
+        main.idle()
+        engine().triggerOnError(SpeechRecognizer.ERROR_CLIENT)
+        main.idleFor(Duration.ofMillis(300))
+        engine().triggerOnResults(Bundle().apply {
+            putStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION, arrayListOf("xin chào"))
+        })
+        main.idle()
+        assertEquals(listOf<Any?>("xin chào"), replies)
+        assertNull(shadowOf(activity).nextStartedActivityForResult)
+        assertNull(VoiceRoute.reason(app, "vi-VN"))
+    }
+
+    @Test fun aLostNetworkMustHappenTwiceBeforeZSkipsItsOwnListener() {
+        service(VoiceEngines.GOOGLE_TTS)
+        ui(VoiceEngines.GOOGLE_TTS)
+        repeat(2) { turn ->
+            val activity = listen()
+            main.idle()
+            engine().triggerOnError(SpeechRecognizer.ERROR_NETWORK)
+            main.idle()
+            speak(activity, "xin chào")
+            assertEquals(turn == 1, VoiceRoute.reason(app, "vi-VN") != null)
+        }
+    }
+
+    @Test fun cancellingWhileZReconnectsNeverReopensTheMic() {
+        service(VoiceEngines.GOOGLE_TTS)
+        ui(VoiceEngines.GOOGLE_TTS)
+        val activity = listen()
+        main.idle()
+        val before = ShadowSpeechRecognizer.getLatestSpeechRecognizer()
+        engine().triggerOnError(SpeechRecognizer.ERROR_RECOGNIZER_BUSY)
+        main.idle()
+        VoiceBridge.interrupt()
+        main.idleFor(Duration.ofSeconds(2))
+        assertTrue(activity.isFinishing)
+        assertSame(before, ShadowSpeechRecognizer.getLatestSpeechRecognizer())
+        assertNull(shadowOf(activity).nextStartedActivityForResult)
+        assertNull(replies.single())
+    }
+
     @Test fun immediateCancellationNeverStartsSecondGoogleScreen() {
         ui(VoiceEngines.GOOGLE_TTS)
         ui(VoiceEngines.GOOGLE_APP)

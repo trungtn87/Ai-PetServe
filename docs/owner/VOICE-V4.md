@@ -37,6 +37,7 @@ Bật **Cài đặt → Menu giữ Z → Hội thoại khi ra lệnh** và cho p
 ## Android 1 · Nghe chắc, hiểu cách nói thường · 2.51.0+4093
 
 - **Nghe:** khi bộ nhận giọng đầu tiên báo lỗi, “Z ơi” và lượt nghe tiếp chuyển sang bộ dự phòng. Nếu câu đã bắt đầu thì máy rung lại để nói lại từ đầu. Hết bộ dự phòng thì lý do hiện ở thông báo đang nghe, chế độ chờ vẫn bật. Hội thoại dài không còn tự tắt chế độ chờ sau 3 phút.
+- **Một cửa sổ khi nói:** nếu bộ nghe trong Z báo lỗi, Z thử nối lại một lần rồi mới mở màn nghe của Google. Lần nói sau Z mở thẳng màn nghe đó. Lý do hiện ở Cài đặt → Menu giữ Z, chạm để thử lại bộ nghe của Z. Chỉ lưu mã lỗi trên máy, không lưu câu nói.
 - **Hiểu:** nhận “Zét ơi”, “nửa tiếng”, “1 tiếng rưỡi”, “30 phút nữa nhắc anh tắt bếp”, “hết 35.000”. “Hẹn giờ 2 rưỡi” và “hết 35” thì hỏi lại. “Dời sang 3 giờ” cho việc 9 giờ sáng thì hỏi sáng hay chiều.
 - **Thẻ đang chờ:** đếm ngược, nhạc, xem báo thức và hỏi việc vẫn chạy, thẻ giữ nguyên. Muốn tạo thẻ mới thì nói “Hủy thẻ” trước hoặc mở Chat. Thẻ chưa rõ kết quả chỉ xử lý được trong Chat.
 - **Z nghe:** câu Z vừa nghe hiện cạnh câu trả lời. Với “Z ơi” thì nằm ở thông báo. Không đọc to, không lưu vào nhật ký hay Drive, không hiện nội dung ghi chú riêng.
@@ -47,6 +48,7 @@ Thử trên máy:
 2. Gọi “Z ơi” mười lần ở chỗ yên và chỗ ồn, đếm số lần được việc.
 3. Tạo một thẻ nhắc, để đó, rồi nói “Đếm ngược một phút”.
 4. Khi Z không hiểu, đọc dòng **Z nghe** và ghi lại câu bị chép sai.
+5. Bấm **Nói** hai lần. Lần đầu có thể còn qua hai cửa sổ, lần hai chỉ một. Mở Cài đặt → Menu giữ Z, đọc mã lỗi ở mục **Nói bằng màn nghe của Google**.
 
 ## Âm thanh và dữ liệu
 

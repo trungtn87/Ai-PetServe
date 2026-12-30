@@ -155,6 +155,8 @@ object VoiceBridge {
                             call.argument<String>("language") ?: "vi-VN",
                             call.argument<Number>("rate")?.toFloat() ?: 1f, token != null)
                     }
+                    "route" -> result.success(VoiceRoute.reason(context, "vi-VN"))
+                    "forgetRoute" -> { VoiceRoute.forget(context, "vi-VN"); result.success(null) }
                     "stopSpeaking" -> { stopReading(); result.success(null) }
                     "stopReading" -> { if (reading?.channel === channel) stopReading(); result.success(null) }
                     else -> result.notImplemented()

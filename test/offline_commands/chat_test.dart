@@ -658,6 +658,43 @@ void main() {
     },
   );
 
+  for (final (text, seconds) in [
+    ('Hẹn giờ 1 tiếng', 3600),
+    ('Đếm ngược nửa tiếng', 1800),
+    ('Đếm ngược 1 phút rưỡi', 90),
+    ('Đếm ngược 1 tiếng rưỡi', 5400),
+    ('Đếm ngược 1 tiếng 30 phút', 5400),
+    ('Zét ơi, đếm ngược 10 phút nhé', 600),
+  ]) {
+    testWidgets('typed in everyday words · $text', (tester) async {
+      final f = _Fixture();
+      await f.open(tester);
+      await f.send(tester, text);
+      expect(f.deadline, f.clock.add(Duration(seconds: seconds)));
+      f.expectPrivate();
+    });
+  }
+  for (final (text, label) in [
+    ('30 phút nữa nhắc anh tắt bếp', 'tắt bếp'),
+    ('1 tiếng nữa nhắc mình uống thuốc', 'uống thuốc'),
+    (
+      'Nhắc mình gửi tài liệu: hợp đồng ngày mai 20:00',
+      'gửi tài liệu: hợp đồng',
+    ),
+    ('Nhắc mình đọc ví dụ: bài 3 ngày mai 20:00', 'đọc ví dụ: bài 3'),
+  ]) {
+    testWidgets('typed reminder waits on a card · $text', (tester) async {
+      final f = _Fixture();
+      await f.open(tester);
+      await f.send(tester, text);
+      final step = (await f.slot.read()).$2!.steps.single;
+      expect(step.kind, Kind.remind);
+      expect(step.label, label);
+      expect(step.stage, Stage.draft);
+      expect(f.deadline, isNull);
+      f.expectPrivate();
+    });
+  }
   testWidgets('a combined request remains editable and waits for review', (
     tester,
   ) async {

@@ -246,9 +246,11 @@ class Planner {
   static final _digit = '(?:${_digits.keys.join('|')})';
   static final _tens = '(?:mười|(?:${_digits.keys.skip(1).join('|')}) mươi)';
   static final _twoDigits = '$_tens(?: (?:$_digit|mốt|tư|lăm))?';
+  static final _number =
+      '(?:$_digit trăm(?: $_twoDigits)?|$_twoDigits|$_digit)';
   static final _spokenNumber = RegExp(
     r'(?<!\S)'
-    '(?:$_digit trăm(?: $_twoDigits)?|$_twoDigits|$_digit)'
+    '$_number'
     r'(?= (?:giờ|rưỡi|phút|giây|triệu|nghìn|ngàn)(?![\p{L}\p{N}_]))',
     unicode: true,
   );
@@ -278,13 +280,55 @@ class Planner {
     return (total + digit).toString();
   }
 
+  // "Tiếng" is an hour only inside a delay. Elsewhere it may be a language or
+  // a sound in the name of a task.
+  static final _delayHours = RegExp(
+    '(?<=(?:^| )(?:\\d+|nửa|$_number) )tiếng'
+    '(?=(?: rưỡi| (?:\\d+|$_number) phút)? nữa(?: |,|\$))|'
+    '(?<=(?:^| )sau (?:\\d+|nửa|$_number) )tiếng(?= |,|\$)',
+  );
+  static final _delay = RegExp(
+    r'(?<!\S)(?<!thêm )(sau )?(?:(nửa) giờ|(\d+) giờ(?: (?:(rưỡi)|(\d+) phút))?|'
+    r'(\d+) (phút|giây)(?: (rưỡi))?)( nữa)?(?= |,|$)',
+  );
+
+  /// Write "30 phút nữa" and "sau 1 giờ rưỡi" as one "sau N đơn vị".
+  static String _delays(String line) {
+    for (final m in _delay.allMatches(line)) {
+      if (m[1] == null && m[9] == null) continue;
+      // "Nhắc lúc 8 giờ học thêm 30 phút nữa" already has its own time.
+      if (m[1] == null &&
+          clock.hasMatch(line.replaceRange(m.start, m.end, ' '))) {
+        return line;
+      }
+      int read(int group) => int.tryParse(m[group] ?? '') ?? 0;
+      final minutes = m[2] != null
+          ? 30
+          : m[3] != null
+          ? read(3) * 60 + (m[4] != null ? 30 : read(5))
+          : read(6);
+      final delay = m[3] != null && m[4] == null && m[5] == null
+          ? '${read(3)} giờ'
+          : m[7] == 'giây'
+          ? '$minutes giây'
+          : m[8] != null
+          ? '${minutes * 60 + 30} giây'
+          : '$minutes phút';
+      return line.replaceRange(m.start, m.end, 'sau $delay');
+    }
+    return line;
+  }
+
   static String normalize(String text) {
-    final line = InterpreterMode.command(text)
-        .toLowerCase()
-        .replaceAll(RegExp(r'\s+'), ' ')
-        .trim()
-        .replaceFirst(RegExp(r'[.?!]+$'), '')
-        .replaceAllMapped(_spokenNumber, _numberValue);
+    final line = _delays(
+      InterpreterMode.command(text)
+          .toLowerCase()
+          .replaceAll(RegExp(r'\s+'), ' ')
+          .trim()
+          .replaceFirst(RegExp(r'[.?!]+$'), '')
+          .replaceAll(_delayHours, 'giờ')
+          .replaceAllMapped(_spokenNumber, _numberValue),
+    );
     return line.replaceAllMapped(
       RegExp(r'(\d+) rưỡi'),
       (m) => '${m[1]} giờ rưỡi',
@@ -405,7 +449,7 @@ class Planner {
   static StepDraft _manual(String text) =>
       StepDraft(Kind.unknown, text)..checked = false;
   static final _reminder = RegExp(
-    r'^(?:(?:hãy|chỉ|z ơi) )?(?:nhắc |đặt (?:lời )?nhắc |.{0,55} nhắc (?:anh|tôi|mình)|(?:mai|sáng|chiều|tối|ngày mai|hôm nay|lúc|mỗi) .{0,45}nhắc )',
+    r'^(?:(?:hãy|chỉ|z ơi) )?(?:nhắc |đặt (?:lời )?nhắc |.{0,55} nhắc (?:anh|tôi|mình)|(?:mai|sáng|chiều|tối|ngày mai|hôm nay|lúc|mỗi|sau \d+ (?:giờ|phút|giây)) .{0,45}nhắc )',
   );
   static final _today = RegExp(
     r'^(?:hôm nay (?:còn |có )?việc gì|(?:xem|liệt kê) việc hôm nay)$',
@@ -430,6 +474,8 @@ class Planner {
     r'^(?:(?:mỗi|hằng|hàng|từ|vào) )?(?:thứ |chủ nhật|ngày thường|(?:các )?ngày làm việc|các ngày trong tuần)',
   );
   static final _relative = RegExp(r'sau (\d+) (phút|giờ|giây)');
+
+  static bool isToday(String line) => _today.hasMatch(line);
 
   static bool isLocalTask(String input) {
     final text = normalize(input);
@@ -554,6 +600,7 @@ class Planner {
         )
         .replaceAll(RegExp(r'\s+'), ' ')
         .trim();
+    title = title.replaceFirst(RegExp(r' (?:nhé|nha|nhá|ạ)$'), '');
     if (repeat != null) {
       title = title
           .replaceAll(
@@ -603,7 +650,7 @@ class Planner {
     final data = <String, dynamic>{'day': now.millisecondsSinceEpoch};
     (DateTime, bool)? when;
     if (kind == Kind.taskSnooze) {
-      final duration = RegExp(r' (\d+) phút$').firstMatch(name);
+      final duration = RegExp(r' (?:sau )?(\d+) phút$').firstMatch(name);
       if (duration != null) name = name.substring(0, duration.start).trim();
       final minutes = int.tryParse(duration?[1] ?? '15') ?? 0;
       if (minutes < 1 || minutes > 2147483647) {
@@ -653,22 +700,37 @@ class Planner {
     final line = foldVietnamese(normalize(input));
     if (InterpreterMode.after(null, input) != null ||
         InterpreterMode.oneTurn(input) ||
-        RegExp(
+        !InterpreterMode.service(input) && RegExp(
           r'^(?:hay |giup (?:minh|toi) )?(?:dich|translate|phien dich|'
           r'(?:bat|tat|dung|thoat|ngung) (?:che do )?phien dich)(?:[ :]|$)',
         ).hasMatch(line)) {
       return 'Phiên dịch đang tạm tắt. Nội dung vẫn ở ô nhập.';
     }
     final firstLine = input.split('\n').first;
-    if (RegExp(
+    // "Ai gọi mình" asks about a person. "AI trả lời" introduces pasted text.
+    final pastedAi =
+        RegExp(r'^(?:(?:hay|giup minh|giup toi|vui long) )?ai(?:[ :]|$)')
+            .hasMatch(line) &&
+        (InterpreterMode.command(input).startsWith('AI') ||
+            RegExp(r'^ai *(?::|$)').hasMatch(line) ||
+            isLocalTask(input));
+    // A one-line reminder may name a document. Its label is never executed.
+    final reminder =
+        RegExp(r'^(?:nhac|dat (?:loi )?nhac) ').hasMatch(line) &&
+        !RegExp(r'[\n\x60“”"]').hasMatch(input);
+    if (pastedAi ||
+        !reminder &&
+            RegExp(r'\b(?:tai lieu|vi du|van ban|trich dan)\s*[:\n]')
+                .hasMatch(foldVietnamese(input)) ||
+        RegExp(
           r'^(?:(?:hay|giup minh|giup toi|vui long) )?'
           r'(?:giao @|(?:rut gon|tom tat|phan tich (?:chuyen sau|sau)|'
           r'giai thich|vi du|tai lieu|trich dan|noi dung|ket qua (?:tu )?ai|'
-          r'(?:cau )?tra loi cua|ai|chatgpt|gemini|claude)(?:[ :]|$))',
+          r'(?:cau )?tra loi cua|chatgpt|gemini|claude)(?:[ :]|$))',
         ).hasMatch(line) ||
         RegExp(
-          r'\x60|\b(?:tai lieu|ket qua ai|tra loi cua ai|vi du|van ban|'
-          r'trich dan|assistant|chatgpt|gemini|claude|ai)\s*[:\n]',
+          r'\x60|\b(?:ket qua ai|tra loi cua ai|'
+          r'assistant|chatgpt|gemini|claude|ai)\s*[:\n]',
           caseSensitive: false,
         ).hasMatch(foldVietnamese(input)) ||
         input.contains('\n') &&
@@ -695,7 +757,7 @@ class Planner {
   }
 
   static bool _outside(String part) => RegExp(
-    r'^(?:dịch|translate|rút gọn|tóm tắt|phân tích chuyên sâu|giải thích|viết|tải)(?: |$)',
+    r'^(?:dịch(?! vụ )|translate|rút gọn|tóm tắt|phân tích chuyên sâu|giải thích|viết|tải)(?: |$)',
   ).hasMatch(part);
 
   static Plan? parse(
@@ -721,8 +783,9 @@ class Planner {
         interpreter ||
         InterpreterMode.oneTurn(input) ||
         InterpreterMode.after(null, input) != null;
-    final quoted = RegExp('[“”"‘’]|^(?:dịch|translate|giải thích|ví dụ) ')
-        .hasMatch(line);
+    final quoted =
+        RegExp('[“”"‘’]|^(?:translate|giải thích|ví dụ) ').hasMatch(line) ||
+        line.startsWith('dịch ') && !InterpreterMode.service(original);
     if (quoted || translating) {
       if (isLocalTask(line)) {
         return stop('Gửi lệnh việc trực tiếp, ngoài chế độ phiên dịch.');

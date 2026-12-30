@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 
 import '../actions/coordinator.dart';
@@ -19,6 +21,16 @@ class WakeVoice {
     channel.setMethodCallHandler(null);
     _session?.cancel();
     _session = null;
+  }
+
+  Future<void> _heard(String id, String words) async {
+    try {
+      await channel.invokeMethod<void>('heard', {'id': id, 'text': words});
+    } on PlatformException {
+      // The transcript is only a hint on the notification.
+    } on MissingPluginException {
+      // No wake service on this platform.
+    }
   }
 
   Future<String?> _detected(MethodCall call) async {
@@ -43,6 +55,7 @@ class WakeVoice {
         // actual display, lock, service, call and alarm state on Android.
         foreground: () => true,
         microphone: (_, _) async {},
+        heard: (words) => unawaited(_heard(id, words)),
         show: (plan, temporary) {
           review =
               !temporary &&

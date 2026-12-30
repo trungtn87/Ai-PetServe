@@ -11,7 +11,7 @@ import 'note_store.dart';
 /// submitting it anywhere. The result is a route proposal, never a write.
 ({String? draft, String? query})? privateNoteCommand(String text) {
   final m = RegExp(
-    r'^(?:z(?:\s+(?:ơi|oi|o\u031bi))?[\s,:!]+)?(\S+\s+\S+\s+[^\s:,.!?]+)(?:(?:[:,.!?]\s*|\s+:?\s*)(.*))?$',
+    r'^(?:(?:z|z[eé]t|d[eé]t)(?:\s+(?:ơi|oi|o\u031bi))?[\s,:!]+)?(\S+\s+\S+\s+[^\s:,.!?]+)(?:(?:[:,.!?]\s*|\s+:?\s*)(.*))?$',
     caseSensitive: false,
     dotAll: true,
   ).firstMatch(text.trim());

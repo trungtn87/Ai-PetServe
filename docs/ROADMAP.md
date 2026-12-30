@@ -10,6 +10,8 @@
 
 [V4 · Nói liền, ngắt lời và dời việc](owner/VOICE-V4.md) · Đã ghép vào main từ nền V3 [749e293](https://github.com/trungtn87/Ai-PetServe/commit/749e2936c60dbae2eef18945a4c8b933dc16a14e). Giữ phiên bản hiện tại của main 2.43.0+4085. Nói liền cần Android 13 trở lên. Ngắt lời cần học mẫu. Cả hai đều tắt đầu phiên. Chờ thử Google, tiếng vọng và pin trên điện thoại, sau đó Owner nghiệm thu.
 
+[Android 1 · Giọng nói chạy chắc · 2.51.0+4093](owner/VOICE-V4.md) · “Z ơi” đổi sang bộ nhận giọng dự phòng khi lỗi, hiểu cách nói thường ngày, thẻ đang chờ không chặn lệnh khác, hiện câu Z đã nghe. PR nháp, chờ thử điện thoại và duyệt.
+
 [Bộ nhớ của Z · Đợt 04](owner/BO-NHO-THONG-NHAT-04.md) · [Kế hoạch 1.3](owner/KE-HOACH-1.3.md) tích hợp cùng V4, Z Desk 0.6 và lịch sử bước chân trên Sheets của 2.43.0+4085. Z lưu tại máy, tự gửi các thay đổi lên Drive khi đang dùng app. Ghi chú riêng chỉ gửi bản mã khi bật. Có thể xem và chép từng nhóm, giữ bản game khi xung đột và bổ sung đường GPS còn thiếu. Đã thử với dữ liệu giả, chờ build APK, thử thiết bị và Owner nghiệm thu. Dừng trước 05.
 
 [Xử lý trên máy · Đợt 02, kế hoạch 1.2](owner/XU-LY-TAI-MAY-02.md) · Z nhận lệnh tại máy trong app và Z nổi. Không tự gọi AI trong chat, sức khỏe, MoneyFlow, báo thức, cấu hình và Z Desk. Giữ các nút giao báo cáo có xác nhận của Z Desk 0.6. Dừng tác nhân AI nhiều bước. Giữ khóa, lịch sử và các thao tác trực tiếp. Đã viết trên nền Đợt 01 và thử bằng dữ liệu giả. Chờ thử Android, Windows và Owner nghiệm thu. Hoãn Đợt 03 vì ít dùng dịch và rút gọn.

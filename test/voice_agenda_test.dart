@@ -124,6 +124,30 @@ void main() {
       );
     },
   );
+  test('A time without morning or afternoon is asked, never guessed', () async {
+    await voice.hear('Mai mình có việc gì?');
+    final question = await voice.hear('Dời sang 3 giờ');
+    expect(question.text, '3 giờ sáng hay 3 giờ chiều?');
+    expect((await slot.read()).$2, isNull);
+    expect((await voice.hear('Đồng ý')).text, question.text);
+    expect(updates, isEmpty);
+    expect((await voice.hear('Chiều')).text, contains('15:00'));
+    expect(updates, isEmpty);
+    await voice.hear('Đồng ý');
+    expect(
+      updates.single['at'],
+      DateTime(nine.year, nine.month, nine.day, 15).millisecondsSinceEpoch,
+    );
+  });
+  test('A full time answers the question', () async {
+    await voice.hear('Mai mình có việc gì?');
+    await voice.hear('Dời sang 10 giờ');
+    await voice.hear('Dời sang 3 giờ');
+    expect((await slot.read()).$2, isNull);
+    expect((await voice.hear('4 giờ chiều')).text, contains('16:00'));
+    expect((await voice.hear('Dời sang 15 giờ')).text, contains('15:00'));
+    expect(updates, isEmpty);
+  });
   test('An invalid correction cannot authorize the old time', () async {
     await voice.hear('Mai mình có việc gì?');
     await voice.hear('Dời sang 10 giờ');

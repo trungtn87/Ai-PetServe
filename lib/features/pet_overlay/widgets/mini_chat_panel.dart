@@ -190,7 +190,7 @@ class _MiniChatPanelState extends State<MiniChatPanel>
   bool _listening = false, _reading = false;
   bool _voiceWindowHidden = false;
   int _voiceRequest = 0, _readingRequest = 0;
-  String _voiceNotice = '';
+  String _voiceNotice = '', _voiceHeard = '';
   DeskJobController? _desk;
   bool _assistants = false;
   final _reportDraft = DeskDraft();
@@ -264,6 +264,7 @@ class _MiniChatPanelState extends State<MiniChatPanel>
         },
         microphone: (listening, again) async {
           setState(() {
+            _voiceHeard = '';
             _listening = listening;
             _voiceNotice = !listening
                 ? ''
@@ -278,6 +279,7 @@ class _MiniChatPanelState extends State<MiniChatPanel>
             await widget.onVoiceWindow!(true);
           }
         },
+        heard: (words) => _voiceHeard = words,
         present: (reply) {
           note = reply.note;
           setState(() => _voiceNotice = reply.text);
@@ -295,6 +297,10 @@ class _MiniChatPanelState extends State<MiniChatPanel>
         });
         await _restoreVoiceWindow();
         await _syncPlan();
+        // A result shown beside a waiting card must not reappear after it.
+        if (mounted && _plan != null && _transient != null) {
+          setState(() => _transient = null);
+        }
         final privateNote = note;
         if (live() &&
             privateNote != null &&
@@ -307,6 +313,7 @@ class _MiniChatPanelState extends State<MiniChatPanel>
   }
 
   void _cancelVoice() {
+    _voiceHeard = '';
     if (_commands) {
       _commands = false;
       _working = false;
@@ -342,7 +349,7 @@ class _MiniChatPanelState extends State<MiniChatPanel>
     final draft = _inputController.value;
     setState(() {
       _listening = true;
-      _voiceNotice = '';
+      _voiceNotice = _voiceHeard = '';
     });
     try {
       final snapshot = await widget.memoryRepository.readConversation(limit: 0);
@@ -684,7 +691,7 @@ class _MiniChatPanelState extends State<MiniChatPanel>
     if (!mounted || _working) return;
     setState(() {
       _working = true;
-      _voiceNotice = '';
+      _voiceNotice = _voiceHeard = '';
     });
     try {
       await action();
@@ -862,6 +869,7 @@ class _MiniChatPanelState extends State<MiniChatPanel>
   Future<void> _sendMessage([String? overrideText]) async {
     if (_isSending || _working || _draft.saving != null) return;
     if (_listening) _cancelVoice();
+    _voiceHeard = '';
     final raw = overrideText ?? _inputController.text;
     final text = raw.trim();
     if (text.isEmpty) return;
@@ -1250,6 +1258,23 @@ class _MiniChatPanelState extends State<MiniChatPanel>
                           ),
                   ),
                 if (_draft.held.isNotEmpty) _heldDraft(),
+                // An unknown command is already in the input, ready to edit.
+                if (_voiceNotice.isNotEmpty &&
+                    _voiceHeard.isNotEmpty &&
+                    _voiceHeard != _inputController.text)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    child: Text(
+                      'Z nghe: “$_voiceHeard”',
+                      key: const Key('voice-heard'),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: palette.textSecondary,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ),
                 if (_voiceNotice.isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 10),

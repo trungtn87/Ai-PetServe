@@ -365,6 +365,7 @@ class _PetOverlayViewState extends State<PetOverlayView> {
   bool _menuListening = false;
   bool _menuReview = false;
   String? _menuAnswer;
+  String _menuHeard = '';
   int _menuRevision = 0;
 
   void _touchMenu({bool pauseMenu = false}) {
@@ -516,6 +517,7 @@ class _PetOverlayViewState extends State<PetOverlayView> {
     setState(() {
       _menuSession = session;
       _menuAnswer = null;
+      _menuHeard = '';
       _menuReview = false;
     });
     try {
@@ -540,6 +542,7 @@ class _PetOverlayViewState extends State<PetOverlayView> {
               plan != null &&
               plan.steps.any((step) => step.editable);
         },
+        heard: (words) => _menuHeard = words,
         present: (reply) {
           final result = reply.handsFree;
           setState(() => _menuAnswer = result.text);
@@ -987,6 +990,7 @@ class _PetOverlayViewState extends State<PetOverlayView> {
                     child: _commandOpen
                         ? PetCommandResult(
                             text: _menuAnswer ?? 'Đang chuẩn bị mic…',
+                            heard: _menuAnswer == null ? '' : _menuHeard,
                             active: _menuSession != null,
                             onClose: () => unawaited(_closeMenu()),
                             onReview: _menuReview && _menuSession == null

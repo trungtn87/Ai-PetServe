@@ -105,6 +105,7 @@ void main() {
         expect(starts, 1);
         expect(speech.single, contains('Đã bắt đầu'));
         expect(follow, [false]);
+        expect(find.text('Z nghe: “Đếm ngược một phút”'), findsOneWidget);
         expect(windows, overlay ? [true, false] : []);
         expect((await repo.readConversation()).messages, isEmpty);
       },
@@ -154,6 +155,7 @@ void main() {
     expect(find.text('Câu hỏi bất kỳ'), findsOneWidget);
     expect(speech.single, contains('Chưa thực hiện'));
     expect(speech.single, isNot(contains('Câu hỏi bất kỳ')));
+    expect(find.byKey(const Key('voice-heard')), findsNothing);
     await t.tap(find.byTooltip('Nói với Z'));
     await t.pumpAndSettle();
     expect(starts, 0);

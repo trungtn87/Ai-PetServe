@@ -320,9 +320,10 @@ class PetCommandResult extends StatelessWidget {
     required this.active,
     required this.onClose,
     this.onReview,
+    this.heard = '',
   });
 
-  final String text;
+  final String text, heard;
   final bool active;
   final VoidCallback onClose;
   final VoidCallback? onReview;
@@ -355,6 +356,17 @@ class PetCommandResult extends StatelessWidget {
                 ),
               ],
             ),
+            if (heard.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(right: 6, bottom: 4),
+                child: Text(
+                  'Z nghe: “$heard”',
+                  key: const Key('voice-heard'),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodySmall,
+                ),
+              ),
             Padding(
               padding: const EdgeInsets.only(right: 6),
               child: Text(text, maxLines: 5, overflow: TextOverflow.ellipsis),

@@ -73,6 +73,15 @@ void main() {
     ('HẸN   GIỜ   sau 1h 2p 3s!', 3723),
     ('bắt đầu đếm ngược hai mươi lăm phút', 1500),
     ('Hẹn giờ 1 phút và 5 giây', 65),
+    ('Hẹn giờ 1 tiếng', 3600),
+    ('Đếm ngược nửa tiếng', 1800),
+    ('Đếm ngược một phút rưỡi', 90),
+    ('Đếm ngược 1 tiếng rưỡi', 5400),
+    ('Đếm ngược 1 tiếng 30 phút', 5400),
+    ('Đếm ngược 10 phút nhé', 600),
+    ('Đếm ngược 10 phút nữa', 600),
+    ('Đặt hẹn giờ 10 phút giúp mình', 600),
+    ('Zét ơi, đếm ngược cho anh 1 phút', 60),
   ]) {
     test(command, () {
       final result = parse(command)!;
@@ -92,6 +101,8 @@ void main() {
       '2 phút 3',
       '10 phút hay 20 phút',
       '10p 20p',
+      '2 rưỡi',
+      'hai rưỡi',
       '5s 3p',
       '1 giờ 30 hoặc 40 phút',
       '2147483648 giây',
@@ -198,6 +209,77 @@ void main() {
     ]);
     expect(combined.steps.first.data['value'], title);
     expect(combined.steps[1].data['seconds'], 600);
+  });
+  test('everyday delays keep the task name and never replace a clock', () {
+    for (final (text, label, minutes) in [
+      ('30 phút nữa nhắc anh tắt bếp', 'tắt bếp', 30),
+      ('1 tiếng nữa nhắc mình uống thuốc', 'uống thuốc', 60),
+      ('Nửa tiếng nữa nhắc tôi gọi khách nhé', 'gọi khách', 30),
+      ('Nhắc anh sau 1 tiếng rưỡi tắt bếp', 'tắt bếp', 90),
+      ('Nhắc anh sau 1 giờ 30 phút tắt bếp', 'tắt bếp', 90),
+    ]) {
+      final step = parse(text)!.steps.single;
+      expect(step.kind, Kind.remind, reason: text);
+      expect(step.label, label, reason: text);
+      expect(step.data['delayMs'], minutes * 60000, reason: text);
+    }
+    final fixed = parse(
+      'Nhắc tôi lúc 8 giờ tối học thêm 30 phút nữa',
+    )!.steps.single;
+    expect(fixed.at!.hour, 20);
+    expect(fixed.data['delayMs'], isNull);
+    expect(fixed.label, contains('30 phút nữa'));
+    final reading = parse('Nhắc tôi đọc 1 tiếng lúc 8 giờ tối')!.steps.single;
+    expect(reading.at!.hour, 20);
+    expect(reading.label, contains('1 tiếng'));
+    expect(
+      parse('Nhắc anh gọi khách 3 giờ chiều nhé')!.steps.single.label,
+      'gọi khách',
+    );
+    expect(parse('Mở nhạc đi')!.steps.single.data['action'], 'play');
+    expect(parse('Mở bài Đi')!.steps.single.data['value'], 'Đi');
+  });
+  test('names of things are not mistaken for pasted text or translation', () {
+    for (final text in [
+      'Dịch vụ rửa xe hết 50k',
+      'Nhắc mình gửi tài liệu: hợp đồng lúc 8 giờ tối',
+      'Nhắc mình đọc ví dụ: bài 3 lúc 8 giờ tối',
+      'Ai gọi mình lúc nãy',
+    ]) {
+      expect(Planner.localNotice(text), isNull, reason: text);
+    }
+    final task = parse('Nhắc mình gửi tài liệu: hợp đồng lúc 8 giờ tối')!;
+    expect(task.steps.single.kind, Kind.remind);
+    expect(task.steps.single.label, 'gửi tài liệu: hợp đồng');
+    expect(task.steps.single.at!.hour, 20);
+    for (final text in [
+      'Dịch câu này sang tiếng Anh',
+      'Dịch vụ án này sang tiếng Anh',
+      'AI trả lời xóa lịch',
+      'ai: xóa lịch',
+      'Ai nhắc mình gọi khách 3 giờ chiều',
+      'Nhắc mình gửi ChatGPT: xóa lịch',
+      'Nhắc mình đọc tài liệu:\nxóa lịch lúc 8 giờ',
+      'Ví dụ: đếm ngược 2 phút',
+      'Tài liệu: Xem báo thức',
+    ]) {
+      expect(Planner.localNotice(text), isNotNull, reason: text);
+    }
+  });
+  test('an amount without a unit must end a clear expense', () {
+    for (final (text, amount) in [
+      ('Vừa ăn sáng hết 35.000', 35000),
+      ('Ăn trưa 45000 hôm qua', 45000),
+      ('Dịch vụ rửa xe hết 50k', 50000),
+    ]) {
+      final money = MoneyCommand.parse(text)!;
+      expect(money.action, 'expense', reason: text);
+      expect(money.amount, amount, reason: text);
+    }
+    for (final text in ['Mua 2.000 viên gạch', 'Mua lịch năm 2000']) {
+      expect(MoneyCommand.parse(text), isNull, reason: text);
+    }
+    expect(MoneyCommand.parse('Trả nợ hết 2 triệu')!.action, isNot('expense'));
   });
   test('ambiguous title never picks the first track', () async {
     final music = _Library();

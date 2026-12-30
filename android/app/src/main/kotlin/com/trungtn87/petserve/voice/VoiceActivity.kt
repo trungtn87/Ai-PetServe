@@ -30,12 +30,16 @@ class VoiceActivity : Activity(), RecognitionListener {
             awaitingGrant -> end(error = "Chưa có quyền mic. Bạn vẫn có thể gõ trong chat.")
             awaitingUi -> end(error = failMessage("Google hết thời gian nghe."))
             followUp -> end()
-            else -> retry("hết thời gian nghe")
+            else -> retry("hết thời gian nghe", certain = false)
         }
     }
     private var speech: SpeechRecognizer? = null
     private var hasFocus = false
-    private val focus = AudioManager.OnAudioFocusChangeListener { if (it < 0 && !closing) end() }
+    // The recognizer itself may take focus on some phones. Say why listening
+    // stopped, so this can be told apart from silence or a cancelled turn.
+    private val focus = AudioManager.OnAudioFocusChangeListener {
+        if (it < 0 && !closing) end(error = "Z dừng nghe vì phần khác trên máy đang giữ âm thanh.")
+    }
     @Suppress("DEPRECATION")
     private fun releaseFocus() {
         if (hasFocus) getSystemService(AudioManager::class.java).abandonAudioFocus(focus)
@@ -56,6 +60,15 @@ class VoiceActivity : Activity(), RecognitionListener {
         class GoogleUi(val pkg: String) : Engine()
     }
     private val engines = ArrayDeque<Engine>()
+    // Reopening the mic after silence rebuilds the list. Never go back to a
+    // service which already failed in this turn.
+    private val broken = mutableSetOf<ComponentName>()
+    private var service: ComponentName? = null
+    // Each service gets one more start, before the user has to repeat anything.
+    private var reopened = false
+    private var reopening = false
+    /** Why the listener inside Z failed in this turn, and whether that is surely not the network. */
+    private var failure: Pair<String, Boolean>? = null
     private var wrongLanguageSeen = false
     private var awaitingUi = false
     private var current = ""
@@ -112,7 +125,7 @@ class VoiceActivity : Activity(), RecognitionListener {
 
     override fun onResume() {
         super.onResume()
-        if (closing || speech != null || awaitingGrant || awaitingUi) return
+        if (closing || speech != null || awaitingGrant || awaitingUi || reopening) return
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             if (followUp) { end(); return }
             if (!asked) {
@@ -135,12 +148,12 @@ class VoiceActivity : Activity(), RecognitionListener {
 
     override fun onWindowFocusChanged(focused: Boolean) {
         super.onWindowFocusChanged(focused)
-        if (focused && !closing && !awaitingGrant && !awaitingUi && speech == null && asked &&
+        if (focused && !closing && !awaitingGrant && !awaitingUi && !reopening && speech == null && asked &&
             checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) listen()
     }
 
     private fun listen() {
-        if (speech != null || closing || awaitingUi) return
+        if (speech != null || closing || awaitingUi || reopening) return
         engines.clear()
         trail.clear()
         @Suppress("DEPRECATION")
@@ -148,9 +161,9 @@ class VoiceActivity : Activity(), RecognitionListener {
             packageManager.queryIntentServices(Intent(RecognitionService.SERVICE_INTERFACE), 0)
                 .mapNotNull { it.serviceInfo }.map { it.packageName to it.name }
         } catch (e: Exception) { emptyList() }
-        VoiceEngines.googleRecognizers(services).forEach { (pkg, cls) ->
-            engines.addLast(Engine.Service(ComponentName(pkg, cls)))
-        }
+        VoiceEngines.googleRecognizers(services).map { (pkg, cls) -> ComponentName(pkg, cls) }
+            .filter { it !in broken }.forEach { engines.addLast(Engine.Service(it)) }
+        val screens = mutableListOf<Engine>()
         for (pkg in VoiceEngines.googlePackages) {
             @Suppress("DEPRECATION")
             val available = try {
@@ -158,8 +171,10 @@ class VoiceActivity : Activity(), RecognitionListener {
                     .any { it.activityInfo?.packageName == pkg }
             } catch (e: Exception) { false }
             // A second full-screen Google activity has no silence callbacks.
-            if (available && !followUp) engines.addLast(Engine.GoogleUi(pkg))
+            if (available && !followUp) screens += Engine.GoogleUi(pkg)
         }
+        // Go straight to the screen which worked last time on this phone.
+        if (VoiceRoute.reason(this, language) != null) engines.addAll(0, screens) else engines.addAll(screens)
         if (!nextEngine()) end(error = failMessage("Thiếu bộ nhận giọng Google."))
     }
 
@@ -189,9 +204,33 @@ class VoiceActivity : Activity(), RecognitionListener {
         main.postDelayed({ if (!closing) listen() }, 350)
     }
 
-    private fun retry(reason: String) {
+    /** Start the same service once more, after Android has released the failed connection. */
+    private fun reopen(component: ComponentName) {
+        reopened = true
+        reopening = true
+        val previous = speech
+        speech = null
+        previous?.destroy()
+        main.removeCallbacks(timeout)
+        done.isEnabled = false
+        status.text = "Đang nối lại bộ nhận giọng · $languageName"
+        main.postDelayed({
+            reopening = false
+            if (!closing && !stopped && speech == null) startEngine(Engine.Service(component))
+        }, 300)
+    }
+
+    /** Learn from a turn which produced words, so the next one opens a single window. */
+    private fun learnRoute() {
+        if (service != null) VoiceRoute.forget(this, language)
+        else failure?.let { (reason, certain) -> VoiceRoute.remember(this, language, reason, certain) }
+    }
+
+    private fun retry(reason: String, certain: Boolean = true) {
         if (source != null) { fallbackToLive(); return }
+        if (followUp) service?.let(broken::add)
         trail += "$current: $reason"
+        if (service != null) failure = trail.joinToString("; ") to certain
         if (!nextEngine()) end(error = failMessage())
     }
 
@@ -204,6 +243,7 @@ class VoiceActivity : Activity(), RecognitionListener {
         speech = null
         previous?.destroy()
         lastPartial = ""
+        reopened = false
         startEngine(engine)
         return true
     }
@@ -219,6 +259,7 @@ class VoiceActivity : Activity(), RecognitionListener {
     /** Mở màn nghe của chính app Google; dùng khi dịch vụ nền của Google không chạy. */
     private fun launchGoogleUi(pkg: String) {
         releaseFocus()
+        service = null
         current = "${googleName(pkg)} (màn nghe)"
         status.text = "Đang mở Google để nghe · $languageName"
         done.isEnabled = false
@@ -260,6 +301,7 @@ class VoiceActivity : Activity(), RecognitionListener {
             is Engine.Service -> choice.component
         }
         current = googleName(component.packageName)
+        service = component
         try {
             val audio = getSystemService(AudioManager::class.java)
             if (Build.VERSION.SDK_INT >= 31 && removeCallListener == null) {
@@ -356,7 +398,7 @@ class VoiceActivity : Activity(), RecognitionListener {
     /** Không chèn bản chép sai hệ chữ (ví dụ chữ Trung khi đang nghe tiếng Việt); thử bộ khác nếu còn. */
     private fun accept(text: String) {
         if (source?.consumed() == false) { fallbackToLive(); return }
-        if (!VoiceEngines.wrongScript(text, language)) { end(text); return }
+        if (!VoiceEngines.wrongScript(text, language)) { learnRoute(); end(text); return }
         wrongLanguageSeen = true
         retry("ra chữ khác $languageName")
     }
@@ -380,11 +422,25 @@ class VoiceActivity : Activity(), RecognitionListener {
             main.postDelayed({ if (!closing && !stopped) listen() }, 350)
             return
         }
+        if (followUp && !stopped && VoiceEngines.shouldSwitch(code)) {
+            // A silent turn keeps its original eight seconds. Words cut off by
+            // a failing service need one more signal and window to be repeated.
+            if (began) {
+                began = false
+                armed = false
+            }
+            retry(VoiceEngines.errorLabel(code))
+            return
+        }
         if (followUp || commandMode && stopped) { end(); return }
         when {
             code == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS ->
                 end(error = "Quyền mic đã tắt. Bạn vẫn có thể gõ.")
-            VoiceEngines.shouldSwitch(code) -> retry(VoiceEngines.errorLabel(code))
+            VoiceEngines.mayReopen(code) && !reopened && !began && lastPartial.isBlank() && service != null ->
+                reopen(service!!)
+            VoiceEngines.shouldSwitch(code) -> retry(VoiceEngines.errorLabel(code),
+                certain = code != SpeechRecognizer.ERROR_NETWORK && code != SpeechRecognizer.ERROR_NETWORK_TIMEOUT &&
+                    code != SpeechRecognizer.ERROR_SERVER)
             else -> end(error = "Google chưa nghe rõ. Hãy thử lại hoặc gõ.")
         }
     }
@@ -409,7 +465,7 @@ class VoiceActivity : Activity(), RecognitionListener {
         finishAndRemoveTask()
     }
     override fun onPause() {
-        if (!awaitingGrant && !awaitingUi && (speech != null || commandMode)) end()
+        if (!awaitingGrant && !awaitingUi && (speech != null || reopening || commandMode)) end()
         super.onPause()
     }
     override fun onDestroy() { end(); super.onDestroy() }

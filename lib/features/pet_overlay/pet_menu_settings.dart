@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'pet_menu_items.dart';
+import 'voice_input.dart';
 import 'voice_mode.dart';
 
 /// Cài đặt > Menu giữ Z: bật hoặc tắt từng mục và kéo để đổi thứ tự.
@@ -18,6 +19,17 @@ class _PetMenuSettingsState extends State<PetMenuSettings> {
   DailyPreferences daily = const DailyPreferences();
   bool savingDaily = false;
   bool conversation = false, savingVoice = false;
+  // Why Z opens Google's listening screen instead of its own on this phone.
+  String? voiceRoute;
+
+  Future<void> _retryVoice() async {
+    await VoiceInput.release('forgetRoute');
+    if (!mounted) return;
+    setState(() => voiceRoute = null);
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Lần nói tới sẽ thử lại bộ nghe của Z.')),
+    );
+  }
 
   Future<void> _saveVoice(bool enabled) async {
     setState(() => savingVoice = true);
@@ -59,6 +71,16 @@ class _PetMenuSettingsState extends State<PetMenuSettings> {
   void initState() {
     super.initState();
     _load();
+    _loadRoute();
+  }
+
+  Future<void> _loadRoute() async {
+    try {
+      final route = await VoiceInput.channel.invokeMethod<String>('route');
+      if (mounted) setState(() => voiceRoute = route);
+    } catch (_) {
+      // Only Android has the two listening windows.
+    }
   }
 
   Future<void> _load() async {
@@ -159,6 +181,16 @@ class _PetMenuSettingsState extends State<PetMenuSettings> {
             ],
           ),
           const Divider(),
+          if (voiceRoute != null)
+            ListTile(
+              key: const Key('pet-menu-voice-route'),
+              title: const Text('Nói bằng màn nghe của Google'),
+              subtitle: Text(
+                'Bộ nghe của Z không chạy trên máy này nên Z mở thẳng màn nghe của Google. $voiceRoute. Chạm để thử lại bộ nghe của Z.',
+              ),
+              trailing: const Icon(Icons.refresh),
+              onTap: _retryVoice,
+            ),
           if (current.shown.contains(PetMenuItem.command))
             SwitchListTile(
               key: const Key('pet-menu-follow-up'),

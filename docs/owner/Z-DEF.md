@@ -24,7 +24,7 @@ Chỉ thay phần vẽ và tranh trong `packages/z_def`. Giữ nguyên luật, t
 - Thẻ, Chuẩn bị, Cây tiến hóa và Căn cứ giữ tranh cũ. Tranh súng xoay chưa nạp hoặc hỏng thì bàn trận cũng dùng tranh cũ.
 - **Giảm rung và nhấp nháy:** súng chỉ thẳng hướng ngay, không giật.
 - Tranh dựng bằng Blender, chín góc mỗi kiểu, góc lẻ xoay thêm tối đa 11 độ. Thêm 1.624.978 byte, cả bộ 8.112.417 byte. Giới hạn trong test nâng từ 6,6 lên 8,3 MB. Một trận chỉ nạp súng của đội đang mang.
-- Test mới: [turret_test](../../packages/z_def/test/turret_test.dart) kiểm tra đủ tranh, nòng quay đúng hai bên và ra sau lưng, đầu nòng nằm trên đường tới quái, hết quái thì về giữa, và trận chỉ nạp tấm cần dùng. Ảnh chuẩn trên Linux có 61 tấm đổi vì có súng trên bàn và một tấm mới, đã xem.
+- Test mới: [turret_test](../../packages/z_def/test/turret_test.dart) kiểm tra đủ tranh, nòng quay đúng hai bên và ra sau lưng, đầu nòng nằm trên đường tới quái, hết quái thì về giữa, và trận chỉ nạp tấm cần dùng. Ảnh chuẩn trên Linux có 72 tấm đổi vì có súng trên bàn và một tấm mới, đã xem.
 - [ ] Thử trên điện thoại: chơi một bài có tháp giữa bàn, xem súng quay có kịp phát đầu và có mượt ở ×2 không.
 
 **Quay lại** bằng cách hoàn tác bản này. Không cần đổi hay xóa tiến trình.

@@ -72,6 +72,20 @@ class VoiceAgenda {
         ].every((key) => fresh._only![key] == row[key]);
   }
 
+  /// Returns a question instead of moving a 9:00 task to 3:00 in the night. A
+  /// morning task moved within the morning needs no question; Z reads it back.
+  String? ask(String clock) {
+    if (!movable) return null;
+    final previous = _time(_only!);
+    final parsed = Planner.time(clock, previous);
+    if (parsed == null || !parsed.$2) return null;
+    final hour = parsed.$1.hour;
+    if (hour == 12 || hour >= 7 && previous.hour < 12) return null;
+    final minute = parsed.$1.minute == 0 ? '' : ' ${parsed.$1.minute}';
+    final said = '$hour giờ$minute';
+    return '$said sáng hay $said ${hour < 7 ? 'chiều' : 'tối'}?';
+  }
+
   StepDraft? reschedule(ActionRunner runner, String clock) {
     if (!movable) return null;
     final row = _only!;

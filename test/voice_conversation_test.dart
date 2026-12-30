@@ -43,6 +43,7 @@ void main() {
   late ActionSlot slot;
   late String book;
   late bool ready;
+  late int timers;
   Future<VoiceConversation> create({bool continuous = true}) async =>
       VoiceConversation(
         runner: ActionRunner(
@@ -60,6 +61,7 @@ void main() {
     slot = ActionSlot(InMemoryChatRepository());
     desk = _Desk();
     ready = true;
+    timers = 0;
     ledger = MoneyStore.memory();
     await ledger.addBook('Sổ mẫu');
     book = (await ledger.books()).single['id'];
@@ -78,6 +80,11 @@ void main() {
         case 'changeTask':
           changes.add(Map<String, dynamic>.from(call.arguments));
           return true;
+        case 'getCountdown':
+          return timers > 0 ? {'seconds': 30, 'id': 'one'} : null;
+        case 'startCountdown':
+          timers++;
+          return null;
         case 'moneyChanged':
           return null;
         default:
@@ -129,6 +136,74 @@ void main() {
       expect((await slot.read()).$2!.chosen, hasLength(1));
     },
   );
+  test('a waiting card keeps its place while other commands work', () async {
+    final once = await create(continuous: false);
+    await once.hear('Mai 16 giờ nhắc anh gọi điện');
+    final card = (await slot.read()).$2!.encode();
+    for (final continuous in [false, true]) {
+      timers = 0;
+      final next = await create(continuous: continuous);
+      expect(
+        (await next.hear('Đếm ngược một phút')).text,
+        contains('Đã bắt đầu'),
+      );
+      expect(timers, 1);
+      expect((await next.hear('Còn bao lâu')).text, contains('30 giây'));
+      expect((await next.hear('Mai có việc gì')).text, contains('Ngày mai'));
+      expect(
+        (await next.hear('Hôm nay còn việc gì')).text,
+        contains('Hôm nay'),
+      );
+      final blocked = await next.hear('17 giờ nhắc anh tưới cây');
+      expect(blocked.text, contains('nhắc gọi điện'));
+      expect(blocked.text, contains('Hủy thẻ'));
+      await next.hear('Dời sang 10 giờ');
+      await next.hear('Đồng ý');
+      await next.hear('Hủy');
+      expect((await slot.read()).$2!.encode(), card);
+    }
+    expect(writes, isEmpty);
+    final last = await create(continuous: false);
+    expect(
+      (await last.hear('Hủy thẻ')).text,
+      contains('Đã bỏ thẻ nhắc gọi điện'),
+    );
+    expect((await slot.read()).$2, isNull);
+    expect((await last.hear('Bỏ thẻ')).text, contains('Không có thẻ'));
+    expect(writes, isEmpty);
+  });
+  test('voice never removes a card with an unknown result', () async {
+    await (await create(
+      continuous: false,
+    )).hear('Mai 16 giờ nhắc anh gọi điện');
+    final stored = (await slot.read()).$2!;
+    final unsure = stored.copy();
+    unsure.steps.single.stage = Stage.uncertain;
+    expect(await slot.swap(stored, unsure), isTrue);
+    final next = await create();
+    expect((await next.hear('Hủy thẻ')).text, contains('chưa rõ'));
+    expect((await slot.read()).$2!.encode(), unsure.encode());
+  });
+  test('the name read aloud in training also starts and approves', () async {
+    final ask = await voice.hear('Zét ơi, mai 3 giờ chiều nhắc anh gọi khách');
+    expect(ask.text, contains('15:00'));
+    expect((await voice.hear('Zét ơi, đồng ý')).text, contains('Đã đặt'));
+    expect(writes, hasLength(1));
+  });
+  test('spoken amounts without a unit are read back, never guessed', () async {
+    for (final (words, amount) in [
+      ('Vừa ăn sáng hết 35.000', '35.000'),
+      ('Dịch vụ rửa xe hết 50k', '50.000'),
+    ]) {
+      expect((await voice.hear(words)).text, contains(amount));
+      await voice.hear('Hủy');
+    }
+    expect(
+      (await voice.hear('Vừa ăn sáng hết 35')).text,
+      contains('nói lại cả câu'),
+    );
+    expect((await slot.read()).$2, isNull);
+  });
   for (final reason in ['card', 'chat', 'lock']) {
     test('approval invalidated by $reason', () async {
       await voice.hear('Mai 16 giờ nhắc anh gọi điện');

@@ -34,6 +34,20 @@ Bật **Cài đặt → Menu giữ Z → Hội thoại khi ra lệnh** và cho p
 2. Bật **Cho phép ngắt lời** rồi bật nghe. Trong lúc Z đọc câu trả lời dài, nói rõ một câu đã học rồi ngưng. **Dừng** kết thúc cả phiên gọi Z. **Nói lại** đọc lại câu trả lời gốc. **Nói ngắn thôi** đọc phần ngắn của câu trả lời dài. Câu xác nhận giữ đủ chi tiết.
 3. Nếu Z không nghe, giảm âm lượng loa, đưa máy gần hơn hoặc dùng **Dừng** trên thông báo. Không dựa vào nhận giọng để tắt mic trong môi trường ồn. Khi đang đọc, Z không nhận phê duyệt bằng giọng. Đợi lượt nghe tiếp để xác nhận.
 
+## Android 1 · Nghe chắc, hiểu cách nói thường · 2.51.0+4093
+
+- **Nghe:** khi bộ nhận giọng đầu tiên báo lỗi, “Z ơi” và lượt nghe tiếp chuyển sang bộ dự phòng. Nếu câu đã bắt đầu thì máy rung lại để nói lại từ đầu. Hết bộ dự phòng thì lý do hiện ở thông báo đang nghe, chế độ chờ vẫn bật. Hội thoại dài không còn tự tắt chế độ chờ sau 3 phút.
+- **Hiểu:** nhận “Zét ơi”, “nửa tiếng”, “1 tiếng rưỡi”, “30 phút nữa nhắc anh tắt bếp”, “hết 35.000”. “Hẹn giờ 2 rưỡi” và “hết 35” thì hỏi lại. “Dời sang 3 giờ” cho việc 9 giờ sáng thì hỏi sáng hay chiều.
+- **Thẻ đang chờ:** đếm ngược, nhạc, xem báo thức và hỏi việc vẫn chạy, thẻ giữ nguyên. Muốn tạo thẻ mới thì nói “Hủy thẻ” trước hoặc mở Chat. Thẻ chưa rõ kết quả chỉ xử lý được trong Chat.
+- **Z nghe:** câu Z vừa nghe hiện cạnh câu trả lời. Với “Z ơi” thì nằm ở thông báo. Không đọc to, không lưu vào nhật ký hay Drive, không hiện nội dung ghi chú riêng.
+
+Thử trên máy:
+
+1. Mở **Ra lệnh** năm lần, xem màn có tự đóng không. Nếu đóng, đọc lý do.
+2. Gọi “Z ơi” mười lần ở chỗ yên và chỗ ồn, đếm số lần được việc.
+3. Tạo một thẻ nhắc, để đó, rồi nói “Đếm ngược một phút”.
+4. Khi Z không hiểu, đọc dòng **Z nghe** và ghi lại câu bị chép sai.
+
 ## Âm thanh và dữ liệu
 
 - Cả hai công tắc mặc định tắt. Không thêm quyền Android, tài khoản, dịch vụ tính phí hay mô hình AI. Cần bộ nhận Google và giọng đọc tiếng Việt trên máy như V3. Người khác, loa hoặc tivi có thể kích hoạt. Người xung quanh có thể nghe thông tin Z đọc. Mẫu giọng không xác thực danh tính.

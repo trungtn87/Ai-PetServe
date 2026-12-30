@@ -74,6 +74,8 @@ class VoiceConversation {
   VoiceAgenda? _agenda;
   List<Json> _sources = [];
   String _last = '';
+  // A time still missing "sáng" or "chiều", for the single task in [_agenda].
+  String? _clock;
   bool _canApprove = false;
   static const _changed = VoiceReply(
     'Phiên hoặc thẻ đã đổi. Hãy kiểm tra lại.',
@@ -100,6 +102,22 @@ class VoiceConversation {
     'thôi nghe',
     'tạm biệt',
   };
+  static const _discard = {
+    'hủy thẻ',
+    'huỷ thẻ',
+    'bỏ thẻ',
+    'xóa thẻ',
+    'xoá thẻ',
+    'hủy thẻ đó',
+    'bỏ thẻ đó',
+  };
+  static final _part = RegExp(
+    r'^(?:là |lúc )?(?:(\d{1,2} giờ(?: \d{1,2}| rưỡi)?) )?(?:buổi )?'
+    r'(sáng|trưa|chiều|tối|đêm)(?: nhé| nha)?$',
+  );
+  static final _smallAmount = RegExp(
+    r'(?:^chi (?:.* )?|(?:^| )hết )\d{1,3}$',
+  );
   static const _repeat = {'nói lại', 'đọc lại', 'nhắc lại'};
 
   Future<bool> current() async =>
@@ -115,7 +133,12 @@ class VoiceConversation {
     }
     final input = OfflineCommands.stripGreeting(words);
     final command = Planner.normalize(input);
-    if (_stop.contains(command) || _cancel.contains(command)) {
+    if (pending == null && _discard.contains(command)) {
+      return _discardCard(before);
+    }
+    if (_stop.contains(command) ||
+        _cancel.contains(command) ||
+        _discard.contains(command)) {
       if (pending != null &&
           (!await current() || !await _slot.swap(pending, null))) {
         return _changed;
@@ -148,13 +171,26 @@ class VoiceConversation {
         final explicit = words
             .toLowerCase()
             .trim()
-            .replaceFirst(RegExp(r'^z(?:\s+ơi)?[,:!\s]+'), '')
+            .replaceFirst(InterpreterMode.greeting, '')
             .replaceFirst(RegExp(r'[.!]+$'), '')
             .replaceAll(RegExp(r'\s+'), ' ')
             .trim();
         if (!_yes.contains(explicit)) return _prompt(pending.steps.single);
       }
       return _review(pending, command);
+    }
+    final clock = _clock;
+    if (clock != null) {
+      _clock = null;
+      final agenda = _agenda;
+      final part = _part.firstMatch(command);
+      if (agenda != null && part != null && !_blocks(before)) {
+        return _proposeMove(agenda, '${part[1] ?? clock} ${part[2]}', before);
+      }
+      if (agenda != null && _yes.contains(command)) {
+        _clock = clock;
+        return VoiceReply(_last);
+      }
     }
     if (_yes.contains(command) || command.startsWith('sửa thành ')) {
       return const VoiceReply(
@@ -165,14 +201,9 @@ class VoiceConversation {
     if (privateNoteCommand(words) != null) {
       return VoiceReply('', note: words, finish: true);
     }
-    if (before != null &&
-        !before.immediate &&
-        before.steps.any((s) => s.editable || s.stage == Stage.uncertain)) {
-      return const VoiceReply(
-        'Đang có thẻ chưa xong. Hãy kiểm tra trên thẻ trước.',
-        finish: true,
-      );
-    }
+    // A card left in Chat keeps its place. Timers, music and questions about
+    // the day still work, and nothing below may replace or edit that card.
+    final waiting = _blocks(before) ? before : null;
     if (Planner.localNotice(words) != null ||
         InterpreterMode.oneTurn(words) ||
         InterpreterMode.after(null, words) != null ||
@@ -183,10 +214,14 @@ class VoiceConversation {
     final now = DateTime.now();
     final previous = _agenda;
     _agenda = null;
-    final day = VoiceAgenda.query.firstMatch(command)?[1];
+    final day =
+        VoiceAgenda.query.firstMatch(command)?[1] ??
+        (waiting != null && Planner.isToday(command) ? 'hôm nay' : null);
     // Keep the original "Hôm nay còn việc gì" card, including MoneyFlow.
     if (day != null &&
-        (day != 'hôm nay' || command.contains(RegExp(r' (?:mình|anh|tôi) ')))) {
+        (waiting != null ||
+            day != 'hôm nay' ||
+            command.contains(RegExp(r' (?:mình|anh|tôi) ')))) {
       final tomorrow = day != 'hôm nay';
       try {
         final agenda = await VoiceAgenda.read(
@@ -194,7 +229,7 @@ class VoiceConversation {
           DateTime(now.year, now.month, now.day + (tomorrow ? 1 : 0)),
         );
         if (!await current()) return _changed;
-        if (continuous && enabled) _agenda = agenda;
+        if (continuous && enabled && waiting == null) _agenda = agenda;
         return _say(agenda.describe(tomorrow ? 'Ngày mai' : 'Hôm nay'));
       } catch (_) {
         return const VoiceReply(
@@ -205,6 +240,7 @@ class VoiceConversation {
     }
     final move = VoiceAgenda.move.firstMatch(command);
     if (move != null) {
+      if (waiting != null) return _waitingCard(waiting);
       if (!continuous || !enabled || previous == null || !previous.movable) {
         return const VoiceReply(
           'Cần đúng một việc không lặp vừa được đọc. Hãy chọn việc trong mục Việc.',
@@ -214,23 +250,38 @@ class VoiceConversation {
       return _proposeMove(previous, move[1]!, before);
     }
     final plan = _parse(input, command, now, enabled);
-    if (plan == null) return _draft(words);
+    if (plan == null) {
+      if (_smallAmount.hasMatch(command)) {
+        return _say('Hãy nói lại cả câu, ví dụ chi ăn sáng 35 nghìn.');
+      }
+      return _draft(words);
+    }
     if (plan.immediate) {
       if (!await current()) return _changed;
+      final temporary = !enabled || waiting != null;
+      // The card hides which answer came last, so ask the timer directly.
+      if (waiting != null) plan.steps.single.data.remove('followUp');
       final done = await runner.runImmediate(
         plan,
-        enabled ? before : transient,
+        temporary ? transient : before,
         enabled: enabled,
+        keep: waiting,
         lastMessageId: revision.$2,
         allowed: current,
       );
       if (done == null) return _changed;
-      if (!enabled) transient = done;
-      show(done, !enabled);
+      if (temporary) transient = done;
+      show(done, temporary);
       return _answer(done.steps.single);
     }
     if (!enabled || plan.steps.every((s) => s.kind == Kind.unknown)) {
       return _draft(words);
+    }
+    if (waiting != null) {
+      final step = plan.steps.length == 1 ? plan.steps.single : null;
+      return step?.kind == Kind.lunarAnswer
+          ? _say(step!.data['answer'] as String)
+          : _waitingCard(waiting);
     }
     await runner.prepareTasks(plan);
     final step = plan.steps.length == 1 ? plan.steps.single : null;
@@ -263,6 +314,51 @@ class VoiceConversation {
     }
     _pending = plan;
     return _prompt(step);
+  }
+
+  static bool _blocks(Plan? plan) =>
+      plan != null &&
+      !plan.immediate &&
+      plan.steps.any((s) => s.editable || s.stage == Stage.uncertain);
+
+  static String _name(Plan plan) {
+    final step = plan.steps.firstWhere(
+      (s) => s.editable,
+      orElse: () => plan.steps.first,
+    );
+    final label = step.label.length <= 60
+        ? step.label
+        : '${step.label.substring(0, 60).trimRight()}…';
+    return switch (step.kind) {
+      Kind.remind => 'nhắc $label',
+      Kind.expense => 'chi $label',
+      Kind.income => 'thu $label',
+      _ => label,
+    };
+  }
+
+  VoiceReply _waitingCard(Plan plan) {
+    show(plan, false);
+    if (plan.steps.any((s) => s.stage == Stage.uncertain)) return _unsure;
+    return _say(
+      'Đang chờ thẻ ${_name(plan)}. Nói Hủy thẻ hoặc mở Chat để xem.',
+    );
+  }
+
+  static const _unsure = VoiceReply(
+    'Có thẻ chưa rõ kết quả. Hãy kiểm tra trong Chat.',
+    finish: true,
+  );
+
+  Future<VoiceReply> _discardCard(Plan? plan) async {
+    if (!_blocks(plan)) {
+      return const VoiceReply('Không có thẻ nào đang chờ.', finish: true);
+    }
+    // An interrupted write may have happened. Only the card can settle it.
+    if (plan!.steps.any((s) => s.stage == Stage.uncertain)) return _unsure;
+    if (!await current() || !await _slot.swap(plan, null)) return _changed;
+    show(null, false);
+    return VoiceReply('Đã bỏ thẻ ${_name(plan)}.', finish: true);
   }
 
   VoiceReply _draft(String words) => VoiceReply(
@@ -298,17 +394,24 @@ class VoiceConversation {
     // The typed single-expense route opens MoneyFlow. Spoken expenses need
     // a reviewable action card with an explicit amount and funding source.
     final money = MoneyCommand.parse(line);
+    final said = Planner.amount(line);
     if (money == null ||
         !const {'income', 'expense'}.contains(money.action) ||
         money.amount == null ||
         money.amount! <= 0 ||
-        Planner.amount(line) != money.amount ||
+        (said == null
+            ? !MoneyCommand.bareAmount(line)
+            : said != money.amount) ||
         line.length > 160) {
       return null;
     }
     final label = line
         .replaceFirst(
-          RegExp(r'\d+(?:[.,]\d+)*\s*(?:triệu|tr|k|nghìn|ngàn|đồng|vnd|đ|₫)'),
+          said == null
+              ? RegExp(r'\d+(?:\.\d+)*')
+              : RegExp(
+                  r'\d+(?:[.,]\d+)*\s*(?:triệu|tr|k|nghìn|ngàn|đồng|vnd|đ|₫)',
+                ),
           '',
         )
         .replaceAll(RegExp(r'(?:^|\s)hôm (?:qua|nay)(?=\s|$)'), ' ')
@@ -342,6 +445,13 @@ class VoiceConversation {
   ) async {
     final correcting = _pending != null;
     if (!await _sameAgenda(agenda)) return _discardMove();
+    final question = agenda.ask(clock.trim());
+    if (question != null) {
+      if (correcting && !await _clearMove()) return _changed;
+      _agenda = agenda;
+      _clock = clock.trim();
+      return _say(question);
+    }
     final step = agenda.reschedule(runner, clock.trim());
     if (step == null) {
       // A rejected correction also revokes the previous time. A later

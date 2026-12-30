@@ -235,7 +235,13 @@ void main() {
     late bool valid;
     Completer<String?>? held;
     late List<Object> readControls;
+    late List<Object?> heard;
     setUp(() {
+      heard = [];
+      messenger.setMockMethodCallHandler(wake, (call) async {
+        if (call.method == 'heard') heard.add(call.arguments);
+        return null;
+      });
       SharedPreferences.setMockInitialValues({});
       starts = 0;
       readControls = [];
@@ -279,6 +285,7 @@ void main() {
     });
     tearDown(() {
       host.dispose();
+      messenger.setMockMethodCallHandler(wake, null);
       messenger.setMockMethodCallHandler(VoiceInput.channel, null);
       messenger.setMockMethodCallHandler(alarm, null);
     });
@@ -306,6 +313,21 @@ void main() {
         expect(calls.where((name) => name == 'listen'), hasLength(1));
       },
     );
+    test('The transcript is shown, a private note is not', () async {
+      words = ['Hãy kể một câu chuyện'];
+      await detect();
+      await pumpEventQueue();
+      expect(heard, [
+        {'id': 'ticket', 'text': 'Hãy kể một câu chuyện'},
+      ]);
+      for (final note in ['Ghi chú riêng Vé xe', 'Zét ơi ghi chú riêng Vé']) {
+        words = [note];
+        await detect();
+      }
+      await pumpEventQueue();
+      expect(heard, hasLength(1));
+      expect(speech.join(), isNot(contains('Vé')));
+    });
     test('Stop during speech prevents the next turn', () async {
       await VoiceSettings.setMenuConversation(true);
       words = ['Đếm ngược 1 phút', 'Đếm ngược 2 phút'];

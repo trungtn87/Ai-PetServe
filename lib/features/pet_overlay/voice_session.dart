@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../actions/coordinator.dart';
 import '../actions/plan.dart';
+import '../personal_memory/personal_memory_screen.dart';
 import '../remote_desktop/desk_jobs.dart';
 import 'voice_conversation.dart';
 import 'voice_input.dart';
@@ -45,6 +46,7 @@ class VoiceSession {
     required void Function(Plan? plan, bool temporary) show,
     required VoiceReply Function(VoiceReply reply) present,
     void Function(String draft)? draft,
+    void Function(String words)? heard,
     DeskJobController? desk,
     Plan? transient,
     String? wakeId,
@@ -98,6 +100,9 @@ class VoiceSession {
           await Future<void>.delayed(const Duration(milliseconds: 50));
         }
         if (!live() || !foreground()) return;
+        // Shown so a wrong transcript can be told apart from a missing
+        // command. A private note never leaves its own screen.
+        if (privateNoteCommand(words) == null) heard?.call(words.trim());
         final outcome = await conversation.hear(words.trim());
         if (!live()) return;
         final reply = present(outcome);

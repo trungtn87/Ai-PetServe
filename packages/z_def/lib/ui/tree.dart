@@ -9,8 +9,11 @@ import '../core/progress.dart';
 import 'palette.dart';
 import 'board_painter.dart' show TowerIcon;
 import 'boss_look.dart';
+import 'boss_intro.dart' show Buzz;
 import 'hub.dart';
+import 'moments.dart';
 import 'pieces.dart';
+import 'steel.dart';
 import 'zones.dart';
 
 import '../core/game.dart' show Tower, Enhancements;
@@ -145,6 +148,28 @@ class _TreeState extends State<EvolutionTree> with TickerProviderStateMixin {
     super.dispose();
   }
 
+  /// Số lần vừa nâng của từng tab và nhánh vừa nâng, để tháp và nút nảy lên.
+  final _beats = <int, int>{};
+  String? _hit;
+  bool _big = false;
+
+  /// Hình tháp đang đứng giữa một tab. Đổi hình thì khoảnh khắc lớn hơn.
+  Object? _look(int i) {
+    final t = TowerType.values.elementAtOrNull(i);
+    return t == null ? null : (towerTier(p.level(t)), p.apex[t], p.owns(t));
+  }
+
+  /// Mua xong bằng [buy] thì tháp nảy, số chạy và máy rung nhẹ.
+  void upgradeWith(bool Function() buy) {
+    final tab = visible[tabs.index], before = _look(tab);
+    if (!buy()) return;
+    _big = _look(tab) != before;
+    _hit = _shown[tab];
+    _beats[tab] = (_beats[tab] ?? 0) + 1;
+    p.buzzSoft();
+    change();
+  }
+
   void change() {
     setState(() {});
     widget.onChanged();
@@ -159,6 +184,9 @@ class _TreeState extends State<EvolutionTree> with TickerProviderStateMixin {
 
   /// Nhánh đang xem của từng tab. Chưa chạm thì mở nhánh mua được đầu tiên.
   final picked = <int, String>{};
+
+  /// Nhánh đang hiện thẻ của từng tab.
+  final _shown = <int, String>{};
 
   @override
   Widget build(BuildContext context) {
@@ -392,6 +420,8 @@ class _TreeState extends State<EvolutionTree> with TickerProviderStateMixin {
         list.where((b) => b.ready).firstOrNull?.id ??
         list.where((b) => b.id.startsWith('tower-')).firstOrNull?.id ??
         list.firstOrNull?.id;
+    if (id != null) _shown[i] = id;
+    final beat = _beats[i] ?? 0;
     return ListView(
       key: PageStorageKey(i),
       padding: const EdgeInsets.fromLTRB(10, 8, 10, 12),
@@ -402,6 +432,10 @@ class _TreeState extends State<EvolutionTree> with TickerProviderStateMixin {
             picked: id!,
             accent: accent,
             onPick: (id) => setState(() => picked[i] = id),
+            hit: _hit,
+            beat: beat,
+            big: _big,
+            still: p.reduced,
             center: t != null
                 ? Opacity(
                     opacity: p.owns(t) ? 1 : .5,
@@ -561,11 +595,11 @@ class _TreeState extends State<EvolutionTree> with TickerProviderStateMixin {
                 padding: const EdgeInsets.only(bottom: 6),
                 child: Text('Cấp $next: ${pick.coreEffect(next)}.'),
               ),
-            FilledButton(
+            SteelButton(
               key: const Key('core-fit'),
               onPressed: needs.isEmpty
                   ? () {
-                      if (p.fitCore(t, pick)) change();
+                      upgradeWith(() => p.fitCore(t, pick));
                     }
                   : null,
               child: Text(
@@ -629,7 +663,7 @@ class _TreeState extends State<EvolutionTree> with TickerProviderStateMixin {
         for (final i in m.offers(t))
           OutlinedButton(
             onPressed: () {
-              if (m.choose(t, i)) change();
+              upgradeWith(() => m.choose(t, i));
             },
             child: Text(
               '${choices[i].name} · ${choices[i].trait.effect}',
@@ -676,11 +710,12 @@ class _TreeState extends State<EvolutionTree> with TickerProviderStateMixin {
           )
         else ...[
           const Text('${Fusion.cores} lõi trùm · ${Fusion.price} linh kiện'),
+          const SizedBox(height: 8),
           if (p.hasParents(f))
-            FilledButton(
+            SteelButton(
               onPressed: p.canLearn(f)
                   ? () {
-                      if (p.learn(f)) change();
+                      upgradeWith(() => p.learn(f));
                     }
                   : null,
               child: Text(
@@ -740,38 +775,33 @@ class _TreeState extends State<EvolutionTree> with TickerProviderStateMixin {
     List<Widget> children, {
     List<String> needs = const [],
     Key? key,
-  }) => Container(
+  }) => Padding(
     key: key,
-    margin: const EdgeInsets.only(bottom: 10),
-    padding: const EdgeInsets.all(14),
-    decoration: BoxDecoration(
-      color: GcColors.panel,
-      border: Border.all(
-        color: needs.isEmpty
-            ? color.withValues(alpha: .35)
-            : GcColors.panelBorder,
-      ),
-      borderRadius: BorderRadius.circular(18),
-    ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Opacity(
-          opacity: needs.isEmpty ? 1 : .62,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: children,
-          ),
-        ),
-        if (needs.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: Text(
-              'Cần ${needs.join(" · ")}',
-              style: const TextStyle(color: GcColors.energy),
+    padding: const EdgeInsets.only(bottom: 10),
+    child: SteelPlate(
+      radius: 16,
+      padding: const EdgeInsets.all(14),
+      outline: needs.isEmpty ? color.withValues(alpha: .45) : null,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Opacity(
+            opacity: needs.isEmpty ? 1 : .62,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: children,
             ),
           ),
-      ],
+          if (needs.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(
+                'Cần ${needs.join(" · ")}',
+                style: const TextStyle(color: GcColors.energy),
+              ),
+            ),
+        ],
+      ),
     ),
   );
   Widget title(String text, Color color) => Text(
@@ -795,20 +825,28 @@ class _TreeState extends State<EvolutionTree> with TickerProviderStateMixin {
         : t == TowerType.jar
         ? 'Thả mỗi ${(1 / tower.rate).toStringAsFixed(1)} giây'
         : '${tower.rate.toStringAsFixed(2)} phát/s';
-    final damage = t == TowerType.ice
-        ? 'Chậm ${math.min(75, (p.slow * (tower.has(Trait.chill) ? 1.05 : 1)).round())}%'
-        : '${tower.displayDamage.toStringAsFixed(1)} sát thương${switch (t) {
-            TowerType.beam => '/s',
-            TowerType.kennel => ' mỗi nhát cắn',
-            _ => '',
-          }}';
+    final damage =
+        'Chậm ${math.min(75, (p.slow * (tower.has(Trait.chill) ? 1.05 : 1)).round())}%';
+    final unit = switch (t) {
+      TowerType.beam => '/s',
+      TowerType.kennel => ' mỗi nhát cắn',
+      _ => '',
+    };
     return panel(accent, [
       title('${t.label} · ${t.element.label}', accent),
       const SizedBox(height: 4),
       Wrap(
         spacing: 14,
         children: [
-          Text(damage),
+          if (t == TowerType.ice)
+            Text(damage)
+          else
+            RollingNumber(
+              tower.displayDamage,
+              (now) => '${now.toStringAsFixed(1)} sát thương$unit',
+              key: ValueKey('damage-${t.name}'),
+              still: p.reduced,
+            ),
           Text(speed),
           Text(
             'Tầm ${tower.width} cột × ${tower.reach.toStringAsFixed(tower.extraRange == 0 ? 0 : 2)} hàng',
@@ -953,12 +991,12 @@ class _TreeState extends State<EvolutionTree> with TickerProviderStateMixin {
               ),
             ),
             if (needs.isEmpty)
-              FilledButton(
+              SteelButton(
                 key: ValueKey('tree-$id'),
                 onPressed: p.parts < cost
                     ? null
                     : () {
-                        if (buy()) change();
+                        upgradeWith(buy);
                       },
                 child: const Text('Nâng'),
               ),
@@ -995,15 +1033,16 @@ class _TreeState extends State<EvolutionTree> with TickerProviderStateMixin {
                         style: TextStyle(color: GcColors.pulse),
                       )
                     else if (needs.isEmpty)
-                      FilledButton(
+                      SteelButton(
                         key: ValueKey('tree-${a.name}'),
-                        style: FilledButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 6,
                         ),
                         onPressed: p.parts < price
                             ? null
                             : () {
-                                if (p.choose(a)) change();
+                                upgradeWith(() => p.choose(a));
                               },
                         child: Text(
                           chosen == null ? 'Chọn' : 'Đổi hướng · $price',
@@ -1200,7 +1239,16 @@ class BranchWheel extends StatelessWidget {
     required this.accent,
     required this.onPick,
     required this.center,
+    this.hit,
+    this.beat = 0,
+    this.big = false,
+    this.still = false,
   });
+
+  /// Nhánh [hit] vừa được nâng lần thứ [beat]. [big] là lúc tháp đổi hình.
+  final String? hit;
+  final int beat;
+  final bool big, still;
   final List<Branch> branches;
   final String picked;
   final Color accent;
@@ -1246,7 +1294,15 @@ class BranchWheel extends StatelessWidget {
                     width: width * .4,
                     height: width * .4,
                   ),
-                  child: ExcludeSemantics(child: FittedBox(child: center)),
+                  child: ExcludeSemantics(
+                    child: Punch(
+                      beat: beat,
+                      color: accent,
+                      big: big,
+                      still: still,
+                      child: FittedBox(child: center),
+                    ),
+                  ),
                 ),
                 for (final (i, b) in branches.indexed) _branch(b, at(i), width),
               ],
@@ -1280,31 +1336,45 @@ class BranchWheel extends StatelessWidget {
                   clipBehavior: Clip.none,
                   children: [
                     Positioned.fill(
-                      child: CustomPaint(
-                        painter: RingPainter(
-                          b.value,
-                          b.locked ? GcColors.textMuted : accent,
-                          selected: on,
+                      child: TweenAnimationBuilder<double>(
+                        tween: Tween(end: b.value),
+                        duration: still || b.id != hit
+                            ? Duration.zero
+                            : const Duration(milliseconds: 420),
+                        curve: Curves.easeOutCubic,
+                        builder: (_, value, _) => CustomPaint(
+                          size: Size.infinite,
+                          painter: RingPainter(
+                            value,
+                            b.locked ? GcColors.textMuted : accent,
+                            selected: on,
+                          ),
                         ),
                       ),
                     ),
                     Center(
-                      child: b.locked
-                          ? const Icon(
-                              Icons.lock_rounded,
-                              size: 21,
-                              semanticLabel: 'Chưa mở',
-                              color: GcColors.textMuted,
-                            )
-                          : b.icon != null
-                          ? Icon(b.icon, size: 25, color: accent)
-                          : Text(
-                              b.mark!,
-                              style: gcNumbers.copyWith(
-                                fontSize: b.mark!.length > 2 ? 14 : 19,
-                                fontWeight: FontWeight.w800,
+                      child: Punch(
+                        beat: b.id == hit ? beat : 0,
+                        still: still,
+                        sparks: false,
+                        big: true,
+                        child: b.locked
+                            ? const Icon(
+                                Icons.lock_rounded,
+                                size: 21,
+                                semanticLabel: 'Chưa mở',
+                                color: GcColors.textMuted,
+                              )
+                            : b.icon != null
+                            ? Icon(b.icon, size: 25, color: accent)
+                            : Text(
+                                b.mark!,
+                                style: gcNumbers.copyWith(
+                                  fontSize: b.mark!.length > 2 ? 14 : 19,
+                                  fontWeight: FontWeight.w800,
+                                ),
                               ),
-                            ),
+                      ),
                     ),
                     if (b.ready)
                       Positioned(

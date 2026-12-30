@@ -13,7 +13,7 @@ import 'package:z_def/ui/base.dart';
 import 'package:z_def/ui/play_screen.dart';
 
 import 'helpers.dart';
-import 'ui_test.dart' show MemorySave, cell, tap, stage;
+import 'ui_test.dart' show MemorySave, cell, details, tap, stage;
 
 Future<void> _loadFonts() async {
   final root = '${packageRoot()}/../../assets/fonts';
@@ -97,9 +97,10 @@ void main() {
       await tap(tester, 'Chiến dịch');
       await stage(tester, 1);
       expect(find.textContaining('Chọn tối đa 1 module'), findsNothing);
+      await shot('prepare');
+      await details(tester);
       expect(find.textContaining('khi gắn Đạn cháy'), findsOneWidget);
       expect(find.textContaining('khi gắn Laser phá màng'), findsNothing);
-      await shot('prepare');
       await tap(tester, 'Vào trận');
       await tester.pumpAndSettle();
       final g = tester.state<PlayScreenState>(find.byType(PlayScreen)).game;

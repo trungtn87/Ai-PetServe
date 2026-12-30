@@ -4,6 +4,8 @@ import '../core/config.dart';
 import '../core/elements.dart';
 import '../core/evolution.dart';
 import 'palette.dart';
+import 'pieces.dart';
+import 'steel.dart';
 
 extension MutationIcon on Mutation {
   IconData get icon => switch (this) {
@@ -88,31 +90,22 @@ class _DiscoveryViewState extends State<DiscoveryView> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const SizedBox(height: 28),
-          Center(
-            child: Container(
-              padding: const EdgeInsets.all(22),
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: const Color(0xff30204f),
-                border: Border.all(color: GcColors.mutation, width: 2),
-              ),
-              child: Icon(d.mutation.icon, size: 56, color: GcColors.mutation),
-            ),
-          ),
-          const SizedBox(height: 24),
+          const SizedBox(height: 14),
+          _mutants(d.mutation),
+          const SizedBox(height: 14),
           const Text(
             'Quái vừa tiến hóa',
             textAlign: TextAlign.center,
-            style: TextStyle(fontWeight: FontWeight.w800, fontSize: 26),
-          ),
-          const SizedBox(height: 24),
-          Container(
-            decoration: BoxDecoration(
-              color: GcColors.panel,
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: GcColors.panelBorder),
+            style: TextStyle(
+              fontWeight: FontWeight.w800,
+              fontSize: 26,
+              shadows: lifted,
             ),
+          ),
+          const SizedBox(height: 16),
+          SteelPlate(
+            radius: 18,
+            outline: GcColors.mutation.withValues(alpha: .6),
             padding: const EdgeInsets.all(18),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -157,9 +150,46 @@ class _DiscoveryViewState extends State<DiscoveryView> {
             child: const Text('Đến Cây tiến hóa'),
           ),
           const SizedBox(height: 8),
-          FilledButton(
-            onPressed: widget.onContinue,
-            child: const Text('Tiếp tục'),
+          MainButton('Tiếp tục', onTap: widget.onContinue),
+        ],
+      ),
+    );
+  }
+
+  /// Tối đa ba loài vừa đột biến đứng trên quầng tím, dấu đột biến ở góc.
+  Widget _mutants(Mutation m) {
+    final shown = widget.robots.take(3).toList();
+    return SizedBox(
+      height: 132,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          const DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: RadialGradient(
+                colors: [Color(0xaa8a3fd0), Color(0x008a3fd0)],
+                stops: [.1, .7],
+              ),
+            ),
+            child: SizedBox(width: 340, height: 132),
+          ),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [for (final r in shown) ArtIcon.robot(r, size: 88)],
+          ),
+          Align(
+            alignment: shown.isEmpty
+                ? Alignment.center
+                : Alignment.bottomCenter,
+            child: Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: const Color(0xff30204f),
+                border: Border.all(color: GcColors.mutation, width: 2),
+              ),
+              child: Icon(m.icon, size: 26, color: GcColors.mutation),
+            ),
           ),
         ],
       ),

@@ -136,6 +136,8 @@ void main() {
       'queen_face',
       for (var i = 0; i < 8; i++) ...['mad_$i', 'madx_$i'],
       for (final f in Facility.values) ...['hub_${f.name}2', 'hub_${f.name}3'],
+      for (final way in ['down', 'side', 'up'])
+        for (var load = 0; load < 2; load++) 'bot_${way}_$load',
       for (final name in [
         for (final r in RobotType.values) r.name,
         'wormb',

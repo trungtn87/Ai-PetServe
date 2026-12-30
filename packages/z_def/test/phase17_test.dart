@@ -680,7 +680,7 @@ void main() {
       await t.pumpAndSettle();
       await t.tap(find.byKey(const Key('continue')));
       await t.pumpAndSettle();
-      expect(find.text('Đợt cuối · Mắt chúa'), findsOneWidget);
+      expect(find.textContaining('Đợt cuối · Mắt chúa'), findsOneWidget);
       expect(find.text('Thắng mở Tháp mắt thần · Chương 5'), findsOneWidget);
       expect(find.textContaining('Nữ chúa'), findsNothing);
       await t.dragUntilVisible(

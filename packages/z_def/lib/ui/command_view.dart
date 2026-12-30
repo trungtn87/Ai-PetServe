@@ -515,23 +515,54 @@ class DoctrineRow extends StatelessWidget {
         ),
       ),
     ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+    child: Row(
       children: [
-        const Row(
-          children: [
-            Expanded(child: Text('Học thuyết', style: _title)),
-            Icon(Icons.edit, size: 18),
-          ],
+        const Icon(Icons.military_tech, size: 22, color: GcColors.energy),
+        const SizedBox(width: 8),
+        Expanded(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Row(
+              children: [
+                const Text('Học thuyết', style: _title),
+                const SizedBox(width: 8),
+                Text(
+                  command.doctrines.isEmpty
+                      ? 'Chưa mang · Chạm để chọn'
+                      : command.doctrines.map((d) => d.label).join(' · '),
+                  style: _small.copyWith(
+                    color: command.doctrines.isEmpty
+                        ? GcColors.textMuted
+                        : GcColors.pulse,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
-        if (command.doctrines.isEmpty)
-          const Text('Chưa mang · Chạm để chọn', style: _small),
-        for (final d in command.doctrines) ...[
-          Text(d.label, style: _title),
-          _trade(d, team),
-        ],
+        const Icon(Icons.edit, size: 18),
       ],
     ),
+  );
+}
+
+/// Được và mất của các học thuyết đang mang, cho phần xem kỹ.
+class DoctrineTrades extends StatelessWidget {
+  const DoctrineTrades(this.command, this.team, {super.key});
+  final CommandProgress command;
+  final int team;
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      for (final d in command.doctrines) ...[
+        Text(d.label, style: _title),
+        _trade(d, team),
+      ],
+    ],
   );
 }
 

@@ -13,31 +13,37 @@ import 'zones.dart';
 
 /// Lưới ô đều nhau, tự chọn số cột theo bề rộng và cỡ chữ.
 class TileGrid extends StatelessWidget {
-  const TileGrid({super.key, required this.children, this.least = 104});
+  const TileGrid({
+    super.key,
+    required this.children,
+    this.least = 104,
+    this.most = 4,
+    this.gap = 8,
+  });
   final List<Widget> children;
-  final double least;
+  final double least, gap;
+  final int most;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
-      const gap = 8.0;
       final want =
           least * MediaQuery.textScalerOf(context).scale(14).clamp(14, 24) / 14;
       final n = ((box.maxWidth + gap) / (want + gap)).floor().clamp(
         1,
-        children.length.clamp(1, 4),
+        children.length.clamp(1, most),
       );
       return Column(
         children: [
           for (var i = 0; i < children.length; i += n)
             Padding(
-              padding: const EdgeInsets.only(bottom: gap),
+              padding: EdgeInsets.only(bottom: gap),
               child: IntrinsicHeight(
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     for (var j = i; j < i + n; j++) ...[
-                      if (j > i) const SizedBox(width: gap),
+                      if (j > i) SizedBox(width: gap),
                       Expanded(
                         child: j < children.length
                             ? children[j]
@@ -108,7 +114,8 @@ class RobotTile extends StatelessWidget {
   }
 }
 
-/// Thẻ tháp ở màn chuẩn bị. Đang mang thì nền sáng, chưa mang thì nền thép.
+/// Thẻ tháp ở màn chuẩn bị, năm thẻ một hàng. Đang mang thì nền sáng, chưa
+/// mang thì nền thép. Giữ ngón tay để xem cấp, đòn chính và đỉnh.
 class TowerTile extends StatelessWidget {
   const TowerTile(
     this.type, {
@@ -116,11 +123,13 @@ class TowerTile extends StatelessWidget {
     required this.progress,
     required this.selected,
     required this.onTap,
-    this.fusion,
     this.banned = false,
+    this.tall = 42,
   });
+
+  /// Bề cao hình tháp. Đầu game ít tháp thì vẽ to hơn.
+  final double tall;
   final TowerType type;
-  final Fusion? fusion;
   final Progress progress;
   final bool selected, banned;
   final VoidCallback? onTap;
@@ -128,107 +137,190 @@ class TowerTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = progress;
-    final detail = fusion != null
-        ? fusion!.pair
-        : 'Cấp ${p.level(type)} · Đòn ${p.rounds(type)}';
     return SteelTap(
       onTap: onTap,
       selected: selected,
-      radius: 14,
+      tooltip: [
+        type.label,
+        'Cấp ${p.level(type)}',
+        'Đòn ${p.rounds(type)}',
+        ?p.apex[type]?.label,
+      ].join(' · '),
+      radius: 12,
       colors: selected ? GcColors.selected : GcColors.steel,
       outline: selected ? GcColors.core : null,
-      padding: const EdgeInsets.fromLTRB(5, 5, 5, 7),
+      padding: const EdgeInsets.fromLTRB(3, 3, 3, 4),
       child: Column(
         children: [
           Stack(
             alignment: Alignment.center,
             children: [
-              TowerIcon(
-                type,
-                coating: p.command.paint(type),
-                size: 74,
-                tier: fusion == null ? towerTier(p.level(type)) : 0,
-                fusion: fusion,
-                apex: fusion == null ? p.apex[type] : null,
+              SizedBox(
+                height: tall,
+                width: double.infinity,
+                child: FittedBox(
+                  child: TowerIcon(
+                    type,
+                    coating: p.command.paint(type),
+                    size: 50,
+                    tier: towerTier(p.level(type)),
+                    apex: p.apex[type],
+                  ),
+                ),
               ),
+              if (selected || banned)
+                Positioned(
+                  right: 0,
+                  top: 0,
+                  child: Icon(
+                    selected ? Icons.check_circle : Icons.block,
+                    size: 17,
+                    color: selected ? GcColors.core : GcColors.enemy,
+                  ),
+                ),
               Positioned(
-                right: 0,
+                left: 2,
                 top: 0,
-                child: Icon(
-                  selected
-                      ? Icons.check_circle
-                      : banned
-                      ? Icons.block
-                      : Icons.add_circle_outline,
-                  size: 20,
-                  color: selected
-                      ? GcColors.core
-                      : banned
-                      ? GcColors.enemy
-                      : GcColors.textMuted,
+                child: Text(
+                  '${p.level(type)}',
+                  semanticsLabel: 'Cấp ${p.level(type)}',
+                  style: gcNumbers.copyWith(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w800,
+                    color: GcColors.textMuted,
+                  ),
                 ),
               ),
             ],
           ),
-          Text(
-            fusion?.label ?? type.label,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w700,
-              color: GcColors.text,
+          SizedBox(
+            height: 26,
+            child: Center(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 78),
+                  child: Text(
+                    type.label,
+                    maxLines: 2,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontSize: 11.5,
+                      height: 1.12,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ),
             ),
           ),
-          if (fusion == null)
-            Text(
-              type.element.label,
-              style: TextStyle(
-                fontSize: 11.5,
-                fontWeight: FontWeight.w600,
-                color: GcColors.tower(type),
-              ),
-            ),
-          Text(
-            detail,
-            textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 11.5, color: GcColors.textMuted),
-          ),
-          if (fusion == null && p.apex[type] != null)
-            Text(
-              p.apex[type]!.label,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 11.5,
-                fontWeight: FontWeight.w600,
-                color: GcColors.energy,
-              ),
-            ),
-          const SizedBox(height: 2),
-          if (banned)
-            const Text(
-              'Cấm',
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-                color: GcColors.enemy,
-              ),
-            )
-          else
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(Icons.bolt, size: 15, color: GcColors.energy),
                 Text(
-                  '${fusion?.cost ?? type.cost}',
-                  semanticsLabel: '${fusion?.cost ?? type.cost} năng lượng',
-                  style: gcNumbers.copyWith(
-                    fontSize: 12.5,
+                  type.element.label,
+                  style: TextStyle(
+                    fontSize: 11,
                     fontWeight: FontWeight.w700,
-                    color: GcColors.text,
+                    color: GcColors.tower(type),
+                  ),
+                ),
+                const SizedBox(width: 3),
+                if (banned)
+                  const Text(
+                    'Cấm',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: GcColors.enemy,
+                    ),
+                  )
+                else ...[
+                  const Icon(Icons.bolt, size: 13, color: GcColors.energy),
+                  Text(
+                    '${type.cost}',
+                    semanticsLabel: '${type.cost} năng lượng',
+                    style: gcNumbers.copyWith(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Một loài quái trong dải trinh sát: chân dung và thứ nó sợ.
+class FoeChip extends StatelessWidget {
+  const FoeChip(this.type, {super.key, this.mutations = const []})
+    : herd = null;
+  const FoeChip.herd(Herd this.herd, {super.key})
+    : type = null,
+      mutations = const [];
+  final RobotType? type;
+  final Herd? herd;
+  final List<Mutation> mutations;
+
+  @override
+  Widget build(BuildContext context) {
+    final (label, fear, color) = switch ((type, herd)) {
+      (final r?, _) => (
+        r.label,
+        r.affinity.$1.label,
+        GcColors.element(r.affinity.$1),
+      ),
+      (_, final h?) => (
+        h.label,
+        h.ranked(fear: true).first.label,
+        GcColors.tower(h.ranked(fear: true).first),
+      ),
+      _ => throw StateError('Thiếu loài quái'),
+    };
+    return Semantics(
+      label: '$label sợ $fear',
+      excludeSemantics: true,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SizedBox(
+            height: 42,
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                if (type case final r?)
+                  ArtIcon.robot(r, size: 42)
+                else
+                  ArtIcon('${herd!.name}_0', size: 42, zoom: 1.25),
+                Align(
+                  alignment: Alignment.topRight,
+                  child: Column(
+                    children: [
+                      for (final m in mutations)
+                        Icon(m.icon, size: 12, color: GcColors.mutation),
+                    ],
                   ),
                 ),
               ],
             ),
+          ),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              fear,
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+                color: color,
+              ),
+            ),
+          ),
         ],
       ),
     );
@@ -242,9 +334,11 @@ class SquadCheck extends StatelessWidget {
     this.towers,
     this.fusion, {
     super.key,
-    this.progress,
+    this.cap,
   });
-  final Progress? progress;
+
+  /// Số tháp mang được, hiện trước phần khắc quái.
+  final int? cap;
   final Set<RobotType> enemies;
   final Set<TowerType> towers;
   final Fusion? fusion;
@@ -257,76 +351,29 @@ class SquadCheck extends StatelessWidget {
     };
     final open = enemies.where((r) => !elements.contains(r.affinity.$1));
     final done = enemies.length - open.length;
-    return SteelPlate(
-      radius: 14,
-      padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 9),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
+    return Wrap(
+      spacing: 8,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        if (cap case final most?)
           Text(
-            'Đội này khắc $done trên ${enemies.length} loài quái',
-            style: TextStyle(
-              fontWeight: FontWeight.w700,
-              color: open.isEmpty ? GcColors.pulse : GcColors.energy,
-            ),
+            'Tháp · ${towers.length}/$most',
+            style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.bold),
           ),
-          if (open.isNotEmpty)
-            Text(
-              'Còn thiếu ${{for (final r in open) r.affinity.$1.label}.join(' · ')}',
-              style: const TextStyle(fontSize: 12.5, color: GcColors.textMuted),
-            ),
-          if (progress case final p? when towers.isNotEmpty) ...[
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                for (final type in towers)
-                  Expanded(
-                    child: Tooltip(
-                      message: '${type.label} · ${type.cost} năng lượng',
-                      child: Column(
-                        children: [
-                          SizedBox(
-                            height: 44,
-                            child: FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: TowerIcon(
-                                type,
-                                size: 46,
-                                coating: p.command.paint(type),
-                                tier: towerTier(p.level(type)),
-                                apex: p.apex[type],
-                              ),
-                            ),
-                          ),
-                          FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                const Icon(
-                                  Icons.bolt,
-                                  size: 14,
-                                  color: GcColors.energy,
-                                ),
-                                Text(
-                                  '${type.cost}',
-                                  style: gcNumbers.copyWith(
-                                    color: GcColors.energy,
-                                    fontSize: 12,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ],
-        ],
-      ),
+        Text(
+          'Khắc $done/${enemies.length} loài quái',
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w700,
+            color: open.isEmpty ? GcColors.pulse : GcColors.energy,
+          ),
+        ),
+        if (open.isNotEmpty)
+          Text(
+            'Thiếu ${{for (final r in open) r.affinity.$1.label}.join(' · ')}',
+            style: const TextStyle(fontSize: 12.5, color: GcColors.textMuted),
+          ),
+      ],
     );
   }
 }

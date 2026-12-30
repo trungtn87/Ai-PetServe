@@ -172,11 +172,11 @@ void main() {
           ),
         );
     await show({TowerType.cannon});
-    expect(find.text('Đội này khắc 1 trên 3 loài quái'), findsOneWidget);
-    expect(find.text('Còn thiếu Lửa · Khí nén'), findsOneWidget);
+    expect(find.text('Khắc 1/3 loài quái'), findsOneWidget);
+    expect(find.text('Thiếu Lửa · Khí nén'), findsOneWidget);
     await show({TowerType.cannon}, Fusion.twister);
-    expect(find.text('Đội này khắc 3 trên 3 loài quái'), findsOneWidget);
-    expect(find.textContaining('Còn thiếu'), findsNothing);
+    expect(find.text('Khắc 3/3 loài quái'), findsOneWidget);
+    expect(find.textContaining('Thiếu'), findsNothing);
   });
 
   testWidgets('Thắng rồi bấm Bài tiếp thì vào bước chuẩn bị bài sau', (

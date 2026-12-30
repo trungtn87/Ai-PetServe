@@ -366,10 +366,12 @@ class ActionRunner {
 
   /// Claim one effect before invoking Android. With splitting off the slot
   /// remains disabled, so the result exists only in the originating panel.
+  /// The same holds while [keep] waits in the slot: that card is never touched.
   Future<Plan?> runImmediate(
     Plan plan,
     Plan? previous, {
     required bool enabled,
+    Plan? keep,
     required int lastMessageId,
     Future<bool> Function()? allowed,
   }) async {
@@ -377,6 +379,7 @@ class ActionRunner {
       return null;
     }
     final step = plan.steps.single;
+    final stored = enabled && keep == null;
     if (step.stage != Stage.draft && step.stage != Stage.clarify) return null;
     final name = 'petserve.phone.command.${plan.session}';
     final lock = ReceivePort();
@@ -392,6 +395,7 @@ class ActionRunner {
           return false;
         }
         if (allowed != null && !await allowed()) return false;
+        if (keep != null) return slot.current(keep);
         return enabled ? slot.current(plan) : !(await slot.read()).$1;
       }
 
@@ -420,9 +424,9 @@ class ActionRunner {
         step.data['messageId'] = lastMessageId;
         step.result = 'Đang thực hiện…';
       }
-      if (enabled && !await slot.swap(previous, plan)) return null;
+      if (stored && !await slot.swap(previous, plan)) return null;
       if (!await current()) {
-        if (enabled) await slot.swap(plan, null);
+        if (stored) await slot.swap(plan, null);
         return null;
       }
       if (!plan.busy) return plan;
@@ -446,10 +450,10 @@ class ActionRunner {
         output.result = 'Chưa xác minh được kết quả. Z sẽ không tự chạy lại.';
       }
       if (!await current()) {
-        if (enabled) await slot.swap(plan, null);
+        if (stored) await slot.swap(plan, null);
         return null;
       }
-      if (enabled && !await slot.swap(plan, done)) return null;
+      if (stored && !await slot.swap(plan, done)) return null;
       return done;
     } finally {
       IsolateNameServer.removePortNameMapping(name);

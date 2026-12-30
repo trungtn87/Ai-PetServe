@@ -7,6 +7,14 @@ abstract final class OfflineCommands {
   static String stripGreeting(String text) =>
       InterpreterMode.command(text.trim().replaceFirst(_prefix, ''));
 
+  // Closing words are part of the tone, not of a duration or an action. Song
+  // titles are read before these words are removed.
+  static final _closing = RegExp(
+    r'(?:\s+(?:nhé|nha|nhá|nhe|đi|di|với|voi|ạ|gi[uú]p (?:mình|minh|tôi|toi|anh|em)))+[.!?\s]*$',
+    caseSensitive: false,
+  );
+  static String _plain(String text) => text.replaceFirst(_closing, '');
+
   static String _fold(String text) => foldVietnamese(Planner.normalize(text));
   static final _intent = RegExp(
     r'(?:^|[^a-z0-9])(?:dem nguoc|hen gio|bo dem|bat dau dem|bao thuc|'
@@ -36,7 +44,12 @@ abstract final class OfflineCommands {
     ..stage = Stage.clarify;
 
   static final _start = RegExp(
-    r'^(?:dem nguoc|hen gio|bat dau dem(?: nguoc)?)(?: sau)?(?: (.*))?$',
+    r'^(?:dem nguoc|(?:dat )?hen gio|bat dau dem(?: nguoc)?)'
+    r'(?: (?:cho|giup) (?:minh|toi|anh|em))?(?: sau)?(?: (.*))?$',
+  );
+  // "Hai rưỡi" is usually a time of day. Do not guess two and a half hours.
+  static final _halfPast = RegExp(
+    r'(?:^| )(?:\d+|mot|hai|ba|bon|nam|sau|bay|tam|chin|muoi) ruoi(?: |$)',
   );
   // Restore accents only on duration words so we can reuse spoken numbers.
   static final _words = <String, String>{
@@ -50,6 +63,7 @@ abstract final class OfflineCommands {
       'giây',
     ])
       foldVietnamese(word): word,
+    'tieng': 'giờ',
   };
   static String _durationWords(String text) {
     if (!RegExp(r'[a-z]{2,} ').hasMatch(text)) return text;
@@ -67,10 +81,17 @@ abstract final class OfflineCommands {
     return _fold(parts.join(' '));
   }
 
-  static final _duration = RegExp(r'(\d+)\s*(gio|phut|giay|h|p|s)(?![a-z])');
+  static final _duration = RegExp(
+    r'(\d+)\s*(gio|tieng|phut|giay|h|p|s)(?![a-z])',
+  );
 
   // Consume the entire duration. Don't accept a prefix of a choice or decimal.
-  static int? _seconds(String text) {
+  static int? _seconds(String input) {
+    final text = input
+        .replaceFirst(RegExp(r'^nua (?:gio|tieng)$'), '30 phut')
+        .replaceFirst(RegExp(r'^nua phut$'), '30 giay')
+        .replaceFirst(RegExp(r'(?<=\d ?(?:gio|tieng|h)) ruoi$'), ' 30 phut')
+        .replaceFirst(RegExp(r'(?<=\d ?(?:phut|p)) ruoi$'), ' 30 giay');
     var total = 0, end = 0, previous = 3601;
     for (final match in _duration.allMatches(text)) {
       final gap = text.substring(end, match.start).trim();
@@ -78,7 +99,7 @@ abstract final class OfflineCommands {
         return null;
       }
       final unit = switch (match[2]) {
-        'gio' || 'h' => 3600,
+        'gio' || 'tieng' || 'h' => 3600,
         'phut' || 'p' => 60,
         _ => 1,
       };
@@ -99,7 +120,7 @@ abstract final class OfflineCommands {
   // or "rồi". A bare "hẹn" requires both a duration and a repetition cue.
   static StepDraft? series(String input) {
     final raw = stripGreeting(input);
-    final line = _fold(raw);
+    final line = _fold(_plain(raw));
     final start = RegExp(
       r'^(dem nguoc|hen gio|hen|bat dau dem nguoc) (?:sau )?(.+)$',
     ).firstMatch(line);
@@ -156,7 +177,8 @@ abstract final class OfflineCommands {
 
   static StepDraft? read(String input) {
     final raw = stripGreeting(input);
-    final line = _fold(raw);
+    final plain = _plain(raw);
+    final line = _fold(plain);
     if (protected(raw)) return ask('Z chưa thực hiện. Hãy gửi lệnh trực tiếp.');
     if (RegExp(r'(?:^| )(?:tren may tinh|tren pc|z desk)(?: |$)')
         .hasMatch(line)) {
@@ -186,7 +208,9 @@ abstract final class OfflineCommands {
     if (repeat != null) return repeat;
     final start = _start.firstMatch(line);
     if (start != null) {
-      final seconds = _seconds(_durationWords(start[1] ?? ''));
+      final seconds = _halfPast.hasMatch(foldVietnamese(plain))
+          ? null
+          : _seconds(_durationWords(start[1] ?? ''));
       return seconds == null
           ? ask('Bạn muốn đếm ngược bao lâu? Ví dụ “1 phút 30 giây”.')
           : StepDraft(Kind.countdown, raw, data: {'seconds': seconds});
@@ -205,7 +229,10 @@ abstract final class OfflineCommands {
         },
       );
     }
-    final music = parseMusicCommand(raw, preserveTitle: true);
+    final action = parseMusicCommand(plain, preserveTitle: true);
+    final music =
+        parseMusicCommand(raw, preserveTitle: true) ??
+        (action?.$2 == '' ? action : null);
     if (music == null || music.$1 == 'download') return null;
     if (music.$1 == 'title' &&
         RegExp(

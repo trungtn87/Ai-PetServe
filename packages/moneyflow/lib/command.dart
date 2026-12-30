@@ -22,6 +22,14 @@ class MoneyCommand {
   final String note;
   final String? category;
 
+  // Speech services may write 35.000 without a unit. Only an amount which ends
+  // the phrase counts, never a quantity such as "2.000 viên" or a year.
+  static final _bare = RegExp(
+    r'(?:^| )(?:\d{1,3}(?:\.\d{3})+|(?<!năm )[1-9]\d*000)'
+    r'(?=$|[?!,]| (?:hôm|sáng|trưa|chiều|tối|ngày|tiền)(?: |$))',
+  );
+  static bool bareAmount(String line) => _bare.hasMatch(line);
+
   static MoneyCommand? parse(String input) {
     final text = input.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
     final explicit = RegExp(r'^/?(?:moneyflow|tài chính)(?:\s|$|:)')
@@ -80,7 +88,9 @@ class MoneyCommand {
         : RegExp(r'nhận lương|thu nhập|^thu |được trả').hasMatch(line)
         ? 'income'
         : RegExp(r'(?:^| )(?:chi |mua |ăn |uống |trả tiền|đổ xăng|tiêu )')
-              .hasMatch(line)
+                  .hasMatch(line) ||
+              RegExp(r'(?:^| )hết \d').hasMatch(line) &&
+                  !RegExp('trả nợ|trả thẻ|chuyển khoản|vay|mượn').hasMatch(line)
         ? 'expense'
         : null;
     final amounts = RegExp(
@@ -92,6 +102,7 @@ class MoneyCommand {
     if (action != null &&
         (explicit ||
             currency ||
+            bareAmount(line) ||
             line.startsWith('chi ') ||
             line.startsWith('thu ') ||
             action != 'expense')) {

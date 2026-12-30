@@ -204,6 +204,15 @@ void main() {
         ])
           '${zone.yard}_$part',
       ...['crate', 'giftbox', 'medal1', 'medal2', 'medal3'],
+      // Bệ bốn cấp và đầu súng xoay chín góc.
+      for (var i = 0; i < 4; i++) '${Turret.mount}_$i',
+      for (var i = 0; i < 9; i++) ...{
+        for (final t in TowerType.values)
+          if (Turret.turns(t, null))
+            for (var tier = 0; tier < 4; tier++) 'turret_${t.name}${tier}_$i',
+        for (final f in Fusion.values)
+          if (Turret.turns(f.base, f)) 'turret_${f.name}_$i',
+      },
       // Ba trùm của 16A. Đuôi x là lúc hai bên đã hỏng, solo là lúc mắt nhỏ
       // đã tách ra. Tranh rời của bộ cũ đã bỏ vì không nơi nào vẽ nữa.
       for (var i = 0; i < 8; i++) ...[
@@ -232,13 +241,21 @@ void main() {
     expect(missions, lessThanOrEqualTo(130000));
     final effects = File('${art.path}/fx.webp').lengthSync();
     expect(effects, lessThanOrEqualTo(280000));
+    // Đầu súng xoay: bảy súng bốn cấp và năm súng ghép, chín góc mỗi kiểu.
+    // Một trận chỉ nạp súng của đội mình.
+    final turrets = art
+        .listSync()
+        .whereType<File>()
+        .where((f) => f.uri.pathSegments.last.startsWith('turret_'))
+        .fold(0, (sum, f) => sum + f.lengthSync());
+    expect(turrets, lessThan(1700000));
     expect(
-      bytes - machines - mad - missions - effects,
+      bytes - machines - mad - missions - effects - turrets,
       lessThan(5 * 1024 * 1024),
     );
   });
 
-  test('Quái, trùm và máy có dáng đi, dáng đánh thật; tranh dưới 6,6 MB', () {
+  test('Quái, trùm và máy có dáng đi, dáng đánh thật; tranh dưới 8,3 MB', () {
     final herds = Directory('${packageRoot()}/assets/herds');
     final region = <String, String>{};
     var size = 0, decoded = 0;
@@ -315,8 +332,9 @@ void main() {
       );
     }
     // Máy móc của năm khu thêm 0,33 MB. Một trận chỉ nạp máy của khu mình.
-    expect(size, lessThan(6600000));
-    expect(decoded, lessThan(118 * 1000 * 1000));
+    // Đầu súng xoay thêm 1,6 MB. Một trận chỉ nạp súng của đội mình.
+    expect(size, lessThan(8300000));
+    expect(decoded, lessThan(142 * 1000 * 1000));
   });
 
   testWidgets('Tranh hỏng thì vẽ hình thay thế, trận không dừng', (

@@ -1,14 +1,37 @@
-# Z def · Ngoài trận cũng sống · 2.49.0+4091
+# Z def · Súng quay theo đạn · 2.50.0+4092
 
 [Lộ trình](../ROADMAP.md) · [Quyết định](DECISIONS.md) · [Nghiệm thu](VALIDATION.md) · [Phiếu và số đo giai đoạn 1–7](https://github.com/trungtn87/Ai-PetServe/blob/1f39136df6ae326182b262dd9f7e98bf6013516e/docs/owner/Z-DEF.md)
 
-[Giai đoạn 8](https://github.com/trungtn87/ai-petserve/blob/c0b66f494d526415b9e5cefed03d4c31fba6428e/docs/owner/Z-DEF.md) · [Ngoài trận cũng sống](#ngoài-trận-cũng-sống) · [Mỗi khu một chiến trường](#mỗi-khu-một-chiến-trường) · [Trùm ra trùm](#trùm-ra-trùm) · [Mượt và có lực](#mượt-và-có-lực) · [Sửa giao diện và dáng quái](#sửa-giao-diện-và-dáng-quái) · [Bài có việc khác](#bài-có-việc-khác) · [Lắp lõi vào tháp](#lắp-lõi-vào-tháp) · [Đánh tiếp và gọi máy](#đánh-tiếp-và-gọi-máy) · [Bộ thẻ và ngã rẽ](#bộ-thẻ-và-ngã-rẽ) · [Món ghép và chạy tiếp](#món-ghép-và-chạy-tiếp) · [Ghép tháp bằng lõi](#ghép-tháp-bằng-lõi) · [Bốn máy, mỗi tầng một luật](#bốn-máy-mỗi-tầng-một-luật) · [Đợt cuối có chuyện](#đợt-cuối-có-chuyện) · [Trùm theo khu và ba tháp](#trùm-theo-khu-và-ba-tháp) · [Sửa lỗi 2.16.1](#sửa-lỗi-2161) · [Quà chờ](#quà-chờ) · [Ba trùm mới](#ba-trùm-mới) · [Sinh tồn](#sinh-tồn) · [Lái máy](#lái-máy) · [Căn cứ và các màn mới](#căn-cứ-và-các-màn-mới) · [Bản đồ nhiều đường](#bản-đồ-nhiều-đường) · [Hình ảnh 12B](#hình-ảnh-12b) · [Hình ảnh 12A](#hình-ảnh-12a) · [Bản đồ](#bản-đồ-theo-chương) · [Bảng bot](#bảng-bot) · [42 đặc tính](#42-đặc-tính)
+[Giai đoạn 8](https://github.com/trungtn87/ai-petserve/blob/c0b66f494d526415b9e5cefed03d4c31fba6428e/docs/owner/Z-DEF.md) · [Súng quay theo đạn](#súng-quay-theo-đạn) · [Ngoài trận cũng sống](#ngoài-trận-cũng-sống) · [Mỗi khu một chiến trường](#mỗi-khu-một-chiến-trường) · [Trùm ra trùm](#trùm-ra-trùm) · [Mượt và có lực](#mượt-và-có-lực) · [Sửa giao diện và dáng quái](#sửa-giao-diện-và-dáng-quái) · [Bài có việc khác](#bài-có-việc-khác) · [Lắp lõi vào tháp](#lắp-lõi-vào-tháp) · [Đánh tiếp và gọi máy](#đánh-tiếp-và-gọi-máy) · [Bộ thẻ và ngã rẽ](#bộ-thẻ-và-ngã-rẽ) · [Món ghép và chạy tiếp](#món-ghép-và-chạy-tiếp) · [Ghép tháp bằng lõi](#ghép-tháp-bằng-lõi) · [Bốn máy, mỗi tầng một luật](#bốn-máy-mỗi-tầng-một-luật) · [Đợt cuối có chuyện](#đợt-cuối-có-chuyện) · [Trùm theo khu và ba tháp](#trùm-theo-khu-và-ba-tháp) · [Sửa lỗi 2.16.1](#sửa-lỗi-2161) · [Quà chờ](#quà-chờ) · [Ba trùm mới](#ba-trùm-mới) · [Sinh tồn](#sinh-tồn) · [Lái máy](#lái-máy) · [Căn cứ và các màn mới](#căn-cứ-và-các-màn-mới) · [Bản đồ nhiều đường](#bản-đồ-nhiều-đường) · [Hình ảnh 12B](#hình-ảnh-12b) · [Hình ảnh 12A](#hình-ảnh-12a) · [Bản đồ](#bản-đồ-theo-chương) · [Bảng bot](#bảng-bot) · [42 đặc tính](#42-đặc-tính)
 
 Owner duyệt giai đoạn 11 lúc 00:01 ngày 24/12/2026 và giao Claude viết. Bản 4046 đã đo trên Linux, chờ thử máy. [Bảng theo bản đồ](#giai-đoạn-11--4046) · [Nghiệm thu và quay lại](#nghiệm-thu-4046) · [Bản 4043](https://github.com/trungtn87/ai-petserve/blob/1785bb5/docs/owner/Z-DEF.md)
 
+## Súng quay theo đạn
+
+**2.50.0+4092 · Chờ thử điện thoại và duyệt.** Owner nhờ ngày 30/12: "Chỉnh 1 cái nữa, cho súng quay theo hướng đạn nữa". [Trước và sau](z-def-sung-quay/truoc-sau.jpg) · [Các hướng](z-def-sung-quay/cac-huong.jpg)
+
+Chỉ thay phần vẽ và tranh trong `packages/z_def`. Giữ nguyên luật, tầm bắn, nhịp bắn, bản lưu v10 và phát lại.
+
+| Phần | Trước | Sau |
+|---|---|---|
+| Súng trên bàn trận | Một tranh liền khối, nòng luôn chĩa xuống góc trái hoặc phải, thân xô ngang một chút | Bệ đứng yên, đầu súng quay đủ vòng về phía quái đang bắn |
+| Đạn | Bay ra từ giữa thân tháp | Bay ra từ đầu nòng, lửa nòng ở đúng chỗ đó |
+| Giật | Cả thân nén xuống | Đầu súng lùi ngược hướng bắn |
+
+- Súng có nòng: Súng liên thanh, Đại bác, Súng cối lửa, Tia laser, Máy phun độc, Cáp móc, Quạt lốc, đủ bốn dạng theo cấp. Tháp ghép có nòng: Bão lạnh, Lốc lửa, Bãi mìn lửa, Đạn tẩm độc và Laser hồi năng.
+- Súng băng, Cột điện, Bể axit, Tháp mắt thần, Máy thả bình độc, Chuồng chó máy và các tháp ghép còn lại không có nòng nên giữ tranh cũ.
+- Giữa hai phát súng giữ hướng. Quá 5 giây không bắn thì từ từ quay về giữa. Khi đổi mục tiêu, súng quay theo đường gần nhất.
+- Thẻ, Chuẩn bị, Cây tiến hóa và Căn cứ giữ tranh cũ. Tranh súng xoay chưa nạp hoặc hỏng thì bàn trận cũng dùng tranh cũ.
+- **Giảm rung và nhấp nháy:** súng chỉ thẳng hướng ngay, không giật.
+- Tranh dựng bằng Blender, chín góc mỗi kiểu, góc lẻ xoay thêm tối đa 11 độ. Thêm 1.624.978 byte, cả bộ 8.112.417 byte. Giới hạn trong test nâng từ 6,6 lên 8,3 MB. Một trận chỉ nạp súng của đội đang mang.
+- Test mới: [turret_test](../../packages/z_def/test/turret_test.dart) kiểm tra đủ tranh, nòng quay đúng hai bên và ra sau lưng, đầu nòng nằm trên đường tới quái, hết quái thì về giữa, và trận chỉ nạp tấm cần dùng. Ảnh chuẩn trên Linux có 72 tấm đổi vì có súng trên bàn và một tấm mới, đã xem.
+- [ ] Thử trên điện thoại: chơi một bài có tháp giữa bàn, xem súng quay có kịp phát đầu và có mượt ở ×2 không.
+
+**Quay lại** bằng cách hoàn tác bản này. Không cần đổi hay xóa tiến trình.
+
 ## Ngoài trận cũng sống
 
-**2.49.0+4091 · Chờ thử điện thoại và duyệt.** Bản cuối của đợt nâng cấp. [Căn cứ và Chuẩn bị](z-def-ban-11/can-cu-chuan-bi.jpg) · [Nâng tháp, Mệnh lệnh, Quái tiến hóa](z-def-ban-11/nang-cap-menh-lenh.jpg)
+**2.49.0+4091 · Đã vào main ngày 30/12 (#144). Chờ thử điện thoại.** Bản cuối của đợt nâng cấp. [Căn cứ và Chuẩn bị](z-def-ban-11/can-cu-chuan-bi.jpg) · [Nâng tháp, Mệnh lệnh, Quái tiến hóa](z-def-ban-11/nang-cap-menh-lenh.jpg)
 
 Chỉ thay giao diện và thêm một tấm tranh trong `packages/z_def`. Giữ nguyên luật, giá, cây tiến hóa vòng tròn, bản lưu v10 và phát lại.
 

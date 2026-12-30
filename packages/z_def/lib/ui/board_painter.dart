@@ -25,6 +25,7 @@ part 'board_machine.dart';
 part 'board_acts.dart';
 part 'board_boss.dart';
 part 'board_lean.dart';
+part 'board_turret.dart';
 part 'board_yard.dart';
 part 'board_missions.dart';
 part 'board_shots.dart';
@@ -183,8 +184,7 @@ class BoardPainter extends CustomPainter {
         canvas,
         cell,
         e,
-        center(slotColumn(e.from), slotRow(e.from)) +
-            Offset(_bend(e.from) * cell * .6, -cell * .5),
+        center(slotColumn(e.from), slotRow(e.from)) + _nozzle(e.from, cell),
         Offset((e.x - .5) * w, e.y.clamp(.35, _reach) * h),
       );
     }
@@ -1063,6 +1063,8 @@ class BoardPainter extends CustomPainter {
       t,
       ghost: t.offline > 0,
       firing: age >= 0 && age < 6,
+      yaw: _yaw(t.slot),
+      kick: recoil,
       lean: _bend(t.slot),
       flip: fx?.right.contains(t.slot) ?? false,
       press: 1 - .13 * recoil,
@@ -1073,7 +1075,10 @@ class BoardPainter extends CustomPainter {
         t.type != TowerType.kennel) {
       _glow(
         canvas,
-        p + Offset(_bend(t.slot) * cell * .75, -cell * .78),
+        p +
+            (_yaw(t.slot) == null
+                ? Offset(_bend(t.slot) * cell * .75, -cell * .78)
+                : _nozzle(t.slot, cell)),
         cell * .38,
         Color.lerp(GcColors.tower(t.type), Colors.white, .5)!,
         recoil,
@@ -1218,6 +1223,8 @@ class BoardPainter extends CustomPainter {
     Tower tower, {
     bool ghost = false,
     bool firing = false,
+    double? yaw,
+    double kick = 0,
     double lean = 0,
     double press = 1,
     bool flip = false,
@@ -1232,6 +1239,8 @@ class BoardPainter extends CustomPainter {
     apex: tower.apex,
     ghost: ghost,
     firing: firing,
+    yaw: yaw,
+    kick: kick,
     lean: lean,
     press: press,
     flip: flip,
@@ -1333,7 +1342,8 @@ final _filters = {
   for (final p in TowerPaint.values) p: ColorFilter.matrix(p.matrix),
 };
 
-/// Một tháp ở tâm ô [c]. Dùng chung cho bàn chơi, thẻ và cây tiến hóa.
+/// Một tháp ở tâm ô [c]. Dùng chung cho bàn chơi, thẻ và cây tiến hóa. Chỉ bàn
+/// chơi truyền [yaw], hướng nòng, để vẽ bệ và đầu súng rời.
 void drawTower(
   Canvas canvas,
   Offset c,
@@ -1347,6 +1357,8 @@ void drawTower(
   bool firing = false,
   bool empty = false,
   int frame = 0,
+  double? yaw,
+  double kick = 0,
   double lean = 0,
   double press = 1,
   bool flip = false,
@@ -1394,26 +1406,42 @@ void drawTower(
           ? 's0'
           : frame % 6}';
   final center = c - Offset(0, cell * .27);
-  if (flip) {
+  final turned =
+      yaw != null &&
+      art != null &&
+      Turret.draw(
+        canvas,
+        art,
+        c,
+        cell,
+        type,
+        yaw: yaw,
+        paint: paint,
+        tier: tier,
+        fusion: fusion,
+        kick: kick,
+      );
+  if (flip && !turned) {
     canvas
       ..save()
       ..translate(center.dx * 2, 0)
       ..scale(-1, 1);
   }
   final painted =
+      turned ||
       art != null &&
-      (lean.abs() < .01 && press == 1
-          ? art.draw(canvas, name, center, cell * 1.54, paint: paint)
-          : art.leaning(
-              canvas,
-              name,
-              center,
-              cell * 1.54,
-              lean: flip ? -lean : lean,
-              press: press,
-              paint: paint,
-            ));
-  if (flip) canvas.restore();
+          (lean.abs() < .01 && press == 1
+              ? art.draw(canvas, name, center, cell * 1.54, paint: paint)
+              : art.leaning(
+                  canvas,
+                  name,
+                  center,
+                  cell * 1.54,
+                  lean: flip ? -lean : lean,
+                  press: press,
+                  paint: paint,
+                ));
+  if (flip && !turned) canvas.restore();
   if (!painted) {
     // Hình thay thế: bệ thép với vòng màu của hệ và nòng ngắn.
     canvas.drawOval(

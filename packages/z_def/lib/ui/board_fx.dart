@@ -6,7 +6,7 @@ import 'package:flutter/painting.dart' show Offset, Size;
 import '../core/config.dart';
 import '../core/game.dart';
 import '../core/progress.dart';
-import 'board_painter.dart' show BoardPainter;
+import 'board_painter.dart' show BoardPainter, Turret;
 
 typedef Death = ({
   int tick,
@@ -120,6 +120,9 @@ class BoardFx {
   /// Độ nghiêng của tháp theo ô đặt và của quái theo số hiệu, đi dần tới đích.
   final aim = <int, double>{}, tilt = <int, double>{};
 
+  /// Hướng nòng của tháp theo ô đặt: 0 là thẳng lên, dương là sang phải.
+  final yaw = <int, double>{};
+
   /// Ô có tháp đang quay mặt sang phải. Tranh gốc quay sang trái.
   final right = <int>{};
   final _seen = <int, Offset>{};
@@ -134,16 +137,29 @@ class BoardFx {
     _leanTick = game.tick;
     double ease(double? from, double to, double rate) =>
         (from ?? 0) + (to - (from ?? 0)) * (1 - math.pow(1 - rate, ticks));
-    final goals = <int, double>{};
+    final goals = <int, double>{}, turns = <int, double>{};
     for (final s in game.shots) {
-      final dx = s.x - slotColumn(s.from), dy = (slotRow(s.from) - s.y).abs();
-      final far = dx.abs() + dy;
+      final dx = s.x - slotColumn(s.from), dy = s.y - slotRow(s.from);
+      final far = dx.abs() + dy.abs();
       goals[s.from] = far == 0 ? 0 : dx / far * aimMost;
+      turns[s.from] = Turret.toward(dx, dy);
     }
     aim.removeWhere((slot, _) => game.at(slot) == null);
+    yaw.removeWhere((slot, _) => game.at(slot) == null);
     right.removeWhere((slot) => game.at(slot) == null);
     for (final t in game.towers) {
-      final goal = goals[t.slot];
+      final goal = goals[t.slot], turn = turns[t.slot];
+      // Nòng quay gấp để kịp phát đầu. Giữa hai phát vẫn giữ hướng, lâu không
+      // bắn mới từ từ về giữa.
+      if (turn != null || game.tick - t.firedAt > 5 * hz) {
+        yaw[t.slot] = game.progress.reduced
+            ? turn ?? 0
+            : Turret.swing(
+                yaw[t.slot] ?? 0,
+                turn ?? 0,
+                1 - math.pow(turn == null ? .94 : .5, ticks).toDouble(),
+              );
+      }
       // Hết quái vài giây thì mới đứng thẳng lại.
       if (goal == null && game.tick - t.firedAt < 2 * hz) continue;
       aim[t.slot] = ease(aim[t.slot], goal ?? 0, goal == null ? .06 : .3);

@@ -20,7 +20,9 @@
 
 [Z đếm bước trên Android 13 trở xuống · 2.43.0+4085](owner/SUC-KHOE.md#bước-chân) · Lịch sử bước chỉ lưu ở Google Sheets. Chưa đăng nhập hoặc mất mạng thì xem được số gần đây mà điện thoại cung cấp. Chờ đối chiếu với số bước đếm tay trên máy thật.
 
-[Z def · Ngoài trận cũng sống · 2.49.0+4091](owner/Z-DEF.md#ngoài-trận-cũng-sống) · Căn cứ có robot, đèn, khói và tháp gác. Nút lún, nâng tháp có khoảnh khắc. Chuẩn bị gọn một màn. Mệnh lệnh và Quái tiến hóa sang kiểu thép. Bản cuối của đợt nâng cấp. PR nháp, chờ thử điện thoại và duyệt.
+[Z def · Súng quay theo đạn · 2.50.0+4092](owner/Z-DEF.md#súng-quay-theo-đạn) · Tháp có nòng quay đầu súng về phía quái đang bắn, đạn bay ra từ đầu nòng. PR nháp, chờ thử điện thoại và duyệt.
+
+[Z def · Ngoài trận cũng sống · 2.49.0+4091](owner/Z-DEF.md#ngoài-trận-cũng-sống) · Căn cứ có robot, đèn, khói và tháp gác. Nút lún, nâng tháp có khoảnh khắc. Chuẩn bị gọn một màn. Mệnh lệnh và Quái tiến hóa sang kiểu thép. Bản cuối của đợt nâng cấp. [#144](https://github.com/trungtn87/Ai-PetServe/pull/144) đã vào main ngày 30/12. Chờ thử điện thoại.
 
 [Z def · Mỗi khu một chiến trường · 2.48.0+4090](owner/Z-DEF.md#mỗi-khu-một-chiến-trường) · Năm khu có boong và máy móc riêng thay khối thép. Tháp quay và nghiêng về mục tiêu, quái nghiêng khi rẽ và ngã xuống khi chết. [#142](https://github.com/trungtn87/Ai-PetServe/pull/142) đã vào main ngày 30/12. Chờ thử điện thoại.
 

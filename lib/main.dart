@@ -11,8 +11,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import 'package:audio_session/audio_session.dart';
-import 'package:just_audio_background/just_audio_background.dart';
 
+import 'features/music/local_music.dart' show startMusicCard;
 import 'features/music/music_commands.dart';
 import 'features/remote_desktop/file_transfers.dart';
 import 'features/remote_desktop/notices_screen.dart';
@@ -90,11 +90,7 @@ Future<void> main() async {
   if (!kIsWeb &&
       (defaultTargetPlatform == TargetPlatform.android ||
           defaultTargetPlatform == TargetPlatform.iOS)) {
-    await JustAudioBackground.init(
-      androidNotificationChannelId: 'com.trungtn87.petserve.music',
-      androidNotificationChannelName: 'Nhạc trên máy',
-      androidNotificationOngoing: true,
-    );
+    await startMusicCard();
     final session = await AudioSession.instance;
     await session.configure(const AudioSessionConfiguration.music());
     registerMusicCommands();

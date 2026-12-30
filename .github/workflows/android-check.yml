@@ -158,5 +158,6 @@ jobs:
             adb shell settings get global airplane_mode_on | tr -d '\r' | grep -qx 1
             flutter test --no-pub --no-uninstall integration_test/moneyflow_offline_test.dart
             adb shell pm grant com.trungtn87.petserve android.permission.POST_NOTIFICATIONS
+            flutter test --no-pub --no-uninstall integration_test/music_card_test.dart
             flutter test --no-pub integration_test/alarm_android_test.dart
             bash "$RUNNER_TEMP/test-transfer.sh"

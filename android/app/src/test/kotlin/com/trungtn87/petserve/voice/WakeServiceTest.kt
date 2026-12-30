@@ -42,6 +42,7 @@ class WakeServiceTest {
     private val codec = StandardMethodCodec.INSTANCE
     private val handlers = mutableMapOf<String, BinaryMessenger.BinaryMessageHandler>()
     private var detected: String? = null
+    private var completion: BinaryMessenger.BinaryReply? = null
     private var recordingAtDetection = false
     private val messenger = object : BinaryMessenger {
         override fun setMessageHandler(channel: String, handler: BinaryMessenger.BinaryMessageHandler?) {
@@ -54,6 +55,7 @@ class WakeServiceTest {
             assertEquals("detected", call.method)
             recordingAtDetection = WakeAudio.active
             detected = call.arguments as String
+            completion = callback
         }
     }
     private val voice = VoiceBridge.register(messenger,app)
@@ -411,5 +413,142 @@ class WakeServiceTest {
         main.idle()
         assertEquals("Còn bao lâu",replies.last())
         assertTrue(activity.isFinishing)
+    }
+
+    private fun recognizer(pkg: String) {
+        val component = ComponentName(pkg, "fake.Recognizer")
+        val packages = shadowOf(app.packageManager)
+        packages.addServiceIfNotPresent(component).exported = true
+        packages.addIntentFilterForService(component, IntentFilter(RecognitionService.SERVICE_INTERFACE))
+    }
+
+    private fun begin(): String {
+        input(phrase())
+        arm()
+        await { detected != null }
+        call("beginCommands", mapOf("wakeId" to detected!!), "voice")
+        return replies.last() as String
+    }
+
+    /** A live V3 turn, with both Google recognizers installed. */
+    private fun liveActivity(): VoiceActivity {
+        recognizer(VoiceEngines.GOOGLE_TTS)
+        recognizer(VoiceEngines.GOOGLE_APP)
+        call("listen", mapOf("command" to begin()), "voice")
+        val request = shadowOf(app).nextStartedActivity
+        return Robolectric.buildActivity(VoiceActivity::class.java, request).create().start().resume().get()
+            .also { main.idle() }
+    }
+
+    private fun engine() = shadowOf(ShadowSpeechRecognizer.getLatestSpeechRecognizer())
+
+    private fun notificationText() = shadowOf(app.getSystemService(NotificationManager::class.java))
+        .getNotification(shadowOf(service).lastForegroundNotificationId)
+        .extras.getCharSequence(Notification.EXTRA_TEXT).toString()
+
+    private fun complete(result: String) {
+        completion!!.reply(codec.encodeSuccessEnvelope(result).apply { flip() })
+        main.idle()
+    }
+
+    @Test fun wakeTurnSwitchesToTheSecondRecognizer() {
+        val activity = liveActivity()
+        val first = engine()
+        first.triggerOnError(SpeechRecognizer.ERROR_RECOGNIZER_BUSY)
+        main.idle()
+        val second = engine()
+        assertNotSame(first, second)
+        assertFalse(activity.isFinishing)
+        first.triggerOnResults(words("Câu muộn"))
+        assertFalse(activity.isFinishing)
+        second.triggerOnResults(words("Còn bao lâu"))
+        main.idle()
+        assertEquals("Còn bao lâu", replies.last())
+        assertTrue(activity.isFinishing)
+    }
+
+    @Test fun switchingNeverExtendsASilentTurnOrReturnsToTheBrokenService() {
+        val activity = liveActivity()
+        main.idleFor(Duration.ofSeconds(5))
+        engine().triggerOnError(SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE)
+        main.idle()
+        val second = engine()
+        second.triggerOnError(SpeechRecognizer.ERROR_SPEECH_TIMEOUT)
+        main.idleFor(Duration.ofMillis(500))
+        val third = engine()
+        assertNotSame(second, third)
+        assertFalse(activity.isFinishing)
+        third.triggerOnError(SpeechRecognizer.ERROR_NETWORK)
+        main.idle()
+        assertTrue("The first service must not be tried again", activity.isFinishing)
+        assertTrue(notificationText().contains("mạng"))
+    }
+
+    @Test fun silenceStillClosesQuietlyAfterEightSecondsWithASecondService() {
+        val activity = liveActivity()
+        main.idleFor(Duration.ofSeconds(6))
+        engine().triggerOnError(SpeechRecognizer.ERROR_RECOGNIZER_BUSY)
+        main.idleFor(Duration.ofMillis(1500))
+        assertFalse(activity.isFinishing)
+        main.idleFor(Duration.ofMillis(700))
+        assertTrue(activity.isFinishing)
+        assertNull(replies.last())
+        assertEquals("Đang nhận lệnh", notificationText())
+    }
+
+    @Test fun exhaustedRecognizersExplainWhyAndKeepWaitingForZ() {
+        val activity = liveActivity()
+        repeat(2) {
+            engine().triggerOnError(SpeechRecognizer.ERROR_RECOGNIZER_BUSY)
+            main.idle()
+        }
+        assertTrue(activity.isFinishing)
+        assertNull(replies.last())
+        assertTrue(notificationText().contains("đang bận"))
+        VoiceBridge.interrupt()
+        complete("cancel")
+        assertTrue(notificationText().contains("đang bận"))
+        main.idleFor(Duration.ofSeconds(3))
+        assertTrue(WakeService.running)
+        assertTrue(notificationText().startsWith("Đang nghe “Z ơi”"))
+        assertTrue(notificationText().contains("đang bận"))
+    }
+
+    @Test fun longConversationKeepsWaitingButAnAbandonedOneExpires() {
+        val command = begin()
+        main.idleFor(Duration.ofSeconds(100))
+        call("listen", mapOf("command" to command), "voice")
+        main.idleFor(Duration.ofSeconds(90))
+        assertTrue(WakeService.running)
+        call("commandReady", mapOf("command" to command), "voice")
+        assertEquals(true, replies.last())
+        main.idleFor(Duration.ofSeconds(200))
+        assertFalse(WakeService.running)
+        assertTrue(VoiceBridge.idle)
+    }
+
+    @Test fun transcriptIsShownOnlyForTheCurrentCall() {
+        begin()
+        call("heard", mapOf("id" to "old", "text" to "Câu cũ"))
+        call("heard", mapOf("id" to detected!!, "text" to " Còn  bao lâu "))
+        VoiceBridge.interrupt()
+        complete("ok")
+        assertEquals("Z nghe: “Còn bao lâu”", notificationText())
+        main.idleFor(Duration.ofSeconds(3))
+        assertEquals("Đang nghe “Z ơi” · Z nghe: “Còn bao lâu”", notificationText())
+        assertTrue(WakeService.running)
+    }
+
+    @Test fun losingAudioInAManualCommandGivesAReason() {
+        recognizer(VoiceEngines.GOOGLE_TTS)
+        call("beginCommands", channel = "voice")
+        call("listen", mapOf("command" to replies.last() as String), "voice")
+        val request = shadowOf(app).nextStartedActivity
+        val activity = Robolectric.buildActivity(VoiceActivity::class.java, request).create().start().resume().get()
+        main.idle()
+        shadowOf(app.getSystemService(AudioManager::class.java)).lastAudioFocusRequest.listener
+            .onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        assertTrue(activity.isFinishing)
+        assertTrue((replies.last() as FlutterException).message!!.contains("âm thanh"))
     }
 }

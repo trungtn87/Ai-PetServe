@@ -117,6 +117,10 @@ internal class WakeBridge(private val activity: Activity) {
                 "status" -> return result.success(state())
                 "cancel" -> { cancel(); return result.success(null) }
                 "stop" -> { WakeService.stop(); return result.success(null) }
+                "heard" -> {
+                    WakeService.heard(call.argument<String>("id").orEmpty(), call.argument<String>("text").orEmpty())
+                    return result.success(null)
+                }
             }
             if (!visible || !activity.hasWindowFocus() || activity.isFinishing) {
                 return result.error("WAKE", "Hãy mở Z trước khi thao tác.", null)

@@ -35,7 +35,11 @@ class VoiceActivity : Activity(), RecognitionListener {
     }
     private var speech: SpeechRecognizer? = null
     private var hasFocus = false
-    private val focus = AudioManager.OnAudioFocusChangeListener { if (it < 0 && !closing) end() }
+    // The recognizer itself may take focus on some phones. Say why listening
+    // stopped, so this can be told apart from silence or a cancelled turn.
+    private val focus = AudioManager.OnAudioFocusChangeListener {
+        if (it < 0 && !closing) end(error = "Z dừng nghe vì phần khác trên máy đang giữ âm thanh.")
+    }
     @Suppress("DEPRECATION")
     private fun releaseFocus() {
         if (hasFocus) getSystemService(AudioManager::class.java).abandonAudioFocus(focus)
@@ -56,6 +60,10 @@ class VoiceActivity : Activity(), RecognitionListener {
         class GoogleUi(val pkg: String) : Engine()
     }
     private val engines = ArrayDeque<Engine>()
+    // Reopening the mic after silence rebuilds the list. Never go back to a
+    // service which already failed in this turn.
+    private val broken = mutableSetOf<ComponentName>()
+    private var service: ComponentName? = null
     private var wrongLanguageSeen = false
     private var awaitingUi = false
     private var current = ""
@@ -148,9 +156,8 @@ class VoiceActivity : Activity(), RecognitionListener {
             packageManager.queryIntentServices(Intent(RecognitionService.SERVICE_INTERFACE), 0)
                 .mapNotNull { it.serviceInfo }.map { it.packageName to it.name }
         } catch (e: Exception) { emptyList() }
-        VoiceEngines.googleRecognizers(services).forEach { (pkg, cls) ->
-            engines.addLast(Engine.Service(ComponentName(pkg, cls)))
-        }
+        VoiceEngines.googleRecognizers(services).map { (pkg, cls) -> ComponentName(pkg, cls) }
+            .filter { it !in broken }.forEach { engines.addLast(Engine.Service(it)) }
         for (pkg in VoiceEngines.googlePackages) {
             @Suppress("DEPRECATION")
             val available = try {
@@ -191,6 +198,7 @@ class VoiceActivity : Activity(), RecognitionListener {
 
     private fun retry(reason: String) {
         if (source != null) { fallbackToLive(); return }
+        if (followUp) service?.let(broken::add)
         trail += "$current: $reason"
         if (!nextEngine()) end(error = failMessage())
     }
@@ -260,6 +268,7 @@ class VoiceActivity : Activity(), RecognitionListener {
             is Engine.Service -> choice.component
         }
         current = googleName(component.packageName)
+        service = component
         try {
             val audio = getSystemService(AudioManager::class.java)
             if (Build.VERSION.SDK_INT >= 31 && removeCallListener == null) {
@@ -378,6 +387,16 @@ class VoiceActivity : Activity(), RecognitionListener {
             old?.destroy()
             main.removeCallbacks(timeout)
             main.postDelayed({ if (!closing && !stopped) listen() }, 350)
+            return
+        }
+        if (followUp && !stopped && VoiceEngines.shouldSwitch(code)) {
+            // A silent turn keeps its original eight seconds. Words cut off by
+            // a failing service need one more signal and window to be repeated.
+            if (began) {
+                began = false
+                armed = false
+            }
+            retry(VoiceEngines.errorLabel(code))
             return
         }
         if (followUp || commandMode && stopped) { end(); return }

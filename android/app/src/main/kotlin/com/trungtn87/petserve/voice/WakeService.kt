@@ -95,6 +95,17 @@ class WakeService : Service() {
             return service.ticket == id && service.claimed && safe(service) && canNotify(service)
         }
 
+        /** Shown on the notification only. Never logged, stored or read aloud. */
+        fun heard(id: String, text: String) {
+            val words = text.trim().replace(Regex("\\s+"), " ").take(160)
+            if (words.isNotEmpty() && valid(id)) active?.remark = "Z nghe: “$words”"
+        }
+
+        fun failed(id: String, reason: String) {
+            if (!valid(id)) return
+            active?.let { it.remark = reason; it.display(reason) }
+        }
+
         fun waiting(id: String, intent: Intent?) {
             val service = active ?: return
             if (!valid(id)) return
@@ -118,6 +129,8 @@ class WakeService : Service() {
     private var ticket: String? = null
     private var claimed = false
     private var lastMessage = ""
+    // The last transcript or failure stays readable until the next call to Z.
+    private var remark: String? = null
     private val screenOff = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) { stop("Đã dừng khi tắt màn hình.") }
     }
@@ -178,7 +191,7 @@ class WakeService : Service() {
                 if (!VoiceBridge.idle || ticket != null) {
                     resumeAfter = now + 1200
                 } else if (!WakeAudio.active && now >= resumeAfter) {
-                    display("Đang nghe “Z ơi” trên máy")
+                    display(remark?.let { "Đang nghe “Z ơi” · $it" } ?: "Đang nghe “Z ơi” trên máy")
                     val segment = WakeSegmenter(if (inline) profile else null)
                     WakeAudio.start(profile::matches, segment) { phrase ->
                         val audio = segment.takeCommand()
@@ -205,16 +218,26 @@ class WakeService : Service() {
         val id = UUID.randomUUID().toString()
         ticket = id
         claimed = false
+        remark = null
         display(if (command == null) "Đã nghe “Z ơi” · Chờ rung rồi nói" else "Đã nghe · Đang nhận lệnh")
         if (active !== this) return
-        val timeout = Runnable {
+        fun expire() {
             if (active === this && ticket == id) stop("Phiên nói hết hạn. Hãy bật lại nếu cần.")
+        }
+        // Every turn renews the voice owner, which expires on its own when
+        // Flutter or the mic hangs. A live conversation may run past 3 minutes.
+        val timeout = object : Runnable {
+            override fun run() {
+                if (active === this@WakeService && ticket == id && claimed && VoiceBridge.owns(id))
+                    main.postDelayed(this, 30000)
+                else expire()
+            }
         }
         // A blocked activity or an unresponsive Flutter engine must not keep
         // the utterance for the lifetime of a conversation. Allow the normal
         // 12 s notification hand-off, then revoke any unclaimed audio.
         if (command != null) main.postDelayed({
-            if (active === this && ticket == id && command != null) timeout.run()
+            if (active === this && ticket == id && command != null) expire()
         }, 15000)
         main.postDelayed(timeout, 180000)
         bridge.detected(id) { result ->
@@ -226,12 +249,12 @@ class WakeService : Service() {
             resumeAfter = SystemClock.elapsedRealtime() + 1200
             when (result) {
                 "stop" -> stop()
-                "ok" -> display("Đã kết thúc lượt nói")
+                "ok" -> display(remark ?: "Đã kết thúc lượt nói")
                 "review" -> {
                     display("Có thẻ cần xem lại trong Chat")
                     resumeAfter += 3000
                 }
-                "cancel" -> display("Đã đóng lượt nghe")
+                "cancel" -> display(remark ?: "Đã đóng lượt nghe")
                 else -> stop("Không thể nhận hoặc đọc lệnh. Kiểm tra giọng tiếng Việt và quyền mở mic.")
             }
         }
@@ -258,6 +281,7 @@ class WakeService : Service() {
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setContentTitle("Gọi Z · Mic đang bật")
             .setContentText(message).setContentIntent(tap)
+            .setStyle(Notification.BigTextStyle().bigText(message))
             .setDeleteIntent(PendingIntent.getService(this, NOTIFICATION, stop, flags))
             .setOngoing(true).setOnlyAlertOnce(true).setShowWhen(false)
             .setVisibility(Notification.VISIBILITY_PRIVATE)
@@ -275,6 +299,7 @@ class WakeService : Service() {
 
     private fun release() {
         active = null
+        remark = null
         main.removeCallbacksAndMessages(null)
         runCatching { unregisterReceiver(screenOff) }
         runCatching { removeListener?.invoke() }

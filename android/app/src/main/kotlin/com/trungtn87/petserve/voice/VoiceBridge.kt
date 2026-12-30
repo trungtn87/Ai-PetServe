@@ -40,6 +40,9 @@ object VoiceBridge {
 
     internal fun stopWake(id: String) { if (id == wakeId) interrupt() }
 
+    /** An abandoned conversation loses its owner after [renew] expires. */
+    internal fun owns(id: String) = commands != null && id == wakeId
+
     internal fun interruptForAlarm() {
         WakeBridge.current?.cancel("Đã dừng lấy mẫu do báo thức.")
         if (WakeService.running) WakeService.stop("Đã dừng mic do báo thức.")
@@ -194,7 +197,12 @@ object VoiceBridge {
         val activity = recorder
         recorder = null
         activity?.closeMic()
-        if (error == null) request.result.success(text)
+        val wake = wakeId
+        if (error != null && wake != null) {
+            // There is no panel to show this on. Keep waiting for the next call.
+            WakeService.failed(wake, error)
+            request.result.success(null)
+        } else if (error == null) request.result.success(text)
         else request.result.error("VOICE", error, null)
     }
 

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../core/config.dart';
 import '../core/progress.dart';
 import '../core/game.dart';
+import 'board_painter.dart' show Turret;
 import 'boss_look.dart';
 
 /// Khu của chương. Chỉ là cảnh, tính từ số chương nên không cần lưu.
@@ -124,11 +125,18 @@ Set<String> sheetsFor(Game game) {
     for (final t in loadout.towers)
       if (towerTier(game.progress.level(t)) > 0 || t.ownSheet)
         'tower_${t.name}',
+    ...Turret.sheets(loadout.towers),
     if (game.freeFusion)
       for (final f in game.progress.recipes)
-        if (loadout.towers.contains(f.base) && loadout.towers.contains(f.other))
+        if (loadout.towers.contains(f.base) &&
+            loadout.towers.contains(f.other)) ...{
           'fusion_${f.name}',
-    if (loadout.fusion case final f?) 'fusion_${f.name}',
+          ...Turret.fused(f),
+        },
+    if (loadout.fusion case final f?) ...{
+      'fusion_${f.name}',
+      ...Turret.fused(f),
+    },
   };
 }
 

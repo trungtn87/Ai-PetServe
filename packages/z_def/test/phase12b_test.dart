@@ -94,6 +94,9 @@ void main() {
       'mob_soldier',
       'mob_heavy',
       'tower_gun',
+      'turret_mount',
+      'turret_gun',
+      'turret_cannon',
     });
   });
 

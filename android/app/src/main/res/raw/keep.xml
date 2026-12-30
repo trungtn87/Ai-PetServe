@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Hình nút của thẻ nhạc chỉ được gọi bằng tên lúc chạy. Thiếu dòng này, bản
+     release bỏ mất hình và Android 13 trở lên không hiện thẻ nhạc (mã AS2). -->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@drawable/audio_service_*" />

@@ -85,6 +85,27 @@ jobs:
         working-directory: android
         run: ./gradlew lintVitalAnalyzeRelease -x :app:lintVitalAnalyzeRelease
 
+  # Bản debug không bị thu gọn tài nguyên, nên lỗi mất hình của thẻ nhạc chỉ thấy
+  # trên bản release. APK dựng ở đây không có khóa ký của Owner và không được tải lên.
+  release-resources:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - *install-flutter
+      - run: flutter pub get --enforce-lockfile
+      - run: bash scripts/cache-sqlcipher-ci.sh arm64.android arm.android x64.android
+      - run: flutter build apk --config-only
+      - name: Build release APK without Owner key
+        working-directory: android
+        run: ./gradlew :app:assembleRelease -x :app:verifyOwnerCertificate -Ptarget-platform=android-arm64
+      - name: Check music card icons
+        run: bash scripts/check-release-music-icons.sh build/app/outputs/flutter-apk/app-release.apk
+
   # Giữ tên job hiện có khi bổ sung test báo thức và chuyển tệp trên cùng giả lập.
   moneyflow-offline:
     runs-on: ubuntu-24.04
@@ -137,5 +158,6 @@ jobs:
             adb shell settings get global airplane_mode_on | tr -d '\r' | grep -qx 1
             flutter test --no-pub --no-uninstall integration_test/moneyflow_offline_test.dart
             adb shell pm grant com.trungtn87.petserve android.permission.POST_NOTIFICATIONS
+            flutter test --no-pub --no-uninstall integration_test/music_card_test.dart
             flutter test --no-pub integration_test/alarm_android_test.dart
             bash "$RUNNER_TEMP/test-transfer.sh"

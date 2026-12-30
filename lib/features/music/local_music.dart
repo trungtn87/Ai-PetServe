@@ -9,24 +9,43 @@ import 'package:just_audio_background/just_audio_background.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
+import 'track_titles.dart';
+
 class MusicTrack {
   final String id;
   final String name;
   final Uri uri;
-  MusicTrack(this.id, this.name, this.uri);
+  final String? _title;
+  MusicTrack(this.id, this.name, this.uri, [this._title]);
   factory MusicTrack.file(File file) =>
       MusicTrack(file.path, p.basename(file.path), file.uri);
   static int compareByName(MusicTrack a, MusicTrack b) =>
       a.name.toLowerCase().compareTo(b.name.toLowerCase());
 
-  String get title => p.basenameWithoutExtension(name);
+  String get title => _title ?? p.basenameWithoutExtension(name);
+
+  /// Đổi tên hiển thị, giữ nguyên tệp.
+  MusicTrack withTitle(String title) => MusicTrack(id, name, uri, title);
+
+  /// Bài này đã nằm trong hàng phát, với đúng tên đang hiển thị.
+  bool queuedAs(MediaItem item) =>
+      item.id == id && (_title == null || item.title == _title);
 }
+
+/// Nối trình phát với thẻ nhạc của Android. Gọi một lần trước khi mở giao diện.
+Future<void> startMusicCard() => JustAudioBackground.init(
+  androidNotificationChannelId: 'com.trungtn87.petserve.music',
+  androidNotificationChannelName: 'Nhạc trên máy',
+  androidNotificationOngoing: true,
+);
 
 class LocalMusic {
   @visibleForTesting
-  LocalMusic.withPlayer(this.player);
+  LocalMusic.withPlayer(this.player, {TrackTitles? titles})
+    : titles = titles ?? TrackTitles.instance;
   static final instance = LocalMusic.withPlayer(AudioPlayer());
   final AudioPlayer player;
+  final TrackTitles titles;
   final libraryChanges = StreamController<void>.broadcast();
   final _random = Random();
   Future<void> _pending = Future.value();
@@ -79,7 +98,9 @@ class LocalMusic {
   String? get activeTitle =>
       (player.sequenceState.currentSource?.tag as MediaItem?)?.title;
 
-  Future<List<MusicTrack>> visibleTracks() async {
+  Future<List<MusicTrack>> visibleTracks() async => titles.apply(await _scan());
+
+  Future<List<MusicTrack>> _scan() async {
     final folder = Platform.isAndroid
         ? await folderChannel.invokeMapMethod<String, dynamic>('list')
         : null;
@@ -178,10 +199,9 @@ class LocalMusic {
     bool shuffle = false,
   }) async {
     if (shuffle && player.playing) await player.pause();
-    if (listEquals(
-      player.sequence.map((s) => (s.tag as MediaItem).id).toList(),
-      files.map((f) => f.id).toList(),
-    )) {
+    final queue = player.sequence;
+    if (queue.length == files.length &&
+        files.indexed.every((f) => f.$2.queuedAs(queue[f.$1].tag as MediaItem))) {
       await player.seek(Duration.zero, index: index);
     } else {
       await player.setAudioSources(

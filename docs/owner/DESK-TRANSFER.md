@@ -21,6 +21,15 @@ Trên Windows x64, bấm **Cài bộ tải nhạc YouTube trên PC** một lần
 
 Trên Android 10 trở lên, mở **File của bạn → Bộ nhớ trong → Music → PetServe** để đổi tên, chia sẻ hoặc xóa bài. Tệp ở đây vẫn còn sau khi gỡ Z. Với bài tải bằng phiên bản cũ hoặc trên Android đời trước, mở **Máy tính → Chuyển tệp → Lưu bản sao vào…** tại bài đã tải và chọn nơi lưu.
 
+### Tên bài và thẻ nhạc
+
+Khi phát nhạc, Android hiện thẻ nhạc trong thanh thông báo và trên màn hình khóa. Nếu thẻ không hiện, trang **Nhạc trên máy** ghi lý do.
+
+Bài tải bằng Z Desk bản cũ có thể mất chữ có dấu trong tên. Mở **Nhạc trên máy** khi có mạng, Z dùng link video đã lưu trong lượt tải để hỏi YouTube tên gốc, mỗi bài một lần, rồi nhớ trên máy. Chỉ tên trong Z và trên thẻ nhạc đổi. Tệp trong Music/PetServe giữ nguyên tên cũ. Video đã gỡ, riêng tư hoặc không cho nhúng thì tên giữ như cũ; tải lại bài đó để có tên đúng.
+
+- [ ] Phát một bài, kéo thanh thông báo xuống rồi khóa màn hình: thấy thẻ nhạc ở cả hai chỗ, nút dừng và chuyển bài chạy.
+- [ ] Mở **Nhạc trên máy** khi có mạng: các bài vỡ chữ hiện lại tên đúng sau vài giây. Đóng app, tắt mạng, mở lại: tên vẫn đúng.
+
 Trong chat điện thoại, Z dùng hội thoại gần đây và trạng thái phát để hiểu yêu cầu nhạc. Ví dụ, khi đang nghe nhạc, “cho qua bài này đi” có thể chuyển sang bài tiếp theo. Lúc mất mạng, các lệnh ngắn như “mở nhạc”, “tạm dừng nhạc” và “tắt nhạc” vẫn điều khiển trình phát.
 
 ## Kiểm tra và quay lại

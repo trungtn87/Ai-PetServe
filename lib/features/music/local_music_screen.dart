@@ -52,12 +52,20 @@ class _LocalMusicScreenState extends State<LocalMusicScreen> {
       _tracks
         ..clear()
         ..addAll(files);
+      unawaited(_restoreTitles(files));
     } catch (_) {
       _tracks.clear();
       _libraryError =
           'Chưa đọc được nhạc. Hãy chọn lại thư mục hoặc mở thư viện Z.';
     } finally {
       if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  /// Bài tải bằng Z Desk bản cũ bị vỡ tên: hỏi tên gốc rồi hiện lại danh sách.
+  Future<void> _restoreTitles(List<MusicTrack> files) async {
+    if (await _music.titles.refresh(files) && mounted && !_busy) {
+      await _loadLibrary();
     }
   }
 

@@ -671,7 +671,12 @@ class _HealthScreenState extends State<HealthScreen>
         ),
         const SizedBox(height: PetServeSpace.xs),
         if (last == null)
-          _note('Chưa có số liệu đêm qua.', key: const Key('sleep-last'))
+          _note(
+            data.sleeps.any((s) => s.wrongGuess && s.day == days.last)
+                ? 'Máy đoán đêm qua có vẻ sai. Chạm để sửa.'
+                : 'Chưa có số liệu đêm qua.',
+            key: const Key('sleep-last'),
+          )
         else ...[
           _big(
             formatDuration(last.main.duration),

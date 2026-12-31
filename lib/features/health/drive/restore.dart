@@ -147,7 +147,7 @@ class RestorePlan {
       }
       if (parts.steps != null) plan.steps[day] = parts.steps!;
       if (!pending.containsKey('all') && !pending.containsKey('delete$day')) {
-        plan.sleeps.addAll(parts.sleeps);
+        plan.sleeps.addAll(parts.sleeps.where((s) => !s.wrongGuess));
       }
       plan.dates.add(day);
     }

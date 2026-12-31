@@ -124,6 +124,7 @@ class Backup {
     final end = old.end.subtract(old.offset);
     return local.sleeps.any(
       (s) =>
+          !s.wrongGuess &&
           s.start.subtract(s.offset).isBefore(end) &&
           s.end.subtract(s.offset).isAfter(start),
     );
@@ -160,7 +161,12 @@ class Backup {
           night == null &&
           owned &&
           (parts?.sleeps.any(_overlapsLocal) ?? false);
-      final erase = clear || pending.containsKey('delete$d') || merged;
+      // Bản cũ đã ghi giấc đoán quá dài. Ô đã sửa tay không còn là giấc đó.
+      final wrong =
+          night == null &&
+          owned &&
+          (parts?.sleeps.any((s) => s.wrongGuess) ?? false);
+      final erase = clear || pending.containsKey('delete$d') || merged || wrong;
       final hasSleep = sleepFields.any((i) => old?[i] != null);
       final localOnly = drive.prefs.containsKey('health.localClear') && !owned;
       final mayWrite = erase || edited || !hasSleep || owned;
@@ -195,7 +201,8 @@ class Backup {
           changes[col] = null;
         }
         saved.remove(nightMark);
-      } else if (hasSleep && !drive.prefs.containsKey('health.localClear')) {
+      } else if ((parts?.sleeps.any((s) => !s.wrongGuess) ?? false) &&
+          !drive.prefs.containsKey('health.localClear')) {
         suggest = true;
       }
       final rides = totals[d] ?? [];

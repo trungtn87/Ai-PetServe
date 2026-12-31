@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:petserve/core/storage/google_drive_storage.dart';
+import 'package:petserve/features/health/drive/archive.dart';
 import 'package:petserve/features/health/drive/backup.dart';
 import 'package:petserve/features/health/drive/rows.dart';
 import 'package:petserve/features/health/sleep.dart';
@@ -327,6 +328,78 @@ void main() {
     expect(plan.skipped, 0);
     expect(plan.sleeps, hasLength(1));
     expect(plan.steps, contains(serial(day)));
+  });
+
+  group('giấc máy đoán quá dài', () {
+    // Dòng do bản cũ ghi, khi chưa có giới hạn.
+    final long = span(-600, 600);
+    Future<void> writtenByOldVersion() async {
+      await f.drive.sync();
+      f.sleep.data.clear();
+      final cells = sleepCells(Night(long, []));
+      for (final (i, col) in sleepFields.indexed) {
+        f.days[1][col] = cells[i];
+      }
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+        markKey,
+        jsonEncode({...marks(prefs), 'n${serial(day)}': digest(cells)}),
+      );
+      f.sleep.data.add(long);
+    }
+
+    test('để trống ô Z đã ghi, giữ bước, lần sau không ghi thêm', () async {
+      await writtenByOldVersion();
+      await f.drive.sync();
+      expect(f.drive.lastError, isEmpty);
+      expect(sleepFields.every((i) => f.days[1][i] == null), isTrue);
+      expect(f.days[1][1], 1234);
+      final saved = jsonEncode(f.days);
+      await f.drive.sync();
+      expect(jsonEncode(f.days), saved);
+      expect(f.drive.suggest, isFalse);
+    });
+
+    test('giấc hợp lệ cùng ngày thay vào', () async {
+      await writtenByOldVersion();
+      f.sleep.data.add(span(700, 760));
+      await f.drive.sync();
+      expect(f.days[1][2], 60);
+      expect(f.days[1][6], isNull);
+    });
+
+    test('ô đã sửa tay trên bảng giữ nguyên', () async {
+      await writtenByOldVersion();
+      final cells = sleepCells(Night(night, []));
+      for (final (i, col) in sleepFields.indexed) {
+        f.days[1][col] = cells[i];
+      }
+      final saved = jsonEncode(f.days);
+      await f.drive.sync();
+      expect(jsonEncode(f.days), saved);
+    });
+
+    test('dòng của máy khác giữ nguyên và không gợi ý lấy lại', () async {
+      await writtenByOldVersion();
+      SharedPreferences.setMockInitialValues({});
+      final saved = [for (final i in sleepFields) f.days[1][i]];
+      f.sleep.data.clear();
+      await f.drive.sync();
+      expect([for (final i in sleepFields) f.days[1][i]], saved);
+      expect(f.drive.suggest, isFalse);
+    });
+
+    test('sửa trong Z thì ghi lại', () async {
+      await writtenByOldVersion();
+      await f.drive.sync();
+      await f.drive.change('edit${serial(day)}', () async {
+        f.sleep.data
+          ..clear()
+          ..add(nap);
+      });
+      await f.drive.sync();
+      expect(f.days[1][5], 'bạn đã sửa');
+    });
   });
 
   for (final owned in [true, false]) {

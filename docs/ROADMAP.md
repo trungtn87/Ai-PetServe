@@ -20,6 +20,8 @@
 
 [Sức khỏe trên Drive · 2.42.0+4084](owner/SUC-KHOE.md#trên-drive) · Xem 12 tháng trên máy, tự lưu số và đường đi khi đăng nhập Google, chép lại phần thiếu khi đổi máy. Đã viết, chờ Owner thử máy.
 
+[Sức khỏe · Giờ ngủ đoán quá dài · 2.51.2+4095](owner/SUC-KHOE.md#giờ-ngủ-2140) · Giấc máy đoán quá 14 giờ không còn làm sai trung bình, Chat và bảng Drive, vẫn hiện để sửa. PR nháp, chờ thử điện thoại và duyệt.
+
 [Z đếm bước trên Android 13 trở xuống · 2.43.0+4085](owner/SUC-KHOE.md#bước-chân) · Lịch sử bước chỉ lưu ở Google Sheets. Chưa đăng nhập hoặc mất mạng thì xem được số gần đây mà điện thoại cung cấp. Chờ đối chiếu với số bước đếm tay trên máy thật.
 
 [Z def · Súng quay theo đạn · 2.50.0+4092](owner/Z-DEF.md#súng-quay-theo-đạn) · Tháp có nòng quay đầu súng về phía quái đang bắn, đạn bay ra từ đầu nòng. PR nháp, chờ thử điện thoại và duyệt.

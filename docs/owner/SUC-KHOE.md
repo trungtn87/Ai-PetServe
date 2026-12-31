@@ -72,6 +72,7 @@ Chưa xác nhận độ chính xác trên điện thoại. Kiểm tra nguồn đ
 - Thẻ hiện đêm qua, 7 đêm và trung bình của những đêm có số liệu. Đêm thiếu ghi "Không có số liệu", không hiện số 0.
 - Chạm thẻ để xem 30 đêm. Chạm một đêm để sửa, xóa hoặc thêm giờ. Đêm đã sửa hoặc xóa thì máy không ghi đè.
 - Ngày ghi là ngày thức dậy. Giấc dài nhất trong ngày là giấc đêm, các giấc khác là giấc phụ và không tính vào trung bình.
+- Từ 2.51.2, giấc máy đoán dài hơn 14 giờ coi là đoán sai. Giấc mới như vậy không được ghi, và các lần đoán gối nhau không gộp quá mức này. Giấc cũ quá dài vẫn hiện với dòng **Có vẻ đoán sai, chạm để sửa**, không tính vào trung bình, 12 tháng, Phân tích hay Chat, và ô Z đã ghi trên Drive được để trống. Giấc bạn tự sửa hoặc tự thêm dài bao nhiêu cũng giữ.
 - Menu ba chấm có **Tắt ghi giờ ngủ** (đêm cũ vẫn còn) và **Xóa hết giờ ngủ**.
 - Z đăng ký lại với Google khi khởi động máy, cập nhật app và mở màn Sức khỏe. Trên máy Xiaomi nên cho Z tự khởi chạy và đặt pin **Không hạn chế**.
 
@@ -110,6 +111,14 @@ Xóa chuyến sẽ bỏ dòng chuyến, tính lại tổng ngày và đưa đún
 |---|---|---|
 | Trước khi sửa | [Sáng](tu-dem-buoc/restore-before.png) | [Tối](tu-dem-buoc/restore-before-dark.png) |
 | Sau khi sửa | [Sáng](tu-dem-buoc/restore.png) | [Tối](tu-dem-buoc/restore-dark.png) |
+
+### Thử giờ ngủ 2.51.2 trên điện thoại
+
+- [ ] Cài đè, mở Giờ ngủ. Đêm đoán quá dài có dòng nhắc, trung bình 7 đêm không còn tính đêm đó.
+- [ ] Mở bảng trên Drive sau **Đã lưu lúc** mới. Các ô ngủ của đêm đó trống, cột Bước giữ nguyên.
+- [ ] Sửa đêm đó trong Z, lưu lại và so với bảng. Ngủ thêm ba đêm, xem còn giấc nào quá dài không.
+
+**Quay lại** · Hoàn nguyên PR và dựng bản có số build cao hơn. Kho `sleep.db` không đổi phiên bản. Ô đã để trống trên Drive có thể lấy lại trong lịch sử phiên bản của bảng.
 
 ### Thử Drive trên điện thoại
 

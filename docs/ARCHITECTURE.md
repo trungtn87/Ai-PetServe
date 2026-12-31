@@ -42,6 +42,7 @@ Tài liệu này mô tả bộ khung kiến trúc của **Petserve** — ứng d
    - Khi Google Drive Hub đã cấu hình, `GeminiAiBrainProvider` đính kèm `tools` (`functionDeclarations`: `add_drive_task`, `save_drive_memory`) và thực thi `functionCall` trực tiếp qua `DriveHubService`.
    - Cấu hình model, `systemPrompt`, `quickChips`, cache `memoryCore` và `lastSyncedAt` đọc động qua `AiConfigStore` (`shared_preferences`, hỗ trợ `reload` giữa 2 Isolate).
    - Từ 2.52.0, phần ghi nhớ lấy từ [Điều Z nhớ](owner/BO-NHO-CHUNG.md) (`lib/features/shared_memory/`): `GeminiAiBrainProvider` gọi `recall` để lấy tối đa 2.000 ký tự liên quan và ghi mã các mục đã dùng vào `metadata`. `memoryCore` chỉ còn dùng một lần để xem lại ghi nhớ cũ. Câu hỏi sức khỏe không gọi `recall`.
+   - Từ 2.53.0, Chat và giọng nói dùng `AiRouter` để chọn [ba ngả](owner/BA-NGA.md). `GeminiAiBrainProvider` chạy với `textOnly`, không gửi công cụ nào.
 
 4. **Memory & Hub Layer (`lib/features/memory/`, `lib/features/drive_hub/`)**:
    - **Local Memory**: `SqliteMemoryRepository` lưu vào `petserve.db` bảng `chat_messages` với `PRAGMA journal_mode = WAL;` và `PRAGMA busy_timeout = 3000;` trong `onConfigure` (dùng `rawQuery` trên Android) để an toàn khi Main App Isolate và Overlay Isolate cùng truy cập. Mọi transaction DB đều ngắn gọn, không giữ lock DB trong lúc chờ HTTP.

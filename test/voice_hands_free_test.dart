@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:petserve/features/ai_brain/ai_brain_provider.dart';
 import 'package:petserve/features/memory/memory_repository.dart';
 import 'package:petserve/features/pet_overlay/voice_mode.dart';
 import 'package:petserve/features/pet_overlay/voice_input.dart';
@@ -79,6 +80,7 @@ void main() {
           height: 430,
           child: panel(
             repo,
+            brain: const DisabledAiBrain(),
             open: overlay ? () async => true : null,
             onVoiceWindow: overlay
                 ? (active) async {

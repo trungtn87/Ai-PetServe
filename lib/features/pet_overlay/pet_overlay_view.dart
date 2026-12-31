@@ -14,6 +14,7 @@ import '../daily_dashboard/daily_data.dart';
 import '../daily_dashboard/daily_gate.dart';
 import '../ai_brain/ai_brain_provider.dart';
 import '../ai_brain/ai_config.dart';
+import '../ai_brain/chat_question.dart';
 import '../ai_brain/mock_ai_brain_provider.dart';
 import '../memory/memory_repository.dart';
 import 'edge_settings.dart';
@@ -526,6 +527,7 @@ class _PetOverlayViewState extends State<PetOverlayView> {
       if (!current()) return;
       await session.run(
         runner: ActionRunner(ActionSlot(_memoryRepository)),
+        questions: ChatQuestion(_memoryRepository, _aiBrain),
         revision: revision,
         continuous: continuous,
         active: current,

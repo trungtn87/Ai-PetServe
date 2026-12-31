@@ -4,6 +4,8 @@
 
 Đã triển khai 02A–02D trên nhánh cục bộ `feat/phase-02-local`. Chờ thử Android, Windows và Owner nghiệm thu. Đợt 03 tiếp tục hoãn. Chưa triển khai Đợt 04.
 
+**Cập nhật 2.53.0.** Chat, giọng nói và câu hỏi sức khỏe gọi AI trở lại theo [chia việc ba ngả](BA-NGA.md). Lệnh tại máy, MoneyFlow, báo thức và việc có công cụ trên PC giữ như dưới đây.
+
 ## Khi sử dụng
 
 - **02A · Chat và Z nổi.** “Đếm ngược 2 phút” khởi động bộ đếm. “Nhắc mua giấy” cần chọn giờ. “Đặt báo thức” mở biểu mẫu để chọn giờ và ngày lặp. Z chỉ ghi lịch khi người dùng xác nhận. Ghi chú riêng được tách trước khi ghi chat.

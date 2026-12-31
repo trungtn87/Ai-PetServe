@@ -89,6 +89,7 @@ class _Fixture {
   String? failure;
   final answers = <String>[];
   late final brain = GeminiAiBrainProvider(
+    textOnly: true,
     driveHubService: DriveHubService(
       configLoader: () async {
         drive++;
@@ -245,7 +246,8 @@ class _Fixture {
 }
 
 void main() {
-  // 02.1–2. Each row fixes the expected outcome before it is submitted.
+  // 02.1–2. Each row fixes the expected outcome before it is submitted. Only a
+  // health question with real totals may reach the AI on the phone.
   const cases = [
     ('Đếm ngược 2 phút', 'start'),
     ('Bộ đếm còn bao lâu', 'remaining'),
@@ -327,8 +329,9 @@ void main() {
           final field = tester
               .widget<TextField>(find.byType(TextField))
               .controller!;
-          expect(f.model, 0);
-          expect(f.keys, 0);
+          final asked = outcome == 'steps';
+          expect(f.model, asked && key ? 1 : 0);
+          expect(f.keys, !asked ? 0 : key ? 2 : 1);
           expect(f.drive, 0);
           expect(f.desk.sent, isEmpty);
           expect(f.desk.requests, isEmpty);
@@ -342,15 +345,20 @@ void main() {
             expect(messages, isEmpty);
           } else {
             expect(messages, hasLength(2));
-            expect(
-              messages.every((m) => m.private && m.sentNote == null),
-              isTrue,
-            );
-            expect(messages.last.modelUsed, 'petserve.local');
-            expect(
-              messages.last.content,
-              contains(outcome == 'sleep' ? 'Hoạt động thể chất' : '3210 bước'),
-            );
+            expect(messages.every((m) => m.private), isTrue);
+            if (asked && key) {
+              expect(messages.last.modelUsed, 'gemini-3.6-flash');
+              expect(messages.last.content, startsWith('OK'));
+              expect(messages.last.sentNote, contains('3210 bước'));
+              expect(f.answers.single, contains('3210 bước'));
+            } else {
+              expect(messages.last.sentNote, isNull);
+              expect(messages.last.modelUsed, 'petserve.local');
+              expect(
+                messages.last.content,
+                contains(asked ? '3210 bước' : 'Hoạt động thể chất'),
+              );
+            }
           }
           final writes = f.calls.where(
             (name) => ![
@@ -447,10 +455,9 @@ void main() {
       await f.send(tester, 'Dịch câu này');
       await f.send(tester, 'Xem báo thức');
       expect(f.calls, ['listAlarms']);
-      expect(f.model, 0);
-      expect(f.keys, 0);
+      expect(f.model, 1);
       expect(f.desk.sent, isEmpty);
-      expect(f.repo.writes, 1);
+      expect(f.repo.writes, 3);
       expect((await f.repo.readConversation()).interpreter, isNotNull);
     },
   );
@@ -614,7 +621,7 @@ void main() {
       await tester.tap(find.byIcon(Icons.arrow_upward_rounded));
       await tester.pumpAndSettle();
       expect(f.deadline!.difference(f.clock).inMinutes, 10);
-      expect(find.text('Xử lý trên máy'), findsOneWidget);
+      expect(find.text('Tại máy'), findsOneWidget);
       expect((await f.slot.read()).$2, isNull);
       await f.send(tester, 'Còn bao lâu?');
       expect(find.text('Bộ đếm còn 10 phút.'), findsOneWidget);
@@ -710,7 +717,7 @@ void main() {
   });
 
   testWidgets(
-    'interpreter requests stay unsent while direct commands remain local',
+    'live interpreting stays off, one-turn requests reach AI as inert text',
     (tester) async {
       final f = _Fixture(key: true, online: true, desktop: false);
       await f.open(tester);
@@ -719,11 +726,12 @@ void main() {
       await f.send(tester, 'Bật phiên dịch');
       await f.send(tester, 'Đếm ngược 10 phút');
       await f.send(tester, 'Dừng phiên dịch');
+      f.expectPrivate();
       await f.send(tester, 'Dịch “Tạm dừng nhạc” sang tiếng Anh');
       await f.send(tester, 'Ngày mai là thứ mấy?');
-      f.expectPrivate();
-      expect(f.answers, isEmpty);
-      expect(find.text('Ngày mai là thứ mấy?'), findsOneWidget);
+      expect(f.answers, hasLength(2));
+      expect(f.answers.any((body) => body.contains('functionDecl')), isFalse);
+      expect(f.repo.writes, 4);
       expect(f.calls, ['listAlarms', 'getCountdown', 'startCountdown']);
     },
   );
@@ -733,7 +741,7 @@ void main() {
     const text = 'Dịch “Đếm ngược 10 phút” sang tiếng Anh';
     await f.send(tester, text);
     expect(find.text(text), findsOneWidget);
-    expect(find.textContaining('Phiên dịch đang tạm tắt'), findsOneWidget);
+    expect(find.textContaining('Chưa gửi nội dung'), findsOneWidget);
     expect(f.calls, isEmpty);
     f.expectPrivate();
   });

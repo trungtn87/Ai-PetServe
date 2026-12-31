@@ -14,8 +14,10 @@ import 'package:audio_session/audio_session.dart';
 
 import 'features/music/local_music.dart' show startMusicCard;
 import 'features/music/music_commands.dart';
+import 'features/remote_desktop/desk_chat.dart';
 import 'features/remote_desktop/file_transfers.dart';
 import 'features/remote_desktop/notices_screen.dart';
+import 'features/remote_desktop/remote_desktop_store.dart';
 
 import 'package:material_ui/material_ui.dart';
 
@@ -35,6 +37,8 @@ import 'features/alarm/data/vocab_repository.dart';
 import 'features/alarm/domain/alarm_state.dart';
 import 'features/alarm/presentation/alarm_host.dart';
 import 'features/ai_brain/ai_config.dart';
+import 'features/ai_brain/ai_routes.dart';
+import 'features/ai_brain/gemini_ai_brain_provider.dart';
 import 'features/control_panel/control_panel_screen.dart';
 import 'features/drive_hub/drive_hub_service.dart';
 import 'features/app_routes.dart';
@@ -151,7 +155,7 @@ class _PetserveAppState extends State<PetserveApp> {
   final _routes = AppRoutes();
   final _navigatorKey = GlobalKey<NavigatorState>();
   late final _privateShares = MemoryShareHost(_navigatorKey);
-  late final _wake = WakeVoice(_memoryRepository);
+  late final _wake = WakeVoice(_memoryRepository, brain: _aiBrain);
   late final _privateNotes = PrivateNoteHost(_navigatorKey);
   final _alarmStorage = AlarmStorage();
   late final AlarmSessionController _alarmController;
@@ -234,7 +238,21 @@ class _PetserveAppState extends State<PetserveApp> {
       vocabulary: VocabRepository(_alarmStorage),
     );
     _briefing = BriefingRepository(_alarmStorage, _driveHubService);
-    _aiBrain = widget.aiBrain ?? const DisabledAiBrain();
+    _aiBrain =
+        widget.aiBrain ??
+        AiRouter(
+          phone: GeminiAiBrainProvider.withStores(
+            keyStorage: _keyStorage,
+            configStore: _configStore,
+            reloadConfig: true,
+            textOnly: true,
+            driveHubService: _driveHubService,
+            onErrorLog: (code, detail) {
+              _panelKey.currentState?.appendExternalLog('AI [$code]: $detail');
+            },
+          ),
+          desk: DeskChat(store: const SecureRemoteDesktopStore()),
+        );
     final google = _driveHubService.google;
     if (google != null &&
         widget.driveHubService == null &&
@@ -297,6 +315,8 @@ class _PetserveAppState extends State<PetserveApp> {
     unawaited(_deviceMemory?.notes.close());
     _chatLogSync?.dispose();
     unawaited(_alarmStorage.close());
+    final brain = _aiBrain;
+    if (widget.aiBrain == null && brain is AiRouter) brain.dispose();
     if (_ownsDriveHubService) {
       _driveHubService.dispose();
     }

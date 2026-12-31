@@ -31,13 +31,13 @@ class _ActionSettingsState extends State<ActionSettings> {
   @override
   Widget build(BuildContext context) => Card(
     child: ExpansionTile(
-      title: const Text('AI · Xử lý nhiều việc'),
+      title: const Text('Nhiều việc trong một câu'),
       leading: const Icon(Icons.checklist_rounded),
       children: [
         SwitchListTile(
           title: const Text('Tách lệnh trong Mini Chat'),
           subtitle: const Text(
-            'Tối đa 3 việc. Tắt để bỏ thẻ đang chờ, giữ các việc đã làm.',
+            'Tối đa 3 việc, xử lý tại máy, không dùng AI. Tắt để bỏ thẻ đang chờ, giữ các việc đã làm.',
           ),
           value: enabled ?? false,
           onChanged: enabled == null

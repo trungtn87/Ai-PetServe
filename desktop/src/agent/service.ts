@@ -96,6 +96,11 @@ export class AgentQueue {
     this.pump();
   }
 
+  /** Đang có lượt AI chạy hoặc chờ. */
+  get busy() {
+    return Boolean(this.running) || this.queue.length > 0;
+  }
+
   stopDraft(id: string) {
     if (!this.drafts.has(id)) return;
     if (this.running?.id === id) this.running.abort.abort();

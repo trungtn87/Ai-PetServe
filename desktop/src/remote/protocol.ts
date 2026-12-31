@@ -36,6 +36,7 @@ export const ACTIONS = [
   'job.cancel',
   'notice.list',
   'notice.ack',
+  'memory.sync',
 ] as const;
 export type Action = (typeof ACTIONS)[number];
 

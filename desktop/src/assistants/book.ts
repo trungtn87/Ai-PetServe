@@ -47,6 +47,8 @@ export interface Draft {
   state: 'queued' | 'running' | 'cancelled' | 'failed' | 'interrupted' | 'done';
   review?: 'pending' | 'approved' | 'discarded' | 'replaced';
   result?: string;
+  /** Các điều Z nhớ đã gửi kèm lượt này. */
+  recalled?: string[];
   error?: string;
   delivery?: 'pending' | 'check' | 'sent';
 }

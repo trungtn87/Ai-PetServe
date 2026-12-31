@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import type { AgentConfig, MemoryConfig, ServerConfig } from '../config.js';
 import { RemoteError } from '../remote/errors.js';
 import { ClaudeClient } from './claude.js';
+import type { Selection } from '../memory/select.js';
 import { DeskLog, loadDeskRules, rulesSection } from './driveMemory.js';
 import { GeminiClient } from './gemini.js';
 import { FINISHED, newJobId, type Job, type JobStore, type PendingApproval } from './jobs.js';
@@ -25,6 +26,8 @@ export interface AgentServiceOptions {
   load: () => Promise<AgentSetup>;
   store: JobStore;
   builtins: () => AgentTool[];
+  /** Chọn điều Z nhớ liên quan tới câu giao việc. */
+  recall?: (query: string) => Promise<Selection>;
   deskName: string;
   protector?: Protector;
   fetchFn?: FetchLike;
@@ -54,7 +57,7 @@ interface Waiter {
   cleared: Promise<Decision>;
 }
 
-export function systemPrompt(deskName: string, at: number, notes: string[], rules = ''): string {
+export function systemPrompt(deskName: string, at: number, notes: string[], rules = '', memory = ''): string {
   const section = rulesSection(rules);
   return [
     'Bạn là Z, trợ lý AI chạy trên máy tính của Owner (Z Desk). Owner giao việc từ điện thoại hoặc cửa sổ Z Desk.',
@@ -67,6 +70,7 @@ export function systemPrompt(deskName: string, at: number, notes: string[], rule
     `Tên máy: ${deskName}. Giờ trên máy: ${new Date(at).toLocaleString('vi-VN')}.`,
     ...(notes.length > 0 ? ['Lưu ý về công cụ:', ...notes.map((n) => `- ${n}`)] : []),
     ...(section ? [section] : []),
+    ...(memory ? [memory] : []),
   ].join('\n');
 }
 
@@ -286,6 +290,10 @@ export class AgentQueue {
     }
     const claude = keys.claude && agent.claudeDailyLimit > 0 ? make('claude', agent.claudeModel, keys.claude) : undefined;
     const rules = await this.readRules(id, setup.memory);
+    const recalled = await this.options.recall?.(job.text);
+    if (recalled?.items.length) {
+      await this.step(id, { kind: 'note', text: `Dùng ${recalled.items.length} điều Z nhớ: ${recalled.items.map((i) => i.text).join(' · ')}`.slice(0, 300) });
+    }
     const maxMs = agent.maxMinutes * 60_000;
     const startedAt = this.now();
     let box: ToolBox | undefined;
@@ -295,7 +303,7 @@ export class AgentQueue {
       for (const note of box.notes) await this.step(id, { kind: 'note', text: note, tone: 'warn' });
       const end = await runLoop({
         text: job.text,
-        system: systemPrompt(this.options.deskName, this.now(), box.notes, rules),
+        system: systemPrompt(this.options.deskName, this.now(), box.notes, rules, recalled?.text),
         tools: box.tools,
         hasPrivateServer: box.hasPrivateServer,
         gemini,

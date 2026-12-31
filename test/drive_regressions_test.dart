@@ -15,7 +15,10 @@ import 'package:petserve/features/ai_brain/ai_config.dart';
 import 'package:petserve/features/ai_brain/gemini_ai_brain_provider.dart';
 import 'package:petserve/core/storage/secure_key_storage.dart';
 import 'package:petserve/features/drive_hub/drive_hub_service.dart';
+import 'package:petserve/features/shared_memory/controller.dart';
+import 'package:petserve/features/shared_memory/store.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 class _KeyStorage implements SecureKeyStorage {
   @override
@@ -91,7 +94,9 @@ void main() {
     }
 
     await reply();
-    expect(payloads.single, contains('old-memory'));
+    expect(payloads.single, contains('hub-private'));
+    // Từ 2.52.0 bộ nhớ lấy từ Điều Z nhớ, không từ trang MemoryCore.
+    expect(payloads.single, isNot(contains('old-memory')));
     await connection.deleteConfig();
     await expectLater(
       store.mergeAndSaveRemote(memoryCore: 'late', expectedScope: old),
@@ -420,49 +425,49 @@ void main() {
     expect(current.systemPrompt, 'local-prompt');
   });
 
-  test(
-    'next Gemini requests from both stores omit deleted Drive memory',
-    () async {
-      SharedPreferences.setMockInitialValues({});
-      const store = AiConfigStore();
-      await store.save(const AiConfig(memoryCore: 'stale shared memory'));
-      final payloads = <Map<String, dynamic>>[];
-      GeminiAiBrainProvider provider() => GeminiAiBrainProvider.withStores(
-        keyStorage: _KeyStorage(),
-        configStore: store,
-        reloadConfig: true,
-        httpClient: MockClient((r) async {
-          payloads.add(jsonDecode(r.body) as Map<String, dynamic>);
-          return http.Response(
-            '{"candidates":[{"content":{"parts":[{"text":"ok"}]}}]}',
-            200,
-          );
-        }),
-      );
-      final app = provider();
-      final overlay = provider();
-      await app.generateReply(prompt: 'before');
-      await overlay.generateReply(prompt: 'before');
-      expect(
-        payloads.every((p) => jsonEncode(p).contains('stale shared memory')),
-        isTrue,
-      );
-      final hub = DriveHubService(
-        configLoader: () async => _config,
-        httpClient: MockClient(
-          (_) async => http.Response('{"ok":true,"memoryCore":""}', 200),
-        ),
-      );
-      final fetched = await hub.fetchConfig();
-      await store.mergeAndSaveRemote(memoryCore: fetched.memoryCore);
-      payloads.clear();
-      await app.generateReply(prompt: 'after');
-      await overlay.generateReply(prompt: 'after');
-      expect(payloads.length, 2);
-      expect(
-        payloads.every((p) => !jsonEncode(p).contains('stale shared memory')),
-        isTrue,
-      );
-    },
-  );
+  test('app and overlay read the same Điều Z nhớ and omit forgotten items', () async {
+    SharedPreferences.setMockInitialValues({});
+    sqfliteFfiInit();
+    databaseFactory = databaseFactoryFfiNoIsolate;
+    final dir = await Directory.systemTemp.createTemp('memory-both');
+    final path = '${dir.path}/memory.db';
+    SharedMemory memory() => SharedMemory(
+      store: SharedMemoryStore(path: path),
+      debounce: const Duration(days: 1),
+    );
+    final first = memory(), second = memory();
+    const store = AiConfigStore();
+    await store.save(const AiConfig(memoryCore: 'stale sheet memory'));
+    final payloads = <String>[];
+    GeminiAiBrainProvider provider(SharedMemory m) => GeminiAiBrainProvider(
+      apiKeyLoader: () async => 'mock-key',
+      configLoader: store.load,
+      recall: m.recall,
+      httpClient: MockClient((r) async {
+        payloads.add(r.body);
+        return http.Response(
+          '{"candidates":[{"content":{"parts":[{"text":"ok"}]}}]}',
+          200,
+        );
+      }),
+    );
+    final app = provider(first), overlay = provider(second);
+    final item = await first.add('Báo cáo mẫu viết ngắn');
+    final reply = await app.generateReply(prompt: 'viết báo cáo');
+    expect(reply.metadata['memories'], [item.id]);
+    await overlay.generateReply(prompt: 'viết báo cáo');
+    expect(payloads.every((p) => p.contains('Báo cáo mẫu viết ngắn')), isTrue);
+    await second.forget(item.id);
+    payloads.clear();
+    await app.generateReply(prompt: 'viết báo cáo');
+    await overlay.generateReply(prompt: 'viết báo cáo');
+    expect(payloads, hasLength(2));
+    expect(payloads.any((p) => p.contains('Báo cáo mẫu')), isFalse);
+    expect(payloads.any((p) => p.contains('stale sheet memory')), isFalse);
+    for (final m in [first, second]) {
+      m.dispose();
+      await m.store.close();
+    }
+    await dir.delete(recursive: true);
+  });
 }

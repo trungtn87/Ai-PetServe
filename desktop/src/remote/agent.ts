@@ -19,6 +19,7 @@ import {
 import type { RemoteAccess } from './remoteAccess.js';
 import { MAX_JOB_TEXT, viewJob, type AgentService } from '../agent/service.js';
 import type { NoticeStore } from '../notices/store.js';
+import type { SharedMemory } from '../memory/service.js';
 import { MAX_DEVICES, type PairedDevice, type RemoteState, type StateStore } from './state.js';
 
 export interface AgentReply {
@@ -37,6 +38,8 @@ export interface AgentOptions {
   transfers?: Transfers;
   /** Hàng thông báo từ máy tính. Không có thì notice.* báo chưa bật. */
   notices?: NoticeStore;
+  /** Điều Z nhớ, dùng chung với điện thoại. */
+  memory?: SharedMemory;
   now?: () => number;
   /** Ghi một dòng cho mỗi lệnh. Không bao giờ chứa mật khẩu hay mã ghép cặp. */
   log?: (line: string) => void;
@@ -139,6 +142,10 @@ export class RemoteAgent {
     }
     if (command.action.startsWith('job.')) return this.runJob(command, device);
     if (command.action.startsWith('notice.')) return this.runNotice(command);
+    if (command.action === 'memory.sync') {
+      if (!this.options.memory) throw new RemoteError('MEMORY_OFF', 'Z Desk trên máy này chưa bật Điều Z nhớ.', 501);
+      return this.options.memory.remote(command.params ?? {});
+    }
     switch (command.action) {
       case 'status': {
         const pending = power.pending();

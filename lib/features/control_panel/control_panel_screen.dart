@@ -3,6 +3,8 @@ import '../pet_overlay/edge_settings.dart';
 import '../pet_overlay/pet_menu_settings.dart';
 import '../pet_overlay/wake_settings.dart';
 import '../money.dart';
+import '../shared_memory/controller.dart';
+import '../shared_memory/screen.dart';
 import '../z_memory/controller.dart';
 import '../z_memory/screen.dart';
 import '../z_def/drive_backup.dart';
@@ -65,6 +67,7 @@ class ControlPanelScreen extends StatefulWidget {
     required this.memoryRepository,
     this.chatLogSync,
     this.zMemory,
+    this.sharedMemory,
     required this.themeMode,
     required this.onThemeModeChanged,
     this.appLog,
@@ -81,6 +84,7 @@ class ControlPanelScreen extends StatefulWidget {
   final ChatMemoryRepository memoryRepository;
   final ChatLogSync? chatLogSync;
   final ZMemory? zMemory;
+  final SharedMemory? sharedMemory;
   final ThemeMode themeMode;
   final Future<void> Function(ThemeMode mode) onThemeModeChanged;
 
@@ -138,6 +142,7 @@ class ControlPanelScreenState extends State<ControlPanelScreen>
       if (mounted) _openSection(_SettingsSection.drive);
     };
     widget.zMemory?.foreground(true);
+    widget.sharedMemory?.foreground(true);
     if (widget.zMemory != null) unawaited(ZDefDrive.shared.resume());
     unawaited(HealthDrive.shared.resume());
     _refreshDate();
@@ -227,12 +232,10 @@ class ControlPanelScreenState extends State<ControlPanelScreen>
       final timeStr = merged.lastSyncedAt != null
           ? _formatSyncTime(merged.lastSyncedAt!)
           : 'vừa xong';
-      final memChars = merged.memoryCore.length;
       final rulesNote = fetched.rules != null
           ? ' • Bộ quy tắc: ${merged.rules.length} ký tự'
           : (fetched.rulesError != null ? ' • Chưa đọc được bộ quy tắc' : '');
-      final summary =
-          'Đồng bộ thành công ($timeStr) • Bộ nhớ chung: $memChars ký tự$rulesNote';
+      final summary = 'Đồng bộ thành công ($timeStr)$rulesNote';
       _log(summary);
       return (ok: true, message: summary);
     } catch (e) {
@@ -361,6 +364,7 @@ class ControlPanelScreenState extends State<ControlPanelScreen>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     widget.zMemory?.foreground(state == AppLifecycleState.resumed);
+    widget.sharedMemory?.foreground(state == AppLifecycleState.resumed);
     HealthDrive.shared.foreground = state == AppLifecycleState.resumed;
     if (state == AppLifecycleState.resumed) {
       if (widget.zMemory != null) unawaited(ZDefDrive.shared.resume());
@@ -990,13 +994,14 @@ class ControlPanelScreenState extends State<ControlPanelScreen>
               ),
               const SizedBox(width: PetServeSpace.md),
               Expanded(
-                child: _MetricTile(
-                  icon: _aiConfig.memoryCore.isNotEmpty
-                      ? Icons.cloud_done_rounded
-                      : Icons.cloud_queue_rounded,
-                  label: 'Bộ nhớ Drive',
-                  value: '${_aiConfig.memoryCore.length} ký tự',
-                  onTap: () => _openSection(_SettingsSection.drive),
+                child: ListenableBuilder(
+                  listenable: Listenable.merge([widget.sharedMemory]),
+                  builder: (_, _) => _MetricTile(
+                    icon: Icons.psychology_alt_outlined,
+                    label: 'Điều Z nhớ',
+                    value: '${widget.sharedMemory?.items.length ?? 0} điều',
+                    onTap: _openSharedMemory,
+                  ),
                 ),
               ),
             ],
@@ -1191,6 +1196,19 @@ class ControlPanelScreenState extends State<ControlPanelScreen>
     );
   }
 
+  void _openSharedMemory() {
+    final memory = widget.sharedMemory;
+    if (memory == null) {
+      _openSection(_SettingsSection.drive);
+      return;
+    }
+    unawaited(
+      Navigator.of(context).push<void>(
+        SharedMemoryScreen.route(memory, legacy: _aiConfig.memoryCore),
+      ),
+    );
+  }
+
   Widget _memoryScreen(ZMemory memory) {
     final game = ZDefDrive.shared;
     final health = HealthDrive.shared;
@@ -1241,6 +1259,24 @@ class ControlPanelScreenState extends State<ControlPanelScreen>
 
   List<Widget> _driveCards() {
     return <Widget>[
+      if (widget.sharedMemory case final memory?) ...[
+        ListenableBuilder(
+          listenable: memory,
+          builder: (_, _) => Card(
+            child: ListTile(
+              key: const Key('open-shared-memory'),
+              leading: const Icon(Icons.psychology_alt_outlined),
+              title: const Text('Điều Z nhớ'),
+              subtitle: Text(
+                '${memory.items.length} điều · ${memorySyncLine(memory)}',
+              ),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: _openSharedMemory,
+            ),
+          ),
+        ),
+        const SizedBox(height: PetServeSpace.md),
+      ],
       if (widget.zMemory case final memory?) ...[
         ListenableBuilder(
           listenable: memory,
@@ -1269,6 +1305,7 @@ class ControlPanelScreenState extends State<ControlPanelScreen>
           driveHubService: widget.driveHubService,
           onChanged: () async {
             unawaited(widget.zMemory?.sync(force: true));
+            unawaited(widget.sharedMemory?.sync());
             unawaited(HealthDrive.shared.sync());
             // Đổi tài khoản thì đổi luôn bộ đệm cấu hình và việc.
             final config = await widget.configStore.load(reload: true);

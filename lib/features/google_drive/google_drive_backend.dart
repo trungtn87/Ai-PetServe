@@ -208,10 +208,10 @@ class GoogleDriveBackend {
   );
 
   /// Cấu hình AI và các ghi nhớ đang bật trong Google Sheet.
-  Future<({Map<String, String> config, List<String> memories})>
-  readSheetConfig() async {
+  Future<({Map<String, String> config, List<String>? memories})>
+  readSheetConfig({bool withMemories = true}) async {
     final account = await _serial(() => _ensureWorkspace(_WorkspacePart.sheet));
-    return sheets.readConfig(account.sheetId!);
+    return sheets.readConfig(account.sheetId!, withMemories: withMemories);
   }
 
   /// Đọc các tệp trong `rules`. Thiếu `core.md` thì báo lỗi để app giữ bản đã lưu.

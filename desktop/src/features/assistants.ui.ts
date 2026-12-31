@@ -224,6 +224,7 @@ async function mountAssistants(el, kit, STATE, openConnections) {
       actions.append(button('Dừng việc',async()=>{await api('draft.cancel',params);await open(id);},'danger'));
       return;
     }
+    if(d.recalled?.length) body.append(h('details',null,h('summary',null,'Dùng '+d.recalled.length+' điều Z nhớ'),h('ul',null,d.recalled.map(t=>h('li',null,t)))));
     if(d.result) {
       body.append(h('pre',null,d.result),row(button('Sao chép',()=>copy(d.result)),button('Tải văn bản',()=>{
         const url=URL.createObjectURL(new Blob([d.result],{type:'text/plain;charset=utf-8'}));

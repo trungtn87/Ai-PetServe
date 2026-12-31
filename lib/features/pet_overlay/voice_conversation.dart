@@ -6,6 +6,10 @@ import '../actions/plan.dart';
 import '../memory/interpreter_mode.dart';
 import '../personal_memory/personal_memory_screen.dart';
 import '../remote_desktop/desk_jobs.dart';
+import '../shared_memory/chat_card.dart';
+import '../shared_memory/commands.dart';
+import '../shared_memory/controller.dart';
+import '../shared_memory/model.dart';
 import 'voice_agenda.dart';
 
 /// Only a final recognition result enters this class. No chat, AI or Drive
@@ -201,6 +205,10 @@ class VoiceConversation {
     if (privateNoteCommand(words) != null) {
       return VoiceReply('', note: words, finish: true);
     }
+    final memory = MemoryCommand.parse(words);
+    // Quên thì chọn trên thẻ trong Chat, không đoán bằng giọng nói.
+    if (memory is ForgetMemory) return _draft(words);
+    if (memory != null) return _remember(memory);
     // A card left in Chat keeps its place. Timers, music and questions about
     // the day still work, and nothing below may replace or edit that card.
     final waiting = _blocks(before) ? before : null;
@@ -600,6 +608,21 @@ class VoiceConversation {
           ? '${text.split('\n').length} mục. Hãy xem chi tiết trên thẻ.'
           : text,
     );
+  }
+
+  Future<VoiceReply> _remember(MemoryCommand command) async {
+    try {
+      final reply = await MemoryReply.run(SharedMemory.instance, command);
+      final saved = reply.saved;
+      if (saved != null) return _say('Đã nhớ: ${saved.text}');
+      return _say(
+        [reply.title, for (final i in reply.items.take(3)) i.text].join('. '),
+      );
+    } on SharedMemoryIssue catch (e) {
+      return _say(e.message);
+    } catch (_) {
+      return _say('Chưa mở được Điều Z nhớ. Hãy thử lại.');
+    }
   }
 
   VoiceReply _say(String text) {

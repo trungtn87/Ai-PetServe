@@ -10,6 +10,8 @@ import '../../core/storage/drive_hub_storage.dart';
 import '../drive_hub/drive_hub_service.dart';
 import '../rules/drive_config_sync.dart';
 import '../rules/owner_rules.dart';
+import '../shared_memory/controller.dart';
+import '../shared_memory/select.dart';
 import '../alarm/data/alarm_platform.dart';
 import '../alarm/domain/manage_alarm_tool.dart';
 import '../alarm/domain/countdown_tool.dart';
@@ -44,6 +46,7 @@ class GeminiAiBrainProvider implements AiBrainProvider {
     this.claudeTransport,
     this.modelNameCheck,
     this.staleRefresher,
+    this.recall,
   }) : _httpClient = httpClient ?? http.Client(),
        _ownsClient = httpClient == null;
 
@@ -82,6 +85,7 @@ class GeminiAiBrainProvider implements AiBrainProvider {
           : StaleConfigRefresher(() async {
               await DriveConfigSync(service: hub, store: configStore).run();
             }),
+      recall: (prompt) => SharedMemory.instance.recall(prompt),
     );
   }
 
@@ -118,6 +122,9 @@ class GeminiAiBrainProvider implements AiBrainProvider {
 
   /// Tải lại cấu hình và bộ quy tắc khi bản đệm cũ hơn 30 phút.
   final StaleConfigRefresher? staleRefresher;
+
+  /// Chọn điều Z nhớ liên quan tới câu hỏi, trên máy. Câu hỏi sức khỏe không gọi.
+  final Future<MemorySelection> Function(String prompt)? recall;
 
   late final ClaudeTransport _claude =
       claudeTransport ?? ClaudeTransport(httpClient: _httpClient);
@@ -203,13 +210,16 @@ class GeminiAiBrainProvider implements AiBrainProvider {
       health != null,
     );
 
+    final recalled = health == null && interpreter == null
+        ? await recall?.call(trimmedPrompt)
+        : null;
     final body =
         health?.body(config, trimmedPrompt) ??
         _buildRequestBody(
           prompt: trimmedPrompt,
           contextMemories: contextMemories,
           systemPrompt: config.systemPrompt,
-          memoryCore: config.memoryCore,
+          memory: recalled?.text ?? '',
           ownerRules: config.rules,
           includeDriveTools: hubConfigured,
           includeMusic: actions?.music != null && interpreter == null,
@@ -281,6 +291,7 @@ class GeminiAiBrainProvider implements AiBrainProvider {
             return _translationError;
           }
           return _finalizeOutcome(
+            recalled: recalled,
             outcome: outcome,
             model: model,
             isFallbackUsed: i > 0,
@@ -373,6 +384,7 @@ class GeminiAiBrainProvider implements AiBrainProvider {
         return _translationError;
       }
       return _finalizeOutcome(
+            recalled: recalled,
         outcome: claudeOutcome,
         model: claude.model,
         isFallbackUsed: true,
@@ -518,6 +530,7 @@ class GeminiAiBrainProvider implements AiBrainProvider {
     required bool isFallbackUsed,
     DriveHubService? hubService,
     int? primaryStatusCode,
+    MemorySelection? recalled,
   }) async {
     if (outcome.functionCalls.isNotEmpty) {
       if (hubService == null &&
@@ -559,6 +572,9 @@ class GeminiAiBrainProvider implements AiBrainProvider {
         'model': model,
         'isFallback': isFallbackUsed,
         'primaryStatusCode': ?primaryStatusCode,
+        // Để dòng "Dùng 3 điều Z nhớ" dưới câu trả lời biết đó là điều nào.
+        if (recalled != null && recalled.items.isNotEmpty)
+          'memories': [for (final i in recalled.items) i.id],
       },
     );
   }
@@ -811,7 +827,7 @@ class GeminiAiBrainProvider implements AiBrainProvider {
     required String prompt,
     required List<String> contextMemories,
     required String systemPrompt,
-    required String memoryCore,
+    required String memory,
     String ownerRules = '',
     required bool includeDriveTools,
     required bool includeMusic,
@@ -849,7 +865,6 @@ class GeminiAiBrainProvider implements AiBrainProvider {
     if (includeMusic) {
       effectiveSystem += '\nTrình phát nhạc trên điện thoại: ${playbackContext ?? "chưa rõ trạng thái"}. Dùng sở thích người dùng đã lưu làm mặc định khi phù hợp với yêu cầu hiện tại. Ưu tiên lời vừa dặn nếu khác sở thích cũ. Kết hợp các lượt hội thoại gần đây và trạng thái trình phát để hiểu đối tượng đang được nhắc tới. Khi rõ ý điều khiển nhạc, hãy gọi control_music; hỏi lại nếu có nhiều đối tượng hợp lý. Không báo đã thực hiện khi chưa có kết quả công cụ.';
     }
-    final trimmedMemory = memoryCore.trim();
     if (alarmTool != null) {
       effectiveSystem +=
           '\nThời gian địa phương hiện tại: ${DateTime.now().toIso8601String()}. Dùng manage_alarm để thao tác báo thức thật; không khẳng định đã đặt nếu chưa gọi công cụ thành công. Nếu thiếu giờ hoặc mã báo thức thì hỏi lại; dùng list để lấy mã. repeat_days 1=Thứ hai, 7=Chủ nhật. Công cụ không tắt phiên đang đổ chuông. Dùng manage_countdown cho khoảng thời gian tương đối, truy vấn thời gian còn lại và hủy bộ đếm. Quy đổi thời lượng sang giây, không tự đoán thời lượng.';
@@ -860,12 +875,10 @@ class GeminiAiBrainProvider implements AiBrainProvider {
           ? rulesSection
           : '$effectiveSystem\n\n$rulesSection';
     }
-    if (trimmedMemory.isNotEmpty) {
-      final memorySection =
-          '--- BỘ NHỚ CHUNG CỦA NGƯỜI DÙNG (AI_Memory_Core) ---\n$trimmedMemory';
+    if (memory.isNotEmpty) {
       effectiveSystem = effectiveSystem.isEmpty
-          ? memorySection
-          : '$effectiveSystem\n\n$memorySection';
+          ? memory
+          : '$effectiveSystem\n\n$memory';
     }
 
     if (effectiveSystem.isNotEmpty) {

@@ -4,6 +4,10 @@ Trong nhánh này, cửa sổ mở ở [Văn phòng AI](VAN-PHONG.md). Có thể
 
 Z Desk là phần của Z chạy trên máy tính. Mốc D1: chạy MCP server của bạn qua stdio, liệt kê và gọi công cụ từ dòng lệnh. Mốc R1: nhận lệnh có chữ ký từ điện thoại qua Tailscale để tắt máy, khởi động lại, cho máy ngủ và mở UltraViewer. D2 và D4 dùng MCP. Từ bản thử 0.6 có thêm trợ lý soạn chữ. Xem [lộ trình](../docs/ROADMAP.md) và [phiếu chốt](../docs/owner/DECISIONS.md).
 
+## Điều Z nhớ
+
+Từ 0.7.0, trang **Điều Z nhớ** hiện cùng danh sách ghi nhớ với điện thoại: thêm, sửa, ghim, tắt tạm, quên và lấy lại trong 7 ngày. Cần **Bật nhận lệnh** ở trang Điều khiển từ xa. Hai máy khớp qua Tailscale khi cùng bật. Để khớp cả khi điện thoại đang tắt, cài Google Drive cho máy tính và chọn thư mục "PetServe Z" ở trang Việc. Kho trên máy là `zdesk.memory.json`, nằm cạnh tệp trạng thái và ngoài Git. Xem [cách dùng, giới hạn và nghiệm thu](../docs/owner/BO-NHO-CHUNG.md).
+
 ## Trợ lý soạn báo cáo · 0.6.0
 
 Mở **Điều khiển từ xa → Bật nhận lệnh**, rồi **Việc → Kết nối → Cài đặt AI cho trợ lý**. Công tắc ban đầu tắt. AI mặc định là Antigravity với Gemini. Có thể chọn Codex qua ChatGPT, cho phép từng AI và đặt riêng cho một trợ lý. Chỉ áp dụng cho việc soạn chữ. Xem [cách thử, chính sách Windows và cách tắt](TRO-LY.md). Bản cũ trên Actions chưa có phần này.

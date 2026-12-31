@@ -19,6 +19,8 @@ export type RemoteErrorCode =
   | 'PAIRING_CLOSED'
   | 'RATE_LIMITED'
   | 'NOTICES_OFF'
+  | 'MEMORY_OFF'
+  | 'MEMORY_OTHER'
   | 'UNKNOWN_ACTION'
   | 'BUSY'
   | 'NOTHING_TO_CANCEL'

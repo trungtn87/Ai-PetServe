@@ -7,6 +7,8 @@ import { JobStore } from '../agent/jobs.js';
 import { AgentService, viewJob } from '../agent/service.js';
 import { builtinTools } from '../agent/tools.js';
 import { NoticeStore } from '../notices/store.js';
+import { SharedMemory } from '../memory/service.js';
+import { MemoryStore } from '../memory/store.js';
 import { noticePortOf, startNoticeServer } from '../notices/local.js';
 import path from 'node:path';
 import { RemoteAgent } from './agent.js';
@@ -55,6 +57,9 @@ export function buildAccess(remote: RemoteConfig, io: RemoteIo): RemoteAccess {
   });
 }
 
+/** Kho Điều Z nhớ nằm cạnh tệp trạng thái, ngoài Git. */
+export const memoryFile = (remote: RemoteConfig) => path.join(path.dirname(remote.stateFile), 'zdesk.memory.json');
+
 export interface RunningRemote {
   url: string;
   deskName: string;
@@ -62,6 +67,7 @@ export interface RunningRemote {
   /** Hàng việc AI (D2), có khi cấu hình được đưa vào. */
   jobs?: AgentService;
   assistants?: AssistantRuntime;
+  memory?: SharedMemory;
   close: () => Promise<void>;
 }
 
@@ -88,6 +94,12 @@ export async function startRemote(remote: RemoteConfig, io: RemoteIo, extras: Re
     const current = await store.load();
     return [current.desk.privateKey, current.lastRemote?.id ?? '', current.pending?.token ?? '', current.localCode ?? ''];
   };
+  const memory = extras.config ? new SharedMemory({
+    store: new MemoryStore(memoryFile(remote)),
+    folder: async () => (await extras.config!()).memory?.driveFolder,
+    now: extras.now,
+    log: io.err,
+  }) : undefined;
   let jobs: AgentService | undefined;
   let office: OfficeStore | undefined;
   if (extras.config) {
@@ -101,6 +113,7 @@ export async function startRemote(remote: RemoteConfig, io: RemoteIo, extras: Re
       load,
       store: new JobStore(first.agent.jobsFile),
       deskName: state.deskName,
+      recall: (query) => memory!.forPrompt(query),
       builtins: () =>
         builtinTools({
           power,
@@ -132,13 +145,13 @@ export async function startRemote(remote: RemoteConfig, io: RemoteIo, extras: Re
     io.err(`Cổng thông báo ${noticePortOf(remote)} đang bận, zdesk notify tạm không dùng được. Đổi remote.noticePort nếu cần.`);
   }
   const assistants = jobs && extras.config ? new AssistantRuntime(store, {
-    jobs, now:extras.now, privateMcp:async () => [...(await extras.config!()).servers.values()].some(s => s.private),
+    jobs, now:extras.now, recall: (query) => memory!.forPrompt(query), privateMcp:async () => [...(await extras.config!()).servers.values()].some(s => s.private),
     notify:remote.noticeAuto === false ? undefined : async () => {
       await notices.add({ nguon:'z-desk', muc:'thuong', tieuDe:'Z Desk', noiDung:'Mở Máy tính để xem tiến độ báo cáo.' },[]);
     },
   }, office) : undefined;
   const endpoints: ConstructorParameters<typeof RemoteAgent>[0] = {
-    store, power, access, jobs, notices, transfers: new Transfers(remote.stateFile+'.files'), log: io.out,
+    store, power, access, jobs, notices, memory, transfers: new Transfers(remote.stateFile+'.files'), log: io.out,
   };
   const agent = new RemoteAgent(endpoints);
   let server: import('node:http').Server;
@@ -156,6 +169,7 @@ export async function startRemote(remote: RemoteConfig, io: RemoteIo, extras: Re
     try { await assistants.start(); endpoints.assistants = assistants; ready = true; }
     catch { io.err('Không mở được sổ trợ lý. Kiểm tra tài khoản Windows.'); }
   }
+  memory?.start();
   const address = server.address() as import('node:net').AddressInfo;
   const shown = address.family === 'IPv6' ? `[${address.address}]` : address.address;
   let closed = false;
@@ -163,7 +177,7 @@ export async function startRemote(remote: RemoteConfig, io: RemoteIo, extras: Re
     url: `http://${shown}:${address.port}`,
     deskName: state.deskName,
     deviceCount: state.devices.length,
-    jobs, assistants:ready ? assistants : undefined,
+    jobs, assistants:ready ? assistants : undefined, memory,
     close: async () => {
       if (closed) return;
       closed = true;
@@ -171,6 +185,7 @@ export async function startRemote(remote: RemoteConfig, io: RemoteIo, extras: Re
       await noticeServer?.close();
       if (ready) await assistants?.close();
       await jobs?.close();
+      await memory?.close();
       await new Promise<void>((resolve) => server.close(() => resolve()));
       server.closeAllConnections();
     },
@@ -253,6 +268,7 @@ export async function serve(remote: RemoteConfig, io: RemoteIo, options: ServeOp
   const control = await startControl(remote.stateFile, () => stopFromControl(), running.jobs ? {
     ...jobRoutes(running.jobs),
     assistants: async p => running.assistants ? running.assistants.control(p) : unavailable(),
+    memory: async p => running.memory!.control(p),
   } : {});
   let detach: (() => Promise<void> | void) | undefined;
   try {

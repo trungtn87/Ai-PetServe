@@ -21,7 +21,7 @@ Từ G1, điện thoại đọc quy tắc và lưu nhật ký chat thẳng vào 
    - Với TaskQueue và MemoryCore, app giữ nguyên các dòng hiện có và chỉ thêm dòng còn thiếu. App đối chiếu theo `requestId`. Nếu dòng cũ chưa có mã, app đối chiếu thời điểm và nội dung.
    - App đọc hạn việc theo giờ Việt Nam, kể cả với dữ liệu cũ đã xuất theo giờ UTC.
    - Trang AiConfig chỉ ghi đè ô còn giá trị mặc định, nên phần bạn đã sửa trên bảng mới được giữ.
-5. Mở Google Sheet "PetServe Z dữ liệu" trong thư mục để xem hoặc sửa việc, ghi nhớ (cột Active = FALSE để tắt một dòng) và cấu hình AI. Bấm **Đồng bộ ngay** trong thẻ Google Drive để app đọc lại.
+5. Mở Google Sheet "PetServe Z dữ liệu" trong thư mục để xem hoặc sửa việc, ghi nhớ (cột Active = FALSE để tắt một dòng) và cấu hình AI. Bấm **Đồng bộ ngay** trong thẻ Google Drive để app đọc lại. Từ 2.52.0, sau khi bạn xem lại ghi nhớ cũ, app không đọc trang ghi nhớ nữa. Sửa ở [Điều Z nhớ](BO-NHO-CHUNG.md).
 6. Sau khi chép xong, Apps Script cũ không còn cần. Bạn có thể giữ nó làm bản lưu hoặc tự gỡ bản triển khai.
 7. Trên máy tính, mở Z Desk và chọn lại thư mục "PetServe Z" mới trong Google Drive cho máy tính.
 

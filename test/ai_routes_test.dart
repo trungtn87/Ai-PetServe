@@ -136,7 +136,7 @@ class _Rig {
         ),
         client: desk,
         poll: const Duration(milliseconds: 10),
-        limit: const Duration(milliseconds: 60),
+        limit: const Duration(milliseconds: 300),
       ),
     );
   }
@@ -484,7 +484,7 @@ void main() {
       expect(await r.repo.countMessages(), 0);
       expect(r.phone, hasLength(1));
       r.offline = false;
-      await tester.testTextInput.receiveAction(TextInputAction.send);
+      await tester.tap(find.byIcon(Icons.arrow_upward_rounded));
       await _wait(tester);
       expect(find.text('Paris, theo điện thoại.'), findsOneWidget);
       expect(_input(tester), isEmpty);

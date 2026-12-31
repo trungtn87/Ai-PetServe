@@ -762,13 +762,13 @@ void main() {
       await capture(tester, dark ? 'ai-dark' : 'ai');
       await send(tester, 'còn tuần trước thì sao');
       expect(reads, ['sleep', 'sleep']);
-      await send(tester, 'Xin chào');
-      expect(server.gemini, hasLength(3));
-      expect(server.gemini.last, isNot(contains('6 giờ 17 phút')));
       expect(
         (await repo.forReply()).contextMemories.join(),
         isNot(contains('6 giờ 17 phút')),
       );
+      await send(tester, 'Xin chào');
+      expect(server.gemini, hasLength(3));
+      expect(server.gemini.last, isNot(contains('6 giờ 17 phút')));
       expect(
         (await repo.getAllMessages()).take(10).map((m) => m.content),
         ordinary,

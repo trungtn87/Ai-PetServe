@@ -111,9 +111,8 @@ void main() {
       MaterialApp(
         theme: theme ?? AppTheme.light(),
         builder: (context, child) => MediaQuery(
-          data: MediaQuery.of(
-            context,
-          ).copyWith(textScaler: w.TextScaler.linear(scale)),
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: w.TextScaler.linear(scale)),
           child: child!,
         ),
         home: HealthScreen(now: () => DateTime(2026, 12, 24, 9)),
@@ -132,10 +131,28 @@ void main() {
   }
 
   final week = [
-    _sleep(1, DateTime.utc(2026, 12, 23, 23, 40), DateTime.utc(2026, 12, 24, 6, 45)),
-    _sleep(2, DateTime.utc(2026, 12, 23, 0, 10), DateTime.utc(2026, 12, 23, 6, 45), manual: true),
-    _sleep(3, DateTime.utc(2026, 12, 23, 13), DateTime.utc(2026, 12, 23, 13, 40)),
-    _sleep(4, DateTime.utc(2026, 11, 30, 23), DateTime.utc(2026, 12, 1, 6), partial: true),
+    _sleep(
+      1,
+      DateTime.utc(2026, 12, 23, 23, 40),
+      DateTime.utc(2026, 12, 24, 6, 45),
+    ),
+    _sleep(
+      2,
+      DateTime.utc(2026, 12, 23, 0, 10),
+      DateTime.utc(2026, 12, 23, 6, 45),
+      manual: true,
+    ),
+    _sleep(
+      3,
+      DateTime.utc(2026, 12, 23, 13),
+      DateTime.utc(2026, 12, 23, 13, 40),
+    ),
+    _sleep(
+      4,
+      DateTime.utc(2026, 11, 30, 23),
+      DateTime.utc(2026, 12, 1, 6),
+      partial: true,
+    ),
   ];
 
   test('đêm tính theo ngày dậy, giấc dài nhất là giấc đêm', () {
@@ -143,7 +160,11 @@ void main() {
       for (final row in week) Sleep.fromMap(row),
       // Ca đêm: ngủ ngày dài hơn chợp mắt buổi tối.
       Sleep.fromMap(
-        _sleep(5, DateTime.utc(2026, 12, 20, 8), DateTime.utc(2026, 12, 20, 14)),
+        _sleep(
+          5,
+          DateTime.utc(2026, 12, 20, 8),
+          DateTime.utc(2026, 12, 20, 14),
+        ),
       ),
       Sleep.fromMap(
         _sleep(6, DateTime.utc(2026, 12, 20, 1), DateTime.utc(2026, 12, 20, 2)),
@@ -164,6 +185,33 @@ void main() {
     expect(formatTime(nights[DateTime(2026, 12, 19)]!.main.start), '23:00');
     expect(nights[DateTime(2026, 12, 22)], isNull);
   });
+
+  test(
+    'giấc máy đoán quá 14 giờ không thành đêm, giấc tự sửa thì vẫn tính',
+    () {
+      Night? night(DateTime start, DateTime end, {bool manual = false}) =>
+          groupNights([
+            Sleep.fromMap(_sleep(1, start, end, manual: manual)),
+            Sleep.fromMap(
+              _sleep(
+                2,
+                DateTime.utc(2026, 12, 23, 20),
+                DateTime.utc(2026, 12, 23, 21),
+              ),
+            ),
+          ])[DateTime(2026, 12, 23)];
+      final start = DateTime.utc(2026, 12, 22, 22);
+      expect(night(start, DateTime.utc(2026, 12, 23, 12))!.main.id, 1);
+      // Giấc hợp lệ khác cùng ngày vẫn dùng được.
+      final kept = night(start, DateTime.utc(2026, 12, 23, 12, 1))!;
+      expect(kept.main.id, 2);
+      expect(kept.naps, isEmpty);
+      expect(
+        night(start, DateTime.utc(2026, 12, 23, 14), manual: true)!.main.id,
+        1,
+      );
+    },
+  );
 
   test('giờ ngủ lùi về hôm trước khi sau giờ dậy', () {
     final day = DateTime(2027);
@@ -189,11 +237,65 @@ void main() {
     await open(tester);
     expect(find.text('7 giờ 5 phút'), findsOneWidget);
     expect(find.text('23:40 đến 06:45 · ước đoán'), findsOneWidget);
-    expect(find.text('Trung bình 6 giờ 50 phút · 2 đêm có số liệu'), findsOneWidget);
+    expect(
+      find.text('Trung bình 6 giờ 50 phút · 2 đêm có số liệu'),
+      findsOneWidget,
+    );
     expect(
       find.bySemanticsLabel('T4 23/12/2026: 6 giờ 35 phút'),
       findsOneWidget,
     );
+    await close(tester);
+  });
+
+  testWidgets('giấc đoán quá dài không vào trung bình, có dòng nhắc để sửa', (
+    tester,
+  ) async {
+    phone.sleeps = [
+      ...week.skip(1),
+      _sleep(8, DateTime.utc(2026, 12, 23, 9), DateTime.utc(2026, 12, 24, 5)),
+      _sleep(
+        9,
+        DateTime.utc(2026, 12, 22, 0, 5),
+        DateTime.utc(2026, 12, 22, 15),
+      ),
+      _sleep(
+        10,
+        DateTime.utc(2026, 12, 22, 21),
+        DateTime.utc(2026, 12, 22, 22),
+      ),
+    ];
+    await open(tester);
+    expect(
+      find.text('Máy đoán đêm qua có vẻ sai. Chạm để sửa.'),
+      findsOneWidget,
+    );
+    // 6 giờ 35 phút và 1 giờ.
+    expect(
+      find.text('Trung bình 3 giờ 47 phút · 2 đêm có số liệu'),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const Key('sleep-card')));
+    await tester.pumpAndSettle();
+    expect(find.text('T5 24/12/2026'), findsOneWidget);
+    expect(
+      find.text('09:00 đến 05:00 · Có vẻ đoán sai, chạm để sửa'),
+      findsOneWidget,
+    );
+    expect(find.text('T3 22/12/2026 · 1 giờ'), findsOneWidget);
+    expect(find.byKey(const Key('sleep-wrong-9')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('sleep-day-12-24')));
+    await tester.pumpAndSettle();
+    expect(find.text('Sửa giờ ngủ'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('sleep-save')));
+    await tester.pumpAndSettle();
+    expect(phone.saved!['id'], 8);
+    await tester.tap(find.byKey(const Key('sleep-wrong-9')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('sleep-delete')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('sleep-wrong-9')), findsNothing);
+    expect(phone.calls, ['save', 'delete']);
     await close(tester);
   });
 

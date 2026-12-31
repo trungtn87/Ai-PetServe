@@ -1,5 +1,9 @@
 import 'package:flutter/services.dart';
 
+/// Giấc máy đoán dài hơn mức này thì coi là đoán sai. Phía Android có cùng mức
+/// ở SleepDatabase.MAX_GUESS.
+const maxGuess = Duration(hours: 14);
+
 /// Một giấc ngủ. Giờ lấy theo múi giờ lúc thức dậy.
 class Sleep {
   const Sleep({
@@ -40,12 +44,15 @@ class Sleep {
 
   Duration get duration => end.difference(start);
 
+  /// Máy đoán dài vô lý. Vẫn hiện để Owner sửa, nhưng không tính vào số nào.
+  bool get wrongGuess => !manual && duration > maxGuess;
+
   /// Đêm tính theo ngày thức dậy.
   DateTime get day => DateTime(end.year, end.month, end.day);
 }
 
 /// Các giấc thức dậy trong cùng một ngày. Giấc dài nhất là giấc đêm,
-/// nên vẫn đúng khi ngủ ngày vì làm ca đêm.
+/// nên vẫn đúng khi ngủ ngày vì làm ca đêm. Giấc máy đoán quá dài không tính.
 class Night {
   const Night(this.main, this.naps);
   final Sleep main;
@@ -55,6 +62,7 @@ class Night {
 Map<DateTime, Night> groupNights(Iterable<Sleep> sleeps) {
   final days = <DateTime, List<Sleep>>{};
   for (final sleep in sleeps) {
+    if (sleep.wrongGuess) continue;
     (days[sleep.day] ??= []).add(sleep);
   }
   return days.map((day, list) {

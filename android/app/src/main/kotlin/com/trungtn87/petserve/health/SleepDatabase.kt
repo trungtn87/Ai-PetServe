@@ -18,6 +18,8 @@ internal class SleepDatabase private constructor(context: Context) : SQLiteOpenH
     companion object {
         const val DAY = 24 * 3_600_000L
         const val KEEP_DELETED = 7 * DAY
+        /** Giấc máy đoán dài hơn mức này là đoán sai. Dart có cùng mức ở maxGuess (sleep.dart). */
+        const val MAX_GUESS = 14 * 3_600_000L
         private var instance: SleepDatabase? = null
 
         @Synchronized
@@ -52,35 +54,48 @@ internal class SleepDatabase private constructor(context: Context) : SQLiteOpenH
         }
     }
 
-    /** Ghi giấc máy đoán. Trùng giấc cũ của máy thì gộp, trùng giấc Owner đã sửa hoặc xóa thì bỏ qua. */
+    /**
+     * Ghi giấc máy đoán. Trùng giấc cũ của máy thì gộp, trùng giấc Owner đã sửa hoặc xóa thì bỏ qua.
+     * Gộp không được vượt [MAX_GUESS], nếu vượt thì giữ giấc cũ. Giấc cũ do máy đoán đã quá dài
+     * (bản trước ghi) thì thay bằng giấc mới.
+     */
     fun record(guess: SleepGuess, offset: Int, now: Long) = change<Unit> { db ->
         // Tham số "?" là chữ, so với kết quả của MAX sẽ luôn nhỏ hơn. Ghép thẳng số vào câu lệnh.
         db.delete("sleeps", "deleted = 1 AND MAX(end_at, COALESCE(guess_end, end_at)) < ${now - KEEP_DELETED}", null)
         val length = guess.end - guess.start
-        if (length <= 0 || length > DAY || guess.end > now || guess.end <= now - KEEP_DELETED) return@change
+        if (length <= 0 || length > MAX_GUESS || guess.end > now || guess.end <= now - KEEP_DELETED) return@change
         var start = guess.start
         var end = guess.end
         var partial = guess.partial
-        val merged = mutableListOf<Long>()
+        val replaced = mutableListOf<Long>()
         db.rawQuery("""SELECT id, start_at, end_at, manual, partial, deleted FROM sleeps
-            WHERE (start_at < ? AND end_at > ?) OR (guess_start < ? AND guess_end > ?)""",
+            WHERE (start_at < ? AND end_at > ?)
+                OR (guess_start < ? AND guess_end > ? AND guess_end - guess_start <= $MAX_GUESS)""",
             arrayOf("$end", "$start", "$end", "$start")).use { c ->
             while (c.moveToNext()) {
-                if (c.getInt(3) == 1 || c.getInt(5) == 1) return@change
-                merged += c.getLong(0)
+                val manual = c.getInt(3) == 1
+                val deleted = c.getInt(5) == 1
+                if (!manual && c.getLong(2) - c.getLong(1) > MAX_GUESS) {
+                    // Đã xóa thì giữ dấu xóa, không chặn giấc hợp lệ gửi sau.
+                    if (!deleted) replaced += c.getLong(0)
+                    continue
+                }
+                if (manual || deleted) return@change
+                replaced += c.getLong(0)
                 start = minOf(start, c.getLong(1))
                 end = maxOf(end, c.getLong(2))
                 partial = partial || c.getInt(4) == 1
             }
         }
+        if (end - start > MAX_GUESS) return@change
         val values = ContentValues().apply {
             put("start_at", start); put("end_at", end); put("zone_offset", offset); put("partial", if (partial) 1 else 0)
             put("guess_start", start); put("guess_end", end)
         }
-        if (merged.isEmpty()) db.insertOrThrow("sleeps", null, values)
+        if (replaced.isEmpty()) db.insertOrThrow("sleeps", null, values)
         else {
-            db.update("sleeps", values, "id = ?", arrayOf("${merged.first()}"))
-            for (id in merged.drop(1)) db.delete("sleeps", "id = ?", arrayOf("$id"))
+            db.update("sleeps", values, "id = ?", arrayOf("${replaced.first()}"))
+            for (id in replaced.drop(1)) db.delete("sleeps", "id = ?", arrayOf("$id"))
         }
     }
 

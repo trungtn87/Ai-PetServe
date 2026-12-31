@@ -202,6 +202,42 @@ void main() {
     });
   }
 
+  test('bỏ giấc máy đoán quá dài, vẫn lấy phần khác của dòng', () async {
+    await f.drive.sync();
+    f.sleep.data.clear();
+    final long = Sleep(
+      id: 3,
+      start: night.end.subtract(const Duration(hours: 20)),
+      end: night.end,
+      offset: night.offset,
+      manual: false,
+      partial: false,
+    );
+    void put(Sleep main) {
+      final cells = sleepCells(Night(main, [nap]));
+      for (final (i, col) in sleepFields.indexed) {
+        f.days[1][col] = cells[i];
+      }
+    }
+
+    put(long);
+    final plan = (await f.drive.preview())!;
+    expect(plan.skipped, 0);
+    expect(plan.steps[serial(day)], 1234);
+    expect(plan.sleeps.single.start, nap.start);
+    put(
+      Sleep(
+        id: 3,
+        start: long.start,
+        end: long.end,
+        offset: long.offset,
+        manual: true,
+        partial: false,
+      ),
+    );
+    expect((await f.drive.preview())!.sleeps, hasLength(2));
+  });
+
   for (final manual in [true, false]) {
     test('giấc chồng giờ ưu tiên tự sửa rồi độ dài · $manual', () async {
       f.sleep.data.removeLast();

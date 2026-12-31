@@ -404,6 +404,23 @@ void main() {
     );
     expect(result.text, isNot(contains('2026')));
   });
+  test('Giấc máy đoán quá 14 giờ coi như không có số liệu', () {
+    Sleep span(int hours, bool manual) => Sleep(
+      id: 1,
+      start: DateTime.utc(2026, 12, 25, 8 - hours),
+      end: DateTime.utc(2026, 12, 25, 8),
+      offset: const Duration(hours: 7),
+      manual: manual,
+      partial: false,
+    );
+    HealthSummary ask(Sleep value) => summarizeHealth(
+      HealthData(states: {sleep: 'on'}, sleeps: [value]),
+      now,
+    );
+    expect(ask(span(20, false)).text, isEmpty);
+    expect(ask(span(20, false)).notice, 'Giờ ngủ chưa có số liệu.');
+    expect(ask(span(16, true)).text, contains('trung bình 16 giờ'));
+  });
   test('Mép 7 ngày chuyến đã lưu, không suy đoán khi thiếu', () {
     SavedRide ride(int day, double km) => (
       start: DateTime.utc(2026, 12, day),

@@ -15,8 +15,12 @@ class _Overlap implements Exception {
 
 String sleepNote(Sleep sleep) => [
   '${formatTime(sleep.start)} đến ${formatTime(sleep.end)}',
-  if (sleep.manual) 'bạn đã sửa' else 'ước đoán',
-  if (sleep.partial) 'có đoạn thiếu số liệu',
+  if (sleep.wrongGuess)
+    'Có vẻ đoán sai, chạm để sửa'
+  else ...[
+    if (sleep.manual) 'bạn đã sửa' else 'ước đoán',
+    if (sleep.partial) 'có đoạn thiếu số liệu',
+  ],
 ].join(' · ');
 
 /// 30 đêm gần nhất. Chạm một đêm để sửa, xóa hoặc thêm giờ.
@@ -39,6 +43,7 @@ class SleepScreen extends StatefulWidget {
 
 class _SleepScreenState extends State<SleepScreen> {
   Map<DateTime, Night>? _nights;
+  List<Sleep> _wrong = const [];
   bool _failed = false;
   bool _busy = false;
 
@@ -54,6 +59,10 @@ class _SleepScreenState extends State<SleepScreen> {
       if (mounted) {
         setState(() {
           _nights = groupNights(data.sleeps);
+          _wrong = [
+            for (final sleep in data.sleeps)
+              if (sleep.wrongGuess) sleep,
+          ];
           _failed = false;
         });
       }
@@ -134,44 +143,60 @@ class _SleepScreenState extends State<SleepScreen> {
                   ),
                   const SizedBox(height: PetServeSpace.md),
                   for (final day in lastDays(widget.now(), 30).reversed)
-                    _dayCard(day, nights[day]),
+                    _dayCard(day, nights[day], [
+                      for (final sleep in _wrong)
+                        if (sleep.day == day) sleep,
+                    ]),
                 ],
               ),
       ),
     );
   }
 
-  Widget _dayCard(DateTime day, Night? night) => Card(
-    margin: const EdgeInsets.only(bottom: PetServeSpace.sm),
-    clipBehavior: Clip.antiAlias,
-    child: Column(
-      children: [
-        ListTile(
-          key: Key('sleep-day-${day.month}-${day.day}'),
-          title: Text(
-            night == null
-                ? formatDay(day)
-                : '${formatDay(day)} · ${formatDuration(night.main.duration)}',
-          ),
-          subtitle: Text(
-            night == null ? 'Không có số liệu' : sleepNote(night.main),
-          ),
-          trailing: Icon(
-            night == null ? Icons.add_rounded : Icons.edit_rounded,
-          ),
-          onTap: () => unawaited(_edit(day, night?.main)),
-        ),
-        for (final nap in night?.naps ?? const <Sleep>[])
+  Widget _dayCard(DateTime day, Night? night, List<Sleep> wrong) {
+    // Đêm chỉ có giấc đoán sai thì chạm vào là sửa chính giấc đó.
+    final first = night?.main ?? wrong.firstOrNull;
+    return Card(
+      margin: const EdgeInsets.only(bottom: PetServeSpace.sm),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        children: [
           ListTile(
-            key: Key('sleep-nap-${nap.id}'),
-            title: Text('Giấc phụ · ${formatDuration(nap.duration)}'),
-            subtitle: Text(sleepNote(nap)),
-            trailing: const Icon(Icons.edit_rounded),
-            onTap: () => unawaited(_edit(day, nap)),
+            key: Key('sleep-day-${day.month}-${day.day}'),
+            title: Text(
+              night == null
+                  ? formatDay(day)
+                  : '${formatDay(day)} · ${formatDuration(night.main.duration)}',
+            ),
+            subtitle: Text(
+              first == null ? 'Không có số liệu' : sleepNote(first),
+            ),
+            trailing: Icon(
+              first == null ? Icons.add_rounded : Icons.edit_rounded,
+            ),
+            onTap: () => unawaited(_edit(day, first)),
           ),
-      ],
-    ),
-  );
+          for (final nap in night?.naps ?? const <Sleep>[])
+            ListTile(
+              key: Key('sleep-nap-${nap.id}'),
+              title: Text('Giấc phụ · ${formatDuration(nap.duration)}'),
+              subtitle: Text(sleepNote(nap)),
+              trailing: const Icon(Icons.edit_rounded),
+              onTap: () => unawaited(_edit(day, nap)),
+            ),
+          for (final sleep in wrong)
+            if (sleep != first)
+              ListTile(
+                key: Key('sleep-wrong-${sleep.id}'),
+                title: const Text('Giấc máy đoán'),
+                subtitle: Text(sleepNote(sleep)),
+                trailing: const Icon(Icons.edit_rounded),
+                onTap: () => unawaited(_edit(day, sleep)),
+              ),
+        ],
+      ),
+    );
+  }
 }
 
 /// span null nghĩa là xóa.

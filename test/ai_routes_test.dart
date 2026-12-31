@@ -30,7 +30,6 @@ import 'package:petserve/features/remote_desktop/remote_desktop_store.dart';
 import 'package:petserve/features/remote_desktop/zdesk_client.dart';
 import 'package:petserve/features/remote_desktop/zdesk_protocol.dart';
 import 'package:petserve/features/shared_memory/controller.dart';
-import 'package:petserve/features/shared_memory/model.dart';
 import 'package:petserve/features/shared_memory/select.dart';
 import 'package:petserve/features/shared_memory/store.dart';
 import 'package:shared_preferences/shared_preferences.dart';

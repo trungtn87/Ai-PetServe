@@ -35,6 +35,7 @@ Theo quyết định 26/12 và “Bỏ công tắc” 27/12: Z gửi số tổng
 - **Gemini** dùng khóa trong Cài đặt → Cấu hình AI. Khóa ở gói miễn phí thì tính vào lượt miễn phí, khóa có bật thanh toán thì tính theo giá của Google.
 - **Claude** chỉ được hỏi khi Gemini lỗi, đã bật **Dùng Claude khi Gemini lỗi** và có khóa Claude. Mặc định tối đa 30 lượt mỗi ngày. Công tắc này mặc định tắt.
 - Z không tự hỏi AI khi bạn chưa gửi câu nào.
+- **Ước tính một câu** với khoảng 3.500 token gửi đi, gồm 1.000 token Điều Z nhớ, và 1.000 token nhận về: Gemini 3.6 Flash trả phí khoảng 0,013 USD theo giá từ 1/1/2027, Claude Haiku 5.5 khoảng 0,001 USD. Theo bảng giá của [Google](https://ai.google.dev/gemini-api/docs/pricing) và [Anthropic](https://platform.claude.com/docs/en/about-claude/pricing).
 
 ## Kỹ thuật
 

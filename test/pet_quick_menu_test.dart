@@ -11,7 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:petserve/core/bridge/overlay_bridge.dart';
 import 'package:petserve/core/bridge/overlay_message.dart';
 import 'package:petserve/core/constants/overlay_constants.dart';
-import 'package:petserve/features/ai_brain/mock_ai_brain_provider.dart';
+import 'package:petserve/features/ai_brain/ai_brain_provider.dart';
 import 'package:petserve/features/ai_brain/models/ai_response.dart';
 import 'package:petserve/features/memory/memory_repository.dart';
 import 'package:petserve/features/pet_overlay/pet_menu_items.dart';
@@ -92,7 +92,7 @@ Future<_Harness> _pump(
           rendererBuilder: (_) => const PlaceholderPetRenderer(),
           miniChatPetRendererBuilder: (size) =>
               PlaceholderPetRenderer(size: size),
-          aiBrain: const MockAiBrainProvider(),
+          aiBrain: const DisabledAiBrain(),
           memoryRepository: InMemoryChatRepository(),
           musicStatus: () async {
             h.statusReads++;

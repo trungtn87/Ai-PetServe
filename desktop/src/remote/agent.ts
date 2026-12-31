@@ -135,7 +135,7 @@ export class RemoteAgent {
 
   private async run(command: CommandRequest, device: PairedDevice): Promise<unknown> {
     const { power, access } = this.options;
-    if (command.action.startsWith('assistant.') || command.action.startsWith('draft.')) {
+    if (['assistant.', 'draft.', 'chat.'].some((group) => command.action.startsWith(group))) {
       const runtime = this.options.assistants;
       if (!runtime) throw new RemoteError('JOBS_OFF', 'Trợ lý Z Desk chưa bật trên PC.', 501);
       return runtime.desk.request(phoneOwner(device),command.action,command.params);

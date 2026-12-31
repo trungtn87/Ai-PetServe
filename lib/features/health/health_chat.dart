@@ -1,5 +1,8 @@
 import 'package:flutter/services.dart';
 
+import '../ai_brain/ai_brain_provider.dart';
+import '../ai_brain/ai_routes.dart';
+import '../ai_brain/health_prompt.dart';
 import '../ai_brain/models/ai_response.dart';
 import 'drive/health_drive.dart';
 import 'health_question.dart';
@@ -66,16 +69,67 @@ Future<HealthData> readHealth(Set<HealthPart> parts) async {
 }
 
 /// No history, provider or credentials are needed to display these aggregates.
-Future<AiResponse> answerHealth(HealthQuestion question) async {
-  final summary = summarizeHealth(
-    await readHealth(question.parts),
-    DateTime.now(),
-  );
-  return AiResponse(
-    text: [
-      if (summary.text.isNotEmpty) summary.text,
-      if (summary.notice.isNotEmpty) summary.notice,
-    ].join('\n'),
-    modelUsed: 'petserve.local',
+Future<AiResponse> answerHealth(HealthQuestion question) async =>
+    _local(await _summary(question));
+
+Future<HealthSummary> _summary(HealthQuestion question) async =>
+    summarizeHealth(await readHealth(question.parts), DateTime.now());
+
+AiResponse _local(HealthSummary summary, [String? note]) => AiResponse(
+  text: [
+    if (summary.text.isNotEmpty) summary.text,
+    if (summary.notice.isNotEmpty) summary.notice,
+    ?note,
+  ].join('\n'),
+  modelUsed: localModel,
+);
+
+typedef HealthReply = ({AiResponse response, String? sentNote});
+
+/// Gửi số tổng cho Gemini, Gemini lỗi thì Claude. Không qua PC, không kèm Điều
+/// Z nhớ. Không có số hoặc AI không trả lời được thì hiện số ngay tại máy.
+Future<HealthReply> replyHealth({
+  required HealthQuestion question,
+  required String text,
+  required AiBrainProvider brain,
+  required ChatActionContext actions,
+}) async {
+  final summary = await _summary(question);
+  final phone = phoneBrain(brain);
+  if (summary.text.isEmpty || phone == null || !await actions.current()) {
+    return (response: _local(summary), sentNote: null);
+  }
+  actions.onRoute?.call(phoneModel);
+  final prompt = HealthPrompt(summary.text, question.history);
+  AiResponse? reply;
+  try {
+    reply = await phone.generateReply(
+      prompt: text,
+      health: prompt,
+      actions: actions,
+    );
+  } catch (_) {
+    // Số liệu tại máy vẫn trả lời được.
+  }
+  final recipients = prompt.recipients.join(' và ');
+  final sentNote = recipients.isEmpty
+      ? null
+      : 'Đã gửi $recipients: ${summary.label} ›\n${summary.text}';
+  if (reply == null || reply.isError) {
+    return (
+      response: _local(summary, 'Z chưa hỏi được AI nên chỉ hiện số liệu.'),
+      sentNote: sentNote,
+    );
+  }
+  return (
+    response: AiResponse(
+      text: [
+        reply.text,
+        if (summary.notice.isNotEmpty) summary.notice,
+      ].join('\n'),
+      modelUsed: reply.modelUsed,
+      isFallbackUsed: reply.isFallbackUsed,
+    ),
+    sentNote: sentNote,
   );
 }

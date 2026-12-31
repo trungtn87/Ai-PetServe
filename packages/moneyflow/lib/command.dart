@@ -30,6 +30,35 @@ class MoneyCommand {
   );
   static bool bareAmount(String line) => _bare.hasMatch(line);
 
+  static final _asking = RegExp(
+    r'(?:^| )(?:nên|nào|gì|sao|đâu|ai|mấy|bao nhiêu|bao lâu|gợi ý|tư vấn|so sánh|cách)(?= |$|[?!.,])|không$|\?$',
+  );
+  static final _own = RegExp(
+    r'moneyflow|tài chính|thu chi|sổ chi|chi tiêu|số dư|trong ví|công nợ|tiền mặt|ngân sách tháng|sao lưu|'
+    r'(?:^| )(?:trả|còn|đang|mắc) (?:nợ|thẻ)|(?:^| )(?:cho|đi|khoản) vay|cho .+ vay|(?:^| )mượn |chuyển khoản|'
+    r'(?:^| )(?:(?<!mục )tiêu|chi(?! phí| tiết))(?= |$|[?!.,])|^(?:thu|ghi) |'
+    r'nhận lương|lương (?:tháng|của|mình|tôi|anh|em)|thu nhập (?:tháng|của|mình|tôi|anh|em)|'
+    r'còn (?:lại )?(?:bao nhiêu |ít |nhiều )?tiền|tiền (?:của )?(?:mình|tôi|anh|em)(?= |$|[?!.,])|'
+    r'(?:^| )(?:đã|vừa|mới) (?:mua|trả|nộp|đổ|ăn|uống|nhận)|'
+    r'(?:^| )(?:mình|tôi|anh|em) (?:đã |còn |có )?(?:tiết kiệm|để dành|góp)|tiết kiệm (?:được|của|tháng)',
+  );
+  static final _spent = RegExp(
+    r'(?:^| )hết \d|hôm (?:nay|qua)|(?:sáng|trưa|chiều|tối) (?:nay|qua)|(?:tuần|tháng) (?:này|trước)',
+  );
+  static final _price = RegExp(
+    r'\d *(?:đồng|vnd|₫|đ|nghìn|ngàn|triệu|tr|k)(?=$|[ ?!.,])',
+  );
+
+  // "Nên mua xe máy nào tầm 40 triệu" asks for advice. It names a price, but
+  // it is not a record of the owner's money.
+  static bool general(String input) {
+    final line = input.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
+    return _asking.hasMatch(line) &&
+        !_own.hasMatch(line) &&
+        (!_spent.hasMatch(line) ||
+            !_price.hasMatch(line) && !bareAmount(line));
+  }
+
   static MoneyCommand? parse(String input) {
     final text = input.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
     final explicit = RegExp(r'^/?(?:moneyflow|tài chính)(?:\s|$|:)')
@@ -62,6 +91,7 @@ class MoneyCommand {
       if (backup) return const MoneyCommand('z-save');
     }
     if (line == 'income' || line == 'expense') return MoneyCommand(line);
+    if (!explicit && general(line)) return null;
     if (line.contains('nhắc') && RegExp('trả thẻ|trả nợ').hasMatch(line)) {
       final match = RegExp(r'ngày (\d{1,2})(?:$|[ ?.])').firstMatch(line);
       final day = int.tryParse(match?.group(1) ?? '');

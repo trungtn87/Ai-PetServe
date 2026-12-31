@@ -4,6 +4,7 @@ import type { Selection } from '../memory/select.js';
 import { RemoteError } from '../remote/errors.js';
 import { BookStore, uid, type Book, type Draft, type Profile, type Provider, type Settings } from './book.js';
 import { geminiName, type Writer } from './cli.js';
+import { PhoneChat } from './chat.js';
 import { fail, promptOf, validateReport } from './report.js';
 import { type Found, type Unlocker, windowsCli } from './verify.js';
 
@@ -102,7 +103,7 @@ function erase(b: Book, root: string) {
 
 export interface Options {
   store: BookStore;
-  jobs: Pick<AgentService, 'enqueueDraft' | 'stopDraft'>;
+  jobs: Pick<AgentService, 'enqueueDraft' | 'stopDraft'> & { readonly busy?: boolean };
   privateMcp: () => Promise<boolean>;
   paired: (owner: string) => Promise<boolean>;
   notify?: () => Promise<void>;
@@ -116,6 +117,8 @@ export class Assistants {
   readonly now: () => number;
   private readonly writer: Writer;
   private readonly unlocker: Unlocker;
+  /** Câu hỏi từ Chat trên điện thoại. */
+  private readonly chat: PhoneChat;
   private closed = false;
   private test?: {
     id: string;
@@ -137,6 +140,15 @@ export class Assistants {
     this.writer = opts.writer ?? windowsCli.writer;
     this.unlocker = opts.unlocker ?? windowsCli.unlocker;
     this.now = opts.now ?? Date.now;
+    this.chat = new PhoneChat({
+      store: this.store,
+      jobs: opts.jobs,
+      writer: this.writer,
+      gate: (provider) => this.unlocker.view(provider),
+      paired: opts.paired,
+      recall: opts.recall,
+      now: this.now,
+    });
   }
   async start() {
     if (await this.store.read((b) => b.drafts.some(running)))
@@ -151,12 +163,14 @@ export class Assistants {
     this.closed = true;
     this.stopSuggestion();
     this.stopTest();
+    await this.chat.close();
     await this.revoke();
   }
   private async checkPrivacy() {
     if (await this.opts.privateMcp()) fail('Có MCP riêng tư. Z Desk đã chặn cả hai CLI.');
   }
   async revoke() {
+    await this.chat.revoke();
     const pending = await this.store.read((b) => b.drafts.filter(running));
     if (!pending.length) return;
     const revoked = new Set<string>();
@@ -270,6 +284,7 @@ export class Assistants {
     try {
       if (this.closed) return fail('Dịch vụ đã dừng.');
       if (owner.startsWith('phone:') && !(await this.opts.paired(owner))) return fail('Cần ghép lại thiết bị.');
+      if (action.startsWith('chat.')) return await this.chat.request(owner, action, p);
       if (action === 'assistant.capabilities') return this.store.read((b) => ({ enabled: b.settings.enabled, version: 1 }));
       if (owner === 'pc') {
         if (action === 'suggest') return await this.suggest(p);

@@ -22,6 +22,21 @@ class MemoryReply {
   final String title;
   final bool forgetting;
 
+  /// Các điều đã gửi kèm một câu hỏi AI, theo nội dung hiện có trên máy.
+  static Future<MemoryReply> used(SharedMemory memory, List<String> ids) async {
+    await memory.load();
+    final items = [
+      for (final i in memory.items)
+        if (ids.contains(i.id)) i,
+    ];
+    return MemoryReply._(
+      items: items,
+      title: items.length == ids.length
+          ? 'Z gửi kèm ${ids.length} điều cho AI'
+          : 'Z gửi kèm ${ids.length} điều cho AI, ${ids.length - items.length} điều đã quên',
+    );
+  }
+
   /// Chạy lệnh. Ném [SharedMemoryIssue] kèm lời báo khi không lưu được.
   static Future<MemoryReply> run(
     SharedMemory memory,

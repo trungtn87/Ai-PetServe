@@ -6,10 +6,13 @@ import '../../../core/storage/secure_key_storage.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../ai_brain/ai_brain_provider.dart';
 import '../../ai_brain/ai_config.dart';
+import '../../ai_brain/ai_routes.dart';
 import '../../ai_brain/claude_fallback_store.dart';
 import '../../ai_brain/model_catalog.dart';
+import 'model_picker_sheet.dart';
 
-/// Keep local key and configuration management available while AI is paused.
+/// Card for managing the Gemini and Claude keys, model choice from the model
+/// lists, the Claude fallback switch, the prompt and connection tests.
 class AiSettingsCard extends StatefulWidget {
   const AiSettingsCard({
     super.key,
@@ -62,6 +65,10 @@ class _AiSettingsCardState extends State<AiSettingsCard> {
       widget.claudeKeyStorage ?? const FlutterClaudeKeyStorage();
   late final ClaudeFallbackStore _claudeStore =
       widget.claudeStore ?? const ClaudeFallbackStore();
+  ModelCatalog? _ownedCatalog;
+  ModelCatalog get _catalog =>
+      widget.modelCatalog ?? (_ownedCatalog ??= ModelCatalog());
+
   bool _claudeEnabled = false;
   String? _maskedClaudeKey;
   bool _isSavingClaudeKey = false;
@@ -71,7 +78,10 @@ class _AiSettingsCardState extends State<AiSettingsCard> {
   String? _maskedSavedKey;
   bool _isSavingKey = false;
   bool _isSavingConfig = false;
+  bool _isTestingAi = false;
   bool _isClearingChat = false;
+  String? _testStatusMessage;
+  bool _testStatusIsError = false;
 
   @override
   void initState() {
@@ -183,6 +193,23 @@ class _AiSettingsCardState extends State<AiSettingsCard> {
     }
   }
 
+  Future<void> _pickModel(
+    ModelVendor vendor,
+    TextEditingController target,
+  ) async {
+    final picked = await showModelPickerSheet(
+      context: context,
+      catalog: _catalog,
+      vendor: vendor,
+      apiKeyLoader: vendor == ModelVendor.gemini
+          ? widget.keyStorage.readApiKey
+          : _claudeKeys.readClaudeKey,
+      current: target.text.trim(),
+    );
+    if (picked == null || !mounted) return;
+    setState(() => target.text = picked);
+  }
+
   Future<void> _saveApiKey() async {
     if (_isSavingKey) return;
     final raw = _apiKeyController.text.trim();
@@ -285,6 +312,58 @@ class _AiSettingsCardState extends State<AiSettingsCard> {
     }
   }
 
+  Future<void> _testConnection() async {
+    if (_isTestingAi) return;
+    await _saveConfig(silent: true);
+    if (!mounted) return;
+    setState(() {
+      _isTestingAi = true;
+      _testStatusMessage = null;
+    });
+
+    try {
+      // Nút này thử khóa trên điện thoại, nên không đi qua PC.
+      final brain = phoneBrain(widget.aiBrain) ?? widget.aiBrain;
+      final reply = await brain.generateReply(
+        prompt: 'Chào Z, trả lời ngắn 1 câu để xác nhận kết nối thành công nhé.',
+      );
+      if (!mounted) return;
+
+      if (reply.isError) {
+        final code = reply.errorCode ?? 'ERROR';
+        final msg = 'Thất bại [$code]: ${reply.text}';
+        setState(() {
+          _isTestingAi = false;
+          _testStatusIsError = true;
+          _testStatusMessage = msg;
+        });
+        widget.onLog('Test AI thất bại ($code)');
+      } else {
+        final modelLabel = reply.modelUsed ?? 'unknown';
+        final fallbackTag = !reply.isFallbackUsed
+            ? ''
+            : modelLabel.startsWith('claude-')
+            ? ' (dự phòng Claude)'
+            : ' (dự phòng Gemini)';
+        final msg = 'OK [$modelLabel$fallbackTag]: ${reply.text}';
+        setState(() {
+          _isTestingAi = false;
+          _testStatusIsError = false;
+          _testStatusMessage = msg;
+        });
+        widget.onLog('Test AI thành công ($modelLabel$fallbackTag)');
+      }
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isTestingAi = false;
+        _testStatusIsError = true;
+        _testStatusMessage = 'Lỗi không mong muốn: $e';
+      });
+      widget.onLog('Test AI lỗi: $e');
+    }
+  }
+
   Future<void> _clearHistory() async {
     if (_isClearingChat) return;
     setState(() => _isClearingChat = true);
@@ -306,6 +385,7 @@ class _AiSettingsCardState extends State<AiSettingsCard> {
     _claudeKeyController.dispose();
     _claudeModelController.dispose();
     _claudeCapController.dispose();
+    _ownedCatalog?.dispose();
     super.dispose();
   }
 
@@ -329,7 +409,7 @@ class _AiSettingsCardState extends State<AiSettingsCard> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
                     Text(
-                      'Claude dự phòng (tạm tắt)',
+                      'Dùng Claude khi Gemini lỗi',
                       style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w600,
@@ -349,7 +429,10 @@ class _AiSettingsCardState extends State<AiSettingsCard> {
                   ],
                 ),
               ),
-              Switch(value: _claudeEnabled, onChanged: null),
+              Switch(
+                value: _claudeEnabled,
+                onChanged: (value) => setState(() => _claudeEnabled = value),
+              ),
             ],
           ),
           const SizedBox(height: PetServeSpace.sm),
@@ -393,6 +476,8 @@ class _AiSettingsCardState extends State<AiSettingsCard> {
                 child: _ModelField(
                   controller: _claudeModelController,
                   label: 'Model Claude',
+                  onTap: () =>
+                      _pickModel(ModelVendor.claude, _claudeModelController),
                 ),
               ),
               const SizedBox(width: PetServeSpace.sm),
@@ -425,8 +510,8 @@ class _AiSettingsCardState extends State<AiSettingsCard> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             const Text(
-              'AI đang tạm tắt. Z xử lý lệnh trên máy. Khóa và cấu hình vẫn được giữ. '
-              'Phiên dịch, thử kết nối và chọn model trực tuyến đã tạm dừng.',
+              'Z tự làm việc của máy. Câu cần AI thì hỏi AI trên PC khi Z Desk đang bật và đã mở khóa, '
+              'không thì dùng Gemini rồi Claude bằng khóa ở đây. Thu chi và ghi chú riêng không gửi cho AI.',
             ),
             const SizedBox(height: PetServeSpace.md),
             Row(
@@ -559,6 +644,8 @@ class _AiSettingsCardState extends State<AiSettingsCard> {
                   child: _ModelField(
                     controller: _primaryModelController,
                     label: 'Model chính',
+                    onTap: () =>
+                        _pickModel(ModelVendor.gemini, _primaryModelController),
                   ),
                 ),
                 const SizedBox(width: PetServeSpace.sm),
@@ -566,6 +653,10 @@ class _AiSettingsCardState extends State<AiSettingsCard> {
                   child: _ModelField(
                     controller: _fallbackModelController,
                     label: 'Model dự phòng',
+                    onTap: () => _pickModel(
+                      ModelVendor.gemini,
+                      _fallbackModelController,
+                    ),
                   ),
                 ),
               ],
@@ -598,8 +689,14 @@ class _AiSettingsCardState extends State<AiSettingsCard> {
                 const SizedBox(width: PetServeSpace.sm),
                 Expanded(
                   child: FilledButton.tonalIcon(
-                    onPressed: null,
-                    icon: const Icon(Icons.bolt_rounded, size: 18),
+                    onPressed: _isTestingAi ? null : _testConnection,
+                    icon: _isTestingAi
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.bolt_rounded, size: 18),
                     label: const Text(
                       'Test kết nối AI',
                       maxLines: 1,
@@ -609,6 +706,46 @@ class _AiSettingsCardState extends State<AiSettingsCard> {
                 ),
               ],
             ),
+            if (_testStatusMessage != null) ...<Widget>[
+              const SizedBox(height: PetServeSpace.md),
+              Container(
+                padding: const EdgeInsets.all(PetServeSpace.md),
+                decoration: BoxDecoration(
+                  color: _testStatusIsError
+                      ? tokens.dangerSoft
+                      : tokens.successSoft,
+                  borderRadius: BorderRadius.circular(PetServeRadius.sm),
+                  border: Border.all(
+                    color: _testStatusIsError
+                        ? tokens.danger.withValues(alpha: 0.45)
+                        : tokens.success.withValues(alpha: 0.45),
+                  ),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Icon(
+                      _testStatusIsError
+                          ? Icons.error_outline_rounded
+                          : Icons.check_circle_outline_rounded,
+                      size: 18,
+                      color: _testStatusIsError ? tokens.danger : tokens.success,
+                    ),
+                    const SizedBox(width: PetServeSpace.sm),
+                    Expanded(
+                      child: Text(
+                        _testStatusMessage!,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                          color: tokens.textPrimary,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
             const SizedBox(height: PetServeSpace.md),
             Row(
               children: <Widget>[
@@ -644,20 +781,28 @@ class _AiSettingsCardState extends State<AiSettingsCard> {
   }
 }
 
-/// Stored selection, with online lookup disabled.
+/// Read-only model name; tapping it opens the model list.
 class _ModelField extends StatelessWidget {
-  const _ModelField({required this.controller, required this.label});
+  const _ModelField({
+    required this.controller,
+    required this.label,
+    required this.onTap,
+  });
 
   final TextEditingController controller;
   final String label;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     return TextField(
       controller: controller,
       readOnly: true,
-      enabled: false,
-      decoration: InputDecoration(labelText: label),
+      onTap: onTap,
+      decoration: InputDecoration(
+        labelText: label,
+        suffixIcon: const Icon(Icons.arrow_drop_down_rounded),
+      ),
     );
   }
 }

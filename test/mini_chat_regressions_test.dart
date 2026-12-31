@@ -239,17 +239,17 @@ void main() {
     'Kể một câu chuyện về âm nhạc',
     'Phân tích chuyên sâu tài liệu',
   ]) {
-    testWidgets('preserve an unsupported draft locally · $prompt', (
+    testWidgets('AI tắt thì câu chưa hiểu ở lại ô nhập · $prompt', (
       tester,
     ) async {
       final repo = InMemoryChatRepository();
-      final brain = _Brain();
-      await tester.pumpWidget(host(panel(repo, brain: brain)));
+      await tester.pumpWidget(
+        host(panel(repo, brain: const DisabledAiBrain())),
+      );
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), prompt);
       await tester.testTextInput.receiveAction(TextInputAction.send);
       await tester.pumpAndSettle();
-      expect(brain.pending, isEmpty);
       expect(await repo.countMessages(), 0);
       expect(
         tester.widget<TextField>(find.byType(TextField)).controller!.text,
@@ -436,7 +436,6 @@ void main() {
           }
           return null;
         });
-        final brain = _Brain();
         await tester.pumpWidget(
           host(
             SizedBox(
@@ -445,7 +444,7 @@ void main() {
               child: panel(
                 repo,
                 draft: draft,
-                brain: brain,
+                brain: const DisabledAiBrain(),
                 open: overlay ? () async => true : null,
               ),
             ),
@@ -461,7 +460,6 @@ void main() {
         await tester.enterText(find.byType(TextField), 'lúc bảy giờ chiều');
         await tester.tap(find.byIcon(Icons.arrow_upward_rounded));
         await tester.pump();
-        expect(brain.pending, isEmpty);
         expect(draft.text, 'lúc bảy giờ chiều');
         expect(await repo.countMessages(), 0);
         await tester.pumpWidget(const SizedBox());
@@ -538,7 +536,9 @@ void main() {
     addTearDown(
       () => messenger.setMockMethodCallHandler(VoiceInput.channel, null),
     );
-    await tester.pumpWidget(host(panel(repo)));
+    await tester.pumpWidget(
+      host(panel(repo, brain: const DisabledAiBrain())),
+    );
     await tester.pumpAndSettle();
     Future<void> send(String command) async {
       await tester.enterText(find.byType(TextField), command);
@@ -650,7 +650,7 @@ void main() {
     '332dp input Gemini button opens externally only on direct tap, send preserves the draft',
     (tester) async {
       final repo = InMemoryChatRepository();
-      final brain = _Brain();
+      const brain = DisabledAiBrain();
       var externalLaunches = 0;
       await tester.pumpWidget(
         host(
@@ -672,18 +672,15 @@ void main() {
       await tester.tap(button);
       await tester.pump();
       expect(externalLaunches, 1);
-      expect(brain.pending, isEmpty);
       expect(await repo.countMessages(), 0);
       expect(find.text('send this to Z'), findsOneWidget);
       await tester.tap(find.byIcon(Icons.arrow_upward_rounded));
       await tester.pump();
       await tester.pump();
-      expect(brain.pending, isEmpty);
       expect(externalLaunches, 1);
       await tester.tap(button);
       await tester.pump();
       expect(externalLaunches, 2);
-      expect(brain.pending, isEmpty);
       expect(find.text('send this to Z'), findsOneWidget);
       expect(await repo.countMessages(), 0);
       expect(tester.takeException(), isNull);

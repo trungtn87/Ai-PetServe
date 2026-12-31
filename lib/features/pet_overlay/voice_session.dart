@@ -5,10 +5,12 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../actions/coordinator.dart';
 import '../actions/plan.dart';
+import '../ai_brain/chat_question.dart';
 import '../personal_memory/personal_memory_screen.dart';
 import '../remote_desktop/desk_jobs.dart';
 import 'voice_conversation.dart';
 import 'voice_input.dart';
+import 'voice_question.dart';
 
 /// One user-initiated series of Android recognition and speech turns. The
 /// menu and chat share the same native owner, cancellation and approval rules.
@@ -47,6 +49,8 @@ class VoiceSession {
     required VoiceReply Function(VoiceReply reply) present,
     void Function(String draft)? draft,
     void Function(String words)? heard,
+    ChatQuestion? questions,
+    void Function(String modelUsed)? asking,
     DeskJobController? desk,
     Plan? transient,
     String? wakeId,
@@ -76,6 +80,9 @@ class VoiceSession {
         continuous: continuous,
         desk: desk,
         transient: transient,
+        ask: questions == null
+            ? null
+            : (words) => askByVoice(questions, words, onRoute: asking),
         show: (plan, temporary) {
           if (live()) show(plan, temporary);
         },

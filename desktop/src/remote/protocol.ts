@@ -30,6 +30,8 @@ export const ACTIONS = [
   'file.create','file.list','file.music','file.read','file.write','file.finish','file.cancel','file.ack',
   'assistant.capabilities', 'assistant.list', 'assistant.propose', 'assistant.confirm',
   'draft.submit', 'draft.list', 'draft.get', 'draft.revise', 'draft.review', 'draft.cancel',
+  // Câu hỏi từ Chat, AI trên PC trả lời bằng chữ.
+  'chat.ready', 'chat.ask', 'chat.get', 'chat.cancel',
   'job.submit',
   'job.status',
   'job.decide',

@@ -12,20 +12,25 @@ import '../shared_memory/controller.dart';
 import '../shared_memory/model.dart';
 import 'voice_agenda.dart';
 
-/// Only a final recognition result enters this class. No chat, AI or Drive
-/// fallback. A review is returned to the caller as an unsent draft.
+/// Only a final recognition result enters this class. Commands stay local. A
+/// question goes to AI only through [VoiceConversation.ask], and a review is
+/// returned to the caller as an unsent draft.
 class VoiceReply {
   const VoiceReply(
     this.text, {
     this.finish = false,
     this.stopWake = false,
     this.keepDetails = false,
+    this.explained = false,
     this.draft,
     this.note,
   });
   final String text;
   final String? draft, note;
   final bool finish, stopWake, keepDetails;
+
+  /// [text] đã nói rõ vì sao câu còn ở dạng nháp.
+  final bool explained;
 
   // A shortened confirmation must never hide the amount, source, date
   // or destination. Keep the entire question in that case.
@@ -40,6 +45,7 @@ class VoiceReply {
 
   VoiceReply get handsFree {
     if (draft != null) {
+      if (explained) return VoiceReply(text, finish: true);
       return const VoiceReply(
         'Z chưa hiểu lệnh này. Chưa thực hiện.',
         finish: true,
@@ -64,10 +70,14 @@ class VoiceConversation {
     required this.continuous,
     this.desk,
     this.transient,
+    this.ask,
   });
 
   final ActionRunner runner;
-  final (int, int) revision;
+  (int, int) revision;
+
+  /// Hỏi AI một câu Z không tự làm được. Null khi câu phải ở lại máy.
+  final Future<VoiceReply?> Function(String words)? ask;
   final Future<bool> Function() ready;
   final void Function(Plan? plan, bool transient) show;
   final bool continuous;
@@ -212,6 +222,7 @@ class VoiceConversation {
     // A card left in Chat keeps its place. Timers, music and questions about
     // the day still work, and nothing below may replace or edit that card.
     final waiting = _blocks(before) ? before : null;
+    if (Planner.forAi(words)) return _question(words);
     if (Planner.localNotice(words) != null ||
         InterpreterMode.oneTurn(words) ||
         InterpreterMode.after(null, words) != null ||
@@ -262,7 +273,7 @@ class VoiceConversation {
       if (_smallAmount.hasMatch(command)) {
         return _say('Hãy nói lại cả câu, ví dụ chi ăn sáng 35 nghìn.');
       }
-      return _draft(words);
+      return _question(words);
     }
     if (plan.immediate) {
       if (!await current()) return _changed;
@@ -367,6 +378,18 @@ class VoiceConversation {
     if (!await current() || !await _slot.swap(plan, null)) return _changed;
     show(null, false);
     return VoiceReply('Đã bỏ thẻ ${_name(plan)}.', finish: true);
+  }
+
+  Future<VoiceReply> _question(String words) async {
+    final session = revision.$1;
+    final reply = await ask?.call(words);
+    if (reply == null) return _draft(words);
+    // Câu hỏi và câu trả lời vừa vào Chat, nên mốc tin mới nhất đã đổi.
+    final latest = await _slot.repo.revision();
+    if (latest.$1 != session) return _changed;
+    revision = latest;
+    if (reply.draft == null) _last = reply.text;
+    return reply;
   }
 
   VoiceReply _draft(String words) => VoiceReply(

@@ -601,7 +601,7 @@ void main() {
         });
         addTearDown(() => messenger.setMockMethodCallHandler(healthChannel, null));
         await tester.runAsync(() => repo.insertMessage(msg('Công khai mẫu', DateTime.now())));
-        await tester.pumpWidget(host(SizedBox(width: 360, height: 430, child: panel(repo))));
+        await tester.pumpWidget(host(SizedBox(width: 360, height: 430, child: panel(repo, brain: const DisabledAiBrain()))));
         Future<void> settle() async {
           for (var i = 0; i < 6; i++) {
             await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));

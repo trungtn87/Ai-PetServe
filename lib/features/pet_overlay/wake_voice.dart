@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 
 import '../actions/coordinator.dart';
+import '../ai_brain/ai_brain_provider.dart';
+import '../ai_brain/chat_question.dart';
 import '../memory/memory_repository.dart';
 import 'voice_mode.dart';
 import 'voice_session.dart';
@@ -10,8 +12,9 @@ import 'voice_session.dart';
 /// Only the main engine handles detections. Android must grant a fresh,
 /// single-use ticket before any recognition or command can start.
 class WakeVoice {
-  WakeVoice(this.repo);
+  WakeVoice(this.repo, {this.brain = const DisabledAiBrain()});
   final ChatMemoryRepository repo;
+  final AiBrainProvider brain;
   static const channel = MethodChannel('petserve/wake');
   VoiceSession? _session;
 
@@ -47,6 +50,7 @@ class WakeVoice {
     try {
       await session.run(
         wakeId: id,
+        questions: ChatQuestion(repo, brain),
         runner: ActionRunner(ActionSlot(repo)),
         revision: await repo.revision(),
         continuous: await VoiceSettings.menuConversation(),

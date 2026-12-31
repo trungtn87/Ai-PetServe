@@ -7,7 +7,11 @@ class ChatActionContext {
     this.interpreter,
     this.music,
     this.playbackContext,
+    this.onRoute,
   });
+
+  /// Báo ngả đang hỏi, dạng tên mô hình như trong [AiResponse.modelUsed].
+  final void Function(String modelUsed)? onRoute;
   final String? interpreter;
   final Future<String?> Function()? playbackContext;
   final Future<AiResponse> Function(String action, String value)? music;

@@ -445,7 +445,53 @@ class Planner {
     '^(?:$_prefixedNegation|(?:anh |tôi |mình )?$_negation)',
   );
   static bool sensitive(String line) =>
-      _private.hasMatch(line) || MoneyCommand.parse(line) != null;
+      !MoneyCommand.general(line) &&
+      (_private.hasMatch(line) || MoneyCommand.parse(line) != null);
+
+  static final _writing = RegExp(
+    r'^(?:(?:hay|giup minh|giup toi|giup|nho|vui long) )*'
+    r'(?:dich|translate|rut gon|tom tat|giai thich|viet|soan|phan tich (?:chuyen )?sau)(?:[ :]|$)',
+  );
+
+  /// Câu chỉ nhờ AI đọc hoặc viết chữ. Nội dung đi kèm không phải lệnh, nên
+  /// không đưa qua phần xử lý tại máy.
+  static bool forAi(String input) {
+    if (InterpreterMode.after(null, input) != null ||
+        InterpreterMode.service(input)) {
+      return false;
+    }
+    if (_writing.hasMatch(foldVietnamese(normalize(input)))) return true;
+    final lines = input.trim().split('\n');
+    return lines.length > 1 &&
+        !_pasted(input) &&
+        !isLocalTask(lines.first) &&
+        OfflineCommands.read(lines.first) == null;
+  }
+
+  /// Thu chi và ghi chú riêng ở lại điện thoại, kể cả khi nằm giữa câu dài.
+  static bool keepsLocal(String input) =>
+      foldVietnamese(input).contains(RegExp(r'ghi chu (?:rieng|bi mat)')) ||
+      input.split('\n').map(normalize).any((line) => line.isNotEmpty && _money(line));
+
+  // "Mình còn nợ ai" không có số tiền nên phần nhận lệnh thu chi bỏ qua, nhưng
+  // vẫn là chuyện tiền bạc của người dùng.
+  static bool _money(String line) =>
+      sensitive(line) ||
+      _owing.hasMatch(line) && !MoneyCommand.general(line);
+  static final _owing = RegExp(
+    r'(?:còn|đang|mắc) nợ|nợ ai|thẻ tín dụng|chuyển khoản|(?:^| )(?:cho|đi|khoản) vay ',
+  );
+
+  // Phần nào Z tự làm được thì cả câu vẫn do Z xử lý tại máy.
+  static bool _acts(String part) =>
+      _reminder.hasMatch(part) ||
+      _today.hasMatch(part) ||
+      _change.hasMatch(part) ||
+      _lunarIntent(part) ||
+      RegExp('^(?:ghi nhớ |máy tính|z desk|giao .*máy tính)').hasMatch(part) ||
+      OfflineCommands.protected(part) ||
+      OfflineCommands.read(part) != null;
+
   static StepDraft _manual(String text) =>
       StepDraft(Kind.unknown, text)..checked = false;
   static final _reminder = RegExp(
@@ -704,35 +750,14 @@ class Planner {
           r'^(?:hay |giup (?:minh|toi) )?(?:dich|translate|phien dich|'
           r'(?:bat|tat|dung|thoat|ngung) (?:che do )?phien dich)(?:[ :]|$)',
         ).hasMatch(line)) {
-      return 'Phiên dịch đang tạm tắt. Nội dung vẫn ở ô nhập.';
+      return 'Phiên dịch liên tục đang tạm tắt. Gửi từng câu, ví dụ “Dịch sang tiếng Anh: …”.';
     }
     final firstLine = input.split('\n').first;
-    // "Ai gọi mình" asks about a person. "AI trả lời" introduces pasted text.
-    final pastedAi =
-        RegExp(r'^(?:(?:hay|giup minh|giup toi|vui long) )?ai(?:[ :]|$)')
-            .hasMatch(line) &&
-        (InterpreterMode.command(input).startsWith('AI') ||
-            RegExp(r'^ai *(?::|$)').hasMatch(line) ||
-            isLocalTask(input));
-    // A one-line reminder may name a document. Its label is never executed.
-    final reminder =
-        RegExp(r'^(?:nhac|dat (?:loi )?nhac) ').hasMatch(line) &&
-        !RegExp(r'[\n\x60“”"]').hasMatch(input);
-    if (pastedAi ||
-        !reminder &&
-            RegExp(r'\b(?:tai lieu|vi du|van ban|trich dan)\s*[:\n]')
-                .hasMatch(foldVietnamese(input)) ||
+    if (_pasted(input) ||
         RegExp(
           r'^(?:(?:hay|giup minh|giup toi|vui long) )?'
-          r'(?:giao @|(?:rut gon|tom tat|phan tich (?:chuyen sau|sau)|'
-          r'giai thich|vi du|tai lieu|trich dan|noi dung|ket qua (?:tu )?ai|'
-          r'(?:cau )?tra loi cua|chatgpt|gemini|claude)(?:[ :]|$))',
+          r'(?:rut gon|tom tat|phan tich (?:chuyen sau|sau)|giai thich)(?:[ :]|$)',
         ).hasMatch(line) ||
-        RegExp(
-          r'\x60|\b(?:ket qua ai|tra loi cua ai|'
-          r'assistant|chatgpt|gemini|claude|ai)\s*[:\n]',
-          caseSensitive: false,
-        ).hasMatch(foldVietnamese(input)) ||
         input.contains('\n') &&
             !isLocalTask(firstLine) &&
             OfflineCommands.read(firstLine) == null) {
@@ -745,6 +770,36 @@ class Planner {
       return 'Bạn muốn phát bài nào?';
     }
     return null;
+  }
+
+  // Chữ dán từ nơi khác, kể cả câu trả lời của một AI. Không bao giờ là lệnh.
+  static bool _pasted(String input) {
+    final line = foldVietnamese(normalize(input));
+    // "Ai gọi mình" asks about a person. "AI trả lời" introduces pasted text.
+    final pastedAi =
+        RegExp(r'^(?:(?:hay|giup minh|giup toi|vui long) )?ai(?:[ :]|$)')
+            .hasMatch(line) &&
+        (InterpreterMode.command(input).startsWith('AI') ||
+            RegExp(r'^ai *(?::|$)').hasMatch(line) ||
+            isLocalTask(input));
+    // A one-line reminder may name a document. Its label is never executed.
+    final reminder =
+        RegExp(r'^(?:nhac|dat (?:loi )?nhac) ').hasMatch(line) &&
+        !RegExp(r'[\n\x60“”"]').hasMatch(input);
+    return pastedAi ||
+        !reminder &&
+            RegExp(r'\b(?:tai lieu|vi du|van ban|trich dan)\s*[:\n]')
+                .hasMatch(foldVietnamese(input)) ||
+        RegExp(
+          r'^(?:(?:hay|giup minh|giup toi|vui long) )?'
+          r'(?:giao @|(?:vi du|tai lieu|trich dan|noi dung|ket qua (?:tu )?ai|'
+          r'(?:cau )?tra loi cua|chatgpt|gemini|claude)(?:[ :]|$))',
+        ).hasMatch(line) ||
+        RegExp(
+          r'\x60|\b(?:ket qua ai|tra loi cua ai|'
+          r'assistant|chatgpt|gemini|claude|ai)\s*[:\n]',
+          caseSensitive: false,
+        ).hasMatch(foldVietnamese(input));
   }
 
   static bool createAlarm(String input) {
@@ -809,6 +864,12 @@ class Planner {
       if (series != null) return direct(series);
     }
     final segments = line.split(_delimiter);
+    if (segments.length > 1 &&
+        !private &&
+        !isLocalTask(line) &&
+        !segments.any((s) => _acts(s.trim()))) {
+      return null;
+    }
     if (segments.length > 1 && RegExp(r'(?:^| )nếu ').hasMatch(line)) {
       return stop('Z chưa hỗ trợ việc có điều kiện. Hãy gửi từng yêu cầu.');
     }

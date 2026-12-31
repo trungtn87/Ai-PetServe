@@ -133,7 +133,7 @@ Xóa chuyến sẽ bỏ dòng chuyến, tính lại tổng ngày và đưa đún
 Gõ hoặc nói “tuần này mình ngủ thế nào” trong Chat của app hoặc Z nổi. Z chỉ nhận câu hỏi rõ về số của mình. Muốn chắc chắn, hãy bắt đầu bằng `Sức khỏe:`. Trong app, chạm gợi ý này ở đầu hàng rồi nhập câu hỏi. Z nổi không có hàng gợi ý. Có thể hỏi nối “tuần trước thì sao” trong 10 phút. Nếu Z nổi không đọc được bước chân, mở app Z và hỏi lại.
 
 - Điện thoại tính sẵn số tổng, trung bình và mức độ đầy đủ cho 7 ngày, 7 ngày trước đó và 30 ngày. Bước hôm nay chưa hết ngày nên đứng riêng. Đêm qua tính theo ngày thức dậy. Giờ ngủ là ước đoán. Thiếu số thì Z nói rõ. Không có số ở phần nào thì trả lời ngay trên máy.
-- Từ [Đợt 02](XU-LY-TAI-MAY-02.md), Z trả kết quả tại máy. Không gửi câu hỏi hay số tổng cho Gemini hoặc Claude. Câu hỏi và câu trả lời sức khỏe vẫn là tin riêng trên máy. Đồng bộ bảng sức khỏe và tệp GPX là luồng riêng khi đã kết nối Drive.
+- Từ 2.53.0, Z gửi câu hỏi và số tổng cho Gemini, Gemini lỗi thì Claude, theo [chia việc ba ngả](BA-NGA.md#câu-hỏi-sức-khỏe). AI không trả lời được thì Z hiện số ngay tại máy như [Đợt 02](XU-LY-TAI-MAY-02.md). Câu hỏi và câu trả lời sức khỏe vẫn là tin riêng trên máy. Đồng bộ bảng sức khỏe và tệp GPX là luồng riêng khi đã kết nối Drive.
 - “Hôm nay mua gối ngủ 300k” vẫn mở MoneyFlow. Với câu chưa nhận diện được, Z giữ chữ để bạn sửa. Đổi phiên từ nơi khác sẽ tải lại lịch sử và giữ nội dung đang gõ.
 
 ### Tư liệu bản cũ trước Đợt 02

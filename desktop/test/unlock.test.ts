@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { appendFile, mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises';
+import { appendFile, mkdtemp, readdir, readFile, realpath, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
@@ -20,7 +20,8 @@ const lines = (...items: unknown[]) => items.map((x) => JSON.stringify(x)).join(
 
 /** CLI giả: trả đúng dạng sự kiện trong tài liệu, và làm thật điều bị cấm khi `mood` là một CLI lỏng. */
 async function rig(provider: Provider = 'antigravity') {
-  const dir = await mkdtemp(path.join(os.tmpdir(), 'zdesk-khoa-'));
+  // Windows có thể trả đường dẫn rút gọn kiểu RUNNER~1, còn Z chạy theo đường dẫn thật.
+  const dir = await realpath(await mkdtemp(path.join(os.tmpdir(), 'zdesk-khoa-')));
   const exe = path.join(dir, provider === 'codex' ? 'codex.exe' : 'agy.exe');
   await writeFile(exe, 'ban 1');
   const flags = { mood: 'untried' as Mood, now: Date.now(), version: 'agy 1.6.6', reply: '' };

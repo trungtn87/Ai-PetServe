@@ -76,6 +76,79 @@ class MemoryReply {
   }
 }
 
+/// Dòng báo điều Z vừa tự nhớ, kèm nút Hoàn tác. Đọc chữ từ kho theo mã, nên
+/// điều đã quên không còn hiện ở đây.
+class AutoMemoryLine extends StatefulWidget {
+  const AutoMemoryLine({super.key, required this.memory, required this.id});
+  final SharedMemory memory;
+  final String id;
+
+  @override
+  State<AutoMemoryLine> createState() => _AutoMemoryLineState();
+}
+
+class _AutoMemoryLineState extends State<AutoMemoryLine> {
+  String _notice = '';
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (!widget.memory.loaded) unawaited(widget.memory.load());
+  }
+
+  Future<void> _undo() async {
+    setState(() => _busy = true);
+    try {
+      await widget.memory.forget(widget.id);
+      _notice = '';
+    } on SharedMemoryIssue catch (e) {
+      _notice = e.message;
+    }
+    if (mounted) setState(() => _busy = false);
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: widget.memory,
+    builder: (context, _) {
+      if (!widget.memory.loaded) return const SizedBox.shrink();
+      final item = widget.memory.items
+          .where((i) => i.id == widget.id)
+          .firstOrNull;
+      const small = TextStyle(fontSize: 12);
+      if (item == null) {
+        return const Padding(
+          padding: EdgeInsets.only(top: 6),
+          child: Text('Đã bỏ điều vừa nhớ.', style: small),
+        );
+      }
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            children: [
+              Text('Đã nhớ: ${item.text}', style: small),
+              TextButton(
+                key: Key('undo-memory-${widget.id}'),
+                style: TextButton.styleFrom(
+                  padding: EdgeInsets.zero,
+                  alignment: Alignment.centerLeft,
+                ),
+                onPressed: _busy ? null : () => unawaited(_undo()),
+                child: const Text('Hoàn tác', style: small),
+              ),
+            ],
+          ),
+          if (_notice.isNotEmpty) Text(_notice, style: small),
+        ],
+      );
+    },
+  );
+}
+
 class MemoryReplyCard extends StatefulWidget {
   const MemoryReplyCard({
     super.key,

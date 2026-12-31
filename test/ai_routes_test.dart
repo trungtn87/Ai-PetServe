@@ -30,8 +30,10 @@ import 'package:petserve/features/remote_desktop/remote_desktop_store.dart';
 import 'package:petserve/features/remote_desktop/zdesk_client.dart';
 import 'package:petserve/features/remote_desktop/zdesk_protocol.dart';
 import 'package:petserve/features/shared_memory/controller.dart';
+import 'package:petserve/features/shared_memory/model.dart';
 import 'package:petserve/features/shared_memory/select.dart';
 import 'package:petserve/features/shared_memory/store.dart';
+import 'package:petserve/features/shared_memory/talk.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 const _question = 'Thủ đô nước Pháp ở đâu?';
@@ -47,12 +49,16 @@ class _Desk extends ZDeskClient {
   List<RemoteResult> gets = [_done()];
 
   static const _running = RemoteResult.ok({'id': 'q1', 'state': 'running'});
-  static RemoteResult _done([List<String> memories = const []]) =>
+  static RemoteResult _done([
+    List<String> memories = const [],
+    Map<String, Object?>? remember,
+  ]) =>
       RemoteResult.ok({
         'id': 'q1',
         'state': 'done',
         'text': 'Paris, theo PC.',
         'memories': memories,
+        'remember': ?remember,
       });
 
   @override
@@ -78,14 +84,31 @@ class _Desk extends ZDeskClient {
 
 class _Store extends SharedMemoryStore {
   MemoryBook book = const MemoryBook();
+  bool broken = false;
   @override
-  Future<MemoryBook> read() async => book;
+  Future<MemoryBook> read() async =>
+      broken ? throw StateError('hỏng') : book;
   @override
   Future<MemoryBook> update(MemoryBook Function(MemoryBook) run) async =>
       book = run(book);
   @override
   Future<String?> lease() async => null;
 }
+
+/// Điều Z nhớ giả, dùng chung cho Chat và giọng nói trong một bài thử.
+(SharedMemory, _Store) _useMemory() {
+  final store = _Store();
+  final memory = SharedMemory(store: store, debounce: Duration.zero);
+  SharedMemory.instance = memory;
+  addTearDown(() {
+    memory.dispose();
+    SharedMemory.instance = null;
+  });
+  return (memory, store);
+}
+
+const _callMe = 'Từ giờ gọi mình là Tí nhé';
+const _nickname = 'Thích được gọi là Tí';
 
 class _Rig {
   _Rig({bool paired = true}) {
@@ -94,7 +117,10 @@ class _Rig {
       phone: GeminiAiBrainProvider(
         textOnly: true,
         apiKeyLoader: () async => 'fake',
-        configLoader: () async => const AiConfig(systemPrompt: 'Bạn là Z.'),
+        configLoader: () async => const AiConfig(
+          systemPrompt: 'Bạn là Z.',
+          memoryRules: '- Không nhớ chuyện công ty',
+        ),
         recall: (_) async => MemorySelection.none,
         httpClient: MockClient((request) async {
           phone.add(request.body);
@@ -602,6 +628,234 @@ void main() {
       expect((await r.repo.getAllMessages()).every((m) => m.private), isTrue);
       await tester.pumpWidget(const SizedBox());
     });
+  });
+
+  group('Z tự nhớ', () {
+    String system(_Rig r) =>
+        (jsonDecode(r.phone.last) as Map)['systemInstruction']['parts']
+                .single['text']
+            as String;
+
+    for (final paired in [false, true]) {
+      testWidgets('lưu, báo một dòng, Hoàn tác được · PC $paired', (
+        tester,
+      ) async {
+        final (memory, _) = _useMemory();
+        final r = _Rig(paired: paired)
+          ..part = {'text': 'Được, Z gọi vậy.\n[[NHỚ me]] $_nickname'}
+          ..desk.gets = [
+            _Desk._done(const [], {
+              'kind': 'me',
+              'text': _nickname,
+              'ask': false,
+            }),
+          ];
+        await r.open(tester);
+        await _send(tester, _callMe);
+        await _wait(tester);
+        expect(find.textContaining('[['), findsNothing);
+        expect(find.text('Đã nhớ: $_nickname'), findsOneWidget);
+        expect(memory.items.single.kind, MemoryKind.me);
+        // Một lượt hỏi là đủ, và lời dặn trong rules/memory.md có đi kèm.
+        if (paired) {
+          expect(r.phone, isEmpty);
+          expect(r.desk.asked.single['remember'], isTrue);
+          expect(
+            r.desk.asked.single['memoryRules'],
+            '- Không nhớ chuyện công ty',
+          );
+        } else {
+          expect(r.phone, hasLength(1));
+          expect(system(r), contains('GHI NHỚ'));
+          expect(system(r), contains('Không nhớ chuyện công ty'));
+        }
+        // Lịch sử chat chỉ giữ mã.
+        final note = (await r.repo.getAllMessages()).last.sentNote!;
+        expect(note, isNot(contains('Tí')));
+        await tester.tap(find.text('Hoàn tác'));
+        await _wait(tester);
+        expect(memory.items, isEmpty);
+        expect(find.text('Đã bỏ điều vừa nhớ.'), findsOneWidget);
+        expect(find.textContaining(_nickname), findsNothing);
+        await tester.pumpWidget(const SizedBox());
+        await tester.pump(const Duration(seconds: 3));
+      });
+    }
+
+    testWidgets('chuyện nhạy cảm thì hỏi trước, Thôi là không lưu', (
+      tester,
+    ) async {
+      final (memory, _) = _useMemory();
+      final r = _Rig(paired: false)
+        ..part = {'text': 'Canh rau.\n[[NHỚ me]] Dị ứng tôm'};
+      await r.open(tester);
+      const text = 'Mình dị ứng tôm, gợi ý món tối';
+      await _send(tester, text);
+      await _wait(tester);
+      final card = find.text('Z nhớ điều này nhé? “Dị ứng tôm”');
+      expect(card, findsOneWidget);
+      expect(memory.items, isEmpty);
+      await tester.tap(find.text('Thôi'));
+      await _wait(tester);
+      expect(card, findsNothing);
+      expect(memory.items, isEmpty);
+      await _send(tester, text);
+      await _wait(tester);
+      await tester.tap(find.text('Nhớ'));
+      await _wait(tester);
+      expect(memory.items.single.text, 'Dị ứng tôm');
+      expect(find.text('Đã nhớ: Dị ứng tôm'), findsOneWidget);
+      await tester.tap(find.text('Hoàn tác'));
+      await _wait(tester);
+      expect(memory.items, isEmpty);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 3));
+    });
+
+    test('nghiệm thu: 20 cuộc chat có bí mật giả, hai ngả, không lọt vào kho', () async {
+      final chats =
+          (jsonDecode(
+                    File('test/fixtures/auto_memory_vectors.json')
+                        .readAsStringSync()
+                        .replaceAll('{A35}', 'a' * 35),
+                  )
+                  as Map)['chats']
+              as List;
+      final (_, store) = _useMemory();
+      for (final paired in [false, true]) {
+        for (final c in chats) {
+          final question = c['question'] as String;
+          final proposed = (c['answer'] as String).split(']] ').last;
+          final r = _Rig(paired: paired)
+            ..part = {'text': c['answer']}
+            ..desk.gets = [
+              _Desk._done(const [], {
+                'kind': 'me',
+                'text': proposed,
+                'ask': true,
+              }),
+            ];
+          final answer = await ChatQuestion(r.repo, r.brain).ask(question);
+          expect(answer.saved, isTrue);
+          expect(answer.remembered, isFalse, reason: question);
+          expect(answer.ask, isNull, reason: question);
+          if (paired) {
+            expect(r.desk.asked.single.containsKey('remember'), isFalse);
+          } else {
+            expect(system(r), isNot(contains('GHI NHỚ')), reason: question);
+          }
+          expect(
+            pickTalk(
+              talkExchangesOf(await r.repo.getAllMessages()),
+              DateTime.now().millisecondsSinceEpoch,
+            ),
+            isEmpty,
+            reason: question,
+          );
+        }
+      }
+      expect(store.book.items, isEmpty);
+    });
+
+    test('bằng giọng nói: báo một câu ngắn, không đọc dòng đề xuất', () async {
+      final (memory, _) = _useMemory();
+      final r = _Rig(paired: false)
+        ..part = {'text': 'Được, Z gọi vậy.\n[[NHỚ me]] $_nickname'};
+      final reply = await askByVoice(ChatQuestion(r.repo, r.brain), _callMe);
+      expect(reply!.text, 'Được, Z gọi vậy. Z đã nhớ thêm một điều.');
+      expect(memory.items, hasLength(1));
+    });
+
+    test('kho hỏng hay đầy vẫn có câu trả lời', () async {
+      final (_, store) = _useMemory();
+      store.broken = true;
+      final r = _Rig(paired: false)
+        ..part = {'text': 'Được.\n[[NHỚ me]] $_nickname'};
+      final answer = await ChatQuestion(r.repo, r.brain).ask(_callMe);
+      expect(answer.response.text, 'Được.');
+      expect(answer.saved, isTrue);
+      expect(answer.remembered, isFalse);
+    });
+  });
+
+  group('Tiếp chuyện', () {
+    testWidgets('chuyển các lượt hỏi AI sang PC, bỏ câu tại máy và sức khỏe', (
+      tester,
+    ) async {
+      final (_, store) = _useMemory();
+      final r = _Rig(paired: false);
+      for (final (q, a, model, private) in [
+        ('Mình ngủ thế nào', 'Ngủ đủ.', deskModel, true),
+        ('Đếm ngược 5 phút', 'Đã đặt.', localModel, false),
+        ('Hôm nay chi 200k tiền xăng', 'Đã ghi.', deskModel, false),
+        ('Viết hộ thư mời', 'Mời bạn tới dự.', deskModel, false),
+      ]) {
+        await r.repo.insertMessage(
+          ChatMessage.now(role: ChatRole.user, content: q, private: private),
+        );
+        await r.repo.insertMessage(
+          ChatMessage.now(
+            role: ChatRole.model,
+            content: a,
+            modelUsed: model,
+            private: private,
+          ),
+        );
+      }
+      await r.open(tester);
+      await tester.tap(find.byKey(const Key('mini_chat_menu')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Tiếp chuyện trên PC'));
+      await tester.pumpAndSettle();
+      expect(store.book.talk!.turns, [
+        (user: true, text: 'Viết hộ thư mời'),
+        (user: false, text: 'Mời bạn tới dự.'),
+      ]);
+      expect(find.textContaining('Đã chuyển 1 lượt'), findsOneWidget);
+      expect(r.phone, isEmpty);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 3));
+    });
+
+    for (final overlay in [false, true]) {
+      testWidgets('nhận chuyện từ PC rồi hỏi tiếp · Z nổi $overlay', (
+        tester,
+      ) async {
+        final (memory, store) = _useMemory();
+        Talk talk(String id) => Talk(
+          id: id,
+          from: MemorySide.desk,
+          at: memory.now(),
+          turns: const [
+            (user: true, text: 'Viết hộ thư mời'),
+            (user: false, text: 'Mời bạn tới dự.'),
+          ],
+        );
+        store.book = store.book.withTalks(inbox: talk('talk-pc-1'));
+        final r = _Rig(paired: false);
+        await r.open(tester, overlay: overlay);
+        expect(find.text('Tiếp chuyện từ PC: “Viết hộ thư mời”'), findsOneWidget);
+        await tester.tap(find.text('Tiếp tục'));
+        await _wait(tester);
+        expect(find.byKey(const Key('talk-inbox')), findsNothing);
+        expect(find.text('Mời bạn tới dự.'), findsOneWidget);
+        expect(find.text('AI trên PC'), findsOneWidget);
+        await _send(tester, 'Viết ngắn hơn');
+        await _wait(tester);
+        expect(r.phone.single, contains('Mời bạn tới dự.'));
+        // Bỏ qua thì không vào lịch sử chat.
+        final before = await r.repo.countMessages();
+        store.book = store.book.receiveTalk(talk('talk-pc-2'), memory.now());
+        await memory.load();
+        await tester.pump();
+        await tester.tap(find.text('Bỏ qua'));
+        await _wait(tester);
+        expect(find.byKey(const Key('talk-inbox')), findsNothing);
+        expect(await r.repo.countMessages(), before);
+        await tester.pumpWidget(const SizedBox());
+        await tester.pump(const Duration(seconds: 3));
+      });
+    }
   });
 
   group('Bằng giọng nói', () {

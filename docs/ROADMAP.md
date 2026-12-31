@@ -1,5 +1,7 @@
 # PetServe Z · Lộ trình trợ lý cá nhân
 
+[Bộ nhớ chung điện thoại và PC · Đợt 2 · 2.54.0+4098, Z Desk 0.10.0](owner/BO-NHO-CHUNG-2.md) · Z tự lưu điều đáng nhớ khi trò chuyện, báo một dòng kèm Hoàn tác. Chuyện đang nói ở máy này nói tiếp được ở máy kia. Z Desk có thêm trang Trò chuyện. PR nháp, chưa thử với AI thật, chờ thử điện thoại, PC và duyệt.
+
 [Android 2 · Chia việc ba ngả · 2.53.0+4097, Z Desk 0.9.0](owner/BA-NGA.md) · Việc Z tự làm được thì làm tại máy, câu cần AI hỏi AI trên PC, PC tắt thì hỏi AI trên điện thoại. Mỗi câu trả lời ghi rõ ngả. PR nháp, chưa thử với khóa thật, chờ thử điện thoại, PC và duyệt.
 
 [Z Desk 1 · Mở khóa AI trên PC · Z Desk 0.8.0](../desktop/TRO-LY.md#mở-khóa-ai-trên-pc) · Thêm bài kiểm tra CLI trong Việc → Kết nối, đạt thì trợ lý soạn được và dùng chung Điều Z nhớ. Sửa cách đọc tên mô hình và tham số Antigravity theo tài liệu mới. PR nháp, chưa chạy với CLI thật, chờ thử trên Windows và duyệt.

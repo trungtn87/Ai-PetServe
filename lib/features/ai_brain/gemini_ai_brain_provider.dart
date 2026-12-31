@@ -11,6 +11,7 @@ import '../drive_hub/drive_hub_service.dart';
 import '../rules/drive_config_sync.dart';
 import '../rules/owner_rules.dart';
 import '../shared_memory/controller.dart';
+import '../shared_memory/remember.dart';
 import '../shared_memory/select.dart';
 import '../alarm/data/alarm_platform.dart';
 import '../alarm/domain/manage_alarm_tool.dart';
@@ -218,6 +219,12 @@ class GeminiAiBrainProvider implements AiBrainProvider {
       health != null,
     );
 
+    // Chỉ Chat và giọng nói mới tự nhớ. Câu có chuyện riêng thì không nhờ AI.
+    final remember =
+        textOnly &&
+        health == null &&
+        interpreter == null &&
+        mayRemember(trimmedPrompt);
     final recalled = health == null && interpreter == null
         ? await recall?.call(trimmedPrompt)
         : null;
@@ -229,6 +236,7 @@ class GeminiAiBrainProvider implements AiBrainProvider {
           systemPrompt: config.systemPrompt,
           memory: recalled?.text ?? '',
           ownerRules: config.rules,
+          remember: remember ? config.memoryRules : null,
           includeDriveTools: hubConfigured && !textOnly,
           includeMusic:
               !textOnly && actions?.music != null && interpreter == null,
@@ -304,6 +312,7 @@ class GeminiAiBrainProvider implements AiBrainProvider {
           }
           return _finalizeOutcome(
             recalled: recalled,
+            remember: remember,
             outcome: outcome,
             model: model,
             isFallbackUsed: i > 0,
@@ -400,6 +409,7 @@ class GeminiAiBrainProvider implements AiBrainProvider {
       }
       return _finalizeOutcome(
         recalled: recalled,
+        remember: remember,
         outcome: claudeOutcome,
         model: claude.model,
         isFallbackUsed: true,
@@ -546,6 +556,7 @@ class GeminiAiBrainProvider implements AiBrainProvider {
     DriveHubService? hubService,
     int? primaryStatusCode,
     MemorySelection? recalled,
+    bool remember = false,
   }) async {
     if (outcome.functionCalls.isNotEmpty) {
       if (hubService == null &&
@@ -577,8 +588,11 @@ class GeminiAiBrainProvider implements AiBrainProvider {
       );
     }
 
+    final (:text, :proposal) = remember
+        ? extractProposal(outcome.text!)
+        : (text: outcome.text!, proposal: null);
     return AiResponse(
-      text: outcome.text!,
+      text: text,
       suggestedMood: PetMood.happy,
       modelUsed: model,
       isFallbackUsed: isFallbackUsed,
@@ -590,6 +604,7 @@ class GeminiAiBrainProvider implements AiBrainProvider {
         // Để dòng "Dùng 3 điều Z nhớ" dưới câu trả lời biết đó là điều nào.
         if (recalled != null && recalled.items.isNotEmpty)
           'memories': [for (final i in recalled.items) i.id],
+        'remember': ?proposal,
       },
     );
   }
@@ -855,6 +870,7 @@ class GeminiAiBrainProvider implements AiBrainProvider {
     required String systemPrompt,
     required String memory,
     String ownerRules = '',
+    String? remember,
     required bool includeDriveTools,
     required bool includeMusic,
     String? playbackContext,
@@ -911,6 +927,10 @@ class GeminiAiBrainProvider implements AiBrainProvider {
       effectiveSystem = effectiveSystem.isEmpty
           ? memory
           : '$effectiveSystem\n\n$memory';
+    }
+
+    if (remember != null) {
+      effectiveSystem = '$effectiveSystem\n\n${rememberPrompt(remember)}'.trim();
     }
 
     if (effectiveSystem.isNotEmpty) {

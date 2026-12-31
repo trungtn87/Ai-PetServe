@@ -24,6 +24,8 @@ import '../../shared_memory/chat_card.dart';
 import '../../shared_memory/commands.dart';
 import '../../shared_memory/controller.dart';
 import '../../shared_memory/model.dart';
+import '../../shared_memory/remember.dart';
+import '../../shared_memory/talk.dart';
 import '../../shared_memory/screen.dart';
 import '../../music/music_commands.dart';
 import '../../memory/interpreter_mode.dart';
@@ -619,6 +621,9 @@ class _MiniChatPanelState extends State<MiniChatPanel>
     }
     _watchHistory();
     unawaited(_loadHistory());
+    // App tự khớp mỗi 20 giây. Z nổi chỉ khớp khi mở khung chat.
+    final memory = SharedMemory.instance;
+    unawaited(widget.onOpenApp != null ? memory.sync() : memory.load());
   }
 
   @override
@@ -691,6 +696,8 @@ class _MiniChatPanelState extends State<MiniChatPanel>
         _plan = null;
         _transient = null;
         _memoryReply = null;
+        _askMemory = null;
+        _keptMemory = null;
         _cancelVoice();
         _requestId++;
         _isSending = false;
@@ -1221,6 +1228,8 @@ class _MiniChatPanelState extends State<MiniChatPanel>
     setState(() {
       _voiceNotice = '';
       _heldByDesk = null;
+      _askMemory = null;
+      _keptMemory = null;
       _askingLabel = _askingAi;
       _isSending = true;
       _petMood = PetMood.thinking;
@@ -1228,6 +1237,7 @@ class _MiniChatPanelState extends State<MiniChatPanel>
     _scrollToBottom();
 
     AiResponse? reply;
+    JudgedMemory? askMemory;
     var saved = false;
     try {
       final answer = await _questions.ask(
@@ -1244,6 +1254,7 @@ class _MiniChatPanelState extends State<MiniChatPanel>
       );
       reply = answer.response;
       saved = answer.saved;
+      askMemory = answer.ask;
     } catch (_) {
       // Báo chung ở dưới, không ghi nội dung câu hỏi ra nhật ký.
     }
@@ -1271,8 +1282,11 @@ class _MiniChatPanelState extends State<MiniChatPanel>
     if (!mounted || requestId != _requestId) return;
     setState(() {
       _isSending = false;
+      _askMemory = askMemory;
       _petMood = saved ? PetMood.happy : PetMood.idle;
     });
+    // Thẻ hỏi chiếm chỗ của danh sách, nên kéo lại xuống câu trả lời.
+    if (askMemory != null) _scrollToBottom();
     _happyRevertTimer = Timer(const Duration(seconds: 3), () {
       if (mounted && !_isSending) setState(() => _petMood = PetMood.idle);
     });
@@ -1288,6 +1302,127 @@ class _MiniChatPanelState extends State<MiniChatPanel>
     });
     _draft.giveBack(raw, 'Đã dừng chờ AI.');
   }
+
+  /// Điều Z hỏi trước khi nhớ, và mã sau khi người dùng bấm Nhớ. Chỉ ở RAM.
+  JudgedMemory? _askMemory;
+  String? _keptMemory;
+
+  Future<void> _keepMemory(JudgedMemory asked) async {
+    try {
+      final item = await SharedMemory.instance.add(
+        asked.text,
+        kind: asked.kind,
+      );
+      if (!mounted) return;
+      setState(() {
+        _askMemory = null;
+        _keptMemory = item.id;
+      });
+    } on SharedMemoryIssue catch (e) {
+      if (mounted) setState(() => _voiceNotice = e.message);
+    }
+  }
+
+  /// Chuyển vài lượt gần nhất sang trang Trò chuyện của Z Desk.
+  Future<void> _sendTalk() async {
+    final memory = SharedMemory.instance;
+    var notice = 'Chưa chuyển được. Hãy thử lại.';
+    try {
+      final snapshot = await widget.memoryRepository.readConversation();
+      final turns = pickTalk(talkExchangesOf(snapshot.messages), memory.now());
+      if (turns.isEmpty) {
+        notice =
+            'Chưa có lượt hỏi AI nào chuyển được trong 12 giờ qua. Tin về tiền bạc và sức khỏe không đi theo.';
+      } else {
+        await memory.sendTalk(turns);
+        notice =
+            'Đã chuyển ${turns.length ~/ 2} lượt gần nhất. Trên PC, mở Z Desk, trang Trò chuyện rồi bấm Tiếp tục.';
+      }
+    } catch (_) {
+      // Báo chung ở trên, không ghi nội dung chat ra nhật ký.
+    }
+    if (mounted) setState(() => _voiceNotice = notice);
+  }
+
+  Future<void> _takeTalk(Talk talk, {required bool accept}) async {
+    try {
+      final taken = await SharedMemory.instance.takeTalk(talk.id);
+      if (taken == null || !accept) return;
+      final repository = widget.memoryRepository;
+      final session = (await repository.forReply()).session;
+      for (final turn in taken.turns) {
+        await repository.insertMessageIfSession(
+          ChatMessage.now(
+            role: turn.user ? ChatRole.user : ChatRole.model,
+            content: turn.text,
+            modelUsed: turn.user ? null : deskModel,
+          ),
+          session,
+        );
+      }
+      ConversationEvents.changed();
+      await widget.bridge?.send(
+        OverlayMessage.now(type: OverlayMessageType.chatUpdated),
+      );
+      if (mounted) await _loadHistory();
+    } catch (_) {
+      if (mounted) {
+        setState(() => _voiceNotice = 'Chưa mở được chuyện từ PC. Hãy thử lại.');
+      }
+    }
+  }
+
+  Widget _talkCard(MiniChatPalette palette) => ListenableBuilder(
+    listenable: SharedMemory.instance,
+    builder: (context, _) {
+      final talk = SharedMemory.instance.inbox;
+      if (talk == null) return const SizedBox.shrink();
+      final first = talk.turns[talk.turns.length - 2].text;
+      return _noteCard(
+        palette,
+        key: const Key('talk-inbox'),
+        text: 'Tiếp chuyện từ PC: “$first”',
+        actions: [
+          TextButton(
+            onPressed: () => unawaited(_takeTalk(talk, accept: false)),
+            child: const Text('Bỏ qua'),
+          ),
+          TextButton(
+            onPressed: () => unawaited(_takeTalk(talk, accept: true)),
+            child: const Text('Tiếp tục'),
+          ),
+        ],
+      );
+    },
+  );
+
+  Widget _noteCard(
+    MiniChatPalette palette, {
+    required Key key,
+    required String text,
+    required List<Widget> actions,
+  }) => Container(
+    key: key,
+    margin: const EdgeInsets.fromLTRB(10, 6, 10, 0),
+    padding: const EdgeInsets.fromLTRB(12, 8, 6, 0),
+    decoration: BoxDecoration(
+      color: palette.petBubbleBg,
+      borderRadius: BorderRadius.circular(12),
+      border: Border.all(color: palette.petBubbleBorder),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          text,
+          maxLines: 3,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(color: palette.petBubbleText, fontSize: 13),
+        ),
+        Wrap(alignment: WrapAlignment.end, children: actions),
+      ],
+    ),
+  );
 
   Future<void> _showUsedMemories(List<String> ids) async {
     final reply = await MemoryReply.used(SharedMemory.instance, ids);
@@ -1400,6 +1535,7 @@ class _MiniChatPanelState extends State<MiniChatPanel>
               children: <Widget>[
                 _buildHeader(palette, tokens),
                 Divider(height: 1, thickness: 1, color: palette.cardBorder),
+                if (!_deskOn) _talkCard(palette),
                 Expanded(
                   child: _memoryReply != null
                       ? MemoryReplyCard(
@@ -1448,6 +1584,7 @@ class _MiniChatPanelState extends State<MiniChatPanel>
                 ),
                 if (!_commands &&
                     widget.showQuickChips &&
+                    _askMemory == null &&
                     !_deskOn &&
                     _plan == null &&
                     _transient == null)
@@ -1467,6 +1604,31 @@ class _MiniChatPanelState extends State<MiniChatPanel>
                           ),
                   ),
                 if (_draft.held.isNotEmpty) _heldDraft(),
+                if (_askMemory case final JudgedMemory asked)
+                  _noteCard(
+                    palette,
+                    key: const Key('ask-memory'),
+                    text: 'Z nhớ điều này nhé? “${asked.text}”',
+                    actions: [
+                      TextButton(
+                        onPressed: () => setState(() => _askMemory = null),
+                        child: const Text('Thôi'),
+                      ),
+                      TextButton(
+                        onPressed: () => unawaited(_keepMemory(asked)),
+                        child: const Text('Nhớ'),
+                      ),
+                    ],
+                  ),
+                if (_keptMemory case final String id)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    child: AutoMemoryLine(
+                      key: ValueKey(id),
+                      memory: SharedMemory.instance,
+                      id: id,
+                    ),
+                  ),
                 // An unknown command is already in the input, ready to edit.
                 if (_voiceNotice.isNotEmpty &&
                     _voiceHeard.isNotEmpty &&
@@ -1665,6 +1827,7 @@ class _MiniChatPanelState extends State<MiniChatPanel>
               if (value == 'voiceMode') {
                 unawaited(_refreshVoiceSettings(choose: true));
               }
+              if (value == 'talk') unawaited(_sendTalk());
               if (value == 'open') unawaited(_openApp());
               if (value == 'clear') unawaited(_clearConversation());
             },
@@ -1676,6 +1839,11 @@ class _MiniChatPanelState extends State<MiniChatPanel>
                 value: 'voiceMode',
                 child: Text('Chế độ mic'),
               ),
+              if (_messages.isNotEmpty)
+                const PopupMenuItem(
+                  value: 'talk',
+                  child: Text('Tiếp chuyện trên PC'),
+                ),
               if (widget.onOpenApp != null)
                 const PopupMenuItem(value: 'open', child: Text('Vào app')),
               const PopupMenuItem(
@@ -1789,6 +1957,7 @@ class _MiniChatPanelState extends State<MiniChatPanel>
   }) {
     final copied = _copiedMessageIndex == index;
     final used = isUser ? const <String>[] : usedMemories(message);
+    final remembered = isUser ? null : savedMemory(message);
     return Align(
       alignment: isUser ? Alignment.centerRight : Alignment.centerLeft,
       child: Container(
@@ -1832,6 +2001,12 @@ class _MiniChatPanelState extends State<MiniChatPanel>
                   ),
                   if (message.private && message.sentNote != null)
                     SentNote(message.sentNote!),
+                  if (remembered != null)
+                    AutoMemoryLine(
+                      key: ValueKey('auto-$remembered'),
+                      memory: SharedMemory.instance,
+                      id: remembered,
+                    ),
                   if (used.isNotEmpty)
                     TextButton(
                       style: TextButton.styleFrom(

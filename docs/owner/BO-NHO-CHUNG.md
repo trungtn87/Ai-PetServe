@@ -4,7 +4,7 @@
 
 [Lộ trình](../ROADMAP.md) · [Quyết định](DECISIONS.md) · [Z Desk](../../desktop/README.md#điều-z-nhớ)
 
-Điện thoại và PC mỗi bên giữ đủ một bản **Điều Z nhớ**. Hai bản gặp nhau qua thư mục PetServe Z trên Google Drive, và qua Tailscale khi cả hai cùng bật. Đợt này chạy không cần AI. Từ Z Desk 0.8.0, AI trên PC dùng danh sách khi soạn báo cáo, sau khi [mở khóa trên PC](../../desktop/TRO-LY.md#mở-khóa-ai-trên-pc). Từ 2.53.0, câu hỏi trong Chat và giọng nói cũng kèm danh sách này, xem [chia việc ba ngả](BA-NGA.md).
+Điện thoại và PC mỗi bên giữ đủ một bản **Điều Z nhớ**. Hai bản gặp nhau qua thư mục PetServe Z trên Google Drive, và qua Tailscale khi cả hai cùng bật. Đợt này chạy không cần AI. Từ Z Desk 0.8.0, AI trên PC dùng danh sách khi soạn báo cáo, sau khi [mở khóa trên PC](../../desktop/TRO-LY.md#mở-khóa-ai-trên-pc). Từ 2.53.0, câu hỏi trong Chat và giọng nói cũng kèm danh sách này, xem [chia việc ba ngả](BA-NGA.md). Từ 2.54.0, Z tự lưu điều đáng nhớ và nói tiếp chuyện giữa hai máy, xem [Đợt 2](BO-NHO-CHUNG-2.md).
 
 ## Cách dùng
 

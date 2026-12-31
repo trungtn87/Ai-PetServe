@@ -1,4 +1,5 @@
 import '../remote_desktop/desk_chat.dart';
+import '../shared_memory/remember.dart';
 import 'ai_brain_provider.dart';
 import 'gemini_ai_brain_provider.dart';
 import 'models/ai_response.dart';
@@ -52,14 +53,20 @@ class AiRouter implements AiBrainProvider {
         peer,
         prompt.trim(),
         history: contextMemories,
+        memoryRules: mayRemember(prompt)
+            ? (await phone.configLoader()).memoryRules
+            : null,
         current: actions?.current,
       );
       switch (answer) {
-        case DeskAnswered(:final text, :final memories):
+        case DeskAnswered(:final text, :final memories, :final remember):
           return AiResponse(
             text: text,
             modelUsed: deskModel,
-            metadata: {if (memories.isNotEmpty) 'memories': memories},
+            metadata: {
+              if (memories.isNotEmpty) 'memories': memories,
+              'remember': ?remember,
+            },
           );
         case DeskSilent(:final reason):
           return AiResponse(

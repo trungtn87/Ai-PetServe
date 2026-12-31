@@ -12,6 +12,7 @@ import 'package:petserve/features/shared_memory/drive.dart';
 import 'package:petserve/features/shared_memory/link.dart';
 import 'package:petserve/features/shared_memory/model.dart';
 import 'package:petserve/features/shared_memory/store.dart';
+import 'package:petserve/features/shared_memory/talk.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import '../fakes/fake_google.dart';
@@ -25,6 +26,11 @@ class FakeDesk {
   final calls = <String>[];
   int largest = 0;
 
+  /// Phần tiếp chuyện. Z Desk 0.9 không có nên `hello` không nhắc tới.
+  bool talks = false;
+  Talk? talk, inbox;
+  String talkSeen = '';
+
   /// Giữ PC chưa trả lời lệnh cuối, để thử việc xảy ra giữa lúc khớp.
   Completer<void>? hold;
 
@@ -36,7 +42,17 @@ class FakeDesk {
           'hash': memoryDigest(items),
           'count': items.length,
           'syncedAt': syncedAt,
+          if (talks)
+            'talk': {
+              'id': talk?.id ?? '',
+              'got': inbox?.id ?? '',
+              'seen': talkSeen,
+            },
         };
+      case 'talk':
+        inbox = Talk.parse(p['talk']) ?? inbox;
+        if (talk?.id == p['seen']) talk = null;
+        return {'talk': talk};
       case 'list':
         final after = p['after']! as String;
         final rest = items.where((i) => i.id.compareTo(after) > 0).toList();
@@ -197,6 +213,94 @@ void main() {
     open.clear();
     api.dispose();
     await dir.delete(recursive: true);
+  });
+
+  final turns = <TalkTurn>[
+    (user: true, text: 'Viết hộ thư mời'),
+    (user: false, text: 'Mời bạn tới dự.'),
+  ];
+  Talk fromDesk(String id, int at) =>
+      Talk(id: id, from: MemorySide.desk, at: at, turns: turns);
+
+  test('tiếp chuyện qua Tailscale: hai chiều, gửi một lần, nhận một lần', () async {
+    desk.talks = true;
+    final phone = make(drive: false);
+    await phone.sendTalk(turns);
+    await phone.sync();
+    expect(desk.inbox!.turns, turns);
+    expect(desk.inbox!.from, MemorySide.phone);
+    desk.calls.clear();
+    await phone.sync();
+    expect(desk.calls, isNot(contains('talk')), reason: 'PC đã nhận');
+    // PC bấm Tiếp tục: điện thoại bỏ bản đang giữ.
+    desk
+      ..talkSeen = desk.inbox!.id
+      ..inbox = null;
+    await phone.sync();
+    expect(phone.book.talk, isNull);
+    expect(desk.calls, isNot(contains('talk')));
+
+    desk.talk = fromDesk('talk-pc-1', clock);
+    await phone.sync();
+    expect(phone.inbox!.turns, turns);
+    // App và Z nổi cùng hiện: chỉ bên bấm trước lấy được.
+    final overlay = make(drive: false);
+    await overlay.load();
+    expect(overlay.inbox, isNotNull);
+    expect((await phone.takeTalk('talk-pc-1'))!.turns, turns);
+    expect(await overlay.takeTalk('talk-pc-1'), isNull);
+    expect(phone.inbox, isNull);
+    await phone.sync();
+    expect(desk.talk, isNull, reason: 'PC biết điện thoại đã xem');
+    expect(desk.largest, lessThan(16000));
+  });
+
+  test('Z Desk bản cũ không bị gọi lệnh lạ, ghi nhớ vẫn khớp', () async {
+    final phone = make(drive: false);
+    desk.add('Nhớ từ PC', clock);
+    await phone.sendTalk(turns);
+    await phone.sync();
+    expect(desk.calls, isNot(contains('talk')));
+    expect(texts(phone), ['Nhớ từ PC']);
+    expect(phone.problem, isNull);
+  });
+
+  test('tiếp chuyện qua Drive khi PC tắt, quá 12 giờ thì xóa khỏi tệp', () async {
+    final phone = make(link: false);
+    await phone.sync();
+    await phone.sendTalk(turns);
+    await phone.sync();
+    expect(Talk.parse(snapshot(phoneMemoryFile)['talk'])!.turns, turns);
+    void deskTalk(Object talk) {
+      deskWrites(const []);
+      final n = node(deskMemoryFile)!;
+      n.content = jsonEncode({
+        ...jsonDecode(n.content) as Map<String, dynamic>,
+        'talk': talk,
+      });
+    }
+
+    deskTalk(fromDesk('talk-pc-1', clock));
+    await phone.sync();
+    expect(phone.inbox!.id, 'talk-pc-1');
+    await phone.takeTalk('talk-pc-1');
+    // Tệp cũ trên Drive không đưa chuyện đã xem trở lại.
+    for (final (talk, id) in [
+      (fromDesk('talk-pc-1', clock), null),
+      (fromDesk('talk-pc-0', clock - 5), null),
+      ({'id': 'x'}, null),
+      (fromDesk('talk-pc-2', clock + 5), 'talk-pc-2'),
+    ]) {
+      deskTalk(talk);
+      await phone.sync();
+      expect(phone.inbox?.id, id);
+      expect(phone.problem, isNull);
+    }
+    clock += talkKeep.inMilliseconds + 6;
+    expect(phone.inbox, isNull);
+    await phone.sync();
+    expect(node(phoneMemoryFile)!.content, isNot(contains('Mời bạn')));
+    expect(jsonEncode(phone.book), isNot(contains('Mời bạn')));
   });
 
   test('Drive: app tạo cả hai tệp, chỉ ghi tệp của mình, không ghi lại khi không đổi', () async {

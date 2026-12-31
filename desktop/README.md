@@ -8,6 +8,10 @@ Z Desk là phần của Z chạy trên máy tính. Mốc D1: chạy MCP server c
 
 Từ 0.7.0, trang **Điều Z nhớ** hiện cùng danh sách ghi nhớ với điện thoại: thêm, sửa, ghim, tắt tạm, quên và lấy lại trong 7 ngày. Cần **Bật nhận lệnh** ở trang Điều khiển từ xa. Hai máy khớp qua Tailscale khi cùng bật. Để khớp cả khi điện thoại đang tắt, cài Google Drive cho máy tính và chọn thư mục "PetServe Z" ở trang Việc. Kho trên máy là `zdesk.memory.json`, nằm cạnh tệp trạng thái và ngoài Git. Xem [cách dùng, giới hạn và nghiệm thu](../docs/owner/BO-NHO-CHUNG.md).
 
+## Trò chuyện
+
+Từ 0.10.0, trang **Trò chuyện** hỏi AI trên PC ngay trong Z Desk. Cần **Bật nhận lệnh**, bật Trợ lý và [mở khóa AI](TRO-LY.md#mở-khóa-ai-trên-pc). Bấm **Tiếp chuyện trên điện thoại** để chuyển tối đa 3 lượt gần nhất. Chuyện từ điện thoại hiện ở đầu trang với nút **Tiếp tục**. Nội dung chỉ nằm trong bộ nhớ tạm 12 giờ. Phần chuyển đi được lưu cùng Điều Z nhớ tới khi máy kia nhận, tối đa 12 giờ. Xem [cách dùng, giới hạn và nghiệm thu](../docs/owner/BO-NHO-CHUNG-2.md).
+
 ## Trợ lý soạn báo cáo · 0.6.0
 
 Mở **Điều khiển từ xa → Bật nhận lệnh**, rồi **Việc → Kết nối → Cài đặt AI cho trợ lý**. Công tắc ban đầu tắt. AI mặc định là Antigravity với Gemini. Có thể chọn Codex qua ChatGPT, cho phép từng AI và đặt riêng cho một trợ lý. Chỉ áp dụng cho việc soạn chữ. Từ 0.8.0, mở khóa AI bằng nút **Kiểm tra và mở khóa** trong Kết nối. Xem [cách mở khóa, giới hạn và cách tắt](TRO-LY.md). Bản cũ trên Actions chưa có phần này.

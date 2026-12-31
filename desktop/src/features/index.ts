@@ -1,6 +1,7 @@
 import { officeFeature } from './office.js';
 import { agentFeature } from './agent.js';
 import { memoryFeature } from './memory.js';
+import { talkFeature } from './talk.js';
 import { mcpFeature } from './mcp.js';
 import { noticesFeature } from './notices.js';
 import { remoteFeature } from './remote.js';
@@ -9,7 +10,7 @@ import { uiFeature } from './ui.js';
 import type { Command, Feature } from './types.js';
 
 /** Mọi chức năng của Z Desk, theo thứ tự hiện trong hướng dẫn. Thêm chức năng mới ở đây. */
-export const FEATURES: readonly Feature[] = [uiFeature, mcpFeature, remoteFeature, noticesFeature, agentFeature, memoryFeature, startupFeature, officeFeature];
+export const FEATURES: readonly Feature[] = [uiFeature, mcpFeature, remoteFeature, noticesFeature, agentFeature, talkFeature, memoryFeature, startupFeature, officeFeature];
 
 export function findCommand(name: string, features: readonly Feature[] = FEATURES): Command | undefined {
   for (const feature of features) {

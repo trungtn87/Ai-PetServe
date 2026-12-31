@@ -183,9 +183,11 @@ class SharedMemory extends ChangeNotifier {
 
   // ---- Đồng bộ ----
 
+  /// Đang khớp dở thì hẹn lại, để điều vừa lưu không nằm chờ tới lần mở app.
   void syncSoon() {
     _soon?.cancel();
-    if (_live) _soon = Timer(debounce, () => unawaited(sync()));
+    if (!_live) return;
+    _soon = Timer(debounce, () => busy ? syncSoon() : unawaited(sync()));
   }
 
   /// Khi app đang mở: hỏi PC mỗi [every], Drive mỗi 3 phút.

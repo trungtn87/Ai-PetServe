@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -23,6 +24,9 @@ class FakeDesk {
   bool on = true, old = false;
   final calls = <String>[];
   int largest = 0;
+
+  /// Giữ PC chưa trả lời lệnh cuối, để thử việc xảy ra giữa lúc khớp.
+  Completer<void>? hold;
 
   Map<String, Object?> _run(Map<String, Object?> p, int now) {
     switch (p['op']) {
@@ -74,6 +78,7 @@ class FakeDesk {
     }
     final sent = jsonEncode(params);
     calls.add(params['op']! as String);
+    if (params['op'] == 'done') await hold?.future;
     if (sent.length > largest) largest = sent.length;
     final p = Map<String, Object?>.from(jsonDecode(sent) as Map);
     if (!canJoinMemory(space, p['space']! as String)) {
@@ -118,6 +123,7 @@ void main() {
     String file = 'a.db',
     bool drive = true,
     bool link = true,
+    Duration debounce = const Duration(days: 1),
   }) {
     final state = RemoteDesktopState.fresh()
       ..role = RemoteRole.main
@@ -137,7 +143,7 @@ void main() {
             )
           : null,
       now: () => clock,
-      debounce: const Duration(days: 1),
+      debounce: debounce,
     );
     open.add(memory);
     return memory;
@@ -321,6 +327,26 @@ void main() {
       expect(fresh.items, hasLength(3));
     },
   );
+
+  test('điều lưu trong lúc đang khớp vẫn được gửi sau đó, không chờ mở lại app', () async {
+    final phone = make(
+      drive: false,
+      debounce: const Duration(milliseconds: 5),
+    );
+    desk.hold = Completer();
+    await phone.add('Điều thứ nhất');
+    for (var i = 0; i < 100 && !desk.calls.contains('done'); i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+    expect(phone.busy, isTrue);
+    await phone.add('Điều thứ hai');
+    await Future<void>.delayed(const Duration(milliseconds: 30));
+    desk.hold!.complete();
+    for (var i = 0; i < 100 && desk.items.length < 2; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
+    expect(desk.items, hasLength(2));
+  });
 
   test('Tailscale: chỉ trao đổi mục lệch, gói nhỏ, hai bên giống nhau, PC cũ thì bỏ qua', () async {
     final phone = make(drive: false);

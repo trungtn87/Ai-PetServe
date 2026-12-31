@@ -384,7 +384,7 @@ class GeminiAiBrainProvider implements AiBrainProvider {
         return _translationError;
       }
       return _finalizeOutcome(
-            recalled: recalled,
+        recalled: recalled,
         outcome: claudeOutcome,
         model: claude.model,
         isFallbackUsed: true,

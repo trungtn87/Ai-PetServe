@@ -4,23 +4,64 @@ import '../health/health_question.dart';
 import '../memory/conversation_events.dart';
 import '../memory/memory_repository.dart';
 import '../memory/models/chat_message.dart';
+import '../shared_memory/controller.dart';
+import '../shared_memory/remember.dart';
+import '../shared_memory/talk.dart';
 import 'ai_brain_provider.dart';
 import 'ai_routes.dart';
 import 'models/ai_response.dart';
 
-/// Ghi chú dưới câu trả lời: mã các điều Z nhớ đã gửi kèm, không phải nội dung,
-/// để điều đã quên không còn sót lại trong lịch sử chat.
-const _usedPrefix = 'memories:';
+/// Ghi chú dưới câu trả lời: mã các điều Z nhớ đã gửi kèm và điều vừa tự nhớ,
+/// không phải nội dung, để điều đã quên không còn sót lại trong lịch sử chat.
+const _usedPrefix = 'memories:', _savedMark = ';saved:';
 
-List<String> usedMemories(ChatMessage message) {
+String? _memoryNote(ChatMessage message) {
   final note = message.sentNote;
-  if (message.private || note == null || !note.startsWith(_usedPrefix)) {
-    return const [];
-  }
-  return note.substring(_usedPrefix.length).split(',');
+  return message.private || note == null || !note.startsWith(_usedPrefix)
+      ? null
+      : note.substring(_usedPrefix.length);
 }
 
-typedef ChatAnswer = ({AiResponse response, bool saved});
+List<String> usedMemories(ChatMessage message) => [
+  for (final id
+      in (_memoryNote(message) ?? '').split(_savedMark).first.split(','))
+    if (id.isNotEmpty) id,
+];
+
+/// Mã điều Z đã tự nhớ từ lượt này.
+String? savedMemory(ChatMessage message) {
+  final parts = (_memoryNote(message) ?? '').split(_savedMark);
+  return parts.length == 2 ? parts[1] : null;
+}
+
+/// Các lượt hỏi AI trong Chat, để chuyển sang PC. Bỏ câu Z tự làm tại máy, câu
+/// sức khỏe và chuyện tiền bạc.
+List<TalkExchange> talkExchangesOf(List<ChatMessage> messages) => [
+  for (var i = 1; i < messages.length; i++)
+    if (messages[i - 1] case final asked when asked.role == ChatRole.user)
+      if (messages[i] case final answer
+          when answer.role == ChatRole.model &&
+              answer.modelUsed != null &&
+              answer.modelUsed != localModel)
+        (
+          question: asked.content,
+          answer: answer.content,
+          at: answer.createdAt,
+          private:
+              asked.private ||
+              answer.private ||
+              Planner.keepsLocal(asked.content),
+        ),
+];
+
+/// [remembered] là true khi Z vừa tự nhớ một điều. [ask] là điều Z muốn hỏi
+/// trước khi nhớ, chỉ giữ trong RAM.
+typedef ChatAnswer = ({
+  AiResponse response,
+  bool saved,
+  bool remembered,
+  JudgedMemory? ask,
+});
 
 /// Một câu cần AI, dùng chung cho Chat và giọng nói. Chỉ lưu vào lịch sử khi có
 /// câu trả lời, nên lỗi mạng không để lại câu hỏi lẻ trong Chat.
@@ -54,6 +95,9 @@ class ChatQuestion {
       onRoute: onRoute,
     );
 
+    ChatAnswer done(AiResponse response, {bool saved = false}) =>
+        (response: response, saved: saved, remembered: false, ask: null);
+
     final AiResponse reply;
     String? note;
     if (health != null) {
@@ -79,7 +123,7 @@ class ChatQuestion {
     }
     if (!await current() ||
         reply.isError && !(keepErrors?.call() ?? false)) {
-      return (response: reply, saved: false);
+      return done(reply);
     }
 
     final private = health != null;
@@ -92,7 +136,20 @@ class ChatQuestion {
       ),
       snapshot.session,
     );
-    if (question == null) return (response: reply, saved: false);
+    if (question == null) return done(reply);
+
+    String? remembered;
+    JudgedMemory? ask;
+    if (reply.metadata['remember'] case final MemoryProposal proposal
+        when !reply.isError && !private) {
+      final memory = SharedMemory.instance;
+      final result = await memory.consider(proposal, text);
+      remembered = result.saved?.id;
+      ask = result.ask;
+      if (remembered != null) {
+        note = '${note ?? _usedPrefix}$_savedMark$remembered';
+      }
+    }
     final answer = await repository.insertMessageIfSession(
       ChatMessage.now(
         role: ChatRole.model,
@@ -105,7 +162,17 @@ class ChatQuestion {
       snapshot.session,
     );
     ConversationEvents.changed();
-    return (response: reply, saved: answer != null);
+    if (answer == null && remembered != null) {
+      // Không còn câu trả lời để kèm nút Hoàn tác, nên không giữ điều này.
+      await SharedMemory.instance.forget(remembered);
+      remembered = null;
+    }
+    return (
+      response: reply,
+      saved: answer != null,
+      remembered: remembered != null,
+      ask: answer == null ? null : ask,
+    );
   }
 
   /// Bỏ các lượt cũ có chuyện tiền bạc cùng câu trả lời của chúng.

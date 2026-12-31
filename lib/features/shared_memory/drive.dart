@@ -6,6 +6,7 @@ import '../../core/storage/google_drive_storage.dart';
 import '../google_drive/drive_api_client.dart';
 import 'model.dart';
 import 'store.dart';
+import 'talk.dart';
 
 const phoneMemoryFile = 'chung-dien-thoai.v1.json';
 const deskMemoryFile = 'chung-may-tinh.v1.json';
@@ -21,6 +22,7 @@ class MemorySnapshot {
     required this.savedAt,
     required this.syncedAt,
     required this.items,
+    this.talk,
   });
 
   factory MemorySnapshot.parse(String raw, MemorySide side) {
@@ -54,6 +56,7 @@ class MemorySnapshot {
         savedAt: saved,
         syncedAt: synced,
         items: parseMemoryItems(json['items']),
+        talk: Talk.parse(json['talk']),
       );
     } on SharedMemoryIssue {
       throw bad('có mục sai dạng');
@@ -65,6 +68,9 @@ class MemorySnapshot {
   final int savedAt, syncedAt;
   final List<MemoryItem> items;
 
+  /// Chuyện máy ghi tệp muốn nói tiếp ở máy kia. Bản cũ bỏ qua phần này.
+  final Talk? talk;
+
   String encode() {
     final text = jsonEncode({
       'v': 1,
@@ -73,6 +79,7 @@ class MemorySnapshot {
       'savedAt': savedAt,
       'syncedAt': syncedAt,
       'items': items,
+      'talk': ?talk,
     });
     if (utf8.encode(text).length >= maxMemoryFileBytes) {
       throw const SharedMemoryIssue(
@@ -160,13 +167,15 @@ class MemoryDrive {
       }
       final at = now();
       var book = await store.update((b) {
-        var next = b.copyWith(space: space, items: tidyMemories(b.items, at));
+        var next = b
+            .copyWith(space: space, items: tidyMemories(b.items, at))
+            .expireTalks(at);
         if (own != null) {
           next = next
               .absorb(own.items, now: at, mySync: 0, theirSync: 0)
               .copyWith(
                 phoneFile: _mark(phone!),
-                written: memoryStamp(own.items),
+                written: memoryStamp(own.items, own.talk),
               );
         }
         if (theirs != null) {
@@ -177,20 +186,23 @@ class MemoryDrive {
                 mySync: next.syncedAt,
                 theirSync: theirs.syncedAt,
               )
-              .copyWith(deskFile: _mark(desk!), syncedAt: at);
+              .copyWith(deskFile: _mark(desk!), syncedAt: at)
+              .receiveTalk(theirs.talk, at);
         }
         return next;
       });
-      String encode(MemorySide side, List<MemoryItem> items) => MemorySnapshot(
+      String encode(MemorySide side, List<MemoryItem> items, [Talk? talk]) =>
+          MemorySnapshot(
         space: space,
         by: side,
         savedAt: at,
         syncedAt: book.syncedAt,
         items: items,
+        talk: talk,
       ).encode();
       if (phone == null || book.written != book.stamp) {
         final stamp = book.stamp;
-        final text = encode(MemorySide.phone, book.items);
+        final text = encode(MemorySide.phone, book.items, book.talk);
         if (!await allowed()) return;
         phone = phone == null
             ? await api.createText(

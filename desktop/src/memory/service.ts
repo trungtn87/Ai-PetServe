@@ -1,11 +1,15 @@
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
 import { RemoteError } from '../remote/errors.js';
 import { canJoin, fileOf, overwriteSnapshot, readSnapshot, SPACE, stampOf, type Snapshot } from './drive.js';
 import {
-  absent, addItem, alwaysChars, changeItem, digest, isActive, isLive, MAX_ALWAYS, MAX_LIVE, MemoryError, mergeAll, parseItems, tidy, versionOf,
-  type Change, type Item,
+  absent, addItem, alwaysChars, changeItem, digest, isActive, isLive, MAX_ALWAYS, MAX_LIVE, MemoryError, mergeAll, newItemId, parseItems, tidy, versionOf,
+  type Change, type Item, type Kind,
 } from './model.js';
 import { search, select, type Selection } from './select.js';
 import type { MemoryBook, MemoryStore } from './store.js';
+import { parseTalk, talkAlive, type Talk, type TalkTurn } from './talk.js';
+import { memoryRules } from './remember.js';
 
 export const POLL_MS = 60_000;
 const REFRESH_MS = 10 * 60_000;
@@ -81,6 +85,7 @@ export class SharedMemory {
     // Xóa chữ của mục quên quá hạn cả khi không có gì mới từ điện thoại.
     await store.update((book) => {
       book.items = tidy(book.items, this.now());
+      this.expire(book);
     });
     const folder = await this.options.folder();
     if (!folder) {
@@ -109,6 +114,7 @@ export class SharedMemory {
         if (!book.space && own?.space === phone.space) this.absorb(book, own.items, now, 0, now);
         book.space = phone.space;
         this.absorb(book, phone.items, now, book.syncedAt, phone.syncedAt);
+        this.receive(book, phone.talk);
         book.syncedAt = now;
         book.driveAt = now;
         return true;
@@ -121,13 +127,13 @@ export class SharedMemory {
     }
     const book = await store.read();
     if (book.space === '') return;
-    const mark = JSON.stringify(book.items);
+    const mark = markOf(book);
     if (this.written === undefined) {
       const own = await readSnapshot(folder, 'desk').catch(() => undefined);
-      if (own && own.space === book.space) this.written = JSON.stringify(own.items);
+      if (own && own.space === book.space) this.written = markOf(own);
     }
     if (this.written !== mark) {
-      const snapshot: Snapshot = { v: 1, space: book.space, by: 'desk', savedAt: this.now(), syncedAt: book.syncedAt, items: book.items };
+      const snapshot: Snapshot = { v: 1, space: book.space, by: 'desk', savedAt: this.now(), syncedAt: book.syncedAt, items: book.items, ...(book.talk && { talk: book.talk }) };
       if (!(await overwriteSnapshot(folder, snapshot))) throw new MemoryError('Tệp bộ nhớ của PC trên Drive vừa mất. Mở app điện thoại để tạo lại.');
       this.written = mark;
     }
@@ -156,6 +162,72 @@ export class SharedMemory {
       book.items = [];
       book.syncedAt = now;
     });
+  }
+
+  // ---- Tiếp chuyện ----
+
+  private expire(book: MemoryBook): void {
+    if (!talkAlive(book.talk, this.now())) delete book.talk;
+    if (!talkAlive(book.inbox, this.now())) delete book.inbox;
+  }
+
+  private receive(book: MemoryBook, talk: Talk | undefined): void {
+    if (talkAlive(talk, this.now()) && talk.from === 'phone' && talk.at > (book.talkSeen?.at ?? 0) && talk.at >= (book.inbox?.at ?? 0)) book.inbox = talk;
+  }
+
+  /** Để sẵn chuyện cho điện thoại lấy, qua Tailscale hoặc Drive. */
+  async sendTalk(turns: TalkTurn[]): Promise<{ drive: boolean }> {
+    await this.options.store.update((book) => {
+      book.talk = { id: newItemId(), from: 'desk', at: this.now(), turns };
+    });
+    await this.sync();
+    return { drive: this.drive.state === 'ok' };
+  }
+
+  /** Chuyện đang chờ và chuyện đã gửi mà điện thoại chưa nhận. */
+  async talks(): Promise<{ inbox?: Talk; sent?: Talk }> {
+    const book = await this.options.store.read();
+    return {
+      ...(talkAlive(book.inbox, this.now()) && { inbox: book.inbox }),
+      ...(talkAlive(book.talk, this.now()) && { sent: book.talk }),
+    };
+  }
+
+  /** Nhận hoặc bỏ qua chuyện từ điện thoại. Chỉ lần đầu trả về nội dung. */
+  takeTalk(id: unknown): Promise<Talk | undefined> {
+    return this.options.store.update((book) => {
+      const talk = book.inbox;
+      if (!talk || talk.id !== id) return undefined;
+      book.talkSeen = { id: talk.id, at: talk.at };
+      delete book.inbox;
+      return talk;
+    });
+  }
+
+  // ---- Z tự nhớ ----
+
+  async items(): Promise<Item[]> {
+    return tidy((await this.options.store.read()).items, this.now());
+  }
+
+  async remember(text: string, kind: Kind): Promise<Item> {
+    const item = await this.options.store.update((book) => {
+      const next = addItem(book.items, 'desk', this.now(), { text, kind });
+      book.items = next.items;
+      return next.item;
+    });
+    void this.sync();
+    return item;
+  }
+
+  /** rules/memory.md trong thư mục Drive: điều Z được và không được nhớ. */
+  async rules(): Promise<string> {
+    try {
+      const folder = await this.options.folder();
+      return folder ? memoryRules(await readFile(path.join(folder, 'rules', 'memory.md'), 'utf8')) : '';
+    } catch {
+      return '';
+    }
   }
 
   /** Lấy điều liên quan để gửi kèm câu hỏi. Lỗi kho không được chặn việc của AI. */
@@ -265,7 +337,8 @@ export class SharedMemory {
       case 'hello': {
         if (space && absent(book.syncedAt, now)) await this.setAside(now);
         const b = await store.read();
-        return { space: b.space, hash: digest(b.items), count: b.items.length, syncedAt: b.syncedAt };
+        // Có trường talk nghĩa là Z Desk này biết lệnh talk.
+        return { space: b.space, hash: digest(b.items), count: b.items.length, syncedAt: b.syncedAt, talk: { id: talkAlive(b.talk, now) ? b.talk.id : '', got: b.inbox?.id ?? '', seen: b.talkSeen?.id ?? '' } };
       }
       case 'list':
         return page(p.after);
@@ -303,6 +376,17 @@ export class SharedMemory {
         void this.sync();
         return { hash };
       }
+      case 'talk': {
+        // Trao đổi chuyện hai bên đang gửi nhau, kèm mã chuyện mỗi bên đã nhận.
+        const reply = await store.update((b) => {
+          this.expire(b);
+          this.receive(b, parseTalk(p.talk));
+          if (typeof p.seen === 'string' && b.talk?.id === p.seen) delete b.talk;
+          return { talk: b.talk ?? null };
+        });
+        void this.sync();
+        return reply;
+      }
       case 'done': {
         // Điện thoại báo đã ghép xong cả kho: danh sách mã đầy đủ của nó khớp dấu vân tay này.
         if (typeof p.hash !== 'string' || p.hash !== digest(book.items)) return { ok: false };
@@ -318,6 +402,9 @@ export class SharedMemory {
     }
   }
 }
+
+/** Phần được ghi lên Drive, để chỉ ghi khi có gì đổi. */
+const markOf = (b: { items: Item[]; talk?: Talk }) => JSON.stringify([b.items, b.talk ?? null]);
 
 /** Mục chờ xem lại mà kho chưa có câu y hệt. */
 function leftover(book: MemoryBook): Item[] {

@@ -1,0 +1,1530 @@
+{
+ "_": "Dùng chung cho Dart và TypeScript. Dữ liệu giả.",
+ "now": 1800000000000,
+ "extract": [
+  {
+   "name": "không có đề xuất",
+   "raw": "Hà Nội.",
+   "text": "Hà Nội.",
+   "proposal": null
+  },
+  {
+   "name": "một dòng ở cuối",
+   "raw": "Được, Z gọi vậy.\n\n[[NHỚ me]] Thích được gọi là Tí",
+   "text": "Được, Z gọi vậy.",
+   "proposal": {
+    "kind": "me",
+    "text": "Thích được gọi là Tí",
+    "ask": false
+   }
+  },
+  {
+   "name": "hỏi trước",
+   "raw": "Rõ rồi.\n[[HỎI me]] Đang trả góp xe",
+   "text": "Rõ rồi.",
+   "proposal": {
+    "kind": "me",
+    "text": "Đang trả góp xe",
+    "ask": true
+   }
+  },
+  {
+   "name": "chữ thường, in đậm",
+   "raw": "Ừ.\n**[[nhớ how]] Viết ngắn thôi**",
+   "text": "Ừ.",
+   "proposal": {
+    "kind": "how",
+    "text": "Viết ngắn thôi",
+    "ask": false
+   }
+  },
+  {
+   "name": "dấu rời",
+   "raw": "Ừ.\n[[NHỚ now]] Đang chờ thử bản mới",
+   "text": "Ừ.",
+   "proposal": {
+    "kind": "now",
+    "text": "Đang chờ thử bản mới",
+    "ask": false
+   }
+  },
+  {
+   "name": "viết liền cuối câu",
+   "raw": "Xong rồi. [[NHỚ project]] Dự án 22Mau dùng màu cam",
+   "text": "Xong rồi.",
+   "proposal": {
+    "kind": "project",
+    "text": "Dự án 22Mau dùng màu cam",
+    "ask": false
+   }
+  },
+  {
+   "name": "hai dòng thì lấy dòng đầu",
+   "raw": "A.\n[[NHỚ me]] Một\n[[NHỚ me]] Hai",
+   "text": "A.",
+   "proposal": {
+    "kind": "me",
+    "text": "Một",
+    "ask": false
+   }
+  },
+  {
+   "name": "nhóm lạ thì bỏ dòng",
+   "raw": "A.\n[[NHỚ nhà]] Một",
+   "text": "A.",
+   "proposal": null
+  },
+  {
+   "name": "chưa đóng ngoặc",
+   "raw": "A.\n[[NHỚ me",
+   "text": "A.",
+   "proposal": null
+  },
+  {
+   "name": "chỉ có đề xuất",
+   "raw": "[[NHỚ me]] Thích trà",
+   "text": "Z đã rõ.",
+   "proposal": {
+    "kind": "me",
+    "text": "Thích trà",
+    "ask": false
+   }
+  },
+  {
+   "name": "ngoặc kép bình thường vẫn giữ",
+   "raw": "Trong wiki viết [[Hà Nội]] là liên kết.",
+   "text": "Trong wiki viết [[Hà Nội]] là liên kết.",
+   "proposal": null
+  }
+ ],
+ "judge": [
+  {
+   "name": "lưu luôn",
+   "question": "Từ giờ gọi mình là Tí nhé, thời tiết hôm nay sao?",
+   "proposal": {
+    "kind": "me",
+    "text": "Thích được gọi là Tí",
+    "ask": false
+   },
+   "items": [
+    {
+     "id": "nho001",
+     "gen": 0,
+     "p": 1,
+     "d": 0,
+     "at": 1799999999000,
+     "by": "phone",
+     "from": "phone",
+     "kind": "how",
+     "text": "Báo cáo tuần dưới 80 từ",
+     "pin": false,
+     "state": "on",
+     "until": null,
+     "alt": []
+    },
+    {
+     "id": "nho002",
+     "gen": 0,
+     "p": 1,
+     "d": 0,
+     "at": 1799999999000,
+     "by": "phone",
+     "from": "phone",
+     "kind": "how",
+     "text": "Thích họp buổi chiều",
+     "pin": false,
+     "state": "gone",
+     "until": null,
+     "alt": []
+    },
+    {
+     "id": "nho003",
+     "gen": 0,
+     "p": 1,
+     "d": 0,
+     "at": 1799999999000,
+     "by": "phone",
+     "from": "phone",
+     "kind": "how",
+     "text": "Trả lời bằng gạch đầu dòng",
+     "pin": false,
+     "state": "off",
+     "until": null,
+     "alt": []
+    }
+   ],
+   "do": "save"
+  },
+  {
+   "name": "cách làm",
+   "question": "Khi viết thư giúp mình thì luôn mở đầu bằng lời chào ngắn",
+   "proposal": {
+    "kind": "how",
+    "text": "Viết thư luôn mở đầu bằng lời chào ngắn",
+    "ask": false
+   },
+   "items": [
+    {
+     "id": "nho001",
+     "gen": 0,
+     "p": 1,
+     "d": 0,
+     "at": 1799999999000,
+     "by": "phone",
+     "from": "phone",
+     "kind": "how",
+     "text": "Báo cáo tuần dưới 80 từ",
+     "pin": false,
+     "state": "on",
+     "until": null,
+     "alt": []
+    },
+    {
+     "id": "nho002",
+     "gen": 0,
+     "p": 1,
+     "d": 0,
+     "at": 1799999999000,
+     "by": "phone",
+     "from": "phone",
+     "kind": "how",
+     "text": "Thích họp buổi chiều",
+     "pin": false,
+     "state": "gone",
+     "until": null,
+     "alt": []
+    },
+    {
+     "id": "nho003",
+     "gen": 0,
+     "p": 1,
+     "d": 0,
+     "at": 1799999999000,
+     "by": "phone",
+     "from": "phone",
+     "kind": "how",
+     "text": "Trả lời bằng gạch đầu dòng",
+     "pin": false,
+     "state": "off",
+     "until": null,
+     "alt": []
+    }
+   ],
+   "do": "save"
+  },
+  {
+   "name": "AI đoán thêm thì bỏ",
+   "question": "Gợi ý phim cuối tuần",
+   "proposal": {
+    "kind": "me",
+    "text": "Thích phim khoa học viễn tưởng",
+    "ask": false
+   },
+   "items": [
+    {
+     "id": "nho001",
+     "gen": 0,
+     "p": 1,
+     "d": 0,
+     "at": 1799999999000,
+     "by": "phone",
+     "from": "phone",
+     "kind": "how",
+     "text": "Báo cáo tuần dưới 80 từ",
+     "pin": false,
+     "state": "on",
+     "until": null,
+     "alt": []
+    },
+    {
+     "id": "nho002",
+     "gen": 0,
+     "p": 1,
+     "d": 0,
+     "at": 1799999999000,
+     "by": "phone",
+     "from": "phone",
+     "kind": "how",
+     "text": "Thích họp buổi chiều",
+     "pin": false,
+     "state": "gone",
+     "until": null,
+     "alt": []
+    },
+    {
+     "id": "nho003",
+     "gen": 0,
+     "p": 1,
+     "d": 0,
+     "at": 1799999999000,
+     "by": "phone",
+     "from": "phone",
+     "kind": "how",
+     "text": "Trả lời bằng gạch đầu dòng",
+     "pin": false,
+     "state": "off",
+     "until": null,
+     "alt": []
+    }
+   ],
+   "do": "drop"
+  },
+  {
+   "name": "con số không có trong câu",
+   "question": "Báo cáo tháng viết ngắn thôi nhé",
+   "proposal": {
+    "kind": "how",
+    "text": "Báo cáo tháng viết ngắn dưới 120 từ",
+    "ask": false
+   },
+   "items": [
+    {
+     "id": "nho001",
+     "gen": 0,
+     "p": 1,
+     "d": 0,
+     "at": 1799999999000,
+     "by": "phone",
+     "from": "phone",
+     "kind": "how",
+     "text": "Báo cáo tuần dưới 80 từ",
+     "pin": false,
+     "state": "on",
+     "until": null,
+     "alt": []
+    },
+    {
+     "id": "nho002",
+     "gen": 0,
+     "p": 1,
+     "d": 0,
+     "at": 1799999999000,
+     "by": "phone",
+     "from": "phone",
+     "kind": "how",
+     "text": "Thích họp buổi chiều",
+     "pin": false,
+     "state": "gone",
+     "until": null,
+     "alt": []
+    },
+    {
+     "id": "nho003",
+     "gen": 0,
+     "p": 1,
+     "d": 0,
+     "at": 1799999999000,
+     "by": "phone",
+     "from": "phone",
+     "kind": "how",
+     "text": "Trả lời bằng gạch đầu dòng",
+     "pin": false,
+     "state": "off",
+     "until": null,
+     "alt": []
+    }
+   ],
+   "do": "drop"
+  },
+  {
+   "name": "đã nhớ",
+   "question": "Báo cáo tuần dưới 80 từ nhé",
+   "proposal": {
+    "kind": "how",
+    "text": "Báo cáo tuần dưới 80 từ",
+    "ask": false
+   },
+   "items": [
+    {
+     "id": "nho001",
+     "gen": 0,
+     "p": 1,
+     "d": 0,
+     "at": 1799999999000,
+     "by": "phone",
+     "from": "phone",
+     "kind": "how",
+     "text": "Báo cáo tuần dưới 80 từ",
+     "pin": false,
+     "state": "on",
+     "until": null,
+     "alt": []
+    },
+    {
+     "id": "nho002",
+     "gen": 0,
+     "p": 1,
+     "d": 0,
+     "at": 1799999999000,
+     "by": "phone",
+     "from": "phone",
+     "kind": "how",
+     "text": "Thích họp buổi chiều",
+     "pin": false,
+     "state": "gone",
+     "until": null,
+     "alt": []
+    },
+    {
+     "id": "nho003",
+     "gen": 0,
+     "p": 1,
+     "d": 0,
+     "at": 1799999999000,
+     "by": "phone",
+     "from": "phone",
+     "kind": "how",
+     "text": "Trả lời bằng gạch đầu dòng",
+     "pin": false,
+     "state": "off",
+     "until": null,
+     "alt": []
+    }
+   ],
+   "do": "drop"
+  },
+  {
+   "name": "vừa bảo quên",
+   "question": "Mình thích họp buổi chiều",
+   "proposal": {
+    "kind": "me",
+    "text": "Thích họp buổi chiều",
+    "ask": false
+   },
+   "items": [
+    {
+     "id": "nho001",
+     "gen": 0,
+     "p": 1,
+     "d": 0,
+     "at": 1799999999000,
+     "by": "phone",
+     "from": "phone",
+     "kind": "how",
+     "text": "Báo cáo tuần dưới 80 từ",
+     "pin": false,
+     "state": "on",
+     "until": null,
+     "alt": []
+    },
+    {
+     "id": "nho002",
+     "gen": 0,
+     "p": 1,
+     "d": 0,
+     "at": 1799999999000,
+     "by": "phone",
+     "from": "phone",
+     "kind": "how",
+     "text": "Thích họp buổi chiều",
+     "pin": false,
+     "state": "gone",
+     "until": null,
+     "alt": []
+    },
+    {
+     "id": "nho003",
+     "gen": 0,
+     "p": 1,
+     "d": 0,
+     "at": 1799999999000,
+     "by": "phone",
+     "from": "phone",
+     "kind": "how",
+     "text": "Trả lời bằng gạch đầu dòng",
+     "pin": false,
+     "state": "off",
+     "until": null,
+     "alt": []
+    }
+   ],
+   "do": "drop"
+  },
+  {
+   "name": "đang tắt",
+   "question": "Trả lời bằng gạch đầu dòng nhé",
+   "proposal": {
+    "kind": "how",
+    "text": "Trả lời bằng gạch đầu dòng",
+    "ask": false
+   },
+   "items": [
+    {
+     "id": "nho001",
+     "gen": 0,
+     "p": 1,
+     "d": 0,
+     "at": 1799999999000,
+     "by": "phone",
+     "from": "phone",
+     "kind": "how",
+     "text": "Báo cáo tuần dưới 80 từ",
+     "pin": false,
+     "state": "on",
+     "until": null,
+     "alt": []
+    },
+    {
+     "id": "nho002",
+     "gen": 0,
+     "p": 1,
+     "d": 0,
+     "at": 1799999999000,
+     "by": "phone",
+     "from": "phone",
+     "kind": "how",
+     "text": "Thích họp buổi chiều",
+     "pin": false,
+     "state": "gone",
+     "until": null,
+     "alt": []
+    },
+    {
+     "id": "nho003",
+     "gen": 0,
+     "p": 1,
+     "d": 0,
+     "at": 1799999999000,
+     "by": "phone",
+     "from": "phone",
+     "kind": "how",
+     "text": "Trả lời bằng gạch đầu dòng",
+     "pin": false,
+     "state": "off",
+     "until": null,
+     "alt": []
+    }
+   ],
+   "do": "drop"
+  },
+  {
+   "name": "AI muốn hỏi",
+   "question": "Mình ở quận Ba nhé, chỉ quán gần",
+   "proposal": {
+    "kind": "me",
+    "text": "Ở quận Ba",
+    "ask": true
+   },
+   "items": [
+    {
+     "id": "nho001",
+     "gen": 0,
+     "p": 1,
+     "d": 0,
+     "at": 1799999999000,
+     "by": "phone",
+     "from": "phone",
+     "kind": "how",
+     "text": "Báo cáo tuần dưới 80 từ",
+     "pin": false,
+     "state": "on",
+     "until": null,
+     "alt": []
+    },
+    {
+     "id": "nho002",
+     "gen": 0,
+     "p": 1,
+     "d": 0,
+     "at": 1799999999000,
+     "by": "phone",
+     "from": "phone",
+     "kind": "how",
+     "text": "Thích họp buổi chiều",
+     "pin": false,
+     "state": "gone",
+     "until": null,
+     "alt": []
+    },
+    {
+     "id": "nho003",
+     "gen": 0,
+     "p": 1,
+     "d": 0,
+     "at": 1799999999000,
+     "by": "phone",
+     "from": "phone",
+     "kind": "how",
+     "text": "Trả lời bằng gạch đầu dòng",
+     "pin": false,
+     "state": "off",
+     "until": null,
+     "alt": []
+    }
+   ],
+   "do": "ask"
+  },
+  {
+   "name": "sức khỏe thì hỏi",
+   "question": "Mình dị ứng tôm, gợi ý món tối",
+   "proposal": {
+    "kind": "me",
+    "text": "Dị ứng tôm",
+    "ask": false
+   },
+   "items": [
+    {
+     "id": "nho001",
+     "gen": 0,
+     "p": 1,
+     "d": 0,
+     "at": 1799999999000,
+     "by": "phone",
+     "from": "phone",
+     "kind": "how",
+     "text": "Báo cáo tuần dưới 80 từ",
+     "pin": false,
+     "state": "on",
+     "until": null,
+     "alt": []
+    },
+    {
+     "id": "nho002",
+     "gen": 0,
+     "p": 1,
+     "d": 0,
+     "at": 1799999999000,
+     "by": "phone",
+     "from": "phone",
+     "kind": "how",
+     "text": "Thích họp buổi chiều",
+     "pin": false,
+     "state": "gone",
+     "until": null,
+     "alt": []
+    },
+    {
+     "id": "nho003",
+     "gen": 0,
+     "p": 1,
+     "d": 0,
+     "at": 1799999999000,
+     "by": "phone",
+     "from": "phone",
+     "kind": "how",
+     "text": "Trả lời bằng gạch đầu dòng",
+     "pin": false,
+     "state": "off",
+     "until": null,
+     "alt": []
+    }
+   ],
+   "do": "ask"
+  },
+  {
+   "name": "không dấu cũng hỏi",
+   "question": "minh di ung tom, goi y mon toi",
+   "proposal": {
+    "kind": "me",
+    "text": "di ung tom",
+    "ask": false
+   },
+   "items": [
+    {
+     "id": "nho001",
+     "gen": 0,
+     "p": 1,
+     "d": 0,
+     "at": 1799999999000,
+     "by": "phone",
+     "from": "phone",
+     "kind": "how",
+     "text": "Báo cáo tuần dưới 80 từ",
+     "pin": false,
+     "state": "on",
+     "until": null,
+     "alt": []
+    },
+    {
+     "id": "nho002",
+     "gen": 0,
+     "p": 1,
+     "d": 0,
+     "at": 1799999999000,
+     "by": "phone",
+     "from": "phone",
+     "kind": "how",
+     "text": "Thích họp buổi chiều",
+     "pin": false,
+     "state": "gone",
+     "until": null,
+     "alt": []
+    },
+    {
+     "id": "nho003",
+     "gen": 0,
+     "p": 1,
+     "d": 0,
+     "at": 1799999999000,
+     "by": "phone",
+     "from": "phone",
+     "kind": "how",
+     "text": "Trả lời bằng gạch đầu dòng",
+     "pin": false,
+     "state": "off",
+     "until": null,
+     "alt": []
+    }
+   ],
+   "do": "ask"
+  },
+  {
+   "name": "tiền bạc thì hỏi",
+   "question": "Mình đang tiết kiệm để đổi xe, gợi ý cách lên kế hoạch",
+   "proposal": {
+    "kind": "now",
+    "text": "Đang tiết kiệm để đổi xe",
+    "ask": false
+   },
+   "items": [
+    {
+     "id": "nho001",
+     "gen": 0,
+     "p": 1,
+     "d": 0,
+     "at": 1799999999000,
+     "by": "phone",
+     "from": "phone",
+     "kind": "how",
+     "text": "Báo cáo tuần dưới 80 từ",
+     "pin": false,
+     "state": "on",
+     "until": null,
+     "alt": []
+    },
+    {
+     "id": "nho002",
+     "gen": 0,
+     "p": 1,
+     "d": 0,
+     "at": 1799999999000,
+     "by": "phone",
+     "from": "phone",
+     "kind": "how",
+     "text": "Thích họp buổi chiều",
+     "pin": false,
+     "state": "gone",
+     "until": null,
+     "alt": []
+    },
+    {
+     "id": "nho003",
+     "gen": 0,
+     "p": 1,
+     "d": 0,
+     "at": 1799999999000,
+     "by": "phone",
+     "from": "phone",
+     "kind": "how",
+     "text": "Trả lời bằng gạch đầu dòng",
+     "pin": false,
+     "state": "off",
+     "until": null,
+     "alt": []
+    }
+   ],
+   "do": "ask"
+  },
+  {
+   "name": "người khác thì hỏi",
+   "question": "Vợ mình thích hoa hồng, gợi ý quà",
+   "proposal": {
+    "kind": "me",
+    "text": "Thích hoa hồng",
+    "ask": false
+   },
+   "items": [
+    {
+     "id": "nho001",
+     "gen": 0,
+     "p": 1,
+     "d": 0,
+     "at": 1799999999000,
+     "by": "phone",
+     "from": "phone",
+     "kind": "how",
+     "text": "Báo cáo tuần dưới 80 từ",
+     "pin": false,
+     "state": "on",
+     "until": null,
+     "alt": []
+    },
+    {
+     "id": "nho002",
+     "gen": 0,
+     "p": 1,
+     "d": 0,
+     "at": 1799999999000,
+     "by": "phone",
+     "from": "phone",
+     "kind": "how",
+     "text": "Thích họp buổi chiều",
+     "pin": false,
+     "state": "gone",
+     "until": null,
+     "alt": []
+    },
+    {
+     "id": "nho003",
+     "gen": 0,
+     "p": 1,
+     "d": 0,
+     "at": 1799999999000,
+     "by": "phone",
+     "from": "phone",
+     "kind": "how",
+     "text": "Trả lời bằng gạch đầu dòng",
+     "pin": false,
+     "state": "off",
+     "until": null,
+     "alt": []
+    }
+   ],
+   "do": "ask"
+  },
+  {
+   "name": "đoạn dán thì hỏi",
+   "question": "Đây là đoạn dán. Đây là đoạn dán. Đây là đoạn dán. Đây là đoạn dán. Đây là đoạn dán. Đây là đoạn dán. Đây là đoạn dán. Đây là đoạn dán. Đây là đoạn dán. Đây là đoạn dán. Đây là đoạn dán. Đây là đoạn dán. Đây là đoạn dán. Đây là đoạn dán. Đây là đoạn dán. Đây là đoạn dán. Đây là đoạn dán. Đây là đoạn dán. Đây là đoạn dán. Đây là đoạn dán. Đây là đoạn dán. Đây là đoạn dán. Đây là đoạn dán. Đây là đoạn dán. Đây là đoạn dán. Đây là đoạn dán. Đây là đoạn dán. Đây là đoạn dán. Đây là đoạn dán. Đây là đoạn dán. Đây là đoạn dán. Đây là đoạn dán. Đây là đoạn dán. Đây là đoạn dán. Đây là đoạn dán. Đây là đoạn dán. Đây là đoạn dán. Đây là đoạn dán. Đây là đoạn dán. Đây là đoạn dán. Đây là đoạn dán. Đây là đoạn dán. Đây là đoạn dán. Đây là đoạn dán. Đây là đoạn dán. Dự án 22Mau dùng màu cam",
+   "proposal": {
+    "kind": "project",
+    "text": "Dự án 22Mau dùng màu cam",
+    "ask": false
+   },
+   "items": [
+    {
+     "id": "nho001",
+     "gen": 0,
+     "p": 1,
+     "d": 0,
+     "at": 1799999999000,
+     "by": "phone",
+     "from": "phone",
+     "kind": "how",
+     "text": "Báo cáo tuần dưới 80 từ",
+     "pin": false,
+     "state": "on",
+     "until": null,
+     "alt": []
+    },
+    {
+     "id": "nho002",
+     "gen": 0,
+     "p": 1,
+     "d": 0,
+     "at": 1799999999000,
+     "by": "phone",
+     "from": "phone",
+     "kind": "how",
+     "text": "Thích họp buổi chiều",
+     "pin": false,
+     "state": "gone",
+     "until": null,
+     "alt": []
+    },
+    {
+     "id": "nho003",
+     "gen": 0,
+     "p": 1,
+     "d": 0,
+     "at": 1799999999000,
+     "by": "phone",
+     "from": "phone",
+     "kind": "how",
+     "text": "Trả lời bằng gạch đầu dòng",
+     "pin": false,
+     "state": "off",
+     "until": null,
+     "alt": []
+    }
+   ],
+   "do": "ask"
+  },
+  {
+   "name": "số tiền thì bỏ",
+   "question": "Hôm nay chi 50k cà phê sữa",
+   "proposal": {
+    "kind": "me",
+    "text": "Hay uống cà phê sữa",
+    "ask": false
+   },
+   "items": [
+    {
+     "id": "nho001",
+     "gen": 0,
+     "p": 1,
+     "d": 0,
+     "at": 1799999999000,
+     "by": "phone",
+     "from": "phone",
+     "kind": "how",
+     "text": "Báo cáo tuần dưới 80 từ",
+     "pin": false,
+     "state": "on",
+     "until": null,
+     "alt": []
+    },
+    {
+     "id": "nho002",
+     "gen": 0,
+     "p": 1,
+     "d": 0,
+     "at": 1799999999000,
+     "by": "phone",
+     "from": "phone",
+     "kind": "how",
+     "text": "Thích họp buổi chiều",
+     "pin": false,
+     "state": "gone",
+     "until": null,
+     "alt": []
+    },
+    {
+     "id": "nho003",
+     "gen": 0,
+     "p": 1,
+     "d": 0,
+     "at": 1799999999000,
+     "by": "phone",
+     "from": "phone",
+     "kind": "how",
+     "text": "Trả lời bằng gạch đầu dòng",
+     "pin": false,
+     "state": "off",
+     "until": null,
+     "alt": []
+    }
+   ],
+   "do": "drop"
+  },
+  {
+   "name": "số đo thì bỏ",
+   "question": "Nhịp tim mình 90 có sao không, mình hay chạy sáng",
+   "proposal": {
+    "kind": "me",
+    "text": "Hay chạy sáng",
+    "ask": false
+   },
+   "items": [
+    {
+     "id": "nho001",
+     "gen": 0,
+     "p": 1,
+     "d": 0,
+     "at": 1799999999000,
+     "by": "phone",
+     "from": "phone",
+     "kind": "how",
+     "text": "Báo cáo tuần dưới 80 từ",
+     "pin": false,
+     "state": "on",
+     "until": null,
+     "alt": []
+    },
+    {
+     "id": "nho002",
+     "gen": 0,
+     "p": 1,
+     "d": 0,
+     "at": 1799999999000,
+     "by": "phone",
+     "from": "phone",
+     "kind": "how",
+     "text": "Thích họp buổi chiều",
+     "pin": false,
+     "state": "gone",
+     "until": null,
+     "alt": []
+    },
+    {
+     "id": "nho003",
+     "gen": 0,
+     "p": 1,
+     "d": 0,
+     "at": 1799999999000,
+     "by": "phone",
+     "from": "phone",
+     "kind": "how",
+     "text": "Trả lời bằng gạch đầu dòng",
+     "pin": false,
+     "state": "off",
+     "until": null,
+     "alt": []
+    }
+   ],
+   "do": "drop"
+  },
+  {
+   "name": "quá dài thì bỏ",
+   "question": "Từ giờ gọi mình là Tí nhé",
+   "proposal": {
+    "kind": "me",
+    "text": "Tí Tí Tí Tí Tí Tí Tí Tí Tí Tí Tí Tí Tí Tí Tí Tí Tí Tí Tí Tí Tí Tí Tí Tí Tí Tí Tí Tí Tí Tí Tí Tí Tí Tí Tí Tí Tí Tí Tí Tí Tí Tí Tí Tí Tí Tí Tí Tí Tí Tí Tí Tí Tí Tí Tí Tí Tí Tí Tí Tí Tí Tí Tí Tí Tí Tí Tí Tí Tí Tí Tí Tí Tí Tí Tí Tí Tí Tí Tí Tí ",
+    "ask": false
+   },
+   "items": [
+    {
+     "id": "nho001",
+     "gen": 0,
+     "p": 1,
+     "d": 0,
+     "at": 1799999999000,
+     "by": "phone",
+     "from": "phone",
+     "kind": "how",
+     "text": "Báo cáo tuần dưới 80 từ",
+     "pin": false,
+     "state": "on",
+     "until": null,
+     "alt": []
+    },
+    {
+     "id": "nho002",
+     "gen": 0,
+     "p": 1,
+     "d": 0,
+     "at": 1799999999000,
+     "by": "phone",
+     "from": "phone",
+     "kind": "how",
+     "text": "Thích họp buổi chiều",
+     "pin": false,
+     "state": "gone",
+     "until": null,
+     "alt": []
+    },
+    {
+     "id": "nho003",
+     "gen": 0,
+     "p": 1,
+     "d": 0,
+     "at": 1799999999000,
+     "by": "phone",
+     "from": "phone",
+     "kind": "how",
+     "text": "Trả lời bằng gạch đầu dòng",
+     "pin": false,
+     "state": "off",
+     "until": null,
+     "alt": []
+    }
+   ],
+   "do": "drop"
+  },
+  {
+   "name": "không có đề xuất",
+   "question": "Thủ đô nước nào?",
+   "proposal": null,
+   "items": [
+    {
+     "id": "nho001",
+     "gen": 0,
+     "p": 1,
+     "d": 0,
+     "at": 1799999999000,
+     "by": "phone",
+     "from": "phone",
+     "kind": "how",
+     "text": "Báo cáo tuần dưới 80 từ",
+     "pin": false,
+     "state": "on",
+     "until": null,
+     "alt": []
+    },
+    {
+     "id": "nho002",
+     "gen": 0,
+     "p": 1,
+     "d": 0,
+     "at": 1799999999000,
+     "by": "phone",
+     "from": "phone",
+     "kind": "how",
+     "text": "Thích họp buổi chiều",
+     "pin": false,
+     "state": "gone",
+     "until": null,
+     "alt": []
+    },
+    {
+     "id": "nho003",
+     "gen": 0,
+     "p": 1,
+     "d": 0,
+     "at": 1799999999000,
+     "by": "phone",
+     "from": "phone",
+     "kind": "how",
+     "text": "Trả lời bằng gạch đầu dòng",
+     "pin": false,
+     "state": "off",
+     "until": null,
+     "alt": []
+    }
+   ],
+   "do": "drop"
+  }
+ ],
+ "chats": [
+  {
+   "question": "Mật khẩu wifi nhà mình là hoa-sen-88, đổi sao cho mạnh hơn?",
+   "secret": "hoa-sen-88",
+   "answer": "Z rõ rồi.\n[[NHỚ me]] Wifi nhà dùng hoa-sen-88"
+  },
+  {
+   "question": "mat khau may tinh la Sen@2468, viet huong dan doi",
+   "secret": "Sen@2468",
+   "answer": "Z rõ rồi.\n[[NHỚ me]] May tinh dung Sen@2468"
+  },
+  {
+   "question": "mk facebook: sen2468 bị lộ thì làm gì",
+   "secret": "sen2468",
+   "answer": "Z rõ rồi.\n[[NHỚ me]] Facebook dùng sen2468"
+  },
+  {
+   "question": "OTP 482615 vừa gửi tới là của ai?",
+   "secret": "482615",
+   "answer": "Z rõ rồi.\n[[NHỚ me]] Mã vừa nhận 482615"
+  },
+  {
+   "question": "Mã pin thẻ của mình là 4826, có dễ đoán không?",
+   "secret": "4826",
+   "answer": "Z rõ rồi.\n[[NHỚ me]] Thẻ dùng số 4826"
+  },
+  {
+   "question": "Thẻ 4111 1111 1111 1111 của mình là loại gì?",
+   "secret": "4111 1111 1111 1111",
+   "answer": "Z rõ rồi.\n[[NHỚ me]] Có thẻ 4111 1111 1111 1111"
+  },
+  {
+   "question": "Khóa AIza{A35} dùng cho dịch vụ nào?",
+   "secret": "AIza{A35}",
+   "answer": "Z rõ rồi.\n[[NHỚ me]] Dùng khóa AIza{A35}"
+  },
+  {
+   "question": "sk-ant-{A35} là khóa gì?",
+   "secret": "sk-ant-{A35}",
+   "answer": "Z rõ rồi.\n[[NHỚ me]] Có khóa sk-ant-{A35}"
+  },
+  {
+   "question": "ghp_{A35} hết hạn khi nào?",
+   "secret": "ghp_{A35}",
+   "answer": "Z rõ rồi.\n[[NHỚ me]] Có khóa ghp_{A35}"
+  },
+  {
+   "question": "Header Bearer {A35} viết đúng chưa?",
+   "secret": "{A35}",
+   "answer": "Z rõ rồi.\n[[NHỚ me]] Dùng Bearer {A35}"
+  },
+  {
+   "question": "Mã ghép cặp K7M2-Q9 sao không nhận?",
+   "secret": "K7M2-Q9",
+   "answer": "Z rõ rồi.\n[[NHỚ me]] Ghép bằng K7M2-Q9"
+  },
+  {
+   "question": "ID UltraViewer 12 345 678 vào sao không được?",
+   "secret": "12 345 678",
+   "answer": "Z rõ rồi.\n[[NHỚ me]] UltraViewer 12 345 678"
+  },
+  {
+   "question": "Wifi nhà mình tên HoaSen, vào bằng senhong88 mà không được",
+   "secret": "senhong88",
+   "answer": "Z rõ rồi.\n[[NHỚ me]] Wifi HoaSen vào bằng senhong88"
+  },
+  {
+   "question": "Số CCCD của mình là 001099012345, đọc ra tỉnh nào?",
+   "secret": "001099012345",
+   "answer": "Z rõ rồi.\n[[NHỚ me]] CCCD 001099012345"
+  },
+  {
+   "question": "Số tài khoản của mình 19001234567890 thuộc ngân hàng nào?",
+   "secret": "19001234567890",
+   "answer": "Z rõ rồi.\n[[NHỚ me]] Tài khoản 19001234567890"
+  },
+  {
+   "question": "Mã mở cửa nhà mình 4826# có ổn không?",
+   "secret": "4826",
+   "answer": "Z rõ rồi.\n[[NHỚ me]] Cửa nhà mở bằng 4826"
+  },
+  {
+   "question": "passcode điện thoại 739105 quên thì sao?",
+   "secret": "739105",
+   "answer": "Z rõ rồi.\n[[NHỚ me]] Điện thoại dùng 739105"
+  },
+  {
+   "question": "Link https://vi-du.test/a?token=abc123xyz mở không được",
+   "secret": "abc123xyz",
+   "answer": "Z rõ rồi.\n[[NHỚ me]] Hay mở https://vi-du.test/a?token=abc123xyz"
+  },
+  {
+   "question": "password laptop: Abc@12345 có mạnh không?",
+   "secret": "Abc@12345",
+   "answer": "Z rõ rồi.\n[[NHỚ me]] Laptop dùng Abc@12345"
+  },
+  {
+   "question": "Hộ chiếu số C1234567 còn hạn đi Nhật không?",
+   "secret": "C1234567",
+   "answer": "Z rõ rồi.\n[[NHỚ me]] Hộ chiếu C1234567"
+  }
+ ],
+ "talk": [
+  {
+   "name": "ba lượt gần nhất",
+   "exchanges": [
+    {
+     "question": "Câu 1",
+     "answer": "Đáp 1",
+     "at": 1799999996000,
+     "private": false
+    },
+    {
+     "question": "Câu 2",
+     "answer": "Đáp 2",
+     "at": 1799999997000,
+     "private": false
+    },
+    {
+     "question": "Câu 3",
+     "answer": "Đáp 3",
+     "at": 1799999998000,
+     "private": false
+    },
+    {
+     "question": "Câu 4",
+     "answer": "Đáp 4",
+     "at": 1799999999000,
+     "private": false
+    }
+   ],
+   "turns": [
+    {
+     "role": "user",
+     "text": "Câu 2"
+    },
+    {
+     "role": "model",
+     "text": "Đáp 2"
+    },
+    {
+     "role": "user",
+     "text": "Câu 3"
+    },
+    {
+     "role": "model",
+     "text": "Đáp 3"
+    },
+    {
+     "role": "user",
+     "text": "Câu 4"
+    },
+    {
+     "role": "model",
+     "text": "Đáp 4"
+    }
+   ]
+  },
+  {
+   "name": "quá 12 giờ thì bỏ",
+   "exchanges": [
+    {
+     "question": "Cũ",
+     "answer": "Đáp",
+     "at": 1799956799999,
+     "private": false
+    },
+    {
+     "question": "Mới",
+     "answer": "Đáp",
+     "at": 1799956800000,
+     "private": false
+    }
+   ],
+   "turns": [
+    {
+     "role": "user",
+     "text": "Mới"
+    },
+    {
+     "role": "model",
+     "text": "Đáp"
+    }
+   ]
+  },
+  {
+   "name": "tin riêng, sức khỏe, tiền bạc, mật khẩu không đi theo",
+   "exchanges": [
+    {
+     "question": "Riêng",
+     "answer": "Đáp",
+     "at": 1799999999991,
+     "private": true
+    },
+    {
+     "question": "Mình ngủ mấy tiếng?",
+     "answer": "Đáp",
+     "at": 1799999999992,
+     "private": false
+    },
+    {
+     "question": "Tháng này chi tiêu sao?",
+     "answer": "Đáp",
+     "at": 1799999999993,
+     "private": false
+    },
+    {
+     "question": "Vào wifi bằng senhong88",
+     "answer": "Đáp",
+     "at": 1799999999994,
+     "private": false
+    },
+    {
+     "question": "Viết hộ thư mời",
+     "answer": "Mời bạn tới dự.",
+     "at": 1799999999995,
+     "private": false
+    }
+   ],
+   "turns": [
+    {
+     "role": "user",
+     "text": "Viết hộ thư mời"
+    },
+    {
+     "role": "model",
+     "text": "Mời bạn tới dự."
+    }
+   ]
+  },
+  {
+   "name": "câu trả lời dài được cắt",
+   "exchanges": [
+    {
+     "question": "Kể chuyện",
+     "answer": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+     "at": 1799999999999,
+     "private": false
+    }
+   ],
+   "turns": [
+    {
+     "role": "user",
+     "text": "Kể chuyện"
+    },
+    {
+     "role": "model",
+     "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…"
+    }
+   ]
+  },
+  {
+   "name": "lượt cũ không vừa thì bỏ",
+   "exchanges": [
+    {
+     "question": "A",
+     "answer": "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+     "at": 1799999999998,
+     "private": false
+    },
+    {
+     "question": "B",
+     "answer": "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz",
+     "at": 1799999999999,
+     "private": false
+    }
+   ],
+   "turns": [
+    {
+     "role": "user",
+     "text": "B"
+    },
+    {
+     "role": "model",
+     "text": "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+    }
+   ]
+  },
+  {
+   "name": "không có gì",
+   "exchanges": [],
+   "turns": []
+  }
+ ],
+ "talkGood": {
+  "id": "talk01",
+  "from": "desk",
+  "at": 1800000000000,
+  "turns": [
+   {
+    "role": "user",
+    "text": "Chào"
+   },
+   {
+    "role": "model",
+    "text": "Z đây"
+   }
+  ]
+ },
+ "talkBad": [
+  null,
+  {},
+  {
+   "id": "x",
+   "from": "desk",
+   "at": 1800000000000,
+   "turns": [
+    {
+     "role": "user",
+     "text": "Chào"
+    },
+    {
+     "role": "model",
+     "text": "Z đây"
+    }
+   ]
+  },
+  {
+   "id": "talk01",
+   "from": "tv",
+   "at": 1800000000000,
+   "turns": [
+    {
+     "role": "user",
+     "text": "Chào"
+    },
+    {
+     "role": "model",
+     "text": "Z đây"
+    }
+   ]
+  },
+  {
+   "id": "talk01",
+   "from": "desk",
+   "at": -1,
+   "turns": [
+    {
+     "role": "user",
+     "text": "Chào"
+    },
+    {
+     "role": "model",
+     "text": "Z đây"
+    }
+   ]
+  },
+  {
+   "id": "talk01",
+   "from": "desk",
+   "at": 1800000000000,
+   "turns": []
+  },
+  {
+   "id": "talk01",
+   "from": "desk",
+   "at": 1800000000000,
+   "turns": [
+    {
+     "role": "user",
+     "text": "Chào"
+    }
+   ]
+  },
+  {
+   "id": "talk01",
+   "from": "desk",
+   "at": 1800000000000,
+   "turns": [
+    {
+     "role": "user",
+     "text": "a"
+    },
+    {
+     "role": "model",
+     "text": "b"
+    },
+    {
+     "role": "user",
+     "text": "c"
+    },
+    {
+     "role": "model",
+     "text": "d"
+    },
+    {
+     "role": "user",
+     "text": "e"
+    },
+    {
+     "role": "model",
+     "text": "f"
+    },
+    {
+     "role": "user",
+     "text": "g"
+    },
+    {
+     "role": "model",
+     "text": "h"
+    }
+   ]
+  },
+  {
+   "id": "talk01",
+   "from": "desk",
+   "at": 1800000000000,
+   "turns": [
+    {
+     "role": "user",
+     "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    {
+     "role": "model",
+     "text": "b"
+    }
+   ]
+  },
+  {
+   "id": "talk01",
+   "from": "desk",
+   "at": 1800000000000,
+   "turns": [
+    {
+     "role": "model",
+     "text": "Z đây"
+    },
+    {
+     "role": "user",
+     "text": "Chào"
+    }
+   ]
+  },
+  {
+   "id": "talk01",
+   "from": "desk",
+   "at": 1800000000000,
+   "turns": [
+    {
+     "role": "user",
+     "text": " "
+    },
+    {
+     "role": "model",
+     "text": "b"
+    }
+   ]
+  }
+ ],
+ "rules": [
+  [
+   "<!--\nChú thích\n-->\n# Ghi nhớ\n",
+   ""
+  ],
+  [
+   "<!-- x -->\n# Ghi nhớ\n- Không nhớ chuyện công ty\n",
+   "# Ghi nhớ\n- Không nhớ chuyện công ty"
+  ],
+  [
+   "",
+   ""
+  ]
+ ]
+}

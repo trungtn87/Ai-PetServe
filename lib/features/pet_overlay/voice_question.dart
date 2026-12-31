@@ -60,7 +60,9 @@ Future<VoiceReply?> askByVoice(
         finish: true,
       );
     }
-    final text = spokenAnswer(answer.response.text);
+    final text = answer.remembered
+        ? '${spokenAnswer(answer.response.text)} Z đã nhớ thêm một điều.'
+        : spokenAnswer(answer.response.text);
     return answer.saved
         ? VoiceReply(text)
         : VoiceReply(text, draft: words, explained: true, finish: true);

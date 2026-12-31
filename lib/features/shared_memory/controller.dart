@@ -9,7 +9,9 @@ import 'drive.dart';
 import 'link.dart';
 import 'model.dart';
 import 'select.dart';
+import 'remember.dart';
 import 'store.dart';
+import 'talk.dart';
 
 /// Điều Z nhớ trên điện thoại: kho trên máy, ghép với PC qua Tailscale và Drive.
 /// App và Z nổi mỗi bên có một bản, dùng chung một tệp và một quyền đồng bộ.
@@ -179,6 +181,71 @@ class SharedMemory extends ChangeNotifier {
     } catch (_) {
       return MemorySelection.none;
     }
+  }
+
+  // ---- Z tự nhớ ----
+
+  /// Xét đề xuất của AI theo kho hiện có. Lưu luôn khi được, còn chuyện nhạy cảm
+  /// thì trả về để hỏi. Lỗi kho không được chặn câu trả lời.
+  Future<({MemoryItem? saved, JudgedMemory? ask})> consider(
+    MemoryProposal proposal,
+    String question,
+  ) async {
+    try {
+      final items = tidyMemories((await store.read()).items, now());
+      final judged = judgeProposal(proposal, question, items);
+      switch (judged.verdict) {
+        case MemoryVerdict.save:
+          return (saved: await add(judged.text, kind: judged.kind), ask: null);
+        case MemoryVerdict.ask:
+          return (saved: null, ask: judged);
+        case MemoryVerdict.drop:
+          break;
+      }
+    } catch (_) {
+      // Kho đầy hoặc chưa mở được.
+    }
+    return (saved: null, ask: null);
+  }
+
+  // ---- Tiếp chuyện ----
+
+  /// Chuyện PC gửi sang, chờ người dùng bấm.
+  Talk? get inbox {
+    final talk = book.inbox;
+    return talk?.aliveAt(now()) == true ? talk : null;
+  }
+
+  /// Để sẵn chuyện cho PC lấy, qua Tailscale hoặc Drive.
+  Future<void> sendTalk(List<TalkTurn> turns) async {
+    book = await store.update(
+      (b) => b.withTalks(
+        talk: Talk(
+          id: newMemoryId(),
+          from: MemorySide.phone,
+          at: now(),
+          turns: turns,
+        ),
+        inbox: b.inbox,
+      ),
+    );
+    _notify();
+    syncSoon();
+  }
+
+  /// Nhận hoặc bỏ qua chuyện từ PC. Chỉ lần bấm đầu trả về nội dung, kể cả khi
+  /// app và Z nổi cùng hiện.
+  Future<Talk?> takeTalk(String id) async {
+    Talk? taken;
+    book = await store.update((b) {
+      final talk = b.inbox;
+      if (talk == null || talk.id != id) return b;
+      taken = talk;
+      return b.withTalks(talk: b.talk, seen: (id: talk.id, at: talk.at));
+    });
+    _notify();
+    syncSoon();
+    return taken;
   }
 
   // ---- Đồng bộ ----

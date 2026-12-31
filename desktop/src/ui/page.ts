@@ -313,6 +313,11 @@ th, td { text-align: left; padding: 6px 8px; border-top: 1px solid var(--line); 
 th { color: var(--muted); font-weight: 500; }
 .field-label { display: block; color: var(--muted); margin: 10px 0 4px; }
 textarea.field { font: inherit; resize: vertical; }
+.talk { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
+.say { max-width: 85%; padding: 8px 12px; border-radius: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.say.me { align-self: flex-end; background: var(--accent-soft); }
+.say.z { align-self: flex-start; background: var(--bg); }
+.talk .sub { color: var(--muted); font-size: 12px; }
 details summary { cursor: pointer; margin-top: 6px; }
 .field { width: 100%; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); }
 .field:focus { outline: 2px solid var(--accent); outline-offset: -1px; }

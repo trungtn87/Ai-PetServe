@@ -35,6 +35,21 @@ String? memoryRefusal(String text) {
   return null;
 }
 
+const _label =
+    r'(?:mat khau|mat ma|passcode|password|passwd|pass|mk|otp|ma (?:pin|mo|cua|khoa|bao ve|bao mat|xac nhan|xac minh|dang nhap|ghep|so)|pin (?:the|dien thoai|sim)|wifi|cccd|cmnd|can cuoc|ho chieu|stk|so tai khoan|so the|token|api key|khoa api|secret|dang nhap|ultraviewer)';
+final _longNumber = RegExp(r'\d(?:[ .-]?\d){5,}');
+final _secretHint = RegExp('\\b$_label\\b');
+final _secretValue = RegExp('\\b$_label\\b.{0,40}?\\d');
+
+/// Câu nói tới mật khẩu, giấy tờ, số thẻ hoặc có dãy số dài: Z không tự nhớ gì
+/// từ câu đó.
+bool hintsSecret(String text) =>
+    _longNumber.hasMatch(text) || _secretHint.hasMatch(foldVietnamese(text));
+
+/// Câu có vẻ mang cả giá trị bí mật mà bộ lọc che không nhận ra.
+bool carriesSecret(String text) =>
+    _longNumber.hasMatch(text) || _secretValue.hasMatch(foldVietnamese(text));
+
 /// Câu hỏi về thu chi hay sức khỏe thì không kèm bộ nhớ chung.
 bool isPrivateTopic(String query) {
   final t = foldVietnamese(query);

@@ -53,7 +53,7 @@ const RULE_TEMPLATES = {
     + 'Phần nằm giữa hai dấu chú thích này không được gửi cho AI.\n-->\n# Quy tắc chung\n\n- Trả lời bằng tiếng Việt, ngắn gọn.\n',
   'phone.md': '<!--\nQuy tắc riêng cho Mini Chat trên điện thoại. Viết mỗi quy tắc một dòng bắt đầu bằng dấu gạch.\n-->\n# Khi chat trên điện thoại\n',
   'desk.md': '<!--\nQuy tắc riêng khi Z Desk làm việc trên máy tính. Mọi lệnh ghi và lệnh tắt máy vẫn chờ bạn bấm Cho chạy.\n-->\n# Khi làm việc trên máy tính\n',
-  'memory.md': '<!--\nĐiều Z được và không được nhớ. Tệp này dùng từ phần M3; hiện Z chưa đọc.\n-->\n# Ghi nhớ\n',
+  'memory.md': '<!--\nĐiều Z được và không được tự nhớ. Viết mỗi điều một dòng bắt đầu bằng dấu gạch, tổng cộng dưới 1.000 ký tự.\nMật khẩu, số tiền và số đo sức khỏe thì Z không bao giờ tự nhớ, dù ở đây viết gì.\n-->\n# Ghi nhớ\n',
 };
 const CHAT_DEVICES = ['phone'];
 const CHAT_ROLES = ['user', 'model'];

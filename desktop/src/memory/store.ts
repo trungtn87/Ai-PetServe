@@ -3,6 +3,7 @@ import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { serializeFile } from '../serialize.js';
 import { MemoryError, parseItems, type Item } from './model.js';
+import { parseTalk, type Talk } from './talk.js';
 
 /** Kho trên máy. Chỉ tiến trình nhận lệnh nền ghi tệp này; cửa sổ Z Desk gọi qua nó. */
 export interface MemoryBook {
@@ -15,6 +16,12 @@ export interface MemoryBook {
   linkAt: number;
   items: Item[];
   review: Item[];
+  /** Chuyện PC gửi sang điện thoại, giữ tối đa 12 giờ. */
+  talk?: Talk;
+  /** Chuyện điện thoại gửi sang, chờ người dùng bấm. */
+  inbox?: Talk;
+  /** Chuyện gần nhất đã nhận hoặc bỏ qua, để tệp Drive cũ không đưa nó trở lại. */
+  talkSeen?: { id: string; at: number };
 }
 
 const empty = (): MemoryBook => ({ v: 1, space: '', syncedAt: 0, driveAt: 0, linkAt: 0, items: [], review: [] });
@@ -52,6 +59,8 @@ export class MemoryStore {
       return {
         v: 1, space: v.space, syncedAt: time(v.syncedAt), driveAt: time(v.driveAt), linkAt: time(v.linkAt),
         items: parseItems(v.items), review: parseItems(v.review),
+        ...(v.talk && { talk: parseTalk(v.talk) }), ...(v.inbox && { inbox: parseTalk(v.inbox) }),
+        ...(typeof v.talkSeen?.id === 'string' && typeof v.talkSeen.at === 'number' && { talkSeen: { id: v.talkSeen.id, at: v.talkSeen.at } }),
       };
     } catch {
       // Không tạo kho trống đè lên tệp hỏng.

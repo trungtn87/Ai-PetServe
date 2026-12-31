@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import '../../core/storage/drive_hub_storage.dart';
 import '../rules/owner_rules.dart';
+import '../shared_memory/remember.dart' as shared show memoryRules;
 
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -15,6 +16,7 @@ class AiConfig {
     this.memoryCore = '',
     this.lastSyncedAt,
     this.rules = '',
+    this.memoryRules = '',
     this.rulesTruncated = false,
     this.rulesUpdatedAt,
     this.rulesLoadedAt,
@@ -43,6 +45,9 @@ class AiConfig {
 
   /// Bộ quy tắc của Owner (core.md + phone.md, đã bỏ chú thích, tối đa 4.000 ký tự).
   final String rules;
+
+  /// rules/memory.md: điều Z được và không được tự nhớ, tối đa 1.000 ký tự.
+  final String memoryRules;
 
   /// True khi bộ quy tắc dài hơn 4.000 ký tự và đã bị cắt.
   final bool rulesTruncated;
@@ -78,6 +83,7 @@ class AiConfig {
           ? null
           : (lastSyncedAt ?? this.lastSyncedAt),
       rules: rules,
+      memoryRules: memoryRules,
       rulesTruncated: rulesTruncated,
       rulesUpdatedAt: rulesUpdatedAt,
       rulesLoadedAt: rulesLoadedAt,
@@ -164,6 +170,7 @@ class AiConfigStore {
       memoryCore: remote['memory'] as String? ?? '',
       lastSyncedAt: remote['synced'] as int?,
       rules: remote['rules'] as String? ?? '',
+      memoryRules: remote['memoryRules'] as String? ?? '',
       rulesTruncated: remote['rulesCut'] == true,
       rulesUpdatedAt: remote['rulesAt'] as int?,
       rulesLoadedAt: remote['rulesLoaded'] as int?,
@@ -261,6 +268,9 @@ class AiConfigStore {
       final combined = OwnerRules.combine(rules);
       fields['rules'] = combined.text;
       fields['rulesCut'] = combined.truncated;
+      fields['memoryRules'] = shared.memoryRules(
+        rules.where((f) => f.name == 'memory.md').firstOrNull?.text ?? '',
+      );
       fields['rulesAt'] = combined.updatedAt;
       fields['rulesLoaded'] = now;
       fields.remove('rulesErr');

@@ -4,7 +4,9 @@ import type { Selection } from '../memory/select.js';
 import { RemoteError } from '../remote/errors.js';
 import { BookStore, uid, type Book, type Draft, type Profile, type Provider, type Settings } from './book.js';
 import { geminiName, type Writer } from './cli.js';
+import type { SharedMemory } from '../memory/service.js';
 import { PhoneChat } from './chat.js';
+import { Conversation } from './conversation.js';
 import { fail, promptOf, validateReport } from './report.js';
 import { type Found, type Unlocker, windowsCli } from './verify.js';
 
@@ -110,6 +112,8 @@ export interface Options {
   writer?: Writer;
   unlocker?: Unlocker;
   recall?: (query: string) => Promise<Selection>;
+  /** Điều Z nhớ, để trang Trò chuyện tự nhớ và chuyển chuyện sang điện thoại. */
+  shared?: SharedMemory;
   now?: () => number;
 }
 export class Assistants {
@@ -119,6 +123,8 @@ export class Assistants {
   private readonly unlocker: Unlocker;
   /** Câu hỏi từ Chat trên điện thoại. */
   private readonly chat: PhoneChat;
+  /** Trang Trò chuyện trên PC. */
+  readonly conversation?: Conversation;
   private closed = false;
   private test?: {
     id: string;
@@ -149,6 +155,7 @@ export class Assistants {
       recall: opts.recall,
       now: this.now,
     });
+    if (opts.shared) this.conversation = new Conversation(this.chat, opts.shared, this.now);
   }
   async start() {
     if (await this.store.read((b) => b.drafts.some(running)))

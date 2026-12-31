@@ -58,6 +58,7 @@ export class AssistantRuntime {
       const result = await this.bot.control(op, p);
       return { ...result, status: this.bot.status };
     }
+    if (op.startsWith('talk.')) return this.desk.conversation ? this.desk.conversation.control(op, p) : fail('Z Desk trên máy này chưa bật Điều Z nhớ.');
     if (op.startsWith('bot.')) return this.bot.control(op, p);
     const r = await this.desk.request('pc', op, p);
     if (op === 'configure') await this.bot.start();

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import '../shared_memory/remember.dart';
 import 'remote_desktop_store.dart';
 import 'zdesk_client.dart';
 import 'zdesk_protocol.dart';
@@ -11,11 +12,14 @@ sealed class DeskAnswer {
 }
 
 class DeskAnswered extends DeskAnswer {
-  const DeskAnswered(this.text, this.memories);
+  const DeskAnswered(this.text, this.memories, [this.remember]);
   final String text;
 
   /// Mã các điều Z nhớ mà PC đã gửi kèm.
   final List<String> memories;
+
+  /// Điều AI đề xuất nhớ. Điện thoại tự xét lại rồi mới lưu.
+  final MemoryProposal? remember;
 }
 
 /// PC từ chối trước khi nhận, nên hỏi AI khác được.
@@ -75,6 +79,7 @@ class DeskChat {
     PairedPeer peer,
     String text, {
     List<String> history = const [],
+    String? memoryRules,
     Future<bool> Function()? current,
   }) async {
     if (text.length > maxText || _bytes(text) > maxBytes) {
@@ -83,7 +88,12 @@ class DeskChat {
     final params = <String, Object?>{
       'requestId': 'chat-${newRequestId()}',
       'text': text,
-      'history': fitHistory(history, maxBytes - _bytes(text)),
+      'history': fitHistory(
+        history,
+        maxBytes - _bytes(text) - (memoryRules == null ? 0 : _bytes(memoryRules)),
+      ),
+      // Z Desk bản cũ bỏ qua hai mục này nên không đề xuất gì.
+      if (memoryRules != null) ...{'remember': true, 'memoryRules': memoryRules},
     };
     Future<RemoteResult> send(String action, Map<String, Object?> params) async {
       try {
@@ -113,7 +123,7 @@ class DeskChat {
           final used = (reply.result! as Map)['memories'];
           return DeskAnswered(answer.trim(), [
             if (used is List) ...used.whereType<String>(),
-          ]);
+          ], MemoryProposal.parse((reply.result! as Map)['remember']));
         case {'state': 'queued' || 'running', 'id': final String asked}:
           id = asked;
         case {'error': final String error}:

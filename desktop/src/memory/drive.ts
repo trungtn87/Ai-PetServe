@@ -1,5 +1,6 @@
 import { open, readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
+import { parseTalk, type Talk } from './talk.js';
 import { MAX_FILE_BYTES, MemoryError, parseItems, type Item, type Side } from './model.js';
 
 /**
@@ -18,6 +19,8 @@ export interface Snapshot {
   /** Lần gần nhất máy ghi tệp đọc được bản của máy kia. */
   syncedAt: number;
   items: Item[];
+  /** Chuyện máy ghi tệp muốn nói tiếp ở máy kia. Bản cũ bỏ qua phần này. */
+  talk?: Talk;
 }
 
 export const SPACE = /^[A-Za-z0-9_-]{8,40}$/;
@@ -43,7 +46,8 @@ export function parseSnapshot(raw: string, side: Side): Snapshot {
   const time = (n: unknown): n is number => typeof n === 'number' && Number.isSafeInteger(n) && n >= 0;
   if (v.by !== side || typeof v.space !== 'string' || !SPACE.test(v.space) || !time(v.savedAt) || !time(v.syncedAt)) throw bad('sai dạng');
   try {
-    return { v: 1, space: v.space, by: side, savedAt: v.savedAt, syncedAt: v.syncedAt, items: parseItems(v.items) };
+    const talk = parseTalk(v.talk);
+    return { v: 1, space: v.space, by: side, savedAt: v.savedAt, syncedAt: v.syncedAt, items: parseItems(v.items), ...(talk && { talk }) };
   } catch {
     throw bad('có mục sai dạng');
   }

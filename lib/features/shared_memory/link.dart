@@ -5,6 +5,7 @@ import '../remote_desktop/zdesk_client.dart';
 import 'drive.dart';
 import 'model.dart';
 import 'store.dart';
+import 'talk.dart';
 
 /// Mỗi gói, để cả vỏ và chữ ký vẫn dưới 16 KB sau khi mã base64.
 const memoryPacketBytes = 10000;
@@ -65,8 +66,11 @@ class MemoryLink {
       }
       final at = now();
       var book = await store.update(
-        (b) => b.copyWith(space: space, items: tidyMemories(b.items, at)),
+        (b) => b
+            .copyWith(space: space, items: tidyMemories(b.items, at))
+            .expireTalks(at),
       );
+      book = await _syncTalk(store, book, hello['talk'], call, at);
       final theirSync = hello['syncedAt'] as int;
       if (hello['hash'] != memoryDigest(book.items)) {
         final theirs = <String, String>{};
@@ -141,6 +145,41 @@ class MemoryLink {
       }
       return LinkResult.away;
     }
+  }
+
+  /// Đưa chuyện đang gửi sang PC và lấy chuyện PC gửi. Z Desk bản cũ không báo
+  /// phần này nên không bị gọi lệnh lạ.
+  static Future<MemoryBook> _syncTalk(
+    SharedMemoryStore store,
+    MemoryBook book,
+    Object? theirs,
+    Future<Map<String, dynamic>> Function(Map<String, Object?>) call,
+    int at,
+  ) async {
+    if (theirs is! Map) return book;
+    final id = theirs['id'] as String;
+    final talk = book.talk;
+    // PC đã nhận hoặc bỏ qua chuyện này rồi.
+    final settled = talk != null && theirs['seen'] == talk.id;
+    final send = talk != null && !settled && theirs['got'] != talk.id;
+    if (!send && !settled && (id.isEmpty || id == book.inbox?.id)) return book;
+    Talk? got;
+    if (send || id.isNotEmpty && id != book.inbox?.id) {
+      final reply = await call({
+        'op': 'talk',
+        if (send) 'talk': talk.toJson(),
+        'seen': book.talkSeen?.id ?? '',
+      });
+      got = Talk.parse(reply['talk']);
+    }
+    return store.update(
+      (b) => b
+          .withTalks(
+            talk: settled && b.talk?.id == talk.id ? null : b.talk,
+            inbox: b.inbox,
+          )
+          .receiveTalk(got, at),
+    );
   }
 
   static bool _covers(MemoryItem? mine, String version) {

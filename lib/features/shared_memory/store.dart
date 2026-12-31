@@ -6,6 +6,7 @@ import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
 import 'model.dart';
+import 'talk.dart';
 
 /// Kho Điều Z nhớ trên máy, kèm mốc của lần khớp gần nhất.
 class MemoryBook {
@@ -20,6 +21,9 @@ class MemoryBook {
     this.deskFile = '',
     this.written = '',
     this.legacyDone = false,
+    this.talk,
+    this.inbox,
+    this.talkSeen,
   });
 
   factory MemoryBook.fromJson(Map<String, dynamic> json) => MemoryBook(
@@ -33,6 +37,12 @@ class MemoryBook {
     deskFile: json['deskFile'] as String,
     written: json['written'] as String,
     legacyDone: json['legacyDone'] as bool,
+    talk: Talk.parse(json['talk']),
+    inbox: Talk.parse(json['inbox']),
+    talkSeen: switch (json['talkSeen']) {
+      {'id': final String id, 'at': final int at} => (id: id, at: at),
+      _ => null,
+    },
   );
 
   final List<MemoryItem> items, review;
@@ -53,7 +63,50 @@ class MemoryBook {
   /// Đã xem lại các dòng cũ trong trang MemoryCore.
   final bool legacyDone;
 
-  String get stamp => memoryStamp(items);
+  /// Chuyện gửi sang PC, giữ tối đa 12 giờ.
+  final Talk? talk;
+
+  /// Chuyện PC gửi sang, chờ người dùng bấm.
+  final Talk? inbox;
+
+  /// Chuyện gần nhất đã nhận hoặc bỏ qua, để tệp Drive cũ không đưa nó trở lại.
+  final ({String id, int at})? talkSeen;
+
+  String get stamp => memoryStamp(items, talk);
+
+  /// Đặt lại chuyện gửi đi và chuyện đang chờ. Bỏ trống là xóa.
+  MemoryBook withTalks({Talk? talk, Talk? inbox, ({String id, int at})? seen}) =>
+      MemoryBook(
+        items: items,
+        review: review,
+        space: space,
+        syncedAt: syncedAt,
+        driveAt: driveAt,
+        linkAt: linkAt,
+        phoneFile: phoneFile,
+        deskFile: deskFile,
+        written: written,
+        legacyDone: legacyDone,
+        talk: talk,
+        inbox: inbox,
+        talkSeen: seen ?? talkSeen,
+      );
+
+  /// Bỏ chuyện quá 12 giờ.
+  MemoryBook expireTalks(int now) => withTalks(
+    talk: talk?.aliveAt(now) == true ? talk : null,
+    inbox: inbox?.aliveAt(now) == true ? inbox : null,
+  );
+
+  /// Nhận chuyện từ PC nếu mới hơn chuyện đã xem.
+  MemoryBook receiveTalk(Talk? next, int now) =>
+      next != null &&
+          next.from == MemorySide.desk &&
+          next.aliveAt(now) &&
+          next.at > (talkSeen?.at ?? 0) &&
+          next.at >= (inbox?.at ?? 0)
+      ? withTalks(talk: talk, inbox: next)
+      : this;
 
   Map<String, Object?> toJson() => {
     'v': 1,
@@ -67,6 +120,9 @@ class MemoryBook {
     'deskFile': deskFile,
     'written': written,
     'legacyDone': legacyDone,
+    'talk': ?talk?.toJson(),
+    'inbox': ?inbox?.toJson(),
+    if (talkSeen case final seen?) 'talkSeen': {'id': seen.id, 'at': seen.at},
   };
 
   MemoryBook copyWith({
@@ -91,6 +147,9 @@ class MemoryBook {
     deskFile: deskFile ?? this.deskFile,
     written: written ?? this.written,
     legacyDone: legacyDone ?? this.legacyDone,
+    talk: talk,
+    inbox: inbox,
+    talkSeen: talkSeen,
   );
 
   /// Ghép bản của PC (hoặc bản cũ của chính máy này) vào kho.
@@ -119,8 +178,10 @@ class MemoryBook {
   }
 }
 
-String memoryStamp(List<MemoryItem> items) =>
-    sha256.convert(utf8.encode(jsonEncode(items))).toString();
+/// Dấu của phần được ghi lên Drive.
+String memoryStamp(List<MemoryItem> items, [Talk? talk]) => sha256
+    .convert(utf8.encode('${jsonEncode(items)}${talk == null ? '' : jsonEncode(talk)}'))
+    .toString();
 
 /// Tệp SQLite riêng, dùng chung cho app, Z nổi và việc nền. Không đụng bảng nào
 /// đang có, nên cài lại bản cũ vẫn chạy như trước.

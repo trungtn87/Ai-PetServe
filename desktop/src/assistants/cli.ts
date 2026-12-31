@@ -1,10 +1,9 @@
 import { spawn } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import { createReadStream } from 'node:fs';
-import { mkdtemp, readFile, realpath, rm } from 'node:fs/promises';
-import { tmpdir, userInfo } from 'node:os';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { Provider } from './book.js';
+import { CLI_FAILED, type Allowed } from './gate.js';
 import { fail } from './report.js';
 
 export interface Writer {
@@ -17,50 +16,13 @@ export interface Writer {
     beforeSend: () => Promise<void>,
   ): Promise<string>;
 }
-const blocked = 'Chưa xác minh cách ly CLI trên Windows. Xem hướng dẫn Kết nối hoặc sao chép yêu cầu.';
+export interface Ran { out: string; err: string; code: number | null }
+export type Execute = (exe: string, args: string[], input: string, signal: AbortSignal) => Promise<Ran>;
+
 const badOutput = 'CLI không trả một bản hoàn chỉnh hoặc đã yêu cầu công cụ. Không lưu kết quả.';
 const login = 'Chưa xác nhận được tài khoản. Đăng nhập CLI bằng Google hoặc ChatGPT trên PC.';
 
-async function digest(file: string) {
-  const hash = createHash('sha256');
-  for await (const chunk of createReadStream(file)) hash.update(chunk);
-  return hash.digest('hex');
-}
-
-// Tệp kiểm định nằm ngoài cấu hình Z Desk. Không có đường cấp quyền từ UI, chat hoặc bot.
-async function verified(provider: Provider) {
-  if (process.platform !== 'win32' || !process.env.ProgramData) return fail(blocked);
-  try {
-    const policy = JSON.parse(await readFile(path.join(process.env.ProgramData, 'PetServe', 'verified-cli.json'), 'utf8'))[
-      provider
-    ];
-    if (
-      !policy ||
-      policy.user !== userInfo().username ||
-      !Number.isFinite(policy.until) ||
-      policy.until <= Date.now() ||
-      policy.noTools !== true ||
-      policy.networkRestricted !== true ||
-      policy.isolated !== true ||
-      !policy.version ||
-      !path.isAbsolute(policy.exe) ||
-      !path.isAbsolute(policy.policy)
-    )
-      return fail(blocked);
-    const exe = await realpath(policy.exe);
-    if (
-      path.basename(exe).toLowerCase() !== (provider === 'codex' ? 'codex.exe' : 'agy.exe') ||
-      (await digest(exe)) !== policy.sha256 ||
-      (await digest(policy.policy)) !== policy.policySha256
-    )
-      return fail(blocked);
-    return { exe, version: String(policy.version) };
-  } catch {
-    return fail(blocked);
-  }
-}
-
-async function execute(exe: string, args: string[], input: string, signal: AbortSignal) {
+export const execute: Execute = async (exe, args, input, signal) => {
   const cwd = await mkdtemp(path.join(tmpdir(), 'zdesk-'));
   try {
     const env: NodeJS.ProcessEnv = { TEMP: cwd, TMP: cwd };
@@ -68,7 +30,7 @@ async function execute(exe: string, args: string[], input: string, signal: Abort
       if (process.env[key]) env[key] = process.env[key];
     }
     env.PATH = path.join(env.SystemRoot ?? 'C:\\Windows', 'System32');
-    return await new Promise<{ out: string; err: string; code: number | null }>((resolve, reject) => {
+    return await new Promise<Ran>((resolve, reject) => {
       signal.throwIfAborted();
       const child = spawn(exe, args, { cwd, env, shell: false, windowsHide: true, stdio: 'pipe' });
       let out = '',
@@ -97,7 +59,7 @@ async function execute(exe: string, args: string[], input: string, signal: Abort
           if (Buffer.byteLength(out) + Buffer.byteLength(err) > 512 * 1024) stop();
         });
       }
-      child.on('error', () => reject(new Error(blocked)));
+      child.on('error', () => reject(new Error(CLI_FAILED)));
       child.once('close', (code) => {
         signal.removeEventListener('abort', stop);
         if (stopped || signal.aborted) reject(new Error(badOutput));
@@ -109,7 +71,21 @@ async function execute(exe: string, args: string[], input: string, signal: Abort
   } finally {
     await rm(cwd, { recursive: true, force: true }).catch(() => {});
   }
-}
+};
+
+/** Quy tắc gửi kèm mỗi lượt của Antigravity. Luật cấm của CLI thắng mọi luật cho phép có sẵn trên máy. */
+const antigravityRules = JSON.stringify({
+  agentMode: '',
+  toolPermission: 'request-review',
+  allowNonWorkspaceAccess: false,
+  permissions: {
+    allow: [],
+    ask: [],
+    deny: ['read_file(*)', 'write_file(*)', 'read_url(*)', 'execute_url(*)', 'command(*)', 'unsandboxed(*)', 'mcp(*)'],
+  },
+});
+/** Codex: tắt hẳn phần chạy lệnh, ứng dụng nối thêm, trợ lý phụ và lệnh tự chạy. */
+const codexOff = ['shell_tool', 'unified_exec', 'apps', 'multi_agent', 'hooks'].flatMap((f) => ['-c', `features.${f}=false`]);
 
 export function cliInput(provider: Provider, model: string, prompt: string) {
   if (provider === 'codex')
@@ -127,6 +103,7 @@ export function cliInput(provider: Provider, model: string, prompt: string) {
         'forced_login_method="chatgpt"',
         '-c',
         'web_search="disabled"',
+        ...codexOff,
         '-',
       ],
       input: prompt,
@@ -134,9 +111,9 @@ export function cliInput(provider: Provider, model: string, prompt: string) {
   return {
     args: [
       '--no-server',
-      '--mode',
-      'default',
       '--sandbox',
+      '--settings',
+      antigravityRules,
       '--disable-slash-commands',
       '--model',
       model,
@@ -147,6 +124,19 @@ export function cliInput(provider: Provider, model: string, prompt: string) {
     ],
     input: JSON.stringify({ event: 'user', message: { content: prompt } }) + '\n',
   };
+}
+
+/** Tên hiện trong danh sách và tên CLI báo lại có thể khác kiểu viết: "Gemini 3.1 Pro (High)" và "gemini-3.1-pro-high". */
+const slug = (name: unknown) => String(name ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+export function sameModel(asked: string, reported: unknown) {
+  const a = slug(asked), b = slug(reported);
+  return Boolean(a && b) && (a === b || a.startsWith(b + '-') || b.startsWith(a + '-'));
+}
+export const geminiName = /^gemini[- ][a-z0-9][a-z0-9 .()+-]{0,78}$/i;
+/** `agy models` in mỗi dòng một mô hình, có bản in tên hiển thị, có bản in mã. */
+export function readModels(out: string) {
+  const names = out.split(/\r?\n/).map((line) => line.replace(/^[\s*•>-]+/, '').split(/\s{2,}|\t/)[0]!.trim());
+  return [...new Set(names.map((n) => /^gemini-\S+/i.exec(n)?.[0] ?? n).filter((n) => geminiName.test(n)))];
 }
 
 export function readOutput(provider: Provider, model: string, out: string) {
@@ -165,7 +155,7 @@ export function readOutput(provider: Provider, model: string, out: string) {
       if (
         item.event === 'init' &&
         !started &&
-        item.init?.model === model &&
+        sameModel(model, item.init?.model) &&
         item.init?.permission_mode === 'request-review'
       ) {
         started = true;
@@ -203,12 +193,12 @@ export function readOutput(provider: Provider, model: string, out: string) {
   return answer;
 }
 
-async function prepare(provider: Provider, signal: AbortSignal) {
-  const { exe, version } = await verified(provider);
-  const v = await execute(exe, ['--version'], '', signal);
-  if (v.code !== 0 || v.out !== version) return fail(blocked);
+/** Phiên bản, tài khoản và mô hình của đúng tệp đã được phép. */
+export async function prepare(run: Execute, provider: Provider, exe: string, signal: AbortSignal) {
+  const v = await run(exe, ['--version'], '', signal);
+  if (v.code !== 0 || !v.out) return fail(CLI_FAILED);
   const google = provider === 'antigravity';
-  const status = await execute(exe, google ? ['--no-server', 'login', '--status'] : ['login', 'status'], '', signal);
+  const status = await run(exe, google ? ['--no-server', 'login', '--status'] : ['login', 'status'], '', signal);
   const text = status.out + ' ' + status.err;
   if (
     status.code !== 0 ||
@@ -218,28 +208,36 @@ async function prepare(provider: Provider, signal: AbortSignal) {
     return fail(login);
   let models: string[] = [];
   if (google) {
-    const list = await execute(exe, ['--no-server', 'models'], '', signal);
-    models = list.out
-      .split(/\r?\n/)
-      .map((line) => line.trim().split(/\s+/)[0]!)
-      .filter((m) => /^gemini-[a-z0-9-]{1,80}$/.test(m));
+    const list = await run(exe, ['--no-server', 'models'], '', signal);
+    models = readModels(list.out);
     if (list.code !== 0 || !models.length) return fail('Không tìm thấy mô hình Gemini trong tài khoản Antigravity.');
   }
-  return { exe, models };
+  return { version: v.out, models };
+}
+export const outOfQuota = (err: string) => /quota|rate.limit|limit reached/i.test(err);
+
+/** Một lượt soạn chỉ được nhận khi CLI kết thúc sạch và không đụng tới công cụ. */
+export function accept(provider: Provider, model: string, { out, err, code }: Ran) {
+  if (outOfQuota(err)) return fail('AI đã hết lượt. Thử lại sau.');
+  if (code !== 0 || /denied|permission required|refused|tool call/i.test(err)) return fail(badOutput);
+  return readOutput(provider, model, out);
 }
 
-export const windowsWriter: Writer = {
-  async check(provider, signal) {
-    return (await prepare(provider, signal)).models;
-  },
-  async write(provider, model, prompt, signal, beforeSend) {
-    const { exe, models } = await prepare(provider, signal);
-    if (provider === 'antigravity' && !models.includes(model)) return fail('Chọn lại mô hình Gemini trên PC.');
-    const { args, input } = cliInput(provider, model, prompt);
-    await beforeSend();
-    const { out, err, code } = await execute(exe, args, input, signal);
-    if (/quota|rate.limit|limit reached/i.test(err)) return fail('AI đã hết lượt. Thử lại sau.');
-    if (code !== 0 || /denied|permission required|refused|tool call/i.test(err)) return fail(badOutput);
-    return readOutput(provider, model, out);
-  },
-};
+export function cliWriter(allowed: (provider: Provider) => Promise<Allowed>, run: Execute = execute): Writer {
+  const open = async (provider: Provider, signal: AbortSignal) => {
+    const { exe, version } = await allowed(provider);
+    const ready = await prepare(run, provider, exe, signal);
+    if (ready.version !== version) return fail('CLI đã đổi phiên bản. Kiểm tra lại trong Việc → Kết nối.');
+    return { exe, models: ready.models };
+  };
+  return {
+    check: async (provider, signal) => (await open(provider, signal)).models,
+    async write(provider, model, prompt, signal, beforeSend) {
+      const { exe, models } = await open(provider, signal);
+      if (provider === 'antigravity' && !models.includes(model)) return fail('Chọn lại mô hình Gemini trên PC.');
+      const { args, input } = cliInput(provider, model, prompt);
+      await beforeSend();
+      return accept(provider, model, await run(exe, args, input, signal));
+    },
+  };
+}

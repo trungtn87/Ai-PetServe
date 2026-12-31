@@ -4,7 +4,7 @@
 
 [Lộ trình](../ROADMAP.md) · [Quyết định](DECISIONS.md) · [Z Desk](../../desktop/README.md#điều-z-nhớ)
 
-Điện thoại và PC mỗi bên giữ đủ một bản **Điều Z nhớ**. Hai bản gặp nhau qua thư mục PetServe Z trên Google Drive, và qua Tailscale khi cả hai cùng bật. Đợt này chạy không cần AI. AI bắt đầu dùng danh sách khi AI trên PC và trên điện thoại được mở lại, mỗi phần là một đợt duyệt riêng.
+Điện thoại và PC mỗi bên giữ đủ một bản **Điều Z nhớ**. Hai bản gặp nhau qua thư mục PetServe Z trên Google Drive, và qua Tailscale khi cả hai cùng bật. Đợt này chạy không cần AI. Từ Z Desk 0.8.0, AI trên PC dùng danh sách khi soạn báo cáo, sau khi [mở khóa trên PC](../../desktop/TRO-LY.md#mở-khóa-ai-trên-pc). AI trên điện thoại vẫn tắt, chờ một đợt duyệt riêng.
 
 ## Cách dùng
 

@@ -3,8 +3,9 @@ import type { AgentService } from '../agent/service.js';
 import type { Selection } from '../memory/select.js';
 import { RemoteError } from '../remote/errors.js';
 import { BookStore, uid, type Book, type Draft, type Profile, type Provider, type Settings } from './book.js';
-import { type Writer, windowsWriter } from './cli.js';
+import { geminiName, type Writer } from './cli.js';
 import { fail, promptOf, validateReport } from './report.js';
+import { type Found, type Unlocker, windowsCli } from './verify.js';
 
 type Params = Record<string, unknown>;
 export const defaultFormat = 'Đã xong|Còn vướng|Tiếp theo|Phụ trách';
@@ -106,6 +107,7 @@ export interface Options {
   paired: (owner: string) => Promise<boolean>;
   notify?: () => Promise<void>;
   writer?: Writer;
+  unlocker?: Unlocker;
   recall?: (query: string) => Promise<Selection>;
   now?: () => number;
 }
@@ -113,7 +115,17 @@ export class Assistants {
   readonly store: BookStore;
   readonly now: () => number;
   private readonly writer: Writer;
+  private readonly unlocker: Unlocker;
   private closed = false;
+  private test?: {
+    id: string;
+    kind: 'check' | 'unlock';
+    provider: Provider;
+    state: 'queued' | 'running' | 'done' | 'failed';
+    step?: string;
+    result?: { models: string[] } & Partial<Found>;
+    error?: string;
+  };
   private suggestion?: {
     id: string;
     state: 'queued' | 'running' | 'done' | 'failed';
@@ -122,7 +134,8 @@ export class Assistants {
   };
   constructor(private opts: Options) {
     this.store = opts.store;
-    this.writer = opts.writer ?? windowsWriter;
+    this.writer = opts.writer ?? windowsCli.writer;
+    this.unlocker = opts.unlocker ?? windowsCli.unlocker;
     this.now = opts.now ?? Date.now;
   }
   async start() {
@@ -137,6 +150,7 @@ export class Assistants {
   async close() {
     this.closed = true;
     this.stopSuggestion();
+    this.stopTest();
     await this.revoke();
   }
   private async checkPrivacy() {
@@ -159,6 +173,47 @@ export class Assistants {
   private stopSuggestion() {
     if (this.suggestion) this.opts.jobs.stopDraft(this.suggestion.id);
     this.suggestion = undefined;
+  }
+
+  private stopTest() {
+    if (this.test) this.opts.jobs.stopDraft(this.test.id);
+    this.test = undefined;
+  }
+
+  // Thử kết nối và mở khóa AI. Chỉ chạy khi bấm ở cửa sổ PC, xếp chung hàng với việc soạn để không chạy hai AI một lúc.
+  private async startTest(kind: 'check' | 'unlock', p: Params) {
+    const provider = providerOf(p.provider);
+    const file = kind === 'unlock' ? field(p.file, 400) : '';
+    if (this.test && ['queued', 'running'].includes(this.test.state)) return fail('Đang kiểm tra một AI. Chờ xong hoặc bấm Dừng.');
+    await this.checkPrivacy();
+    const test: NonNullable<Assistants['test']> = { id: uid(), kind, provider, state: 'queued' };
+    this.test = test;
+    this.opts.jobs.enqueueDraft(test.id, async (abort) => {
+      const signal = AbortSignal.any([abort, AbortSignal.timeout(kind === 'unlock' ? 480_000 : 60_000)]);
+      test.state = 'running';
+      try {
+        test.result =
+          kind === 'unlock'
+            ? await this.unlocker.unlock(provider, file, signal, (text) => (test.step = text))
+            : { models: await this.writer.check(provider, signal) };
+        test.state = 'done';
+      } catch (e) {
+        test.state = 'failed';
+        test.error = e instanceof RemoteError ? e.message : 'Chưa kiểm tra xong. Thử lại sau.';
+      }
+    });
+    return { id: test.id };
+  }
+  private async lock(provider: Provider) {
+    if (this.test?.provider === provider) this.stopTest();
+    await this.unlocker.lock(provider);
+    // Đổi mã cài đặt để các lượt đang chờ hoặc đang chạy dừng lại.
+    await this.store.update((b) => {
+      b.settings.revision++;
+    });
+    this.stopSuggestion();
+    await this.revoke();
+    return { locked: true };
   }
 
   // Gợi ý chỉ ở RAM của cửa sổ PC. Không có quyền tự tạo hồ sơ hoặc chọn kênh.
@@ -246,7 +301,7 @@ export class Assistants {
           const list = Array.isArray(p.allowed) ? [...new Set(p.allowed.map(providerOf))] : [];
           if (!list.includes(provider) || typeof p.enabled !== 'boolean') return fail('Chọn một AI đã cho phép.');
           const model = p.model ? field(p.model, 88) : '';
-          if (model && !/^gemini-[a-z0-9-]+$/.test(model)) return fail('Chọn mã mô hình Gemini hợp lệ.');
+          if (model && !geminiName.test(model)) return fail('Chọn mã mô hình Gemini hợp lệ.');
           await this.store.update((b) => {
             if (p.revision !== b.settings.revision) return stale();
             b.settings = { provider, allowed: list, enabled: p.enabled === true, model, revision: b.settings.revision + 1 };
@@ -259,9 +314,23 @@ export class Assistants {
           await this.revoke();
           return { saved: true };
         }
-        if (action === 'check') {
-          await this.checkPrivacy();
-          return { models: await this.writer.check(providerOf(p.provider), AbortSignal.timeout(8000)) };
+        if (action === 'check') return await this.startTest('check', p);
+        if (action === 'unlock.start') return await this.startTest('unlock', p);
+        if (action === 'unlock.lock') return await this.lock(providerOf(p.provider));
+        if (action === 'unlock.status') {
+          const look = async (provider: Provider) => {
+            const view = await this.unlocker.view(provider);
+            return { provider, ...view, found: view.exe ?? (await this.unlocker.find(provider)) };
+          };
+          return { gates: await Promise.all([look('antigravity'), look('codex')]), test: this.test };
+        }
+        if (action === 'test') {
+          if (!this.test || this.test.id !== p.id) return stale();
+          if (p.cancel === true) {
+            this.stopTest();
+            return { cancelled: true };
+          }
+          return this.test;
         }
       }
       const read = ['assistant.list', 'draft.list', 'draft.get', 'assistant.history', 'draft.copy'].includes(action);

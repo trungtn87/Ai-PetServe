@@ -41,7 +41,7 @@ Tài liệu này mô tả bộ khung kiến trúc của **Petserve** — ứng d
    - `GeminiAiBrainProvider` gọi thẳng Gemini REST API (`POST /v1beta/models/{model}:generateContent`) với header `x-goog-api-key` (lưu an toàn trong `FlutterSecureKeyStorage`), timeout 15 giây, và tự động fallback 1 lần từ `primaryModel` (`gemini-3.6-flash`) sang `fallbackModel` (`gemini-3.5-flash-lite`) khi gặp HTTP `429` hoặc `503`.
    - Khi Google Drive Hub đã cấu hình, `GeminiAiBrainProvider` đính kèm `tools` (`functionDeclarations`: `add_drive_task`, `save_drive_memory`) và thực thi `functionCall` trực tiếp qua `DriveHubService`.
    - Cấu hình model, `systemPrompt`, `quickChips`, cache `memoryCore` và `lastSyncedAt` đọc động qua `AiConfigStore` (`shared_preferences`, hỗ trợ `reload` giữa 2 Isolate).
-   - Khi `memoryCore` có dữ liệu, `GeminiAiBrainProvider` tự động nối vào cuối `systemInstruction` dưới tiêu đề `--- BỘ NHỚ CHUNG CỦA NGƯỜI DÙNG (AI_Memory_Core) ---`.
+   - Từ 2.52.0, phần ghi nhớ lấy từ [Điều Z nhớ](owner/BO-NHO-CHUNG.md) (`lib/features/shared_memory/`): `GeminiAiBrainProvider` gọi `recall` để lấy tối đa 2.000 ký tự liên quan và ghi mã các mục đã dùng vào `metadata`. `memoryCore` chỉ còn dùng một lần để xem lại ghi nhớ cũ. Câu hỏi sức khỏe không gọi `recall`.
 
 4. **Memory & Hub Layer (`lib/features/memory/`, `lib/features/drive_hub/`)**:
    - **Local Memory**: `SqliteMemoryRepository` lưu vào `petserve.db` bảng `chat_messages` với `PRAGMA journal_mode = WAL;` và `PRAGMA busy_timeout = 3000;` trong `onConfigure` (dùng `rawQuery` trên Android) để an toàn khi Main App Isolate và Overlay Isolate cùng truy cập. Mọi transaction DB đều ngắn gọn, không giữ lock DB trong lúc chờ HTTP.

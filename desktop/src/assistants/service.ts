@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { AgentService } from '../agent/service.js';
+import type { Selection } from '../memory/select.js';
 import { RemoteError } from '../remote/errors.js';
 import { BookStore, uid, type Book, type Draft, type Profile, type Provider, type Settings } from './book.js';
 import { type Writer, windowsWriter } from './cli.js';
@@ -80,7 +81,7 @@ function summary(d: Draft) {
   };
 }
 function detail(d: Draft) {
-  return { ...summary(d), source: d.source, feedback: d.feedback, result: d.result, error: d.error, parent: d.parent };
+  return { ...summary(d), source: d.source, feedback: d.feedback, result: d.result, error: d.error, parent: d.parent, recalled: d.recalled };
 }
 function trimBook(b: Book, now: number) {
   b.receipts = b.receipts.filter((r) => now - r.at < 48 * 3600_000);
@@ -105,6 +106,7 @@ export interface Options {
   paired: (owner: string) => Promise<boolean>;
   notify?: () => Promise<void>;
   writer?: Writer;
+  recall?: (query: string) => Promise<Selection>;
   now?: () => number;
 }
 export class Assistants {
@@ -480,7 +482,13 @@ export class Assistants {
           return stale();
         signal.throwIfAborted();
       };
-      result = validateReport(await this.writer.write(d.provider, d.model, promptOf(d, previous), signal, beforeSend), d);
+      const recalled = (await this.opts.recall?.([d.source, d.feedback, d.agent.instructions].filter(Boolean).join('\n')))?.items.map((i) => i.text) ?? [];
+      if (recalled.length)
+        await this.store.update((b) => {
+          const j = b.drafts.find((j) => j.id === id);
+          if (j) j.recalled = recalled;
+        });
+      result = validateReport(await this.writer.write(d.provider, d.model, promptOf(d, previous, recalled), signal, beforeSend), d);
     } catch (e) {
       error = e instanceof RemoteError ? e.message : 'Không nhận được bản hoàn chỉnh. Kiểm tra kết nối rồi thử lại.';
     } finally {

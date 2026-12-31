@@ -1,0 +1,1047 @@
+{
+ "_": "Dùng chung cho Dart và TypeScript. Dữ liệu giả.",
+ "merge": [
+  {
+   "name": "giống nhau",
+   "a": {
+    "id": "muc001",
+    "gen": 0,
+    "p": 1,
+    "d": 0,
+    "at": 1800000000000,
+    "by": "phone",
+    "from": "phone",
+    "kind": "how",
+    "text": "Báo cáo tuần dưới 80 từ",
+    "pin": false,
+    "state": "on",
+    "until": null,
+    "alt": []
+   },
+   "b": {
+    "id": "muc001",
+    "gen": 0,
+    "p": 1,
+    "d": 0,
+    "at": 1800000000000,
+    "by": "phone",
+    "from": "phone",
+    "kind": "how",
+    "text": "Báo cáo tuần dưới 80 từ",
+    "pin": false,
+    "state": "on",
+    "until": null,
+    "alt": []
+   },
+   "expect": {
+    "id": "muc001",
+    "gen": 0,
+    "p": 1,
+    "d": 0,
+    "at": 1800000000000,
+    "by": "phone",
+    "from": "phone",
+    "kind": "how",
+    "text": "Báo cáo tuần dưới 80 từ",
+    "pin": false,
+    "state": "on",
+    "until": null,
+    "alt": []
+   }
+  },
+  {
+   "name": "chỉ PC sửa, đồng hồ PC chậm",
+   "a": {
+    "id": "muc001",
+    "gen": 0,
+    "p": 1,
+    "d": 0,
+    "at": 1800000000000,
+    "by": "phone",
+    "from": "phone",
+    "kind": "how",
+    "text": "Báo cáo tuần dưới 80 từ",
+    "pin": false,
+    "state": "on",
+    "until": null,
+    "alt": []
+   },
+   "b": {
+    "id": "muc001",
+    "gen": 0,
+    "p": 1,
+    "d": 1,
+    "at": 1799999995000,
+    "by": "desk",
+    "from": "phone",
+    "kind": "how",
+    "text": "Báo cáo tuần dưới 60 từ",
+    "pin": false,
+    "state": "on",
+    "until": null,
+    "alt": []
+   },
+   "expect": {
+    "id": "muc001",
+    "gen": 0,
+    "p": 1,
+    "d": 1,
+    "at": 1799999995000,
+    "by": "desk",
+    "from": "phone",
+    "kind": "how",
+    "text": "Báo cáo tuần dưới 60 từ",
+    "pin": false,
+    "state": "on",
+    "until": null,
+    "alt": []
+   }
+  },
+  {
+   "name": "cùng sửa, bản sau thắng, giữ bản kia",
+   "a": {
+    "id": "muc001",
+    "gen": 0,
+    "p": 2,
+    "d": 0,
+    "at": 1800000000100,
+    "by": "phone",
+    "from": "phone",
+    "kind": "how",
+    "text": "Bản điện thoại",
+    "pin": false,
+    "state": "on",
+    "until": null,
+    "alt": []
+   },
+   "b": {
+    "id": "muc001",
+    "gen": 0,
+    "p": 1,
+    "d": 1,
+    "at": 1800000000200,
+    "by": "desk",
+    "from": "phone",
+    "kind": "how",
+    "text": "Bản PC",
+    "pin": false,
+    "state": "on",
+    "until": null,
+    "alt": []
+   },
+   "expect": {
+    "id": "muc001",
+    "gen": 0,
+    "p": 2,
+    "d": 1,
+    "at": 1800000000200,
+    "by": "desk",
+    "from": "phone",
+    "kind": "how",
+    "text": "Bản PC",
+    "pin": false,
+    "state": "on",
+    "until": null,
+    "alt": [
+     "Bản điện thoại"
+    ]
+   }
+  },
+  {
+   "name": "cùng sửa, cùng giờ, điện thoại thắng",
+   "a": {
+    "id": "muc001",
+    "gen": 0,
+    "p": 2,
+    "d": 0,
+    "at": 1800000000100,
+    "by": "phone",
+    "from": "phone",
+    "kind": "how",
+    "text": "Bản điện thoại",
+    "pin": false,
+    "state": "on",
+    "until": null,
+    "alt": []
+   },
+   "b": {
+    "id": "muc001",
+    "gen": 0,
+    "p": 1,
+    "d": 1,
+    "at": 1800000000100,
+    "by": "desk",
+    "from": "phone",
+    "kind": "how",
+    "text": "Bản PC",
+    "pin": false,
+    "state": "on",
+    "until": null,
+    "alt": []
+   },
+   "expect": {
+    "id": "muc001",
+    "gen": 0,
+    "p": 2,
+    "d": 1,
+    "at": 1800000000100,
+    "by": "phone",
+    "from": "phone",
+    "kind": "how",
+    "text": "Bản điện thoại",
+    "pin": false,
+    "state": "on",
+    "until": null,
+    "alt": [
+     "Bản PC"
+    ]
+   }
+  },
+  {
+   "name": "cùng sửa ra một câu thì không có 2 bản",
+   "a": {
+    "id": "muc001",
+    "gen": 0,
+    "p": 2,
+    "d": 0,
+    "at": 1800000000001,
+    "by": "phone",
+    "from": "phone",
+    "kind": "how",
+    "text": "Báo cáo tuần dưới 80 từ",
+    "pin": false,
+    "state": "on",
+    "until": null,
+    "alt": []
+   },
+   "b": {
+    "id": "muc001",
+    "gen": 0,
+    "p": 1,
+    "d": 1,
+    "at": 1800000000002,
+    "by": "desk",
+    "from": "phone",
+    "kind": "how",
+    "text": "Báo cáo tuần dưới 80 từ",
+    "pin": false,
+    "state": "on",
+    "until": null,
+    "alt": []
+   },
+   "expect": {
+    "id": "muc001",
+    "gen": 0,
+    "p": 2,
+    "d": 1,
+    "at": 1800000000002,
+    "by": "desk",
+    "from": "phone",
+    "kind": "how",
+    "text": "Báo cáo tuần dưới 80 từ",
+    "pin": false,
+    "state": "on",
+    "until": null,
+    "alt": []
+   }
+  },
+  {
+   "name": "quên thắng sửa",
+   "a": {
+    "id": "muc001",
+    "gen": 0,
+    "p": 2,
+    "d": 0,
+    "at": 1800000000100,
+    "by": "phone",
+    "from": "phone",
+    "kind": "how",
+    "text": "Bản điện thoại",
+    "pin": false,
+    "state": "on",
+    "until": null,
+    "alt": []
+   },
+   "b": {
+    "id": "muc001",
+    "gen": 0,
+    "p": 1,
+    "d": 1,
+    "at": 1800000000050,
+    "by": "desk",
+    "from": "phone",
+    "kind": "how",
+    "text": "Báo cáo tuần dưới 80 từ",
+    "pin": false,
+    "state": "gone",
+    "until": null,
+    "alt": []
+   },
+   "expect": {
+    "id": "muc001",
+    "gen": 0,
+    "p": 2,
+    "d": 1,
+    "at": 1800000000050,
+    "by": "desk",
+    "from": "phone",
+    "kind": "how",
+    "text": "Báo cáo tuần dưới 80 từ",
+    "pin": false,
+    "state": "gone",
+    "until": null,
+    "alt": []
+   }
+  },
+  {
+   "name": "lấy lại thắng quên",
+   "a": {
+    "id": "muc001",
+    "gen": 0,
+    "p": 1,
+    "d": 1,
+    "at": 1800000000050,
+    "by": "desk",
+    "from": "phone",
+    "kind": "how",
+    "text": "Báo cáo tuần dưới 80 từ",
+    "pin": false,
+    "state": "gone",
+    "until": null,
+    "alt": []
+   },
+   "b": {
+    "id": "muc001",
+    "gen": 1,
+    "p": 1,
+    "d": 2,
+    "at": 1800000000090,
+    "by": "desk",
+    "from": "phone",
+    "kind": "how",
+    "text": "Báo cáo tuần dưới 80 từ",
+    "pin": false,
+    "state": "on",
+    "until": null,
+    "alt": []
+   },
+   "expect": {
+    "id": "muc001",
+    "gen": 1,
+    "p": 1,
+    "d": 2,
+    "at": 1800000000090,
+    "by": "desk",
+    "from": "phone",
+    "kind": "how",
+    "text": "Báo cáo tuần dưới 80 từ",
+    "pin": false,
+    "state": "on",
+    "until": null,
+    "alt": []
+   }
+  },
+  {
+   "name": "bản đã ghép thắng bản chưa ghép",
+   "a": {
+    "id": "muc001",
+    "gen": 0,
+    "p": 2,
+    "d": 0,
+    "at": 1800000000100,
+    "by": "phone",
+    "from": "phone",
+    "kind": "how",
+    "text": "Bản điện thoại",
+    "pin": false,
+    "state": "on",
+    "until": null,
+    "alt": []
+   },
+   "b": {
+    "id": "muc001",
+    "gen": 0,
+    "p": 2,
+    "d": 1,
+    "at": 1800000000200,
+    "by": "desk",
+    "from": "phone",
+    "kind": "how",
+    "text": "Bản PC",
+    "pin": false,
+    "state": "on",
+    "until": null,
+    "alt": [
+     "Bản điện thoại"
+    ]
+   },
+   "expect": {
+    "id": "muc001",
+    "gen": 0,
+    "p": 2,
+    "d": 1,
+    "at": 1800000000200,
+    "by": "desk",
+    "from": "phone",
+    "kind": "how",
+    "text": "Bản PC",
+    "pin": false,
+    "state": "on",
+    "until": null,
+    "alt": [
+     "Bản điện thoại"
+    ]
+   }
+  },
+  {
+   "name": "chọn xong thì hết 2 bản",
+   "a": {
+    "id": "muc001",
+    "gen": 0,
+    "p": 2,
+    "d": 1,
+    "at": 1800000000200,
+    "by": "desk",
+    "from": "phone",
+    "kind": "how",
+    "text": "Bản PC",
+    "pin": false,
+    "state": "on",
+    "until": null,
+    "alt": [
+     "Bản điện thoại"
+    ]
+   },
+   "b": {
+    "id": "muc001",
+    "gen": 0,
+    "p": 3,
+    "d": 1,
+    "at": 1800000000300,
+    "by": "phone",
+    "from": "phone",
+    "kind": "how",
+    "text": "Bản chốt",
+    "pin": false,
+    "state": "on",
+    "until": null,
+    "alt": []
+   },
+   "expect": {
+    "id": "muc001",
+    "gen": 0,
+    "p": 3,
+    "d": 1,
+    "at": 1800000000300,
+    "by": "phone",
+    "from": "phone",
+    "kind": "how",
+    "text": "Bản chốt",
+    "pin": false,
+    "state": "on",
+    "until": null,
+    "alt": []
+   }
+  },
+  {
+   "name": "giữ bản đã xóa chữ",
+   "a": {
+    "id": "muc001",
+    "gen": 0,
+    "p": 1,
+    "d": 1,
+    "at": 1800000000050,
+    "by": "desk",
+    "from": "phone",
+    "kind": "how",
+    "text": "Báo cáo tuần dưới 80 từ",
+    "pin": false,
+    "state": "gone",
+    "until": null,
+    "alt": []
+   },
+   "b": {
+    "id": "muc001",
+    "gen": 0,
+    "p": 1,
+    "d": 1,
+    "at": 1800000000050,
+    "by": "desk",
+    "from": "phone",
+    "kind": "how",
+    "text": "",
+    "pin": false,
+    "state": "gone",
+    "until": null,
+    "alt": []
+   },
+   "expect": {
+    "id": "muc001",
+    "gen": 0,
+    "p": 1,
+    "d": 1,
+    "at": 1800000000050,
+    "by": "desk",
+    "from": "phone",
+    "kind": "how",
+    "text": "",
+    "pin": false,
+    "state": "gone",
+    "until": null,
+    "alt": []
+   }
+  },
+  {
+   "name": "giữ nhiều bản thua",
+   "a": {
+    "id": "muc001",
+    "gen": 0,
+    "p": 3,
+    "d": 0,
+    "at": 1800000000400,
+    "by": "phone",
+    "from": "phone",
+    "kind": "how",
+    "text": "C",
+    "pin": false,
+    "state": "on",
+    "until": null,
+    "alt": [
+     "A",
+     "B"
+    ]
+   },
+   "b": {
+    "id": "muc001",
+    "gen": 0,
+    "p": 1,
+    "d": 2,
+    "at": 1800000000500,
+    "by": "desk",
+    "from": "phone",
+    "kind": "how",
+    "text": "D",
+    "pin": false,
+    "state": "on",
+    "until": null,
+    "alt": [
+     "A"
+    ]
+   },
+   "expect": {
+    "id": "muc001",
+    "gen": 0,
+    "p": 3,
+    "d": 2,
+    "at": 1800000000500,
+    "by": "desk",
+    "from": "phone",
+    "kind": "how",
+    "text": "D",
+    "pin": false,
+    "state": "on",
+    "until": null,
+    "alt": [
+     "C",
+     "A",
+     "B"
+    ]
+   }
+  }
+ ],
+ "mergeAll": [
+  {
+   "name": "ghép lần đầu",
+   "mine": [
+    {
+     "id": "muc-a1",
+     "gen": 0,
+     "p": 1,
+     "d": 0,
+     "at": 1800000000000,
+     "by": "phone",
+     "from": "phone",
+     "kind": "how",
+     "text": "A",
+     "pin": false,
+     "state": "on",
+     "until": null,
+     "alt": []
+    }
+   ],
+   "theirs": [
+    {
+     "id": "muc-b1",
+     "gen": 0,
+     "p": 0,
+     "d": 1,
+     "at": 1800000000000,
+     "by": "desk",
+     "from": "desk",
+     "kind": "how",
+     "text": "B",
+     "pin": false,
+     "state": "on",
+     "until": null,
+     "alt": []
+    }
+   ],
+   "now": 1800000000000,
+   "mySync": 0,
+   "theirSync": 0,
+   "items": [
+    "muc-a1",
+    "muc-b1"
+   ],
+   "review": []
+  },
+  {
+   "name": "mình vắng quá 180 ngày",
+   "mine": [
+    {
+     "id": "muc-a1",
+     "gen": 0,
+     "p": 1,
+     "d": 0,
+     "at": 1800000000000,
+     "by": "phone",
+     "from": "phone",
+     "kind": "how",
+     "text": "A",
+     "pin": false,
+     "state": "on",
+     "until": null,
+     "alt": []
+    }
+   ],
+   "theirs": [
+    {
+     "id": "muc-b1",
+     "gen": 0,
+     "p": 0,
+     "d": 1,
+     "at": 1800000000000,
+     "by": "desk",
+     "from": "desk",
+     "kind": "how",
+     "text": "B",
+     "pin": false,
+     "state": "on",
+     "until": null,
+     "alt": []
+    }
+   ],
+   "now": 1800000000000,
+   "mySync": 1784361600000,
+   "theirSync": 1800000000000,
+   "items": [
+    "muc-b1"
+   ],
+   "review": [
+    "muc-a1"
+   ]
+  },
+  {
+   "name": "bên kia vắng quá 180 ngày",
+   "mine": [
+    {
+     "id": "muc-a1",
+     "gen": 0,
+     "p": 1,
+     "d": 0,
+     "at": 1800000000000,
+     "by": "phone",
+     "from": "phone",
+     "kind": "how",
+     "text": "A",
+     "pin": false,
+     "state": "on",
+     "until": null,
+     "alt": []
+    }
+   ],
+   "theirs": [
+    {
+     "id": "muc-b1",
+     "gen": 0,
+     "p": 0,
+     "d": 1,
+     "at": 1800000000000,
+     "by": "desk",
+     "from": "desk",
+     "kind": "how",
+     "text": "B",
+     "pin": false,
+     "state": "on",
+     "until": null,
+     "alt": []
+    }
+   ],
+   "now": 1800000000000,
+   "mySync": 1799913600000,
+   "theirSync": 1784361600000,
+   "items": [
+    "muc-a1"
+   ],
+   "review": []
+  },
+  {
+   "name": "vắng 30 ngày, mục quên không sống lại",
+   "mine": [
+    {
+     "id": "muc-a1",
+     "gen": 0,
+     "p": 1,
+     "d": 1,
+     "at": 1800000000000,
+     "by": "desk",
+     "from": "phone",
+     "kind": "how",
+     "text": "A",
+     "pin": false,
+     "state": "gone",
+     "until": null,
+     "alt": []
+    }
+   ],
+   "theirs": [
+    {
+     "id": "muc-a1",
+     "gen": 0,
+     "p": 1,
+     "d": 0,
+     "at": 1800000000000,
+     "by": "phone",
+     "from": "phone",
+     "kind": "how",
+     "text": "A",
+     "pin": false,
+     "state": "on",
+     "until": null,
+     "alt": []
+    }
+   ],
+   "now": 1802592000000,
+   "mySync": 1800000000000,
+   "theirSync": 1799913600000,
+   "items": [
+    "muc-a1"
+   ],
+   "review": []
+  },
+  {
+   "name": "mục quên quá 180 ngày thì bỏ",
+   "mine": [
+    {
+     "id": "muc-a1",
+     "gen": 0,
+     "p": 1,
+     "d": 0,
+     "at": 1800000000000,
+     "by": "phone",
+     "from": "phone",
+     "kind": "how",
+     "text": "A",
+     "pin": false,
+     "state": "gone",
+     "until": null,
+     "alt": []
+    }
+   ],
+   "theirs": [],
+   "now": 1815638400000,
+   "mySync": 1815552000000,
+   "theirSync": 1815552000000,
+   "items": [],
+   "review": []
+  }
+ ],
+ "digest": [
+  {
+   "items": [],
+   "hash": "e3b0c44298fc1c149afbf4c8996fb924"
+  },
+  {
+   "items": [
+    {
+     "id": "muc-a1",
+     "gen": 0,
+     "p": 1,
+     "d": 0,
+     "at": 1800000000000,
+     "by": "phone",
+     "from": "phone",
+     "kind": "how",
+     "text": "A",
+     "pin": false,
+     "state": "on",
+     "until": null,
+     "alt": []
+    },
+    {
+     "id": "muc-b1",
+     "gen": 0,
+     "p": 0,
+     "d": 1,
+     "at": 1800000000000,
+     "by": "desk",
+     "from": "desk",
+     "kind": "how",
+     "text": "B",
+     "pin": false,
+     "state": "on",
+     "until": null,
+     "alt": []
+    }
+   ],
+   "hash": "2d0947872d0347ca5533bc99ed0acb7a"
+  },
+  {
+   "items": [
+    {
+     "id": "muc-b1",
+     "gen": 0,
+     "p": 0,
+     "d": 1,
+     "at": 1800000000000,
+     "by": "desk",
+     "from": "desk",
+     "kind": "how",
+     "text": "B",
+     "pin": false,
+     "state": "on",
+     "until": null,
+     "alt": []
+    },
+    {
+     "id": "muc-a1",
+     "gen": 0,
+     "p": 1,
+     "d": 0,
+     "at": 1800000000000,
+     "by": "phone",
+     "from": "phone",
+     "kind": "how",
+     "text": "A",
+     "pin": false,
+     "state": "on",
+     "until": null,
+     "alt": []
+    }
+   ],
+   "hash": "2d0947872d0347ca5533bc99ed0acb7a"
+  }
+ ],
+ "select": [
+  {
+   "query": "22Mau dùng gì để viết màn ví?",
+   "ids": [
+    "s-pin01",
+    "s-me001",
+    "s-ship2",
+    "s-ship1"
+   ]
+  },
+  {
+   "query": "soan bao cao tuan nay",
+   "ids": [
+    "s-pin01",
+    "s-me001",
+    "s-rpt01"
+   ]
+  },
+  {
+   "query": "Hôm nay làm gì?",
+   "ids": [
+    "s-pin01",
+    "s-me001"
+   ]
+  },
+  {
+   "query": "Tháng này chi tiêu bao nhiêu?",
+   "ids": []
+  },
+  {
+   "query": "Đêm qua ngủ mấy tiếng?",
+   "ids": []
+  }
+ ],
+ "refusal": [
+  {
+   "text": "Hôm nay chi 50k cà phê",
+   "refused": true
+  },
+  {
+   "text": "tra tien nha 3 trieu",
+   "refused": true
+  },
+  {
+   "text": "Cân nặng 70 kg",
+   "refused": true
+  },
+  {
+   "text": "Hôm qua đi 8.200 bước",
+   "refused": true
+  },
+  {
+   "text": "lương 20tr",
+   "refused": true
+  },
+  {
+   "text": "Báo cáo tuần viết dưới 80 từ",
+   "refused": false
+  },
+  {
+   "text": "Dự án Z có phần Sức khỏe",
+   "refused": false
+  },
+  {
+   "text": "Đang chờ thử bản 2.51.2",
+   "refused": false
+  },
+  {
+   "text": "Xe mình là Honda",
+   "refused": false
+  },
+  {
+   "text": "Trả lời ngắn, tối đa 3 câu",
+   "refused": false
+  },
+  {
+   "text": "Mã dự án là 22Mau",
+   "refused": false
+  },
+  {
+   "text": "ghi giấc ngủ tuần này",
+   "refused": true
+  },
+  {
+   "text": "tuần này ngủ ít",
+   "refused": true
+  }
+ ],
+ "privateTopic": [],
+ "selectItems": [
+  {
+   "id": "s-pin01",
+   "gen": 0,
+   "p": 1,
+   "d": 0,
+   "at": 1800000000000,
+   "by": "phone",
+   "from": "phone",
+   "kind": "how",
+   "text": "Trả lời bằng tiếng Việt",
+   "pin": true,
+   "state": "on",
+   "until": null,
+   "alt": []
+  },
+  {
+   "id": "s-me001",
+   "gen": 0,
+   "p": 1,
+   "d": 0,
+   "at": 1799999999999,
+   "by": "phone",
+   "from": "phone",
+   "kind": "me",
+   "text": "Múi giờ Việt Nam",
+   "pin": false,
+   "state": "on",
+   "until": null,
+   "alt": []
+  },
+  {
+   "id": "s-ship1",
+   "gen": 0,
+   "p": 1,
+   "d": 0,
+   "at": 1800000000000,
+   "by": "phone",
+   "from": "phone",
+   "kind": "project",
+   "text": "22Mau dùng Flutter và Supabase",
+   "pin": false,
+   "state": "on",
+   "until": null,
+   "alt": []
+  },
+  {
+   "id": "s-ship2",
+   "gen": 0,
+   "p": 1,
+   "d": 0,
+   "at": 1800000000005,
+   "by": "phone",
+   "from": "phone",
+   "kind": "now",
+   "text": "Dự án 22Mau đang chờ duyệt màn ví",
+   "pin": false,
+   "state": "on",
+   "until": 1800086400000,
+   "alt": []
+  },
+  {
+   "id": "s-old01",
+   "gen": 0,
+   "p": 1,
+   "d": 0,
+   "at": 1800000000000,
+   "by": "phone",
+   "from": "phone",
+   "kind": "now",
+   "text": "22Mau chờ bản cũ",
+   "pin": false,
+   "state": "on",
+   "until": 1799999999999,
+   "alt": []
+  },
+  {
+   "id": "s-off01",
+   "gen": 0,
+   "p": 1,
+   "d": 0,
+   "at": 1800000000000,
+   "by": "phone",
+   "from": "phone",
+   "kind": "how",
+   "text": "22Mau đã tắt",
+   "pin": false,
+   "state": "off",
+   "until": null,
+   "alt": []
+  },
+  {
+   "id": "s-gone1",
+   "gen": 0,
+   "p": 1,
+   "d": 0,
+   "at": 1800000000000,
+   "by": "phone",
+   "from": "phone",
+   "kind": "how",
+   "text": "22Mau đã quên",
+   "pin": false,
+   "state": "gone",
+   "until": null,
+   "alt": []
+  },
+  {
+   "id": "s-rpt01",
+   "gen": 0,
+   "p": 1,
+   "d": 0,
+   "at": 1800000000000,
+   "by": "phone",
+   "from": "phone",
+   "kind": "how",
+   "text": "Báo cáo tuần viết dưới 80 từ",
+   "pin": false,
+   "state": "on",
+   "until": null,
+   "alt": []
+  }
+ ],
+ "now": 1800000000000
+}

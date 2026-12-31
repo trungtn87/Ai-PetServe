@@ -1,5 +1,7 @@
 # PetServe Z · Lộ trình trợ lý cá nhân
 
+[Bộ nhớ chung điện thoại và PC · Đợt 1 · 2.52.0+4096](owner/BO-NHO-CHUNG.md) · Hai máy cùng giữ danh sách Điều Z nhớ, khớp qua Drive và Tailscale. Nhớ, hỏi, quên không cần AI. PR nháp, chờ thử đường Drive, thử máy và duyệt. AI dùng danh sách này từ các đợt sau.
+
 [Z Desk · Nhóm Telegram cho từng dự án](../desktop/VAN-PHONG.md#nhóm-telegram) · Đã viết TG1–TG3 trên nhánh riêng. Ghép qua tài khoản chủ máy và xác nhận trên PC. Phân công cục bộ theo nội dung, không tự gọi AI. Đã thử bot giả trên Linux, chờ Windows và Telegram thật.
 
 [Z Desk · Khung văn phòng đa dự án](../desktop/VAN-PHONG.md) · Đã gộp vào main giao diện PC, thư viện kỹ năng và sổ cục bộ tách nội dung theo dự án. Đã kiểm tra trên Linux với dữ liệu giả. Chờ thử trên Windows và Owner nghiệm thu.

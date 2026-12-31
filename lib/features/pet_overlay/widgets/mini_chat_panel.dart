@@ -21,6 +21,11 @@ import '../../health/health_chat.dart';
 import '../../health/health_chat_widgets.dart';
 import '../../health/health_question.dart';
 import '../../memory/conversation_events.dart';
+import '../../shared_memory/chat_card.dart';
+import '../../shared_memory/commands.dart';
+import '../../shared_memory/controller.dart';
+import '../../shared_memory/model.dart';
+import '../../shared_memory/screen.dart';
 import '../../music/music_commands.dart';
 import '../../memory/interpreter_mode.dart';
 import '../voice_input.dart';
@@ -632,6 +637,7 @@ class _MiniChatPanelState extends State<MiniChatPanel>
       if (changedSession) {
         _plan = null;
         _transient = null;
+        _memoryReply = null;
         _cancelVoice();
         _requestId++;
         _isSending = false;
@@ -859,6 +865,31 @@ class _MiniChatPanelState extends State<MiniChatPanel>
     }
   }
 
+  MemoryReply? _memoryReply;
+
+  /// Nhớ, hỏi lại, quên: chạy trên máy, không vào lịch sử chat, không gọi AI.
+  Future<void> _runMemory(MemoryCommand command, String text) async {
+    setState(() => _working = true);
+    try {
+      final reply = await MemoryReply.run(SharedMemory.instance, command);
+      if (!mounted) return;
+      if (_inputController.text.trim() == text) _inputController.clear();
+      _inputFocusNode.unfocus();
+      setState(() {
+        _memoryReply = reply;
+        _voiceNotice = '';
+      });
+    } on SharedMemoryIssue catch (e) {
+      if (mounted) setState(() => _voiceNotice = e.message);
+    } catch (_) {
+      if (mounted) {
+        setState(() => _voiceNotice = 'Chưa mở được Điều Z nhớ. Hãy thử lại.');
+      }
+    } finally {
+      if (mounted) setState(() => _working = false);
+    }
+  }
+
   Future<void> _stale() async {
     final current = await _slot.read();
     if (!mounted) return;
@@ -873,6 +904,7 @@ class _MiniChatPanelState extends State<MiniChatPanel>
     final raw = overrideText ?? _inputController.text;
     final text = raw.trim();
     if (text.isEmpty) return;
+    if (_memoryReply != null) setState(() => _memoryReply = null);
     final originalSession = _session ?? _draft.session;
     if (originalSession != null && _session == null) {
       await _loadHistory();
@@ -905,6 +937,11 @@ class _MiniChatPanelState extends State<MiniChatPanel>
         _voiceNotice = opened ? '' : 'Chưa mở được ghi chú riêng. Hãy mở khóa, kết thúc báo thức rồi thử lại.';
       });
       if (opened && openApp != null && unchanged) widget.onClose();
+      return;
+    }
+    final memory = MemoryCommand.parse(text);
+    if (memory != null) {
+      await _runMemory(memory, text);
       return;
     }
     final notice = Planner.localNotice(text);
@@ -1209,7 +1246,24 @@ class _MiniChatPanelState extends State<MiniChatPanel>
                 _buildHeader(palette, tokens),
                 Divider(height: 1, thickness: 1, color: palette.cardBorder),
                 Expanded(
-                  child: (_plan ?? _transient) != null
+                  child: _memoryReply != null
+                      ? MemoryReplyCard(
+                          key: ObjectKey(_memoryReply),
+                          memory: SharedMemory.instance,
+                          reply: _memoryReply!,
+                          onClose: () => setState(() => _memoryReply = null),
+                          onOpen: widget.onOpenApp != null
+                              ? null
+                              : () => unawaited(
+                                  Navigator.of(context, rootNavigator: true)
+                                      .push<void>(
+                                        SharedMemoryScreen.route(
+                                          SharedMemory.instance,
+                                        ),
+                                      ),
+                                ),
+                        )
+                      : (_plan ?? _transient) != null
                       ? _actionCard((_plan ?? _transient)!)
                       : _deskOn
                       ? _assistants

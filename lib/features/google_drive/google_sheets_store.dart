@@ -280,11 +280,16 @@ class GoogleSheetsStore {
     return index < 0 ? fallback : index;
   }
 
-  /// Cấu hình AI và các ghi nhớ đang bật.
-  Future<({Map<String, String> config, List<String> memories})> readConfig(
-    String sheetId,
-  ) async {
-    final values = await api.getValues(sheetId, <String>[configTab, memoryTab]);
+  /// Cấu hình AI và các ghi nhớ đang bật. [memories] là null khi không đọc
+  /// trang MemoryCore nữa.
+  Future<({Map<String, String> config, List<String>? memories})> readConfig(
+    String sheetId, {
+    bool withMemories = true,
+  }) async {
+    final values = await api.getValues(sheetId, <String>[
+      configTab,
+      if (withMemories) memoryTab,
+    ]);
     final config = <String, String>{};
     final configRows = values[0];
     final keyCol = _column(configRows, 'key', 0);
@@ -294,6 +299,7 @@ class GoogleSheetsStore {
       if (key.isEmpty) continue;
       config[canonicalKey(key)] = _cell(row, valueCol).trim();
     }
+    if (!withMemories) return (config: config, memories: null);
     final memoryRows = values[1];
     final contentCol = _column(memoryRows, 'content', 1);
     final activeCol = _column(memoryRows, 'active', 2);

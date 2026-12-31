@@ -78,6 +78,8 @@ class Server {
   final int status;
   final gemini = <String>[], claude = <String>[], logs = <String>[];
   late final brain = GeminiAiBrainProvider(
+    // Câu hỏi sức khỏe không bao giờ kèm Điều Z nhớ.
+    recall: (_) => fail('Không được đọc Điều Z nhớ.'),
     apiKeyLoader: () async => 'fake',
     configLoader: () async => config,
     claudeStore: store,

@@ -51,6 +51,7 @@ import 'features/chat_log/app_secrets.dart';
 import 'features/chat_log/chat_log_store.dart';
 import 'features/chat_log/chat_log_sync.dart';
 import 'features/tasks/tasks_screen.dart';
+import 'features/shared_memory/controller.dart';
 import 'features/z_memory/controller.dart';
 import 'features/z_memory/local.dart';
 
@@ -161,7 +162,17 @@ class _PetserveAppState extends State<PetserveApp> {
   late final bool _ownsMemoryRepo;
   ChatLogSync? _chatLogSync;
   ZMemory? _zMemory;
+  SharedMemory? _sharedMemory;
   DeviceMemory? _deviceMemory;
+
+  /// Xem lại ghi nhớ cũ xong thì thôi đọc trang MemoryCore trong Google Sheet.
+  static Future<bool> _needsLegacyMemory() async {
+    try {
+      return !(await SharedMemory.instance.store.read()).legacyDone;
+    } catch (_) {
+      return true;
+    }
+  }
 
   ThemeMode _themeMode = ThemeMode.system;
   static const _tasksRoute = MethodChannel('petserve/tasks-route');
@@ -214,6 +225,7 @@ class _PetserveAppState extends State<PetserveApp> {
         DriveHubService.withStorage(
           storage: _driveHubStorage,
           google: GoogleDriveBackend.forDevice(),
+          legacyMemory: _needsLegacyMemory,
           onTaskAdded: (title, ai, id, scope) =>
               _briefing.rememberTask(title, ai, id: id, scope: scope),
         );
@@ -229,6 +241,7 @@ class _PetserveAppState extends State<PetserveApp> {
         AlarmPlatform.instance.supported) {
       final device = _deviceMemory = DeviceMemory(_alarmStorage);
       _zMemory = ZMemory(device, google.storage, google.api);
+      _sharedMemory = SharedMemory.instance;
     }
     final repo = _memoryRepository;
     if (repo is ChatLogStore && widget.driveHubService == null) {
@@ -322,6 +335,7 @@ class _PetserveAppState extends State<PetserveApp> {
         memoryRepository: _memoryRepository,
         chatLogSync: _chatLogSync,
         zMemory: _zMemory,
+        sharedMemory: _sharedMemory,
         themeMode: _themeMode,
         onThemeModeChanged: _onThemeModeChanged,
       ),

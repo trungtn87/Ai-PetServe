@@ -10,6 +10,7 @@ import 'package:http/testing.dart';
 import 'package:petserve/core/storage/drive_hub_storage.dart';
 import 'package:petserve/features/ai_brain/ai_config.dart';
 import 'package:petserve/features/ai_brain/gemini_ai_brain_provider.dart';
+import 'package:petserve/features/shared_memory/select.dart';
 import 'package:petserve/features/drive_hub/drive_hub_service.dart';
 import 'package:petserve/features/pet_overlay/state/pet_state.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -74,7 +75,8 @@ void main() {
     const prompt = 'Cho qua cái này đi';
     final provider = GeminiAiBrainProvider(
       apiKeyLoader: () async => 'test',
-      configLoader: () async => defaultConfig.copyWith(memoryCore: 'Tôi thích phát ngẫu nhiên.'),
+      configLoader: () async => defaultConfig,
+      recall: (_) async => const MemorySelection([], 'Tôi thích phát ngẫu nhiên.'),
       httpClient: MockClient((request) async {
         final body = jsonDecode(request.body);
         expect(body['tools'].toString(), contains('control_music'));
@@ -641,7 +643,7 @@ void main() {
     expect(memoryReply.text, contains('Đăng nhập Google'));
   });
 
-  test('appends AI_Memory_Core section to systemInstruction only when memoryCore is non-empty', () async {
+  test('gắn phần Điều Z nhớ vào lời nhắc khi có mục khớp, không đọc MemoryCore cũ', () async {
     late Map<String, dynamic> capturedWithMemory;
     late Map<String, dynamic> capturedWithoutMemory;
     var callIndex = 0;
@@ -670,17 +672,24 @@ void main() {
       );
     });
 
-    var currentConfig = const AiConfig(
+    const currentConfig = AiConfig(
       primaryModel: 'gemini-3.6-flash',
       fallbackModel: 'gemini-3.5-flash-lite',
       systemPrompt: 'Bạn là Z.',
-      memoryCore: 'Đang làm PetServe Mốc 5.',
+      memoryCore: 'Ghi nhớ cũ trong Sheet',
     );
+    final asked = <String>[];
 
     final provider = GeminiAiBrainProvider(
       apiKeyLoader: () async => 'AIzaValidKey',
       configLoader: () async => currentConfig,
       httpClient: client,
+      recall: (prompt) async {
+        asked.add(prompt);
+        return prompt == 'Ping'
+            ? MemorySelection.none
+            : const MemorySelection([], '--- ĐIỀU Z NHỚ ---\n- Mốc 5');
+      },
     );
 
     await provider.generateReply(prompt: 'Trạng thái dự án?');
@@ -688,16 +697,15 @@ void main() {
         capturedWithMemory['systemInstruction']['parts'][0]['text'] as String;
     expect(
       sysWithMem,
-      contains(
-        '\n\n--- BỘ NHỚ CHUNG CỦA NGƯỜI DÙNG (AI_Memory_Core) ---\nĐang làm PetServe Mốc 5.',
-      ),
+      contains('\n\n--- ĐIỀU Z NHỚ ---\n- Mốc 5'),
     );
+    expect(sysWithMem, isNot(contains('Ghi nhớ cũ trong Sheet')));
 
-    currentConfig = currentConfig.copyWith(memoryCore: '   ');
     await provider.generateReply(prompt: 'Ping');
     final sysWithoutMem =
         capturedWithoutMemory['systemInstruction']['parts'][0]['text']
             as String;
-    expect(sysWithoutMem, isNot(contains('AI_Memory_Core')));
+    expect(sysWithoutMem, isNot(contains('ĐIỀU Z NHỚ')));
+    expect(asked, ['Trạng thái dự án?', 'Ping']);
   });
 }

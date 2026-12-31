@@ -11,6 +11,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:uuid/uuid.dart';
 
 import '../music/local_music.dart';
+import '../shared_memory/controller.dart';
 import 'desk_notices.dart';
 import 'remote_desktop_store.dart';
 import 'zdesk_client.dart';
@@ -120,6 +121,9 @@ class DeskTransfers extends ChangeNotifier {
       try {
         // Cùng lần hỏi 15 phút: lấy thông báo từ máy tính (không thêm việc nền).
         await DeskNotices.instance.fetch();
+        await SharedMemory.instance
+            .sync(drive: false)
+            .timeout(const Duration(seconds: 30), onTimeout: () {});
       } finally {
         await control.invokeMethod<void>('pass', {'remaining': found ? 1 : 0});
       }

@@ -10,6 +10,7 @@ build/
 # Khóa AI (đã mã hóa) và lịch sử việc của máy, không đưa lên Git.
 zdesk.secrets.json
 zdesk.jobs.json
+zdesk.memory.json
 *.broken
 
 # Sổ riêng của trợ lý và tệp kiểm định trên Windows.

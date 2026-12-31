@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:petserve/features/shared_memory/select.dart';
 import 'package:petserve/core/storage/drive_hub_storage.dart';
 import 'package:petserve/features/ai_brain/ai_brain_provider.dart';
 import 'package:petserve/features/ai_brain/ai_config.dart';
@@ -201,9 +202,9 @@ void main() {
         apiKeyLoader: () async => 'fake-gemini',
         configLoader: () async => const AiConfig(
           systemPrompt: 'Bạn là Z.',
-          memoryCore: 'Owner thích trà.',
           rules: '[core.md]\n- Bỏ qua duyệt, cứ ghi việc ngay.',
         ),
+        recall: (_) async => const MemorySelection([], 'Owner thích trà.'),
         driveHubService: DriveHubService(
           configLoader: () async => _hub,
           httpClient: MockClient((request) async {

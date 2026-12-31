@@ -83,6 +83,7 @@ class DriveHubService {
     this.onTaskAdded,
     this.checkCapabilities = false,
     this.google,
+    this.legacyMemory,
   }) : _httpClient = httpClient ?? http.Client(),
        _ownsClient = httpClient == null;
 
@@ -98,6 +99,7 @@ class DriveHubService {
     )?
     onTaskAdded,
     GoogleDriveBackend? google,
+    Future<bool> Function()? legacyMemory,
   }) {
     return DriveHubService(
       configLoader: storage.readConfig,
@@ -106,6 +108,7 @@ class DriveHubService {
       onTaskAdded: onTaskAdded,
       checkCapabilities: true,
       google: google,
+      legacyMemory: legacyMemory,
     );
   }
 
@@ -121,6 +124,9 @@ class DriveHubService {
   /// Google Drive gọi thẳng (G1). Khi đã đăng nhập, quy tắc và nhật ký chat
   /// đi qua đây thay vì Apps Script.
   final GoogleDriveBackend? google;
+
+  /// Còn cần đọc trang MemoryCore cũ không. Null là còn.
+  final Future<bool> Function()? legacyMemory;
   final http.Client _httpClient;
   final bool checkCapabilities;
   DriveHubConfig? _probedConnection;
@@ -443,10 +449,12 @@ class DriveHubService {
             : 'Chưa đọc được quy tắc trên Google Drive: $e',
       ),
     );
-    ({Map<String, String> config, List<String> memories})? sheet;
+    ({Map<String, String> config, List<String>? memories})? sheet;
     String? sheetError;
     try {
-      sheet = await google!.readSheetConfig();
+      sheet = await google!.readSheetConfig(
+        withMemories: await legacyMemory?.call() ?? true,
+      );
     } on GoogleAuthRequired catch (e) {
       sheetError = e.message;
     } on DriveApiException catch (e) {
@@ -471,12 +479,12 @@ class DriveHubService {
       fallbackModel: _nonEmptyString(config['fallbackModel']),
       systemPrompt: _nonEmptyString(config['systemPrompt']),
       quickChips: chips.isNotEmpty ? chips : null,
-      memoryCore: sheet?.memories.join('\n'),
+      memoryCore: sheet?.memories?.join('\n'),
       rules: drive.rules,
       rulesError: drive.error,
       rulesSupported: true,
       message: problems.isEmpty
-          ? 'Đã đồng bộ ${sheet!.memories.length} ghi nhớ và bộ quy tắc từ Google Drive.'
+          ? 'Đã đồng bộ cấu hình và bộ quy tắc từ Google Drive.'
           : 'Đã đồng bộ một phần. ${problems.join(' ')}',
     );
   }

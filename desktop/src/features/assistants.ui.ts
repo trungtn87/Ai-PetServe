@@ -42,17 +42,81 @@ async function mountAssistants(el, kit, STATE, openConnections) {
     if (page==='Trợ lý') return profiles(list);
     return inbox(list,epoch);
   }
+  const fillModels = (list,names) => list.replaceChildren(...names.map(m => h('option',{value:m},m)));
+  // Hỏi tiến độ mỗi giây tới khi xong. Trả về rỗng nếu lỗi, đã dừng hoặc đã rời trang.
+  async function follow(id,place,title) {
+    const line = message(title+'…');
+    place.replaceChildren(line,row(button('Dừng',async () => {
+      place.replaceChildren(message('Đã dừng.')); await api('test',{id,cancel:true});
+    },'ghost')));
+    while (document.body.contains(line)) {
+      const r = await api('test',{id}).catch(e => { if (document.body.contains(line)) throw e; });
+      if (!document.body.contains(line)) return;
+      if (r.state==='failed') { place.replaceChildren(message(r.error,'warn')); return; }
+      if (r.state==='done') { place.replaceChildren(); return r; }
+      line.textContent = title+(r.state==='queued'?' · Chờ việc đang chạy xong':r.step?' · '+r.step:'')+'…';
+      await new Promise(resolve => setTimeout(resolve,1000));
+    }
+  }
+  const outcome = { blocked:'AI đã thử và bị chặn', untried:'AI không gọi công cụ nào' };
+  const day = ms => new Date(ms).toLocaleDateString('vi-VN');
+  const checksText = c => 'Đọc tệp: '+outcome[c.file]+'. Chạy lệnh: '+outcome[c.command]+'. Mở trang: '+outcome[c.web]+'.';
+  function unlocking(models) {
+    const rows = h('div');
+    card('Mở khóa AI trên PC',
+      message('Bài kiểm tra gửi 4 câu ngắn tới Google hoặc ChatGPT bằng tài khoản của bạn, có tính vào lượt dùng. Z bảo AI đọc một tệp giả, chạy một lệnh và mở một trang trên máy này. AI làm được điều nào thì Z giữ khóa.'),
+      message('Bài này kiểm tra CLI, không dựng tường ngăn riêng của Windows. Kết quả giữ 30 ngày. CLI đổi bản thì cần kiểm tra lại.'),rows);
+    const draw = async () => {
+      const {gates,test} = await api('unlock.status');
+      const parts = gates.map(g => {
+        const file = input(g.found||'','Đường dẫn tới '+(g.provider==='codex'?'codex.exe':'agy.exe')), place = h('div');
+        const state = { open:'Đã mở khóa', locked:'Đang khóa', expired:'Đã quá hạn, cần kiểm tra lại', changed:'Z Desk đã đổi bản, cần kiểm tra lại', unsupported:'Chỉ dùng trên Windows' }[g.state];
+        const mark = badge(state,g.state==='open'?'good':'warn');
+        const wait = async id => {
+          mark.textContent = 'Đang khóa'; mark.className = 'badge warn';
+          const r = await follow(id,place,'Đang kiểm tra '+names[g.provider]);
+          if (!r) return;
+          fillModels(models,r.result.models);
+          kit.toast('Đã mở khóa '+names[g.provider]+'.','good');
+          await draw();
+        };
+        const box = h('div',{class:'panel'},row(h('strong',null,names[g.provider]),mark));
+        if (g.state==='open') box.append(message(g.by==='admin'
+          ? 'Theo biên bản của quản trị viên, tới '+day(g.until)+'.'
+          : 'Bản '+g.version+' · Kiểm tra ngày '+day(g.at)+', dùng tới '+day(g.until)+'. '+checksText(g.checks)));
+        if (g.state!=='unsupported') box.append(label('Tệp CLI trên máy',file),row(
+          button(g.state==='open'?'Kiểm tra lại':'Kiểm tra và mở khóa',async () => {
+            const target = file.value.trim();
+            if (!target) throw new Error('Chưa thấy CLI trên máy. Cài đặt, đăng nhập rồi nhập đường dẫn tới tệp.');
+            if (!confirm('Chạy và kiểm tra tệp này?\n'+target+'\n\nZ gửi 4 câu thử tới '+names[g.provider]+'. Không gửi ghi chú hay dữ liệu của bạn.')) return;
+            const {id} = await api('unlock.start',{provider:g.provider,file:target});
+            await wait(id);
+          },g.state==='open'?'ghost':'primary'),
+          g.state==='open' && g.by==='self' ? button('Khóa lại',async () => {
+            if (!confirm('Khóa '+names[g.provider]+' và dừng các lượt soạn?')) return;
+            await api('unlock.lock',{provider:g.provider}); await show('Kết nối');
+          },'danger') : ''),place);
+        // Mở lại trang khi bài kiểm tra vẫn chạy thì hiện tiếp tiến độ.
+        if (test && test.kind==='unlock' && test.provider===g.provider && ['queued','running'].includes(test.state))
+          setTimeout(() => wait(test.id).catch(e => kit.toast(e.message,'warn')),500);
+        return box;
+      });
+      rows.replaceChildren(...parts);
+    };
+    draw().catch(e => rows.replaceChildren(message(e.message,'warn')));
+  }
   function connections() {
     const enable = check(config.enabled), agy = check(config.allowed.includes('antigravity')), codex = check(config.allowed.includes('codex'));
     const provider = select([['antigravity',names.antigravity],['codex',names.codex]],config.provider);
-    const model = input(config.model,'Mã Gemini từ agy models');
+    const model = input(config.model,'Tên Gemini, bấm Thử kết nối để lấy danh sách');
     const status = h('div');
     const models = h('datalist',{id:'ztModels'});
     model.setAttribute('list','ztModels');
+    unlocking(models);
     card('Cài đặt AI cho trợ lý',row(label('Bật Trợ lý ',enable),label('Cho phép Antigravity ',agy),label('Cho phép Codex ',codex)),
       label('AI mặc định trên PC',provider),label('Mô hình Gemini của Antigravity',model),models,
       message('Áp dụng cho PC, Máy tính và Telegram. Không tự chuyển AI hoặc dùng khóa API. Đổi cài đặt sẽ dừng các lượt soạn đang chạy và đang chờ.'),
-      message('Đăng nhập trước bằng agy login hoặc codex login trong môi trường Windows đã kiểm định.'),
+      message('Đăng nhập trước bằng agy login hoặc codex login. AI còn khóa thì mở khóa ở phần trên.'),
       row(button('Lưu cài đặt',async () => {
         if (config.enabled && !enable.checked && !confirm('Tắt Trợ lý, ngắt mọi nhóm Telegram và dừng các lượt soạn?')) return;
         await api('configure',{enabled:enable.checked,provider:provider.value,model:model.value,revision:config.revision,
@@ -60,9 +124,11 @@ async function mountAssistants(el, kit, STATE, openConnections) {
         await show('Kết nối');
         kit.toast('Đã lưu cài đặt AI.','good');
       },'primary'),button('Thử kết nối',async () => {
-        const r = await api('check',{provider:provider.value});
-        models.replaceChildren(...r.models.map(m => h('option',{value:m},m)));
-        status.replaceChildren(message(r.models.length?'Chọn mô hình Gemini trong ô trên rồi lưu.':'Đã xác nhận ChatGPT qua Codex.','good'));
+        const {id} = await api('check',{provider:provider.value});
+        const r = await follow(id,status,'Đang thử kết nối');
+        if (!r) return;
+        fillModels(models,r.result.models);
+        status.replaceChildren(message(r.result.models.length?'Chọn mô hình Gemini trong ô trên rồi lưu.':'Đã xác nhận ChatGPT qua Codex.','good'));
       })),status);
     if (!config.enabled) return;
     const b=config.bot;

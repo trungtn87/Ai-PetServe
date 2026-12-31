@@ -10,7 +10,7 @@ Từ 0.7.0, trang **Điều Z nhớ** hiện cùng danh sách ghi nhớ với đ
 
 ## Trợ lý soạn báo cáo · 0.6.0
 
-Mở **Điều khiển từ xa → Bật nhận lệnh**, rồi **Việc → Kết nối → Cài đặt AI cho trợ lý**. Công tắc ban đầu tắt. AI mặc định là Antigravity với Gemini. Có thể chọn Codex qua ChatGPT, cho phép từng AI và đặt riêng cho một trợ lý. Chỉ áp dụng cho việc soạn chữ. Xem [cách thử, chính sách Windows và cách tắt](TRO-LY.md). Bản cũ trên Actions chưa có phần này.
+Mở **Điều khiển từ xa → Bật nhận lệnh**, rồi **Việc → Kết nối → Cài đặt AI cho trợ lý**. Công tắc ban đầu tắt. AI mặc định là Antigravity với Gemini. Có thể chọn Codex qua ChatGPT, cho phép từng AI và đặt riêng cho một trợ lý. Chỉ áp dụng cho việc soạn chữ. Từ 0.8.0, mở khóa AI bằng nút **Kiểm tra và mở khóa** trong Kết nối. Xem [cách mở khóa, giới hạn và cách tắt](TRO-LY.md). Bản cũ trên Actions chưa có phần này.
 
 ## Cài bằng Z Desk.exe (Windows, không cần Node.js)
 

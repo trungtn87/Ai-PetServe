@@ -99,6 +99,18 @@ class WakeServiceTest {
         }
     }
 
+    /** A live mic that hears nothing useful. An empty source looks like a dead mic after 3.5 s of virtual
+     * time, which the reader thread can burn through while the main looper is still idling. */
+    private fun quietRoom() = ShadowAudioRecord.setSourceProvider {
+        object : ShadowAudioRecord.AudioRecordSource {
+            override fun readInShortArray(buffer: ShortArray, offset: Int, size: Int, blocking: Boolean): Int {
+                Thread.sleep(1)
+                buffer.fill(1, offset, offset + size)
+                return size
+            }
+        }
+    }
+
     private fun await(condition: () -> Boolean) {
         repeat(200) {
             main.idle()
@@ -508,6 +520,7 @@ class WakeServiceTest {
         VoiceBridge.interrupt()
         complete("cancel")
         assertTrue(notificationText().contains("đang bận"))
+        quietRoom()
         main.idleFor(Duration.ofSeconds(3))
         assertTrue(WakeService.running)
         assertTrue(notificationText().startsWith("Đang nghe “Z ơi”"))

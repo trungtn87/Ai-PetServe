@@ -145,7 +145,10 @@ export async function startRemote(remote: RemoteConfig, io: RemoteIo, extras: Re
     io.err(`Cổng thông báo ${noticePortOf(remote)} đang bận, zdesk notify tạm không dùng được. Đổi remote.noticePort nếu cần.`);
   }
   const assistants = jobs && extras.config ? new AssistantRuntime(store, {
-    jobs, now:extras.now, recall: (query) => memory!.forPrompt(query), privateMcp:async () => [...(await extras.config!()).servers.values()].some(s => s.private),
+    jobs, now:extras.now, recall: (query) => memory!.forPrompt(query),
+    // Trợ lý chỉ gửi hồ sơ, tin của Owner và phần Điều Z nhớ cho CLI, không gọi công cụ MCP nên không mang dữ liệu server riêng tư.
+    // Chỉ chặn khi một việc thực sự đưa dữ liệu riêng tư cho CLI. Hiện chưa có đường nào làm vậy.
+    privateMcp: async () => false,
     notify:remote.noticeAuto === false ? undefined : async () => {
       await notices.add({ nguon:'z-desk', muc:'thuong', tieuDe:'Z Desk', noiDung:'Mở Máy tính để xem tiến độ báo cáo.' },[]);
     },

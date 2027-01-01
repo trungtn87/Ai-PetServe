@@ -1,3 +1,4 @@
+import '../actions/guess.dart';
 import '../actions/plan.dart';
 import '../ai_brain/chat_question.dart';
 import 'voice_conversation.dart';
@@ -30,11 +31,13 @@ Future<VoiceReply?> askByVoice(
   ChatQuestion chat,
   String words, {
   void Function(String modelUsed)? onRoute,
+  String? answering,
   Duration patience = const Duration(seconds: 25),
 }) async {
   if (!chat.available ||
       Planner.keepsLocal(words) ||
-      words.trim().split(RegExp(r'\s+')).length < 2) {
+      answering == null &&
+          words.trim().split(RegExp(r'\s+')).length < 2) {
     return null;
   }
   var late = false;
@@ -42,6 +45,7 @@ Future<VoiceReply?> askByVoice(
     final answer = await chat
         .ask(
           words,
+          answering: answering,
           health: await chat.healthIn(words),
           keepErrors: () => late,
           onRoute: onRoute,
@@ -58,6 +62,13 @@ Future<VoiceReply?> askByVoice(
       return const VoiceReply(
         'AI đang soạn. Câu trả lời sẽ hiện trong Chat.',
         finish: true,
+      );
+    }
+    if (answer.saved && answer.guess != null && answer.guess is! GuessNone) {
+      return VoiceReply(
+        spokenAnswer(answer.response.text),
+        guess: answer.guess,
+        plan: answer.plan,
       );
     }
     final text = answer.remembered

@@ -8,7 +8,11 @@ class ChatActionContext {
     this.music,
     this.playbackContext,
     this.onRoute,
+    this.commands = false,
   });
+
+  /// Cho AI viết lại câu Z chưa hiểu thành một câu lệnh mẫu. AI không chạy gì.
+  final bool commands;
 
   /// Báo ngả đang hỏi, dạng tên mô hình như trong [AiResponse.modelUsed].
   final void Function(String modelUsed)? onRoute;

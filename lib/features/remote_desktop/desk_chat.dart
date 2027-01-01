@@ -80,6 +80,7 @@ class DeskChat {
     String text, {
     List<String> history = const [],
     String? memoryRules,
+    bool commands = false,
     Future<bool> Function()? current,
   }) async {
     if (text.length > maxText || _bytes(text) > maxBytes) {
@@ -92,8 +93,9 @@ class DeskChat {
         history,
         maxBytes - _bytes(text) - (memoryRules == null ? 0 : _bytes(memoryRules)),
       ),
-      // Z Desk bản cũ bỏ qua hai mục này nên không đề xuất gì.
+      // Z Desk bản cũ bỏ qua các mục này nên chỉ trả lời bằng chữ.
       if (memoryRules != null) ...{'remember': true, 'memoryRules': memoryRules},
+      if (commands) 'commands': true,
     };
     Future<RemoteResult> send(String action, Map<String, Object?> params) async {
       try {

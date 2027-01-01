@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 
 import '../../core/storage/secure_key_storage.dart';
 import '../../core/storage/drive_hub_storage.dart';
+import '../actions/guess.dart';
 import '../drive_hub/drive_hub_service.dart';
 import '../rules/drive_config_sync.dart';
 import '../rules/owner_rules.dart';
@@ -237,6 +238,7 @@ class GeminiAiBrainProvider implements AiBrainProvider {
           memory: recalled?.text ?? '',
           ownerRules: config.rules,
           remember: remember ? config.memoryRules : null,
+          commands: textOnly && interpreter == null && actions?.commands == true,
           includeDriveTools: hubConfigured && !textOnly,
           includeMusic:
               !textOnly && actions?.music != null && interpreter == null,
@@ -871,6 +873,7 @@ class GeminiAiBrainProvider implements AiBrainProvider {
     required String memory,
     String ownerRules = '',
     String? remember,
+    bool commands = false,
     required bool includeDriveTools,
     required bool includeMusic,
     String? playbackContext,
@@ -929,6 +932,7 @@ class GeminiAiBrainProvider implements AiBrainProvider {
           : '$effectiveSystem\n\n$memory';
     }
 
+    if (commands) effectiveSystem = '$effectiveSystem\n\n$commandGuide'.trim();
     if (remember != null) {
       effectiveSystem = '$effectiveSystem\n\n${rememberPrompt(remember)}'.trim();
     }

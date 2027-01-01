@@ -12,6 +12,7 @@ import '../memory/memory_repository.dart';
 import '../memory/sqlite_memory_repository.dart';
 import '../music/music_commands.dart';
 import '../tasks/task_schedule.dart';
+import 'phrase_book.dart';
 import 'plan.dart';
 
 class _Local {
@@ -235,6 +236,36 @@ class ActionRunner {
       );
     }
     step.data['ambiguous'] = changes['ambiguous'];
+  }
+
+  /// Đặt thẻ "Mình hiểu là…" chờ người dùng bấm Làm. Null khi đang có thẻ khác
+  /// chờ xử lý, khi tắt tách lệnh, hoặc khi Z không có việc này.
+  Future<Plan?> propose(
+    String command, {
+    required String heard,
+    bool learn = true,
+  }) async {
+    final (enabled, before) = await slot.read();
+    if (!enabled ||
+        before != null &&
+            (before.busy ||
+                !before.immediate &&
+                    before.guess == null &&
+                    before.steps.any(
+                      (s) => s.editable || s.stage == Stage.uncertain,
+                    ))) {
+      return null;
+    }
+    final plan = Planner.proposal(
+      command,
+      (await slot.repo.revision()).$1,
+      DateTime.now(),
+      heard: heard,
+      learn: learn,
+    );
+    if (plan == null) return null;
+    await prepareTasks(plan);
+    return await slot.swap(before, plan) ? plan : null;
   }
 
   Future<void> prepareTasks(Plan plan) async {
@@ -611,6 +642,7 @@ class ActionRunner {
       case Kind.music:
       case Kind.countdown:
       case Kind.remaining:
+      case Kind.cancelCountdown:
       case Kind.alarms:
         await _phone(s, () => slot.current(p));
         return;
@@ -655,6 +687,13 @@ class ActionRunner {
       if (!await slot.swap(claim, next)) return;
       onChange(next);
       active = next;
+    }
+    if (active.guess case {
+      'heard': final String heard,
+      'command': final String command,
+      'learn': true,
+    } when active.steps.every((s) => s.stage == Stage.done)) {
+      await PhraseBook.learn(heard, command);
     }
   }
 

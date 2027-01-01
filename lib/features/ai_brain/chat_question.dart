@@ -1,3 +1,5 @@
+import '../actions/coordinator.dart';
+import '../actions/guess.dart';
 import '../actions/plan.dart';
 import '../health/health_chat.dart';
 import '../health/health_question.dart';
@@ -57,12 +59,15 @@ List<TalkExchange> talkExchangesOf(List<ChatMessage> messages) => [
 ];
 
 /// [remembered] là true khi Z vừa tự nhớ một điều. [ask] là điều Z muốn hỏi
-/// trước khi nhớ, chỉ giữ trong RAM.
+/// trước khi nhớ, chỉ giữ trong RAM. [guess] là việc AI hiểu từ câu này, null
+/// khi AI trả lời bình thường. [plan] là thẻ "Mình hiểu là…" vừa đặt.
 typedef ChatAnswer = ({
   AiResponse response,
   bool saved,
   bool remembered,
   JudgedMemory? ask,
+  Guess? guess,
+  Plan? plan,
 });
 
 /// Một câu cần AI, dùng chung cho Chat và giọng nói. Chỉ lưu vào lịch sử khi có
@@ -78,9 +83,14 @@ class ChatQuestion {
   static const keptLocal =
       'Có chuyện tiền bạc hoặc ghi chú riêng nên Z không gửi cho AI. Hãy bỏ phần đó rồi gửi lại.';
 
+  static const _understood = 'Mình hiểu là: ';
+  static const unsure = 'Z chưa hiểu chắc câu này nên chưa làm gì.';
+
+  /// [answering] là câu Z vừa hỏi lại, khi [text] là câu trả lời cho nó.
   Future<ChatAnswer> ask(
     String text, {
     HealthQuestion? health,
+    String? answering,
     bool phoneOnly = false,
     Future<bool> Function()? live,
     bool Function()? keepErrors,
@@ -91,17 +101,29 @@ class ChatQuestion {
     Future<bool> current() async =>
         (live == null || await live()) &&
         (await repository.revision()).$1 == snapshot.session;
+    final slot = ActionSlot(repository);
+    final commands =
+        health == null && !Planner.forAi(text) && (await slot.read()).$1;
     final actions = ChatActionContext(
+      commands: commands,
       current: current,
       confirm: (_) async => false,
       onRoute: onRoute,
     );
 
     ChatAnswer done(AiResponse response, {bool saved = false}) =>
-        (response: response, saved: saved, remembered: false, ask: null);
+        (
+          response: response,
+          saved: saved,
+          remembered: false,
+          ask: null,
+          guess: null,
+          plan: null,
+        );
 
     AiResponse reply;
     String? note;
+    Guess? guess;
     if (health != null) {
       final answer = await replyHealth(
         question: health,
@@ -116,12 +138,30 @@ class ChatQuestion {
       reply = await (phone ?? brain).generateReply(
         prompt: text,
         actions: actions,
-        contextMemories: historyForAi(snapshot.contextMemories),
+        contextMemories: historyForAi(
+          snapshot.contextMemories,
+          commands: commands,
+        ),
       );
-      if (!reply.isError && ActionClaim.made(text, reply.text)) {
+      if (commands && !reply.isError) guess = Guess.read(reply.text);
+      if (!reply.isError &&
+          guess == null &&
+          ActionClaim.made(text, reply.text)) {
+        guess = const GuessNone();
         reply = const AiResponse(
           text: ActionClaim.notDone,
           modelUsed: localModel,
+        );
+      } else if (guess != null) {
+        reply = AiResponse(
+          text: switch (guess) {
+            GuessDo(:final command) => '$_understood$command.',
+            GuessAsk(:final question) => question,
+            GuessNone() => unsure,
+          },
+          modelUsed: reply.modelUsed,
+          isFallbackUsed: reply.isFallbackUsed,
+          metadata: reply.metadata,
         );
       }
       if (reply.metadata['memories'] case final List<Object?> ids
@@ -132,6 +172,23 @@ class ChatQuestion {
     if (!await current() ||
         reply.isError && !(keepErrors?.call() ?? false)) {
       return done(reply);
+    }
+
+    Plan? plan;
+    if (guess case GuessDo(:final command)) {
+      plan = await ActionRunner(slot).propose(
+        command,
+        heard: answering == null ? text : '$answering · $text',
+        learn: answering == null,
+      );
+      reply = AiResponse(
+        text: plan == null
+            ? '${reply.text} Đang có thẻ khác chờ. Hãy xử lý thẻ đó rồi gửi lại.'
+            : '${reply.text} Bấm Làm trên thẻ để chạy.',
+        modelUsed: reply.modelUsed,
+        isFallbackUsed: reply.isFallbackUsed,
+        metadata: reply.metadata,
+      );
     }
 
     final private = health != null;
@@ -180,12 +237,19 @@ class ChatQuestion {
       saved: answer != null,
       remembered: remembered != null,
       ask: answer == null ? null : ask,
+      guess: guess,
+      plan: plan,
     );
   }
 
   /// Bỏ các lượt cũ có chuyện tiền bạc cùng câu trả lời của chúng, và các lượt
   /// AI bản cũ nhận đã làm việc nó không làm, để AI không viết theo.
-  static List<String> historyForAi(List<String> lines) {
+  /// Lượt Z đã hiểu thành lệnh thì viết lại đúng dạng, để AI không chép câu
+  /// "Mình hiểu là" thay cho câu lệnh.
+  static List<String> historyForAi(
+    List<String> lines, {
+    bool commands = false,
+  }) {
     final kept = <String>[];
     var skip = false;
     var question = '';
@@ -201,10 +265,16 @@ class ChatQuestion {
           kept.removeLast();
         }
       }
-      if (!skip && line.isNotEmpty) kept.add(line);
+      if (skip || line.isEmpty) continue;
+      final understood = commands
+          ? _understoodLine.firstMatch(line)?[1]
+          : null;
+      kept.add(understood == null ? line : 'model: [[VIỆC]] $understood');
     }
     return kept;
   }
+
+  static final _understoodLine = RegExp('^model: $_understood(.+?)\\. ');
 
   /// Câu hỏi về số bước, giờ ngủ hay chuyến đạp của chính người dùng.
   Future<HealthQuestion?> healthIn(String text) async => mayAskHealth(text)

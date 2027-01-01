@@ -44,6 +44,7 @@ Tài liệu này mô tả bộ khung kiến trúc của **Petserve** — ứng d
    - Từ 2.52.0, phần ghi nhớ lấy từ [Điều Z nhớ](owner/BO-NHO-CHUNG.md) (`lib/features/shared_memory/`): `GeminiAiBrainProvider` gọi `recall` để lấy tối đa 2.000 ký tự liên quan và ghi mã các mục đã dùng vào `metadata`. `memoryCore` chỉ còn dùng một lần để xem lại ghi nhớ cũ. Câu hỏi sức khỏe không gọi `recall`.
    - Từ 2.53.0, Chat và giọng nói dùng `AiRouter` để chọn [ba ngả](owner/BA-NGA.md). `GeminiAiBrainProvider` chạy với `textOnly`, không gửi công cụ nào.
    - Từ 2.54.0, câu trả lời có thể kèm một đề xuất ghi nhớ. `extractProposal` tách nó ra, `judgeProposal` xét lại tại máy, `ChatQuestion` lưu và ghi mã vào `sent_note`. Chuyện chuyển giữa hai máy nằm trong `MemoryBook.talk` và `inbox`. Xem [Bộ nhớ chung · Đợt 2](owner/BO-NHO-CHUNG-2.md).
+   - Từ 2.56.0, lời nhắc kèm `commandGuide` (`lib/features/actions/guess.dart`). `Guess.read` tách câu lệnh mẫu hoặc câu hỏi lại, `Planner` đọc câu mẫu tại máy, `ActionRunner.propose` đặt thẻ chờ bấm Làm. `PhraseBook` lưu cách nói đã học trong `shared_preferences`. Xem [Z hỏi lại](owner/Z-HOI-LAI.md).
 
 4. **Memory & Hub Layer (`lib/features/memory/`, `lib/features/drive_hub/`)**:
    - **Local Memory**: `SqliteMemoryRepository` lưu vào `petserve.db` bảng `chat_messages` với `PRAGMA journal_mode = WAL;` và `PRAGMA busy_timeout = 3000;` trong `onConfigure` (dùng `rawQuery` trên Android) để an toàn khi Main App Isolate và Overlay Isolate cùng truy cập. Mọi transaction DB đều ngắn gọn, không giữ lock DB trong lúc chờ HTTP.

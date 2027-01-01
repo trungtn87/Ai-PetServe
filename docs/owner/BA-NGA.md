@@ -17,7 +17,7 @@ Z xét từng câu trong Chat, Z nổi và giọng nói theo thứ tự dưới,
 ## Khi sử dụng
 
 - **Câu cần AI** gồm câu hỏi thường, dịch, viết, tóm tắt, giải thích, và đoạn chữ dài có xuống dòng. Trong lúc chờ có nút **Dừng**, bấm thì câu trở lại ô nhập.
-- **AI chỉ trả lời bằng chữ.** Z không gửi công cụ nào cho AI và bỏ câu trả lời nếu AI đòi gọi công cụ. AI không đặt lịch, ghi tiền, mở nhạc hay tắt máy được.
+- **AI không tự làm việc nào.** Z không gửi công cụ nào cho AI và bỏ câu trả lời nếu AI đòi gọi công cụ. AI không đặt lịch, ghi tiền, mở nhạc hay tắt máy được. Từ 2.56.0, gặp câu lệnh Z chưa hiểu thì AI được viết lại thành một câu lệnh mẫu hoặc hỏi lại. Z hiện thẻ **Mình hiểu là…** và chỉ chạy khi bạn bấm **Làm**. Xem [Z hỏi lại khi chưa hiểu câu](Z-HOI-LAI.md).
 - **PC đã nhận câu hỏi mà không trả lời** thì Z không tự hỏi AI khác. Câu trở lại ô nhập, có nút **Hỏi AI trên điện thoại**.
 - **Mất mạng hoặc lỗi** thì Z nói lý do, giữ nguyên câu trong ô nhập, không lưu gì vào Chat.
 - **Giọng nói.** Z đọc câu ngắn. Câu dài đọc phần đầu, phần còn lại xem trong Chat. Quá 25 giây thì Z ngừng chờ bằng giọng, câu trả lời vẫn hiện trong Chat.
@@ -36,6 +36,7 @@ Theo quyết định 26/12 và “Bỏ công tắc” 27/12: Z gửi số tổng
 - **Claude** chỉ được hỏi khi Gemini lỗi, đã bật **Dùng Claude khi Gemini lỗi** và có khóa Claude. Mặc định tối đa 30 lượt mỗi ngày. Công tắc này mặc định tắt.
 - Z không tự hỏi AI khi bạn chưa gửi câu nào.
 - Từ 2.54.0, mỗi câu trong Chat và giọng nói kèm thêm khoảng 200 đến 300 token hướng dẫn ghi nhớ và lời dặn trong `rules/memory.md`. Không thêm lượt gọi nào. Xem [Bộ nhớ chung · Đợt 2](BO-NHO-CHUNG-2.md).
+- Từ 2.56.0, mỗi câu kèm thêm khoảng 600 token bảng việc Z làm được, trừ câu sức khỏe và câu nhờ dịch, viết. Câu lạ vẫn một lượt gọi, trả lời câu hỏi lại thêm một lượt.
 - **Ước tính một câu** với khoảng 3.500 token gửi đi, gồm 1.000 token Điều Z nhớ, và 1.000 token nhận về: Gemini 3.6 Flash trả phí khoảng 0,013 USD theo giá từ 1/1/2027, Claude Haiku 5.5 khoảng 0,001 USD. Theo bảng giá của [Google](https://ai.google.dev/gemini-api/docs/pricing) và [Anthropic](https://platform.claude.com/docs/en/about-claude/pricing).
 
 ## Kỹ thuật

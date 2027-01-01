@@ -39,9 +39,19 @@ abstract final class OfflineCommands {
             _negative.hasMatch(line));
   }
 
-  static StepDraft ask(String message) => StepDraft(Kind.unknown, message)
-    ..checked = false
-    ..stage = Stage.clarify;
+  /// [heard] là câu còn thiếu một phần, để ghép với câu trả lời tiếp theo.
+  static StepDraft ask(
+    String message, {
+    String? heard,
+    bool unclear = false,
+  }) =>
+      StepDraft(
+          Kind.unknown,
+          message,
+          data: {'heard': ?heard, if (unclear) 'unclear': true},
+        )
+        ..checked = false
+        ..stage = Stage.clarify;
 
   static final _start = RegExp(
     r'^(?:dem nguoc|(?:dat )?hen gio|bat dau dem(?: nguoc)?)'
@@ -183,7 +193,7 @@ abstract final class OfflineCommands {
     ({bool create, int? seconds, String? count, int? rest, bool again}) spoken,
   ) {
     final work = spoken.seconds;
-    if (work == null) return ask(_lengthIssue);
+    if (work == null) return ask(_lengthIssue, heard: raw);
     final count = spoken.count;
     return _series(
       raw,
@@ -200,7 +210,10 @@ abstract final class OfflineCommands {
 
   static StepDraft _series(String raw, int work, int? rounds, int rest) {
     if (rounds == null || rounds < 1 || rounds > 99) {
-      return ask('Bạn muốn đếm mấy lượt? Chọn từ 1 đến 99.');
+      return ask(
+        'Bạn muốn đếm mấy lượt? Chọn từ 1 đến 99.',
+        heard: rounds == null ? raw : null,
+      );
     }
     if (rounds > 1 && work < 10) return ask('Mỗi lượt cần ít nhất 10 giây.');
     if (rounds > 1 && rest != 0 && (rest < 5 || rest > 3600)) {
@@ -258,18 +271,19 @@ abstract final class OfflineCommands {
           : _seconds(_durationWords(start[1] ?? '')) ??
                 _countdown(raw)?.seconds;
       return seconds == null
-          ? ask(_lengthIssue)
+          ? ask(_lengthIssue, heard: raw)
           : StepDraft(Kind.countdown, raw, data: {'seconds': seconds});
     }
     final spoken = _countdown(raw);
     if (spoken != null && (spoken.create || spoken.seconds != null)) {
       return spoken.seconds == null
-          ? ask(_lengthIssue)
+          ? ask(_lengthIssue, heard: raw)
           : StepDraft(Kind.countdown, raw, data: {'seconds': spoken.seconds});
     }
     if (spoken == null && Phrases.asksCountdown(line)) {
       return ask(
         'Z chưa hiểu câu đếm ngược này. Ví dụ “Đếm ngược 15 phút 8 lượt”.',
+        unclear: true,
       );
     }
     if (RegExp(

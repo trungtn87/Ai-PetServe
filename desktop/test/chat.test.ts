@@ -5,6 +5,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { plainProtector } from '../src/agent/secrets.js';
 import { BookStore, uid } from '../src/assistants/book.js';
 import type { GateView } from '../src/assistants/gate.js';
+import { COMMAND_GUIDE } from '../src/assistants/chat.js';
 import { Assistants } from '../src/assistants/service.js';
 import { MAX_BODY_BYTES, parseCommandRequest } from '../src/remote/protocol.js';
 import { agentRig } from './agent-fakes.js';
@@ -171,4 +172,23 @@ test('AC-5 · lỗi của AI báo rõ, câu sai dạng bị chặn, câu dài nh
     const payload = JSON.parse(Buffer.from(new FakePhone().command(action).payload, 'base64url').toString());
     assert.equal(parseCommandRequest(payload).action, action);
   }
+});
+
+test('AC-9 · điện thoại nhờ đọc câu lệnh thì kèm đúng bảng việc, câu mẫu về nguyên vẹn', async (t) => {
+  const r = await rig(t);
+  await r.enable();
+  const guide = (await readFile(new URL('../../../test/fixtures/command_guide.txt', import.meta.url), 'utf8')).trimEnd();
+  assert.equal(COMMAND_GUIDE, guide);
+  r.flags.write = async () => '[[VIỆC]] Đếm ngược 15 phút 8 lượt';
+  const q = await r.ask('canh cho mình 15 phút tám hiệp', { commands: true });
+  assert.equal((await r.end(q.id)).text, '[[VIỆC]] Đếm ngược 15 phút 8 lượt');
+  assert.ok(r.prompts[0]!.includes(guide));
+  r.flags.write = async () => '[[CHƯA RÕ]] Nhắc lúc mấy giờ?\n[[CHỌN]] Nhắc gọi mẹ lúc 8 giờ tối';
+  const ask = await r.ask('nhớ vụ gọi mẹ', { commands: true, remember: true });
+  const done = await r.end(ask.id);
+  assert.match(done.text!, /^\[\[CHƯA RÕ\]\].*\n\[\[CHỌN\]\]/);
+  assert.equal(done.remember, undefined);
+  // Bản điện thoại cũ, hoặc giá trị lạ, thì không kèm.
+  for (const extra of [{}, { commands: 'true' }]) await r.end((await r.ask('Thủ đô nước nào?', extra)).id);
+  assert.ok(!r.prompts[2]!.includes('[[VIỆC]]') && !r.prompts[3]!.includes('[[VIỆC]]'));
 });

@@ -36,6 +36,13 @@ void main() {
       ('nhắc mình họp nhóm thứ 2 tuần sau lúc 2h chiều', 'họp nhóm', '14:00 04/01/2027'),
       ('nhắc mình họp nhóm thứ 6 tuần sau lúc 2h chiều', 'họp nhóm', '14:00 08/01/2027'),
       ('nhắc họp nhóm thứ sáu tới lúc 9h sáng', 'họp nhóm', '09:00 08/01/2027'),
+      // "Tuần sau 9 giờ" từng bị hiểu là 9 giờ nữa.
+      ('nhắc mình gọi thợ thứ 6 tuần sau 9 giờ sáng', 'gọi thợ', '09:00 08/01/2027'),
+      ('nhắc họp nhóm thứ 2 tuần sau 14 giờ', 'họp nhóm', '14:00 04/01/2027'),
+      ('nhắc nộp hồ sơ ngày 15 tháng sau 9 giờ sáng', 'nộp hồ sơ', '09:00 15/02/2027'),
+      ('nhắc gọi mẹ sau 3 giờ chiều', 'gọi mẹ', '15:00 01/01/2027'),
+      ('nhắc gọi mẹ sau 3 giờ', 'gọi mẹ', '13:20 01/01/2027'),
+      ('rằm này nhắc mình thắp hương', 'thắp hương', '08:00 22/01/2027'),
       // Hôm nay là thứ Sáu, 9 giờ sáng đã qua nên là tuần sau.
       ('nhắc họp nhóm thứ sáu lúc 9h sáng', 'họp nhóm', '09:00 08/01/2027'),
       ('nhắc họp nhóm thứ sáu lúc 3h chiều', 'họp nhóm', '15:00 01/01/2027'),
@@ -192,6 +199,7 @@ void main() {
     for (final (text, at) in [
       ('hoãn gọi mẹ đến 8h tối', '20:00 01/01/2027'),
       ('dời nhắc gọi mẹ sang 10h sáng mai', '10:00 02/01/2027'),
+      ('dời gọi mẹ sang 8 giờ tối mai', '20:00 02/01/2027'),
       ('đổi giờ nhắc gọi mẹ sang 10h tối', '22:00 01/01/2027'),
       ('sửa nhắc gọi mẹ sang 9 giờ sáng thứ 2', '09:00 04/01/2027'),
       ('sửa nhắc gọi mẹ sang 9 giờ sáng ngày 8/1', '09:00 08/01/2027'),
@@ -229,6 +237,8 @@ void main() {
       ('mình có lịch gì ngày mai', AgendaSpan.tomorrow),
       ('tuần này có việc gì', AgendaSpan.week),
       ('tuần sau mình có lịch gì không', AgendaSpan.nextWeek),
+      ('tuần sau có gì', AgendaSpan.nextWeek),
+      ('mai mình có gì không', AgendaSpan.tomorrow),
       ('xem việc', AgendaSpan.all),
       ('xem danh sách việc', AgendaSpan.all),
       ('xem các lịch nhắc', AgendaSpan.all),

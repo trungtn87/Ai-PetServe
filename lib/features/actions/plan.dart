@@ -367,6 +367,13 @@ class Planner {
     r"(?<=(?:^| )\d{1,4}) ?(?:p|ph|')(?= nữa(?: |,|$))|"
     r"(?<=(?:^| )sau \d{1,4}) ?(?:p|ph|')(?= |,|$)",
   );
+  // "Tuần sau 9 giờ" là 9 giờ của tuần sau, "sau 9 giờ sáng" là một giờ trong
+  // ngày. Cả hai đều không phải 9 giờ nữa.
+  static final _notDelay = RegExp(
+    r'(?<=(?:^| )(?:tuần|tháng) sau )(?=\d{1,2}(?: ?giờ| ?h| rưỡi|:\d))|'
+    r'(?<=^| )sau (?=\d{1,2} ?(?:giờ|h)(?: ?\d{1,2}(?: phút)?| rưỡi)? '
+    r'(?:sáng|trưa|chiều|tối|đêm)(?= |,|$))',
+  );
   static final _before = RegExp(
     r'(?<=^| |,)(\d{1,2}) ?(?:giờ|h) kém '
     '(\\d{1,2}|$_twoDigits|$_digit)(?: phút)?(?= |,|\$)',
@@ -410,7 +417,8 @@ class Planner {
           .replaceAll(_shortMinutes, ' phút')
           .replaceAll(_delayHours, 'giờ')
           .replaceAllMapped(_spokenNumber, _numberValue)
-          .replaceAllMapped(_before, _beforeHour),
+          .replaceAllMapped(_before, _beforeHour)
+          .replaceAll(_notDelay, 'lúc '),
     );
     return Phrases.reminder(
       line.replaceAllMapped(

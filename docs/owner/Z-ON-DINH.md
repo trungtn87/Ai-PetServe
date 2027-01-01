@@ -23,11 +23,11 @@ Owner muốn những gì Z đang có phải chạy ổn trước khi thêm ý t�
 |---|---|
 | Báo thức | “Tắt báo thức 6 giờ”, “Bật báo thức đi làm”, “Xóa báo thức 7 giờ”. “Hủy”, “bỏ” là tắt, “xóa” là xóa hẳn |
 | Đặt báo thức | “Đặt báo thức 6 giờ 30”: mở màn báo thức, điền sẵn giờ, bạn chọn ngày lặp rồi lưu |
-| Bộ đếm | “Tạm dừng đếm ngược”, “Tiếp tục đếm ngược”, “Xóa bộ đếm”, “7 phút luộc trứng”, “Pomodoro 25 phút” |
-| Việc | “Hoàn thành việc…”, “Dời … sang 8 giờ tối mai”, “Hoãn 2 tiếng”, “Gọi mình dậy lúc 6 giờ” |
+| Bộ đếm | “Tạm dừng đếm ngược”, “Tiếp tục đếm ngược”, “Xóa bộ đếm”, “Đếm ngược 7 phút luộc trứng”, “Pomodoro 25 phút” |
+| Việc | “Hoàn thành việc…”, “Dời gọi mẹ sang 8 giờ tối mai”, “Hoãn 2 tiếng”, “Gọi mình dậy lúc 6 giờ” |
 | Xem việc | “Mai có việc gì”, “Tuần sau có gì” |
-| Âm lịch | “Mai là mùng mấy”, “Rằm này nhắc mình thắp hương” |
-| Nhạc | “Đang phát bài gì”, “Bài tiếp”, “Hát … đi” |
+| Âm lịch | “Mai là mùng mấy”, “Rằm này nhắc mình thắp hương” (một lần), thêm “hằng tháng” để lặp |
+| Nhạc | “Đang phát bài gì”, “Bài tiếp”, “Phát bài …” |
 | Ghi thu chi | “Cà phê 30k”, “Lương 15 triệu”: mở phiếu điền sẵn trên máy, bạn bấm lưu |
 
 Khi nói bằng giọng, thiếu thông tin thì Z hỏi lại, không làm được thì nói lý do. Chuyện tiền vẫn không gửi AI.
@@ -56,7 +56,7 @@ Khi nói bằng giọng, thiếu thông tin thì Z hỏi lại, không làm đư
 
 ## Nghiệm thu trên máy thật
 
-- [ ] “Nhắc mình gọi thợ thứ 6 tuần sau 9 giờ”: thẻ ghi đúng ngày.
+- [ ] “Nhắc mình gọi thợ thứ 6 tuần sau 9 giờ sáng”: thẻ ghi đúng ngày.
 - [ ] Chọn một giờ đã qua, ví dụ “nhắc uống nước lúc 7 giờ sáng” vào buổi chiều: thẻ ghi ngày mai.
 - [ ] “Tắt báo thức …” rồi mở mục Báo thức: báo thức đó đã tắt. Làm lại với “Bật”.
 - [ ] Đếm ngược 2 phút, nói “tạm dừng”, rồi “tiếp tục”: vòng đếm dừng và chạy tiếp, chuông reo đúng.

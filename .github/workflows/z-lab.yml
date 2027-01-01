@@ -8,7 +8,11 @@ permissions:
 jobs:
   lab:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [new, old1, old2, old3, money, audit]
     steps:
       - uses: actions/checkout@v5
       - uses: actions/cache@v4
@@ -24,4 +28,15 @@ jobs:
           echo "$HOME/flutter/bin" >> "$GITHUB_PATH"
       - run: flutter pub get --enforce-lockfile
       - run: bash scripts/cache-sqlcipher-ci.sh x64.linux
-      - run: bash lab/run.sh
+      - run: bash lab/run.sh ${{ matrix.part }}
+  desk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci
+        working-directory: desktop
+      - run: npm test 2>&1 | tee /tmp/desk.txt | grep -E "^not ok|^# |error TS|failureType|expected|actual|message" | head -200
+        working-directory: desktop

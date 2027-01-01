@@ -920,7 +920,6 @@ void main() {
 
         await _send(tester, 'canh cho tao 20 phút tám hiệp coi');
         await _wait(tester);
-        debugPrint('DBG ${[for (final w in tester.widgetList<Text>(find.byType(Text))) w.data].join(' | ')} ${calls.map((c) => c.method)}');
         expect(r.phone, hasLength(1));
         expect(started().last, {
           'seconds': 1200,

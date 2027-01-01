@@ -39,6 +39,19 @@ jobs:
       - run: flutter pub get --enforce-lockfile
         working-directory: apps/z_mini
       - run: bash scripts/cache-sqlcipher-ci.sh x64.linux arm64.android arm.android x64.android
+      # Giữ bộ Android giả của các bài thử JVM giữa các lần chạy, để ít phải hỏi Maven.
+      # Lưu ngay sau khi tải, nên bước sau có lỗi thì lần chạy tới vẫn dùng lại được.
+      - uses: actions/cache/restore@v4
+        id: robolectric
+        with:
+          path: ~/.m2/repository/org/robolectric/android-all-instrumented
+          key: robolectric-${{ hashFiles('scripts/cache-robolectric-ci.sh') }}
+      - run: bash scripts/cache-robolectric-ci.sh
+      - uses: actions/cache/save@v4
+        if: steps.robolectric.outputs.cache-hit != 'true'
+        with:
+          path: ~/.m2/repository/org/robolectric/android-all-instrumented
+          key: ${{ steps.robolectric.outputs.cache-primary-key }}
       - run: flutter analyze
       - run: flutter analyze
         working-directory: packages/petserve_station

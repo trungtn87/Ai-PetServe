@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:moneyflow/command.dart';
 import 'package:petserve/core/theme/app_theme.dart';
 import 'package:petserve/features/actions/coordinator.dart';
+import 'package:petserve/features/actions/phrase_book.dart';
 import 'package:petserve/features/actions/plan.dart';
 import 'package:petserve/features/ai_brain/action_claim.dart';
 import 'package:petserve/features/ai_brain/ai_brain_provider.dart';
@@ -875,6 +876,199 @@ void main() {
     }
   });
 
+  group('AI đọc giúp câu Z chưa hiểu', () {
+    final calls = <MethodCall>[];
+    setUp(() {
+      calls.clear();
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      const channel = MethodChannel('com.petserve/alarm');
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        calls.add(call);
+        return call.method == 'taskZone' ? 'Asia/Ho_Chi_Minh' : null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    });
+    List<Object?> started() => [
+      for (final c in calls)
+        if (c.method == 'startCountdown') c.arguments,
+    ];
+    const odd = 'canh cho tao 15 phút tám hiệp coi';
+
+    for (final overlay in [false, true]) {
+      testWidgets('hiện thẻ, bấm Làm mới chạy, lần sau không hỏi AI · $overlay', (
+        tester,
+      ) async {
+        final r = _Rig(paired: false)
+          ..part = {'text': '[[VIỆC]] Đếm ngược 15 phút 8 lượt'};
+        await r.open(tester, overlay: overlay);
+        await _send(tester, odd);
+        await _wait(tester);
+        expect(r.phone.single, contains('VIỆC Z LÀM ĐƯỢC'));
+        expect(find.textContaining(odd), findsOneWidget);
+        expect(find.text('Mình hiểu là…'), findsOneWidget);
+        expect(find.text('Đếm ngược 15 phút 8 lượt'), findsOneWidget);
+        expect(started(), isEmpty);
+        expect(await PhraseBook.find(odd), isNull);
+
+        await tester.tap(find.text('Làm'));
+        await _wait(tester);
+        expect(started(), [
+          {'seconds': 900, 'rounds': 8, 'restSeconds': 0},
+        ]);
+        expect(find.textContaining('Đã bắt đầu 8 lượt'), findsOneWidget);
+
+        await _send(tester, 'canh cho tao 20 phút tám hiệp coi');
+        await _wait(tester);
+        expect(r.phone, hasLength(1));
+        expect(started().last, {
+          'seconds': 1200,
+          'rounds': 8,
+          'restSeconds': 0,
+        });
+        await tester.pumpWidget(const SizedBox());
+      });
+    }
+
+    testWidgets('bấm Hủy thì không chạy và không học', (tester) async {
+      final r = _Rig(paired: false)
+        ..part = {'text': '[[VIỆC]] Đếm ngược 15 phút 8 lượt'};
+      await r.open(tester);
+      await _send(tester, odd);
+      await _wait(tester);
+      await tester.tap(find.text('Hủy'));
+      await _wait(tester);
+      expect(find.text('Mình hiểu là…'), findsNothing);
+      expect(started(), isEmpty);
+      expect(await PhraseBook.list(), isEmpty);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('AI trên PC hỏi lại, bấm một lựa chọn rồi vẫn chờ Làm', (
+      tester,
+    ) async {
+      final r = _Rig()
+        ..desk.gets = [
+          const RemoteResult.ok({
+            'id': 'q1',
+            'state': 'done',
+            'text':
+                '[[CHƯA RÕ]] 23 giờ mỗi ngày, hay ngày 23 hằng tháng?\n'
+                '[[CHỌN]] Nhắc nhập sổ lúc 23 giờ mỗi ngày\n'
+                '[[CHỌN]] Nhắc nhập sổ lúc 9 giờ sáng mỗi tháng ngày 23\n'
+                '[[CHỌN]] Bắn pháo hoa',
+          }),
+        ];
+      await r.open(tester, overlay: true);
+      await _send(tester, 'vụ nhập sổ cứ 23 là réo nha');
+      await _wait(tester);
+      expect(r.desk.asked.single['commands'], isTrue);
+      expect(r.phone, isEmpty);
+      expect(find.byKey(const Key('guess-choices')), findsOneWidget);
+      expect(find.text('Bắn pháo hoa'), findsNothing);
+      await tester.tap(find.text('Nhắc nhập sổ lúc 23 giờ mỗi ngày'));
+      await _wait(tester);
+      expect(find.text('Nhắc · nhập sổ'), findsOneWidget);
+      expect(find.text('Làm'), findsOneWidget);
+      expect(calls.where((c) => c.method == 'putReminder'), isEmpty);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('gõ câu trả lời thì AI ghép với câu trước', (tester) async {
+      final r = _Rig(paired: false)
+        ..part = {'text': '[[CHƯA RÕ]] Bạn muốn đếm bao lâu?'};
+      await r.open(tester);
+      await _send(tester, 'canh giờ luộc trứng coi');
+      await _wait(tester);
+      expect(find.text('Bạn muốn đếm bao lâu?'), findsOneWidget);
+      r.part = {'text': '[[VIỆC]] Đếm ngược 7 phút'};
+      await _send(tester, 'bảy phút');
+      await _wait(tester);
+      expect(r.phone.last, contains('canh giờ luộc trứng coi'));
+      expect(r.phone.last, contains('Bạn muốn đếm bao lâu?'));
+      await tester.tap(find.text('Làm'));
+      await _wait(tester);
+      expect(started(), [
+        {'seconds': 420},
+      ]);
+      // "Bảy phút" một mình không phải cách nói để học.
+      expect(await PhraseBook.list(), isEmpty);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    for (final bad in [
+      '[[VIỆC]] Bật đèn phòng khách',
+      '[[VIỆC]] {"action":"start"}',
+      '[[VIỆC',
+    ]) {
+      testWidgets('AI viết "$bad" thì không chạy gì, Z gợi ý việc gần giống', (
+        tester,
+      ) async {
+        final r = _Rig(paired: false)..part = {'text': bad};
+        await r.open(tester);
+        await _send(tester, odd);
+        await _wait(tester);
+        expect(find.textContaining('[['), findsNothing);
+        expect(find.text(ChatQuestion.unsure), findsOneWidget);
+        expect(find.text('Đếm ngược 15 phút 8 lượt'), findsOneWidget);
+        expect(calls.where((c) => c.method == 'startCountdown'), isEmpty);
+        await tester.pumpWidget(const SizedBox());
+      });
+    }
+
+    testWidgets('mất mạng thì gợi ý, bấm gợi ý vẫn hiện thẻ', (tester) async {
+      final r = _Rig(paired: false)..offline = true;
+      await r.open(tester, overlay: true);
+      await _send(tester, odd);
+      await _wait(tester);
+      expect(_input(tester), odd);
+      await tester.tap(find.text('Đếm ngược 15 phút 8 lượt'));
+      await _wait(tester);
+      expect(find.text('Mình hiểu là…'), findsOneWidget);
+      expect(_input(tester), isEmpty);
+      expect(started(), isEmpty);
+      await tester.tap(find.text('Làm'));
+      await _wait(tester);
+      expect(started(), hasLength(1));
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('tiền bạc và ghi chú riêng không tới AI, Z tự hỏi lại', (
+      tester,
+    ) async {
+      final r = _Rig();
+      await r.open(tester, overlay: true);
+      for (final (text, label) in [
+        ('tuần sau nhớ đóng tiền học cho con 2 triệu', 'Mở MoneyFlow'),
+        ('mình còn nợ ai', 'Mở MoneyFlow'),
+        ('xem giúp ghi chú riêng về Nam', 'Viết ghi chú riêng…'),
+      ]) {
+        await _send(tester, text);
+        await _wait(tester);
+        expect(find.text(label), findsOneWidget, reason: text);
+      }
+      expect(r.desk.asked, isEmpty);
+      expect(r.phone, isEmpty);
+      expect(await r.repo.countMessages(), 0);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('câu hỏi thường vẫn được trả lời thường', (tester) async {
+      final r = _Rig(paired: false);
+      await r.open(tester);
+      await _send(tester, _question);
+      await _wait(tester);
+      expect(find.text('Paris, theo điện thoại.'), findsOneWidget);
+      expect(find.byKey(const Key('guess-choices')), findsNothing);
+      expect(find.text('Làm'), findsNothing);
+      // Nhờ dịch hay viết thì không kèm bảng việc.
+      await _send(tester, 'Dịch sang tiếng Anh: canh cho tao 15 phút');
+      await _wait(tester);
+      expect(r.phone.last, isNot(contains('VIỆC Z LÀM ĐƯỢC')));
+      await tester.pumpWidget(const SizedBox());
+    });
+  });
+
   group('Bằng giọng nói', () {
     Future<VoiceConversation> voice(_Rig r, {Duration? patience}) async =>
         VoiceConversation(
@@ -883,9 +1077,10 @@ void main() {
           ready: () async => true,
           show: (_, _) {},
           continuous: true,
-          ask: (words) => askByVoice(
+          ask: (words, answering) => askByVoice(
             ChatQuestion(r.repo, r.brain),
             words,
+            answering: answering,
             patience: patience ?? const Duration(seconds: 5),
           ),
         );
@@ -919,6 +1114,40 @@ void main() {
       expect(reply.text, isNot(contains('NETWORK_ERROR')));
       expect(reply.handsFree.text, reply.text);
       expect(await r.repo.countMessages(), 0);
+    });
+
+    test('AI hiểu giúp, nói Đồng ý mới chạy, nói câu khác thì hiểu lại', () async {
+      final calls = <MethodCall>[];
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      const channel = MethodChannel('com.petserve/alarm');
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        calls.add(call);
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      final r = _Rig(paired: false)
+        ..part = {'text': '[[VIỆC]] Đếm ngược 15 phút'};
+      final v = await voice(r);
+      var reply = await v.hear('canh cho tao một khắc coi');
+      expect(reply.text, 'Mình hiểu là Đếm ngược 15 phút. Bạn đồng ý hay hủy?');
+      expect(calls.where((c) => c.method == 'startCountdown'), isEmpty);
+      r.part = {
+        'text':
+            '[[CHƯA RÕ]] Mười hay mười hai phút?\n'
+            '[[CHỌN]] Đếm ngược 10 phút\n[[CHỌN]] Đếm ngược 12 phút',
+      };
+      reply = await v.hear('không phải, cỡ chục phút thôi');
+      expect(reply.text, contains('Hai, Đếm ngược 12 phút.'));
+      reply = await v.hear('số hai');
+      expect(reply.text, contains('Mình hiểu là Đếm ngược 12 phút'));
+      reply = await v.hear('đồng ý');
+      expect(reply.text, 'Đã bắt đầu đếm ngược 12 phút.');
+      expect(
+        calls.singleWhere((c) => c.method == 'startCountdown').arguments,
+        {'seconds': 720},
+      );
+      expect(r.phone, hasLength(2));
     });
 
     test('AI chậm thì ngừng chờ, câu trả lời vẫn vào Chat', () async {

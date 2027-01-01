@@ -56,6 +56,7 @@ class AiRouter implements AiBrainProvider {
         memoryRules: mayRemember(prompt)
             ? (await phone.configLoader()).memoryRules
             : null,
+        commands: actions?.commands ?? false,
         current: actions?.current,
       );
       switch (answer) {

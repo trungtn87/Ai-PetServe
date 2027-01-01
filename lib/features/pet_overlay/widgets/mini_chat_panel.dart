@@ -1,6 +1,8 @@
 import '../../actions/plan.dart';
 import '../../actions/coordinator.dart';
 import '../../actions/action_card.dart';
+import '../../actions/guess.dart';
+import '../../actions/phrase_book.dart';
 
 import 'package:moneyflow/command.dart';
 
@@ -28,6 +30,7 @@ import '../../shared_memory/remember.dart';
 import '../../shared_memory/talk.dart';
 import '../../shared_memory/screen.dart';
 import '../../music/music_commands.dart';
+import '../../music/youtube_link.dart';
 import '../../memory/interpreter_mode.dart';
 import '../voice_input.dart';
 import '../voice_mode.dart';
@@ -151,6 +154,21 @@ class _DraftState {
     savingSession = null;
     refresh?.call();
   }
+}
+
+/// [heard] là câu người dùng đã nói. [ai] là true khi chính AI hỏi lại, nên câu
+/// tiếp theo được hiểu là câu trả lời.
+class _Choice {
+  const _Choice(
+    this.question,
+    this.ideas, {
+    required this.heard,
+    required this.learn,
+    this.ai = false,
+  });
+  final String question, heard;
+  final List<Idea> ideas;
+  final bool learn, ai;
 }
 
 class _MiniChatPanelState extends State<MiniChatPanel>
@@ -698,6 +716,7 @@ class _MiniChatPanelState extends State<MiniChatPanel>
         _memoryReply = null;
         _askMemory = null;
         _keptMemory = null;
+        _choice = null;
         _cancelVoice();
         _requestId++;
         _isSending = false;
@@ -790,7 +809,8 @@ class _MiniChatPanelState extends State<MiniChatPanel>
     plan: plan,
     runner: _runner,
     locked: _working || plan.busy,
-    onEdit: (value) => _perform(() => _replace(plan, value)),
+    onEdit: (value) =>
+        _perform(() => _replace(plan, value..touched())),
     onRun: () => _perform(() => _runner.run(plan, _display)),
     onClose: () {
       if (plan == _transient) {
@@ -815,7 +835,14 @@ class _MiniChatPanelState extends State<MiniChatPanel>
     }),
   );
 
-  Future<bool> _routeActions(String text) async {
+  /// Câu Z đã học từ lần trước, chạy như khi gõ câu lệnh mẫu.
+  Future<Plan?> _learned(String text, int session, bool enabled) async {
+    final command = await PhraseBook.find(text);
+    if (command == null) return null;
+    return Planner.parse(command, session, DateTime.now(), enabled: enabled);
+  }
+
+  Future<bool> _routeActions(String text, {bool answering = false}) async {
     if (_working) return true;
     final revision = _session;
     final visible = _plan;
@@ -829,12 +856,18 @@ class _MiniChatPanelState extends State<MiniChatPanel>
         return true;
       }
       if (stored?.busy == true) return true;
+      final next =
+          stored != null &&
+              !stored.immediate &&
+              (stored.steps.any((step) => step.editable && !step.separate) ||
+                  !Planner.isLocalTask(text))
+          ? (stored.copy()..touched())
+          : null;
+      final issue = next?.correct(text);
+      // Thẻ "Mình hiểu là…" mà người dùng nói câu khác thì hiểu lại từ đầu.
       if (stored != null &&
-          !stored.immediate &&
-          (stored.steps.any((step) => step.editable && !step.separate) ||
-              !Planner.isLocalTask(text))) {
-        final next = stored.copy();
-        final issue = next.correct(text);
+          next != null &&
+          (issue == null || stored.guess == null)) {
         if (issue != null) {
           setState(() => _voiceNotice = issue);
           return true;
@@ -855,13 +888,32 @@ class _MiniChatPanelState extends State<MiniChatPanel>
           );
           return true;
         }
-        final plan = Planner.parse(
+        final session = snapshot.session;
+        final previous = enabled ? stored : _transient;
+        var plan = Planner.parse(
           text,
-          snapshot.session,
+          session,
           DateTime.now(),
           enabled: enabled,
         );
-        final previous = enabled ? stored : _transient;
+        if (plan == null || plan.unclear) {
+          plan =
+              Planner.resume(previous, text, session, DateTime.now()) ??
+              await _learned(text, session, enabled) ??
+              plan;
+          if (!mounted) return true;
+        }
+        final private = Planner.keepsLocal(text);
+        if (plan != null && plan.unclear && private) {
+          if (_offer(text)) return true;
+        } else if (plan != null &&
+            _questions.available &&
+            !private &&
+            !_deskOn &&
+            (plan.unclear ||
+                answering && plan.steps.any((s) => s.kind == Kind.unknown))) {
+          plan = null;
+        }
         if (_transient != null) setState(() => _transient = null);
         if (plan == null) {
           if (stored != null) {
@@ -964,8 +1016,18 @@ class _MiniChatPanelState extends State<MiniChatPanel>
     final raw = overrideText ?? _inputController.text;
     final text = raw.trim();
     if (text.isEmpty) return;
-    if (_memoryReply != null || _heldByDesk != null) {
-      setState(() => _memoryReply = _heldByDesk = null);
+    final asked = _choice;
+    if (_memoryReply != null || _heldByDesk != null || asked != null) {
+      setState(() {
+        _memoryReply = null;
+        _heldByDesk = null;
+        _choice = null;
+      });
+    }
+    final answering = asked != null && asked.ai ? asked.heard : null;
+    if (answering != null && _dropChoice.hasMatch(text.toLowerCase())) {
+      if (_inputController.text.trim() == text) _inputController.clear();
+      return;
     }
     final originalSession = _session ?? _draft.session;
     if (originalSession != null && _session == null) {
@@ -1001,11 +1063,22 @@ class _MiniChatPanelState extends State<MiniChatPanel>
       if (opened && openApp != null && unchanged) widget.onClose();
       return;
     }
+    // Xét trước mọi phần khác, vì mã video có thể trông như số tiền hay lệnh.
+    if (parseMusicCommand(text) case ('download', final link)) {
+      await _download(raw, link, typed: overrideText == null);
+      return;
+    }
     final memory = MemoryCommand.parse(text);
     if (memory != null) {
       await _runMemory(memory, text);
       return;
     }
+    if (manyYoutube(text)) {
+      setState(() => _voiceNotice = 'Gửi từng link một để Z giao PC tải.');
+      return;
+    }
+    // Có link nhưng còn chữ lạ, ví dụ tên bài. Hỏi lại chứ không tự tải.
+    if (readYoutube(text)?.wanted == true && _offer(text)) return;
     if (_questions.available && Planner.forAi(text)) {
       await _askAi(raw);
       return;
@@ -1015,7 +1088,9 @@ class _MiniChatPanelState extends State<MiniChatPanel>
       setState(() => _voiceNotice = notice);
       return;
     }
-    if (await _routeActions(text) || !mounted) return;
+    if (await _routeActions(text, answering: answering != null) || !mounted) {
+      return;
+    }
     if (originalSession != null && originalSession != _session) return;
     if (overrideText == null && _inputController.text.trim() != text) return;
     final repository = widget.memoryRepository;
@@ -1076,7 +1151,15 @@ class _MiniChatPanelState extends State<MiniChatPanel>
         return;
       }
     }
-    if (health == null && MoneyCommand.parse(text) != null) {
+    final money = health == null ? MoneyCommand.parse(text) : null;
+    // Có số tiền nhưng không rõ là khoản thu chi, mà lại giống lời nhắc.
+    if (money?.action == 'home' &&
+        !_namesMoney.hasMatch(text.toLowerCase()) &&
+        Ideas.near(text).any((idea) => idea.use != IdeaUse.money) &&
+        _offer(text)) {
+      return;
+    }
+    if (money != null) {
       setState(() => _isSending = true);
       final opened = await openMoney(text);
       if (!mounted) return;
@@ -1092,17 +1175,34 @@ class _MiniChatPanelState extends State<MiniChatPanel>
       return;
     }
     final voice = _voiceCommand(text);
-    final music = parseMusicCommand(text);
-    final download = music?.$1 == 'download' && text.endsWith(music!.$2);
-    if (health != null || voice == null && !download) {
-      await _askAi(raw, health: health);
+    if (health != null || voice == null) {
+      await _askAi(raw, health: health, answering: answering);
       return;
     }
 
+    await _answerHere(raw, overrideText == null, voice);
+  }
+
+  /// Giao PC tải một link YouTube, qua hàng chuyển tệp có sẵn.
+  Future<void> _download(String raw, String link, {required bool typed}) =>
+      _answerHere(
+        raw,
+        typed,
+        (_) => dispatchMusicCommand('download', link),
+      );
+
+  /// Lệnh Z làm ngay trên máy rồi ghi cả câu lẫn kết quả vào Chat.
+  Future<void> _answerHere(
+    String raw,
+    bool typed,
+    Future<AiResponse> Function(List<ChatMessage>) run,
+  ) async {
+    final text = raw.trim();
+    final repository = widget.memoryRepository;
     _happyRevertTimer?.cancel();
     var saved = false;
     final draft = _draft;
-    if (overrideText == null) {
+    if (typed) {
       draft.saving = raw;
       draft.savingSession = _session;
     }
@@ -1125,7 +1225,7 @@ class _MiniChatPanelState extends State<MiniChatPanel>
       }
       _session = snapshot.session;
       _bindDraft(snapshot.session);
-      if (overrideText == null) draft.savingSession = snapshot.session;
+      if (typed) draft.savingSession = snapshot.session;
       final user = await repository.insertMessageIfSession(
         ChatMessage.now(role: ChatRole.user, content: text),
         snapshot.session,
@@ -1135,7 +1235,7 @@ class _MiniChatPanelState extends State<MiniChatPanel>
         return;
       }
       saved = true;
-      if (overrideText == null) draft.finish(raw, true);
+      if (typed) draft.finish(raw, true);
       if (mounted) await _loadHistory();
       ConversationEvents.changed();
       if (requestId != _requestId || _session != snapshot.session) return;
@@ -1144,9 +1244,7 @@ class _MiniChatPanelState extends State<MiniChatPanel>
           requestId != _requestId) {
         return;
       }
-      final reply = voice != null
-          ? await voice(snapshot.messages)
-          : await dispatchMusicCommand('download', music!.$2);
+      final reply = await run(snapshot.messages);
       final stored = await repository.insertMessageIfSession(
         ChatMessage.now(
           role: ChatRole.model,
@@ -1169,7 +1267,12 @@ class _MiniChatPanelState extends State<MiniChatPanel>
       await _loadHistory();
       if (!mounted || requestId != _requestId) return;
       setState(() {
-        if (stored != null && reply.isError) _voiceNotice = _noReply;
+        if (_deskOn || (_plan ?? _transient) != null) {
+          // Danh sách tin đang bị che nên báo kết quả ngay dưới ô nhập.
+          _voiceNotice = reply.text;
+        } else if (stored != null && reply.isError) {
+          _voiceNotice = _noReply;
+        }
         _petMood = stored == null || reply.isError
             ? PetMood.idle
             : PetMood.happy;
@@ -1185,7 +1288,7 @@ class _MiniChatPanelState extends State<MiniChatPanel>
         });
       }
     } finally {
-      if (!saved && overrideText == null) draft.finish(raw, false);
+      if (!saved && typed) draft.finish(raw, false);
       if (mounted && requestId == _requestId) {
         setState(() => _isSending = false);
       }
@@ -1197,6 +1300,7 @@ class _MiniChatPanelState extends State<MiniChatPanel>
   Future<void> _askAi(
     String raw, {
     HealthQuestion? health,
+    String? answering,
     bool phoneOnly = false,
   }) async {
     final text = raw.trim();
@@ -1210,7 +1314,7 @@ class _MiniChatPanelState extends State<MiniChatPanel>
           ? ChatQuestion.keptLocal
           : null;
       if (reason != null) {
-        setState(() => _voiceNotice = reason);
+        if (_deskOn || !_offer(text)) setState(() => _voiceNotice = reason);
         return;
       }
     }
@@ -1238,10 +1342,12 @@ class _MiniChatPanelState extends State<MiniChatPanel>
 
     AiResponse? reply;
     JudgedMemory? askMemory;
+    ChatAnswer? answer;
     var saved = false;
     try {
-      final answer = await _questions.ask(
+      answer = await _questions.ask(
         text,
+        answering: answering,
         health: health,
         phoneOnly: phoneOnly,
         // Đóng khung chat vẫn chờ tiếp. Bấm Dừng thì thôi.
@@ -1285,8 +1391,10 @@ class _MiniChatPanelState extends State<MiniChatPanel>
       _askMemory = askMemory;
       _petMood = saved ? PetMood.happy : PetMood.idle;
     });
+    if (answer?.plan case final Plan plan when saved) _display(plan);
+    if (health == null) _afterAsking(text, answer, answering);
     // Thẻ hỏi chiếm chỗ của danh sách, nên kéo lại xuống câu trả lời.
-    if (askMemory != null) _scrollToBottom();
+    if (askMemory != null || _choice != null) _scrollToBottom();
     _happyRevertTimer = Timer(const Duration(seconds: 3), () {
       if (mounted && !_isSending) setState(() => _petMood = PetMood.idle);
     });
@@ -1301,6 +1409,110 @@ class _MiniChatPanelState extends State<MiniChatPanel>
       _petMood = PetMood.idle;
     });
     _draft.giveBack(raw, 'Đã dừng chờ AI.');
+  }
+
+  /// Câu hỏi lại kèm nút chọn. Chỉ ở RAM, gửi câu khác là bỏ.
+  _Choice? _choice;
+  static final _choiceStyle = TextButton.styleFrom(
+    visualDensity: VisualDensity.compact,
+  );
+  static final _dropChoice = RegExp(
+    r'^(?:thôi|hủy|huỷ|bỏ qua|không|không cần|để sau)(?: nhé| nha| đi)?[.!]?$',
+  );
+
+  /// AI hỏi lại thì hiện các lựa chọn của nó. Không hỏi được AI, hoặc AI cũng
+  /// không hiểu, thì gợi ý vài việc gần giống.
+  void _afterAsking(String text, ChatAnswer? answer, String? answering) {
+    final heard = answering == null ? text : '$answering · $text';
+    final saved = answer?.saved ?? false;
+    switch (answer?.guess) {
+      case GuessAsk(:final question, :final choices) when saved:
+        setState(
+          () => _choice = _Choice(
+            question,
+            [for (final c in choices) (label: c, text: c, use: IdeaUse.run)],
+            heard: heard,
+            learn: answering == null,
+            ai: true,
+          ),
+        );
+      case GuessNone():
+        _offer(text);
+      case GuessDo() || GuessAsk():
+        break;
+      case null:
+        // Câu đã trở lại ô nhập, lý do vẫn hiện ở dưới.
+        if (answer == null || answer.response.isError) _offer(text);
+    }
+  }
+
+  static final _namesMoney = RegExp('moneyflow|tài chính|thu chi|công nợ');
+
+  bool _offer(String text) {
+    final ideas = Ideas.near(text);
+    if (ideas.isEmpty) return false;
+    final private = Planner.keepsLocal(text);
+    setState(
+      () => _choice = _Choice(
+        ideas.first.use == IdeaUse.download
+            ? Ideas.aboutLink
+            : private
+            ? Ideas.localChoice
+            : Ideas.nearby,
+        ideas,
+        heard: text,
+        learn: !private,
+      ),
+    );
+    return true;
+  }
+
+  Future<void> _pick(_Choice choice, Idea idea) async {
+    if (_working || _isSending) return;
+    if (idea.use == IdeaUse.money) {
+      if (!await openMoney() && mounted) {
+        setState(() => _voiceNotice = 'Không mở được MoneyFlow.');
+      }
+      return;
+    }
+    if (idea.use == IdeaUse.download) {
+      if (_inputController.text.trim() == choice.heard) {
+        _inputController.clear();
+      }
+      setState(() => _choice = null);
+      await _sendMessage(idea.text);
+      return;
+    }
+    if (idea.use == IdeaUse.fill) {
+      _inputController.value = TextEditingValue(
+        text: idea.text,
+        selection: TextSelection.collapsed(offset: idea.text.length),
+      );
+      _inputFocusNode.requestFocus();
+      setState(() => _choice = null);
+      return;
+    }
+    await _perform(() async {
+      final plan = await _runner.propose(
+        idea.text,
+        heard: choice.heard,
+        learn: choice.learn,
+      );
+      if (!mounted) return;
+      if (plan == null) {
+        setState(
+          () => _voiceNotice =
+              'Đang có thẻ khác chờ, hoặc đang tắt Tách lệnh trong Mini Chat.',
+        );
+        return;
+      }
+      if (_inputController.text.trim() == choice.heard) {
+        _inputController.clear();
+      }
+      _inputFocusNode.unfocus();
+      _display(plan);
+      setState(() => _choice = null);
+    });
   }
 
   /// Điều Z hỏi trước khi nhớ, và mã sau khi người dùng bấm Nhớ. Chỉ ở RAM.
@@ -1585,6 +1797,7 @@ class _MiniChatPanelState extends State<MiniChatPanel>
                 if (!_commands &&
                     widget.showQuickChips &&
                     _askMemory == null &&
+                    _choice == null &&
                     !_deskOn &&
                     _plan == null &&
                     _transient == null)
@@ -1604,6 +1817,36 @@ class _MiniChatPanelState extends State<MiniChatPanel>
                           ),
                   ),
                 if (_draft.held.isNotEmpty) _heldDraft(),
+                if (_choice case final _Choice choice
+                    when choice.ideas.isNotEmpty)
+                  // Khung nhỏ hoặc đang mở bàn phím thì cuộn trong thẻ.
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxHeight: 190),
+                    child: SingleChildScrollView(
+                      child: _noteCard(
+                        palette,
+                        key: const Key('guess-choices'),
+                        text: choice.question,
+                        actions: [
+                          for (final idea in choice.ideas)
+                            TextButton(
+                              style: _choiceStyle,
+                              onPressed: () => unawaited(_pick(choice, idea)),
+                              child: Text(
+                                idea.label,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          TextButton(
+                            style: _choiceStyle,
+                            onPressed: () => setState(() => _choice = null),
+                            child: const Text('Bỏ qua'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
                 if (_askMemory case final JudgedMemory asked)
                   _noteCard(
                     palette,

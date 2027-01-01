@@ -7,9 +7,12 @@ import 'package:uuid/uuid.dart';
 import '../chat_log/vietnamese_fold.dart';
 import '../memory/interpreter_mode.dart';
 import '../music/music_commands.dart';
+import '../music/youtube_link.dart';
 import '../tasks/task_schedule.dart';
 import '../tasks/lunar.dart';
+import 'guess.dart';
 
+part 'ideas.dart';
 part 'lunar_commands.dart';
 part 'offline_commands.dart';
 part 'phrases.dart';
@@ -138,8 +141,13 @@ class StepDraft {
 }
 
 class Plan {
-  Plan(this.session, this.steps, DateTime now, {this.immediate = false})
-    : id = const Uuid().v4(),
+  Plan(
+    this.session,
+    this.steps,
+    DateTime now, {
+    this.immediate = false,
+    this.guess,
+  }) : id = const Uuid().v4(),
       created = now.millisecondsSinceEpoch;
   Plan.load(Json row)
     : immediate = row['immediate'] == true,
@@ -147,18 +155,31 @@ class Plan {
       id = row['id'],
       created = row['created'],
       steps = [for (final s in row['steps']) StepDraft.load(s)],
+      guess = row['guess'],
       revision = row['revision'];
   final String id;
   final int session, created;
   final bool immediate;
   final List<StepDraft> steps;
+
+  /// Thẻ "Mình hiểu là…": câu người dùng nói (`heard`), câu lệnh tương ứng
+  /// (`command`) và có nên học cách nói này không (`learn`).
+  final Json? guess;
   int revision = 0;
+
+  /// Người dùng đã sửa thẻ, nên câu lệnh ban đầu không còn đúng để học.
+  void touched() => guess?.remove('command');
+
+  /// Z nghe ra phần đầu nhưng chưa hiểu trọn câu, nên có thể nhờ AI.
+  bool get unclear =>
+      steps.length == 1 && steps.single.data['unclear'] == true;
   List<StepDraft> get chosen =>
       steps.where((s) => s.editable && s.checked).toList();
   bool get busy => steps.any((s) => s.stage == Stage.running);
   int get expires => created + 600000;
   String encode() => jsonEncode({
     if (immediate) 'immediate': true,
+    'guess': ?guess,
     'session': session,
     'id': id,
     'created': created,
@@ -495,6 +516,48 @@ class Planner {
       OfflineCommands.protected(part) ||
       OfflineCommands.read(part) != null;
 
+  /// Thẻ chờ bấm Làm cho một câu lệnh AI hoặc gợi ý viết ra.
+  static Plan? proposal(
+    String command,
+    int session,
+    DateTime now, {
+    required String heard,
+    bool learn = true,
+  }) {
+    final plan = Guess.usable(command) == null
+        ? null
+        : parse(command, session, now);
+    return plan == null
+        ? null
+        : Plan(
+            session,
+            plan.steps,
+            now,
+            guess: {'heard': heard, 'command': command, 'learn': learn},
+          );
+  }
+
+  /// Z vừa hỏi lại "bao lâu" hoặc "mấy lượt" thì ghép câu trả lời vào câu trước.
+  static Plan? resume(Plan? previous, String text, int session, DateTime now) {
+    if (previous == null ||
+        !previous.immediate ||
+        previous.steps.length != 1 ||
+        previous.expires <= now.millisecondsSinceEpoch ||
+        text.length > 40) {
+      return null;
+    }
+    final step = previous.steps.single;
+    final open = step.stage == Stage.clarify ? step.data['heard'] : null;
+    if (open is! String) return null;
+    for (final tail in [text, '$text lượt']) {
+      final plan = parse('$open $tail', session, now);
+      if (plan != null && plan.steps.single.kind == Kind.countdown) {
+        return plan;
+      }
+    }
+    return null;
+  }
+
   static StepDraft _manual(String text) =>
       StepDraft(Kind.unknown, text)..checked = false;
   static final _reminder = RegExp(
@@ -794,6 +857,9 @@ class Planner {
     if (RegExp(r'^(?:mo|phat) bai$').hasMatch(line)) {
       return 'Bạn muốn phát bài nào?';
     }
+    if (asksMusicWithoutLink(input)) {
+      return 'Dán link YouTube của bài cần tải vào đây, Z sẽ giao PC tải.';
+    }
     return null;
   }
 
@@ -857,7 +923,9 @@ class Planner {
       (m) => '${m[1]}, ',
     );
     final private = sensitive(line);
-    Plan stop(String why) => Plan(session, [_manual(why)], now);
+    Plan stop(String why, {bool unclear = false}) => Plan(session, [
+      _manual(why)..data.addAll({if (unclear) 'unclear': true}),
+    ], now);
     Plan direct(StepDraft step) => Plan(session, [step], now, immediate: true);
     final translating =
         interpreter ||
@@ -911,6 +979,7 @@ class Planner {
         MoneyCommand.parse(input) == null) {
       return stop(
         'Có thể là dữ liệu tài chính. Dùng /moneyflow để mở sổ hoặc nhập rõ khoản thu, chi.',
+        unclear: true,
       );
     }
     if (!private && !singleRemind && !localTask) {

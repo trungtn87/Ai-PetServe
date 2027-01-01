@@ -82,7 +82,12 @@ class VoiceSession {
         transient: transient,
         ask: questions == null
             ? null
-            : (words) => askByVoice(questions, words, onRoute: asking),
+            : (words, answering) => askByVoice(
+                questions,
+                words,
+                answering: answering,
+                onRoute: asking,
+              ),
         show: (plan, temporary) {
           if (live()) show(plan, temporary);
         },

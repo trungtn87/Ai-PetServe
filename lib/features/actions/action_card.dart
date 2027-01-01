@@ -49,8 +49,10 @@ Future<bool> editDraft(BuildContext context, StepDraft step) async {
                         return;
                       }
                       step.data['seconds'] = seconds;
+                      final rounds = step.data['rounds'] as int? ?? 1;
                       step.label =
-                          'Đếm ngược ${CountdownTool.durationText(seconds)}';
+                          'Đếm ngược ${CountdownTool.durationText(seconds)}'
+                          '${rounds > 1 ? ' $rounds lượt' : ''}';
                     } else {
                       final command = OfflineCommands.read(text);
                       if (command == null ||
@@ -262,7 +264,10 @@ class ActionCard extends StatelessWidget {
     final canRun = !locked && chosen.isNotEmpty && chosen.every((s) => s.ready);
     final retry = chosen.any((s) => s.stage == Stage.retry);
     final hasChoices = plan.steps.any((s) => s.editable && !s.separate);
-    final action = retry
+    final heard = plan.guess?['heard'] as String?;
+    final action = heard != null && !retry
+        ? (chosen.length > 1 ? 'Làm ${chosen.length} việc' : 'Làm')
+        : retry
         ? 'Thử lại ${chosen.length} việc'
         : 'Xác nhận ${chosen.length} việc';
     return LayoutBuilder(
@@ -287,6 +292,23 @@ class ActionCard extends StatelessWidget {
         final body = ListView(
           padding: const EdgeInsets.symmetric(horizontal: 8),
           children: [
+            if (heard != null && hasChoices)
+              Padding(
+                key: const Key('guess-heard'),
+                padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Bạn nói: “$heard”',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                    const Text('Mình hiểu là…', style: TextStyle(fontSize: 12)),
+                  ],
+                ),
+              ),
             for (var i = 0; i < plan.steps.length; i++) _item(context, i),
             if (tiny) buttons,
           ],

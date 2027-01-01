@@ -4,6 +4,7 @@ import '../memory/memory_repository.dart';
 import '../memory/conversation_events.dart';
 import '../tasks/tasks_screen.dart';
 import 'coordinator.dart';
+import 'phrase_screen.dart';
 
 class ActionSettings extends StatefulWidget {
   const ActionSettings(this.repository, {super.key});
@@ -37,7 +38,7 @@ class _ActionSettingsState extends State<ActionSettings> {
         SwitchListTile(
           title: const Text('Tách lệnh trong Mini Chat'),
           subtitle: const Text(
-            'Tối đa 3 việc, xử lý tại máy, không dùng AI. Tắt để bỏ thẻ đang chờ, giữ các việc đã làm.',
+            'Tối đa 3 việc. Câu nào Z chưa hiểu thì AI đọc giúp rồi chờ bạn bấm Làm. Tắt để bỏ thẻ đang chờ, giữ các việc đã làm.',
           ),
           value: enabled ?? false,
           onChanged: enabled == null
@@ -47,6 +48,13 @@ class _ActionSettingsState extends State<ActionSettings> {
                   ConversationEvents.changed();
                   if (mounted) setState(() => enabled = v);
                 },
+        ),
+        ListTile(
+          title: const Text('Cách nói Z đã học'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => Navigator.of(context).push<void>(
+            MaterialPageRoute(builder: (_) => const PhraseScreen()),
+          ),
         ),
         ListTile(
           title: const Text('Việc'),

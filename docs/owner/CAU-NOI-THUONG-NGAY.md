@@ -26,6 +26,8 @@ Owner báo hai lỗi ngày 01/01/2027: Z nói “Đã bắt đầu đếm ngư�
 - Thiếu thời lượng hoặc số lượt thì Z hỏi lại, không tự đoán.
 - Nhắc lặp theo khoảng giờ, nhắc nhiều giờ hoặc nhiều thứ trong một câu: Z nói rõ là chưa làm được.
 
+Từ 2.56.0, không cần nhớ các mẫu này. Câu Z chưa hiểu thì [AI đọc giúp rồi Z hỏi lại](Z-HOI-LAI.md).
+
 ## AI không được nhận vơ
 
 AI trong Chat chỉ viết chữ. Khi bạn nhờ hẹn giờ, nhắc việc, báo thức hoặc mở nhạc mà AI trả lời kiểu “Đã bắt đầu đếm ngược”, Z thay bằng câu nói rõ là chưa làm và gợi ý câu mẫu. Lượt cũ kiểu này cũng không gửi lại cho AI hay chuyển sang PC. Phần nhận ra lời nhận vơ dựa trên mẫu câu, nên có thể còn sót cách nói lạ.

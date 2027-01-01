@@ -2,14 +2,18 @@ import 'package:moneyflow/command.dart';
 import 'package:moneyflow/finance.dart';
 
 import '../actions/coordinator.dart';
+import '../actions/guess.dart';
+import '../actions/phrase_book.dart';
 import '../actions/plan.dart';
 import '../memory/interpreter_mode.dart';
+import '../music/youtube_link.dart';
 import '../personal_memory/personal_memory_screen.dart';
 import '../remote_desktop/desk_jobs.dart';
 import '../shared_memory/chat_card.dart';
 import '../shared_memory/commands.dart';
 import '../shared_memory/controller.dart';
 import '../shared_memory/model.dart';
+import '../tasks/task_schedule.dart';
 import 'voice_agenda.dart';
 
 /// Only a final recognition result enters this class. Commands stay local. A
@@ -24,10 +28,16 @@ class VoiceReply {
     this.explained = false,
     this.draft,
     this.note,
+    this.guess,
+    this.plan,
   });
   final String text;
   final String? draft, note;
   final bool finish, stopWake, keepDetails;
+
+  /// Việc AI hiểu từ câu vừa nói, và thẻ đã đặt cho việc đó.
+  final Guess? guess;
+  final Plan? plan;
 
   /// [text] đã nói rõ vì sao câu còn ở dạng nháp.
   final bool explained;
@@ -76,8 +86,9 @@ class VoiceConversation {
   final ActionRunner runner;
   (int, int) revision;
 
-  /// Hỏi AI một câu Z không tự làm được. Null khi câu phải ở lại máy.
-  final Future<VoiceReply?> Function(String words)? ask;
+  /// Hỏi AI một câu Z không tự làm được, kèm câu AI vừa hỏi lại nếu có. Null khi
+  /// câu phải ở lại máy.
+  final Future<VoiceReply?> Function(String words, String? answering)? ask;
   final Future<bool> Function() ready;
   final void Function(Plan? plan, bool transient) show;
   final bool continuous;
@@ -91,6 +102,17 @@ class VoiceConversation {
   // A time still missing "sáng" or "chiều", for the single task in [_agenda].
   String? _clock;
   bool _canApprove = false;
+
+  // AI vừa hỏi lại câu [_heard], kèm vài câu lệnh để chọn.
+  GuessAsk? _asked;
+  static final _wrong = RegExp(
+    r'^(?:(?:không phải|không đúng|sai rồi|nhầm rồi|không)(?: (?:vậy|thế|đâu))?(?:[\s,.!]+|$))+',
+    caseSensitive: false,
+  );
+  String _heard = '';
+  static final _choose = RegExp(
+    r'^(?:(?:chọn|cái|câu|số|thứ) )*(một|1|nhất|đầu|đầu tiên|hai|2|ba|3)(?: đi| nhé)?$',
+  );
   static const _changed = VoiceReply(
     'Phiên hoặc thẻ đã đổi. Hãy kiểm tra lại.',
     finish: true,
@@ -191,7 +213,36 @@ class VoiceConversation {
             .trim();
         if (!_yes.contains(explicit)) return _prompt(pending.steps.single);
       }
-      return _review(pending, command);
+      if (pending.guess == null ||
+          _yes.contains(command) ||
+          _fixes(pending.steps.single, _correction(command))) {
+        return _review(pending, command);
+      }
+      // Nói câu khác thay cho "đồng ý" nghĩa là Z hiểu sai, nên hiểu lại.
+      if (!await _slot.swap(pending, null)) return _changed;
+      show(null, false);
+      _pending = null;
+      _canApprove = false;
+      final again = words.trim().replaceFirst(_wrong, '');
+      return again.isEmpty ? _say('Vậy bạn muốn Z làm gì?') : hear(again);
+    }
+    final asked = _asked;
+    _asked = null;
+    if (asked != null) {
+      final pick = switch (_choose.firstMatch(command)?[1]) {
+        null => 0,
+        'hai' || '2' => 2,
+        'ba' || '3' => 3,
+        _ => 1,
+      };
+      if (pick > 0 && pick <= asked.choices.length) {
+        final plan = await runner.propose(
+          asked.choices[pick - 1],
+          heard: _heard,
+        );
+        if (plan != null) return _proposed(plan);
+        return before == null ? _changed : _waitingCard(before);
+      }
     }
     final clock = _clock;
     if (clock != null) {
@@ -219,6 +270,8 @@ class VoiceConversation {
     // Quên thì chọn trên thẻ trong Chat, không đoán bằng giọng nói.
     if (memory is ForgetMemory) return _draft(words);
     if (memory != null) return _remember(memory);
+    // Link thì xem lại chữ rồi gửi trong Chat.
+    if (youtubeLinks(words).isNotEmpty) return _draft(words);
     // A card left in Chat keeps its place. Timers, music and questions about
     // the day still work, and nothing below may replace or edit that card.
     final waiting = _blocks(before) ? before : null;
@@ -268,12 +321,31 @@ class VoiceConversation {
       }
       return _proposeMove(previous, move[1]!, before);
     }
-    final plan = _parse(input, command, now, enabled);
+    var plan = _parse(input, command, now, enabled);
+    if (plan == null || plan.unclear) {
+      final known = await PhraseBook.find(words);
+      plan =
+          Planner.resume(
+            waiting == null && enabled ? before : transient,
+            words,
+            revision.$1,
+            now,
+          ) ??
+          (known == null ? null : _parse(known, Planner.normalize(known), now, enabled)) ??
+          plan;
+    }
+    if (plan != null &&
+        ask != null &&
+        !Planner.keepsLocal(words) &&
+        (plan.unclear ||
+            asked != null && plan.steps.any((s) => s.kind == Kind.unknown))) {
+      plan = null;
+    }
     if (plan == null) {
       if (_smallAmount.hasMatch(command)) {
         return _say('Hãy nói lại cả câu, ví dụ chi ăn sáng 35 nghìn.');
       }
-      return _question(words);
+      return _question(words, asked == null ? null : _heard);
     }
     if (plan.immediate) {
       if (!await current()) return _changed;
@@ -380,16 +452,49 @@ class VoiceConversation {
     return VoiceReply('Đã bỏ thẻ ${_name(plan)}.', finish: true);
   }
 
-  Future<VoiceReply> _question(String words) async {
+  Future<VoiceReply> _question(String words, [String? answering]) async {
     final session = revision.$1;
-    final reply = await ask?.call(words);
+    final reply = await ask?.call(words, answering);
     if (reply == null) return _draft(words);
     // Câu hỏi và câu trả lời vừa vào Chat, nên mốc tin mới nhất đã đổi.
     final latest = await _slot.repo.revision();
     if (latest.$1 != session) return _changed;
     revision = latest;
+    final plan = reply.plan;
+    if (plan != null) return _proposed(plan);
+    if (reply.guess case final GuessAsk asked) {
+      _asked = asked;
+      _heard = answering == null ? words : '$answering · $words';
+      const names = ['Một', 'Hai', 'Ba'];
+      return _say(
+        [
+          asked.question,
+          for (final (i, choice) in asked.choices.indexed)
+            '${names[i]}, $choice.',
+        ].join(' '),
+      );
+    }
     if (reply.draft == null) _last = reply.text;
     return reply;
+  }
+
+  /// Thẻ "Mình hiểu là…" vừa đặt. Hỏi bằng giọng khi chỉ có một việc và đã đủ
+  /// thông tin, còn lại thì bấm trên thẻ.
+  VoiceReply _proposed(Plan plan) {
+    show(plan, false);
+    final command = plan.guess?['command'];
+    final step = plan.steps.length == 1 ? plan.steps.single : null;
+    if (!continuous ||
+        step == null ||
+        step.kind == Kind.taskEdit ||
+        step.taskChange && !step.ready) {
+      return VoiceReply(
+        'Mình hiểu là $command. Hãy bấm Làm trên thẻ.',
+        finish: true,
+      );
+    }
+    _pending = plan;
+    return _prompt(step);
   }
 
   VoiceReply _draft(String words) => VoiceReply(
@@ -541,10 +646,13 @@ class VoiceConversation {
       );
     }
     if (!_canApprove) return _manual;
+    if (_pending?.guess?['command'] case final String command) {
+      return _say('Mình hiểu là $command. Bạn đồng ý hay hủy?');
+    }
     final d = s.data;
     final detail = switch (s.kind) {
       Kind.remind =>
-        'Nhắc ${s.label} ${d['delayMs'] != null ? 'sau ${(d['delayMs'] as int) ~/ 1000} giây' : 'lúc ${stamp(s.at!)}'}${d['ring'] == true ? ', có chuông' : ''}',
+        'Nhắc ${s.label} ${d['delayMs'] != null ? 'sau ${(d['delayMs'] as int) ~/ 1000} giây' : 'lúc ${stamp(s.at!)}'}${s.repeating ? ', ${repeatLabel(d)}' : ''}${d['ring'] == true ? ', có chuông' : ''}',
       Kind.expense || Kind.income =>
         '${s.kind == Kind.expense ? 'Chi' : 'Thu'} ${dong(d['amount'])}, ${s.label}, ${d['sourceLabel']}, ngày ${d['date']}',
       Kind.taskEdit =>
@@ -577,11 +685,8 @@ class VoiceConversation {
       if (step.kind == Kind.desk) return _manual;
       return _execute(plan);
     }
-    final correction = command.replaceFirst(
-      RegExp(r'^(?:sửa thành|đổi thành|lúc) '),
-      '',
-    );
-    final edited = plan.copy();
+    final correction = _correction(command);
+    final edited = plan.copy()..touched();
     final s = edited.steps.single;
     if (s.financial && correction.startsWith('nguồn ')) {
       final key = correction.substring('nguồn '.length);
@@ -589,15 +694,7 @@ class VoiceConversation {
       final i = int.tryParse(key) ?? names.indexOf(key) + 1;
       if (i < 1 || i > _sources.length) return _prompt(step);
       s.data.addAll(_sources[i - 1]);
-    } else if ((s.financial &&
-            RegExp(
-              r'^\d+(?:[.,]\d+)*\s*(?:triệu|tr|k|nghìn|ngàn|đồng|vnd|đ|₫)$',
-            ).hasMatch(correction)) ||
-        (s.kind == Kind.remind &&
-            RegExp(
-              r'^(?:(?:ngày )?mai )?(?:\d{1,2}\s*(?:giờ|h|:)\s*(?:rưỡi|\d{1,2})?\s*(?:phút)?\s*)?(?:sáng|trưa|chiều|tối|đêm)?$',
-            ).hasMatch(correction) &&
-            correction.isNotEmpty)) {
+    } else if (_fixes(s, correction)) {
       if (edited.correct(correction) != null) return _prompt(step);
     } else {
       return _prompt(step);
@@ -607,6 +704,23 @@ class VoiceConversation {
     show(edited, false);
     return _prompt(s);
   }
+
+  static String _correction(String command) => command.replaceFirst(
+    RegExp(r'^(?:sửa thành|đổi thành|lúc) '),
+    '',
+  );
+
+  /// Câu sửa giờ của lời nhắc hoặc số tiền của khoản đang chờ.
+  static bool _fixes(StepDraft s, String correction) =>
+      s.financial &&
+          RegExp(
+            r'^\d+(?:[.,]\d+)*\s*(?:triệu|tr|k|nghìn|ngàn|đồng|vnd|đ|₫)$',
+          ).hasMatch(correction) ||
+      s.kind == Kind.remind &&
+          correction.isNotEmpty &&
+          RegExp(
+            r'^(?:(?:ngày )?mai )?(?:\d{1,2}\s*(?:giờ|h|:)\s*(?:rưỡi|\d{1,2})?\s*(?:phút)?\s*)?(?:sáng|trưa|chiều|tối|đêm)?$',
+          ).hasMatch(correction);
 
   Future<VoiceReply> _execute(Plan plan) async {
     if (!await current()) return _changed;

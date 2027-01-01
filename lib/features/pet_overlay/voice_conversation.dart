@@ -473,6 +473,7 @@ class VoiceConversation {
   }
 
   Future<VoiceReply> _question(String words, [String? answering]) async {
+    if (Planner.keepsLocal(words)) return _localOnly(words);
     final session = revision.$1;
     final reply = await ask?.call(words, answering);
     if (reply == null) return _draft(words);
@@ -518,7 +519,7 @@ class VoiceConversation {
   }
 
   VoiceReply _localOnly(String words) => VoiceReply(
-    'Câu này về tiền nên Z chỉ xử lý trên máy. Mở Chat gửi câu này để vào MoneyFlow.',
+    'Câu này có chuyện riêng nên Z chỉ xử lý trên máy. Mở Chat gửi câu này, thu chi sẽ vào MoneyFlow.',
     draft: words,
     explained: true,
     finish: true,

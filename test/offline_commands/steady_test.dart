@@ -52,8 +52,6 @@ void main() {
       ('nhắc mình tối nay 8h gọi mẹ', 'gọi mẹ', '20:00 01/01/2027'),
       ('nhắc gọi mẹ lúc 7 giờ kém 15 tối', 'gọi mẹ', '18:45 01/01/2027'),
       ('nhắc gọi mẹ lúc bảy giờ kém mười lăm tối', 'gọi mẹ', '18:45 01/01/2027'),
-      // Không nói ngày mà giờ đó hôm nay đã qua thì là ngày mai.
-      ('nhắc uống thuốc lúc 7h sáng', 'uống thuốc', '07:00 02/01/2027'),
       ('nhắc uống thuốc lúc 7h tối', 'uống thuốc', '19:00 01/01/2027'),
       // Tên người và số thứ tự không phải là ngày.
       ('nhắc gọi chị Mai lúc 3h chiều', 'gọi chị Mai', '15:00 01/01/2027'),
@@ -110,6 +108,26 @@ void main() {
       expect(plan.steps.single.data['ambiguous'], isTrue);
       expect(plan.correct('9 giờ sáng'), isNull);
       expect(_when(plan.steps.single), '09:00 02/01/2027');
+    });
+
+    test('không nói ngày mà giờ đó hôm nay đã qua thì là ngày mai', () async {
+      final now = DateTime.now();
+      if (now.hour == 23 && now.minute > 57) return;
+      final runner = ActionRunner(ActionSlot(InMemoryChatRepository()));
+      for (final (text, days) in [
+        ('nhắc uống thuốc lúc 0:01', 1),
+        ('nhắc uống thuốc hôm nay lúc 0:01', 0),
+        ('nhắc uống thuốc lúc 23:58', 0),
+      ]) {
+        final plan = _parse(text, now)!;
+        await runner.prepareTasks(plan);
+        final at = plan.steps.single.at!;
+        expect(
+          DateTime(at.year, at.month, at.day),
+          DateTime(now.year, now.month, now.day + days),
+          reason: text,
+        );
+      }
     });
 
     test('gọi dậy thì có chuông', () {
@@ -291,13 +309,14 @@ void main() {
     for (final (text, data) in [
       ('xóa bộ đếm', <String, dynamic>{}),
       ('huỷ bộ đếm', <String, dynamic>{}),
-      ('tắt chuông', {'silence': true}),
+      ('tắt chuông bộ đếm', {'silence': true}),
       ('tạm dừng đếm ngược', {'control': 'pause'}),
       ('tiếp tục đếm ngược', {'control': 'resume'}),
     ]) {
       test(text, () {
         final step = _parse(text)!.steps.single;
-        expect((step.kind, step.data), (Kind.cancelCountdown, data));
+        expect(step.kind, Kind.cancelCountdown);
+        expect(step.data, data);
       });
     }
 
@@ -653,6 +672,11 @@ void main() {
       const daily = MethodChannel('petserve/daily');
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(daily, (_) async => true);
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(
+            AlarmPlatform.instance.channel,
+            (_) async => null,
+          );
       final dead = ReceivePort();
       IsolateNameServer.removePortNameMapping(note);
       IsolateNameServer.registerPortWithName(dead.sendPort, note);

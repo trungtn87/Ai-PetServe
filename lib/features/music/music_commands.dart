@@ -4,6 +4,7 @@ import 'dart:ui';
 
 import '../ai_brain/models/ai_response.dart';
 import 'local_music.dart';
+import 'youtube_link.dart';
 import '../remote_desktop/file_transfers.dart';
 
 const _musicPort = 'petserve.local_music';
@@ -43,8 +44,11 @@ void registerMusicCommands() {
 }
 
 (String, String)? parseMusicCommand(String text, {bool preserveTitle = false}) {
+  final ask = readYoutube(text);
+  if (ask != null && ask.clear) return ('download', ask.link);
   final url = RegExp(r'https://\S+', caseSensitive: false).firstMatch(text);
   if (url != null &&
+      text.substring(url.end).trim().isEmpty &&
       RegExp(
         r'^(?:z(?: oi)?[, ]+)?tai (?:bai(?: nay)?|nhac)(?: youtube)?\s*[:\-]?\s*$',
       ).hasMatch(normalizeMusicText(text.substring(0, url.start)))) {
@@ -134,8 +138,10 @@ Future<AiResponse> dispatchMusicCommand(String action, String value) async {
       return AiResponse(text: result as String, modelUsed: 'Z');
     }
   } on TimeoutException {
-    return const AiResponse(
-      text: 'Trình phát chưa phản hồi. Bạn kiểm tra mục Nhạc trên máy nhé.',
+    return AiResponse(
+      text: action == 'download'
+          ? 'Z đã chuyển link nhưng chưa thấy phản hồi. Bạn xem ở Máy tính, mục Chuyển tệp nhé.'
+          : 'Trình phát chưa phản hồi. Bạn kiểm tra mục Nhạc trên máy nhé.',
       isError: true,
     );
   } finally {

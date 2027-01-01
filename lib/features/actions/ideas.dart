@@ -1,7 +1,8 @@
 part of 'plan.dart';
 
-/// Chạy được ngay khi bấm Làm, cần viết thêm trong ô nhập, hoặc mở MoneyFlow.
-enum IdeaUse { run, fill, money }
+/// Chạy được ngay khi bấm Làm, cần viết thêm trong ô nhập, mở MoneyFlow, hoặc
+/// giao PC tải một link YouTube.
+enum IdeaUse { run, fill, money, download }
 
 typedef Idea = ({String label, String text, IdeaUse use});
 
@@ -45,7 +46,19 @@ abstract final class Ideas {
     if (seconds % 60 > 0) '${seconds % 60} giây',
   ].join(' ');
 
+  static const aboutLink = 'Bạn muốn làm gì với link này?';
+
   static List<Idea> near(String input) {
+    final video = readYoutube(input);
+    if (video != null) {
+      return [
+        (
+          label: 'Tải nhạc từ link này',
+          text: 'Tải nhạc ${video.link}',
+          use: IdeaUse.download,
+        ),
+      ];
+    }
     if (input.length > 300 || input.contains('\n')) return [];
     final private = Planner.keepsLocal(input);
     final said = OfflineCommands.stripGreeting(input);

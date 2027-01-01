@@ -6,6 +6,7 @@ import '../actions/guess.dart';
 import '../actions/phrase_book.dart';
 import '../actions/plan.dart';
 import '../memory/interpreter_mode.dart';
+import '../music/youtube_link.dart';
 import '../personal_memory/personal_memory_screen.dart';
 import '../remote_desktop/desk_jobs.dart';
 import '../shared_memory/chat_card.dart';
@@ -269,6 +270,8 @@ class VoiceConversation {
     // Quên thì chọn trên thẻ trong Chat, không đoán bằng giọng nói.
     if (memory is ForgetMemory) return _draft(words);
     if (memory != null) return _remember(memory);
+    // Link thì xem lại chữ rồi gửi trong Chat.
+    if (youtubeLinks(words).isNotEmpty) return _draft(words);
     // A card left in Chat keeps its place. Timers, music and questions about
     // the day still work, and nothing below may replace or edit that card.
     final waiting = _blocks(before) ? before : null;

@@ -21,6 +21,20 @@ Owner muốn khỏi phải nhớ câu lệnh. Câu nào Z hiểu sẵn vẫn ch�
 - Xem và bỏ cách nói đã học ở **Cài đặt → Nhiều việc trong một câu → Cách nói Z đã học**. Danh sách tối đa 100 câu, chỉ nằm trên điện thoại.
 - Tắt **Tách lệnh trong Mini Chat** thì phần này cũng tắt.
 
+## Dán link YouTube
+
+Từ bản AI chỉ viết chữ ngày 28/12, link trơn không còn được tải vì trước đó Gemini hiểu giúp. Nay máy tự nhận link, không cần AI. Cách dùng ở [Chuyển tệp và tải nhạc](DESK-TRANSFER.md#tải-nhạc). Khi phần Z Desk trong Chat đang mở, kết quả hiện ngay dưới ô nhập. Nói bằng giọng mà bản chép có link thì Z để vào ô nhập cho bạn xem rồi gửi.
+
+Những việc khác trước đây nhờ Gemini gọi công cụ:
+
+| Việc | Nay |
+|---|---|
+| Nhạc, đếm ngược nói vòng | Z tự nhận hoặc AI đọc giúp rồi chờ bấm **Làm** |
+| Nhớ một điều | Dùng [Điều Z nhớ](BO-NHO-CHUNG.md) |
+| Đặt báo thức | Z mở màn hình chọn giờ |
+| Bật, tắt, xóa báo thức bằng câu chat | Chưa có, làm trong mục Báo thức |
+| Giao việc cho AI lên Google Drive | Chưa có trong Chat |
+
 ## AI được chọn những việc nào
 
 Đếm ngược, nhắc việc, hoãn, xong hoặc hủy nhắc, xem việc hôm nay, xem báo thức và điều khiển nhạc. AI chỉ viết lại thành một câu lệnh mẫu. Máy đọc câu đó bằng phần nhận lệnh sẵn có. Câu sai dạng, hoặc gọi việc ngoài danh sách như ghi tiền, gửi tin, điều khiển máy tính, đều bị bỏ.
@@ -47,6 +61,8 @@ Câu lạ vẫn chỉ tốn một lượt AI như trước, vì AI trả lời v
 - [ ] Bật chế độ máy bay rồi nói “Canh giờ giúp 3 phút làm ba hiệp”: Z gợi ý việc gần giống.
 - [ ] “Thủ đô nước Pháp ở đâu?” vẫn được trả lời thường.
 - [ ] Làm lại câu “Tưới cây” khi PC đã cài Z Desk 0.11.0 và mở khóa AI: dưới câu trả lời ghi **AI trên PC**.
+
+- [ ] Dán một link YouTube rồi gửi, PC đang mở Z Desk: bài vào **Máy tính → Chuyển tệp** rồi hiện trong Nhạc.
 
 Kiểm tra tự động dùng AI giả, chưa thử với AI thật nên chưa biết AI đoán đúng bao nhiêu phần trăm câu lạ.
 

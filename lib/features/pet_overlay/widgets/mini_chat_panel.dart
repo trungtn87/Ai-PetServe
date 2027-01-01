@@ -30,6 +30,7 @@ import '../../shared_memory/remember.dart';
 import '../../shared_memory/talk.dart';
 import '../../shared_memory/screen.dart';
 import '../../music/music_commands.dart';
+import '../../music/youtube_link.dart';
 import '../../memory/interpreter_mode.dart';
 import '../voice_input.dart';
 import '../voice_mode.dart';
@@ -1062,11 +1063,22 @@ class _MiniChatPanelState extends State<MiniChatPanel>
       if (opened && openApp != null && unchanged) widget.onClose();
       return;
     }
+    // Xét trước mọi phần khác, vì mã video có thể trông như số tiền hay lệnh.
+    if (parseMusicCommand(text) case ('download', final link)) {
+      await _download(raw, link, typed: overrideText == null);
+      return;
+    }
     final memory = MemoryCommand.parse(text);
     if (memory != null) {
       await _runMemory(memory, text);
       return;
     }
+    if (manyYoutube(text)) {
+      setState(() => _voiceNotice = 'Gửi từng link một để Z giao PC tải.');
+      return;
+    }
+    // Có link nhưng còn chữ lạ, ví dụ tên bài. Hỏi lại chứ không tự tải.
+    if (readYoutube(text)?.wanted == true && _offer(text)) return;
     if (_questions.available && Planner.forAi(text)) {
       await _askAi(raw);
       return;
@@ -1163,17 +1175,34 @@ class _MiniChatPanelState extends State<MiniChatPanel>
       return;
     }
     final voice = _voiceCommand(text);
-    final music = parseMusicCommand(text);
-    final download = music?.$1 == 'download' && text.endsWith(music!.$2);
-    if (health != null || voice == null && !download) {
+    if (health != null || voice == null) {
       await _askAi(raw, health: health, answering: answering);
       return;
     }
 
+    await _answerHere(raw, overrideText == null, voice);
+  }
+
+  /// Giao PC tải một link YouTube, qua hàng chuyển tệp có sẵn.
+  Future<void> _download(String raw, String link, {required bool typed}) =>
+      _answerHere(
+        raw,
+        typed,
+        (_) => dispatchMusicCommand('download', link),
+      );
+
+  /// Lệnh Z làm ngay trên máy rồi ghi cả câu lẫn kết quả vào Chat.
+  Future<void> _answerHere(
+    String raw,
+    bool typed,
+    Future<AiResponse> Function(List<ChatMessage>) run,
+  ) async {
+    final text = raw.trim();
+    final repository = widget.memoryRepository;
     _happyRevertTimer?.cancel();
     var saved = false;
     final draft = _draft;
-    if (overrideText == null) {
+    if (typed) {
       draft.saving = raw;
       draft.savingSession = _session;
     }
@@ -1196,7 +1225,7 @@ class _MiniChatPanelState extends State<MiniChatPanel>
       }
       _session = snapshot.session;
       _bindDraft(snapshot.session);
-      if (overrideText == null) draft.savingSession = snapshot.session;
+      if (typed) draft.savingSession = snapshot.session;
       final user = await repository.insertMessageIfSession(
         ChatMessage.now(role: ChatRole.user, content: text),
         snapshot.session,
@@ -1206,7 +1235,7 @@ class _MiniChatPanelState extends State<MiniChatPanel>
         return;
       }
       saved = true;
-      if (overrideText == null) draft.finish(raw, true);
+      if (typed) draft.finish(raw, true);
       if (mounted) await _loadHistory();
       ConversationEvents.changed();
       if (requestId != _requestId || _session != snapshot.session) return;
@@ -1215,9 +1244,7 @@ class _MiniChatPanelState extends State<MiniChatPanel>
           requestId != _requestId) {
         return;
       }
-      final reply = voice != null
-          ? await voice(snapshot.messages)
-          : await dispatchMusicCommand('download', music!.$2);
+      final reply = await run(snapshot.messages);
       final stored = await repository.insertMessageIfSession(
         ChatMessage.now(
           role: ChatRole.model,
@@ -1240,7 +1267,12 @@ class _MiniChatPanelState extends State<MiniChatPanel>
       await _loadHistory();
       if (!mounted || requestId != _requestId) return;
       setState(() {
-        if (stored != null && reply.isError) _voiceNotice = _noReply;
+        if (_deskOn || (_plan ?? _transient) != null) {
+          // Danh sách tin đang bị che nên báo kết quả ngay dưới ô nhập.
+          _voiceNotice = reply.text;
+        } else if (stored != null && reply.isError) {
+          _voiceNotice = _noReply;
+        }
         _petMood = stored == null || reply.isError
             ? PetMood.idle
             : PetMood.happy;
@@ -1256,7 +1288,7 @@ class _MiniChatPanelState extends State<MiniChatPanel>
         });
       }
     } finally {
-      if (!saved && overrideText == null) draft.finish(raw, false);
+      if (!saved && typed) draft.finish(raw, false);
       if (mounted && requestId == _requestId) {
         setState(() => _isSending = false);
       }
@@ -1422,7 +1454,11 @@ class _MiniChatPanelState extends State<MiniChatPanel>
     final private = Planner.keepsLocal(text);
     setState(
       () => _choice = _Choice(
-        private ? Ideas.localChoice : Ideas.nearby,
+        ideas.first.use == IdeaUse.download
+            ? Ideas.aboutLink
+            : private
+            ? Ideas.localChoice
+            : Ideas.nearby,
         ideas,
         heard: text,
         learn: !private,
@@ -1437,6 +1473,14 @@ class _MiniChatPanelState extends State<MiniChatPanel>
       if (!await openMoney() && mounted) {
         setState(() => _voiceNotice = 'Không mở được MoneyFlow.');
       }
+      return;
+    }
+    if (idea.use == IdeaUse.download) {
+      if (_inputController.text.trim() == choice.heard) {
+        _inputController.clear();
+      }
+      setState(() => _choice = null);
+      await _sendMessage(idea.text);
       return;
     }
     if (idea.use == IdeaUse.fill) {

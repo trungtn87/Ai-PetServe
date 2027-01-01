@@ -7,6 +7,7 @@ import 'package:uuid/uuid.dart';
 import '../chat_log/vietnamese_fold.dart';
 import '../memory/interpreter_mode.dart';
 import '../music/music_commands.dart';
+import '../music/youtube_link.dart';
 import '../tasks/task_schedule.dart';
 import '../tasks/lunar.dart';
 import 'guess.dart';
@@ -855,6 +856,9 @@ class Planner {
     }
     if (RegExp(r'^(?:mo|phat) bai$').hasMatch(line)) {
       return 'Bạn muốn phát bài nào?';
+    }
+    if (asksMusicWithoutLink(input)) {
+      return 'Dán link YouTube của bài cần tải vào đây, Z sẽ giao PC tải.';
     }
     return null;
   }

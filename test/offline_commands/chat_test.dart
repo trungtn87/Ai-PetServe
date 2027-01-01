@@ -247,6 +247,8 @@ class _Fixture {
   }
 }
 
+const _video = 'https://youtube.com/watch?v=_2pWIy4vG-A';
+
 void main() {
   // 02.1–2. Each row fixes the expected outcome before it is submitted. Only a
   // health question with real totals may reach the AI on the phone.
@@ -830,6 +832,21 @@ void main() {
       'https://example.invalid/song',
       'Đã nhận yêu cầu thử.',
     ),
+    // Link trơn, chữ thường ngày, chữ của nút Chia sẻ, và mã giống số tiền.
+    (_video, 'download', _video, 'Đã nhận yêu cầu thử.'),
+    ('$_video tải giúp mình', 'download', _video, 'Đã nhận yêu cầu thử.'),
+    (
+      'Xem "Đừng Quên" trên YouTube\n$_video',
+      'download',
+      _video,
+      'Đã nhận yêu cầu thử.',
+    ),
+    (
+      'youtu.be/chi-200-20k',
+      'download',
+      'https://youtu.be/chi-200-20k',
+      'Đã nhận yêu cầu thử.',
+    ),
   ]) {
     testWidgets('one bridge call on double submit · $prompt', (tester) async {
       final port = ReceivePort();
@@ -868,6 +885,8 @@ void main() {
         final messages = (await f.repo.readConversation()).messages;
         expect(messages.map((m) => m.content), [prompt, response]);
         expect(messages.last.modelUsed, 'petserve.local');
+        // Phần Z Desk đang mở che danh sách tin, nên kết quả hiện ở dưới.
+        expect(find.text(response), findsOneWidget);
       } else {
         expect(find.text(response), findsOneWidget);
         if (value == 'Mưa') {
@@ -875,6 +894,61 @@ void main() {
         }
         f.expectPrivate();
       }
+    });
+  }
+
+  for (final desktop in [false, true]) {
+    testWidgets('link kèm chữ lạ thì hỏi lại, bấm mới tải · Desk $desktop', (
+      tester,
+    ) async {
+      final port = ReceivePort();
+      const name = 'petserve.local_music';
+      expect(
+        IsolateNameServer.registerPortWithName(port.sendPort, name),
+        isTrue,
+      );
+      addTearDown(() {
+        IsolateNameServer.removePortNameMapping(name);
+        port.close();
+      });
+      final sent = <List>[];
+      final replied = Completer<void>.sync();
+      port.listen((dynamic value) {
+        final request = value as List;
+        sent.add(request.take(2).toList());
+        (request.last as SendPort).send('Đã nhận yêu cầu thử.');
+        if (!replied.isCompleted) replied.complete();
+      });
+      final f = _Fixture(key: true, online: true, desktop: desktop);
+      await f.open(tester, overlay: true);
+      const button = 'Tải nhạc từ link này';
+      await f.send(tester, 'Mưa Rơi Mẫu\n$_video');
+      expect(find.text(button), findsOneWidget);
+      await f.send(tester, '$_video\nhttps://youtu.be/AbCdEf12345');
+      expect(find.textContaining('từng link một'), findsOneWidget);
+      expect(find.text(button), findsNothing);
+      await f.send(tester, 'Tải nhạc giúp mình');
+      expect(find.textContaining('Dán link YouTube'), findsOneWidget);
+      await f.send(tester, 'tải cái này được không $_video');
+      expect(sent, isEmpty);
+      f.expectPrivate();
+
+      await tester.tap(find.text(button));
+      await tester.runAsync(() async {
+        await replied.future.timeout(const Duration(seconds: 2));
+        await Future<void>.delayed(Duration.zero);
+      });
+      await tester.pumpAndSettle();
+      expect(sent, [
+        ['download', _video],
+      ]);
+      expect(find.text('Đã nhận yêu cầu thử.'), findsOneWidget);
+      expect(
+        tester.widget<TextField>(find.byType(TextField)).controller!.text,
+        isEmpty,
+      );
+      expect([f.model, f.keys, f.drive], [0, 0, 0]);
+      expect(f.desk.sent, isEmpty);
     });
   }
 }

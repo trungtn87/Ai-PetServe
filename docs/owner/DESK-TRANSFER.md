@@ -17,7 +17,7 @@ Trong Cài đặt, tìm **Tự khởi động** và bật cho PetServe Z để m
 
 ## Tải nhạc
 
-Trên Windows x64, bấm **Cài bộ tải nhạc YouTube trên PC** một lần (khoảng 68 MB). Trong chat hoặc cửa sổ nổi của Z (kể cả khi đã đóng app chính), gửi **Z ơi, tải nhạc** kèm liên kết của một video. PC cần Internet để tải. Theo dõi tiến độ ở **Máy tính → Chuyển tệp**. Khi hoàn tất, âm thanh xuất hiện trong thư viện nhạc trên điện thoại và có thể mở bằng **Phát ngay**.
+Trên Windows x64, bấm **Cài bộ tải nhạc YouTube trên PC** một lần (khoảng 68 MB). Trong chat hoặc cửa sổ nổi của Z (kể cả khi đã đóng app chính), dán liên kết của một video rồi gửi. Từ 2.56.0 không cần thêm chữ nào và không dùng AI. Kèm chữ thường ngày như “tải giúp mình” hay chữ của nút Chia sẻ YouTube cũng được. Câu còn chữ lạ, ví dụ tên bài, thì Z hiện nút **Tải nhạc từ link này**. Câu bảo đừng tải thì Z không tải. PC cần Internet để tải. Theo dõi tiến độ ở **Máy tính → Chuyển tệp**. Khi hoàn tất, âm thanh xuất hiện trong thư viện nhạc trên điện thoại và có thể mở bằng **Phát ngay**.
 
 Trên Android 10 trở lên, mở **File của bạn → Bộ nhớ trong → Music → PetServe** để đổi tên, chia sẻ hoặc xóa bài. Tệp ở đây vẫn còn sau khi gỡ Z. Với bài tải bằng phiên bản cũ hoặc trên Android đời trước, mở **Máy tính → Chuyển tệp → Lưu bản sao vào…** tại bài đã tải và chọn nơi lưu.
 

@@ -138,10 +138,10 @@ class PrivateNoteHost {
             deadline.millisecondsSinceEpoch,
           ));
         }
-        final opened = await Future.any<Object?>([
-          answer,
-          Future<Object?>.delayed(const Duration(milliseconds: 50)),
-        ]);
+        final opened = await answer.timeout(
+          const Duration(milliseconds: 50),
+          onTimeout: () => null,
+        );
         if (opened != null) return opened == true;
       }
       return false;

@@ -113,7 +113,15 @@ void main() {
     test('không nói ngày mà giờ đó hôm nay đã qua thì là ngày mai', () async {
       final now = DateTime.now();
       if (now.hour == 23 && now.minute > 57) return;
-      final runner = ActionRunner(ActionSlot(InMemoryChatRepository()));
+      const channel = MethodChannel('test/steady-days');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(channel, (_) async => 'UTC');
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      final runner = ActionRunner(
+        ActionSlot(InMemoryChatRepository()),
+        platform: AlarmPlatform(channel: channel),
+      );
       for (final (text, days) in [
         ('nhắc uống thuốc lúc 0:01', 1),
         ('nhắc uống thuốc hôm nay lúc 0:01', 0),

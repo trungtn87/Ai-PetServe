@@ -193,10 +193,10 @@ Future<AiResponse> dispatchMusicCommand(String action, String value) async {
   try {
     final answer = reply.first;
     target.send([action, value, reply.sendPort]);
-    var result = await Future.any<Object?>([
-      answer,
-      Future<Object?>.delayed(const Duration(seconds: 2)),
-    ]);
+    var result = await answer.timeout(
+      const Duration(seconds: 2),
+      onTimeout: () => null,
+    );
     if (result == null) {
       // Chưa thấy trả lời: cổng đã chết thì lệnh chưa chạy, nên làm lại được.
       if (!await _answers(target)) {

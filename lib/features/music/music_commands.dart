@@ -204,10 +204,10 @@ Future<AiResponse> dispatchMusicCommand(String action, String value) async {
       if (!await _answers(target)) {
         final latest = IsolateNameServer.lookupPortByName(_musicPort);
         if (latest != null && latest != target) {
-          return dispatchMusicCommand(action, value);
+          return await dispatchMusicCommand(action, value);
         }
         IsolateNameServer.removePortNameMapping(_musicPort);
-        return alone();
+        return await alone();
       }
       result = await answer.timeout(const Duration(seconds: 10));
     }

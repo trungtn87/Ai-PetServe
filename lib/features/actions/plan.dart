@@ -12,6 +12,7 @@ import '../tasks/lunar.dart';
 
 part 'lunar_commands.dart';
 part 'offline_commands.dart';
+part 'phrases.dart';
 
 typedef Json = Map<String, dynamic>;
 
@@ -329,9 +330,11 @@ class Planner {
           .replaceAll(_delayHours, 'giờ')
           .replaceAllMapped(_spokenNumber, _numberValue),
     );
-    return line.replaceAllMapped(
-      RegExp(r'(\d+) rưỡi'),
-      (m) => '${m[1]} giờ rưỡi',
+    return Phrases.reminder(
+      line.replaceAllMapped(
+        RegExp(r'(\d+) rưỡi'),
+        (m) => '${m[1]} giờ rưỡi',
+      ),
     );
   }
 
@@ -495,7 +498,13 @@ class Planner {
   static StepDraft _manual(String text) =>
       StepDraft(Kind.unknown, text)..checked = false;
   static final _reminder = RegExp(
-    r'^(?:(?:hãy|chỉ|z ơi) )?(?:nhắc |đặt (?:lời )?nhắc |.{0,55} nhắc (?:anh|tôi|mình)|(?:mai|sáng|chiều|tối|ngày mai|hôm nay|lúc|mỗi|sau \d+ (?:giờ|phút|giây)) .{0,45}nhắc )',
+    r'^(?:(?:hãy|chỉ|z ơi) )?(?:nhắc |đặt (?:lời )?nhắc |.{0,55} nhắc (?:anh|tôi|mình)|(?:mai|sáng|trưa|chiều|tối|đêm|ngày mai|hôm nay|lúc|vào|đến|cứ|mỗi|hàng|hằng|sau \d+ (?:giờ|phút|giây)|\d{1,2} ?(?:giờ|h|:)\S*|\d+ (?:tiếng|phút|giờ) (?:một|1) lần) .{0,45}nhắc |\d+ (?:tiếng|phút|giờ) (?:một|1) lần nhắc )',
+  );
+
+  // "Hàng ngày 23 giờ nhắc nhập thu chi": trước chữ nhắc chỉ có thời điểm, nên
+  // phần sau là tên việc, không phải một khoản tiền.
+  static final _timedReminder = RegExp(
+    r'^(?:(?:nhắc|mỗi|hàng|hằng|ngày|tuần|tháng|năm|thứ (?:hai|ba|tư|năm|sáu|bảy|[2-7])|chủ nhật|sáng|trưa|chiều|tối|đêm|mai|hôm|nay|lúc|vào|đến|cứ|sau|thì|là|giờ|phút|giây|rưỡi|h|\d{1,2}(?:[:/]\d{1,2}|h\d{0,2})?),? )*nhắc ',
   );
   static final _today = RegExp(
     r'^(?:hôm nay (?:còn |có )?việc gì|(?:xem|liệt kê) việc hôm nay)$',
@@ -504,7 +513,7 @@ class Planner {
     r'^(xong việc|hoãn(?: việc| nhắc)?|sửa (?:việc|nhắc)|hủy (?:việc|nhắc)|dừng (?:việc|nhắc|chuỗi))(?: |$)(.*)$',
   );
   static final _repeat = RegExp(
-    r'(?:mỗi|hằng|hàng) (?:(?:sáng|chiều|tối) )?(?:(?:tuần (?:vào )?)?(?:thứ (?:hai|ba|tư|năm|sáu|bảy|[2-7])|chủ nhật)|ngày|tuần|tháng(?: (?:vào )?ngày \d{1,2})?|năm(?: (?:vào )?(?:ngày )?\d{1,2}/\d{1,2})?|sáng|chiều|tối)',
+    r'(?:mỗi|hằng|hàng) (?:(?:sáng|trưa|chiều|tối|đêm) )?(?:(?:tuần (?:vào )?)?(?:thứ (?:hai|ba|tư|năm|sáu|bảy|[2-7])|chủ nhật)|ngày|tuần|tháng(?: (?:vào )?ngày \d{1,2})?|năm(?: (?:vào )?(?:ngày )?\d{1,2}/\d{1,2})?|sáng|trưa|chiều|tối|đêm)',
   );
   static const _singleWeekdayNotice =
       'Bản này chỉ nhắc một thứ trong tuần. Hãy tạo nhắc riêng cho từng thứ.';
@@ -593,6 +602,17 @@ class Planner {
 
   static StepDraft _remind(String text, String original, DateTime now) {
     if (_multipleWeekdays.hasMatch(text)) return _manual(_singleWeekdayNotice);
+    if (Phrases.interval.hasMatch(text)) {
+      return _manual(
+        'Z chưa nhắc lặp theo khoảng giờ. Hãy chọn giờ cố định mỗi ngày, hoặc dùng “Đếm ngược 2 giờ 6 lượt”.',
+      );
+    }
+    final clocks = clock.allMatches(text).toList();
+    if (clocks.length > 1 &&
+        RegExp(r'^\s*(?:và|,)\s*(?:lúc |vào )?$')
+            .hasMatch(text.substring(clocks[0].end, clocks[1].start))) {
+      return _manual('Mỗi lời nhắc chỉ có một giờ. Hãy tạo riêng từng giờ.');
+    }
     final repeat = _repeatFields(text);
     if (repeat != null && repeat.isEmpty) {
       return _manual(
@@ -646,11 +666,16 @@ class Planner {
         )
         .replaceAll(RegExp(r'\s+'), ' ')
         .trim();
-    title = title.replaceFirst(RegExp(r' (?:nhé|nha|nhá|ạ)$'), '');
+    title = title
+        .replaceFirst(RegExp(r' (?:nhé|nha|nhá|ạ)$'), '')
+        .replaceFirst(RegExp(r'^(?:là|rằng|thì) '), '')
+        .replaceFirst(RegExp(r'(?: (?:vào|lúc|đến|cứ|đúng|khoảng|tầm))+$'), '');
     if (repeat != null) {
       title = title
           .replaceAll(
-            RegExp(r'^(?:sáng|chiều|tối|trưa) | (?:sáng|chiều|tối|trưa)$'),
+            RegExp(
+              r'^(?:sáng|chiều|tối|trưa) |(?<!(?:^| )ăn) (?:sáng|chiều|tối|trưa)$',
+            ),
             '',
           )
           .trim();
@@ -878,7 +903,7 @@ class Planner {
     final singleRemind =
         _reminder.hasMatch(line) &&
         !RegExp('trả thẻ|trả nợ|moneyflow|tài chính').hasMatch(line) &&
-        (!private || line.startsWith('nhắc '));
+        (!private || _timedReminder.hasMatch(line));
     if (private &&
         !multiple &&
         !singleRemind &&

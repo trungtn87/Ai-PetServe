@@ -11,6 +11,7 @@ import 'package:moneyflow/command.dart';
 import 'package:petserve/core/theme/app_theme.dart';
 import 'package:petserve/features/actions/coordinator.dart';
 import 'package:petserve/features/actions/plan.dart';
+import 'package:petserve/features/ai_brain/action_claim.dart';
 import 'package:petserve/features/ai_brain/ai_brain_provider.dart';
 import 'package:petserve/features/ai_brain/ai_config.dart';
 import 'package:petserve/features/ai_brain/ai_routes.dart';
@@ -537,6 +538,21 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
 
+    testWidgets('AI nhận đã hẹn giờ thì Z nói thật là chưa làm', (tester) async {
+      final r = _Rig(paired: false)
+        ..part = {'text': 'Đã bắt đầu đếm ngược 15 phút.'};
+      await r.open(tester);
+      await _send(tester, 'Cho bộ hẹn giờ chạy 15 phút giúp');
+      await _wait(tester);
+      expect(r.phone, hasLength(1));
+      expect(find.textContaining('Z chưa làm việc này'), findsOneWidget);
+      expect(find.textContaining('Đã bắt đầu'), findsNothing);
+      final answer = (await r.repo.getAllMessages()).last;
+      expect(answer.content, ActionClaim.notDone);
+      expect(answer.modelUsed, localModel);
+      await tester.pumpWidget(const SizedBox());
+    });
+
     testWidgets('bấm Dừng thì trả câu lại, kết quả muộn không vào Chat', (
       tester,
     ) async {
@@ -788,6 +804,7 @@ void main() {
         ('Mình ngủ thế nào', 'Ngủ đủ.', deskModel, true),
         ('Đếm ngược 5 phút', 'Đã đặt.', localModel, false),
         ('Hôm nay chi 200k tiền xăng', 'Đã ghi.', deskModel, false),
+        ('Đặt báo thức 6h', 'Mình đã đặt báo thức lúc 6 giờ.', deskModel, false),
         ('Viết hộ thư mời', 'Mời bạn tới dự.', deskModel, false),
       ]) {
         await r.repo.insertMessage(

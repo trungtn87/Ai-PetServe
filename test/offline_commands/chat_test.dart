@@ -86,6 +86,7 @@ class _Fixture {
   final calls = <String>[];
   DateTime clock = DateTime(2026, 12, 27, 10);
   DateTime? deadline;
+  Object? started;
   String? failure;
   final answers = <String>[];
   late final brain = GeminiAiBrainProvider(
@@ -150,6 +151,7 @@ class _Fixture {
           throw PlatformException(code: 'ALARM_ERROR', message: failure);
         }
         if (deadline != null) throw StateError('Already running');
+        started = call.arguments;
         deadline = clock.add(
           Duration(seconds: call.arguments['seconds'] as int),
         );
@@ -631,6 +633,45 @@ void main() {
       f.expectPrivate();
     });
   }
+  for (final overlay in [false, true]) {
+    testWidgets('câu đếm nhiều lượt chạy thật, lỗi thì không báo đã chạy · $overlay', (
+      tester,
+    ) async {
+      final f = _Fixture(key: true, online: true);
+      await f.open(tester, overlay: overlay);
+      const text = 'tạo bộ đếm ngược 15p liên tục 8 lượt';
+      f.failure = 'Hãy bật quyền Thông báo.';
+      await f.send(tester, text);
+      expect(find.text('Hãy bật quyền Thông báo.'), findsOneWidget);
+      expect(find.textContaining('Đã bắt đầu'), findsNothing);
+      expect(f.started, isNull);
+      f.failure = null;
+      await f.send(tester, text);
+      expect(f.started, {'seconds': 900, 'rounds': 8, 'restSeconds': 0});
+      expect(find.textContaining('Đã bắt đầu 8 lượt'), findsOneWidget);
+      expect((await f.slot.read()).$2!.steps.single.stage, Stage.done);
+      f.expectPrivate();
+    });
+
+    testWidgets('câu nhắc hằng ngày hiện thẻ xác nhận, không gọi AI · $overlay', (
+      tester,
+    ) async {
+      final f = _Fixture(key: true, online: true);
+      await f.open(tester, overlay: overlay);
+      await f.send(
+        tester,
+        'lên lịch nhắc nhập ghu chi hàng ngày vào 23 hàng ngày',
+      );
+      final step = (await f.slot.read()).$2!.steps.single;
+      expect(step.kind, Kind.remind);
+      expect(step.label, 'nhập ghu chi');
+      expect(step.data['localTime'], '23:00');
+      expect(step.data['rule'], 'daily');
+      expect(find.byKey(const Key('confirm-actions')), findsOneWidget);
+      f.expectPrivate();
+    });
+  }
+
   testWidgets(
     'permission failures, missing units and guarded requests stay local',
     (tester) async {

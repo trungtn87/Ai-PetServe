@@ -1139,7 +1139,15 @@ class _MiniChatPanelState extends State<MiniChatPanel>
         return;
       }
     }
-    if (health == null && MoneyCommand.parse(text) != null) {
+    final money = health == null ? MoneyCommand.parse(text) : null;
+    // Có số tiền nhưng không rõ là khoản thu chi, mà lại giống lời nhắc.
+    if (money?.action == 'home' &&
+        !_namesMoney.hasMatch(text.toLowerCase()) &&
+        Ideas.near(text).any((idea) => idea.use != IdeaUse.money) &&
+        _offer(text)) {
+      return;
+    }
+    if (money != null) {
       setState(() => _isSending = true);
       final opened = await openMoney(text);
       if (!mounted) return;
@@ -1405,6 +1413,8 @@ class _MiniChatPanelState extends State<MiniChatPanel>
         if (answer == null || answer.response.isError) _offer(text);
     }
   }
+
+  static final _namesMoney = RegExp('moneyflow|tài chính|thu chi|công nợ');
 
   bool _offer(String text) {
     final ideas = Ideas.near(text);

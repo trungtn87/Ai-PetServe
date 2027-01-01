@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:moneyflow/command.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../chat_log/vietnamese_fold.dart';
@@ -147,6 +148,9 @@ abstract final class PhraseBook {
 
   static Future<String?> find(String text) async {
     if (text.length > 200 || text.contains('\n')) return null;
+    // Khoản thu chi rõ ràng luôn vào MoneyFlow.
+    final money = MoneyCommand.parse(text);
+    if (money != null && money.action != 'home') return null;
     try {
       final items = await list();
       for (final item in [

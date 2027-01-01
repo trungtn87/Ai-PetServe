@@ -95,6 +95,8 @@ MiniChatPanel panel(
 );
 
 void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
   for (final overlay in [false, true]) {
     const original = '  Bật giữ pet để nói  ';
     Widget chat(_SlowStorage repo, _Brain brain, TextEditingController draft) =>

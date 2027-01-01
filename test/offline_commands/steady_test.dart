@@ -42,6 +42,7 @@ void main() {
       ('nhắc nộp hồ sơ ngày 15 tháng sau 9 giờ sáng', 'nộp hồ sơ', '09:00 15/02/2027'),
       ('nhắc gọi mẹ sau 3 giờ chiều', 'gọi mẹ', '15:00 01/01/2027'),
       ('nhắc gọi mẹ sau 3 giờ', 'gọi mẹ', '13:20 01/01/2027'),
+      ('nhắc thứ hai tuần sau chín giờ rưỡi sáng họp', 'họp', '09:30 04/01/2027'),
       ('rằm này nhắc mình thắp hương', 'thắp hương', '08:00 22/01/2027'),
       // Hôm nay là thứ Sáu, 9 giờ sáng đã qua nên là tuần sau.
       ('nhắc họp nhóm thứ sáu lúc 9h sáng', 'họp nhóm', '09:00 08/01/2027'),
@@ -90,6 +91,7 @@ void main() {
 
     for (final text in [
       'nhắc nộp báo cáo tuần sau lúc 9h sáng',
+      'nhắc nộp báo cáo tuần sau 9 giờ sáng',
       'nhắc dọn nhà cuối tuần lúc 9h sáng',
       'nhắc đóng phí đầu tháng sau lúc 9h sáng',
     ]) {
@@ -211,6 +213,18 @@ void main() {
           (step.kind, step.label, _when(step)),
           (Kind.taskEdit, 'gọi mẹ', at),
         );
+      });
+    }
+
+    for (final text in [
+      'dời gọi mẹ sang mai',
+      'dời việc gọi mẹ sang ngày mai',
+      'sửa nhắc gọi mẹ sang hôm nay',
+    ]) {
+      test('$text không đổi tên việc thành ngày', () {
+        final step = _parse(text)!.steps.single;
+        expect(step.data['newTitle'], isNull);
+        expect(step.label, contains('ngày và giờ mới'));
       });
     }
 

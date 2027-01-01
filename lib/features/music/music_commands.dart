@@ -114,6 +114,8 @@ void registerMusicCommands() {
     'bat nhac tiep': 'play',
     'tiep tuc phat': 'play',
     'ngung nhac': 'stop',
+    'dung nhac lai': 'stop',
+    'tam dung nhac lai': 'pause',
     'ngung phat': 'stop',
     'dung phat': 'stop',
     'tat bai nay': 'stop',

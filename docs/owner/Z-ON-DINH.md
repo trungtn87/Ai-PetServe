@@ -41,7 +41,7 @@ Khi nói bằng giọng, thiếu thông tin thì Z hỏi lại, không làm đư
 
 ## Chưa làm được, cần Owner chọn nếu muốn
 
-- Tắt hoặc bật máy tính bằng câu chat, chỉnh âm lượng, hẹn giờ tắt nhạc, thêm phút cho bộ đếm đang chạy.
+- Đổi giờ báo thức đã có bằng câu chat. Tắt hoặc bật máy tính, chỉnh âm lượng, hẹn giờ tắt nhạc, thêm phút cho bộ đếm đang chạy.
 - Nhắc mỗi vài giờ, nhiều thứ trong một lời nhắc, nhắc trước rằm vài ngày.
 - Giao việc cho AI lên Google Drive từ Chat.
 - Đặt báo thức mới hoàn toàn bằng giọng.

@@ -371,7 +371,7 @@ class Planner {
   // ngày. Cả hai đều không phải 9 giờ nữa.
   static final _notDelay = RegExp(
     r'(?<=(?:^| )(?:tuần|tháng) sau )(?=\d{1,2}(?: ?giờ| ?h| rưỡi|:\d))|'
-    r'(?<=^| )sau (?=\d{1,2} ?(?:giờ|h)(?: ?\d{1,2}(?: phút)?| rưỡi)? '
+    r'(?<=^| )(?<!(?:tuần|tháng) )sau (?=\d{1,2} ?(?:giờ|h)(?: ?\d{1,2}(?: phút)?| rưỡi)? '
     r'(?:sáng|trưa|chiều|tối|đêm)(?= |,|$))',
   );
   static final _before = RegExp(
@@ -750,6 +750,9 @@ class Planner {
             .hasMatch(text.substring(clocks[0].end, clocks[1].start))) {
       return _manual('Mỗi lời nhắc chỉ có một giờ. Hãy tạo riêng từng giờ.');
     }
+    if (RegExp(r'(?:^| )hôm nay(?: và|,) (?:ngày )?mai(?= |$)').hasMatch(text)) {
+      return _manual('Mỗi lời nhắc chỉ có một ngày. Hãy tạo riêng từng ngày.');
+    }
     final repeat = _repeatFields(text);
     if (repeat != null && repeat.isEmpty) {
       return _manual(
@@ -986,6 +989,12 @@ class Planner {
             );
             data['editDate'] = true;
           }
+        }
+        // "Dời gọi mẹ sang mai" không được đổi tên việc thành "mai".
+        if (when == null && rule == null && _onlyWhen(changes, now)) {
+          return _manual(
+            'Nói cả ngày và giờ mới, ví dụ “Sửa nhắc gọi mẹ sang 9 giờ sáng mai”.',
+          );
         }
         if (when == null && rule == null) {
           data['newTitle'] = _originalCase(changes, original);

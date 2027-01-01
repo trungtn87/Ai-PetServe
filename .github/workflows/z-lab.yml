@@ -1,0 +1,27 @@
+name: Z lab
+# Chỉ dùng trên nhánh thử, không đưa vào main.
+on:
+  push:
+    branches: ['claude/z-on-dinh-lab']
+permissions:
+  contents: read
+jobs:
+  lab:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/flutter
+            ~/.pub-cache
+          key: lab-flutter-3.50.1-${{ hashFiles('pubspec.lock') }}
+      - name: Install Flutter 3.50.1
+        run: |
+          test -d ~/flutter || git clone --quiet --depth 1 --branch 3.50.1 https://github.com/flutter/flutter.git ~/flutter
+          test "$(git -C ~/flutter rev-parse HEAD)" = ae9b586f34a8443573f82ef57c3bf914a908cbf7
+          echo "$HOME/flutter/bin" >> "$GITHUB_PATH"
+      - run: flutter pub get --enforce-lockfile
+      - run: bash scripts/cache-sqlcipher-ci.sh x64.linux
+      - run: bash lab/run.sh

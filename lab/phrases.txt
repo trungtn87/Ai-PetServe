@@ -1,0 +1,368 @@
+# demnguoc
+đếm ngược 10 phút
+đếm 10 phút
+hẹn giờ 10p
+hẹn giờ 10 phút giúp mình
+đặt giờ 10 phút
+bấm giờ 5 phút
+canh 10 phút
+canh giờ 10 phút
+10 phút nữa báo mình
+10 phút nữa kêu mình
+báo mình sau 10 phút
+nhắc mình sau 10 phút
+pomodoro 25 phút nghỉ 5 phút 4 lượt
+đếm ngược 1h30
+đếm ngược 1h30p
+đếm ngược 1 giờ 30
+đếm ngược 90 giây
+dem nguoc 10p
+hen gio 10 phut
+đếm ngược mười phút
+đếm ngược 2:30
+hẹn giờ luộc trứng 7 phút
+đếm ngược 7 phút luộc trứng
+đếm ngược thêm 5 phút
+thêm 5 phút
+cộng thêm 1 phút cho bộ đếm
+tạm dừng đếm ngược
+tạm dừng bộ đếm
+dừng đếm ngược
+tiếp tục đếm ngược
+chạy tiếp bộ đếm
+tắt đếm ngược
+hủy đếm ngược
+huỷ hẹn giờ
+xóa bộ đếm
+tắt bộ đếm đi
+tắt chuông
+dừng chuông
+còn bao lâu
+còn mấy phút nữa
+đếm ngược còn bao nhiêu phút
+bộ đếm còn bao lâu nữa
+đang đếm đến đâu rồi
+đếm ngược đến 7 giờ tối
+# nhacviec
+nhắc mình gọi mẹ lúc 9h sáng mai
+nhắc gọi mẹ 9h sáng mai
+mai 9h sáng nhắc gọi mẹ
+nhắc mình 9h sáng mai gọi mẹ
+9h sáng mai gọi mẹ nhé
+nhắc mình tối nay 8h tập gym
+tối nay 8h nhắc mình tập gym
+nhắc tập gym tối nay
+nhắc mình mai đi khám răng
+nhắc mình thứ 7 này đi siêu thị lúc 9h sáng
+thứ 7 nhắc đi siêu thị 9h sáng
+nhắc mình thứ 7 tuần sau họp lớp lúc 9h sáng
+ngày kia nhắc nộp báo cáo 8h sáng
+nhắc nộp tiền nhà ngày 5 hàng tháng
+nhắc đóng tiền điện ngày 10 hàng tháng lúc 9h sáng
+nhắc đóng học phí 9h sáng mai
+nhắc nộp thuế ngày 20/1 lúc 9h sáng
+nhắc trả tiền điện thoại 8h tối nay
+nhắc nhập chi tiêu 23h hàng ngày
+nhắc uống thuốc 8h sáng và 8h tối hàng ngày
+nhắc uống nước mỗi 2 tiếng
+nhắc uống nước lúc 10h
+nhắc uống nước lúc 15h
+nhắc uống nước 14:30
+nhắc mình uống nước lúc 2 rưỡi chiều
+nhắc mình uống nước 7 giờ kém 15 tối
+sáng mai 6h gọi mình dậy
+sáng mai gọi mình dậy lúc 6h
+đánh thức mình lúc 6h sáng mai
+nhắc thứ 2 4 6 tập gym 6h chiều
+thứ 2 hàng tuần 8h sáng nhắc họp
+nhắc mình 30 phút nữa tắt bếp
+30p nữa nhắc tắt bếp
+1 tiếng nữa nhắc mình tắt máy giặt
+nửa tiếng nữa nhắc mình đón con
+nhac minh goi me luc 9h sang mai
+nhắc rằm cúng cơm
+mùng 1 hàng tháng nhắc thắp hương 7h sáng
+giỗ ông 10/3 âm nhắc trước 3 ngày
+thêm việc mua sữa
+thêm việc mua sữa chiều mai 5h
+tạo việc mua sữa
+ghi việc mua sữa vào danh sách
+việc cần làm: mua sữa
+hôm nay có việc gì
+hôm nay còn việc gì không
+hôm nay mình có việc gì
+hôm nay có lịch gì
+ngày mai có việc gì
+mai có lịch gì không
+tuần này có việc gì
+xem việc
+xem danh sách việc
+xem các lịch nhắc
+có những lời nhắc nào
+xong việc gọi mẹ
+đã gọi mẹ xong
+gọi mẹ xong rồi
+đánh dấu xong việc gọi mẹ
+hoàn thành việc gọi mẹ
+hoãn việc gọi mẹ 30 phút
+hoãn gọi mẹ 1 tiếng
+hoãn gọi mẹ đến tối
+hủy nhắc gọi mẹ
+xóa nhắc gọi mẹ
+xóa việc gọi mẹ
+bỏ nhắc gọi mẹ
+không nhắc gọi mẹ nữa
+huỷ nhắc gọi mẹ
+huỷ việc gọi mẹ
+tắt nhắc gọi mẹ
+dời việc gọi mẹ sang 10h sáng
+đổi giờ nhắc gọi mẹ sang 10h sáng
+sửa nhắc gọi mẹ thành 10h sáng
+sửa việc gọi mẹ sang 10h sáng mai
+# baothuc
+đặt báo thức 6h sáng
+đặt báo thức 6h30
+báo thức 6h sáng mai
+báo thức lúc 6 giờ
+hẹn báo thức 5 giờ 45 phút
+tạo báo thức 7h từ thứ 2 đến thứ 6
+cài báo thức 6h
+cho mình báo thức 6h sáng mai
+dat bao thuc 6h
+xem báo thức
+có báo thức nào không
+mình có những báo thức nào
+báo thức mấy giờ
+danh sách báo thức
+báo thức nào đang bật
+tắt báo thức
+tắt báo thức 7h
+tắt báo thức 7 giờ sáng
+bật báo thức 18h
+bật báo thức 6h tối
+bật lại báo thức 18:00
+xóa báo thức 7h
+hủy báo thức 7h
+huỷ báo thức lúc 7 giờ
+tắt hết báo thức
+tắt tất cả báo thức
+bật báo thức
+tắt báo thức đi làm
+xoá báo thức 9h
+mai đừng báo thức
+# nhac
+mở nhạc
+bật nhạc
+bật nhạc lên
+mở nhạc đi
+mở nhạc lên nghe
+phát nhạc
+nghe nhạc
+cho mình nghe nhạc
+cho nghe nhạc đi
+mở bài Nơi này có anh
+bật bài Nơi này có anh
+phát bài hát Nơi này có anh
+nghe bài Nơi này có anh
+mở nhạc Sơn Tùng
+mở nhạc Trịnh
+mở nhạc không lời
+tắt nhạc
+tắt nhạc đi
+dừng nhạc
+ngưng nhạc
+ngừng nhạc
+tạm dừng
+dừng
+tiếp tục
+tiếp tục phát
+phát tiếp đi
+bài tiếp
+bài kế
+bài kế tiếp
+bài sau đi
+next
+chuyển bài khác
+đổi bài
+đổi bài khác đi
+qua bài
+bài trước
+quay lại bài trước
+phát lại bài này
+nghe lại bài này
+phát ngẫu nhiên
+trộn bài
+phát tất cả
+đang phát bài gì
+bài này tên gì
+to lên
+tăng âm lượng
+giảm âm lượng
+mo nhac
+tat nhac
+30 phút nữa tắt nhạc
+tắt nhạc sau 30 phút
+# tainhac
+https://youtube.com/watch?v=_2pWIy4vG-A
+https://youtu.be/_2pWIy4vG-A?si=abc123
+youtu.be/_2pWIy4vG-A
+https://www.youtube.com/shorts/_2pWIy4vG-A
+https://youtube.com/watch?v=_2pWIy4vG-A&list=RD_2pWIy4vG-A&start_radio=1
+https://youtube.com/playlist?list=PL12345678901
+tải bài này https://youtu.be/_2pWIy4vG-A
+tải nhạc https://youtu.be/_2pWIy4vG-A
+tai nhac https://youtu.be/_2pWIy4vG-A
+cho pc tải bài này https://youtu.be/_2pWIy4vG-A
+cho pc down nhạc https://youtu.be/_2pWIy4vG-A
+bảo máy tính tải https://youtu.be/_2pWIy4vG-A
+bảo máy tính tải https://youtu.be/_2pWIy4vG-A
+tải nhạc
+tải nhạc Nơi này có anh
+tải bài Nơi này có anh
+https://open.spotify.com/track/123
+https://www.tiktok.com/@a/video/123
+https://vnexpress.net/bai-viet
+# maytinh
+bật máy tính
+bật pc
+mở máy tính
+tắt máy tính
+tắt pc
+khóa máy tính
+ngủ máy tính
+khởi động lại máy tính
+máy tính đang bật không
+pc có bật không
+máy tính có đang mở không
+mở ultraviewer
+chụp màn hình máy tính
+gửi ảnh sang máy tính
+gửi file sang pc
+chuyển tệp sang máy tính
+máy tính, mở chrome
+bật đèn
+tắt chế độ máy tính
+# moneyflow
+chi 50k ăn sáng
+ăn sáng 50k
+ăn phở 45k
+cà phê 30k
+mua rau 20k
+đổ xăng 80k
+hết 50k tiền cơm
+trưa nay ăn hết 60 nghìn
+tiền điện 500k
+trả tiền điện 500k
+đóng học phí 3 triệu
+lương 15 triệu
+nhận lương 15tr
+thu 2 triệu tiền thuê nhà
+được cho 500k
+cho Nam vay 2 triệu
+vay mẹ 5 triệu
+Nam trả mình 2 triệu
+chuyển 1 triệu từ ví sang ngân hàng
+hôm nay tiêu bao nhiêu
+tháng này tiêu bao nhiêu
+tháng này tiêu hết bao nhiêu tiền
+còn bao nhiêu tiền
+số dư
+mình còn nợ ai
+ai nợ mình
+xem thu chi
+mở moneyflow
+mở sổ thu chi
+báo cáo tháng này
+chi 1tr2 mua giày
+mua giày 1 triệu 2
+chi 50 ăn sáng
+an sang 50k
+grab 35k
+shopee 250k
+sao lưu moneyflow
+nhập thu chi
+# suckhoe
+hôm nay mình đi được bao nhiêu bước
+hôm nay đi bao nhiêu bước
+bước chân hôm nay
+số bước hôm nay
+mình đi được bao nhiêu bước rồi
+đêm qua mình ngủ mấy tiếng
+tối qua ngủ bao lâu
+giấc ngủ tuần này
+mình ngủ có đủ không
+tuần này đạp xe bao nhiêu km
+đạp xe được bao xa
+bắt đầu đạp xe
+ghi chuyến đạp xe
+sức khỏe tuần này
+sức khoẻ hôm nay thế nào
+buoc chan hom nay
+hôm nay đi bộ bao nhiêu km
+# bonho
+nhớ là xe mình biển số 11A 12345
+ghi nhớ mình thích cà phê đen
+nhớ giúp mình chỗ để chìa khóa là ngăn kéo bàn
+nhớ rằng vợ thích hoa hồng
+z nhớ gì về mình
+z nhớ gì
+bạn nhớ gì về mình
+mình thích uống gì
+quên chuyện cà phê đi
+quên điều về cà phê
+quên đi
+xóa ghi nhớ cà phê
+nhớ mua sữa
+nhớ gọi mẹ lúc 9h sáng mai
+ghi chú riêng: mật khẩu wifi
+ghi chú: mua sữa
+ghi chú mua sữa
+tìm ghi chú: wifi
+tạo ghi chú mua sữa
+# lichdon
+hôm nay là ngày mấy âm
+hôm nay ngày mấy
+hôm nay thứ mấy
+mấy giờ rồi
+bây giờ là mấy giờ
+ngày mai âm lịch ngày mấy
+rằm tháng giêng là ngày nào
+còn bao nhiêu ngày đến tết
+tết năm nay ngày nào
+20/2 là ngày mấy âm
+# khac
+mở cài đặt
+mở chat
+mở z def
+chơi game
+z ơi
+chào z
+bạn làm được gì
+giúp mình với
+thời tiết hôm nay
+dịch sang tiếng anh: tôi đói
+mở camera
+gọi cho mẹ
+nhắn tin cho mẹ là tối về muộn
+mở youtube
+mở zalo
+đồng bộ drive
+lưu lên drive
+giao @gemini viết bài về cà phê
+giao việc cho claude: viết bài
+tắt z
+ẩn z
+hiện z
+cảm ơn
+ok
+hủy
+không
+# nhieuviec
+đếm ngược 10 phút và mở nhạc
+mở nhạc rồi đếm ngược 10 phút
+chi 50k ăn sáng và nhắc gọi mẹ 9h sáng mai
+nhắc gọi mẹ 9h sáng mai và nhắc đón con 5h chiều mai
+ăn sáng 30k, cà phê 20k
+tắt nhạc và đặt báo thức 6h sáng
+nhắc mua sữa và bánh mì lúc 5h chiều
+nhắc gọi cho Lan và Hoa 9h sáng mai

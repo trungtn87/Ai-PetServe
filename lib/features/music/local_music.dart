@@ -246,6 +246,14 @@ class LocalMusic {
       await player.pause();
       return 'Đã tạm dừng nhạc.';
     }
+    if (action == 'now') {
+      final name = activeTitle ?? '';
+      return activePath == null || name.isEmpty
+          ? 'Chưa có bài nào đang phát.'
+          : player.playing
+          ? 'Đang phát $name.'
+          : 'Đang tạm dừng $name.';
+    }
     if (action == 'linear') {
       await player.setShuffleModeEnabled(false);
       return 'Đã tắt phát ngẫu nhiên.';
@@ -282,8 +290,11 @@ class LocalMusic {
             : candidates[_random.nextInt(candidates.length)];
         await _start(files, files.indexOf(first), shuffle: true);
       } else if (action == 'title') {
-        final query = normalizeMusicText(title);
+        var query = normalizeMusicText(title);
         final names = files.map((f) => normalizeMusicText(f.title)).toList();
+        // "Phát bài hát Mưa xuân" là bài Mưa xuân, trừ khi tên bài có chữ "hát".
+        final plain = query.replaceFirst(RegExp('^hat '), '');
+        if (!names.any((name) => name.contains(query))) query = plain;
         final exact = names.contains(query);
         final matches = names.indexed
             .where(

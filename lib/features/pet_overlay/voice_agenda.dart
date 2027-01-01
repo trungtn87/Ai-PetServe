@@ -22,14 +22,15 @@ class VoiceAgenda {
     final start = DateTime(day.year, day.month, day.day);
     final end = DateTime(day.year, day.month, day.day + 1);
     final now = DateTime.now();
-    final rows = (await runner.reminders()).where((row) {
-      if ((row.containsKey('next_at') && row['next_at'] == null) ||
-          row['one_shot_missed_at'] != null) {
-        return false;
-      }
-      final at = _time(row);
-      return at.isAfter(now) && !at.isBefore(start) && at.isBefore(end);
-    }).toList()..sort((a, b) => _time(a).compareTo(_time(b)));
+    final rows = <Json>[];
+    for (final row in await runner.reminders()) {
+      final at = occurrence(row, start, end, now);
+      if (at == null) continue;
+      rows.add(
+        at == _time(row) ? row : {...row, 'next_at': at.millisecondsSinceEpoch},
+      );
+    }
+    rows.sort((a, b) => _time(a).compareTo(_time(b)));
     return VoiceAgenda(rows);
   }
 

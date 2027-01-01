@@ -904,7 +904,7 @@ class GeminiAiBrainProvider implements AiBrainProvider {
         ? <String>[
             if (baseSystem.isNotEmpty) baseSystem,
             textOnlyRules,
-            'Giờ trên máy: ${DateTime.now().toIso8601String().substring(0, 16)}.',
+            'Giờ trên máy: ${weekdays[DateTime.now().weekday - 1]} ${DateTime.now().toIso8601String().substring(0, 16)}.',
           ].join('\n')
         : includeDriveTools
         ? baseSystem

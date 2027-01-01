@@ -110,6 +110,22 @@ class CountdownTool {
           await platform.invoke<void>('silenceCountdown', {'id': timer['id']});
           return 'Đã tắt chuông đếm ngược.';
         }
+        if (args['control'] case final String control) {
+          final paused = timer['state'] == 'paused';
+          final left = durationText(timer['seconds'] as int);
+          if (paused == (control == 'pause')) {
+            return paused
+                ? 'Bộ đếm đang tạm dừng sẵn, còn $left.'
+                : 'Bộ đếm đang chạy, còn $left.';
+          }
+          if (!await current()) return null;
+          await platform.invoke<void>('${control}Countdown', {
+            'id': timer['id'],
+          });
+          return paused
+              ? 'Bộ đếm chạy tiếp, còn $left.'
+              : 'Đã tạm dừng bộ đếm, còn $left.';
+        }
         final count = timer['rounds'] ?? 1;
         final round = timer['round'] ?? 1;
         final remaining = durationText(timer['seconds'] as int);

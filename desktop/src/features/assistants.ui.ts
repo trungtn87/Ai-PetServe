@@ -139,7 +139,14 @@ async function mountAssistants(el, kit, STATE, openConnections) {
       const token = h('input',{type:'password',class:'field',autocomplete:'off',placeholder:b.saved?'Đã lưu token':'Token từ BotFather'});
       bot.append(token,row(button('Lấy mã ghép',async () => {
         await api('bot.connect',{token:token.value}); token.value=''; await show(page);
-      }),button('Kiểm tra ghép',() => show(page),'ghost')));
+      }),button('Kiểm tra ghép',async () => {
+        await show(page);
+        const now = config.bot;
+        if (now.paired) kit.toast('Đã ghép Telegram với '+now.paired+'.','good');
+        else if (now.expires>Date.now() && now.candidate) kit.toast('Có người gửi đúng mã. Đối chiếu rồi bấm Cho phép.','good');
+        else if (now.expires>Date.now() && now.code) kit.toast('Bot chưa nhận được mã. Nhắn /start '+now.code+' cho bot rồi kiểm tra lại.','warn');
+        else kit.toast('Chưa có mã ghép hoặc mã đã hết hạn. Bấm Lấy mã ghép.','warn');
+      },'ghost')));
       if (b.expires>Date.now()) {
         if (b.code) bot.append(message('Nhắn /start '+b.code+' cho bot trước '+kit.when(new Date(b.expires).toISOString())+'. Sau đó bấm Kiểm tra ghép.'));
         if (b.candidate) bot.append(message('Đối chiếu '+b.candidate.check+' · '+b.candidate.name+' ('+b.candidate.user+')'),

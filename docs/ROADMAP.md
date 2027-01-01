@@ -1,5 +1,7 @@
 # PetServe Z · Lộ trình trợ lý cá nhân
 
+[Hẹn giờ và nhắc việc bằng câu nói thường ngày · 2.55.0+4099](owner/CAU-NOI-THUONG-NGAY.md) · Z hiểu “tạo bộ đếm ngược 15p liên tục 8 lượt” và “lên lịch nhắc… vào 23 hàng ngày”. AI không còn được báo đã làm việc mà máy chưa làm. PR nháp, chờ thử điện thoại và duyệt.
+
 [Bộ nhớ chung điện thoại và PC · Đợt 2 · 2.54.0+4098, Z Desk 0.10.0](owner/BO-NHO-CHUNG-2.md) · Z tự lưu điều đáng nhớ khi trò chuyện, báo một dòng kèm Hoàn tác. Chuyện đang nói ở máy này nói tiếp được ở máy kia. Z Desk có thêm trang Trò chuyện. PR nháp, chưa thử với AI thật, chờ thử điện thoại, PC và duyệt.
 
 [Android 2 · Chia việc ba ngả · 2.53.0+4097, Z Desk 0.9.0](owner/BA-NGA.md) · Việc Z tự làm được thì làm tại máy, câu cần AI hỏi AI trên PC, PC tắt thì hỏi AI trên điện thoại. Mỗi câu trả lời ghi rõ ngả. PR nháp, chưa thử với khóa thật, chờ thử điện thoại, PC và duyệt.

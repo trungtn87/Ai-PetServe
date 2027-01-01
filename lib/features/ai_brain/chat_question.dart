@@ -7,6 +7,7 @@ import '../memory/models/chat_message.dart';
 import '../shared_memory/controller.dart';
 import '../shared_memory/remember.dart';
 import '../shared_memory/talk.dart';
+import 'action_claim.dart';
 import 'ai_brain_provider.dart';
 import 'ai_routes.dart';
 import 'models/ai_response.dart';
@@ -42,7 +43,8 @@ List<TalkExchange> talkExchangesOf(List<ChatMessage> messages) => [
       if (messages[i] case final answer
           when answer.role == ChatRole.model &&
               answer.modelUsed != null &&
-              answer.modelUsed != localModel)
+              answer.modelUsed != localModel &&
+              !ActionClaim.made(asked.content, answer.content))
         (
           question: asked.content,
           answer: answer.content,
@@ -98,7 +100,7 @@ class ChatQuestion {
     ChatAnswer done(AiResponse response, {bool saved = false}) =>
         (response: response, saved: saved, remembered: false, ask: null);
 
-    final AiResponse reply;
+    AiResponse reply;
     String? note;
     if (health != null) {
       final answer = await replyHealth(
@@ -114,8 +116,14 @@ class ChatQuestion {
       reply = await (phone ?? brain).generateReply(
         prompt: text,
         actions: actions,
-        contextMemories: _history(snapshot.contextMemories),
+        contextMemories: historyForAi(snapshot.contextMemories),
       );
+      if (!reply.isError && ActionClaim.made(text, reply.text)) {
+        reply = const AiResponse(
+          text: ActionClaim.notDone,
+          modelUsed: localModel,
+        );
+      }
       if (reply.metadata['memories'] case final List<Object?> ids
           when ids.isNotEmpty) {
         note = '$_usedPrefix${ids.join(',')}';
@@ -175,13 +183,23 @@ class ChatQuestion {
     );
   }
 
-  /// Bỏ các lượt cũ có chuyện tiền bạc cùng câu trả lời của chúng.
-  static List<String> _history(List<String> lines) {
+  /// Bỏ các lượt cũ có chuyện tiền bạc cùng câu trả lời của chúng, và các lượt
+  /// AI bản cũ nhận đã làm việc nó không làm, để AI không viết theo.
+  static List<String> historyForAi(List<String> lines) {
     final kept = <String>[];
     var skip = false;
+    var question = '';
     for (final line in lines) {
       if (line.startsWith('user:')) {
-        skip = Planner.keepsLocal(line.substring('user:'.length));
+        question = line.substring('user:'.length);
+        skip = Planner.keepsLocal(question);
+      } else if (!skip &&
+          line.startsWith('model:') &&
+          ActionClaim.made(question, line.substring('model:'.length))) {
+        skip = true;
+        if (kept.isNotEmpty && kept.last.startsWith('user:')) {
+          kept.removeLast();
+        }
       }
       if (!skip && line.isNotEmpty) kept.add(line);
     }

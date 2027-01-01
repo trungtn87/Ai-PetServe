@@ -121,6 +121,12 @@ abstract final class OfflineCommands {
   static StepDraft? series(String input) {
     final raw = stripGreeting(input);
     final line = _fold(_plain(raw));
+    final spoken = _countdown(raw);
+    if (spoken != null &&
+        !protected(raw) &&
+        (spoken.count != null || spoken.again || spoken.rest != null)) {
+      return _rounds(raw, spoken);
+    }
     final start = RegExp(
       r'^(dem nguoc|hen gio|hen|bat dau dem nguoc) (?:sau )?(.+)$',
     ).firstMatch(line);
@@ -128,8 +134,8 @@ abstract final class OfflineCommands {
     var body = start[2]!
         .replaceAll(RegExp(r'[,\.]\s*'), ' ')
         .replaceAll(RegExp(r'\s+'), ' ')
+        .replaceAll(' roi nghi ', ' nghi ')
         .trim();
-    const countIssue = 'Bạn muốn đếm mấy lượt? Chọn từ 1 đến 99.';
     final suffix = RegExp(
       r' (?:x\s*(\d+)|(?:(?:lap(?: lai)?|lam) )?((?:[a-z]+ ){0,2}[a-z]+|\d+) (?:lan|luot|vong|hiep|set))(?: lien tuc)?$',
     ).firstMatch(body);
@@ -156,7 +162,46 @@ abstract final class OfflineCommands {
     if (phases.length == 2 && _seconds(_durationWords(phases.last)) != work) {
       return ask('Các lượt cần dài bằng nhau. Bạn muốn mỗi lượt bao lâu?');
     }
-    if (rounds == null || rounds < 1 || rounds > 99) return ask(countIssue);
+    return _series(raw, work, rounds, rest);
+  }
+
+  static ({
+    bool create,
+    int? seconds,
+    String? count,
+    int? rest,
+    bool again,
+  })?
+  _countdown(String raw) {
+    final plain = _plain(raw);
+    if (_halfPast.hasMatch(foldVietnamese(plain))) return null;
+    return Phrases.countdown(_durationWords(_fold(plain)), _seconds);
+  }
+
+  static StepDraft _rounds(
+    String raw,
+    ({bool create, int? seconds, String? count, int? rest, bool again}) spoken,
+  ) {
+    final work = spoken.seconds;
+    if (work == null) return ask(_lengthIssue);
+    final count = spoken.count;
+    return _series(
+      raw,
+      work,
+      count == null
+          ? null
+          : int.tryParse(_durationWords('$count giay').split(' ').first),
+      spoken.rest ?? 0,
+    );
+  }
+
+  static const _lengthIssue =
+      'Bạn muốn đếm ngược bao lâu? Ví dụ “1 phút 30 giây”.';
+
+  static StepDraft _series(String raw, int work, int? rounds, int rest) {
+    if (rounds == null || rounds < 1 || rounds > 99) {
+      return ask('Bạn muốn đếm mấy lượt? Chọn từ 1 đến 99.');
+    }
     if (rounds > 1 && work < 10) return ask('Mỗi lượt cần ít nhất 10 giây.');
     if (rounds > 1 && rest != 0 && (rest < 5 || rest > 3600)) {
       return ask('Chọn nghỉ từ 5 giây đến 1 giờ hoặc không nghỉ.');
@@ -210,10 +255,22 @@ abstract final class OfflineCommands {
     if (start != null) {
       final seconds = _halfPast.hasMatch(foldVietnamese(plain))
           ? null
-          : _seconds(_durationWords(start[1] ?? ''));
+          : _seconds(_durationWords(start[1] ?? '')) ??
+                _countdown(raw)?.seconds;
       return seconds == null
-          ? ask('Bạn muốn đếm ngược bao lâu? Ví dụ “1 phút 30 giây”.')
+          ? ask(_lengthIssue)
           : StepDraft(Kind.countdown, raw, data: {'seconds': seconds});
+    }
+    final spoken = _countdown(raw);
+    if (spoken != null && (spoken.create || spoken.seconds != null)) {
+      return spoken.seconds == null
+          ? ask(_lengthIssue)
+          : StepDraft(Kind.countdown, raw, data: {'seconds': spoken.seconds});
+    }
+    if (spoken == null && Phrases.asksCountdown(line)) {
+      return ask(
+        'Z chưa hiểu câu đếm ngược này. Ví dụ “Đếm ngược 15 phút 8 lượt”.',
+      );
     }
     if (RegExp(
           r'^(?:xem|liet ke|cho (?:anh|toi|minh) xem) (?:(?:tat ca|cac|danh sach) )?bao thuc(?: (?:dang )?(?:bat va tat|bat|tat))?$',

@@ -14,6 +14,8 @@ Từ 0.10.0, trang **Trò chuyện** hỏi AI trên PC ngay trong Z Desk. Cần 
 
 Từ 0.11.0, AI trên PC đọc giúp câu lệnh mà điện thoại chưa hiểu rồi viết lại thành câu mẫu. Điện thoại hiện thẻ và chỉ chạy khi bạn bấm **Làm**. PC không tự chạy việc nào. Xem [Z hỏi lại khi chưa hiểu câu](../docs/owner/Z-HOI-LAI.md).
 
+Từ 0.12.0, bot Telegram tự thử lại khi bị trùng kết nối, tệp khóa sót lại sau khi máy tắt ngang được tự dọn và **Kiểm tra ghép** luôn báo kết quả. Xem [Sửa cho ổn định](../docs/owner/Z-ON-DINH.md).
+
 ## Trợ lý soạn báo cáo · 0.6.0
 
 Mở **Điều khiển từ xa → Bật nhận lệnh**, rồi **Việc → Kết nối → Cài đặt AI cho trợ lý**. Công tắc ban đầu tắt. AI mặc định là Antigravity với Gemini. Có thể chọn Codex qua ChatGPT, cho phép từng AI và đặt riêng cho một trợ lý. Chỉ áp dụng cho việc soạn chữ. Từ 0.8.0, mở khóa AI bằng nút **Kiểm tra và mở khóa** trong Kết nối. Xem [cách mở khóa, giới hạn và cách tắt](TRO-LY.md). Bản cũ trên Actions chưa có phần này.

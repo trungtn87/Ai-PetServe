@@ -28,7 +28,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group('Nhắc đúng ngày', () {
-    for (final (text, title, when) in [
+    for (final (text, title, at) in [
       ('nhắc mình thứ 7 này đi siêu thị lúc 9h sáng', 'đi siêu thị', '09:00 02/01/2027'),
       ('nhắc mình đi siêu thị 9 giờ sáng thứ 7', 'đi siêu thị', '09:00 02/01/2027'),
       ('sáng thứ bảy nhắc mình đi siêu thị lúc 9 giờ', 'đi siêu thị', '09:00 02/01/2027'),
@@ -68,7 +68,7 @@ void main() {
         final step = _parse(text)!.steps.single;
         expect(
           (step.kind, step.label, _when(step)),
-          (Kind.remind, title, when),
+          (Kind.remind, title, at),
         );
         expect(step.data['ambiguous'], isFalse);
       });
@@ -162,7 +162,7 @@ void main() {
       });
     }
 
-    for (final (text, when) in [
+    for (final (text, at) in [
       ('hoãn gọi mẹ đến 8h tối', '20:00 01/01/2027'),
       ('dời nhắc gọi mẹ sang 10h sáng mai', '10:00 02/01/2027'),
       ('đổi giờ nhắc gọi mẹ sang 10h tối', '22:00 01/01/2027'),
@@ -174,7 +174,7 @@ void main() {
         final step = _parse(text)!.steps.single;
         expect(
           (step.kind, step.label, _when(step)),
-          (Kind.taskEdit, 'gọi mẹ', when),
+          (Kind.taskEdit, 'gọi mẹ', at),
         );
       });
     }

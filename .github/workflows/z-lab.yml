@@ -38,5 +38,5 @@ jobs:
         with: { node-version: 22 }
       - run: npm ci
         working-directory: desktop
-      - run: npm test 2>&1 | tee /tmp/desk.txt | grep -E "^not ok|^# |error TS|failureType|expected|actual|message" | head -200
+      - run: npm test 2>&1 | tee /tmp/desk.txt | grep -vE "^# Subtest|^ok|^  (---|\\.\\.\\.|duration_ms|type:)" | head -300
         working-directory: desktop

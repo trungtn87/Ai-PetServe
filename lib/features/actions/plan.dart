@@ -823,6 +823,8 @@ class Planner {
           .trim();
     }
     title = Days.showNames(title).replaceAll(RegExp(r'\s+'), ' ').trim();
+    // "Nhắc mình sau 10 phút" không nói việc gì, Z vẫn hẹn được đúng lúc.
+    if (title.isEmpty && relative != null) title = 'đến giờ';
     final step = StepDraft(
       Kind.remind,
       _originalCase(title, original),

@@ -59,6 +59,7 @@ void main() {
       ('30p nữa nhắc mình tắt bếp', 'tắt bếp', '10:50 01/01/2027'),
       ('1h30 nữa nhắc mình tắt bếp', 'tắt bếp', '11:50 01/01/2027'),
       ('10 phút nữa báo mình', 'đến giờ', '10:30 01/01/2027'),
+      ('nhắc mình sau 10 phút', 'đến giờ', '10:30 01/01/2027'),
       ('10 phút nữa báo mình tắt bếp', 'tắt bếp', '10:30 01/01/2027'),
       ('thêm việc mua sữa lúc 5h chiều mai', 'mua sữa', '17:00 02/01/2027'),
     ]) {
@@ -501,6 +502,10 @@ void main() {
     });
 
     test('bật, xóa, và tắt tất cả', () async {
+      expect(
+        _parse('bật báo thức đi ngủ đi')!.steps.single.data['name'],
+        'đi ngủ',
+      );
       var done = await confirm(await prepare('bật báo thức đi ngủ'));
       expect(done.result, 'Đã bật báo thức 22:30.');
       expect(alarms.last['enabled'], isTrue);

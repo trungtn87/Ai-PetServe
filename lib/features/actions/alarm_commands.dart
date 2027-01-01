@@ -15,7 +15,7 @@ abstract final class AlarmCommands {
   static final _ringing = RegExp(r'đang (?:reo|kêu|rung|đổ chuông)');
   static final _extra = RegExp(
     r'(?<= |^)(?:lúc|của|cho|vào|hồi|sáng|trưa|chiều|tối|đêm|mai|hôm nay|ngày|nay|'
-    r'đi|nhé|nha|ạ|với|hết|tất cả|luôn|lại|giúp (?:mình|tôi|anh|em)|đó|này|đang (?:bật|tắt))(?= |$)',
+    r'đi(?=$)|nhé|nha|ạ|với|hết|tất cả|luôn|lại|giúp (?:mình|tôi|anh|em)|đó|này|đang (?:bật|tắt))(?= |$)',
   );
 
   static StepDraft? read(String line, DateTime now) {

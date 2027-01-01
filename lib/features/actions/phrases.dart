@@ -49,7 +49,10 @@ abstract final class Phrases {
       ),
       (m) => 'sửa ${m[1]} ${m[2]} sang ',
     ),
-    (RegExp(r'^(?:thêm|tạo) (?:một )?việc (?=\S)'), (_) => 'nhắc '),
+    (
+      RegExp(r'^(?:thêm|tạo) (?:một )?việc (?!nhắc)(?=\S)'),
+      (_) => 'nhắc ',
+    ),
   ];
 
   // "Sáng mai 6 giờ gọi mình dậy" cần chuông, "10 phút nữa báo mình" thì không.
@@ -255,8 +258,9 @@ abstract final class Phrases {
   // "Đếm ngược 7 phút luộc trứng": tên việc đứng ngay cạnh thời lượng. Chữ chỉ
   // mốc giờ, điều kiện hoặc thay đổi thì để hỏi lại.
   static final _named = RegExp(
-    r'^(?!.*(?:^| )(?:den|toi|luc|truoc|sau|moi|hang|ngay|gio|phut|giay|nghi|nua|it|hon|rut|them|bot|hay|hoac|xong|khong|neu|khi|dung|cho|tat|mo|bat|phat|gui|dem|nhac|truong hop|lan|luot|hiep|set|vong|bao|may|gi|nao|mai|nay)(?= |$))[a-z]+(?: [a-z]+){0,4}$',
+    r'^(?!.*(?:^| )(?:den|toi|luc|truoc|sau|moi|hang|ngay|gio|phut|giay|nghi|nua|it|hon|rut|them|bot|hay|hoac|xong|khong|neu|khi|dung|cho|tat|mo|bat|phat|gui|dem|nhac|xoa|huy|tai|giup|truong hop|lan|luot|hiep|set|vong|bao|may|gi|nao|mai|nay)(?= |$))[a-z]+(?: [a-z]+){0,4}$',
   );
+  static final _joined = RegExp(r'(?:^| )(?:roi|va|thi|sau do)(?= |$)');
   // "1h30", "1 giờ 30". Với "hẹn giờ 7 giờ 30" thì có thể là lúc 7 giờ 30.
   static final _halves = RegExp(
     '(?<!hen gio )(?<= |^)(\\d{1,2}) ?(?:gio|tieng|h) ?(\\d{1,2})(?= |\$)(?! (?:$_unit|$_turn))',
@@ -306,12 +310,13 @@ abstract final class Phrases {
     final rest = take(_rest, (m) => m[1]);
     final count = take(_rounds, (m) => m[1] ?? m[2]);
     final work = take(RegExp('(?<= |^)$_span(?= |\$)'), (m) => m[0]);
+    final alone = !_joined.hasMatch(line);
     line = line.replaceAll(_filler, ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
     // "Đếm ngược 15 phút để luộc trứng": phần mục đích không đổi thời lượng.
     if (line.isNotEmpty &&
         (work == null ||
             !_purpose.hasMatch(line) &&
-                !(head != null && _named.hasMatch(line)))) {
+                !(head != null && alone && _named.hasMatch(line)))) {
       return null;
     }
     final length = work == null ? null : seconds(work);

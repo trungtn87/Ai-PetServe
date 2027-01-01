@@ -297,6 +297,21 @@ class ActionRunner {
       }
     }
     final newReminders = plan.steps.where((step) => step.kind == Kind.remind);
+    for (final step in newReminders) {
+      final at = step.at;
+      if (at == null ||
+          step.repeating ||
+          step.data['ambiguous'] == true ||
+          step.data['delayMs'] != null) {
+        continue;
+      }
+      final next = Planner.upcoming(
+        at,
+        DateTime.fromMillisecondsSinceEpoch(plan.created),
+        step.data,
+      );
+      if (next != at) step.setTime(next);
+    }
     if (newReminders.isNotEmpty && platform.supported) {
       final zone = await platform.invoke<String>('taskZone');
       for (final step in newReminders) {

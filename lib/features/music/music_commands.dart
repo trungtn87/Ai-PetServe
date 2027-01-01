@@ -17,21 +17,16 @@ void unregisterMusicCommands() {
 }
 
 /// Trình phát nằm ở app chính. App chính bị Android dọn mà nút Z nổi còn sống thì
-/// cổng cũ vẫn đăng ký nhưng không ai nghe, nên hỏi thử trước khi giao việc.
-Future<SendPort?> _player() async {
-  final target = IsolateNameServer.lookupPortByName(_musicPort);
-  if (target == null || _musicReceivePort != null) return target;
+/// cổng cũ vẫn đăng ký nhưng không ai nghe. Cổng còn sống trả lời "status" ngay cả
+/// khi đang bận phát hay tải.
+Future<bool> _answers(SendPort target) async {
   final reply = ReceivePort();
   try {
     target.send(['status', '', reply.sendPort]);
     await reply.first.timeout(const Duration(seconds: 2));
-    return target;
+    return true;
   } on TimeoutException {
-    // App chính có thể vừa mở lại và thay cổng trong lúc chờ.
-    final latest = IsolateNameServer.lookupPortByName(_musicPort);
-    if (latest != null && latest != target) return latest;
-    IsolateNameServer.removePortNameMapping(_musicPort);
-    return null;
+    return false;
   } finally {
     reply.close();
   }
@@ -182,17 +177,39 @@ Future<AiResponse?> replyToMusic(String text) async {
 }
 
 Future<AiResponse> dispatchMusicCommand(String action, String value) async {
-  final target = await _player();
+  Future<AiResponse> alone() async => action == 'download'
+      ? AiResponse(
+          text: await DeskTransfers.instance.music(value),
+          modelUsed: 'Z',
+        )
+      : const AiResponse(
+          text: 'Bạn mở Petserve trên điện thoại để Z điều khiển nhạc nhé.',
+          errorCode: 'NO_PLAYER',
+          isError: true,
+        );
+  final target = IsolateNameServer.lookupPortByName(_musicPort);
+  if (target == null) return alone();
   final reply = ReceivePort();
   try {
-    if (target == null && action == 'download') {
-      return AiResponse(text: await DeskTransfers.instance.music(value), modelUsed: 'Z');
+    final answer = reply.first;
+    target.send([action, value, reply.sendPort]);
+    var result = await Future.any<Object?>([
+      answer,
+      Future<Object?>.delayed(const Duration(seconds: 2)),
+    ]);
+    if (result == null) {
+      // Chưa thấy trả lời: cổng đã chết thì lệnh chưa chạy, nên làm lại được.
+      if (!await _answers(target)) {
+        final latest = IsolateNameServer.lookupPortByName(_musicPort);
+        if (latest != null && latest != target) {
+          return dispatchMusicCommand(action, value);
+        }
+        IsolateNameServer.removePortNameMapping(_musicPort);
+        return alone();
+      }
+      result = await answer.timeout(const Duration(seconds: 10));
     }
-    if (target != null) {
-      target.send([action, value, reply.sendPort]);
-      final result = await reply.first.timeout(const Duration(seconds: 12));
-      return AiResponse(text: result as String, modelUsed: 'Z');
-    }
+    return AiResponse(text: result as String, modelUsed: 'Z');
   } on TimeoutException {
     return AiResponse(
       text: action == 'download'
@@ -203,9 +220,4 @@ Future<AiResponse> dispatchMusicCommand(String action, String value) async {
   } finally {
     reply.close();
   }
-  return const AiResponse(
-    text: 'Bạn mở Petserve trên điện thoại để Z điều khiển nhạc nhé.',
-    errorCode: 'NO_PLAYER',
-    isError: true,
-  );
 }

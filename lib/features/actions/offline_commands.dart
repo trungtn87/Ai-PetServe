@@ -258,7 +258,8 @@ abstract final class OfflineCommands {
         .hasMatch(line)) {
       return ask(_lengthIssue, unclear: true);
     }
-    if (RegExp(r'^(?:tat|dung|ngung) chuong(?: (?:dem nguoc|hen gio|bo dem))?$')
+    // "Tắt chuông" không thôi có thể là chuông báo thức, nên cần nói rõ.
+    if (RegExp(r'^(?:tat|dung|ngung) chuong (?:dem nguoc|hen gio|bo dem)$')
         .hasMatch(line)) {
       return StepDraft(Kind.cancelCountdown, raw, data: {'silence': true});
     }

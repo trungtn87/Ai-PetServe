@@ -238,11 +238,13 @@ class Plan {
       item.setTime(
         item.repeating
             ? nextTaskPreview(createdAt, choice.$1, item.data)
-            : choice.$2
-            ? choice.$1
-            : Planner.upcoming(choice.$1, createdAt, item.data),
+            : choice.$1,
       );
       item.data['ambiguous'] = choice.$2;
+      if (!choice.$2 && !item.repeating) {
+        final next = Planner.upcoming(choice.$1, createdAt, item.data);
+        if (next != choice.$1) item.setTime(next);
+      }
     }
     if (amount != null) money.single.data['amount'] = amount;
     if (!hasClock && amount == null) {
@@ -253,7 +255,8 @@ class Plan {
 }
 
 class Planner {
-  /// Lời nhắc không nói ngày mà giờ đó hôm nay đã qua thì là ngày mai.
+  /// Lời nhắc không nói ngày mà giờ đó hôm nay đã qua thì là ngày mai. Áp dụng
+  /// lúc đặt thẻ và lúc chọn hoặc sửa giờ, [parse] chỉ đọc đúng giờ đã nói.
   static DateTime upcoming(DateTime at, DateTime now, Json data) =>
       data['implicitDate'] == true && !at.isAfter(now)
       ? DateTime(at.year, at.month, at.day + 1, at.hour, at.minute)
@@ -820,8 +823,6 @@ class Planner {
           .trim();
     }
     title = Days.showNames(title).replaceAll(RegExp(r'\s+'), ' ').trim();
-    // "10 phút nữa báo mình" không nói việc gì, Z vẫn hẹn được đúng giờ.
-    if (title.isEmpty && when != null) title = 'Đến giờ';
     final step = StepDraft(
       Kind.remind,
       _originalCase(title, original),
@@ -836,7 +837,6 @@ class Planner {
       var once = relative != null || implicitDate
           ? at
           : DateTime(date.year, date.month, date.day, at.hour, at.minute);
-      if (!ambiguous && relative == null) once = upcoming(once, now, step.data);
       if (chosen?.rolls == true && !once.isAfter(now)) {
         once = DateTime(at.year, at.month, date.day + 7, at.hour, at.minute);
       }

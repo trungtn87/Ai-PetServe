@@ -177,7 +177,8 @@ test('AC-5 · lỗi của AI báo rõ, câu sai dạng bị chặn, câu dài nh
 test('AC-9 · điện thoại nhờ đọc câu lệnh thì kèm đúng bảng việc, câu mẫu về nguyên vẹn', async (t) => {
   const r = await rig(t);
   await r.enable();
-  const guide = (await readFile(new URL('../../../test/fixtures/command_guide.txt', import.meta.url), 'utf8')).trimEnd();
+  const guide = (await readFile(new URL('../../../test/fixtures/command_guide.txt', import.meta.url), 'utf8'))
+    .replaceAll('\r\n', '\n').trimEnd(); // Git trên Windows đổi dấu xuống dòng.
   assert.equal(COMMAND_GUIDE, guide);
   r.flags.write = async () => '[[VIỆC]] Đếm ngược 15 phút 8 lượt';
   const q = await r.ask('canh cho mình 15 phút tám hiệp', { commands: true });

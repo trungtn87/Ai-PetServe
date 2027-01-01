@@ -267,7 +267,7 @@ class ChatQuestion {
       }
       if (skip || line.isEmpty) continue;
       final understood = commands
-          ? _understoodLine.firstMatch(line)?[1]
+          ? _understoodLine.firstMatch(line)?.group(1)
           : null;
       kept.add(understood == null ? line : 'model: [[VIỆC]] $understood');
     }

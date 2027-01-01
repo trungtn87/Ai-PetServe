@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [new, old1, old2, old3, money, audit]
+        part: [src, on, off]
     steps:
       - uses: actions/checkout@v5
       - uses: actions/cache@v4

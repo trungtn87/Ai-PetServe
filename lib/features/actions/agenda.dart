@@ -49,6 +49,8 @@ enum AgendaSpan {
       '(?: (?:phải|cần) làm)?(?: trong)? $_day(?: không)?\$',
     ),
     RegExp('^$_thing $_day(?: (?:thế nào|ra sao|có gì|là gì))?\$'),
+    // "Tuần sau có gì", "mai mình có gì không".
+    RegExp('^$_day,? $_who(?:còn |có )gì(?: không)?\$'),
   ];
   static final _show = RegExp(
     '^(?:xem|liệt kê|đọc|cho $_me xem)(?: lại)? '

@@ -49,6 +49,14 @@ abstract final class Phrases {
       ),
       (m) => 'sửa ${m[1]} ${m[2]} sang ',
     ),
+    // "Dời gọi mẹ sang 8 giờ tối mai", không cần chữ việc.
+    (
+      RegExp(
+        r'^(?:dời|lùi) (?!(?:giờ|lịch|lời|cái|việc|nhắc|báo thức|đó|ấy|này)(?: |$))(.+?) '
+        r'(?:sang|đến|tới|qua) (?=(?:lúc |sáng |trưa |chiều |tối )*(?:\d|mai|thứ |chủ nhật|ngày ))',
+      ),
+      (m) => 'sửa việc ${m[1]} sang ',
+    ),
     (
       RegExp(r'^(?:thêm|tạo) (?:một )?việc (?!nhắc)(?=\S)'),
       (_) => 'nhắc ',

@@ -153,9 +153,14 @@ List<StepDraft> _lunarReminders(String input, String original, DateTime now) {
       period == null && pair == null && !RegExp(r'rằm|mùng').hasMatch(body)) {
     return ask();
   }
+  // "Rằm này" chỉ nhắc một lần. "Rằm" không kèm gì vẫn lặp hằng tháng.
+  final single = period == null && pair == null
+      ? RegExp('${RegExp.escape(date[0]!)} (?:tháng )?(?:này|tới)(?= |\$)')
+            .firstMatch(body)
+      : null;
   final title = Planner._originalCase(
     body
-        .replaceFirst((pair ?? date)[0]!, '')
+        .replaceFirst(single?[0] ?? (pair ?? date)[0]!, '')
         .replaceAll(RegExp(r'\s+'), ' ')
         .trim(),
     original,
@@ -175,7 +180,13 @@ List<StepDraft> _lunarReminders(String input, String original, DateTime now) {
     final label = pair == null
         ? title
         : '$title (${d == 1 ? "mùng 1" : "rằm"})';
-    final step = StepDraft(Kind.remind, label, data: rule)..setTime(next);
+    final step = StepDraft(
+      Kind.remind,
+      label,
+      data: single == null
+          ? rule
+          : {'day': DateTime(next.year, next.month, next.day).millisecondsSinceEpoch},
+    )..setTime(next);
     step.data['ambiguous'] = when?.$2 ?? false;
     steps.add(step);
   }

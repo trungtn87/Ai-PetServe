@@ -1,27 +1,47 @@
 # tailieu
-Tắt báo thức 6 giờ
-Tắt báo thức 7 giờ
-Bật báo thức đi làm
-Xóa báo thức 7 giờ
-Đặt báo thức 6 giờ 30
-Tạm dừng đếm ngược
-Tiếp tục đếm ngược
-Xóa bộ đếm
-7 phút luộc trứng
-Pomodoro 25 phút
-Hoàn thành việc gọi mẹ
-Dời việc gọi mẹ sang 8 giờ tối mai
-Dời gọi mẹ sang 8 giờ tối mai
-Hoãn gọi mẹ 2 tiếng
-Gọi mình dậy lúc 6 giờ
-Mai có việc gì
-Tuần sau có gì
-Mai là mùng mấy
-Rằm này nhắc mình thắp hương
-Đang phát bài gì
-Bài tiếp
-Hát Nơi này có anh đi
-Cà phê 30k
-Lương 15 triệu
 Nhắc mình gọi thợ thứ 6 tuần sau 9 giờ
-nhắc uống nước lúc 7 giờ sáng
+Rằm này nhắc mình thắp hương
+Nhắc thắp hương rằm hằng tháng
+Mùng 1 này nhắc mình cúng
+Tuần sau có gì
+Dời gọi mẹ sang 8 giờ tối mai
+Dời gọi mẹ sang mai
+Lùi lịch họp sang thứ 2
+Đếm ngược 7 phút luộc trứng
+nhắc tuần sau 9 giờ sáng họp
+nhắc họp thứ 3 tuần tới 15h
+nhắc thứ 3 tuần sau 3 rưỡi chiều đón con
+nhắc mình 2 tuần nữa tái khám lúc 9 giờ sáng
+tháng sau ngày 3 lúc 9 giờ sáng nhắc nộp tiền
+nhắc nộp tiền đầu tháng sau
+nhắc sau 9 giờ tối tắt đèn
+nhắc mình sau 9 tiếng uống thuốc
+9 tiếng nữa nhắc uống thuốc
+nhắc mình thứ hai lúc chín giờ sáng họp giao ban
+nhắc mình thứ hai tuần sau chín giờ rưỡi sáng họp
+nhắc uống thuốc 9 giờ tối nay và mai
+nhắc mua sữa trên đường về lúc 5 giờ chiều
+nhắc mình học bài sau giờ cơm
+nhắc mình gọi điện cho bố sau bữa tối
+nhắc đón con 16h30 các ngày trong tuần
+nhắc đóng tiền mạng ngày cuối tháng
+nhắc mình mỗi sáng 6h30 tập thể dục
+sáng nào cũng nhắc mình uống nước lúc 7h
+nhắc sinh nhật mẹ ngày 12/3 hàng năm
+nhắc giỗ ông 10/3 âm hằng năm
+xóa nhắc gọi mẹ
+xóa việc uống thuốc
+tắt hết báo thức
+bật lại báo thức 18 giờ
+xem nhắc việc tuần sau
+việc tuần này
+đổi báo thức 7 giờ thành 6 giờ 30
+mai gọi mình dậy lúc 5h30
+bật nhạc lên
+dừng nhạc lại
+chuyển bài khác
+mở bài Nơi này có anh
+tổng chi hôm nay bao nhiêu
+ăn sáng 35k
+đổ xăng 100 nghìn
+được thưởng 2 triệu

@@ -14,6 +14,7 @@ import '../rules/owner_rules.dart';
 import '../shared_memory/controller.dart';
 import '../shared_memory/remember.dart';
 import '../shared_memory/select.dart';
+import '../tasks/lunar.dart' show weekdayNames;
 import '../alarm/data/alarm_platform.dart';
 import '../alarm/domain/manage_alarm_tool.dart';
 import '../alarm/domain/countdown_tool.dart';
@@ -904,7 +905,7 @@ class GeminiAiBrainProvider implements AiBrainProvider {
         ? <String>[
             if (baseSystem.isNotEmpty) baseSystem,
             textOnlyRules,
-            'Giờ trên máy: ${weekdays[DateTime.now().weekday - 1]} ${DateTime.now().toIso8601String().substring(0, 16)}.',
+            'Giờ trên máy: ${weekdayNames[DateTime.now().weekday - 1]} ${DateTime.now().toIso8601String().substring(0, 16)}.',
           ].join('\n')
         : includeDriveTools
         ? baseSystem

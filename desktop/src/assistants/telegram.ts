@@ -11,6 +11,8 @@ type Params = Record<string, unknown>;
 type Api = (token: string, method: string, params: Params, signal: AbortSignal) => Promise<any>;
 type Option = [string, Button['action'], Params];
 const ttl = 10 * 60_000;
+// Telegram báo 409 cả khi lượt hỏi cũ của chính Z chưa đóng hẳn, nên chỉ chờ rồi thử lại.
+const BUSY = 'Bot đang được nơi khác dùng. Z vẫn tự thử lại. Nếu báo mãi, tắt nơi đang dùng bot này.';
 const code = () => randomInt(100000, 1000000).toString();
 const api: Api = async (token, method, params, signal) => {
   const response = await fetch('https://api.telegram.org/bot' + token + '/' + method, {
@@ -20,7 +22,7 @@ const api: Api = async (token, method, params, signal) => {
     body: JSON.stringify(params),
     signal: AbortSignal.any([signal, AbortSignal.timeout(7500)]),
   });
-  if (response.status === 409) return fail('Bot đang được tiến trình khác sử dụng. Ngắt rồi ghép lại.');
+  if (response.status === 409) return fail(BUSY);
   if (!response.ok) return fail('Không gọi được Telegram. Kiểm tra token và kết nối.');
   const json = (await response.json()) as { ok: boolean; result: unknown };
   if (!json.ok) return fail('Telegram từ chối yêu cầu.');
@@ -37,6 +39,7 @@ export class Telegram {
     private desk: Assistants,
     private call: Api = api,
     office?: OfficeStore,
+    private readonly wait = { retry: 5000, busy: 15_000 },
   ) {
     if (office) this.groups = new TelegramGroups(desk, office);
   }
@@ -154,8 +157,7 @@ export class Telegram {
       } catch (e) {
         if (signal.aborted) return;
         this.status = e instanceof RemoteError ? e.message : 'Telegram mất kết nối. Đang thử lại.';
-        if (this.status.includes('tiến trình khác')) return;
-        await sleep(5000, undefined, { signal }).catch(() => {});
+        await sleep(this.status === BUSY ? this.wait.busy : this.wait.retry, undefined, { signal }).catch(() => {});
       }
     }
   }

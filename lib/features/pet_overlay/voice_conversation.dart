@@ -5,6 +5,7 @@ import '../actions/coordinator.dart';
 import '../actions/guess.dart';
 import '../actions/phrase_book.dart';
 import '../actions/plan.dart';
+import '../alarm/domain/countdown_tool.dart';
 import '../memory/interpreter_mode.dart';
 import '../music/youtube_link.dart';
 import '../personal_memory/personal_memory_screen.dart';
@@ -270,6 +271,15 @@ class VoiceConversation {
     // Quên thì chọn trên thẻ trong Chat, không đoán bằng giọng nói.
     if (memory is ForgetMemory) return _draft(words);
     if (memory != null) return _remember(memory);
+    // Báo thức mới còn phải chọn ngày lặp và kiểu chuông trên màn hình.
+    if (Planner.createAlarm(words)) {
+      return VoiceReply(
+        'Báo thức mới cần chọn trên màn hình. Mở Chat gửi câu này, hoặc nói Nhắc thức dậy kèm giờ và có chuông.',
+        draft: words,
+        explained: true,
+        finish: true,
+      );
+    }
     // Link thì xem lại chữ rồi gửi trong Chat.
     if (youtubeLinks(words).isNotEmpty) return _draft(words);
     // A card left in Chat keeps its place. Timers, music and questions about
@@ -366,7 +376,12 @@ class VoiceConversation {
       return _answer(done.steps.single);
     }
     if (!enabled || plan.steps.every((s) => s.kind == Kind.unknown)) {
-      return _draft(words);
+      if (Planner.keepsLocal(words)) return _localOnly(words);
+      // Z đã biết câu thiếu gì, ví dụ chưa rõ ngày nhắc, thì nói đúng điều đó.
+      final why = plan.steps.length == 1 ? plan.steps.single.label : '';
+      return !enabled || plan.unclear || why.isEmpty
+          ? _draft(words)
+          : VoiceReply(why, draft: words, explained: true, finish: true);
     }
     if (waiting != null) {
       final step = plan.steps.length == 1 ? plan.steps.single : null;
@@ -391,6 +406,11 @@ class VoiceConversation {
     show(plan, false);
     if (step == null) return _manual;
     if (step.readOnly) return _execute(plan);
+    // Không có việc hay báo thức nào khớp thì nói luôn, trên thẻ không còn gì
+    // để xác nhận.
+    if (step.stage == Stage.skipped && step.result.isNotEmpty) {
+      return _say(step.result);
+    }
     if (!continuous ||
         !step.editable ||
         step.repeating ||
@@ -496,6 +516,13 @@ class VoiceConversation {
     _pending = plan;
     return _prompt(step);
   }
+
+  VoiceReply _localOnly(String words) => VoiceReply(
+    'Câu này về tiền nên Z chỉ xử lý trên máy. Mở Chat gửi câu này để vào MoneyFlow.',
+    draft: words,
+    explained: true,
+    finish: true,
+  );
 
   VoiceReply _draft(String words) => VoiceReply(
     'Chưa thực hiện. Hãy kiểm tra bản chép trước khi gửi.',
@@ -652,14 +679,17 @@ class VoiceConversation {
     final d = s.data;
     final detail = switch (s.kind) {
       Kind.remind =>
-        'Nhắc ${s.label} ${d['delayMs'] != null ? 'sau ${(d['delayMs'] as int) ~/ 1000} giây' : 'lúc ${stamp(s.at!)}'}${s.repeating ? ', ${repeatLabel(d)}' : ''}${d['ring'] == true ? ', có chuông' : ''}',
+        'Nhắc ${s.label} ${d['delayMs'] != null ? 'sau ${CountdownTool.durationText((d['delayMs'] as int) ~/ 1000)}' : 'lúc ${stamp(s.at!)}'}${s.repeating ? ', ${repeatLabel(d)}' : ''}${d['ring'] == true ? ', có chuông' : ''}',
       Kind.expense || Kind.income =>
         '${s.kind == Kind.expense ? 'Chi' : 'Thu'} ${dong(d['amount'])}, ${s.label}, ${d['sourceLabel']}, ngày ${d['date']}',
       Kind.taskEdit =>
         'Dời ${s.label} từ ${stamp(DateTime.fromMillisecondsSinceEpoch(d['target']['at']))} sang ${stamp(s.at!)}',
       Kind.taskStop => 'Hủy lịch nhắc ${s.label}',
       Kind.taskDone => 'Đánh dấu xong việc ${s.label}',
-      Kind.taskSnooze => 'Hoãn ${s.label} ${d['minutes']} phút',
+      Kind.taskSnooze =>
+        'Hoãn ${s.label} ${CountdownTool.durationText((d['minutes'] as int) * 60)}',
+      Kind.alarmChange =>
+        '${s.label} ${(d['targets'] as List).map((a) => AlarmCommands.describe(Map<String, dynamic>.from(a as Map))).join(', ')}',
       Kind.desk => 'Giao việc AI cho Z Desk đang tạm tắt.',
       _ => '',
     };
@@ -735,6 +765,10 @@ class VoiceConversation {
   }
 
   VoiceReply _answer(StepDraft s) {
+    // Z hỏi lại phần còn thiếu, câu trả lời tiếp theo được ghép vào câu này.
+    if (s.stage == Stage.clarify && s.kind == Kind.unknown) {
+      return _say(s.label);
+    }
     final text = s.result.trim();
     if (s.kind == Kind.tasksToday && text.isEmpty) {
       return _say('Hãy xem các hạn trên thẻ Hôm nay.');

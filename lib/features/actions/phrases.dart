@@ -13,6 +13,56 @@ abstract final class Phrases {
     '$_me'
     r')?(?: (?:một|1|cái|lịch|lời|việc|giờ|hẹn))* nhắc(?: nhở)?(?= |$)|(?<=^| )nhắc nhở(?= |$)',
   );
+
+  // "Xóa lịch nhắc gọi mẹ", "đánh dấu xong việc gọi mẹ", "dời nhắc gọi mẹ sang
+  // 10 giờ" là cùng việc với câu mẫu hủy, xong và sửa.
+  static const _begin = r'(?:^|(?<=(?:,|;| và| rồi) ))';
+  static final _tasks = <(RegExp, String Function(Match))>[
+    (
+      RegExp(
+        '$_begin(?:xóa|bỏ|tắt|ngừng|ngưng)(?: (?:cái|lịch|lời|việc))* nhắc(?: nhở)? (?=\\S)',
+      ),
+      (_) => 'hủy nhắc ',
+    ),
+    (RegExp('$_begin(?:xóa|bỏ) (?:cái )?việc (?=\\S)'), (_) => 'hủy việc '),
+    (
+      RegExp('^(?:đừng|không|thôi|khỏi) (?:cần )?nhắc (?:$_me )?(.+) nữa\$'),
+      (m) => 'hủy nhắc ${m[1]}',
+    ),
+    (
+      RegExp(
+        '$_begin(?:(?:đánh dấu|tick)(?: là)?(?: đã)? (?:xong|hoàn thành|hoàn tất)(?: (?:cái )?việc)?|'
+        r'(?:đã )?(?:hoàn thành|hoàn tất|làm xong|xong) (?:cái )?việc) (?=\S)',
+      ),
+      (_) => 'xong việc ',
+    ),
+    (
+      RegExp(
+        r'^(?:đánh dấu|tick) (?:việc )?(.+?)(?: là)?(?: đã)? (?:xong|hoàn thành)$',
+      ),
+      (m) => 'xong việc ${m[1]}',
+    ),
+    (
+      RegExp(
+        r'^(?:dời|đổi|chuyển|lùi|sửa giờ)(?: (?:giờ|lịch|lời|cái))* (nhắc|việc)(?: nhở)? '
+        r'(?!(?:đó|ấy|này)(?: |$))(.+) (?:sang|thành|đến|tới|qua|lúc) (?=.*(?:\d|mai|hôm nay|thứ |chủ nhật|ngày ))',
+      ),
+      (m) => 'sửa ${m[1]} ${m[2]} sang ',
+    ),
+    (RegExp(r'^(?:thêm|tạo) (?:một )?việc (?=\S)'), (_) => 'nhắc '),
+  ];
+
+  // "Sáng mai 6 giờ gọi mình dậy" cần chuông, "10 phút nữa báo mình" thì không.
+  static final _wake = RegExp(
+    '(?<=^| )(?:(?:gọi|đánh thức|kêu|dựng|báo) $_me (?:thức )?dậy|đánh thức $_me)(?= |\$)',
+  );
+  static final _tell = RegExp(
+    '(?<=^| )(?:báo|kêu) (?:cho )?$_me(?: biết)?(?: là)?(?= |\$)',
+  );
+  static final _news = RegExp(
+    r'thời tiết|(?:^| )giá(?= |$)|tin tức|tỷ số|kết quả',
+  );
+
   static final _edit = RegExp(
     r'^(hủy|sửa|hoãn|dừng) (?:(?:cái|lịch|lời) )+nhắc(?= )',
   );
@@ -115,7 +165,11 @@ abstract final class Phrases {
   }
 
   static String reminder(String input) {
-    var line = input
+    var line = input;
+    for (final (pattern, swap) in _tasks) {
+      line = line.replaceFirstMapped(pattern, swap);
+    }
+    line = line
         .replaceFirstMapped(_edit, (m) => '${m[1]} nhắc')
         .replaceAll(_create, 'nhắc')
         .replaceFirst(_polite, '');
@@ -124,12 +178,23 @@ abstract final class Phrases {
       (m) => 'sau ${m[1]} ${m[2] == 'tiếng' ? 'giờ' : m[2]} nhắc ',
     );
     if (!line.contains('nhắc') && _moment.hasMatch(line)) {
+      if (_wake.hasMatch(line)) {
+        line = line.replaceFirst(_wake, 'nhắc thức dậy');
+        if (!line.contains('chuông')) line = '$line có chuông';
+      }
       line = line.replaceFirst(_schedule, 'nhắc ');
+      if (!line.contains('nhắc') && !_news.hasMatch(line)) {
+        line = line
+            .replaceFirst(_tell, 'nhắc')
+            .replaceFirst(RegExp(r'nhắc$'), 'nhắc đến giờ');
+      }
     }
     if (!RegExp(r'(?:^| )nhắc(?: |$)').hasMatch(line) || _lunarIntent(line)) {
       return line;
     }
-    line = line.replaceAllMapped(_spokenHour, Planner._numberValue);
+    line = line
+        .replaceAllMapped(_spokenHour, Planner._numberValue)
+        .replaceAllMapped(_thisPart, (m) => '${m[1]} hôm nay');
     // "Thứ 2 đến thứ 6 hàng tuần" phải giữ nguyên để Z báo chưa nhắc nhiều thứ.
     if (!Planner._multipleWeekdays.hasMatch(line)) {
       for (final (pattern, swap) in _swaps) {
@@ -138,6 +203,9 @@ abstract final class Phrases {
     }
     return _hours(line);
   }
+
+  // "Tối nay" là tối hôm nay.
+  static final _thisPart = RegExp('(?<=^| )($_part) nay(?= |,|\$)');
 
   /// Lặp theo khoảng giờ. Nhắc việc chỉ lặp theo ngày, thứ, tháng và năm.
   static final interval = RegExp(
@@ -156,7 +224,7 @@ abstract final class Phrases {
     r'^(?:(?:hay|giup|nho|lam on|vui long|cho|muon|can|z|minh|toi|anh|em) )*'
     r'((?:tao|dat|bat|mo|chay|khoi dong|bat dau|lam|cai|hen|thiet lap|len|them)'
     r'(?: (?:cho|giup) (?:minh|toi|anh|em))? (?:(?:mot|1|cai|lich|bo|dong ho) )*)?'
-    r'(?:(?:bo|dong ho) )?(?:dem nguoc|dem gio|hen gio|dem thoi gian|timer|bo dem|dem(?= \d+ ?(?:phut|giay|p|s)(?![a-z])))(?= |$)',
+    r'(?:(?:bo|dong ho) )?(?:dem nguoc|dem gio|hen gio|dem thoi gian|timer|bo dem|pomodoro|(?:bam|dat|canh) gio(?= \d)|canh(?= \d+ ?(?:phut|giay|gio|tieng|p|s|h)(?![a-z]))|dem(?= \d+ ?(?:phut|giay|p|s)(?![a-z])))(?= |$)',
   );
   // "8 lượt đếm ngược 15 phút", "15 phút đếm ngược".
   static final _late = RegExp(
@@ -184,6 +252,15 @@ abstract final class Phrases {
   );
 
   static final _purpose = RegExp(r'^(?:de|cho) [a-z]+(?: [a-z]+)*$');
+  // "Đếm ngược 7 phút luộc trứng": tên việc đứng ngay cạnh thời lượng. Chữ chỉ
+  // mốc giờ, điều kiện hoặc thay đổi thì để hỏi lại.
+  static final _named = RegExp(
+    r'^(?!.*(?:^| )(?:den|toi|luc|truoc|sau|moi|hang|ngay|gio|phut|giay|nghi|nua|it|hon|rut|them|bot|hay|hoac|xong|khong|neu|khi|dung|cho|tat|mo|bat|phat|gui|dem|nhac|truong hop|lan|luot|hiep|set|vong|bao|may|gi|nao|mai|nay)(?= |$))[a-z]+(?: [a-z]+){0,4}$',
+  );
+  // "1h30", "1 giờ 30". Với "hẹn giờ 7 giờ 30" thì có thể là lúc 7 giờ 30.
+  static final _halves = RegExp(
+    '(?<!hen gio )(?<= |^)(\\d{1,2}) ?(?:gio|tieng|h) ?(\\d{1,2})(?= |\$)(?! (?:$_unit|$_turn))',
+  );
   static final _question = RegExp(
     r'(?:^| )(?:la gi|the nao|nhu nao|tai sao|vi sao|lam sao|cach|bang|trong (?:excel|python|web|app)|khong|nao|gi)(?= |$)',
   );
@@ -205,6 +282,7 @@ abstract final class Phrases {
     var line = folded
         .replaceAll(RegExp(r'[,.](?!\d)\s*'), ' ')
         .replaceAllMapped(RegExp(r'(\d) ?ph(?![a-z])'), (m) => '${m[1]} phut')
+        .replaceAllMapped(_halves, (m) => '${m[1]} gio ${m[2]} phut')
         .replaceAll(RegExp(r'\s+'), ' ')
         .trim();
     final head = _head.firstMatch(line);
@@ -230,7 +308,10 @@ abstract final class Phrases {
     final work = take(RegExp('(?<= |^)$_span(?= |\$)'), (m) => m[0]);
     line = line.replaceAll(_filler, ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
     // "Đếm ngược 15 phút để luộc trứng": phần mục đích không đổi thời lượng.
-    if (line.isNotEmpty && (work == null || !_purpose.hasMatch(line))) {
+    if (line.isNotEmpty &&
+        (work == null ||
+            !_purpose.hasMatch(line) &&
+                !(head != null && _named.hasMatch(line)))) {
       return null;
     }
     final length = work == null ? null : seconds(work);

@@ -16,6 +16,27 @@ void unregisterMusicCommands() {
   _musicReceivePort = null;
 }
 
+/// Trình phát nằm ở app chính. App chính bị Android dọn mà nút Z nổi còn sống thì
+/// cổng cũ vẫn đăng ký nhưng không ai nghe, nên hỏi thử trước khi giao việc.
+Future<SendPort?> _player() async {
+  final target = IsolateNameServer.lookupPortByName(_musicPort);
+  if (target == null || _musicReceivePort != null) return target;
+  final reply = ReceivePort();
+  try {
+    target.send(['status', '', reply.sendPort]);
+    await reply.first.timeout(const Duration(seconds: 2));
+    return target;
+  } on TimeoutException {
+    // App chính có thể vừa mở lại và thay cổng trong lúc chờ.
+    final latest = IsolateNameServer.lookupPortByName(_musicPort);
+    if (latest != null && latest != target) return latest;
+    IsolateNameServer.removePortNameMapping(_musicPort);
+    return null;
+  } finally {
+    reply.close();
+  }
+}
+
 /// The floating Z runs in a separate engine. Both chats address the same player.
 void registerMusicCommands() {
   unregisterMusicCommands();
@@ -91,10 +112,45 @@ void registerMusicCommands() {
     'tat phat ngau nhien': 'linear',
     'tat ngau nhien': 'linear',
     'tat random': 'linear',
+    'bat nhac len': 'play',
+    'mo nhac len': 'play',
+    'nghe nhac': 'play',
+    'mo nhac tiep': 'play',
+    'bat nhac tiep': 'play',
+    'tiep tuc phat': 'play',
+    'ngung nhac': 'stop',
+    'ngung phat': 'stop',
+    'dung phat': 'stop',
+    'tat bai nay': 'stop',
+    'tam ngung nhac': 'pause',
+    'bai tiep': 'next',
+    'bai ke': 'next',
+    'bai ke tiep': 'next',
+    'bai khac': 'next',
+    'doi bai': 'next',
+    'doi bai khac': 'next',
+    'qua bai': 'next',
+    'qua bai khac': 'next',
+    'sang bai khac': 'next',
+    'next bai': 'next',
+    'chuyen bai khac': 'next',
+    'chuyen bai tiep theo': 'next',
+    'quay lai bai truoc': 'previous',
+    'lui bai': 'previous',
+    'tron bai': 'random',
+    'phat tron bai': 'random',
+    'xao bai': 'random',
+    'nghe ngau nhien': 'random',
+    'dang phat bai gi': 'now',
+    'dang mo bai gi': 'now',
+    'bai nay la bai gi': 'now',
+    'bai gi dang phat': 'now',
   };
   final action = commands[query];
   if (action != null) return (action, '');
-  final title = RegExp(r'^(?:mo|phat) bai (.+)$').firstMatch(query)?.group(1);
+  final title = RegExp(r'^(?:mo|phat|bat|nghe) bai (.+)$')
+      .firstMatch(query)
+      ?.group(1);
   if (title == null) return null;
   if (!preserveTitle) return ('title', title);
   // Match the folded prefix but send the user's original track name.
@@ -126,7 +182,7 @@ Future<AiResponse?> replyToMusic(String text) async {
 }
 
 Future<AiResponse> dispatchMusicCommand(String action, String value) async {
-  final target = IsolateNameServer.lookupPortByName(_musicPort);
+  final target = await _player();
   final reply = ReceivePort();
   try {
     if (target == null && action == 'download') {

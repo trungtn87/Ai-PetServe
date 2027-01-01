@@ -101,6 +101,10 @@ abstract final class OfflineCommands {
         .replaceFirst(RegExp(r'^nua (?:gio|tieng)$'), '30 phut')
         .replaceFirst(RegExp(r'^nua phut$'), '30 giay')
         .replaceFirst(RegExp(r'(?<=\d ?(?:gio|tieng|h)) ruoi$'), ' 30 phut')
+        .replaceFirstMapped(
+          RegExp(r'(\d ?(?:gio|tieng|h)) ?(\d{1,2})$'),
+          (m) => '${m[1]} ${m[2]} phut',
+        )
         .replaceFirst(RegExp(r'(?<=\d ?(?:phut|p)) ruoi$'), ' 30 giay');
     var total = 0, end = 0, previous = 3601;
     for (final match in _duration.allMatches(text)) {
@@ -233,6 +237,13 @@ abstract final class OfflineCommands {
     );
   }
 
+  static final _alarmQuestion = RegExp(
+    r'^danh sach bao thuc$|'
+    r'^(?:(?:minh|toi|anh|em) )?(?:dang )?(?:co|con) (?:(?:nhung|cac) )?bao thuc(?: nao)?(?: (?:dang )?(?:bat|tat))?(?: khong)?$|'
+    r'^(?:(?:minh|toi|anh|em) )?(?:dang )?co (?:may|bao nhieu)(?: cai)? bao thuc$|'
+    r'^(?:nhung |cac )?bao thuc nao (?:dang )?(?:bat|tat)$',
+  );
+
   static StepDraft? read(String input) {
     final raw = stripGreeting(input);
     final plain = _plain(raw);
@@ -242,14 +253,33 @@ abstract final class OfflineCommands {
         .hasMatch(line)) {
       return null;
     }
-    if (line == 'tat chuong dem nguoc' || line == 'tat chuong hen gio') {
+    // "Hẹn giờ 7 giờ 30" có thể là lúc 7 giờ 30, không đoán là 7 tiếng rưỡi.
+    if (RegExp(r'^(?:dat )?hen gio (?:luc )?\d+ ?(?:gio|h) ?\d{1,2}$')
+        .hasMatch(line)) {
+      return ask(_lengthIssue, unclear: true);
+    }
+    if (RegExp(r'^(?:tat|dung|ngung) chuong(?: (?:dem nguoc|hen gio|bo dem))?$')
+        .hasMatch(line)) {
       return StepDraft(Kind.cancelCountdown, raw, data: {'silence': true});
     }
-    if (RegExp(r'^(?:huy|tat|dung) (?:bo dem(?: nguoc)?|dem nguoc|hen gio)$')
-        .hasMatch(line)) {
+    if (RegExp(
+      r'^(?:huy|tat|dung|xoa|bo|ngung) (?:bo dem(?: nguoc| gio)?|dem nguoc|(?:bo )?hen gio)$',
+    ).hasMatch(line)) {
       return StepDraft(Kind.cancelCountdown, raw);
     }
-    final followUp = line == 'con bao lau' || line == 'con bao lau nua';
+    final control = RegExp(
+      r'^(?:(tam dung|tam ngung)|tiep tuc|chay tiep|dem tiep) (?:bo dem(?: nguoc)?|dem nguoc|hen gio)$|^dem tiep$',
+    ).firstMatch(line);
+    if (control != null) {
+      return StepDraft(
+        Kind.cancelCountdown,
+        raw,
+        data: {'control': control[1] == null ? 'resume' : 'pause'},
+      );
+    }
+    final followUp = RegExp(
+      r'^con (?:bao lau|may phut|bao nhieu phut)(?: nua)?$',
+    ).hasMatch(line);
     if (followUp ||
         RegExp(
           r'^(?:(?:bo )?dem(?: nguoc)?|hen gio) con (?:lai )?(?:bao lau(?: nua)?|may phut|bao nhieu(?: thoi gian| phut| giay)?)$',
@@ -287,16 +317,16 @@ abstract final class OfflineCommands {
       );
     }
     if (RegExp(
-          r'^(?:xem|liet ke|cho (?:anh|toi|minh) xem) (?:(?:tat ca|cac|danh sach) )?bao thuc(?: (?:dang )?(?:bat va tat|bat|tat))?$',
+          r'^(?:xem|liet ke|mo|kiem tra|cho (?:anh|toi|minh) xem) (?:(?:tat ca|cac|danh sach|nhung) )*bao thuc(?: (?:dang )?(?:bat va tat|bat|tat))?$',
         ).hasMatch(line) ||
-        line == 'danh sach bao thuc') {
+        _alarmQuestion.hasMatch(line)) {
       return StepDraft(
         Kind.alarms,
         raw,
         data: {
           if (!line.endsWith('bat va tat') &&
-              (line.endsWith(' bat') || line.endsWith(' tat')))
-            'enabled': line.endsWith(' bat'),
+              RegExp(r' (?:bat|tat)(?: khong)?$').hasMatch(line))
+            'enabled': line.contains(RegExp(r' bat(?: khong)?$')),
         },
       );
     }
@@ -307,7 +337,7 @@ abstract final class OfflineCommands {
     if (music == null || music.$1 == 'download') return null;
     if (music.$1 == 'title' &&
         RegExp(
-          r'^(?:hat )?(?:nay|gi|nao|do|tap|viet|hoc|tren may tinh)(?: |$)|(?:^| )(?:tren may tinh|z desk|https?://)',
+          r'^(?:hat )?(?:nay|gi|nao|do|tap|viet|hoc|giang|bao|van|tren may tinh)(?: |$)|(?:^| )(?:tren may tinh|z desk|https?://)',
         ).hasMatch(foldVietnamese(music.$2))) {
       return null;
     }

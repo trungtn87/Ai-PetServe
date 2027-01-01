@@ -49,6 +49,21 @@ class MoneyCommand {
     r'\d *(?:đồng|vnd|₫|đ|nghìn|ngàn|triệu|tr|k)(?=$|[ ?!.,])',
   );
 
+  static const _sum =
+      r' \d+(?:[.,]\d+)* ?(?:triệu|tr|k|nghìn|ngàn|đồng|vnd|đ|₫)'
+      r'(?: (?:hôm (?:nay|qua)|(?:sáng|trưa|chiều|tối) (?:nay|qua)))?$';
+  // "Cà phê 30k", "tiền điện 500k": chỉ có tên khoản và số tiền. Chữ có thể là
+  // vay mượn, giá cả, lời nhắc hay câu hỏi thì vẫn mở trang chính để tự chọn.
+  static final _bought = RegExp(
+    r'^(?!.*(?<!\p{L})(?:giá|vàng|lãi|vay|nợ|mượn|chuyển|còn|dư|được|thưởng|bán|thu|lương|gửi|nhận|rút|nạp|trả|cho|góp|ngân|tiết|đầu|khoảng|tầm|dưới|trên|hơn|nhắc|nhớ|quên|gọi|hẹn|lịch|hạn|đóng|đón|họp|mục|nên|không|thì|là|xem|báo|mở|ghi|số)(?!\p{L}))'
+    r'\p{L}[\p{L} ]{1,30}'
+    '$_sum',
+    unicode: true,
+  );
+  static final _earned = RegExp(
+    '^(?:tiền )?(?:lương|thưởng)(?: (?:tháng này|tháng trước|tháng|tết))?$_sum',
+  );
+
   // "Nên mua xe máy nào tầm 40 triệu" asks for advice. It names a price, but
   // it is not a record of the owner's money.
   static bool general(String input) {
@@ -120,8 +135,12 @@ class MoneyCommand {
         : RegExp(r'(?:^| )(?:chi |mua |ăn |uống |trả tiền|đổ xăng|tiêu )')
                   .hasMatch(line) ||
               RegExp(r'(?:^| )hết \d').hasMatch(line) &&
-                  !RegExp('trả nợ|trả thẻ|chuyển khoản|vay|mượn').hasMatch(line)
+                  !RegExp('trả nợ|trả thẻ|chuyển khoản|vay|mượn')
+                      .hasMatch(line) ||
+              _bought.hasMatch(line)
         ? 'expense'
+        : _earned.hasMatch(line)
+        ? 'income'
         : null;
     final amounts = RegExp(
       r'(?:^| )(\d+(?:[.,]\d+)*)(?: *(triệu|tr|k|nghìn|ngàn|đồng|vnd|đ|₫))?(?=$|[ ?!])',

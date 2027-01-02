@@ -1,8 +1,8 @@
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { defaultProtector, type Protector } from '../agent/secrets.js';
-import { serializeFile } from '../serialize.js';
+import { replaceFile, serializeFile } from '../serialize.js';
 
 export type Provider = 'antigravity' | 'codex';
 export interface Settings {
@@ -176,7 +176,7 @@ export class Sealed<T extends { v: 1 }> {
       await mkdir(path.dirname(this.file), { recursive: true, mode: 0o700 });
       const tmp = this.file + '.' + uid() + '.tmp';
       await writeFile(tmp, JSON.stringify(packet), { mode: 0o600, flag: 'wx', flush: true });
-      await rename(tmp, this.file);
+      await replaceFile(tmp, this.file);
       this.data = data;
       return structuredClone(value);
     });

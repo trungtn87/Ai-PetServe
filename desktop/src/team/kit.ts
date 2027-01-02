@@ -1,8 +1,9 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fail } from '../assistants/report.js';
 import { fold } from '../memory/scope.js';
+import { replaceFile } from '../serialize.js';
 import { guard } from './shots.js';
 
 /** Vai trò, skill và bộ nhớ, đặt đúng chỗ Antigravity quy định để mở bằng Antigravity hay Z đều là một trợ lý. */
@@ -38,7 +39,7 @@ async function put(folder: string, rel: string, body: string) {
   const temp = file + '.' + randomUUID().slice(0, 8) + '.tmp';
   try {
     await writeFile(temp, body, { flag: 'wx', flush: true });
-    await rename(temp, file);
+    await replaceFile(temp, file);
   } catch (e) {
     await rm(temp, { force: true });
     throw e;

@@ -50,7 +50,6 @@ ZDesk.panel('office',async function(el,kit,route={}){
   const chip=s=>text('of-chip',s);
   const avatar=m=>text('of-avatar tone-'+(m.id.charCodeAt(0)%4),m.name.slice(0,1).toUpperCase());
   const projectIcon=type=>div('of-symbol '+type,image(type));
-  const totals=field=>projects.reduce((n,v)=>n+v[field],0);
   const employee=id=>p.members.find(m=>m.id===id);
   const roleNames=m=>m.skills.map(id=>skills.find(s=>s.id===id)?.name).filter(Boolean);
   el.classList.add('office');
@@ -158,7 +157,7 @@ ZDesk.panel('office',async function(el,kit,route={}){
   if(!p){
     await teamHome(ui,el,projects,go);
     if(!kit.isCurrent())return;
-    if(route.create){delete route.create;const t=teamKit(ui);await teamAdd(ui,t,undefined,id=>go({projectId:id,tab:'work'}));}
+    if(route.create){delete route.create;const t=teamKit(ui);await teamAdd(ui,t,undefined,id=>go({projectId:id,tab:'work'})).catch(e=>kit.toast(e.message,'bad'));}
     el.append(div('of-row',action('Tạo dự án trống','plus',()=>edit('project')),
       action('Thư viện kỹ năng','skill',()=>go({tab:'skills'}))),local);
     return;

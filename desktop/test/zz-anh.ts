@@ -65,6 +65,7 @@ http.createServer(async (req, res) => {
     let data: unknown = {};
     if (url.pathname === '/api/office/view') data = await r.office.view(body.projectId);
     if (url.pathname === '/api/office/team') {
+      if (typeof body.folder === 'string') body.folder = body.folder.replace(/^D:\\Du an/, r.dir);
       const got = await real(String(body.op).replace('team.', ''), body);
       if (got?.gate) got.gate = mode ? { state: 'locked', found: 'C:\\Users\\demo\\AppData\\Local\\agy\\bin\\agy.exe' } : got.gate;
       // Đường dẫn giả cho giống máy Owner.

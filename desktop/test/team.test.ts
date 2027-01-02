@@ -276,6 +276,7 @@ test('TL-3 · bản soạn thiếu dòng kết hoặc nằm giữa câu trả l�
   const a = readAnswer('Trước\n[[SKILL kiem-kho]]\n1. Đếm\n[[HẾT SKILL]]\nSau');
   assert.deepEqual([a.text, a.skill!.name, a.skill!.body], ['Trước\n\nSau', 'kiem-kho', '1. Đếm']);
   assert.equal(readAnswer('[[SKILL kiem-kho]]\nmô tả: Đếm kho\n1. Đếm\n2. Ghi').skill!.body, '1. Đếm\n2. Ghi');
+  assert.equal(readAnswer('Đã tạo [ket-qua.txt](file:///D:/Du%20an/ket-qua.txt), xem [trang](https://example.com).').text, 'Đã tạo ket-qua.txt, xem [trang](https://example.com).');
   assert.deepEqual(readAnswer('Chỉ trả lời'), { text: 'Chỉ trả lời', note: undefined, skill: undefined });
 });
 
@@ -507,7 +508,22 @@ test('TL-5 · đọc thẻ xin từ sự kiện và stderr, không dựng thẻ 
   assert.deepEqual(read({ tool_name: 'write_to_file', tool_info: { parameters: { TargetFile: '/du/an/AGENTS.md' }, error: 'denied by rule' } }), [['protected', '', 'AGENTS.md']]);
   assert.deepEqual(read({ tool_name: 'call_mcp_tool', tool_info: { parameters: { ServerName: 'kho', ToolName: 'xem' }, error: 'denied' } }), [['mcp', 'mcp(kho/xem)', 'kho · xem']]);
   assert.deepEqual(read({ tool_name: 'other' }, 'denied: allow with command(*)'), []);
+  assert.deepEqual(read({ tool_name: 'other' }, 'auto-denied. Add an allow-rule (e.g. command(<target>))'), []);
   for (const bad of ['*', 'regex:.*', '', 'a\nb', 'x'.repeat(3000)]) assert.equal(commandRule(bad), '');
+});
+
+// Chép từ lần chạy thật với agy 1.6.7 trên Windows 10, đã thay đường dẫn.
+test('TL-5 · sự kiện thật của agy khi lệnh bị từ chối', () => {
+  const reader = new Reader('/du/an');
+  const step = (more: object) => reader.line(JSON.stringify({ event: 'step_update', step_update: { conversation_id: 'c', step_index: 2, step_type: 'tool', tool_name: 'run_command', ...more } }));
+  const parameters = { CommandLine: 'cmd /c echo xong > da-chay.txt' };
+  reader.line(JSON.stringify({ event: 'init', conversation_id: 'c', init: { cwd: '/du/an', permission_mode: 'request-review' } }));
+  step({ state: 'ACTIVE', tool_info: { name: 'run_command', parameters } });
+  step({ state: 'ERROR', tool_info: { name: 'run_command', parameters, error: { type: 'TOOL_ERROR', message: 'permission check failed for unsandboxed "cmd /c echo xong > da-chay.txt": user denied permission to run command:\ncmd /c echo xong > da-chay.txt\nDo not attempt to circumvent this denial' } } });
+  reader.line(JSON.stringify({ event: 'result', result: { conversation_id: 'c', status: 'SUCCESS', response: '', num_turns: 1, denied_actions: [{ action: 'command', display_name: 'Bash' }] } }));
+  const err = 'agy: no output produced — a tool required the "command" permission that headless mode cannot prompt for, so it was auto-denied. Add an allow-rule under permissions.allow in settings.json (e.g. command(<target>)).';
+  assert.deepEqual(reader.wants(err), [{ kind: 'command', rule: 'command(cmd /c echo xong > da-chay.txt)', label: 'cmd /c echo xong > da-chay.txt' }]);
+  assert.deepEqual([reader.stop, reader.status, reader.conversation], ['', 'SUCCESS', 'c']);
 });
 
 test('TL-5 · luật gửi mỗi lượt: lệnh phải xin, tệp dặn dò bị cấm ghi, không mang khóa của chương trình khác', () => {

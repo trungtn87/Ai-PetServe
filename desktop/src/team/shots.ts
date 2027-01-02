@@ -186,13 +186,25 @@ export class Shots {
     const was = new Map(before.files.map((f) => [f.p, f]));
     const now = new Map(after.files.map((f) => [f.p, f]));
     const list = changes.filter((c) => c.undo);
+    const names = new Map<string, Promise<string[]>>();
+    // Windows coi "Doi.txt" và "doi.txt" là một, nên phải so đúng chữ hoa thường mới biết tệp nào đang có.
+    const exact = async (rel: string) => {
+      let at = folder;
+      for (const part of rel.split('/')) {
+        if (!names.has(at)) names.set(at, readdir(at).catch(() => []));
+        if (!(await names.get(at)!).includes(part)) return false;
+        at = path.join(at, part);
+      }
+      return true;
+    };
     const todo: Change[] = [];
     const changed: string[] = [];
     const failed: string[] = [];
     for (const c of list) {
       let current: string | undefined;
       try {
-        current = await hashFile(await guard(folder, c.p));
+        const file = await guard(folder, c.p);
+        current = (await exact(c.p)) ? await hashFile(file) : undefined;
       } catch {
         failed.push(c.p);
         continue;

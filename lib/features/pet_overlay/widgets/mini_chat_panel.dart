@@ -1099,12 +1099,14 @@ class _MiniChatPanelState extends State<MiniChatPanel>
       setState(() => _working = true);
       try {
         final openApp = widget.onOpenApp;
+        final time = Planner.alarmTime(text);
         final opened = openApp == null
             ? await PrivateNoteHost.openAlarm(
                 Navigator.of(context, rootNavigator: true),
                 () => mounted && ModalRoute.of(context)?.isCurrent == true,
+                time: time,
               )
-            : await PrivateNoteHost.handoffAlarm(openApp);
+            : await PrivateNoteHost.handoffAlarm(openApp, time: time);
         if (!mounted) return;
         if (opened && openApp != null) widget.onClose();
         if (!opened) {

@@ -38,6 +38,16 @@ String _lunarAnswer(String input, DateTime now) {
   if (dates.length > 1) return 'Hãy hỏi từng ngày một.';
   final date = dates.firstOrNull;
   final today = text.contains('hôm nay');
+  final ahead = RegExp(r'(?:^| )mai(?= |$)').hasMatch(text)
+      ? 1
+      : RegExp(r'(?:^| )ngày (?:kia|mốt)(?= |$)').hasMatch(text)
+      ? 2
+      : today
+      ? 0
+      : null;
+  if (ahead != null && date == null) {
+    return _lunarOf(DateTime(now.year, now.month, now.day + ahead));
+  }
   final fromLunar = RegExp(
     r'rằm|mùng|tháng (?:giêng|chạp)|(?:âm(?: lịch)?|al) (?:là|sang|ra)|dương',
   ).hasMatch(text);
@@ -53,9 +63,22 @@ String _lunarAnswer(String input, DateTime now) {
       year = current.year + (text.contains('năm sau') ? 1 : 0);
     }
     final day = _dayValue(date[1]!);
-    final solar = month == null
-        ? null
-        : toSolar(day, month, year, leap: text.contains('nhuận'));
+    final leap = text.contains('nhuận');
+    var solar = month == null ? null : toSolar(day, month, year, leap: leap);
+    // Hỏi "rằm tháng giêng là ngày nào" khi ngày đó đã qua là hỏi lần tới.
+    if (solar != null &&
+        month != null &&
+        date[3] == null &&
+        !leap &&
+        !RegExp('năm (?:nay|sau|ngoái)|vừa (?:rồi|qua)').hasMatch(text) &&
+        DateTime(solar.year, solar.month, solar.day)
+            .isBefore(DateTime(now.year, now.month, now.day))) {
+      final next = toSolar(day, month, year + 1);
+      if (next != null) {
+        solar = next;
+        year++;
+      }
+    }
     if (solar == null) return _conversionError;
     return '${toLunar(solar)!.label} năm $year là ${solar.day}/${solar.month}/${solar.year}.';
   }
@@ -72,6 +95,10 @@ String _lunarAnswer(String input, DateTime now) {
       return _conversionError;
     }
   }
+  return _lunarOf(solar);
+}
+
+String _lunarOf(DateTime solar) {
   final lunar = toLunar(solar);
   if (lunar == null) return _conversionError;
   return '${solar.day}/${solar.month}/${solar.year} là ${lunar.label}, năm ${lunar.canChi}.';
@@ -94,11 +121,14 @@ List<StepDraft> _lunarReminders(String input, String original, DateTime now) {
   final when = Planner.time(text, now, civil: true);
   if (when == null && Planner.clock.hasMatch(text)) return ask();
   final clock = when?.$1 ?? DateTime.utc(2000, 1, 1, 8);
-  final body = text
-      .replaceFirst(
-        RegExp(r'^.*?nhắc\s*(?:cho |giúp )?(?:(?:anh|tôi|mình|em) )?'),
-        '',
-      )
+  // "Mùng 1 hàng tháng nhắc thắp hương" nói ngày trước chữ nhắc.
+  final said = RegExp(
+    r'^(.*?)nhắc\s*(?:cho |giúp )?(?:(?:anh|tôi|mình|em) )?(.*)$',
+  ).firstMatch(text);
+  final lead = said?[1] ?? '';
+  final body = (_dateWords.hasMatch(lead)
+          ? '${said![2]} $lead'
+          : said?[2] ?? text)
       .replaceAll(Planner.clock, ' ')
       .replaceAll(_lunarPeriod, ' ')
       .replaceAll(RegExp(r'(?<!\S)(?:âm lịch|âm|al|nhuận|lúc|vào)(?= |$)'), ' ')
@@ -123,9 +153,14 @@ List<StepDraft> _lunarReminders(String input, String original, DateTime now) {
       period == null && pair == null && !RegExp(r'rằm|mùng').hasMatch(body)) {
     return ask();
   }
+  // "Rằm này" chỉ nhắc một lần. "Rằm" không kèm gì vẫn lặp hằng tháng.
+  final single = period == null && pair == null
+      ? RegExp('${RegExp.escape(date[0]!)} (?:tháng )?(?:này|tới)(?= |\$)')
+            .firstMatch(body)
+      : null;
   final title = Planner._originalCase(
     body
-        .replaceFirst((pair ?? date)[0]!, '')
+        .replaceFirst(single?[0] ?? (pair ?? date)[0]!, '')
         .replaceAll(RegExp(r'\s+'), ' ')
         .trim(),
     original,
@@ -145,7 +180,13 @@ List<StepDraft> _lunarReminders(String input, String original, DateTime now) {
     final label = pair == null
         ? title
         : '$title (${d == 1 ? "mùng 1" : "rằm"})';
-    final step = StepDraft(Kind.remind, label, data: rule)..setTime(next);
+    final step = StepDraft(
+      Kind.remind,
+      label,
+      data: single == null
+          ? rule
+          : {'day': DateTime(next.year, next.month, next.day).millisecondsSinceEpoch},
+    )..setTime(next);
     step.data['ambiguous'] = when?.$2 ?? false;
     steps.add(step);
   }

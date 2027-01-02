@@ -32,7 +32,7 @@ Những việc khác trước đây nhờ Gemini gọi công cụ:
 | Nhạc, đếm ngược nói vòng | Z tự nhận hoặc AI đọc giúp rồi chờ bấm **Làm** |
 | Nhớ một điều | Dùng [Điều Z nhớ](BO-NHO-CHUNG.md) |
 | Đặt báo thức | Z mở màn hình chọn giờ |
-| Bật, tắt, xóa báo thức bằng câu chat | Chưa có, làm trong mục Báo thức |
+| Bật, tắt, xóa báo thức bằng câu chat | Có từ 2.57.0, xem [Sửa cho ổn định](Z-ON-DINH.md) |
 | Giao việc cho AI lên Google Drive | Chưa có trong Chat |
 
 ## AI được chọn những việc nào

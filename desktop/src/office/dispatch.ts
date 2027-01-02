@@ -30,6 +30,25 @@ function choose(project: Project, skills: Office['skills'], body: string): Membe
   return matches.length === 1 ? matches[0] : undefined;
 }
 
+const plain = (s: string) => s.normalize('NFC').trim().replace(/^@/, '');
+
+// "Linh viết bài": tên đứng đầu câu, đúng cả dấu và chữ hoa, thì giao cho Linh.
+function leading(project: Project, text: string): Member | undefined {
+  const line = plain(text);
+  const found = project.members
+    .filter(m => plain(m.name) && line.startsWith(plain(m.name)) && /^[\s,]+\S/u.test(line.slice(plain(m.name).length)))
+    .sort((a, b) => plain(b.name).length - plain(a.name).length);
+  const first = found[0];
+  return first && found.filter(m => plain(m.name) === plain(first.name)).length === 1 ? first : undefined;
+}
+
+// "Viết bài: giới thiệu món mới" mở đầu bằng việc, không phải tên người. Một chữ
+// đứng riêng hoặc tên có ở dự án khác thì vẫn coi là tên để không giao nhầm.
+function isName(data: Office, name: string) {
+  return name.startsWith('@') || !/\s/.test(name) ||
+    data.projects.some(p => p.members.some(m => words(m.name) === words(name)));
+}
+
 export interface IncomingTask {
   projectId: string;
   botId: number;
@@ -62,10 +81,14 @@ export function dispatch(data: Office, input: IncomingTask) {
       const matches = project.members.filter(m => words(m.name) && words(m.name) === words(name));
       if (matches.length === 1) member = matches[0];
     }
-    if (!member) return { error: 'Chưa xác định được người nhận. Kiểm tra tên nhân viên trong dự án rồi gửi lại.' };
-    body = explicit[2]!.trim();
-    if (!body) return { error: 'Cần thêm nội dung sau tên người nhận.' };
-  } else member = choose(project, data.skills, body);
+    if (member) {
+      body = explicit[2]!.trim();
+      if (!body) return { error: 'Cần thêm nội dung sau tên người nhận.' };
+    } else if (isName(data, explicit[1]!.trim())) {
+      return { error: 'Chưa xác định được người nhận. Kiểm tra tên nhân viên trong dự án rồi gửi lại.' };
+    }
+  }
+  member ??= leading(project, body) ?? choose(project, data.skills, body);
 
   const title = body.replace(/\s+/gu, ' ').slice(0, 80).replace(/[\uD800-\uDBFF]$/, '').trim();
   updateOffice(data, {

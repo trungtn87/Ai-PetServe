@@ -12,10 +12,13 @@ import '../tasks/task_schedule.dart';
 import '../tasks/lunar.dart';
 import 'guess.dart';
 
+part 'agenda.dart';
+part 'alarm_commands.dart';
 part 'ideas.dart';
 part 'lunar_commands.dart';
 part 'offline_commands.dart';
 part 'phrases.dart';
+part 'reminder_days.dart';
 
 typedef Json = Map<String, dynamic>;
 
@@ -34,6 +37,7 @@ enum Kind {
   cancelCountdown,
   remaining,
   alarms,
+  alarmChange,
   money,
   desk,
   memory,
@@ -100,6 +104,7 @@ class StepDraft {
           validBusinessDate(data['date']);
     }
     if (taskChange && data['target'] == null) return false;
+    if (kind == Kind.alarmChange) return data['targets'] != null;
     if (reminderTime) {
       return at != null &&
           data['ambiguous'] != true &&
@@ -236,6 +241,10 @@ class Plan {
             : choice.$1,
       );
       item.data['ambiguous'] = choice.$2;
+      if (!choice.$2 && !item.repeating) {
+        final next = Planner.upcoming(choice.$1, createdAt, item.data);
+        if (next != choice.$1) item.setTime(next);
+      }
     }
     if (amount != null) money.single.data['amount'] = amount;
     if (!hasClock && amount == null) {
@@ -246,6 +255,13 @@ class Plan {
 }
 
 class Planner {
+  /// Lời nhắc không nói ngày mà giờ đó hôm nay đã qua thì là ngày mai. Áp dụng
+  /// lúc đặt thẻ và lúc chọn hoặc sửa giờ, [parse] chỉ đọc đúng giờ đã nói.
+  static DateTime upcoming(DateTime at, DateTime now, Json data) =>
+      data['implicitDate'] == true && !at.isAfter(now)
+      ? DateTime(at.year, at.month, at.day + 1, at.hour, at.minute)
+      : at;
+
   static final clock = RegExp(
     r'(?<![\p{L}\p{N}_])(\d{1,2})\s*(?:giờ|h(?![\p{L}])|:)[ ]*'
     r'(rưỡi|\d{1,2})?\s*(?:phút)?\s*(sáng|tối|chiều|trưa|đêm)?',
@@ -341,6 +357,48 @@ class Planner {
     return line;
   }
 
+  // Hai cách đặt dấu của cùng một chữ, và vài cách viết tắt của giờ phút.
+  static final _spelling = RegExp(
+    r'(?<!\p{L})(?:huỷ|xoá)(?!\p{L})',
+    unicode: true,
+  );
+  static final _shortHours = RegExp(r'(?<=^| )(\d{1,2}) ?h ?(\d{1,2})?(?= nữa)');
+  static final _shortMinutes = RegExp(
+    r"(?<=(?:^| )\d{1,4}) ?(?:p|ph|')(?= nữa(?: |,|$))|"
+    r"(?<=(?:^| )sau \d{1,4}) ?(?:p|ph|')(?= |,|$)",
+  );
+  // "Tuần sau 9 giờ" là 9 giờ của tuần sau, "sau 9 giờ sáng" là một giờ trong
+  // ngày. Cả hai đều không phải 9 giờ nữa.
+  static final _notDelay = RegExp(
+    r'(?<=(?:^| )(?:tuần|tháng) sau )(?=\d{1,2}(?: ?giờ| ?h| rưỡi|:\d))|'
+    r'(?<=^| )(?<!(?:tuần|tháng) )sau (?=\d{1,2} ?(?:giờ|h)(?: ?\d{1,2}(?: phút)?| rưỡi)? '
+    r'(?:sáng|trưa|chiều|tối|đêm)(?= |,|$))',
+  );
+  static final _before = RegExp(
+    r'(?<=^| |,)(\d{1,2}) ?(?:giờ|h) kém '
+    '(\\d{1,2}|$_twoDigits|$_digit)(?: phút)?(?= |,|\$)',
+  );
+
+  // "7 giờ kém 15" là 6 giờ 45.
+  static String _beforeHour(Match m) {
+    final hour = int.parse(m[1]!);
+    final minutes =
+        int.tryParse(m[2]!) ??
+        int.parse(
+          m[2]!.replaceAllMapped(
+            RegExp('^$_twoDigits\$|^$_digit\$'),
+            _numberValue,
+          ),
+        );
+    if (hour > 24 || minutes < 1 || minutes > 59) return m[0]!;
+    final earlier = switch (hour) {
+      0 => 23,
+      1 => 12,
+      _ => hour - 1,
+    };
+    return '$earlier giờ ${60 - minutes}';
+  }
+
   static String normalize(String text) {
     final line = _delays(
       InterpreterMode.command(text)
@@ -348,8 +406,19 @@ class Planner {
           .replaceAll(RegExp(r'\s+'), ' ')
           .trim()
           .replaceFirst(RegExp(r'[.?!]+$'), '')
+          .replaceAllMapped(
+            _spelling,
+            (m) => m[0] == 'huỷ' ? 'hủy' : 'xóa',
+          )
+          .replaceAllMapped(
+            _shortHours,
+            (m) => '${m[1]} giờ${m[2] == null ? '' : ' ${m[2]} phút'}',
+          )
+          .replaceAll(_shortMinutes, ' phút')
           .replaceAll(_delayHours, 'giờ')
-          .replaceAllMapped(_spokenNumber, _numberValue),
+          .replaceAllMapped(_spokenNumber, _numberValue)
+          .replaceAllMapped(_before, _beforeHour)
+          .replaceAll(_notDelay, 'lúc '),
     );
     return Phrases.reminder(
       line.replaceAllMapped(
@@ -444,7 +513,7 @@ class Planner {
       r'lưu |nhận |mở |phát |bật |tắt |dừng |tạm dừng|bài |chuyển |đếm |hẹn |'
       r'xem |liệt kê |bộ đếm|máy tính|giao |sao lưu|khôi phục|kiểm tra|cho |'
       r'phân tích |rút gọn |tóm tắt |viết |dịch |translate |giải thích |tải |trả |gửi |gọi |báo thức|z desk|hủy bộ đếm|tiếp tục nhạc|'
-      r'dem nguoc|hen gio|(?:mo|phat|bat|tat|tam dung|dung) nhac|xem bao thuc|bai (?:sau|truoc))';
+      r'xóa (?:báo thức|việc |nhắc )|dem nguoc|hen gio|(?:mo|phat|bat|tat|tam dung|dung) nhac|xem bao thuc|bai (?:sau|truoc))';
   static const _negation = r'(?:đừng|không|chớ|thôi|khỏi) (?:cần )?';
   static const _prefixedNegation =
       r'(?:(?:anh|tôi|mình|em|hãy|làm ơn|vui lòng|xin|giúp|'
@@ -509,8 +578,9 @@ class Planner {
   // Phần nào Z tự làm được thì cả câu vẫn do Z xử lý tại máy.
   static bool _acts(String part) =>
       _reminder.hasMatch(part) ||
-      _today.hasMatch(part) ||
+      AgendaSpan.read(part) != null ||
       _change.hasMatch(part) ||
+      AlarmCommands._change.hasMatch(part) ||
       _lunarIntent(part) ||
       RegExp('^(?:ghi nhớ |máy tính|z desk|giao .*máy tính)').hasMatch(part) ||
       OfflineCommands.protected(part) ||
@@ -561,16 +631,13 @@ class Planner {
   static StepDraft _manual(String text) =>
       StepDraft(Kind.unknown, text)..checked = false;
   static final _reminder = RegExp(
-    r'^(?:(?:hãy|chỉ|z ơi) )?(?:nhắc |đặt (?:lời )?nhắc |.{0,55} nhắc (?:anh|tôi|mình)|(?:mai|sáng|trưa|chiều|tối|đêm|ngày mai|hôm nay|lúc|vào|đến|cứ|mỗi|hàng|hằng|sau \d+ (?:giờ|phút|giây)|\d{1,2} ?(?:giờ|h|:)\S*|\d+ (?:tiếng|phút|giờ) (?:một|1) lần) .{0,45}nhắc |\d+ (?:tiếng|phút|giờ) (?:một|1) lần nhắc )',
+    r'^(?:(?:hãy|chỉ|z ơi) )?(?:nhắc |đặt (?:lời )?nhắc |.{0,55} nhắc (?:anh|tôi|mình)|(?:mai|sáng|trưa|chiều|tối|đêm|ngày mai|hôm nay|lúc|vào|đến|cứ|mỗi|hàng|hằng|thứ (?:hai|ba|tư|năm|sáu|bảy|[2-7])|chủ nhật|cuối tuần|tuần (?:sau|tới)|ngày (?:kia|mốt|\d\S*)|\d+ (?:ngày|tuần) nữa|mùng|rằm|giỗ|sau \d+ (?:giờ|phút|giây|ngày|tuần)|\d{1,2} ?(?:giờ|h|:)\S*|\d+ (?:tiếng|phút|giờ) (?:một|1) lần) .{0,45}nhắc |\d+ (?:tiếng|phút|giờ) (?:một|1) lần nhắc )',
   );
 
   // "Hàng ngày 23 giờ nhắc nhập thu chi": trước chữ nhắc chỉ có thời điểm, nên
   // phần sau là tên việc, không phải một khoản tiền.
   static final _timedReminder = RegExp(
     r'^(?:(?:nhắc|mỗi|hàng|hằng|ngày|tuần|tháng|năm|thứ (?:hai|ba|tư|năm|sáu|bảy|[2-7])|chủ nhật|sáng|trưa|chiều|tối|đêm|mai|hôm|nay|lúc|vào|đến|cứ|sau|thì|là|giờ|phút|giây|rưỡi|h|\d{1,2}(?:[:/]\d{1,2}|h\d{0,2})?),? )*nhắc ',
-  );
-  static final _today = RegExp(
-    r'^(?:hôm nay (?:còn |có )?việc gì|(?:xem|liệt kê) việc hôm nay)$',
   );
   static final _change = RegExp(
     r'^(xong việc|hoãn(?: việc| nhắc)?|sửa (?:việc|nhắc)|hủy (?:việc|nhắc)|dừng (?:việc|nhắc|chuỗi))(?: |$)(.*)$',
@@ -586,14 +653,16 @@ class Planner {
     '(?:thứ $_weekdayNumber|chủ nhật)'
     r'\s*(?:,|và |đến |tới |qua |[-–—])\s*'
     '(?:thứ $_weekdayNumber|chủ nhật|$_weekdayNumber)'
-    r'(?=\s|[,.;!?]|$)',
+    r'(?=\s|[,.;!?]|$)|'
+    // "Thứ 2 4 6", "thứ 246". Số đứng trước chữ giờ không phải là thứ.
+    r'thứ [2-7](?:[2-7]{1,5}|(?: [2-7](?! ?(?:giờ|h|:)))+)(?=\s|[,.;!?]|$)',
   );
   static final _bareWeekdays = RegExp(
     r'^(?:(?:mỗi|hằng|hàng|từ|vào) )?(?:thứ |chủ nhật|ngày thường|(?:các )?ngày làm việc|các ngày trong tuần)',
   );
   static final _relative = RegExp(r'sau (\d+) (phút|giờ|giây)');
 
-  static bool isToday(String line) => _today.hasMatch(line);
+  static bool isToday(String line) => AgendaSpan.read(line) == AgendaSpan.today;
 
   static bool isLocalTask(String input) {
     final text = normalize(input);
@@ -601,7 +670,11 @@ class Planner {
         .replaceFirst(_negative, '')
         .replaceFirst(RegExp(r'^cần '), '');
     if (_lunarIntent(positive)) return true;
-    if (_today.hasMatch(positive) || _change.hasMatch(positive)) return true;
+    if (AgendaSpan.read(positive) != null ||
+        _change.hasMatch(positive) ||
+        AlarmCommands.read(positive, DateTime.now()) != null) {
+      return true;
+    }
     if (RegExp('trả thẻ|trả nợ|moneyflow|tài chính').hasMatch(positive)) {
       return false;
     }
@@ -663,7 +736,8 @@ class Planner {
         .join(' ');
   }
 
-  static StepDraft _remind(String text, String original, DateTime now) {
+  static StepDraft _remind(String said, String original, DateTime now) {
+    final text = Days.hideNames(Days.written(said));
     if (_multipleWeekdays.hasMatch(text)) return _manual(_singleWeekdayNotice);
     if (Phrases.interval.hasMatch(text)) {
       return _manual(
@@ -675,6 +749,9 @@ class Planner {
         RegExp(r'^\s*(?:và|,)\s*(?:lúc |vào )?$')
             .hasMatch(text.substring(clocks[0].end, clocks[1].start))) {
       return _manual('Mỗi lời nhắc chỉ có một giờ. Hãy tạo riêng từng giờ.');
+    }
+    if (RegExp(r'(?:^| )hôm nay(?: và|,) (?:ngày )?mai(?= |$)').hasMatch(text)) {
+      return _manual('Mỗi lời nhắc chỉ có một ngày. Hãy tạo riêng từng ngày.');
     }
     final repeat = _repeatFields(text);
     if (repeat != null && repeat.isEmpty) {
@@ -695,14 +772,25 @@ class Planner {
       final day = int.parse(explicit?[1] ?? dayOfMonth![1]!);
       final month = explicit == null ? now.month : int.parse(explicit[2]!);
       final past = month < now.month || (month == now.month && day < now.day);
-      final year = explicit == null
-          ? now.year
-          : int.tryParse(explicit[3] ?? '') ?? now.year + (past ? 1 : 0);
-      date = DateTime(year, month, day);
-      if (date.day != day || date.month != month) {
+      final year = int.tryParse(explicit?[3] ?? '') ?? now.year;
+      // "Ngày 5" đã qua là ngày 5 tháng sau, "5/1" đã qua là năm sau.
+      date = explicit == null
+          ? DateTime(year, month + (past ? 1 : 0), day)
+          : DateTime(year + (explicit[3] == null && past ? 1 : 0), month, day);
+      if (date.day != day || explicit != null && date.month != month) {
         return _manual('Ngày nhắc không hợp lệ.');
       }
     }
+    final dated =
+        repeat != null ||
+        explicit != null ||
+        dayOfMonth != null && Days._monthDay.firstMatch(text) == null ||
+        tomorrow ||
+        relative != null ||
+        text.contains('hôm nay');
+    final chosen = dated ? null : Days.read(text, now);
+    if (chosen?.issue case final issue?) return _manual(issue);
+    if (chosen?.day case final day?) date = day;
     final timeText = text.replaceAll(
       RegExp(r'(?:^| )(?:ngày )?\d{1,2}/\d{1,2}(?:/\d{4})?(?= |$)'),
       ' ',
@@ -711,6 +799,7 @@ class Planner {
         explicit == null &&
         dayOfMonth == null &&
         !tomorrow &&
+        chosen?.day == null &&
         !text.contains('hôm nay');
     final when = time(timeText, now, civil: repeat != null);
     var title = text
@@ -718,12 +807,13 @@ class Planner {
           RegExp(r'^.*?nhắc\s*(?:cho |giúp )?(?:(?:anh|tôi|mình|em) )?'),
           '',
         )
+        .replaceAll(chosen?.said ?? _never, ' ')
         .replaceAll(_repeat, '')
         .replaceAll(_relative, '')
         .replaceAll(clock, '')
         .replaceAll(
           RegExp(
-            r'(?:^| )(?:vào|lúc|ngày mai|mai|hôm nay|sáng mai|chiều mai|tối mai|ngày \d{1,2}|(?:ngày )?\d{1,2}/\d{1,2}(?:/\d{4})?)(?= |$)',
+            r'(?:^| )(?:vào|lúc|(?<! ăn )(?:sáng|trưa|chiều|tối|đêm) (?:hôm nay|ngày mai|mai)|ngày mai|mai|hôm nay|ngày \d{1,2}|(?:ngày )?\d{1,2}/\d{1,2}(?:/\d{4})?)(?= |$)',
           ),
           ' ',
         )
@@ -743,6 +833,9 @@ class Planner {
           )
           .trim();
     }
+    title = Days.showNames(title).replaceAll(RegExp(r'\s+'), ' ').trim();
+    // "Nhắc mình sau 10 phút" không nói việc gì, Z vẫn hẹn được đúng lúc.
+    if (title.isEmpty && relative != null) title = 'đến giờ';
     final step = StepDraft(
       Kind.remind,
       _originalCase(title, original),
@@ -754,10 +847,13 @@ class Planner {
     );
     if (when != null) {
       final (at, ambiguous) = when;
-      final dated = relative != null || implicitDate
+      var once = relative != null || implicitDate
           ? at
           : DateTime(date.year, date.month, date.day, at.hour, at.minute);
-      step.setTime(repeat == null ? dated : nextTaskPreview(now, at, repeat));
+      if (chosen?.rolls == true && !once.isAfter(now)) {
+        once = DateTime(at.year, at.month, date.day + 7, at.hour, at.minute);
+      }
+      step.setTime(repeat == null ? once : nextTaskPreview(now, at, repeat));
       step.data['localTime'] = '${two(at.hour)}:${two(at.minute)}';
       step.data['ambiguous'] = ambiguous;
       if (relative != null) {
@@ -767,6 +863,47 @@ class Planner {
     return step;
   }
 
+  static final _never = RegExp(r'(?!)');
+
+  /// Ngày mới trong câu sửa: "8/1", "thứ 7", "ngày kia".
+  static DateTime? _editDay(String text, DateTime now) {
+    final written = RegExp(r'(?<=^| )(\d{1,2})/(\d{1,2})(?:/(\d{4}))?(?= |$)')
+        .firstMatch(text);
+    if (written == null) return Days.read(text, now).day;
+    final day = int.parse(written[1]!), month = int.parse(written[2]!);
+    final past = month < now.month || month == now.month && day < now.day;
+    final date = DateTime(
+      int.tryParse(written[3] ?? '') ?? now.year + (past ? 1 : 0),
+      month,
+      day,
+    );
+    return date.day == day && date.month == month ? date : null;
+  }
+
+  static final _snooze = RegExp(
+    r' (?:(?:sau|thêm|lại|khoảng) )*(?:(\d+) ?(?:phút|ph|p)|'
+    '(\\d+|$_number) ?(?:tiếng|giờ|h)(?: ?(rưỡi|\\d{1,2})(?: phút)?)?|'
+    r'(nửa) (?:tiếng|giờ))(?: nữa)?$',
+  );
+  static final _until = RegExp(r'^(.*) (?:đến|tới|sang|qua) (.+)$');
+
+  // Phần sau "đến", "sang" chỉ gồm ngày và giờ, nên là lúc nhắc mới.
+  static bool _onlyWhen(String text, DateTime now) {
+    final day = Days.read(text, now);
+    return day.issue == null &&
+        text
+            .replaceAll(day.said ?? _never, ' ')
+            .replaceAll(clock, ' ')
+            .replaceAll(
+              RegExp(
+                r'(?<=^| )(?:lúc|vào|ngày|mai|hôm nay|nay|sáng|trưa|chiều|tối|đêm|(?:ngày )?\d{1,2}/\d{1,2}(?:/\d{4})?)(?= |$)',
+              ),
+              ' ',
+            )
+            .trim()
+            .isEmpty;
+  }
+
   static StepDraft _taskChange(
     RegExpMatch match,
     String original,
@@ -774,7 +911,7 @@ class Planner {
   ) {
     var name = match[2]!.trim();
     final verb = match[1]!;
-    final kind = verb.startsWith('xong')
+    var kind = verb.startsWith('xong')
         ? Kind.taskDone
         : verb.startsWith('hoãn')
         ? Kind.taskSnooze
@@ -784,18 +921,44 @@ class Planner {
     final data = <String, dynamic>{'day': now.millisecondsSinceEpoch};
     (DateTime, bool)? when;
     if (kind == Kind.taskSnooze) {
-      final duration = RegExp(r' (?:sau )?(\d+) phút$').firstMatch(name);
-      if (duration != null) name = name.substring(0, duration.start).trim();
-      final minutes = int.tryParse(duration?[1] ?? '15') ?? 0;
-      if (minutes < 1 || minutes > 2147483647) {
-        return _manual('Nhập số phút hoãn hợp lệ.');
+      // "Hoãn gọi mẹ đến 8 giờ tối" là đổi giờ, không phải hoãn 15 phút.
+      final until = _until.firstMatch(' $name');
+      if (until != null && _onlyWhen(until[2]!, now)) {
+        if (!clock.hasMatch(until[2]!)) {
+          return _manual(
+            'Hoãn tới mấy giờ? Ví dụ “Hoãn việc gọi mẹ sang 8 giờ tối”.',
+          );
+        }
+        kind = Kind.taskEdit;
+        name = '${until[1]} sang ${until[2]}'.trim();
+      } else {
+        final duration = _snooze.firstMatch(' $name');
+        if (duration != null) {
+          name = ' $name'.substring(0, duration.start).trim();
+        }
+        final hours = duration?[2];
+        final minutes = duration == null
+            ? 15
+            : duration[4] != null
+            ? 30
+            : hours != null
+            ? Days._number(hours) * 60 +
+                  (duration[3] == 'rưỡi'
+                      ? 30
+                      : int.tryParse(duration[3] ?? '') ?? 0)
+            : int.tryParse(duration[1]!) ?? 0;
+        if (minutes < 1 || minutes > 2147483647) {
+          return _manual('Nhập số phút hoãn hợp lệ.');
+        }
+        data['minutes'] = minutes;
       }
-      data['minutes'] = minutes;
     }
     if (kind == Kind.taskEdit) {
-      final separator = RegExp(r' (?:thành|sang|lúc) ').firstMatch(name);
+      final separator =
+          RegExp(r' (?:thành|sang) ').firstMatch(name) ??
+          RegExp(r' lúc ').firstMatch(name);
       if (separator != null) {
-        final changes = name.substring(separator.end);
+        final changes = Days.written(name.substring(separator.end));
         if (_lunarIntent(changes)) {
           // Never let a partial solar match overwrite a lunar date.
           return _manual('Mở Sửa trong Việc để chọn ngày và tháng âm.');
@@ -809,13 +972,41 @@ class Planner {
         final rule = _repeatFields(changes);
         if (rule != null && rule.isEmpty) return _manual('Ghi rõ ngày lặp.');
         if (rule != null) data.addAll(rule);
+        if (rule == null &&
+            data['editDate'] != true &&
+            _onlyWhen(changes, now)) {
+          final day = _editDay(changes, now);
+          if (day != null && when == null) {
+            return _manual(
+              'Nói cả ngày và giờ mới, ví dụ “Sửa nhắc gọi mẹ sang 9 giờ sáng thứ 7”.',
+            );
+          }
+          if (day != null) {
+            final at = when!.$1;
+            when = (
+              DateTime(day.year, day.month, day.day, at.hour, at.minute),
+              when.$2,
+            );
+            data['editDate'] = true;
+          }
+        }
+        // "Dời gọi mẹ sang mai" không được đổi tên việc thành "mai".
+        if (when == null && rule == null && _onlyWhen(changes, now)) {
+          return _manual(
+            'Nói cả ngày và giờ mới, ví dụ “Sửa nhắc gọi mẹ sang 9 giờ sáng mai”.',
+          );
+        }
         if (when == null && rule == null) {
           data['newTitle'] = _originalCase(changes, original);
         }
         if (_relative.hasMatch(changes) && when != null) {
           data['editDelay'] = when.$1.difference(now).inMilliseconds;
         }
-        name = name.substring(0, separator.start).trim();
+        // "Sửa nhắc gọi mẹ lúc 9 giờ sang 10 giờ": giờ cũ không thuộc tên việc.
+        name = name
+            .substring(0, separator.start)
+            .replaceFirst(RegExp('(?: lúc)? ${clock.pattern}\$'), '')
+            .trim();
       }
     }
     if (name.isEmpty) return _manual('Ghi tên việc cần thay đổi.');
@@ -895,11 +1086,21 @@ class Planner {
 
   static bool createAlarm(String input) {
     final line = foldVietnamese(normalize(input));
-    return RegExp(r'^(?:hay )?(?:dat|tao|them|hen) bao thuc(?: |$)')
-            .hasMatch(line) &&
+    return RegExp(
+          r'^(?:hay )?(?:dat|tao|them|hen|cai|len|lap)(?: (?:cho|giup) (?:minh|toi|anh|em))?'
+          r'(?: (?:mot|1|cai|lich))* bao thuc(?: |$)|^bao thuc (?:luc )?\d',
+        ).hasMatch(line) &&
         !_delimiter.hasMatch(input) &&
         !sensitive(input) &&
         !OfflineCommands.protected(input);
+  }
+
+  /// Giờ đã nói khi nhờ đặt báo thức, để mở sẵn trên màn chọn giờ.
+  static String? alarmTime(String input) {
+    final when = time(input, DateTime.now());
+    return when == null || !clock.hasMatch(normalize(input))
+        ? null
+        : '${two(when.$1.hour)}:${two(when.$1.minute)}';
   }
 
   static bool _outside(String part) => RegExp(
@@ -1049,8 +1250,18 @@ class Planner {
         }
         continue;
       }
-      if (_today.hasMatch(s)) {
-        steps.add(StepDraft(Kind.tasksToday, 'Hôm nay còn việc gì?'));
+      if (AgendaSpan.read(s) case final span?) {
+        steps.add(
+          StepDraft(
+            Kind.tasksToday,
+            span.label,
+            data: {if (span != AgendaSpan.today) 'span': span.name},
+          ),
+        );
+        continue;
+      }
+      if (AlarmCommands.read(s, now) case final alarm?) {
+        steps.add(alarm);
         continue;
       }
       final change = _change.firstMatch(s);

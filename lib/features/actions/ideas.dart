@@ -114,12 +114,17 @@ abstract final class Ideas {
           .replaceAll(_inside, ' ')
           .replaceAll(RegExp(r'\s+'), ' ')
           .trim();
-      final step = rest.isEmpty
+      // "Tuần sau" chưa phải một ngày: giữ lại trong câu để người dùng ghi rõ.
+      final vague = Days._vague.firstMatch(rest)?[0] ?? '';
+      final plain = rest.replaceFirst(Days._vague, ' ').trim();
+      final step = plain.isEmpty
           ? null
-          : Planner._remind('nhắc $rest', said, DateTime.now());
+          : Planner._remind('nhắc $plain', said, DateTime.now());
       final title = step?.kind == Kind.remind ? step!.label : '';
       if (title.isNotEmpty && title.length <= 80) {
-        if (step!.at != null) {
+        if (vague.isNotEmpty) {
+          fill('Nhắc việc này lúc…', 'Nhắc $title $vague lúc ');
+        } else if (step!.at != null) {
           run('Nhắc $rest');
         } else if (seconds != null && seconds % 60 == 0) {
           run('Nhắc $title sau ${seconds ~/ 60} phút');

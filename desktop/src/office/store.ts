@@ -1,11 +1,14 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdir, open, readFile, rename, unlink, writeFile } from 'node:fs/promises';
+import { mkdir, open, readFile, rename, stat, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { dispatch, type IncomingTask } from './dispatch.js';
 import { defaultProtector, type Protector } from '../agent/secrets.js';
 import { serializeFile } from '../serialize.js';
 import { OfficeError, newOffice, officeSchema, officeView, updateOffice, type Office } from './model.js';
+
+/** Một lượt ghi sổ chỉ mất vài giây. Khóa cũ hơn mức này là của lần chạy đã tắt đột ngột. */
+const STALE_MS = 60_000;
 
 export function officeFile(config: string) {
   if (process.platform !== 'win32') return path.resolve(config) + '.office';
@@ -44,12 +47,31 @@ export class OfficeStore {
       try { handle = await open(lock, 'wx', 0o600); }
       catch (e) {
         if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
+        if (await this.abandoned(lock)) continue;
         if (Date.now() > deadline) throw new OfficeError('Sổ đang được ghi. Thử lại sau hoặc kiểm tra tệp khóa .lock nếu PC đã dừng đột ngột.');
         await sleep(50);
         continue;
       }
       try { return await run(); }
       finally { await handle.close(); await unlink(lock); }
+    }
+  }
+
+  /** Dọn khóa còn sót sau khi PC tắt giữa lúc ghi. Khóa đang dùng thì không đụng tới. */
+  private async abandoned(lock: string) {
+    const aside = lock + '.' + randomUUID();
+    try {
+      if (Date.now() - (await stat(lock)).mtimeMs < STALE_MS) return false;
+      // Dời đi rồi xem lại tuổi, vì tiến trình kia có thể vừa dọn xong và tạo khóa mới.
+      await rename(lock, aside);
+      if (Date.now() - (await stat(aside)).mtimeMs < STALE_MS) {
+        await rename(aside, lock);
+        return false;
+      }
+      await unlink(aside);
+      return true;
+    } catch {
+      return false;
     }
   }
 

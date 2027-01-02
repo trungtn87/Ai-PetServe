@@ -57,7 +57,44 @@ class _Music extends LocalMusic {
   }
 }
 
+class _Songs extends _Music {
+  _Songs(super.player);
+  @override
+  Future<List<MusicTrack>> visibleTracks() async => [
+    for (final name in ['Mưa xuân.mp3', 'Hát cho mẹ.mp3', 'Z.mp3'])
+      MusicTrack(name, name, Uri.file(name)),
+  ];
+}
+
 void main() {
+  test('“Phát bài hát X” tìm bài X, tên bài có chữ hát vẫn đúng', () async {
+    final music = _Songs(_Player());
+    addTearDown(music.libraryChanges.close);
+    expect(
+      await music.execute('title', 'hát Không có bài này'),
+      contains('chưa tìm thấy'),
+    );
+    // Bài tìm được thì chạy tới bước nạp bài của trình phát giả.
+    for (final title in ['hát Mưa xuân', 'hát cho mẹ', 'mưa xuân']) {
+      await expectLater(
+        music.execute('title', title),
+        throwsA(isA<UnimplementedError>()),
+        reason: title,
+      );
+    }
+  });
+
+  test('Hỏi đang phát bài gì không đổi trạng thái phát', () async {
+    final player = _Player();
+    final music = _Music(player);
+    addTearDown(music.libraryChanges.close);
+    expect(await music.execute('now'), 'Đang tạm dừng Z.');
+    player.playing = true;
+    expect(await music.execute('now'), 'Đang phát Z.');
+    expect(player.events, isEmpty);
+    expect(music.scans, 0);
+  });
+
   test(
     'Phát tiếp không quét lại thư viện, chỉ tua về đầu nếu đã hết bài',
     () async {

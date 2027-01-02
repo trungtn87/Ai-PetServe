@@ -1,5 +1,7 @@
 # PetServe Z · Lộ trình trợ lý cá nhân
 
+[Sửa các chức năng sẵn có cho chạy ổn định · 2.57.0+4101, Z Desk 0.12.0](owner/Z-ON-DINH.md) · Lời nhắc đúng ngày, không tạo giờ đã qua, xem việc mai và tuần sau, bật tắt xóa báo thức bằng câu chat, nhạc và Telegram tự nối lại. PR nháp, chờ thử điện thoại, PC và duyệt.
+
 [Z hỏi lại khi chưa hiểu câu · 2.56.0+4100, Z Desk 0.11.0](owner/Z-HOI-LAI.md) · Câu lạ thì AI đọc giúp, Z hiện thẻ “Mình hiểu là…” và chờ bấm Làm. Thiếu thông tin thì hỏi một câu kèm nút. Làm xong thì nhớ cách nói, lần sau không cần AI. Dán link YouTube trơn là PC tải nhạc. PR nháp, chưa thử với AI thật, chờ thử điện thoại, PC và duyệt.
 
 [Hẹn giờ và nhắc việc bằng câu nói thường ngày · 2.55.0+4099](owner/CAU-NOI-THUONG-NGAY.md) · Z hiểu “tạo bộ đếm ngược 15p liên tục 8 lượt” và “lên lịch nhắc… vào 23 hàng ngày”. AI không còn được báo đã làm việc mà máy chưa làm. PR nháp, chờ thử điện thoại và duyệt.

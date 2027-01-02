@@ -187,18 +187,20 @@ DateTime? toSolar(
   return null;
 }
 
+/// Theo thứ tự DateTime.weekday, bắt đầu từ thứ Hai.
+const weekdayNames = [
+  'Thứ Hai',
+  'Thứ Ba',
+  'Thứ Tư',
+  'Thứ Năm',
+  'Thứ Sáu',
+  'Thứ Bảy',
+  'Chủ nhật',
+];
+
 String homeDate(DateTime date) {
-  const weekdays = [
-    'Thứ Hai',
-    'Thứ Ba',
-    'Thứ Tư',
-    'Thứ Năm',
-    'Thứ Sáu',
-    'Thứ Bảy',
-    'Chủ nhật',
-  ];
   final l = toLunar(date);
-  final solar = '${weekdays[date.weekday - 1]} ${date.day}/${date.month}';
+  final solar = '${weekdayNames[date.weekday - 1]} ${date.day}/${date.month}';
   return l == null
       ? '$solar · Không đổi được'
       : '$solar · ${l.label} · ${l.canChi}';

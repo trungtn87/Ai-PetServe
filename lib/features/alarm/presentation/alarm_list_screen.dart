@@ -12,8 +12,12 @@ class AlarmListScreen extends StatefulWidget {
     super.key,
     required this.platform,
     this.create = false,
+    this.time,
   });
   final bool create;
+
+  /// Giờ HH:mm điền sẵn khi mở từ Chat.
+  final String? time;
   final AlarmPlatform platform;
   @override
   State<AlarmListScreen> createState() => _AlarmListScreenState();
@@ -39,7 +43,7 @@ class _AlarmListScreenState extends State<AlarmListScreen>
         }
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted && !_busy && ModalRoute.of(context)?.isCurrent == true) {
-            unawaited(_edit());
+            unawaited(_edit(null, widget.time));
           }
         });
       }),
@@ -110,8 +114,9 @@ class _AlarmListScreenState extends State<AlarmListScreen>
     }
   }
 
-  Future<void> _edit([Map<String, dynamic>? existing]) async {
-    final parsed = (existing?['time_hhmm'] as String? ?? '07:00').split(':');
+  Future<void> _edit([Map<String, dynamic>? existing, String? start]) async {
+    final parsed = (existing?['time_hhmm'] as String? ?? start ?? '07:00')
+        .split(':');
     final time = await showTimePicker(
       context: context,
       builder: (context, child) => Theme(data: alarmTheme(), child: child!),

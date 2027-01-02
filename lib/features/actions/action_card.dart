@@ -11,6 +11,8 @@ import 'coordinator.dart';
 import 'plan.dart';
 
 String _day(DateTime d) => '${two(d.day)}/${two(d.month)}/${d.year}';
+String _alarm(Object? row) =>
+    AlarmCommands.describe(Map<String, dynamic>.from(row as Map));
 String _localDate(String iso) => iso.split('-').reversed.join('/');
 
 /// A text editor also fits the floating window where a calendar often won't.
@@ -336,6 +338,8 @@ class ActionCard extends StatelessWidget {
         ? '${s.kind == Kind.expense ? "Chi" : "Thu"} · ${d["amount"] == null ? "Thiếu số tiền" : dong(d["amount"])}'
         : s.kind == Kind.remind
         ? 'Nhắc · ${s.label}'
+        : s.kind == Kind.alarmChange && d['targets'] is List
+        ? '${s.label} · ${(d['targets'] as List).map(_alarm).join(', ')}'
         : s.taskChange
         ? switch (s.kind) {
             Kind.taskDone => 'Xong · ${s.label}',
@@ -408,6 +412,7 @@ class ActionCard extends StatelessWidget {
                 ),
                 if (canEdit &&
                     !s.readOnly &&
+                    s.kind != Kind.alarmChange &&
                     (!s.taskChange ||
                         s.kind == Kind.taskEdit && d['target'] != null))
                   TextButton(
@@ -445,6 +450,18 @@ class ActionCard extends StatelessWidget {
                     ),
                   ),
                 ),
+            if (canEdit && s.kind == Kind.alarmChange && d['targets'] == null)
+              for (final item in d['matches'] as List? ?? const [])
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton(
+                    onPressed: () {
+                      edit.data['targets'] = [item];
+                      onEdit(next);
+                    },
+                    child: Text(_alarm(item)),
+                  ),
+                ),
             if (s.taskChange && d['target'] is Map)
               Text(
                 'Lịch đang chọn · ${stamp(DateTime.fromMillisecondsSinceEpoch(d['target']['at'] as int))}',
@@ -466,7 +483,7 @@ class ActionCard extends StatelessWidget {
                         edit.setTime(
                           s.repeating
                               ? nextTaskPreview(DateTime.now(), local, d)
-                              : local,
+                              : Planner.upcoming(local, DateTime.now(), d),
                         );
                         edit.data['localTime'] =
                             '${two(hour)}:${two(t.minute)}';

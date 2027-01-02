@@ -7,6 +7,7 @@ import 'package:moneyflow/finance.dart';
 
 import '../alarm/data/alarm_platform.dart';
 import '../alarm/domain/countdown_tool.dart';
+import '../alarm/domain/manage_alarm_tool.dart';
 import '../daily_dashboard/daily_data.dart';
 import '../memory/memory_repository.dart';
 import '../memory/sqlite_memory_repository.dart';
@@ -269,6 +270,13 @@ class ActionRunner {
   }
 
   Future<void> prepareTasks(Plan plan) async {
+    final alarms = plan.steps.where((step) => step.kind == Kind.alarmChange);
+    if (alarms.isNotEmpty) {
+      final rows = await platform.list();
+      for (final step in alarms) {
+        AlarmCommands.match(step, rows);
+      }
+    }
     final changes = plan.steps.where((step) => step.taskChange).toList();
     if (changes.isNotEmpty) {
       final rows = await reminders();
@@ -289,6 +297,21 @@ class ActionRunner {
       }
     }
     final newReminders = plan.steps.where((step) => step.kind == Kind.remind);
+    for (final step in newReminders) {
+      final at = step.at;
+      if (at == null ||
+          step.repeating ||
+          step.data['ambiguous'] == true ||
+          step.data['delayMs'] != null) {
+        continue;
+      }
+      final next = Planner.upcoming(
+        at,
+        DateTime.fromMillisecondsSinceEpoch(plan.created),
+        step.data,
+      );
+      if (next != at) step.setTime(next);
+    }
     if (newReminders.isNotEmpty && platform.supported) {
       final zone = await platform.invoke<String>('taskZone');
       for (final step in newReminders) {
@@ -499,6 +522,7 @@ class ActionRunner {
         final response = await dispatchMusicCommand(d['action'], d['value']);
         s.result = response.text;
         if (!response.isError &&
+            d['action'] != 'now' &&
             !RegExp('^(Đã |Đang phát |Nhạc đã tắt)').hasMatch(response.text)) {
           s.stage = Stage.retry;
           return;
@@ -533,6 +557,7 @@ class ActionRunner {
                 'rounds': d['rounds'],
                 'rest_seconds': d['restSeconds'],
                 'silence': d['silence'],
+                'control': ?d['control'],
               },
               current: current,
               confirm: (_) async => false,
@@ -565,6 +590,95 @@ class ActionRunner {
     s.stage = Stage.done;
   }
 
+  /// Các lần nhắc trong [span], kể cả việc lặp chưa tới lượt hôm nay.
+  Future<String> _agenda(AgendaSpan span) async {
+    final now = DateTime.now();
+    final range = span.range(now);
+    final rows = <(DateTime, String)>[];
+    for (final row in await reminders()) {
+      final at = range == null
+          ? DateTime.fromMillisecondsSinceEpoch(
+              (row['next_at'] ?? row['at']) as int,
+            )
+          : occurrence(row, range.$1, range.$2, now);
+      if (at == null || row['status'] != null && row['status'] != 'active') {
+        continue;
+      }
+      final repeat = repeatLabel(storedRule(row));
+      final day =
+          '${two(at.hour)}:${two(at.minute)} · ${two(at.day)}/${two(at.month)}';
+      rows.add((
+        at,
+        [
+          row['title'] as String,
+          day,
+          if (at.isBefore(now)) 'Đã lỡ',
+          if (repeat.isNotEmpty) repeat,
+        ].join(' · '),
+      ));
+    }
+    rows.sort((a, b) => a.$1.compareTo(b.$1));
+    if (rows.isEmpty) {
+      return switch (span) {
+        AgendaSpan.all => 'Không có việc nào đang chờ.',
+        AgendaSpan.tomorrow => 'Ngày mai chưa có lịch nhắc.',
+        AgendaSpan.after => 'Ngày kia chưa có lịch nhắc.',
+        AgendaSpan.week => 'Từ nay đến hết tuần chưa có lịch nhắc.',
+        AgendaSpan.nextWeek => 'Tuần sau chưa có lịch nhắc.',
+        AgendaSpan.today => 'Hôm nay bạn không còn việc nào.',
+      };
+    }
+    const most = 15;
+    return [
+      for (final row in rows.take(most)) row.$2,
+      if (rows.length > most) 'Còn ${rows.length - most} việc trong mục Việc.',
+    ].join('\n');
+  }
+
+  Future<void> _changeAlarms(StepDraft s) async {
+    final action = s.data['action'] as String;
+    final targets = [
+      for (final row in s.data['targets'] as List)
+        Map<String, dynamic>.from(row as Map),
+    ];
+    final tool = ManageAlarmTool(platform);
+    for (final alarm in targets) {
+      try {
+        await tool.execute({
+          'action': action == 'delete' ? 'delete' : 'toggle',
+          'alarm_id': alarm['id'],
+          'expectedRevision': alarm['revision'] ?? 0,
+          if (action != 'delete') 'enabled': action == 'on',
+        });
+      } catch (_) {
+        // Phần đọc lại bên dưới cho biết lịch nào chưa đổi.
+      }
+    }
+    // Đọc lại danh sách, chỉ báo xong khi Android đã đổi thật.
+    final after = {for (final row in await platform.list()) row['id']: row};
+    bool done(Json alarm) => switch (action) {
+      'delete' => !after.containsKey(alarm['id']),
+      'on' => after[alarm['id']]?['enabled'] == true,
+      _ => after[alarm['id']]?['enabled'] != true,
+    };
+    final left = targets.where((alarm) => !done(alarm)).toList();
+    if (left.isNotEmpty) {
+      s.stage = Stage.skipped;
+      s.result =
+          'Chưa đổi được báo thức ${left.map((a) => a['time_hhmm']).join(', ')}. '
+          '${action == 'on' ? 'Mở Báo thức để kiểm tra quyền rồi thử lại.' : 'Gửi lại lệnh để xem lịch mới.'}';
+      return;
+    }
+    final word = switch (action) {
+      'on' => 'bật',
+      'delete' => 'xóa',
+      _ => 'tắt',
+    };
+    s.result =
+        'Đã $word ${targets.length == 1 ? '' : '${targets.length} '}báo thức '
+        '${targets.map((a) => a['time_hhmm']).join(', ')}.';
+  }
+
   Future<void> _execute(
     StepDraft s,
     Plan p,
@@ -588,6 +702,8 @@ class ActionRunner {
         if (s.stage != Stage.running) return;
       case Kind.lunarAnswer:
         s.result = d['answer'] as String;
+      case Kind.tasksToday when d['span'] != null:
+        s.result = await _agenda(AgendaSpan.values.byName(d['span']));
       case Kind.tasksToday:
         final source = DailySource(platform: platform);
         final tasks = await source.tasks();
@@ -612,6 +728,9 @@ class ActionRunner {
           lines.add('Chưa đọc được MoneyFlow');
         }
         s.result = lines.join('\n');
+      case Kind.alarmChange:
+        await _changeAlarms(s);
+        if (s.stage != Stage.running) return;
       case Kind.taskDone:
       case Kind.taskSnooze:
       case Kind.taskStop:

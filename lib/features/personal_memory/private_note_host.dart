@@ -21,7 +21,12 @@ class PrivateNoteHost {
     IsolateNameServer.removePortNameMapping(_name);
     IsolateNameServer.registerPortWithName(_inbox.sendPort, _name);
     _inbox.listen((message) async {
-      if (message case (String? text, SendPort reply, int deadline)) {
+      if (message case (
+        String? text,
+        String? time,
+        SendPort reply,
+        int deadline,
+      )) {
         bool valid() =>
             !_disposed && DateTime.now().millisecondsSinceEpoch < deadline;
         while (valid() &&
@@ -35,7 +40,7 @@ class PrivateNoteHost {
           valid() &&
               nav != null &&
               (text == null
-                  ? await openAlarm(nav, valid)
+                  ? await openAlarm(nav, valid, time: time)
                   : await open(nav, text, valid)),
         );
       }
@@ -75,11 +80,12 @@ class PrivateNoteHost {
   }
 
   // Share the existing foreground/unlock guard. An alarm request carries
-  // no chat text across engines and can only open the manual editor.
+  // no chat text across engines, only the hour, and can only open the editor.
   static Future<bool> openAlarm(
     NavigatorState nav,
-    bool Function() valid,
-  ) async {
+    bool Function() valid, {
+    String? time,
+  }) async {
     if (!await DailySource().available() ||
         !valid() ||
         !nav.mounted ||
@@ -89,8 +95,11 @@ class PrivateNoteHost {
     unawaited(
       nav.push<void>(
         MaterialPageRoute(
-          builder: (_) =>
-              AlarmListScreen(platform: AlarmPlatform.instance, create: true),
+          builder: (_) => AlarmListScreen(
+            platform: AlarmPlatform.instance,
+            create: true,
+            time: time,
+          ),
         ),
       ),
     );
@@ -100,28 +109,42 @@ class PrivateNoteHost {
   static Future<bool> handoff(String text, Future<bool> Function() openApp) =>
       _handoff(text, openApp);
 
-  static Future<bool> handoffAlarm(Future<bool> Function() openApp) =>
-      _handoff(null, openApp);
+  static Future<bool> handoffAlarm(
+    Future<bool> Function() openApp, {
+    String? time,
+  }) => _handoff(null, openApp, time: time);
 
   static Future<bool> _handoff(
     String? text,
-    Future<bool> Function() openApp,
-  ) async {
+    Future<bool> Function() openApp, {
+    String? time,
+  }) async {
     if (!await DailySource().available() || !await openApp()) return false;
     final reply = ReceivePort();
     try {
       final deadline = DateTime.now().add(const Duration(seconds: 4));
-      while (true) {
-        final remaining = deadline.difference(DateTime.now());
-        if (remaining <= Duration.zero) return false;
+      final answer = reply.first;
+      SendPort? asked;
+      // App vừa được mở lại thì cổng cũ không còn ai nghe. Hễ cổng đổi thì gửi
+      // lại cho cổng mới, người nhận cũ đã mất nên không mở hai lần.
+      while (DateTime.now().isBefore(deadline)) {
         final port = IsolateNameServer.lookupPortByName(_name);
-        if (port != null) {
-          port.send((text, reply.sendPort, deadline.millisecondsSinceEpoch));
-          return await reply.first.timeout(remaining, onTimeout: () => false) ==
-              true;
+        if (port != null && port != asked) {
+          asked = port;
+          port.send((
+            text,
+            time,
+            reply.sendPort,
+            deadline.millisecondsSinceEpoch,
+          ));
         }
-        await Future<void>.delayed(const Duration(milliseconds: 50));
+        final opened = await answer.timeout(
+          const Duration(milliseconds: 50),
+          onTimeout: () => null,
+        );
+        if (opened != null) return opened == true;
       }
+      return false;
     } finally {
       reply.close();
     }

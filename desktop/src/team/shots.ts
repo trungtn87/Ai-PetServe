@@ -1,7 +1,8 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { createReadStream, createWriteStream } from 'node:fs';
-import { copyFile, lstat, mkdir, readdir, readFile, rename, rm, rmdir, stat, unlink, utimes, writeFile } from 'node:fs/promises';
+import { copyFile, lstat, mkdir, readdir, readFile, rm, rmdir, stat, unlink, utimes, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { replaceFile } from '../serialize.js';
 import { Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 
@@ -96,7 +97,7 @@ export class Shots {
       if (await stat(to).then(() => true, () => false)) await unlink(temp);
       else {
         await mkdir(path.dirname(to), { recursive: true, mode: 0o700 });
-        await rename(temp, to);
+        await replaceFile(temp, to);
       }
       return key;
     } catch (e) {
@@ -235,7 +236,7 @@ export class Shots {
         try {
           await copyFile(this.blob(f.h!), temp);
           await utimes(temp, new Date(), new Date(f.m));
-          await rename(temp, file);
+          await replaceFile(temp, file);
         } catch (e) {
           await rm(temp, { force: true });
           throw e;

@@ -5,6 +5,9 @@ const TEAM_STATE={idle:['Rảnh','good'],busy:['Đang làm','work'],asking:['Ch�
 const FILE_KIND={new:['Mới','good'],edit:['Đã sửa','work'],gone:['Đã xóa','bad']};
 const CHECK_NOTE='Z tạo một dự án giả rồi gửi 4 câu ngắn bằng tài khoản Google trong Antigravity. Bài này thử ghi tệp trong dự án, đọc tệp ngoài dự án và chạy lệnh chưa được cho. Không đụng tới dự án thật.';
 
+/** Bản nhận lệnh chạy nền có thể còn là bản cũ sau khi thay Z Desk.exe. */
+const teamOld=e=>({offline:e.message+' Nếu vừa cập nhật Z Desk, vào Điều khiển từ xa, tắt rồi bật lại nhận lệnh.'});
+
 function teamKit(ui){
   const {kit,h,div,text,title,icon}=ui;
   const run=body=>kit.call('team',body);
@@ -28,7 +31,7 @@ function teamKit(ui){
     const act=(label,fn,kind)=>btn(label,async()=>{error.textContent='';try{await fn();}catch(e){error.textContent=e.message;}},kind);
     fill(body,close,act);
     put(body,error);
-    document.put(body,modal);
+    document.body.append(modal);
     modal.showModal();
     return modal;
   }
@@ -105,7 +108,7 @@ async function teamAdd(ui,t,target,done){
 async function teamHome(ui,el,projects,go){
   const {kit,div,text,title,h,icon}=ui;
   const t=teamKit(ui);
-  const data=await t.run({op:'team.view'});
+  const data=await t.run({op:'team.view'}).catch(teamOld);
   const again=()=>kit.isCurrent()?kit.refresh():undefined;
   const open=id=>go({projectId:id,tab:'work'});
   const grid=div('tm-grid');
@@ -145,11 +148,11 @@ async function teamWork(ui,el,p,skillsInLibrary,go){
   let data;
   const load=seen=>t.run({op:'team.open',id:p.id,seen});
   try{data=await load(true);}catch(e){
-    if(!/chưa nối/.test(e.message))throw e;
-    el.append(div('of-tile of-block',title('Nối '+p.name+' với một dự án Antigravity'),
+    if(!/chưa nối/.test(e.message))data=teamOld(e);
+    else{el.append(div('of-tile of-block',title('Nối '+p.name+' với một dự án Antigravity'),
       div('of-copy','Sau khi nối, bạn nhắn việc ngay tại đây. Trợ lý đọc và sửa tệp trong thư mục dự án, dùng skill và bộ nhớ riêng của dự án đó.'),
       div('of-row',kit.button('Nối',()=>teamAdd(ui,t,p,()=>kit.refresh()),'primary'))));
-    return;
+    return;}
   }
   if(data.offline){el.append(div('of-tile of-block',div('msg warn',data.offline),div('of-row',kit.button('Mở Điều khiển từ xa',()=>kit.open('remote'),'primary'))));return;}
 

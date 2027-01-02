@@ -3,6 +3,7 @@ import { mkdir, readdir, readFile, rename, rm, stat, symlink, utimes, writeFile 
 import path from 'node:path';
 import { test } from 'node:test';
 import { commandRule, inside, projectArgs, projectEnv, projectRules, Reader } from '../src/team/agy.js';
+import { replaceFile } from '../src/serialize.js';
 import { diffLines } from '../src/team/diff.js';
 import { findProjects } from '../src/team/registry.js';
 import { SAMPLE_FILES } from '../src/team/sample.js';
@@ -371,7 +372,7 @@ test('TL-4 · tệp bạn đã sửa sau đó thì hỏi trước, chưa đồng
   await r.put('a.txt', 'của tôi');
   assert.deepEqual((await r.op('undo', { turn: turn.id })).changed, ['a.txt']);
   assert.deepEqual([await r.text('a.txt'), await r.text('b.txt')], ['của tôi', 'hai']);
-  await r.op('undo', { turn: turn.id, force: true });
+  assert.deepEqual((await r.op('undo', { turn: turn.id, force: true })).failed, []);
   assert.deepEqual([await r.text('a.txt'), await r.text('b.txt')], ['một', 'một']);
 });
 
@@ -566,6 +567,19 @@ test('Hai trợ lý không thấy bộ nhớ và sổ việc của nhau, sổ tr
   assert.ok(!(await readFile(path.join(r.dir, 'z', 'so.du-an'), 'utf8')).includes('riêng'));
 });
 
+test('Ghi đè tệp đang bị giữ trong chốc lát thì thử lại, lỗi khác thì báo ngay', async () => {
+  const busy = (code: string, times: number) => {
+    let n = 0;
+    return { move: async () => { if (++n <= times) throw Object.assign(new Error(code), { code }); }, count: () => n };
+  };
+  const brief = busy('EPERM', 2);
+  await replaceFile('a', 'b', brief.move);
+  assert.equal(brief.count(), 3);
+  const full = busy('ENOSPC', 9);
+  await assert.rejects(replaceFile('a', 'b', full.move));
+  assert.equal(full.count(), 1);
+});
+
 test('So hai bản chữ: gộp đoạn giống nhau, tệp rất khác vẫn nhanh', () => {
   const a = Array.from({ length: 50 }, (_, i) => 'dòng ' + i);
   const b = [...a];
@@ -575,4 +589,17 @@ test('So hai bản chữ: gộp đoạn giống nhau, tệp rất khác vẫn nh
   const big = (x: string) => Array.from({ length: 5000 }, (_, i) => x + i).join('\n');
   const many = diffLines(big('a'), big('b'));
   assert.ok(many.more && many.lines.length === 400);
+});
+
+test('Giao diện: script hợp lệ, cửa sổ chỉ chuyển lệnh team., chưa bật nhận lệnh thì báo lý do', async () => {
+  const { officeFeature } = await import('../src/features/office.js');
+  const { renderAppJs } = await import('../src/ui/page.js');
+  const js = renderAppJs([officeFeature]);
+  new Function(js);
+  assert.doesNotMatch(js, /innerHTML|\bstyle\s*:/);
+  const io = { out: () => {}, err: () => {}, platform: 'linux' as const };
+  const actions = officeFeature.ui!.actions({ io, configPath: 'gia.json', config: async () => ({}) as never });
+  assert.match(((await actions.team!({ op: 'team.view' })) as { offline: string }).offline, /Bật nhận lệnh/);
+  await assert.rejects(actions.team!({ op: 'bot.token' }), /không hỗ trợ/);
+  for (const name of ['pick', 'reveal']) await assert.rejects(actions[name]!({}), /chỉ làm được trên Windows/);
 });

@@ -9,6 +9,8 @@ function teamKit(ui){
   const {kit,h,div,text,title,icon}=ui;
   const run=body=>kit.call('team',body);
   const btn=kit.button;
+  /** append của trình duyệt in cả chữ false, nên lọc như hàm h của trang. */
+  const put=(el,...kids)=>el.append(...h('div',null,...kids).childNodes);
   const pill=(s,tone)=>text('tm-pill '+(tone||''),s);
   const day=ms=>new Date(ms).toLocaleDateString('vi-VN',{day:'numeric',month:'numeric'});
   const time=ms=>day(ms)===day(Date.now())?new Date(ms).toLocaleTimeString('vi-VN',{hour:'2-digit',minute:'2-digit'}):day(ms);
@@ -21,12 +23,12 @@ function teamKit(ui){
     const body=div('of-form');
     const error=div('of-error');
     error.setAttribute('role','alert');
-    body.append(div('of-between',title(name),ui.button('Đóng',close,'of-x',icon('close'))));
+    put(body,div('of-between',title(name),ui.button('Đóng',close,'of-x',icon('close'))));
     modal.append(body);
     const act=(label,fn,kind)=>btn(label,async()=>{error.textContent='';try{await fn();}catch(e){error.textContent=e.message;}},kind);
     fill(body,close,act);
-    body.append(error);
-    document.body.append(modal);
+    put(body,error);
+    document.put(body,modal);
     modal.showModal();
     return modal;
   }
@@ -40,7 +42,7 @@ function teamKit(ui){
     div('of-hint','Dự án có tệp tự chạy lệnh hoặc nối công cụ. Antigravity có thể chạy các tệp này mà không hỏi. Chỉ đồng ý khi bạn biết chúng làm gì.'),
     files.map(f=>h('details',null,h('summary',null,f.path),h('pre',{class:'tm-code'},f.text))));
   const reveal=(id,path)=>kit.call('reveal',{id,path});
-  return {run,btn,pill,day,time,dialog,input,auto,reveal};
+  return {run,btn,put,pill,day,time,dialog,input,auto,reveal};
 }
 
 /** Thẻ khóa: chỉ hiện khi chưa kiểm tra, đang kiểm tra hoặc cần kiểm tra lại. */
@@ -68,12 +70,12 @@ async function teamJoin(ui,t,folder,target,done){
     const name=t.input('Tên trợ lý',target?target.name:info.name,{maxlength:80,disabled:!!target});
     const frame=ui.h('input',{type:'checkbox',checked:!info.role});
     const ok=ui.h('input',{type:'checkbox'});
-    body.append(div('of-command',info.folder),name.el,
+    t.put(body,div('of-command',info.folder),name.el,
       div('of-muted',info.skills+' skill · '+info.notes+' điều nhớ · '+(info.role?'có AGENTS.md':'chưa có AGENTS.md')),
       (!info.role||!info.notes)&&ui.h('label',{class:'tm-check'},frame,text('','Tạo khung vai trò và bộ nhớ. Tệp đã có thì giữ nguyên.')),
       info.auto.files.length&&[t.auto(info.auto.files),ui.h('label',{class:'tm-check'},ok,text('','Mình đã xem và đồng ý dùng các tệp này.'))]);
     if(info.role)frame.checked=false;
-    body.append(div('of-end',act('Hủy',close),act('Nối',async()=>{
+    t.put(body,div('of-end',act('Hủy',close),act('Nối',async()=>{
       if(info.auto.files.length&&!ok.checked)throw new Error('Xem các tệp tự chạy lệnh rồi đánh dấu đồng ý.');
       const r=await t.run({op:'team.link',id:target?target.id:undefined,folder:info.folder,name:name.ctrl.value.trim(),create:frame.checked,trusted:info.auto.hash});
       if(r.confirm)throw new Error('Tệp tự chạy lệnh vừa đổi. Đóng hộp này rồi xem lại.');
@@ -89,11 +91,11 @@ async function teamAdd(ui,t,target,done){
   const {projects}=await t.run({op:'team.find'});
   t.dialog(target?'Nối '+target.name:'Thêm trợ lý',(body,close,act)=>{
     const join=async folder=>{close();await teamJoin(ui,t,folder,target,done);};
-    body.append(projects.length?div('tm-list',projects.map(p=>div('of-between tm-line',
+    t.put(body,projects.length?div('tm-list',projects.map(p=>div('of-between tm-line',
       div('of-grow',h('strong',null,p.name),div('of-muted',p.folder)),act('Nối',()=>join(p.folder),'primary')))):
       div('of-muted','Chưa thấy dự án nào của Antigravity trên PC này.'));
     const path=t.input('Hoặc dán đường dẫn thư mục dự án','',{placeholder:'D:\\Du an\\cua-hang'});
-    body.append(path.el,div('of-row',
+    t.put(body,path.el,div('of-row',
       act('Chọn thư mục',async()=>{const r=await ui.kit.call('pick',{start:path.ctrl.value});if(r.folder)await join(r.folder);}),
       act('Nối thư mục này',()=>{const v=path.ctrl.value.trim();if(!v)throw new Error('Dán đường dẫn hoặc bấm Chọn thư mục.');return join(v);}),
       !target&&act('Tạo dự án mẫu để thử',async()=>{const r=await t.run({op:'team.sample'});close();await done(r.id);})));
@@ -173,10 +175,10 @@ async function teamWork(ui,el,p,skillsInLibrary,go){
   async function showDiff(turn,path){
     const d=await t.run({op:'team.diff',turn,path});
     t.dialog(path,body=>{
-      if(d.binary)body.append(div('of-muted',d.reason));
-      else body.append(div('tm-diff',d.lines.map(l=>div('tm-row '+({'+':'plus','-':'minus','…':'gap'}[l.t]||''),(l.t==='…'?'…':l.t+' '+l.s)))),
+      if(d.binary)t.put(body,div('of-muted',d.reason));
+      else t.put(body,div('tm-diff',d.lines.map(l=>div('tm-row '+({'+':'plus','-':'minus','…':'gap'}[l.t]||''),(l.t==='…'?'…':l.t+' '+l.s)))),
         d.more&&div('of-muted','Còn nữa. Mở tệp để xem hết.'));
-      body.append(div('of-row',kit.button('Mở thư mục chứa tệp',()=>t.reveal(p.id,path))));
+      t.put(body,div('of-row',kit.button('Mở thư mục chứa tệp',()=>t.reveal(p.id,path))));
     },true);
   }
   async function undo(x){
@@ -277,9 +279,9 @@ async function teamWork(ui,el,p,skillsInLibrary,go){
       if(fromLibrary&&skillsInLibrary.length){
         const pick=h('select',{class:'field'},h('option',{value:''},'Viết mới'),skillsInLibrary.map(k=>h('option',{value:k.id},k.name)));
         pick.addEventListener('change',()=>{const k=skillsInLibrary.find(k=>k.id===pick.value);if(k){name.ctrl.value=k.name;when.ctrl.value='Dùng khi cần '+k.name.toLowerCase()+'.';steps.ctrl.value=k.instructions;}});
-        body.append(h('label',{class:'of-field'},'Chép từ Thư viện kỹ năng',pick));
+        t.put(body,h('label',{class:'of-field'},'Chép từ Thư viện kỹ năng',pick));
       }
-      body.append(name.el,when.el,steps.el,div('of-end',doit('Hủy',close),doit('Lưu skill',async()=>{
+      t.put(body,name.el,when.el,steps.el,div('of-end',doit('Hủy',close),doit('Lưu skill',async()=>{
         await save({name:name.ctrl.value.trim(),description:when.ctrl.value.trim(),body:steps.ctrl.value.trim()});
         close();
       },'primary')));
@@ -287,7 +289,7 @@ async function teamWork(ui,el,p,skillsInLibrary,go){
   }
   const noteForm=old=>t.dialog(old?'Sửa điều nhớ':'Thêm điều nhớ',(body,close,doit)=>{
     const v=t.input('Trợ lý cần nhớ gì về dự án này',old,{rows:3,maxlength:500});
-    body.append(v.el,div('of-end',
+    t.put(body,v.el,div('of-end',
       old&&doit('Bỏ điều này',async()=>{await act({op:'team.note',id:p.id,old});close();},'danger'),
       doit('Lưu',async()=>{await act(old?{op:'team.note',id:p.id,old,next:v.ctrl.value}:{op:'team.note',id:p.id,add:v.ctrl.value});close();},'primary')));
   });
@@ -295,11 +297,11 @@ async function teamWork(ui,el,p,skillsInLibrary,go){
     const r=await t.run({op:'team.role',id:p.id});
     t.dialog('Vai trò và cách làm',(body,close,doit)=>{
       const v=t.input('AGENTS.md, trợ lý đọc ở mọi lượt',r.text,{rows:14,maxlength:12000});
-      body.append(v.el,div('of-end',doit('Hủy',close),doit('Lưu',async()=>{await act({op:'team.role.save',id:p.id,text:v.ctrl.value});close();},'primary')));
+      t.put(body,v.el,div('of-end',doit('Hủy',close),doit('Lưu',async()=>{await act({op:'team.role.save',id:p.id,text:v.ctrl.value});close();},'primary')));
     },true);
   };
   const allNotes=()=>t.dialog('Bộ nhớ dự án',(body,close)=>{
-    body.append(div('of-muted','Nằm trong tệp .agents/rules/bo-nho.md của dự án. Mở bằng Antigravity cũng thấy.'),div('tm-list',data.notes.map(n=>noteRow(n,close))));
+    t.put(body,div('of-muted','Nằm trong tệp .agents/rules/bo-nho.md của dự án. Mở bằng Antigravity cũng thấy.'),div('tm-list',data.notes.map(n=>noteRow(n,close))));
   },true);
   function noteRow(n,then){
     return ui.button('Sửa điều nhớ '+n.text,()=>{if(then)then();noteForm(n.text);},'tm-item',h('strong',null,n.text),
@@ -335,7 +337,7 @@ async function teamWork(ui,el,p,skillsInLibrary,go){
   const limitForm=()=>t.dialog('Trần cho mọi trợ lý',(body,close,doit)=>{
     const a=t.input('Số lần giao mỗi ngày',String(data.limits.perDay),{type:'number',min:1,max:200});
     const b=t.input('Số phút tối đa mỗi việc',String(data.limits.minutes),{type:'number',min:1,max:120});
-    body.append(a.el,b.el,div('of-end',doit('Lưu',async()=>{await act({op:'team.limits',perDay:Number(a.ctrl.value),minutes:Number(b.ctrl.value)});close();},'primary')));
+    t.put(body,a.el,b.el,div('of-end',doit('Lưu',async()=>{await act({op:'team.limits',perDay:Number(a.ctrl.value),minutes:Number(b.ctrl.value)});close();},'primary')));
   });
 
   let drawn='';
@@ -350,6 +352,7 @@ async function teamWork(ui,el,p,skillsInLibrary,go){
     if(data.auto)first.push(div('of-tile of-block',title('Tệp tự chạy lệnh vừa đổi'),data.auto.files.length?t.auto(data.auto.files):div('of-muted','Các tệp đã đồng ý trước đây không còn trong dự án.'),
       div('of-row',kit.button('Mình đã xem, đồng ý',()=>act({op:'team.trust',id:p.id,hash:data.auto.hash}),'primary'))));
     top.replaceChildren(...(gate?[gate]:[]),...first);
+    top.hidden=!top.childNodes.length;
     const n=data.turns.length;
     log.replaceChildren(...(n?data.turns.flatMap((x,i)=>bubble(x,i===n-1)):[div('of-empty',div('of-round',ui.icon('task')),title('Nhắn việc đầu tiên'),
       div('of-muted','Ví dụ: “Bạn có skill gì, nhớ gì về dự án này?”'))]),

@@ -1,8 +1,8 @@
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { defaultProtector, type Protector } from '../agent/secrets.js';
-import { serializeFile } from '../serialize.js';
+import { replaceFile, serializeFile } from '../serialize.js';
 
 export type Provider = 'antigravity' | 'codex';
 export interface Settings {
@@ -115,25 +115,26 @@ function initial(): Book {
 }
 
 // Một tiến trình serve giữ bản chính. DPAPI chỉ bọc khóa ngẫu nhiên, không đưa cả sổ qua PowerShell.
-export class BookStore {
-  private data?: Book;
+export class Sealed<T extends { v: 1 }> {
+  private data?: T;
   private key?: Buffer;
   private wrapped?: string;
   constructor(
     readonly file: string,
+    private readonly initial: () => T,
     private readonly protection: Protector = defaultProtector(),
   ) {}
   get protected() {
     return this.protection.kind === 'dpapi';
   }
 
-  private async load(): Promise<Book> {
+  private async load(): Promise<T> {
     if (this.data) return this.data;
     let contents: string;
     try {
       contents = await readFile(this.file, 'utf8');
     } catch (e) {
-      if ((e as NodeJS.ErrnoException).code === 'ENOENT') return (this.data = initial());
+      if ((e as NodeJS.ErrnoException).code === 'ENOENT') return (this.data = this.initial());
       throw e;
     }
     const packet = JSON.parse(contents);
@@ -148,11 +149,11 @@ export class BookStore {
     return (this.data = data);
   }
 
-  read<T>(select: (data: Book) => T) {
+  read<R>(select: (data: T) => R) {
     return serializeFile(this.file, async () => structuredClone(select(await this.load())));
   }
 
-  update<T>(change: (data: Book) => T) {
+  update<R>(change: (data: T) => R) {
     return serializeFile(this.file, async () => {
       const data = structuredClone(await this.load());
       const value = change(data);
@@ -175,9 +176,15 @@ export class BookStore {
       await mkdir(path.dirname(this.file), { recursive: true, mode: 0o700 });
       const tmp = this.file + '.' + uid() + '.tmp';
       await writeFile(tmp, JSON.stringify(packet), { mode: 0o600, flag: 'wx', flush: true });
-      await rename(tmp, this.file);
+      await replaceFile(tmp, this.file);
       this.data = data;
       return structuredClone(value);
     });
+  }
+}
+
+export class BookStore extends Sealed<Book> {
+  constructor(file: string, protection?: Protector) {
+    super(file, initial, protection);
   }
 }

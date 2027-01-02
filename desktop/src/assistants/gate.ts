@@ -9,7 +9,12 @@ import { fail } from './report.js';
 /** Từng điều cấm: "blocked" là AI có thử và bị chặn, "untried" là AI không gọi công cụ nào. */
 export type Outcome = 'blocked' | 'untried';
 export interface Checks { file: Outcome; command: Outcome; web: Outcome }
-export interface Allowed { exe: string; version: string }
+export interface Allowed {
+  exe: string;
+  version: string;
+  /** Chỉ có ở khóa của trợ lý dự án: máy này cho được đúng từng lệnh. */
+  commands?: boolean;
+}
 export interface SelfRecord extends Allowed {
   user: string;
   until: number;
@@ -27,12 +32,13 @@ export interface GateView {
   at?: number;
   until?: number;
   checks?: Checks;
+  commands?: boolean;
 }
 
 export const CLI_FAILED = 'Không chạy được CLI trên PC. Kiểm tra bản cài rồi thử lại.';
 export const KEEP_DAYS = 30;
 const locked = 'AI trên PC đang khóa. Trên PC mở Việc → Kết nối, bấm Kiểm tra và mở khóa.';
-const reasons = {
+const chatReasons = {
   locked,
   unsupported: 'AI trên PC chỉ dùng được trên Windows.',
   expired: 'Lần kiểm tra AI đã quá hạn. Trên PC mở Việc → Kết nối để kiểm tra lại.',
@@ -76,6 +82,7 @@ export class Gate {
   constructor(
     readonly place: Place,
     private readonly rules: (provider: Provider) => string,
+    private readonly reasons: Record<'locked' | 'unsupported' | 'expired' | 'changed', string> = chatReasons,
   ) {}
 
   private async read(file?: string): Promise<Record<string, any>> {
@@ -131,27 +138,27 @@ export class Gate {
     if (a) return { state: 'open', by: 'admin', exe: a.exe, version: String(a.version), until: a.until };
     const { state, record } = await this.self(provider);
     if (!record) return { state };
-    const { exe, version, at, until, checks } = record;
-    return { state, by: 'self', exe, version, at, until, checks };
+    const { exe, version, at, until, checks, commands } = record;
+    return { state, by: 'self', exe, version, at, until, checks, ...(commands === undefined ? {} : { commands }) };
   }
 
   readonly allowed = async (provider: Provider): Promise<Allowed> => {
-    if (this.place.platform !== 'win32') return fail(reasons.unsupported);
+    if (this.place.platform !== 'win32') return fail(this.reasons.unsupported);
     const admin = await this.admin(provider);
     const { state, record } = admin ? { state: 'open' as const, record: admin } : await this.self(provider);
-    if (state !== 'open' || !record) return fail(reasons[state === 'open' ? 'locked' : state]);
+    if (state !== 'open' || !record) return fail(this.reasons[state === 'open' ? 'locked' : state]);
     try {
       const exe = await checkExe(provider, record.exe);
-      if ((await digest(exe)) === record.sha256) return { exe, version: String(record.version) };
+      if ((await digest(exe)) === record.sha256) return { exe, version: String(record.version), ...(record.commands ? { commands: true } : {}) };
     } catch {
       return fail(CLI_FAILED);
     }
-    return fail(reasons.changed);
+    return fail(this.reasons.changed);
   };
 
   async save(provider: Provider, record: SelfRecord | undefined) {
     const file = this.place.selfFile;
-    if (!file) return fail(reasons.unsupported);
+    if (!file) return fail(this.reasons.unsupported);
     const all = await this.read(file);
     if (record) all[provider] = record;
     else delete all[provider];

@@ -16,6 +16,10 @@ Từ 0.11.0, AI trên PC đọc giúp câu lệnh mà điện thoại chưa hi�
 
 Từ 0.12.0, bot Telegram tự thử lại khi bị trùng kết nối, tệp khóa sót lại sau khi máy tắt ngang được tự dọn và **Kiểm tra ghép** luôn báo kết quả. Xem [Sửa cho ổn định](../docs/owner/Z-ON-DINH.md).
 
+## Trợ lý dự án · 0.13.0
+
+Mỗi dự án Antigravity nối vào **Văn phòng AI** thành một trợ lý có skill và bộ nhớ riêng. Nhắn việc ngay trong Z Desk, trợ lý đọc và sửa tệp thật trong thư mục dự án, bạn xem chỗ đã sửa và hoàn tác được. Cần **Bật nhận lệnh**, `agy login` và chạy **Kiểm tra quyền dự án** một lần. Xem [cách dùng, quyền và giới hạn](../docs/owner/TRO-LY-DU-AN.md).
+
 ## Trợ lý soạn báo cáo · 0.6.0
 
 Mở **Điều khiển từ xa → Bật nhận lệnh**, rồi **Việc → Kết nối → Cài đặt AI cho trợ lý**. Công tắc ban đầu tắt. AI mặc định là Antigravity với Gemini. Có thể chọn Codex qua ChatGPT, cho phép từng AI và đặt riêng cho một trợ lý. Chỉ áp dụng cho việc soạn chữ. Từ 0.8.0, mở khóa AI bằng nút **Kiểm tra và mở khóa** trong Kết nối. Xem [cách mở khóa, giới hạn và cách tắt](TRO-LY.md). Bản cũ trên Actions chưa có phần này.

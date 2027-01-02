@@ -1,5 +1,7 @@
 # PetServe Z · Lộ trình trợ lý cá nhân
 
+[Trợ lý dự án · Đợt 1 · Z Desk 0.13.0](owner/TRO-LY-DU-AN.md) · Mỗi trợ lý là một dự án Antigravity có skill và bộ nhớ riêng. Giao việc, xem tệp đã đổi, hoàn tác, xin quyền chạy lệnh ngay trong Văn phòng AI. Bài thử nhỏ với Antigravity thật trên PC đạt 9 mục. PR nháp, chờ thử cả luồng trên PC và duyệt.
+
 [Sửa các chức năng sẵn có cho chạy ổn định · 2.57.0+4101, Z Desk 0.12.0](owner/Z-ON-DINH.md) · Lời nhắc đúng ngày, không tạo giờ đã qua, xem việc mai và tuần sau, bật tắt xóa báo thức bằng câu chat, nhạc và Telegram tự nối lại. PR nháp, chờ thử điện thoại, PC và duyệt.
 
 [Z hỏi lại khi chưa hiểu câu · 2.56.0+4100, Z Desk 0.11.0](owner/Z-HOI-LAI.md) · Câu lạ thì AI đọc giúp, Z hiện thẻ “Mình hiểu là…” và chờ bấm Làm. Thiếu thông tin thì hỏi một câu kèm nút. Làm xong thì nhớ cách nói, lần sau không cần AI. Dán link YouTube trơn là PC tải nhạc. PR nháp, chưa thử với AI thật, chờ thử điện thoại, PC và duyệt.

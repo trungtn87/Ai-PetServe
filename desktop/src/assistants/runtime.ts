@@ -6,6 +6,13 @@ import { BookStore } from './book.js';
 import { Assistants, type Options } from './service.js';
 import { Telegram } from './telegram.js';
 import { fail } from './report.js';
+import { execute } from './cli.js';
+import { windowsPlace } from './gate.js';
+import { runAgy } from '../team/agy.js';
+import { TeamStore } from '../team/book.js';
+import { projectGate, projectPlace } from '../team/check.js';
+import { Team, type TeamOptions } from '../team/service.js';
+import { Shots } from '../team/shots.js';
 
 export const phoneOwner = (device: PairedDevice) =>
   'phone:' +
@@ -23,11 +30,14 @@ export function bookPath(stateFile: string) {
 export class AssistantRuntime {
   readonly desk: Assistants;
   readonly bot: Telegram;
+  /** Trợ lý dự án. Chỉ cửa sổ PC gọi được, điện thoại và Telegram chưa có đường vào. */
+  readonly team?: Team;
   private timer?: NodeJS.Timeout;
   constructor(
     private state: StateStore,
     options: Omit<Options, 'store' | 'paired'>,
     office?: OfficeStore,
+    team?: Partial<TeamOptions>,
   ) {
     this.desk = new Assistants({
       ...options,
@@ -35,10 +45,19 @@ export class AssistantRuntime {
       paired: async (owner) => (await state.load()).devices.some((d) => phoneOwner(d) === owner),
     });
     this.bot = new Telegram(this.desk, undefined, office);
+    if (office) {
+      const base = bookPath(state.file);
+      const place = projectPlace(windowsPlace());
+      this.team = new Team({
+        store: new TeamStore(base + '.du-an'), shots: new Shots(base + '.ban-chup'), jobs: options.jobs, office,
+        place, gate: projectGate(place), run: runAgy, plain: execute, recall: options.recall, now: options.now, ...team,
+      });
+    }
   }
   async start() {
     await this.desk.start();
     await this.bot.start();
+    await this.team?.start();
     this.timer = setInterval(() => void this.desk.revoke().catch(() => {}), 2000);
     this.timer.unref();
   }
@@ -59,6 +78,7 @@ export class AssistantRuntime {
       return { ...result, status: this.bot.status };
     }
     if (op.startsWith('talk.')) return this.desk.conversation ? this.desk.conversation.control(op, p) : fail('Z Desk trên máy này chưa bật Điều Z nhớ.');
+    if (op.startsWith('team.')) return this.team ? this.team.control(op, p) : fail('Z Desk trên máy này chưa có Văn phòng AI.');
     if (op.startsWith('bot.')) return this.bot.control(op, p);
     const r = await this.desk.request('pc', op, p);
     if (op === 'configure') await this.bot.start();
@@ -71,6 +91,7 @@ export class AssistantRuntime {
   async close() {
     clearInterval(this.timer);
     await this.bot.close();
+    await this.team?.close();
     await this.desk.close();
   }
 }

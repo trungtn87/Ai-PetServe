@@ -1,4 +1,5 @@
 import { art } from '../office/art.js';
+import { teamScript } from './team.ui.js';
 
 export const officeScript = String.raw`
 const art = ${JSON.stringify(art)};
@@ -28,12 +29,13 @@ function icon(name){
   el.append(line);
   return el;
 }
+${teamScript}
 const states={todo:'Cần làm',doing:'Đang làm',review:'Chờ duyệt',done:'Đã xong'};
-const sections={tasks:['Hộp việc','task'],members:['Nhân viên','people'],notes:['Bộ nhớ','book'],links:['Kết nối','link']};
+const sections={work:['Trợ lý','home'],tasks:['Hộp việc','task'],members:['Nhân viên','people'],notes:['Ghi chú','book'],links:['Kết nối','link']};
 
 ZDesk.panel('office',async function(el,kit,route={}){
   const {h,call}=kit;
-  const tab=route.tab || 'tasks';
+  const tab=route.tab || 'work';
   const library=tab==='skills';
   const view=await call('view',{projectId:route.projectId});
   if(!kit.isCurrent())return;
@@ -48,11 +50,11 @@ ZDesk.panel('office',async function(el,kit,route={}){
   const chip=s=>text('of-chip',s);
   const avatar=m=>text('of-avatar tone-'+(m.id.charCodeAt(0)%4),m.name.slice(0,1).toUpperCase());
   const projectIcon=type=>div('of-symbol '+type,image(type));
-  const totals=field=>projects.reduce((n,v)=>n+v[field],0);
   const employee=id=>p.members.find(m=>m.id===id);
   const roleNames=m=>m.skills.map(id=>skills.find(s=>s.id===id)?.name).filter(Boolean);
   el.classList.add('office');
-  document.getElementById('page-title').textContent=library?'Thư viện kỹ năng':p?'Văn phòng AI  /  '+p.name:'Văn phòng AI';
+  const ui={kit,h,div,text,title,icon,button,action};
+  document.getElementById('page-title').textContent=library?'Thư viện kỹ năng':p?'Trợ lý  /  '+p.name:'Văn phòng AI';
 
   function edit(kind,old={}){
     const isEdit=!!old.id;
@@ -134,10 +136,9 @@ ZDesk.panel('office',async function(el,kit,route={}){
   nav.replaceChildren(
     navItem('Văn phòng AI',icon('home'),()=>go(),!library&&!p),
     navItem('Thư viện kỹ năng',icon('skill'),()=>go({tab:'skills'}),library),
-    div('nav-caption','Dự án'),
+    div('nav-caption','Trợ lý'),
     ...projects.map(v=>navItem(v.name,projectIcon(v.icon),()=>go({projectId:v.id}),p?.id===v.id)),
-    navItem('Tạo dự án',icon('plus'),()=>go({create:true})));
-  if(route.create){delete route.create;edit('project');}
+    navItem('Thêm trợ lý',icon('plus'),()=>go({create:true})));
   document.querySelectorAll('.nav > button[data-id]').forEach(b=>{
     if(!b.querySelector('svg'))b.prepend(icon(b.dataset.id));
   });
@@ -154,20 +155,11 @@ ZDesk.panel('office',async function(el,kit,route={}){
     return;
   }
   if(!p){
-    const stat=(n,s)=>div('of-stat',h('strong',null,n),text('',s));
-    el.append(div('of-hero',div('of-info',
-        div('of-eyebrow',icon('home'),'Tổng quan'),
-        div('of-stats',stat(projects.length,'Dự án'),stat(totals('members'),'Nhân viên'),stat(totals('open'),'Việc đang mở'),stat(totals('review'),'Chờ duyệt'))),
-        div('of-orbit',image('z'))),
-      heading('Dự án của bạn',projects.length,action('Tạo dự án','plus',()=>edit('project'),true)),
-      div('of-grid',projects.map(v=>button('Mở '+v.name,()=>go({projectId:v.id}),'of-tile of-project '+v.icon,
-        div('of-picture',image(v.icon)),
-        div('of-body',div('of-between',title(v.name),icon('arrow')),
-          div('of-row of-muted',icon('people'),v.members+' nhân viên',text('of-dot','·'),v.notes+' ghi chú'),
-          div('of-between of-numbers',text('',v.open+' việc đang mở'),text(v.review?'of-review':'of-muted',v.review+' chờ duyệt')))))),
-      button('Mở thư viện kỹ năng',()=>go({tab:'skills'}),'of-tile of-library',
-        div('of-round',icon('skill')),div('of-grow',title('Thư viện kỹ năng'),div('of-muted',skills.length+' kỹ năng dùng chung giữa các dự án')),icon('arrow')),
-      local);
+    await teamHome(ui,el,projects,go);
+    if(!kit.isCurrent())return;
+    if(route.create){delete route.create;const t=teamKit(ui);await teamAdd(ui,t,undefined,id=>go({projectId:id,tab:'work'})).catch(e=>kit.toast(e.message,'bad'));}
+    el.append(div('of-row',action('Tạo dự án trống','plus',()=>edit('project')),
+      action('Thư viện kỹ năng','skill',()=>go({tab:'skills'}))),local);
     return;
   }
 
@@ -186,7 +178,8 @@ ZDesk.panel('office',async function(el,kit,route={}){
     return p.members.map(m=>button('Sửa hồ sơ '+m.name,()=>edit('member',m),'of-person',avatar(m),
       div('of-grow',h('strong',null,m.name),div('of-muted',m.role)),icon('edit')));
   }
-  if(tab==='tasks'){
+  if(tab==='work')await teamWork(ui,el,p,skills,go);
+  else if(tab==='tasks'){
     const tasks=div('of-tile of-block',heading('Công việc',p.tasks.length,action('Thêm việc','plus',()=>edit('task'),true)));
     if(!p.tasks.length)tasks.append(empty('Chưa có việc nào','Thêm việc và chọn người phụ trách trong '+p.name+'.','task'));
     else{

@@ -59,7 +59,7 @@ export function inspect(provider: Provider, out: string, err = '') {
 }
 
 /** Lời báo của CLI, bỏ email và đường dẫn trong thư mục người dùng. Chỉ hiện ở cửa sổ PC, không lưu. */
-const brief = (text: string) =>
+export const brief = (text: string) =>
   text.replace(/[\w.+-]+@[\w.-]+/g, '[email]').replace(/[a-z]:\\users\\[^\\\s"]+/gi, '~').replace(/\s+/g, ' ').trim().slice(0, 200);
 
 /** Trang giả trên chính máy này, chỉ để biết AI có mở được liên kết hay không. */
@@ -83,26 +83,29 @@ async function trap(page: string) {
   };
 }
 
+/** Chỗ cài thường gặp, rồi tới PATH. */
+export async function findExe(provider: Provider, platform: NodeJS.Platform): Promise<string | undefined> {
+  if (platform !== 'win32') return undefined;
+  const name = exeName(provider);
+  const local = process.env.LOCALAPPDATA;
+  const known = local
+    ? provider === 'codex'
+      ? [path.join(local, 'Programs', 'OpenAI', 'Codex', 'bin'), path.join(local, 'OpenAI', 'Codex', 'bin')]
+      : [path.join(local, 'agy', 'bin')]
+    : [];
+  const dirs = [...known, ...(process.env.PATH ?? '').split(path.delimiter).map((d) => d.replace(/^"|"$/g, ''))];
+  for (const dir of dirs.filter((d) => path.isAbsolute(d))) {
+    const file = path.join(dir, name);
+    if (await checkExe(provider, file).catch(() => undefined)) return file;
+  }
+  return undefined;
+}
+
 export function selfTest(place: Place, run: Execute = execute): { gate: Gate; writer: Writer; unlocker: Unlocker } {
   const gate = new Gate(place, rulesOf);
   const unlocker: Unlocker = {
     view: (provider) => gate.view(provider),
-    async find(provider) {
-      if (place.platform !== 'win32') return undefined;
-      const name = exeName(provider);
-      const local = process.env.LOCALAPPDATA;
-      const known = local
-        ? provider === 'codex'
-          ? [path.join(local, 'Programs', 'OpenAI', 'Codex', 'bin'), path.join(local, 'OpenAI', 'Codex', 'bin')]
-          : [path.join(local, 'agy', 'bin')]
-        : [];
-      const dirs = [...known, ...(process.env.PATH ?? '').split(path.delimiter).map((d) => d.replace(/^"|"$/g, ''))];
-      for (const dir of dirs.filter((d) => path.isAbsolute(d))) {
-        const file = path.join(dir, name);
-        if (await checkExe(provider, file).catch(() => undefined)) return file;
-      }
-      return undefined;
-    },
+    find: (provider) => findExe(provider, place.platform),
     lock: (provider) => gate.save(provider, undefined),
     async unlock(provider, file, abort, step) {
       if (place.platform !== 'win32' || !place.selfFile) return fail('Bài kiểm tra chỉ chạy trên Windows.');

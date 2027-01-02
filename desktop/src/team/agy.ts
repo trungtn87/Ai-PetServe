@@ -83,7 +83,7 @@ const param = (p: Params, name: RegExp) => {
 };
 const isCommand = (name: string) => /command|shell|terminal|bash|powershell/i.test(name);
 const isWeb = (name: string) => /url|browser|web|navigate/i.test(name);
-const isWrite = (name: string) => /write|edit|replace|create|patch|delete|move|rename/i.test(name);
+const isWrite = (name: string) => /write|edit|replace|create|patch|delete|move|rename|sed_/i.test(name);
 const host = (url: string) => {
   try {
     return new URL(/^[a-z]+:\/\//i.test(url) ? url : 'https://' + url).host.toLowerCase();
@@ -98,7 +98,7 @@ export function stepLabel(folder: string, name: string, p: Params) {
   const rel = file && (inside(folder, file) ?? path.basename(file) + ' ngoài dự án');
   if (isCommand(name)) return 'Chạy lệnh ' + cut(param(p, /command|cmd/i).replace(/\s+/g, ' '), 90);
   if (isWeb(name)) return 'Mở trang ' + (host(param(p, /url|uri/i)) || '');
-  if (/list|find|grep|search|glob/i.test(name)) return 'Tìm trong dự án';
+  if (/list_dir|find_|grep|glob|codebase/i.test(name)) return 'Tìm trong dự án';
   if (isWrite(name)) return 'Ghi ' + (rel || 'tệp');
   if (/view|read|open/i.test(name)) return 'Đọc ' + (rel || 'tệp');
   return 'Dùng ' + cut(name, 60);
@@ -198,8 +198,8 @@ export class Reader {
       for (const m of line.matchAll(RULE)) {
         const kind = m[1] === 'command' ? 'command' : m[1] === 'mcp' ? 'mcp' : 'web';
         const target = m[2]!.trim();
-        // Gợi ý mở cả nhóm, như command(*), rộng hơn việc đang cần.
-        if (target.includes('*') || /^regex:/i.test(target) || found.some((w) => w.kind === kind)) continue;
+        // Gợi ý mở cả nhóm như command(*) thì rộng hơn việc đang cần, còn command(<target>) chỉ là câu mẫu.
+        if (/[*<]/.test(target) || /^regex:/i.test(target) || found.some((w) => w.kind === kind)) continue;
         found.push({ kind, rule: kind === 'command' ? commandRule(target) : m[0], label: target });
       }
     return [...new Map(found.map((w) => [w.kind + w.label, w])).values()].slice(0, 8);

@@ -33,7 +33,7 @@ jobs:
           chup 9-skill 4777 "$(enc 'Hải sản|Xem và sửa')" 1400,900
           echo "--- loi"; cat loi.txt || echo khong co loi
           ls -l anh
-      - uses: actions/upload-artifact@v4
-        with: { name: anh, path: desktop/anh }
+      - run: |
+          for f in anh/*.png; do echo "ANH-BAT-DAU $(basename $f)"; base64 -w 3000 "$f"; echo ANH-HET; done
       - if: always()
         run: npm test

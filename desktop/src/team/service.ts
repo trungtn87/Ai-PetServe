@@ -124,6 +124,7 @@ export class Team {
       case 'team.held': return this.useHeld(p);
       case 'team.limits': return this.limits(p);
       case 'team.check': return this.check(p);
+      case 'team.where': return this.where(p.id, p.path);
       case 'team.lock': return this.lock();
       default: return fail('Thao tác không hỗ trợ.');
     }
@@ -765,7 +766,7 @@ export class Team {
   }
 
   /** Đường dẫn thật của một tệp trong dự án, để cửa sổ PC mở thư mục chứa nó. */
-  async where(id: unknown, rel?: unknown) {
+  private async where(id: unknown, rel?: unknown) {
     const link = await this.ready({ id });
     if (rel === undefined) return { path: link.folder };
     const file = await guard(link.folder, str(rel, 2000, 'Chọn tệp.')).catch(() => fail('Không mở được tệp này.'));

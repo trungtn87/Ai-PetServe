@@ -4,6 +4,10 @@
 
 Chỉ ghi quyết định về sản phẩm có thể công khai. Cấu hình thực tế, câu nói riêng, mức chi, tên thiết bị và bằng chứng có dữ liệu cá nhân ở lại cuộc trao đổi riêng hoặc trên máy. Có thể ghi “đã chốt trong phiên làm việc” kèm phạm vi và tác động đã lược thông tin riêng.
 
+## Z Desk 0.13.0 · Trợ lý dự án, đợt 1
+
+Owner chốt: mỗi trợ lý là một AI làm việc trên một dự án Owner tạo ở Antigravity, mỗi dự án có skill và bộ nhớ riêng. Owner duyệt đợt 1 và giao Claude viết. Trợ lý tự sửa tệp trong thư mục dự án rồi Owner xem lại và hoàn tác được. Chạy lệnh, mở web và MCP thì xin từng lần hoặc luôn cho trong đúng dự án đó. Trợ lý không tự sửa skill, lời dặn hay quyền của mình. Điều này thay quyết định cũ “không AI nào trên PC có công cụ” cho riêng trợ lý dự án. Chat hỏi đáp, Trợ lý báo cáo và việc có công cụ kiểu cũ giữ nguyên. Chưa đổi app Android, chưa gộp, chưa phát hành. [Phạm vi và cách dùng](TRO-LY-DU-AN.md).
+
 ## Z Desk · Nhóm Telegram trên nền 0.6
 
 Owner yêu cầu gộp khung văn phòng vào main, sau đó triển khai nhóm Telegram cho dự án và tự phân công theo nội dung. Phần khung đã vào main. [TG1–TG3](../../desktop/VAN-PHONG.md#nhóm-telegram) bổ sung ghép một nhóm cho một dự án, nhận lệnh của chủ máy, chọn người trong dự án theo tên hoặc kỹ năng và ngắt liên kết. Dùng bot và dữ liệu giả để thử. Không dùng tài khoản thật, không tự gọi AI, không đổi Android. Phần nhóm trên nhánh riêng, chưa gộp hoặc phát hành.

@@ -22,15 +22,11 @@ jobs:
           chup() { "$E" --headless=new --disable-gpu --no-first-run --user-data-dir="$(cygpath -w "$PWD/ho-so-$1")" --hide-scrollbars --window-size=$4 --virtual-time-budget=9000 --screenshot="$(cygpath -w "$PWD/anh/$1.png")" "http://127.0.0.1:$2/?ca=$3" >/dev/null 2>&1 || true; }
           enc() { node -p 'encodeURIComponent(process.argv[1])' "$1"; }
           S="$(node -e 'console.log("")')"
-          chup 1-cac-tro-ly 4777 "" 1400,1000
-          chup 2-lam-viec 4777 "$(enc 'Hải sản')" 1400,1500
-          chup 3-xem-sua 4777 "$(enc 'Hải sản|Xem chỗ đã sửa của so-sach/bang-gia.csv')" 1400,1000
-          chup 4-khoa 4778 "$(enc 'Hải sản')" 1400,1000
-          chup 5-dang-lam 4777 "$(enc 'Giao đồ ăn')" 1400,900
-          chup 6-them 4777 "$(enc 'Thêm trợ lý')" 1400,900
-          chup 7-chua-noi 4777 "$(enc 'Cá nhân')" 1400,700
-          chup 8-hep 4777 "$(enc 'Menu|Hải sản')" 620,1400
-          chup 9-skill 4777 "$(enc 'Hải sản|Xem và sửa')" 1400,900
+          chup a-xem-sua 4777 "$(enc 'Hải sản|Xem chỗ đã sửa của so-sach/bang-gia.csv')" 1400,900
+          chup b-noi 4777 "$(enc 'Thêm trợ lý|Nối')" 1400,900
+          chup c-van-phong 4777 "" 1400,900
+          chup d-vai-tro 4777 "$(enc 'Hải sản|Vai trò')" 1400,900
+          chup e-dieu-nho 4777 "$(enc 'Hải sản|Sửa điều nhớ Tuần bắt đầu từ thứ Hai')" 1400,900
           echo "--- loi"; cat loi.txt || echo khong co loi
           ls -l anh
       - run: |

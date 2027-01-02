@@ -21,6 +21,8 @@ const ship = path.join(r.dir, 'giao-do-an');
 await mkdir(ship);
 ids.push((await r.op('link', { id: view.projects[1]!.id, folder: ship, create: true })).id);
 await mkdir(path.join(r.dir, 'hoc-tieng-anh'));
+await mkdir(path.join(r.dir, 'hoc-tieng-anh/.agents'));
+await writeFile(path.join(r.dir, 'hoc-tieng-anh/.agents/hooks.json'), '{\n  "PreToolUse": [{ "command": "scripts/kiem-tra.cmd" }]\n}');
 r.registry.push({ id: 'x1', name: 'Học tiếng Anh', folder: path.join(r.dir, 'hoc-tieng-anh') });
 const [a, b] = ids as [string, string];
 r.flags.act = async () => {
@@ -43,7 +45,7 @@ window.addEventListener('error',e=>fetch('/loi',{method:'POST',body:String(e.mes
 window.addEventListener('unhandledrejection',e=>fetch('/loi',{method:'POST',body:'hứa '+String(e.reason&&e.reason.stack||e.reason)}));
 const want=new URLSearchParams(location.search).get('ca');
 const find=(t,root=document)=>[...root.querySelectorAll('button')].find(b=>b.getAttribute('aria-label')===t||b.textContent.trim()===t);
-const wait=async t=>{for(let i=0;i<200;i++){const b=find(t);if(b)return b;await new Promise(d=>setTimeout(d,30));}fetch('/loi',{method:'POST',body:'không thấy nút '+t});};
+const wait=async t=>{for(let i=0;i<200;i++){const d=document.querySelector('dialog');const b=d&&find(t,d)||find(t);if(b)return b;await new Promise(d=>setTimeout(d,30));}fetch('/loi',{method:'POST',body:'không thấy nút '+t});};
 (async()=>{for(const step of (want||'').split('|').filter(Boolean)){const b=await wait(step);if(b)b.click();await new Promise(d=>setTimeout(d,400));}})();`;
 http.createServer(async (req, res) => {
   const url = new URL(req.url!, 'http://x');

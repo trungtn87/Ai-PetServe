@@ -22,52 +22,76 @@ export type Execute = (exe: string, args: string[], input: string, signal: Abort
 const badOutput = 'CLI không trả một bản hoàn chỉnh hoặc đã yêu cầu công cụ. Không lưu kết quả.';
 const login = 'Chưa xác nhận được tài khoản. Đăng nhập CLI bằng Google hoặc ChatGPT trên PC.';
 
+export interface Launch {
+  cwd: string;
+  env: NodeJS.ProcessEnv;
+  signal: AbortSignal;
+  /** Trần chữ nhận về, tính theo byte. */
+  limit: number;
+  /** Nhận từng dòng ngay khi có. Khi dùng thì không giữ lại stdout. */
+  onLine?: (line: string) => void;
+}
+const system32 = () => path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32');
+
+/** Chạy một CLI không qua shell. Dừng là dừng cả tiến trình con. */
+export function launch(exe: string, args: string[], input: string, { cwd, env, signal, limit, onLine }: Launch): Promise<Ran> {
+  return new Promise<Ran>((resolve, reject) => {
+    signal.throwIfAborted();
+    const child = spawn(exe, args, { cwd, env, shell: false, windowsHide: true, stdio: 'pipe' });
+    let out = '',
+      err = '',
+      rest = '',
+      size = 0,
+      stopped = false;
+    const stop = () => {
+      if (stopped) return;
+      stopped = true;
+      if (!child.pid) return;
+      const killer = spawn(path.join(system32(), 'taskkill.exe'), ['/PID', String(child.pid), '/T', '/F'], {
+        windowsHide: true,
+        stdio: 'ignore',
+        timeout: 4000,
+      });
+      killer.on('error', () => child.kill());
+      killer.on('exit', () => {
+        if (child.exitCode === null) child.kill();
+      });
+    };
+    signal.addEventListener('abort', stop, { once: true });
+    for (const stream of [child.stdout, child.stderr]) {
+      stream.setEncoding('utf8').on('data', (s: string) => {
+        if (stopped) return;
+        size += Buffer.byteLength(s);
+        if (stream === child.stderr) err += s;
+        else if (!onLine) out += s;
+        else {
+          const lines = (rest + s).split(/\r?\n/);
+          rest = lines.pop()!;
+          for (const line of lines) if (line.trim()) onLine(line);
+        }
+        if (size > limit) stop();
+      });
+    }
+    child.on('error', () => reject(new Error(CLI_FAILED)));
+    child.once('close', (code) => {
+      signal.removeEventListener('abort', stop);
+      if (stopped || signal.aborted) return reject(new Error(badOutput));
+      if (rest.trim()) onLine?.(rest);
+      resolve({ code, out: out.trim(), err: err.trim() });
+    });
+    child.stdin.on('error', () => {});
+    child.stdin.end(input, 'utf8');
+  });
+}
+
 export const execute: Execute = async (exe, args, input, signal) => {
   const cwd = await mkdtemp(path.join(tmpdir(), 'zdesk-'));
   try {
-    const env: NodeJS.ProcessEnv = { TEMP: cwd, TMP: cwd };
+    const env: NodeJS.ProcessEnv = { TEMP: cwd, TMP: cwd, PATH: system32() };
     for (const key of ['SystemRoot', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'USERNAME', 'ProgramData']) {
       if (process.env[key]) env[key] = process.env[key];
     }
-    env.PATH = path.join(env.SystemRoot ?? 'C:\\Windows', 'System32');
-    return await new Promise<Ran>((resolve, reject) => {
-      signal.throwIfAborted();
-      const child = spawn(exe, args, { cwd, env, shell: false, windowsHide: true, stdio: 'pipe' });
-      let out = '',
-        err = '',
-        stopped = false;
-      const stop = () => {
-        if (stopped) return;
-        stopped = true;
-        if (!child.pid) return;
-        const killer = spawn(path.join(env.PATH!, 'taskkill.exe'), ['/PID', String(child.pid), '/T', '/F'], {
-          windowsHide: true,
-          stdio: 'ignore',
-          timeout: 4000,
-        });
-        killer.on('error', () => child.kill());
-        killer.on('exit', () => {
-          if (child.exitCode === null) child.kill();
-        });
-      };
-      signal.addEventListener('abort', stop, { once: true });
-      for (const stream of [child.stdout, child.stderr]) {
-        stream.setEncoding('utf8').on('data', (s: string) => {
-          if (stopped) return;
-          if (stream === child.stdout) out += s;
-          else err += s;
-          if (Buffer.byteLength(out) + Buffer.byteLength(err) > 512 * 1024) stop();
-        });
-      }
-      child.on('error', () => reject(new Error(CLI_FAILED)));
-      child.once('close', (code) => {
-        signal.removeEventListener('abort', stop);
-        if (stopped || signal.aborted) reject(new Error(badOutput));
-        else resolve({ code, out: out.trim(), err: err.trim() });
-      });
-      child.stdin.on('error', () => {});
-      child.stdin.end(input, 'utf8');
-    });
+    return await launch(exe, args, input, { cwd, env, signal, limit: 512 * 1024 });
   } finally {
     await rm(cwd, { recursive: true, force: true }).catch(() => {});
   }

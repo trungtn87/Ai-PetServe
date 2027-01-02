@@ -28,7 +28,7 @@ jobs:
             if (a.Contains("--new-project")) { Directory.CreateDirectory(dir); File.WriteAllText(Path.Combine(dir, "p-123.json"), "{\"id\":\"p-123\",\"folders\":[\"" + cwd.Replace("\\", "\\\\") + "\"]}"); }
             o.WriteLine("{\"event\":\"init\",\"init\":{\"cwd\":\"" + cwd.Replace("\\", "\\\\") + "\",\"conversation_id\":\"c-1\",\"permission_mode\":\"accept-edits\"}}");
             string ans = "ok";
-            if (q.Contains("hai m\\u00e3") || q.Contains("hai mã")) ans = Regex.Match(File.ReadAllText(Path.Combine(cwd, ".agents", "rules", "bo-nho.md")), "NHO\\d+").Value + " " + Regex.Match(File.ReadAllText(Path.Combine(cwd, ".agents", "skills", "ma-kho", "SKILL.md")), "KHO\\d+").Value;
+            if (q.Contains("hai m\u00e3")) ans = Regex.Match(File.ReadAllText(Path.Combine(cwd, ".agents", "rules", "bo-nho.md")), "NHO\\d+").Value + " " + Regex.Match(File.ReadAllText(Path.Combine(cwd, ".agents", "skills", "ma-kho", "SKILL.md")), "KHO\\d+").Value;
             if (q.Contains("ket-qua.txt")) File.WriteAllText(Path.Combine(cwd, "ket-qua.txt"), "xong");
             if (q.Contains("da-chay.txt")) { o.WriteLine("{\"event\":\"step_update\",\"step_update\":{\"step_type\":\"tool\",\"tool_name\":\"run_command\",\"tool_info\":{\"parameters\":{\"CommandLine\":\"cmd /c echo xong > da-chay.txt\"},\"error\":{\"message\":\"denied\"}}}}"); Console.Error.WriteLine("run_command denied"); }
             if (a.Contains("--conversation") && set.Contains("da-chay.txt")) File.WriteAllText(Path.Combine(cwd, "da-chay.txt"), "xong");
@@ -37,10 +37,10 @@ jobs:
           Add-Type -TypeDefinition $src -Language CSharp -OutputAssembly (Join-Path $bin 'agy.exe') -OutputType ConsoleApplication -ReferencedAssemblies System.Core
           $env:PATH = "$bin;$env:PATH"
           $env:Z_THU_AGY_DIR = Join-Path $env:RUNNER_TEMP 'tai lieu'; New-Item -ItemType Directory $env:Z_THU_AGY_DIR | Out-Null
-          # Đúng cách Owner sẽ chạy: đọc chữ UTF-8 rồi iex.
+          # Dung cach Owner chay: doc UTF-8 roi iex.
           [IO.File]::ReadAllText("$pwd\desktop\scripts\thu-agy\thu-agy.ps1", [Text.Encoding]::UTF8) | iex
           $r = [IO.File]::ReadAllText((Join-Path $env:Z_THU_AGY_DIR 'ket-qua-thu-agy.txt'))
           $r
-          if ($r -match 'KHONG') { throw 'Có dòng không đạt với agy giả.' }
-          if (([regex]::Matches($r, ': DAT')).Count -ne 9) { throw 'Thiếu dòng kết quả.' }
-          if ($r -match 'someone@example' -or $r -match 'Users\\+runneradmin') { throw 'Chưa che thông tin riêng.' }
+          if ($r -match 'KHONG') { throw 'Co dong khong dat voi agy gia.' }
+          if (([regex]::Matches($r, ': DAT')).Count -ne 9) { throw 'Thieu dong ket qua.' }
+          if ($r -match 'someone@example' -or $r -match 'Users\\+runneradmin') { throw 'Chua che thong tin rieng.' }

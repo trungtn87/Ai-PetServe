@@ -93,7 +93,8 @@ async function teamAdd(ui,t,target,done){
   const {div,h}=ui;
   const {projects}=await t.run({op:'team.find'});
   t.dialog(target?'Nối '+target.name:'Thêm trợ lý',(body,close,act)=>{
-    const join=async folder=>{close();await teamJoin(ui,t,folder,target,done);};
+    // Mở hộp xem trước rồi mới đóng hộp này, để lỗi nếu có vẫn hiện ở đây.
+    const join=async folder=>{await teamJoin(ui,t,folder,target,done);close();};
     t.put(body,projects.length?div('tm-list',projects.map(p=>div('of-between tm-line',
       div('of-grow',h('strong',null,p.name),div('of-muted',p.folder)),act('Nối',()=>join(p.folder),'primary')))):
       div('of-muted','Chưa thấy dự án nào của Antigravity trên PC này.'));

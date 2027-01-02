@@ -1,0 +1,39 @@
+name: Anh man hinh tam
+on:
+  push:
+    branches: [claude/anh-man-hinh-tam]
+jobs:
+  anh:
+    runs-on: windows-latest
+    defaults: { run: { working-directory: desktop, shell: bash } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: desktop/package-lock.json }
+      - run: npm ci
+      - run: npx tsc -p tsconfig.json
+      - run: |
+          node dist/test/zz-anh.js > log1.txt 2>&1 &
+          ANH_KHOA=1 ANH_CONG=4778 node dist/test/zz-anh.js > log2.txt 2>&1 &
+          for i in $(seq 60); do grep -q "san sang" log1.txt && grep -q "san sang" log2.txt && break; sleep 1; done
+          cat log1.txt log2.txt
+          mkdir -p anh
+          E="/c/Program Files (x86)/Microsoft/Edge/Application/msedge.exe"
+          chup() { "$E" --headless=new --disable-gpu --no-first-run --user-data-dir="$(cygpath -w "$PWD/ho-so-$1")" --hide-scrollbars --window-size=$4 --virtual-time-budget=9000 --screenshot="$(cygpath -w "$PWD/anh/$1.png")" "http://127.0.0.1:$2/?ca=$3" >/dev/null 2>&1 || true; }
+          enc() { node -p 'encodeURIComponent(process.argv[1])' "$1"; }
+          S="$(node -e 'console.log("")')"
+          chup 1-cac-tro-ly 4777 "" 1400,1000
+          chup 2-lam-viec 4777 "$(enc 'Hải sản')" 1400,1500
+          chup 3-xem-sua 4777 "$(enc 'Hải sản|Xem chỗ đã sửa của so-sach/bang-gia.csv')" 1400,1000
+          chup 4-khoa 4778 "$(enc 'Hải sản')" 1400,1000
+          chup 5-dang-lam 4777 "$(enc 'Giao đồ ăn')" 1400,900
+          chup 6-them 4777 "$(enc 'Thêm trợ lý')" 1400,900
+          chup 7-chua-noi 4777 "$(enc 'Cá nhân')" 1400,700
+          chup 8-hep 4777 "$(enc 'Menu|Hải sản')" 620,1400
+          chup 9-skill 4777 "$(enc 'Hải sản|Xem và sửa')" 1400,900
+          echo "--- loi"; cat loi.txt || echo khong co loi
+          ls -l anh
+      - uses: actions/upload-artifact@v4
+        with: { name: anh, path: desktop/anh }
+      - if: always()
+        run: npm test

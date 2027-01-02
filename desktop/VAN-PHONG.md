@@ -2,14 +2,16 @@
 
 Khung thử trên nền Z Desk 0.6. Mở bằng `npm ci`, `npm run build` rồi `npm run zdesk -- ui` trong thư mục `desktop` với Node.js 22 trở lên. Dùng được khi chưa kết nối tài khoản hay bật nhận lệnh.
 
+Từ 0.13.0, trang này là nơi làm việc với [trợ lý dự án](../docs/owner/TRO-LY-DU-AN.md). Hộp việc, nhân viên, ghi chú và nhóm Telegram bên dưới giữ nguyên trong từng dự án.
+
 ## Cách dùng
 
 - **Văn phòng AI** hiển thị tên và số lượng của từng dự án. Việc đang mở bao gồm việc chờ duyệt. Chọn một dự án hoặc bấm **Tạo dự án** để mở một nhóm trống.
 - **Sửa dự án** đổi tên, hình đại diện và ngữ cảnh. Đổi tên giữ nguyên mã dự án.
 - **Nhân viên** cho thêm hoặc sửa tên, vai trò, kỹ năng và lời dặn riêng. Tên được phép trùng giữa hai dự án.
 - **Hộp việc** cho tạo, phân công, lọc và đổi trạng thái thủ công. Bấm một việc để mở và cập nhật.
-- **Bộ nhớ** cho lưu và sửa ghi chú trong dự án đang mở. Chưa có tự học, tóm tắt hay tra cứu bằng AI.
-- **Thư viện kỹ năng** dùng chung. Chỉ nhập phương pháp có thể dùng lại cho mọi dự án. Sửa kỹ năng ảnh hưởng tới các hồ sơ tham chiếu kỹ năng đó sau khi xác nhận. Dữ liệu khách hàng, giá và quy tắc riêng nên để ở Bộ nhớ hoặc Lời dặn riêng.
+- **Ghi chú** (trước 0.13.0 tên là Bộ nhớ) cho lưu và sửa ghi chú trong dự án đang mở. Trợ lý không đọc phần này. Điều trợ lý cần nhớ thì ghi ở **Trợ lý → Bộ nhớ dự án**.
+- **Thư viện kỹ năng** dùng chung. Chỉ nhập phương pháp có thể dùng lại cho mọi dự án. Sửa kỹ năng ảnh hưởng tới các hồ sơ tham chiếu kỹ năng đó sau khi xác nhận. Dữ liệu khách hàng, giá và quy tắc riêng nên để ở bộ nhớ của dự án hoặc Lời dặn riêng. Muốn trợ lý dùng thì vào **Trợ lý → Skill → Thêm**, chọn kỹ năng để chép vào dự án.
 - **Kết nối** cho ghép hoặc ngắt nhóm Telegram của dự án. Đây là lựa chọn riêng. Không ghép nhóm vẫn dùng được văn phòng trên PC.
 
 ## Nhóm Telegram
